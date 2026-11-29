@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import type { Runner, SessionRunnerConfig } from '@workerdeck/core'
 import { ENGINE_CAPABILITIES } from '@workerdeck/protocol'
-import type { ProfileInfo, SessionEvent, SessionEventBody, SessionInfo } from '@workerdeck/protocol'
+import type { ContextUsage, ProfileInfo, SessionEvent, SessionEventBody, SessionInfo } from '@workerdeck/protocol'
 import { createWorkerServer, type WorkerServer } from '../src/index.ts'
 import { eventually, fileRuntimeStore, type RuntimeStore } from './helpers.ts'
 
@@ -30,6 +30,19 @@ class ResumableRunner implements Runner {
   }
 
   readonly sent: string[] = []
+  context: ContextUsage | undefined
+  carried: ContextUsage | undefined
+
+  contextState(): ContextUsage | undefined {
+    return this.context
+  }
+  carryContext(usage: ContextUsage): void {
+    this.carried = usage
+  }
+  reportContext(usage: ContextUsage): void {
+    this.context = usage
+    this.#emit({ type: 'context_usage', usage })
+  }
 
   // Both real engines name their session and send `prompt` unconditionally on start - the behaviour under test.
   async start(): Promise<void> {
@@ -410,6 +423,26 @@ describe('sessions that survive a restart', () => {
     const rebuilt = second.built[0]!
     expect(rebuilt.id).toBe(session.id)
     expect(rebuilt.config.resume).toBe('engine-session-1')
+  })
+
+  it('hands the last context reading back to the woken runner, so the meter shows before the first turn', async () => {
+    const dir = await stateDir()
+    const first = await startGateway(fileRuntimeStore(dir))
+    const session = await create(first.base)
+    const usage: ContextUsage = { categories: [], totalTokens: 150_000, maxTokens: 200_000, percentage: 75 }
+    await eventually(async () => {
+      expect(await fileRuntimeStore(dir).get(session.id)).not.toBeNull()
+    })
+    first.built[0]!.reportContext(usage)
+    await eventually(async () => {
+      expect((await fileRuntimeStore(dir).get(session.id))?.context).toEqual(usage)
+    })
+    await first.server.close()
+    servers.splice(servers.indexOf(first.server), 1)
+
+    const second = await startGateway(fileRuntimeStore(dir))
+    await attachOnce(second, session.id)
+    expect(second.built[0]!.carried).toEqual(usage)
   })
 
   it('announces a woken session only once its backfill is in the log, so the first attach has a replay target', async () => {

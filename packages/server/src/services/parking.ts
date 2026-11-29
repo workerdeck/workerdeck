@@ -133,6 +133,13 @@ export class SessionParkManager {
           void this.#rememberDormant(runner)
           return
         }
+        // Mid-turn readings ride the idle save that ends the turn; one that lands after it would otherwise be lost to a wake.
+        case 'context_usage': {
+          if (runner.info().status === 'idle') {
+            void this.#rememberDormant(runner)
+          }
+          return
+        }
         case 'goal_changed': {
           if (this.#noteGoal(runner.id, event.goal)) {
             void this.#rememberDormant(runner)
@@ -689,6 +696,9 @@ export class SessionParkManager {
       throw error
     }
     runner.carryCost?.(record.cost ?? { byModel: record.info.usageByModel, reportedCostUsd: record.info.totalCostUsd })
+    if (record.kind !== 'parked' && record.context) {
+      runner.carryContext?.(record.context)
+    }
     this.#options.registry.register(runner)
     this.#resumed.add(id)
     // The config the runner was actually built with, not the one on the record: a dormant wake
@@ -776,7 +786,7 @@ export class SessionParkManager {
 function idleRecordBase(
   runner: Runner,
   config: SessionRunnerConfig,
-): Pick<ParkedSessionRecord, 'id' | 'info' | 'profile' | 'config' | 'cost'> {
+): Pick<ParkedSessionRecord, 'id' | 'info' | 'profile' | 'config' | 'cost' | 'context'> {
   const { engineAsleep: _engineAsleep, failure: _failure, ...info } = runner.info()
   return {
     id: runner.id,
@@ -789,5 +799,6 @@ function idleRecordBase(
       goal: info.goal ?? (config.goal === undefined ? undefined : null),
     },
     cost: runner.costState?.(),
+    context: runner.contextState?.(),
   }
 }

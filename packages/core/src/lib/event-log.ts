@@ -5,6 +5,7 @@ import {
   transcriptProse,
   type ChecklistItem,
   type ContextReading,
+  type ContextUsage,
   type SessionEvent,
   type SessionEventBody,
   type SessionGoal,
@@ -17,6 +18,7 @@ export class EventLog {
   #activityCount = 0
   #proseCount = 0
   #contextUsage: ContextReading | undefined
+  #context: ContextUsage | undefined
   #checklist: ChecklistItem[] | undefined
   #statusLabel: StatusLabel | null | undefined
   #goal: SessionGoal | null | undefined
@@ -42,6 +44,21 @@ export class EventLog {
 
   get contextUsage(): ContextReading | undefined {
     return this.#contextUsage
+  }
+
+  get context(): ContextUsage | undefined {
+    return this.#context
+  }
+
+  // A dormant wake starts this log empty, so the meter would stay blank until the first turn reports. The reading the
+  // last conversation ended on is still true of the conversation the engine resumes, and it is not activity.
+  carryContext(usage: ContextUsage): void {
+    if (this.#context) {
+      return
+    }
+    const event: SessionEvent = { type: 'context_usage', usage, seq: ++this.#seq, ts: Date.now() }
+    this.#fold(event)
+    this.#retain(event)
   }
 
   get checklist(): ChecklistItem[] | undefined {
@@ -87,6 +104,7 @@ export class EventLog {
     this.#activityCount = 0
     this.#proseCount = 0
     this.#contextUsage = undefined
+    this.#context = undefined
     this.#checklist = undefined
     this.#statusLabel = undefined
     this.#goal = undefined
@@ -115,6 +133,9 @@ export class EventLog {
     this.#activityCount += transcriptActivity(event)
     this.#proseCount += transcriptProse(event)
     this.#contextUsage = contextReading(event) ?? this.#contextUsage
+    if (event.type === 'context_usage') {
+      this.#context = event.usage
+    }
     if (event.type === 'checklist') {
       this.#checklist = event.items.length > 0 ? event.items : undefined
     }
@@ -127,6 +148,7 @@ export class EventLog {
     if (event.type === 'conversation_reset') {
       this.#resetSeq = event.seq
       this.#contextUsage = undefined
+      this.#context = undefined
       this.#checklist = undefined
       this.#statusLabel = null
       this.#goal = null

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type {
+  ContextUsage,
   GoalNotice,
   PermissionRequest,
   SessionEvent,
@@ -113,6 +114,14 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
 
   costState(): CostLedgerState {
     return this.core.costState()
+  }
+
+  carryContext(usage: ContextUsage): void {
+    this.core.log.carryContext(usage)
+  }
+
+  contextState(): ContextUsage | undefined {
+    return this.core.log.context
   }
 
   resolvePermission(requestId: string, decision: PermissionDecision): boolean {

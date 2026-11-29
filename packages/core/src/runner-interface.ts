@@ -1,4 +1,5 @@
 import type {
+  ContextUsage,
   CreateSessionRequest,
   GoalInput,
   GoalSetter,
@@ -176,6 +177,9 @@ export interface Runner {
   // claude - see `CostLedger`.
   carryCost?(state: CostLedgerState): void
   costState?(): CostLedgerState
+  // The last full reading, persisted by a dormant or live park and handed back on the rebuild.
+  carryContext?(usage: ContextUsage): void
+  contextState?(): ContextUsage | undefined
   fail(message: string): void
   close(reason?: 'client' | 'server' | 'error'): void
 }

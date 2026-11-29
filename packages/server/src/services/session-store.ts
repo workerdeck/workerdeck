@@ -1,5 +1,5 @@
 import type { CostLedgerState, ParkedExecution, RunnerSnapshot, SessionRunnerConfig } from '@workerdeck/core'
-import { ENGINE_CAPABILITIES, pickCreateSessionRequest, type SessionFailure, type SessionInfo } from '@workerdeck/protocol'
+import { ENGINE_CAPABILITIES, pickCreateSessionRequest, type ContextUsage, type SessionFailure, type SessionInfo } from '@workerdeck/protocol'
 import { DURABLE_HOST_KEYS } from '../lib/host-only-keys.ts'
 import { engineOf } from '../lib/profile-env.ts'
 
@@ -12,6 +12,7 @@ export type ParkedSessionRecord = {
   snapshot: RunnerSnapshot
   executions: ParkedExecution[]
   cost?: CostLedgerState
+  context?: ContextUsage
   parkedAt: number
 }
 
@@ -28,6 +29,7 @@ export type DormantSessionRecord = {
   // Absent until the engine has named its conversation: such a record wakes into a fresh one.
   sdkSessionId?: string
   cost?: CostLedgerState
+  context?: ContextUsage
   savedAt: number
 }
 
