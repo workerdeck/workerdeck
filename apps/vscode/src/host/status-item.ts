@@ -2,7 +2,7 @@ import * as vscode from 'vscode'
 import type { HostState } from './supervisor.ts'
 import { readHostSettings } from './settings.ts'
 
-export type GatewayRow = { name: string; probe: 'connected' | 'unauthorized' | 'unreachable' | 'pending' }
+export type GatewayRow = { name: string; probe: 'connected' | 'unauthorized' | 'unreachable' | 'pending'; awake?: string }
 
 const PROBE_LABEL: Record<GatewayRow['probe'], string> = {
   connected: 'connected',
@@ -62,6 +62,11 @@ export class HostStatusItem implements vscode.Disposable {
     tip.appendMarkdown(`**${connected} of ${rows.length} gateway${rows.length === 1 ? '' : 's'} connected**\n\n`)
     for (const row of rows) {
       tip.appendMarkdown(`- ${row.name} - ${PROBE_LABEL[row.probe]}\n`)
+    }
+    const awake = rows.flatMap((row) => (row.awake ? [row.awake] : []))
+    if (awake.length) {
+      tip.appendMarkdown(`\n${awake.map((line) => `$(coffee) ${line}`).join('  \n')}\n`)
+      tip.supportThemeIcons = true
     }
     tip.appendMarkdown('\n**Host Mode** - ')
     if (state.kind === 'running') {

@@ -1,10 +1,12 @@
 import * as vscode from 'vscode'
 import type { SessionInfo } from '@workerdeck/protocol'
+import { wakeHolders, wakeSummary } from '@workerdeck/protocol'
 import type { GatewayHost, HostStore } from './hosts.ts'
 import { apiUrl } from './hosts.ts'
 import { forgetLocality, isLocalHostCached, keepAwakeCached, refreshLocality, relayOfCached } from './machine.ts'
 import { probeFailure } from './gateway.ts'
 import { HostSnapshots } from './host-snapshots.ts'
+import type { GatewayRow } from './host/status-item.ts'
 import type { WorkerDeckClient } from '@workerdeck/client'
 import type { SidebarState, WireHost } from './bridge-protocol.ts'
 import { workspaceScope } from './workspace-scope.ts'
@@ -179,8 +181,14 @@ export class SessionsModel implements vscode.Disposable {
   // Every gateway that exists right now, which includes Host Mode’s own: the supervisor
   // registers `This machine` while it serves and unregisters it when it stops, so a stopped host is
   // absent from both halves rather than sitting in the denominator as a permanent miss.
-  gatewayRows(): { name: string; probe: 'connected' | 'unauthorized' | 'unreachable' | 'pending' }[] {
-    return this.#store.all().map((host) => ({ name: host.name, probe: this.#snapshots.get(host.id)?.probe ?? 'pending' }))
+  gatewayRows(): GatewayRow[] {
+    return this.#store.all().map((host) => {
+      const snap = this.#snapshots.get(host.id)
+      const probe = snap?.probe ?? 'pending'
+      const keepAwake = snap?.probe === 'connected' && keepAwakeCached(host)
+      const awake = keepAwake ? wakeSummary(wakeHolders(snap.sessions), host.name, keepAwake === 'always') : undefined
+      return { name: host.name, probe, ...(awake ? { awake } : {}) }
+    })
   }
 
   attentionCount(): number {
@@ -210,7 +218,6 @@ export class SessionsModel implements vscode.Disposable {
       const snap = this.#snapshots.get(host.id)
       const local = isLocalHostCached(host)
       const relay = relayOfCached(host)
-      const keepAwake = keepAwakeCached(host)
       const folder = scope?.roots.find((r) => (r.hostId ? r.hostId.toLowerCase() === host.id.toLowerCase() : local))?.path
       hosts.push({
         id: host.id,
@@ -222,7 +229,6 @@ export class SessionsModel implements vscode.Disposable {
         cwdSuggestion: folder ?? this.sessionsOf(host.id)[0]?.cwd,
         ...(host.managed ? { managed: true } : {}),
         ...(relay ? { relay } : {}),
-        ...(keepAwake ? { keepAwake } : {}),
       })
       if (snap?.probe === 'connected') {
         sessions[host.id] = snap.sessions
