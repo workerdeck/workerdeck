@@ -30,7 +30,6 @@ import bi.atomic.workerdeck.core.ffi.StepFold
 import bi.atomic.workerdeck.core.ffi.TeamLead
 import bi.atomic.workerdeck.core.ffi.TextEdit
 import bi.atomic.workerdeck.core.ffi.deleteSessionCall
-import bi.atomic.workerdeck.core.ffi.nameSessionCall
 import bi.atomic.workerdeck.core.ffi.projectIconCall
 import bi.atomic.workerdeck.core.ffi.updateAgentCall
 import bi.atomic.workerdeck.core.ffi.updateSessionCall
@@ -241,11 +240,10 @@ class SessionsModel(app: Application) : AndroidViewModel(app) {
     // Nil seed until the gateway has said it runs agents.
     fun canCreateAgent(hostId: String): Boolean = list.agentSeed(hostId, null, null) != null
 
-    // An agent form seeds itself from the list's gateway meta, so it is built here.
-    fun createModel(hostId: String, agent: Boolean, cwd: String, resume: String?): CreateModel? {
+    // The form seeds itself from the list's gateway meta, so it is built here.
+    fun createModel(hostId: String, cwd: String): CreateModel? {
         val client = clients[hostId] ?: return null
-        val form = if (agent) CreateForm.agent(cwd, list, hostId) else CreateForm.session(cwd, resume)
-        return CreateModel(form, client)
+        return CreateModel(CreateForm.agent(cwd, list, hostId), client)
     }
 
     // A search never outlives the screen: the stored config may carry one, so it is cleared at start.
@@ -274,17 +272,11 @@ class SessionsModel(app: Application) : AndroidViewModel(app) {
         return theirs.takeIf { it != mine }
     }
 
-    // An agent moves under the lead; a plain session becomes a named Member of it.
+    // An agent moves under the lead; an unnamed session never joins a team.
     fun join(row: ListRow, lead: TeamLead, crossOwner: Boolean = false) {
+        val agentId = row.agentId ?: return
         val crossing = if (crossOwner) true else null
-        act(row, "Could not join the team") { client ->
-            val agentId = row.agentId
-            if (agentId != null) {
-                client.perform(updateAgentCall(agentId, AgentPatch(lead = TextEdit.Set(lead.agentId), crossOwner = crossing)))
-            } else {
-                client.perform(nameSessionCall(row.sessionId, lead.agentId, crossing, row.conversation))
-            }
-        }
+        act(row, "Could not join the team") { it.perform(updateAgentCall(agentId, AgentPatch(lead = TextEdit.Set(lead.agentId), crossOwner = crossing))) }
     }
 
     fun leave(row: ListRow) {
@@ -308,10 +300,6 @@ class SessionsModel(app: Application) : AndroidViewModel(app) {
     fun changeAvatar(row: ListRow) {
         val agentId = row.agentId ?: return
         act(row, "Could not change the avatar") { it.perform(rerollAvatarCall(agentId, null)) }
-    }
-
-    fun makeAgent(row: ListRow) {
-        act(row, "Could not make an agent") { it.perform(nameSessionCall(row.sessionId, generation = row.conversation)) }
     }
 
     // An agent's name is the agent's; a session's title is `PATCH /sessions/:id`, and empty clears it.

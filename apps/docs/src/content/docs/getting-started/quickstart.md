@@ -1,6 +1,6 @@
 ---
 title: Quickstart
-description: Create a first session, run the workspace from source, then embed the panel in your own app.
+description: Create a first agent, run the workspace from source, then embed the panel in your own app.
 order: 3
 ---
 
@@ -36,18 +36,17 @@ against and the thing you ship are one code path. Edit that config directly; fla
 a routable interface to reach it from another device (`pnpm server --host 0.0.0.0`) and the CLI
 generates an auth key for you - printed once, reused across restarts.
 
-## Create a first session
+## Create a first agent
 
-In the dashboard:
+In the dashboard, the `+` opens New agent:
 
-1. Point the session at a project directory.
+1. Name it and point it at a project directory.
 2. Give it a prompt - plain text or a skill invocation like `/verify-content 42`.
 3. Pick a permission mode, and watch the live transcript.
 
 Tool calls not covered by the permission mode surface as approve/deny cards; the tool blocks
-until you decide, for as long as that takes (`--approval-timeout` sets a deadline). Closed or restarted-away sessions
-can be resumed from the SDK's on-disk store ("Resume a previous session") - the server backfills
-the prior transcript as replay events.
+until you decide, for as long as that takes (`--approval-timeout` sets a deadline). An agent survives a gateway
+restart: it sleeps and the next message wakes it, with the prior transcript backfilled as replay events.
 
 ## Minimal embed
 

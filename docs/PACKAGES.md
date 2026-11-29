@@ -731,7 +731,7 @@ the one `turn_result` shape codex and the provider report (`emitTurnResult`). Th
 extend `EngineRunner` (`src/lib/engine-runner.ts`), which holds the core, the config and the
 `LocalCommandQueue` as protected members and implements everything that was a one-line forward to
 them: `status`, `lastSeq`, `pendingApprovals`, `subscribe`, `eventAt`, `resolvePermission`,
-`carryCost`/`costState`, `fail`, `setTitle`, `queueLocalCommand` (behind `assertAccepting`, which
+`carryCost`/`costState`, `carryContext`/`contextState`, `fail`, `setTitle`, `queueLocalCommand` (behind `assertAccepting`, which
 the provider overrides to refuse a parked session first), the `user_message` echo, the approval
 deadline and the common `info()` fields (`baseInfo`). An engine overrides behaviour only;
 `coreHooks()` is how it hands `RunnerCore` its hooks, and it runs from the base constructor, so a
@@ -881,7 +881,7 @@ The record is the owner authority: a startup stamp on the index lands on the rec
 index over an `AgentStore`, keyed by the session id, the decorator, the one-level team rule, name
 suggestions), `services/agent-store.ts` (memory and JSON-file stores, `agentStore` option; the CLI
 wires `<state-dir>/agents.json`; a store is `{ list, apply }`, one transition's rows in one write),
-`routes/named-sessions.ts` (create named, naming and un-naming by PATCH, Edit settings, retire,
+`routes/named-sessions.ts` (create named, identity edits by PATCH, Edit settings, retire,
 startup `reconcileIdentity`),
 `routes/agents.ts` (operator-only `/agents`, whose lifecycle doors call the same cut). Session
 creation goes through `vetCreateRequest` and `factory.createRunner` like `POST /sessions`. Rules in
@@ -1305,7 +1305,7 @@ transports and needs none of it. Should a gateway ever mint short-lived WS ticke
 of `buildWsUrl` changes and callers do not. Its `buildWsUrl` builds the query through the same
 `sessionWsUrl` (`src/ws-url.ts`) that `openSocket` uses and only appends the key: it once dropped
 `truncateResults` and `imageRefs`, so every keyed gateway the dashboard added replayed in full.
-Protocol 2 calls: `nameSession(id, agent)` / `unnameSession(id)` (PATCH naming), `newConversation(id,
+Protocol 2 calls: `newConversation(id,
 { expectedGeneration, prompt?, target? })` (the cut), `discardAndCut(id, { expectedGeneration, inputRevision,
 prompt? })` after `unconfirmedInputOf(error)` read a refusal (`WorkerDeckError` keeps `code` and the JSON `body`),
 `retryConversationStart`, `settlePendingPrompt`,
@@ -1324,10 +1324,8 @@ waits in the outbox until the socket's `attached` names one. The client does not
 The conversation lifecycle is session-level only: `/agents` carries identity and team operations,
 and `POST /agents` refuses any field outside `CreateAgentRequest` (400 `unsupported field: ...`).
 `runTeamMove` (`src/team-move.ts`) is the one drop-to-join for every host. It throws only before
-its first change; after that it returns a `TeamMoveOutcome`: `committed` (`yes`, `no`, or `unknown`
-when the join got no answer and may still commit), `adopted` when it named an unnamed mover by
-PATCH (kept even when the join fails: "The session stays an agent"; the agent id is the session
-id), the invitation it opened across gateways, and siblings whose `order` failed. A
+its first change (an unnamed mover is refused there); after that it returns a `TeamMoveOutcome`: `committed` (`yes`, `no`, or `unknown`
+when the join got no answer and may still commit), the invitation it opened across gateways, and siblings whose `order` failed. A
 definite refusal (an HTTP answer below 500) withdraws its own invitation by the invitation's id
 (`withdrawInvitation`, a conditional `DELETE ?invite=`); an unknown join leaves it open (an invite
 that got no answer is reported as `state: 'unknown'` with no id, so nothing is withdrawn), and the
@@ -2511,14 +2509,14 @@ Serve hashed assets `immutable` and `index.html` with `no-cache`, or a deployed 
 reaches a browser that already has the old one. Routing needs no server support at all - the app
 uses hash history, so only `index.html` is ever requested.
 
-**Agents.** The header `+` is a split button: the main half opens `NewAgentDialog` (name, project,
-profile, permission mode, model, effort, brief, first prompt, the context-reset and sleep toggles,
-join a team, Private or Shared; "One-off session instead" hands over to the session dialog). The
+**Agents.** The dashboard creates agents only. The header `+` is a split button: the main half opens
+`NewAgentDialog` (a required name, project, profile, permission mode, model, effort, brief, first prompt,
+the context-reset and sleep toggles, join a team, Private or Shared), the menu holds New agent and Past
+agents; a project heading's `+` opens the same dialog preset with that gateway and folder. The
 sharing select defaults the way the gateway would (`newAgentSharing`: profile `defaults.sharing`,
 then `GatewayMeta.agents.sharing`) and is greyed when the gateway disallows sharing or a team is
 chosen; joining a lead of another owner needs a ticked "Join across owners" (`crossOwner`).
-`useHostMeta` reads each gateway's `/meta` once a minute for both `relays` and `agentDefaults`. A blank name lets the
-gateway pick one. `CwdField` and `EffortField` are shared with `RunForm`. Card verbs live in
+`useHostMeta` reads each gateway's `/meta` once a minute for both `relays` and `agentDefaults`. `CwdField` and `EffortField` are shared with `RunForm`. Card verbs live in
 `SessionCardMenu`, the card's context menu (`SessionBrowser`'s `rowMenu`: right click, or a touch long press;
 no hover icons and no `⋯`), errors as toasts; it opens with the owner, ends with Delete agent or Close session,
 and a top-level agent gets Share with other owners / Make private. Drag to join and the menu's Join both go through `teamMove` in
@@ -2734,19 +2732,15 @@ capitalised). `SessionExtras` reads `GET /sessions/:id` for the menu (files once
 skills by the resolved capabilities) and the info sheet. The composer's attachment state machine,
 kind rules and can-send are still Swift (the composer slice); only the upload call moved.
 
-**The create form** is `vm::create_form` (FFI `CreateForm`, built by `CreateForm.session` or, for an
-agent, `CreateForm.agent` over the `SessionList`, whose meta and profiles seed it and which it feeds
+**The create form** is `vm::create_form` (FFI `CreateForm`, built by `CreateForm.agent` over the `SessionList`, whose meta and profiles seed it and which it feeds
 the `/profiles` body). The app binds `CreateFormFields` through `update`, which answers the fields
 as kept: the form preselects `ProfileInfo.defaultModel` and never sends an empty model; a profile change
 adopts that profile's default mode, its default model too while the old default was untouched, and snaps
 a mode, a catalog or provider model, or an effort the new engine lacks back to what it offers (a catalog
 model to the profile's default; the web's `engineFormOptions` rule). `state()` is everything else the form draws; `call()` is the create.
 The request rules: trimmed strings, empty ones omitted (the model falls back to the profile's default); `cwd` omitted when the record says
-`hostCwd: false`; settings sources and budgets only when the record offers them; `resume` only
-with the `resume` capability, `forkSession` only with it and `forkSession`; bypass sends
-`allowDangerouslySkipPermissions`; a stored session's title rides `meta.title` while its id is
-still the one in the field. A session form's optional name (`agent_name`) creates it named
-(`agent: { name }`). An agent sends `sharing` only for an explicit choice outside a team,
+`hostCwd: false`; bypass sends `allowDangerouslySkipPermissions`. It creates agents only (`POST /agents`), and
+`can_submit` needs a trimmed name. An agent sends `sharing` only for an explicit choice outside a team,
 and `crossOwner` when its lead belongs to another owner. With no record of its own, a profile reads
 the static `ENGINE_CAPABILITIES` table (`ProfileEngine::capabilities`).
 
@@ -2841,8 +2835,8 @@ snapshots in `docs/NATIVE-CORE-SNAPSHOTS.md`; little-endian, no version byte):
   and what `discard_and_cut_call` binds), `uncertain_prompt_conversation` (a cut refused until Send again or Dismiss),
   `Session.archived_view` over the session's own conversations list, `past_agents`, the Delete agent strings. REST:
   `conversations_call`, `new_conversation_call`, `discard_and_cut_call`, `retry_conversation_start_call`,
-  `settle_pending_prompt_call`, all on `/sessions/:id/conversations`; Make agent and a team join are
-  `name_session_call` (`PATCH /sessions/:id { agent }`); `retire_agent_call` carries `expectedGeneration`.
+  `settle_pending_prompt_call`, all on `/sessions/:id/conversations`; an unnamed row never joins a team
+  (`team_leads` is empty for it); `retire_agent_call` carries `expectedGeneration`.
   Bookmarks are kept per conversation (`host:id#n`); marks of the older shape are dropped. Dates format in Rust from
   a UTC offset the platform passes, not the locale.
 

@@ -79,6 +79,12 @@ private let sessionJSON = """
    "permissionMode":"default"}}
   """
 
+private let agentJSON = """
+  {"agent":{"id":"ag_1","name":"Ada"},"session":{"id":"sess_1","status":"running","cwd":"/repo","createdAt":1722300000000,
+   "lastSeq":0,"pendingPermissionCount":0,"profile":"main","model":"claude-opus-4",
+   "permissionMode":"default"}}
+  """
+
 // MARK: - Tests
 
 @Suite("WorkerClient", .serialized)
@@ -105,12 +111,20 @@ struct WorkerClientTests {
     #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
   }
 
-  @Test func createSessionRoundTripsThroughTheEnvelope() async throws {
-    StubStore.shared.install { _ in StubResponse(status: 201, body: Data(sessionJSON.utf8)) }
+  private func agentForm() -> CreateForm {
+    let form = CreateForm.agent(cwd: "/repo", list: SessionList(configJson: nil, marksJson: nil), hostId: "h")
+    var fields = form.fields()
+    fields.agentName = "Ada"
+    _ = form.update(fields: fields)
+    return form
+  }
+
+  @Test func createAgentRoundTripsThroughTheEnvelope() async throws {
+    StubStore.shared.install { _ in StubResponse(status: 201, body: Data(agentJSON.utf8)) }
     let client = makeStubClient()
 
-    let body = try await client.perform(CreateForm.session(cwd: "/repo").call())
-    let created = try #require(createdSession(body: String(decoding: body, as: UTF8.self)))
+    let body = try await client.perform(agentForm().call())
+    let created = try #require(createdAgent(body: String(decoding: body, as: UTF8.self)))
 
     #expect(created.sessionId == "sess_1")
     #expect(created.cwd == "/repo")
@@ -128,7 +142,7 @@ struct WorkerClientTests {
 
     await #expect(throws: WorkerClientError(
       message: "profile 'ghost' is not declared", statusCode: 400)) {
-      _ = try await client.perform(CreateForm.session(cwd: "/repo").call())
+      _ = try await client.perform(agentForm().call())
     }
   }
 
@@ -165,18 +179,6 @@ struct WorkerClientTests {
 
     let request = try #require(StubStore.shared.requests.first)
     #expect(request.url?.absoluteString == "http://127.0.0.1:8787/v1/sessions/a%2Fb%20c")
-  }
-
-  @Test func buildsSdkSessionQueryString() async throws {
-    StubStore.shared.install { _ in StubResponse(body: Data(#"{"sdkSessions":[]}"#.utf8)) }
-    let client = makeStubClient()
-
-    _ = try await client.perform(listSdkSessionsCall(dir: "/repo", limit: 10, offset: 5, profile: "codex"))
-
-    let request = try #require(StubStore.shared.requests.first)
-    #expect(
-      request.url?.absoluteString
-        == "http://127.0.0.1:8787/v1/sdk-sessions?dir=%2Frepo&limit=10&offset=5&profile=codex")
   }
 
   @Test func postsPermissionDecisions() async throws {

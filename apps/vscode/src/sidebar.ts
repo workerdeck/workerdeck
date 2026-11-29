@@ -71,7 +71,7 @@ export type SidebarDelegate = {
   surfaceOf: (hostId: string, sessionId: string) => 'panel' | 'editor' | undefined
   moveToPanel: (hostId: string, sessionId: string) => Promise<void>
   revealGateways: (options: { add?: boolean }) => Promise<void>
-  newSession: (preset: { hostId: string; cwd?: string }) => Promise<void>
+  newAgent: (preset: { hostId: string; cwd?: string }) => Promise<void>
   unread: (rows: number, waiting: number) => void
   subagents: (running: number, sessions: number) => void
 }
@@ -226,8 +226,8 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
         this.#pushState()
         return
       }
-      case 'wd-new-session': {
-        await this.#delegate.newSession({ hostId: msg.hostId, cwd: msg.cwd })
+      case 'wd-new-agent': {
+        await this.#delegate.newAgent({ hostId: msg.hostId, cwd: msg.cwd })
         return
       }
       case 'wd-select-session': {
@@ -391,13 +391,6 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
           label: '$(debug-pause) Sleep',
           detail: 'Release the engine process; the next message wakes it',
           run: () => this.sleepSession(hostId, sessionId),
-        }
-      }
-      case 'makeAgent': {
-        return {
-          label: '$(person) Make agent',
-          detail: 'Keep this session as a named agent with an avatar',
-          run: () => this.#agentCall(hostId, 'could not make an agent', (client) => client.nameSession(sessionId, {})),
         }
       }
       case 'leaveTeam': {

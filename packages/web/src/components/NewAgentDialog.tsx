@@ -50,7 +50,6 @@ export interface NewAgentDialogProps {
   target?: RunTarget
   gatewayName?: string
   onCreated: (sessionId: string) => void
-  onOneOff: (target: RunTarget) => void
 }
 
 export function NewAgentDialog({
@@ -62,7 +61,6 @@ export function NewAgentDialog({
   target = {},
   gatewayName,
   onCreated,
-  onOneOff,
 }: NewAgentDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -80,7 +78,6 @@ export function NewAgentDialog({
             target={target}
             onCreated={onCreated}
             onCancel={() => onOpenChange(false)}
-            onOneOff={onOneOff}
           />
         </DialogBody>
       </DialogContent>
@@ -95,7 +92,6 @@ function NewAgentForm({
   target,
   onCreated,
   onCancel,
-  onOneOff,
 }: {
   sessions: SessionInfo[]
   leads: SessionRow[]
@@ -103,7 +99,6 @@ function NewAgentForm({
   target: RunTarget
   onCreated: (sessionId: string) => void
   onCancel: () => void
-  onOneOff: (target: RunTarget) => void
 }) {
   const form = useRunForm('session', target)
   const { engine } = form
@@ -126,6 +121,9 @@ function NewAgentForm({
   const crossOwner = leadRow !== undefined && owner !== leadOwner
 
   const create = async () => {
+    if (!trimmed) {
+      return
+    }
     const fields = form.sessionFields({ prompt: form.prompt.trim() || undefined })
     if (engine.capabilities.hostCwd !== false && !fields.cwd) {
       toast.error('Project directory is required')
@@ -141,7 +139,7 @@ function NewAgentForm({
         form.rememberCwd(fields.cwd)
       }
       const created = await gateway.createAgent({
-        name: trimmed || undefined,
+        name: trimmed,
         config: {
           cwd: fields.cwd,
           profile: fields.profile,
@@ -173,7 +171,7 @@ function NewAgentForm({
     <div className="flex flex-col gap-3">
       <label className="flex flex-col gap-1">
         <span className="text-label font-medium text-fg-3">Name</span>
-        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Leave empty for a suggested name" spellCheck={false} />
+        <Input value={name} onChange={(e) => setName(e.target.value)} spellCheck={false} />
       </label>
       <CwdField form={form} sessions={sessions} label="Project" />
       <div className="flex flex-wrap items-end gap-3">
@@ -264,20 +262,11 @@ function NewAgentForm({
           </Select>
         </label>
       </div>
-      <div className="mt-1 flex items-center gap-2 border-t border-border pt-3">
-        <Button
-          variant="link"
-          size="sm"
-          className="px-0 text-fg-3"
-          onClick={() => onOneOff({ hostId: target.hostId, cwd: form.cwd.trim() || target.cwd })}
-        >
-          One-off session instead
-        </Button>
-        <span className="flex-1" />
+      <div className="mt-1 flex items-center justify-end gap-2 border-t border-border pt-3">
         <Button variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-        <Button onClick={() => void create()} disabled={creating || (crossOwner && !acrossOwners)}>
+        <Button onClick={() => void create()} disabled={creating || !trimmed || (crossOwner && !acrossOwners)}>
           {creating ? <Spinner className="size-3.5 text-current" /> : <UserPlus className="size-4" />}
           {trimmed ? `Create ${trimmed}` : 'Create agent'}
         </Button>

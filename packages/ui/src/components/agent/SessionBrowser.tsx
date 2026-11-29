@@ -99,7 +99,7 @@ export interface SessionBrowserProps {
   relays?: HostRelays
   // Host ids whose gateway reports `GatewayMeta.keepAwake`: draws `KeepAwakeNote` under the list while one holds.
   keepAwake?: Readonly<Record<string, boolean | 'always' | undefined>>
-  // Draws a `+` on each project heading: start a session on that gateway, in that project's root.
+  // Draws a `+` on each project heading: start an agent on that gateway, in that project's root.
   onCreateInGroup?: (target: GroupTarget) => void
   emptyState?: ReactNode
   // The facet controls, drawn inline. A host with a header puts `SessionFiltersButton` there instead.
@@ -387,7 +387,7 @@ export function SessionBrowser({
         }
         actions={
           target && onCreateInGroup ? (
-            <HeadingAction label={`New session in ${label}`} onClick={() => onCreateInGroup(target)}>
+            <HeadingAction label={`New agent in ${label}`} onClick={() => onCreateInGroup(target)}>
               <Plus className="size-3" />
             </HeadingAction>
           ) : undefined

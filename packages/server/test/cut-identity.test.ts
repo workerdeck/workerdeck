@@ -315,8 +315,6 @@ describe('cross-store identity', () => {
     expect((await cut(second.base, session.id, 1, { prompt: 'go on' })).status).toBe(200)
     await settled(second.server, session.id)
     expect(second.built.at(-1)!.sent).toEqual(['go on'])
-    const renamed = await call(second.base, `/sessions/${session.id}`, 'PATCH', { agent: { name: 'Atlas' } }, { generation: 2 })
-    expect(renamed.body.session.agent).toMatchObject({ id: session.id, name: 'Atlas' })
   })
 
   it('finishes the close of a tombstoned team member on startup and releases nothing twice', async () => {
@@ -355,26 +353,6 @@ describe('cross-store identity', () => {
     expect(((await call(second.base, '/agents')).body.agents as AgentInfo[]).map((agent) => agent.id)).toEqual([lead.id])
     expect(diagnostics.map(String)).toContainEqual(expect.stringContaining(`agent Member (${member.id}) has no session record`))
     expect(second.server.registry.get(member.id)).toBeUndefined()
-  })
-
-  it('refuses to un-name a lead or a member, and leaves the record and the index as they were', async () => {
-    const dir = await fixture.stateDir()
-    const { server, base } = await gateway(dir)
-    const lead = await createNamed(base, 'Lead')
-    const member = await createNamed(base, 'Member', { lead: lead.id })
-    await settled(server, lead.id)
-    await settled(server, member.id)
-    const index = await readFile(join(dir, 'agents.json'), 'utf8')
-    for (const id of [lead.id, member.id]) {
-      const before = await server.records.get(id)
-      const refused = await call(base, `/sessions/${id}`, 'PATCH', { agent: null }, { generation: 1 })
-      expect(refused.status).toBe(409)
-      expect(await server.records.get(id)).toEqual(before)
-    }
-    expect(await readFile(join(dir, 'agents.json'), 'utf8')).toBe(index)
-    expect((await call(base, `/agents/${member.id}`, 'PATCH', { lead: null })).status).toBe(200)
-    expect((await call(base, `/sessions/${member.id}`, 'PATCH', { agent: null }, { generation: 1 })).status).toBe(200)
-    expect((await server.records.get(member.id))?.closedAt).toBeUndefined()
   })
 })
 

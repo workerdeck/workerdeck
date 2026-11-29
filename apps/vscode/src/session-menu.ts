@@ -11,7 +11,6 @@ export const SESSION_ACTIONS = [
   'clearGoal',
   'newConversation',
   'sleep',
-  'makeAgent',
   'leaveTeam',
   'addToTeam',
   'dissolveTeam',
@@ -63,12 +62,9 @@ export function sessionActions(info: SessionInfo, at: { surface?: 'editor' | 'pa
   if (canSleep(info)) {
     actions.push('sleep')
   }
-  if (!agent) {
-    actions.push('makeAgent')
-  }
   if (agent?.lead !== undefined) {
     actions.push('leaveTeam')
-  } else if (!agent?.leads && at.hasLeads) {
+  } else if (agent && !agent.leads && at.hasLeads) {
     actions.push('addToTeam')
   }
   if (agent?.leads) {

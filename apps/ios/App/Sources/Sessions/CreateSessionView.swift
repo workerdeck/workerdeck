@@ -2,32 +2,25 @@ import WorkerDeckCore
 import WorkerDeckKit
 import SwiftUI
 
-/// Start a session. Everything past cwd has a sane default, so the fast path is
-/// "tap a recent directory, tap Start"; the rest lives behind Advanced.
+/// Create an agent. Everything past its name and cwd has a sane default, so the
+/// fast path is "name it, tap a recent directory, tap Create".
 struct CreateSessionView: View {
   @Environment(HostContext.self) private var context
   @Environment(\.dismiss) private var dismiss
 
   /// The form's modal pickers, one at a time.
   private enum Sheet: String, Identifiable {
-    case folder, model, mode, resumeSession
+    case folder, model, mode
     var id: String { rawValue }
   }
 
   @State private var model: CreateSessionModel
-  @State private var showAdvanced = false
   @State private var sheet: Sheet?
   private let onCreated: (Created) -> Void
-  private let onAgentCreated: (Created) -> Void
 
-  init(
-    form: CreateForm, client: WorkerClient,
-    onAgentCreated: @escaping (Created) -> Void = { _ in },
-    onCreated: @escaping (Created) -> Void
-  ) {
+  init(form: CreateForm, client: WorkerClient, onCreated: @escaping (Created) -> Void) {
     _model = State(initialValue: CreateSessionModel(form: form, client: client))
     self.onCreated = onCreated
-    self.onAgentCreated = onAgentCreated
   }
 
   var body: some View {
@@ -41,18 +34,7 @@ struct CreateSessionView: View {
         }
       }
 
-      if model.state.isAgent {
-        agentSection(model)
-      } else {
-        Section {
-          TextField("Name (optional)", text: $model.fields.agentName)
-            .textInputAutocapitalization(.words)
-            .autocorrectionDisabled()
-            .accessibilityIdentifier("create-name")
-        } footer: {
-          Text("A named session is an agent: it keeps its name, avatar and conversations.")
-        }
-      }
+      agentSection(model)
 
       Section {
         HStack(spacing: 8) {
@@ -132,59 +114,6 @@ struct CreateSessionView: View {
       } footer: {
         Text("Optional. Slash commands work here too, e.g. `/wrapup`.")
       }
-
-      if !model.state.isAgent {
-      Section {
-        DisclosureGroup("Advanced", isExpanded: $showAdvanced) {
-          // Sections the capability record forswears are hidden, not disabled:
-          // an affordance the engine has no meaning for is not a choice.
-          if model.state.settingSources {
-            Toggle("User settings", isOn: $model.fields.userSettings)
-            Toggle("Project settings", isOn: $model.fields.projectSettings)
-            Toggle("Local settings", isOn: $model.fields.localSettings)
-          }
-          Toggle("Stream partial messages", isOn: $model.fields.partialMessages)
-          if model.state.budgets {
-            LabeledContent("Max turns") {
-              TextField("unlimited", text: $model.fields.maxTurns)
-                .keyboardType(.numberPad)
-                .multilineTextAlignment(.trailing)
-            }
-            LabeledContent("Max budget (USD)") {
-              TextField("unlimited", text: $model.fields.maxBudgetUsd)
-                .keyboardType(.decimalPad)
-                .multilineTextAlignment(.trailing)
-            }
-          }
-          if model.state.resume {
-            HStack(spacing: 8) {
-              TextField("Resume session id", text: $model.fields.resume)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .font(.caption.monospaced())
-              // Typing a stored id on a phone is as bad as typing a path, and
-              // the same answer applies: the picker lists what the server's
-              // disk holds, the field stays authoritative, so an id from
-              // anywhere else can still be pasted.
-              if model.state.listSessions {
-                Button {
-                  sheet = .resumeSession
-                } label: {
-                  Image(systemName: "clock.arrow.circlepath")
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.tint)
-                .accessibilityLabel("Browse stored sessions")
-              }
-            }
-            if model.state.showsFork {
-              Toggle("Fork instead of continue", isOn: $model.fields.forkSession)
-                .disabled(model.fields.resume.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-          }
-        }
-      }
-      }
     }
     .navigationTitle(model.state.title)
     .navigationBarTitleDisplayMode(.inline)
@@ -195,11 +124,7 @@ struct CreateSessionView: View {
         } else {
           Button(model.state.submitLabel) {
             Task {
-              if model.state.isAgent {
-                if let created = await model.submitAgent() { onAgentCreated(created) }
-              } else if let created = await model.submit() {
-                onCreated(created)
-              }
+              if let created = await model.submit() { onCreated(created) }
             }
           }
           .disabled(!model.canSubmit)
@@ -214,33 +139,23 @@ struct CreateSessionView: View {
         }
       case .model:
         ModelPickerSheet(picker: model.modelPicker, onSelect: { model.fields.model = $0 ?? "" })
-      case .resumeSession:
-        StoredSessionPickerView(model: model)
       case .mode:
         ModePickerSheet(picker: model.modePicker, onSelect: { model.fields.permissionMode = $0 })
       }
     }
-    .task {
-      await model.loadProfiles()
-      // Arriving from Resume: the advanced section holds the pre-filled ids, so
-      // open it rather than hide what the user is about to act on.
-      if !model.fields.resume.isEmpty { showAdvanced = true }
-    }
+    .task { await model.loadProfiles() }
   }
 }
 
-/// Pick a stored SDK session to resume - the rows the sessions list's Resume
-/// tab draws, but scoped to this form: the cwd field's directory (blank lists
-/// the whole store) and the chosen profile's engine store. Picking one fills
-/// the id field (and adopts the thread's directory); both stay editable.
 extension CreateSessionView {
   @ViewBuilder
   fileprivate func agentSection(_ model: CreateSessionModel) -> some View {
     @Bindable var model = model
     Section {
-      TextField("Name (the gateway suggests one)", text: $model.fields.agentName)
+      TextField("Name", text: $model.fields.agentName)
         .textInputAutocapitalization(.words)
         .autocorrectionDisabled()
+        .accessibilityIdentifier("create-name")
       if !model.state.leads.isEmpty {
         Picker("Team", selection: $model.fields.lead) {
           Text("None").tag(String?.none)
@@ -267,72 +182,6 @@ extension CreateSessionView {
       Text("Brief")
     } footer: {
       Text("Optional. Given to the agent as standing instructions in every conversation.")
-    }
-  }
-}
-
-private struct StoredSessionPickerView: View {
-  let model: CreateSessionModel
-
-  @Environment(\.dismiss) private var dismiss
-  @State private var summaries: [SdkSession]?
-  @State private var errorText: String?
-
-  var body: some View {
-    NavigationStack {
-      Group {
-        if let errorText {
-          ContentUnavailableView {
-            Label("Couldn't list sessions", systemImage: "exclamationmark.triangle")
-          } description: {
-            Text(errorText)
-          } actions: {
-            Button("Try again") { Task { await load() } }
-          }
-        } else if let summaries {
-          if summaries.isEmpty {
-            ContentUnavailableView {
-              Label("Nothing to resume", systemImage: "clock.arrow.circlepath")
-            } description: {
-              Text(
-                model.fields.cwd.trimmingCharacters(in: .whitespaces).isEmpty
-                  ? "No stored sessions on this server."
-                  : "No stored sessions for this directory. Clear the working directory to list every stored session.")
-            }
-          } else {
-            List(summaries, id: \.sessionId) { summary in
-              Button {
-                model.adoptStoredSession(summary)
-                dismiss()
-              } label: {
-                SdkSessionRowView(summary: summary)
-              }
-              .buttonStyle(.plain)
-            }
-            .listStyle(.plain)
-          }
-        } else {
-          ProgressView()
-        }
-      }
-      .navigationTitle("Resume session")
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Cancel") { dismiss() }
-        }
-      }
-    }
-    .task { await load() }
-  }
-
-  private func load() async {
-    errorText = nil
-    summaries = nil
-    do {
-      summaries = try await model.loadResumeCandidates()
-    } catch {
-      errorText = SessionListModel.describe(error)
     }
   }
 }

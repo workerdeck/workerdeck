@@ -884,7 +884,7 @@ pub fn toggle_team_expanded(config: &ViewConfig, row: &SessionRow) -> ViewConfig
 
 pub fn is_member_pinned(config: &ViewConfig, row: &SessionRow) -> bool {
     let key = row_key(row);
-    config.pinned_members.as_deref().unwrap_or_default().iter().any(|k| *k == key)
+    config.pinned_members.as_deref().unwrap_or_default().contains(&key)
 }
 
 pub fn toggle_member_pinned(config: &ViewConfig, row: &SessionRow) -> ViewConfig {
@@ -1260,20 +1260,18 @@ pub fn clear_filters(config: &ViewConfig) -> ViewConfig {
 }
 
 // Top-level agents on the row's gateway that could take it as a member: leads first, then solo agents. The web's
-// `teamLeads` (`SessionCardActions.tsx`), for the row menu's "Add to team".
+// `teamLeads` (`SessionCardActions.tsx`), for the row menu's "Add to team". Only a solo agent moves; an unnamed
+// session never joins a team.
 pub fn team_leads<'a>(rows: &'a [SessionRow], row: &SessionRow) -> Vec<&'a SessionRow> {
-    let agent = row.info.agent.as_ref();
-    if agent.is_some_and(|a| a.lead.is_some() || a.leads == Some(true)) {
+    let Some(agent) = row.info.agent.as_ref() else { return Vec::new() };
+    if agent.lead.is_some() || agent.leads == Some(true) {
         return Vec::new();
     }
     let open: Vec<&SessionRow> = rows
         .iter()
         .filter(|other| {
             other.info.agent.as_ref().is_some_and(|candidate| {
-                other.host_id == row.host_id
-                    && other.info.id != row.info.id
-                    && candidate.lead.is_none()
-                    && agent.is_none_or(|a| a.id != candidate.id)
+                other.host_id == row.host_id && other.info.id != row.info.id && candidate.lead.is_none() && agent.id != candidate.id
             })
         })
         .collect();
@@ -1324,7 +1322,7 @@ mod tests {
     }
 
     #[test]
-    fn team_leads_offer_leads_first_then_solo_agents_on_the_same_gateway() {
+    fn team_leads_offer_a_solo_agent_leads_on_the_same_gateway() {
         let rows = vec![
             agent_row("h", "solo", serde_json::json!({ "id": "a-solo", "name": "Solo" })),
             agent_row("h", "lead", serde_json::json!({ "id": "a-lead", "name": "Lead", "leads": true })),
@@ -1332,8 +1330,7 @@ mod tests {
             agent_row("other", "far", serde_json::json!({ "id": "a-far", "name": "Far", "leads": true })),
         ];
         let plain = agent_row("h", "plain", serde_json::Value::Null);
-        let ids: Vec<&str> = team_leads(&rows, &plain).iter().map(|r| r.info.id.as_str()).collect();
-        assert_eq!(ids, ["lead", "solo"]);
+        assert!(team_leads(&rows, &plain).is_empty());
         let ids: Vec<&str> = team_leads(&rows, &rows[0]).iter().map(|r| r.info.id.as_str()).collect();
         assert_eq!(ids, ["lead"]);
         assert!(team_leads(&rows, &rows[1]).is_empty());

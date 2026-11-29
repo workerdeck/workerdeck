@@ -30,8 +30,8 @@ starts conversation n+1 under the same id. A number is never reused, not even af
 past conversation stays readable from the engine's own store (see [Conversations](#conversations)).
 
 A session may be **named**: `SessionInfo.agent` (an `AgentRef`: name, avatar, team) is what every
-client calls an agent. Naming and un-naming are a `PATCH` on the same id, so an agent is a session,
-optionally named, and never a second record.
+client calls an agent. An agent is named at create and keeps its name until it is deleted; it is a
+session, never a second record. Unnamed sessions come from the API, embedded hosts and job runs.
 
 `SessionAddress` (`{ id, conversation? }`) is where a view points: absent `conversation` is the
 current one, which a cut moves on under the same address; a number is a read-only past
@@ -172,8 +172,8 @@ history socket is read-only.
   sets `meta.title`, an explicit `null` clears it so the derived title (the first prompt) comes
   back, and omitting it leaves the name alone. A rename never reaches the model. `statusLabel`
   sets or clears the one-line status. `agent` (`SessionAgentRequest`: name, brief, lead, owner,
-  sharing, ...) names the session or updates a named one's identity, and `agent: null` un-names it
-  (operator only; refused while it leads or belongs to a team). `config` (`SessionSettingsPatch`:
+  sharing, ...) updates an agent's identity (operator only; 409 on an unnamed session, 400 for
+  `agent: null`). `config` (`SessionSettingsPatch`:
   `cwd`, `profile`, `model`, `reasoningEffort`, `permissionMode`, `agentContextReset`) sets what the
   **next** conversation starts from, never the running one; the response then carries `settings`.
 

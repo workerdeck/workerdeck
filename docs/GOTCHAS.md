@@ -33,7 +33,11 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
   mid-session context clear. `CostLedger` (`core/src/lib/cost-ledger.ts`) is what keeps the session
   total whole: `observeCumulative` for an engine that reports a running total (claude),
   `observeDelta` for one that does not (codex, provider), `rollover()` at a `conversation_reset`,
-  and `carryCost()` at rebuild from the `costState()` the park record saved.
+  and `carryCost()` at rebuild from the `costState()` the park record saved. The context meter rides
+  the same seam: a dormant or live record saves `contextState()` (the last full `context_usage`, also
+  re-saved when a reading lands after the turn went idle) and the rebuild's `carryContext()` seeds the
+  fresh log with it as an event that is not activity, so every client shows the meter before the
+  first turn. A cut never carries it.
 - **A rebuilt claude process does not reliably count from zero, so its carry is reconciled, not
   added.** The CLI writes a `cost-state` line into its own transcript and restores `totalCostUSD` and
   `modelUsage` from it on a resume or a fork, so the woken process's first result already carries the
@@ -1904,8 +1908,7 @@ session, named or not, cuts the same way (§ Conversation cut).
   of a team across owners); `syncSettingsCache` reconciles settings and owner from the record
   before every update, after an index write that refused or threw, and at startup. An owner
   transfer rewrites `owner` in the record, `requested`, `running`, the runtime's info and config,
-  parking's remembered config and the live runner, so a wake, a cut or a restart keep it, also
-  after an un-name. `AgentInfo.config`
+  parking's remembered config and the live runner, so a wake, a cut or a restart keep it. `AgentInfo.config`
   reads set and cleared engine settings from `requested`, so it shows the profile the create pinned.
 - **Create named: record, index row, start.** `POST /agents` and `POST /sessions { agent }` open
   the record (read back), write the index row in `createRunner`'s `beforeStart`, then start the
@@ -1920,18 +1923,17 @@ session, named or not, cuts the same way (§ Conversation cut).
   A failed start is Retry start. A named create's intent also carries its identity (the index row
   it is about to write, avatar recipe and brief included, held only until the start is durable),
   and its first start never runs without the row: recovery writes a missing row from that copy
-  under the same validation, and a refusal (the name taken since, a join to another gateway that
-  did not finish) leaves `startFailed` with the reason, no engine started, until naming it by PATCH
-  and Retry start complete it. A cut behind a first start waits at most `agentStartupTimeoutMs`,
+  under the same validation, under a free variant of the name (`Atlas 2`) when another agent took
+  it since. A join to another gateway that did not finish leaves `startFailed` with the reason and
+  no engine started; delete it and create it again. A cut behind a first start waits at most `agentStartupTimeoutMs`,
   then answers 409. While
   the intent is owed a record with no runner lists as `starting`. A failed index write closes the
   runner and discards the record. Shutdown leaves in-flight intents for the next generation.
-- **Naming is a PATCH.** `PATCH /sessions/:id { agent }` names an unnamed session (operator only,
-  owner resolved as for a create) or updates a named one; `{ agent: null }` un-names it and is
-  refused while it leads, belongs to, or is joining a team. Un-naming touches only the index.
-  There is no adopt: `POST /agents` refuses every field outside `CreateAgentRequest` with 400
-  (`unsupported field: adopt`), never creating a different session. `runTeamMove` names an unnamed mover
-  with PATCH, and the member's id is the session's own.
+- **A name is given at create and kept.** `PATCH /sessions/:id { agent }` only edits an agent's
+  identity (operator only): an unnamed session is a 409 and `{ agent: null }` a 400. There is no
+  adopt: `POST /agents` refuses every field outside `CreateAgentRequest` with 400
+  (`unsupported field: adopt`), never creating a different session. `runTeamMove` refuses an
+  unnamed mover before any change.
 - **Retire: hold, tombstone, then close.** `DELETE /agents/:id { expectedGeneration }` and `DELETE
   /sessions/:id` on a named session take the lifecycle locks of the agent and every member (sorted,
   one acquisition), re-check that the team did not change and the conversation is the one named,
@@ -2000,7 +2002,7 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
   because the index row is written only after the runner is built.
 - **`/agents` is operator-only** (route auth `operator`, the same 404 as a missing route): the brief
   is model-visible text.
-- **Every agent write is one serial transition** (`AgentService`: `create`, `patch`, `unname`,
+- **Every agent write is one serial transition** (`AgentService`: `create`, `patch`,
   `update`, `retire`, `drop`, `reserveJoin`). Validation, reservation and the write run together against
   the record as it is at write time, so two concurrent moves cannot form a cycle and a write
   prepared before an await (a reconcile answer) patches only its own fields and never restores an

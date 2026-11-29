@@ -346,6 +346,8 @@ the auth key reaches the child through **`WORKERDECK_AUTH_KEY` in its environmen
 because `ps` is world-readable. A non-loopback bind or `workerdeck.host.remote` forces a key
 whatever `requireAuthKey` says; a non-loopback bind announces itself once with a Copy Auth Key
 action. **WorkerDeck Host: Copy Auth Key** (also in the status item's menu) copies it again any time.
+The Gateways status item's tooltip also carries the keep-awake line per gateway (`wakeSummary`, from
+`gatewayRows()`); the sidebar does not draw it, unlike the dashboard's session list.
 
 **One key store: `<state-dir>/auth-key` (0600).** It is the same file a CLI started on that state
 dir reads, so a hand-started `workerdeck --remote` and Host Mode agree on one key, and `workerdeck
@@ -590,8 +592,8 @@ persists wherever the config does (`globalState` here, `localStorage` on the das
 what the step filters let through, so `active` shells and sub-agents count only the live ones. A card
 rendered without `onToggleSteps` (the dev preview, the demo) keeps the state itself. Native apps still draw
 the rows.
-A project heading's `+` posts `wd-new-session {hostId, cwd}`, and the host runs the ordinary
-new-session flow with that preset (`createSession(deps, preset)`): adapters narrowed to that
+A project heading's `+` posts `wd-new-agent {hostId, cwd}`, and the host runs the ordinary
+new-agent flow with that preset (`createAgent(deps, preset)`): adapters narrowed to that
 gateway and the folder step skipped, so a gateway with one profile goes straight to the model pick.
 Custom groups ride the view config, so they persist in `globalState` beside the rest of it.
 Grouping by project **suppresses it on the row** and
@@ -637,9 +639,10 @@ misalignment.
 
 ### Overflow menu, rename & theme colours
 
-**Agents.** `workerdeck.newAgent` (the person icon in the Sessions title) runs the New Session flow
-and then asks for a name and a brief (`createAgent` in `new-session.ts`). Team verbs live in the
-card's `⋯` QuickPick (`#teamItems` in `sidebar.ts`): Make agent (`nameSession`), Add to team, Leave team,
+**Agents.** `workerdeck.newAgent` (the `+` in the Sessions title) is the only create: adapter,
+folder, model, then a required name and an optional brief (`createAgent` in `new-agent.ts`). There is no
+New Session and no Resume. Team verbs live in the
+card's `⋯` QuickPick (`#teamItems` in `sidebar.ts`): Add to team, Leave team,
 Dissolve team, Conversations, Delete agent. Faces ride the session list (`AgentRef.face`), so the
 webviews draw them with no fetch. **Change avatar** is the one menu entry that does not stay
 native: a menu cannot draw faces, so it posts `wd-avatar-picker` and the sidebar webview opens
@@ -655,8 +658,7 @@ never touched and a remote gateway works the same. `jsonValidation` binds
 `media/agent-settings.schema.json` to `*.agent.json` for completion and hovers; unknown keys and a
 `brief` key are refused on save with the reason. After a save, an idle agent is offered *New
 conversation now*, since the config (the record's `requested`) applies at the next conversation. Drag to join posts
-`wd-team-move` (session ids; `runTeamMove` names a plain session by PATCH, so its agent id is its session id, then
-patches `order` for it and its siblings).
+`wd-team-move` (session ids; `runTeamMove` refuses a plain session, then patches `order` for the mover and its siblings).
 Drag and Add to team share `#moveIntoTeam`: a join between two owners asks in a modal first, and
 the `TeamMoveOutcome` (`packages/client`) comes back as one message, with a Withdraw invitation
 button while an invitation stays open. The QuickPick title carries the owner; a top-level agent
@@ -832,13 +834,9 @@ were missing; with the controls now behind a toggle it is the only thing standin
 scoped-by-default list and "my sessions are gone". A scoped-empty list still offers "show
 all folders" rather than the generic clear-filters dead end.
 
-### Resume & dev reload
+### Rename & dev reload
 
-**Resume** is the same QuickPick rails as create (`workerdeck.resumeSession`), diverging only
-at the last step: `listSdkSessions` for the chosen directory *and profile* - the engine store
-is per-engine, so another profile's ids mean nothing here - gated on the capability record's
-`listSessions`, and a pick is the same create call with `resume` set and no first prompt (the
-engine replays the thread; a prompt on top would be an unasked-for turn). A session rename is a gateway edit
+A session rename is a gateway edit
 (`PATCH /sessions/:id` → `meta.title`), never a local override, so every client sees the
 same name; it is reached by double-clicking the title, everything else the card can do being
 in the `⋯` QuickPick. `src/dev-reload.ts` is development-mode only: a webview rebuild
@@ -1503,14 +1501,14 @@ folded group shows one warning icon when a member needs a person (`fold_summary`
 folds every group over 220 ms. A lead's session screen draws the fleet strip (`CoreFleetStrip`, the core's `SessionList.fleet`) under
 its header: one line per Member that needs you, a tap opens it, Retry start on a failed start (disabled while one is in flight); the list's poll keeps running while a session that
 may lead (`SessionList.mayLead`, over the unfiltered rows: an agent that is no one's member, or one not read yet) is on
-top of the stack so the strip stays current. Verbs follow the web menu (rename, status, avatar, make agent, add to
-team, leave, dissolve, sharing, new conversation, conversations, delete agent), from a long
+top of the stack so the strip stays current. Verbs follow the web menu (rename, status, avatar, add to
+team (agents only), leave, dissolve, sharing, new conversation, conversations, delete agent), from a long
 press and swipes (leading rename and new conversation). A project heading has no `+`: its long-press menu holds New
-session. The docked approval or question (`CorePromptCard`) draws in the terminal vocabulary of the web's
+agent (only when the gateway runs agents). The docked approval or question (`CorePromptCard`) draws in the terminal vocabulary of the web's
 `TerminalPermissionPrompt` / `TerminalQuestionPrompt`: numbered `❯ 1.` choice rows, a tab strip with a Submit tab and
-a review step for questions (`UIPREVIEW=core UIPREVIEW_CORE=question|permission`). Make agent and a team join name the session in
-place (`name_session_call`, `PATCH /sessions/:id { agent }`). New agent reuses the New session form with an
-agent section (name, team, sharing, brief); New session has an optional name, which creates it named. Team moves are **same-gateway only** on the phone;
+a review step for questions (`UIPREVIEW=core UIPREVIEW_CORE=question|permission`). The `+` is New agent only
+(a required name, team, sharing, brief); there is no New session, no Resume tab and no Make agent, and an unnamed
+row never joins a team. Team moves are **same-gateway only** on the phone;
 cross-gateway invitations stay on the web and VS Code. `UIPREVIEW=teams`
 draws every state from canned rows.
 
@@ -1622,9 +1620,9 @@ The Android app's Gradle root (outside pnpm and turbo): **`:core`**, an Android 
   generation, performs), attachments (refusal, `imagePlan` keep-or-JPEG, upload, chips), shell mode
   via `leadingTrigger`, the note and Send now (`view().wakeAt`). Kotlin holds no composer rule.
   `@` needs host files on the gateway: a 404 switches file search off for that screen.
-- **New session / New agent is the core's `CreateForm`** (`sessions/CreateModel.kt`, `CreateScreen.kt`), behind the
-  list's `+` (one entry per gateway; New agent only once the gateway's `/meta`, which `SessionsModel` feeds the list,
-  says it runs agents). Kotlin moves bytes and keeps the per-gateway recent folders; every field rule, the sheets'
+- **New agent is the core's `CreateForm`** (`sessions/CreateModel.kt`, `CreateScreen.kt`), behind the
+  list's `+` and a project heading's `+`, listing only gateways whose `/meta` (fed by `SessionsModel`) says they run
+  agents; hidden when none does. There is no New session, no resume and no Make agent. Kotlin moves bytes and keeps the per-gateway recent folders; every field rule, the sheets'
   rows and the request are the core's. The folder picker is `HostFiles.folders()` (`sessions/FolderPicker.kt`).
 - **Meters, extras and files are core readings too.** The status strip's rings and the Context/Usage sheets draw
   `Session.usage(now)` (`session/UsageSheets.kt`); `SessionModel` polls `GET /v1/profiles` every 60 s only once a

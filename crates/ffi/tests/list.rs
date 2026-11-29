@@ -300,9 +300,14 @@ fn leaving_after_an_unseen_cut_marks_none_of_the_next_conversations_prose() {
 #[test]
 fn team_leads_name_the_agents_a_row_could_join() {
     let list = SessionList::new(None, None);
-    let sessions = [idle("plain", ""), idle("lead", r#","agent":{"id":"L","name":"Lead","leads":true}"#)];
+    let sessions = [
+        idle("plain", ""),
+        idle("solo", r#","agent":{"id":"S","name":"Solo"}"#),
+        idle("lead", r#","agent":{"id":"L","name":"Lead","leads":true}"#),
+    ];
     list.set_host("h1".into(), "mac".into(), true, body(&sessions)).unwrap();
-    let leads = list.team_leads("h1".into(), "plain".into());
+    assert!(list.team_leads("h1".into(), "plain".into()).is_empty());
+    let leads = list.team_leads("h1".into(), "solo".into());
     assert_eq!(leads.len(), 1);
     assert_eq!((leads[0].session_id.as_str(), leads[0].agent_id.as_str(), leads[0].name.as_str()), ("lead", "L", "Lead"));
 }
@@ -447,15 +452,19 @@ fn a_drag_reorders_a_member_inside_its_team_and_joins_another() {
 }
 
 #[test]
-fn a_plain_session_dropped_on_a_solo_agent_joins_it() {
+fn a_solo_agent_dropped_on_another_joins_it_and_a_plain_session_never_does() {
     let list = SessionList::new(Some(r#"{"groupBy":"none"}"#.into()), None);
-    let sessions = [idle("solo", r#","agent":{"id":"S","name":"S"}"#), idle("plain", "")];
+    let sessions =
+        [idle("solo", r#","agent":{"id":"S","name":"S"}"#), idle("other", r#","agent":{"id":"O","name":"O"}"#), idle("plain", "")];
     list.set_host("h1".into(), "mac".into(), true, body(&sessions)).unwrap();
     let frame = |key: &str, top: f64| DragFrame { key: format!("h1:{key}"), top, height: 36.0 };
+    let frames = || vec![frame("solo", 0.0), frame("other", 40.0), frame("plain", 80.0)];
     list.begin_drag("h1:plain".into());
-    let target = list.drag_move(vec![frame("solo", 0.0), frame("plain", 40.0)], 58.0).unwrap();
-    assert_eq!(target.join, None);
-    let target = list.drag_move(vec![frame("solo", 0.0), frame("plain", 40.0)], 18.0).unwrap();
+    assert_eq!(list.drag_move(frames(), 18.0).unwrap().join, None);
+    list.end_drag(false);
+    list.begin_drag("h1:other".into());
+    assert_eq!(list.drag_move(frames(), 58.0).unwrap().join, None);
+    let target = list.drag_move(frames(), 18.0).unwrap();
     assert_eq!(target.join.as_deref(), Some("h1:solo"));
     assert!(matches!(list.end_drag(true), ListDrop::Team { order: 0.0, .. }));
 }

@@ -15,7 +15,6 @@ import type {
   NewConversationRequest,
   NewConversationResponse,
   RetireAgentRequest,
-  SessionAgentRequest,
   RetiredAgentInfo,
   UpdateAgentRequest,
   CreateJobRequest,
@@ -151,16 +150,6 @@ export class WorkerDeckClient {
 
   async updateSession(id: string, patch: UpdateSessionRequest): Promise<SessionInfo> {
     return await this.#pick('PATCH', this.#sess(id), 'session', patch)
-  }
-
-  // Names the session (what the UI calls an agent) under the same id; operator only.
-  async nameSession(id: string, agent: SessionAgentRequest): Promise<SessionInfo> {
-    return await this.updateSession(id, { agent })
-  }
-
-  // Refused (409) while the session leads or belongs to a team.
-  async unnameSession(id: string): Promise<SessionInfo> {
-    return await this.updateSession(id, { agent: null })
   }
 
   // What the next conversation starts from; it applies at the next cut, never to the running one. `null` clears a setting.

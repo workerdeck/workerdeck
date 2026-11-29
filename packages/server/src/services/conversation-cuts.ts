@@ -760,7 +760,7 @@ export class ConversationCuts {
   }
 
   // A named first start never runs without its index row: the row is there, or written now from the record's copy
-  // under the same validation, or the start is refused (a name taken since) and stays recoverable.
+  // (under a free variant of its name when another agent took it since), or the start is refused.
   async #restoreIdentity(record: SessionRecord): Promise<string | undefined> {
     const ctx = this.#ctx
     const pending = record.identity!
@@ -768,9 +768,10 @@ export class ConversationCuts {
       return undefined
     }
     if (pending.remoteLead !== undefined) {
-      return 'its join to a team on another gateway did not finish; name it again'
+      return 'its join to a team on another gateway did not finish; delete it and create it again'
     }
-    const created = await ctx.agents.create(pending.agent, undefined, pending.crossOwner === true)
+    const agent = { ...pending.agent, name: ctx.agents.freeName(pending.agent.name) }
+    const created = await ctx.agents.create(agent, undefined, pending.crossOwner === true)
     return 'error' in created && 'status' in created ? created.error : undefined
   }
 

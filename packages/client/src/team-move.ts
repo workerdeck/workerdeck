@@ -1,8 +1,7 @@
 import type { GatewayRelayMeta } from '@workerdeck/protocol'
 import type { WorkerDeckClient } from './index.ts'
 
-// A drop in a session list, as the gateways see it. `lead: null` leaves the team; a mover without an agent is
-// named first (a PATCH, under the same id). `hostId` is the client's own name for a gateway, never its relay name. `crossOwner` carries the
+// A drop in a session list, as the gateways see it. `lead: null` leaves the team; only an agent can join one. `hostId` is the client's own name for a gateway, never its relay name. `crossOwner` carries the
 // person's confirmation that the mover and the lead belong to different owners.
 export type TeamMovePlan = {
   mover: { hostId: string; sessionId: string; agentId?: string; owner?: string }
@@ -25,7 +24,6 @@ export type TeamInvitation = {
 export type TeamMoveOutcome = {
   committed: 'yes' | 'no' | 'unknown'
   error?: string
-  adopted?: { hostId: string; agentId: string }
   invitation?: TeamInvitation
   unordered?: Array<{ hostId: string; agentId: string }>
 }
@@ -44,11 +42,14 @@ export async function runTeamMove(
     throw new Error('that gateway is not configured here')
   }
   const lead = plan.lead
+  const agentId = plan.mover.agentId
   let outcome: TeamMoveOutcome
   if (!lead) {
-    outcome = plan.mover.agentId ? settle(await step(client.updateAgent(plan.mover.agentId, { lead: null }))) : { committed: 'yes' }
+    outcome = agentId ? settle(await step(client.updateAgent(agentId, { lead: null }))) : { committed: 'yes' }
+  } else if (!agentId) {
+    throw new Error('only an agent can join a team, and this session is not one')
   } else if (lead.hostId === plan.mover.hostId) {
-    outcome = await sameGateway(plan, client, lead.agentId)
+    outcome = await sameGateway(plan, client, agentId, lead.agentId)
   } else {
     const leadClient = clientOf(lead.hostId)
     const leadRelay = relayOf(lead.hostId)
@@ -58,6 +59,7 @@ export async function runTeamMove(
     }
     outcome = await acrossGateways(
       plan,
+      agentId,
       client,
       leadClient,
       { hostId: lead.hostId, agentId: lead.agentId, gateway: leadRelay.gateway },
@@ -77,47 +79,27 @@ export async function runTeamMove(
   return unordered.length ? { ...outcome, unordered } : outcome
 }
 
-async function sameGateway(move: TeamMovePlan, gateway: WorkerDeckClient, leadId: string): Promise<TeamMoveOutcome> {
-  const order = orderOf(move)
+async function sameGateway(move: TeamMovePlan, gateway: WorkerDeckClient, agentId: string, leadId: string): Promise<TeamMoveOutcome> {
   const crossOwner = move.crossOwner ? { crossOwner: true } : {}
-  if (move.mover.agentId) {
-    return settle(await step(gateway.updateAgent(move.mover.agentId, { lead: leadId, ...order, ...crossOwner })))
-  }
-  const named = await step(gateway.nameSession(move.mover.sessionId, { lead: leadId, ...crossOwner }))
-  if (!named.ok || move.order === undefined) {
-    return settle(named)
-  }
-  const agentId = move.mover.sessionId
-  const ordered = await step(gateway.updateAgent(agentId, order))
-  return ordered.ok ? { committed: 'yes' } : { committed: 'yes', unordered: [{ hostId: move.mover.hostId, agentId }] }
+  return settle(await step(gateway.updateAgent(agentId, { lead: leadId, ...orderOf(move), ...crossOwner })))
 }
 
 async function acrossGateways(
   move: TeamMovePlan,
+  agentId: string,
   gateway: WorkerDeckClient,
   leadGateway: WorkerDeckClient,
   target: { hostId: string; agentId: string; gateway: string },
   moverRelay: GatewayRelayMeta,
 ): Promise<TeamMoveOutcome> {
   const order = orderOf(move)
-  let agentId = move.mover.agentId
-  let adopted: TeamMoveOutcome['adopted']
-  if (!agentId) {
-    const named = await step(gateway.nameSession(move.mover.sessionId, {}))
-    if (!named.ok) {
-      return settle(named)
-    }
-    agentId = move.mover.sessionId
-    adopted = { hostId: move.mover.hostId, agentId }
-  }
-  const kept = adopted ? { adopted } : {}
   const member = `${moverRelay.gateway}:${agentId}`
   const invited = await step(leadGateway.inviteRemoteMember(target.agentId, member, move.mover.owner))
   if (!invited.ok) {
     const unanswered = invited.definite
       ? {}
       : { invitation: { hostId: target.hostId, leadAgentId: target.agentId, member, state: 'unknown' as const } }
-    return { committed: 'no', error: invited.error, ...kept, ...unanswered }
+    return { committed: 'no', error: invited.error, ...unanswered }
   }
   const entry = invited.response.agent.remoteMembers?.find((candidate) => candidate.agent === member)
   const invite = entry?.state === 'invited' ? entry.invite : undefined
@@ -125,16 +107,16 @@ async function acrossGateways(
     invite === undefined ? undefined : { hostId: target.hostId, leadAgentId: target.agentId, member, invite, state: 'open' }
   const joined = await step(gateway.updateAgent(agentId, { lead: `${target.gateway}:${target.agentId}`, ...order }))
   if (joined.ok) {
-    return { committed: 'yes', ...kept }
+    return { committed: 'yes' }
   }
   if (!invitation || invite === undefined) {
-    return { committed: joined.definite ? 'no' : 'unknown', error: joined.error, ...kept }
+    return { committed: joined.definite ? 'no' : 'unknown', error: joined.error }
   }
   if (!joined.definite) {
-    return { committed: 'unknown', error: joined.error, ...kept, invitation }
+    return { committed: 'unknown', error: joined.error, invitation }
   }
   const withdrawn = await step(leadGateway.withdrawInvitation(target.agentId, member, invite))
-  return { committed: 'no', error: joined.error, ...kept, invitation: { ...invitation, state: withdrawn.ok ? 'withdrawn' : 'open' } }
+  return { committed: 'no', error: joined.error, invitation: { ...invitation, state: withdrawn.ok ? 'withdrawn' : 'open' } }
 }
 
 // The safe next action for an open invitation: conditional on its id, so a join that went through meanwhile stays.
@@ -156,9 +138,6 @@ export function teamMoveMessage(outcome: TeamMoveOutcome): string | undefined {
     parts.push(sentence(outcome.error ?? 'The move was refused'))
   } else if (outcome.committed === 'unknown') {
     parts.push(`The gateway did not answer, so the join may still go through${outcome.error ? ` (${outcome.error})` : ''}.`)
-  }
-  if (outcome.committed !== 'yes' && outcome.adopted) {
-    parts.push('The session stays an agent.')
   }
   if (outcome.invitation?.state === 'withdrawn') {
     parts.push('The invitation was withdrawn.')

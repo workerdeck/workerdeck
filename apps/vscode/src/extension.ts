@@ -10,7 +10,7 @@ import { GatewaysViewProvider } from './gateways-view.ts'
 import { AgentFaceIcons, peerRowsOf } from './agent-faces.ts'
 import { addGateway, editGateway, type GatewayFlowDeps } from './new-gateway.ts'
 import { HostStore } from './hosts.ts'
-import { createAgent, createSession, resumeSession, type NewSessionDeps } from './new-session.ts'
+import { createAgent, type NewAgentDeps } from './new-agent.ts'
 import { showPastAgents } from './conversations.ts'
 import { SessionPanelView } from './panel.ts'
 import { SessionEditorTab, sessionTitle } from './session-tab.ts'
@@ -360,12 +360,13 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     },
     revealGateways: (options) => (options.add ? addGateway(gatewayFlow) : gateways.reveal()),
-    newSession: (preset) => createSession(sessionFlow, preset),
+    newAgent: (preset) => createAgent(agentFlow, preset),
     unread: (rows, waiting) => unread.update(rows, waiting),
     subagents: (running, sessions) => subagents.update(running, sessions),
   })
 
-  const sessionFlow: NewSessionDeps = {
+  const agentFlow: NewAgentDeps = {
+    extensionUri: context.extensionUri,
     store,
     state: () => model.sidebarState(),
     refresh: () => model.refresh(),
@@ -573,9 +574,7 @@ export function activate(context: vscode.ExtensionContext): void {
         'workerdeck.refreshProfiles': () => profilesModel.refresh(),
         'workerdeck.addGateway': () => addGateway(gatewayFlow),
         'workerdeck.showGateways': () => gateways.reveal(),
-        'workerdeck.newSession': () => createSession(sessionFlow),
-        'workerdeck.newAgent': () => createAgent(sessionFlow),
-        'workerdeck.resumeSession': () => resumeSession(sessionFlow),
+        'workerdeck.newAgent': () => createAgent(agentFlow),
         'workerdeck.pastAgents': () => showPastAgents({ store, selectSession }),
         'workerdeck.refreshSessions': () => model.refresh(),
       },

@@ -3,7 +3,7 @@ import WorkerDeckKit
 import Foundation
 import Observation
 
-// The create form over the core's `CreateForm`, which owns the field rules (profile -> engine -> modes, models,
+// The create agent form over the core's `CreateForm`, which owns the field rules (profile -> engine -> modes, models,
 // efforts) and builds the request. This keeps the fields observable and moves the bytes.
 @MainActor
 @Observable
@@ -61,34 +61,12 @@ final class CreateSessionModel {
     reload()
   }
 
-  func loadResumeCandidates() async throws -> [SdkSession] {
-    let body = String(decoding: try await client.perform(form.resumeCandidatesCall()), as: UTF8.self)
-    guard let stored = sdkSessions(body: body, nowMs: Date().timeIntervalSince1970 * 1000) else {
-      throw WorkerClientError(message: "The gateway sent stored sessions this app cannot read")
-    }
-    return stored
-  }
-
-  func adoptStoredSession(_ summary: SdkSession) {
-    form.adoptStoredSession(
-      sessionId: summary.sessionId, cwd: summary.cwd, customTitle: summary.customTitle, summary: summary.summary)
-    reload()
-  }
-
   func submit() async -> Created? {
-    await creating(createdSession(body:))
-  }
-
-  func submitAgent() async -> Created? {
-    await creating(createdAgent(body:))
-  }
-
-  private func creating(_ read: (String) -> Created?) async -> Created? {
     isSubmitting = true
     defer { isSubmitting = false }
     do {
       let body = String(decoding: try await client.perform(form.call()), as: UTF8.self)
-      guard let created = read(body) else {
+      guard let created = createdAgent(body: body) else {
         throw WorkerClientError(message: "The gateway answered in a shape this app cannot read")
       }
       errorMessage = nil

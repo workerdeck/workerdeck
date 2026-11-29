@@ -84,7 +84,6 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
 
   const hosts = state?.hosts ?? []
   const relays = useMemo(() => Object.fromEntries(hosts.map((host) => [host.id, host.relay])), [hosts])
-  const keepAwake = useMemo(() => Object.fromEntries(hosts.map((host) => [host.id, host.keepAwake])), [hosts])
   const scope = state?.scope
   const rows = useMemo(() => buildRows(state), [state])
   const gateways = useMemo(() => hosts.map((host) => ({ id: host.id, name: host.name })), [hosts])
@@ -159,7 +158,6 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
             showTime={false}
             gatewayCount={hosts.length}
             relays={relays}
-            keepAwake={keepAwake}
             projectIcons={projectIcons}
             isActive={isActive}
             activeSubagentId={selected?.subagentToolUseId}
@@ -189,7 +187,7 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
                 siblings: move.siblings?.map((s) => ({ hostId: s.row.hostId, sessionId: s.row.info.id, order: s.order })),
               })
             }
-            onCreateInGroup={(target) => bridge.post({ kind: 'wd-new-session', hostId: target.hostId, cwd: target.cwd })}
+            onCreateInGroup={(target) => bridge.post({ kind: 'wd-new-agent', hostId: target.hostId, cwd: target.cwd })}
             emptyState={
               <Empty
                 icon={<Layers />}

@@ -1,6 +1,6 @@
 import * as vscode from 'vscode'
-import { ENGINE_CAPABILITIES, errorMessage, newAgentSharing } from '@workerdeck/protocol'
-import type { HostFileRoot, PermissionMode, ProfileInfo, SdkSessionSummary, SessionInfo, Sharing } from '@workerdeck/protocol'
+import { ENGINE_CAPABILITIES, errorMessage, modelMatches, newAgentSharing } from '@workerdeck/protocol'
+import type { HostFileRoot, PermissionMode, ProfileInfo, SessionInfo, Sharing } from '@workerdeck/protocol'
 import { clientFor } from './gateway.ts'
 import { agentDefaultsCached, relayOfCached } from './machine.ts'
 import type { HostStore } from './hosts.ts'
@@ -9,7 +9,7 @@ import { workspaceScope } from './workspace-scope.ts'
 import { BACK, CANCEL, showPick, type Answer } from './quick-input.ts'
 import { pickModel } from './model-pick.ts'
 
-type NewAgentAnswers = { name?: string; brief?: string; sharing?: Sharing }
+type NewAgentAnswers = { name: string; brief?: string; sharing?: Sharing }
 
 type AdapterChoice = {
   host: WireHost
@@ -19,14 +19,13 @@ type AdapterChoice = {
 
 type CreateBody = {
   cwd: string
-  resume?: string
-  title?: string
   model?: string
   permissionMode?: PermissionMode
-  agent?: NewAgentAnswers
+  agent: NewAgentAnswers
 }
 
-export type NewSessionDeps = {
+export type NewAgentDeps = {
+  extensionUri: vscode.Uri
   store: HostStore
   state: () => SidebarState
   reveal: (hostId: string, sessionId: string) => Promise<void>
@@ -34,22 +33,9 @@ export type NewSessionDeps = {
 }
 
 // A preset (a project heading's `+`) pins the gateway and, when it has one, the folder, so those steps are skipped.
-export type NewSessionPreset = { hostId: string; cwd?: string }
+export type NewAgentPreset = { hostId: string; cwd?: string }
 
-export async function createSession(deps: NewSessionDeps, preset?: NewSessionPreset): Promise<void> {
-  await run(deps, { resume: false, preset })
-}
-
-export async function resumeSession(deps: NewSessionDeps): Promise<void> {
-  await run(deps, { resume: true })
-}
-
-export async function createAgent(deps: NewSessionDeps, preset?: NewSessionPreset): Promise<void> {
-  await run(deps, { resume: false, agent: true, preset })
-}
-
-async function run(deps: NewSessionDeps, options: { resume: boolean; agent?: boolean; preset?: NewSessionPreset }): Promise<void> {
-  const { preset } = options
+export async function createAgent(deps: NewAgentDeps, preset?: NewAgentPreset): Promise<void> {
   const loaded = await loadAdapters(deps)
   if (loaded === undefined) {
     return
@@ -73,7 +59,7 @@ async function run(deps: NewSessionDeps, options: { resume: boolean; agent?: boo
         step = 1
         continue
       }
-      const picked = await pickAdapter(adapters, adapter)
+      const picked = await pickAdapter(deps, adapters, adapter)
       if (picked === CANCEL) {
         return
       }
@@ -101,9 +87,7 @@ async function run(deps: NewSessionDeps, options: { resume: boolean; agent?: boo
       cwd = picked
       step = 2
     } else {
-      const done = options.resume
-        ? await pickAndResume(deps, adapter!, cwd!)
-        : await pickModelAndCreate(deps, adapter!, cwd!, options.agent === true)
+      const done = await pickModelAndCreate(deps, adapter!, cwd!)
       if (done === BACK) {
         if (preset?.cwd) {
           if (adapters.length === 1) {
@@ -120,7 +104,7 @@ async function run(deps: NewSessionDeps, options: { resume: boolean; agent?: boo
   }
 }
 
-async function loadAdapters(deps: NewSessionDeps): Promise<AdapterChoice[] | undefined> {
+async function loadAdapters(deps: NewAgentDeps): Promise<AdapterChoice[] | undefined> {
   const hosts = deps.state().hosts.filter((h) => h.probe === 'connected')
   if (hosts.length === 0) {
     return []
@@ -149,35 +133,59 @@ async function loadAdapters(deps: NewSessionDeps): Promise<AdapterChoice[] | und
       return perHost.flat()
     },
   )
-  return choices.sort((a, b) => Number(a.profile.available === false) - Number(b.profile.available === false))
+  const order = new Map(hosts.map((host, index) => [host.id, index]))
+  return choices.sort(
+    (a, b) => order.get(a.host.id)! - order.get(b.host.id)! || Number(a.profile.available === false) - Number(b.profile.available === false),
+  )
 }
 
-type AdapterItem = vscode.QuickPickItem & { choice: AdapterChoice }
+type AdapterItem = vscode.QuickPickItem & { choice?: AdapterChoice }
 
-async function pickAdapter(adapters: readonly AdapterChoice[], current: AdapterChoice | undefined): Promise<Answer<AdapterChoice>> {
+const ENGINE_LABELS: Record<string, string> = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', provider: 'AI SDK' }
+const ENGINE_MARKS = new Set(['claude', 'codex', 'gemini'])
+
+function engineIcon(extensionUri: vscode.Uri, engine: string): vscode.IconPath {
+  if (!ENGINE_MARKS.has(engine)) {
+    return new vscode.ThemeIcon('hubot')
+  }
+  const mark = (suffix: string) => vscode.Uri.joinPath(extensionUri, 'media', 'engines', `${engine}${suffix}.svg`)
+  return { dark: mark(''), light: mark('-light') }
+}
+
+function defaultModelName(profile: ProfileInfo): string | undefined {
+  const id = profile.defaultModel
+  return id === undefined ? undefined : (profile.models?.find((model) => modelMatches(model, id))?.displayName ?? id)
+}
+
+async function pickAdapter(deps: NewAgentDeps, adapters: readonly AdapterChoice[], current: AdapterChoice | undefined): Promise<Answer<AdapterChoice>> {
   const multiGateway = new Set(adapters.map((a) => a.host.id)).size > 1
-  const items: AdapterItem[] = adapters.map((choice) => {
-    const engine = choice.profile.engine ?? 'claude'
-    return {
-      label: choice.profile.available === false ? `$(warning) ${engine}` : engine,
-      description: [choice.profile.name === engine ? undefined : choice.profile.name, multiGateway ? choice.host.name : undefined]
-        .filter(Boolean)
-        .join(' · '),
-      detail: choice.profile.available === false ? (choice.profile.unavailableReason ?? 'credentials look unavailable') : undefined,
-      choice,
+  const items: AdapterItem[] = []
+  for (const choice of adapters) {
+    if (multiGateway && !items.some((item) => item.choice?.host.id === choice.host.id)) {
+      items.push({ label: choice.host.name, kind: vscode.QuickPickItemKind.Separator })
     }
-  })
+    const engine = choice.profile.engine ?? 'claude'
+    const engineLabel = ENGINE_LABELS[engine] ?? engine
+    const unavailable = choice.profile.available === false
+    items.push({
+      label: choice.profile.name === engine ? engineLabel : choice.profile.name,
+      description: defaultModelName(choice.profile),
+      detail: unavailable ? `$(warning) ${choice.profile.unavailableReason ?? 'credentials look unavailable'}` : undefined,
+      iconPath: engineIcon(deps.extensionUri, engine),
+      choice,
+    })
+  }
   const picked = await showPick(items, {
-    title: 'New session: adapter',
-    placeHolder: 'Which adapter should run this session?',
+    title: 'New agent: adapter',
+    placeHolder: 'Which adapter should run this agent?',
     activeItem: items.find((i) => i.choice === current),
     step: 1,
     totalSteps: 3,
   })
-  return picked === CANCEL || picked === BACK ? picked : picked.choice
+  return picked === CANCEL || picked === BACK ? picked : picked.choice!
 }
 
-async function pickFolder(deps: NewSessionDeps, adapter: AdapterChoice, current: string | undefined): Promise<Answer<string>> {
+async function pickFolder(deps: NewAgentDeps, adapter: AdapterChoice, current: string | undefined): Promise<Answer<string>> {
   const host = adapter.host
   const candidates: { path: string; hint: string; verified: boolean }[] = []
   const add = (path: string, hint: string, verified: boolean) => {
@@ -233,7 +241,7 @@ async function pickFolder(deps: NewSessionDeps, adapter: AdapterChoice, current:
 
   const preset = current ?? (candidates.find((c) => c.verified) ?? candidates[0])?.path
   const picked = await showPick(items, {
-    title: 'New session: working folder',
+    title: 'New agent: working folder',
     placeHolder: host.local ? 'Pick a folder, or type an absolute path' : `Pick a folder on ${host.name}, or type an absolute path`,
     value: preset,
     activeItem: items.find((i) => i.path === preset),
@@ -263,7 +271,7 @@ async function pickFolder(deps: NewSessionDeps, adapter: AdapterChoice, current:
   return picked.path!
 }
 
-async function hostRoots(deps: NewSessionDeps, host: WireHost): Promise<HostFileRoot[]> {
+async function hostRoots(deps: NewAgentDeps, host: WireHost): Promise<HostFileRoot[]> {
   const client = await clientFor(deps.store, host)
   if (!client) {
     return []
@@ -286,7 +294,7 @@ async function browseLocally(start: string | undefined): Promise<string | undefi
   return chosen?.[0]?.fsPath
 }
 
-async function browseGateway(deps: NewSessionDeps, host: WireHost, roots: readonly HostFileRoot[]): Promise<string | undefined> {
+async function browseGateway(deps: NewAgentDeps, host: WireHost, roots: readonly HostFileRoot[]): Promise<string | undefined> {
   const client = await clientFor(deps.store, host)
   if (!client) {
     return undefined
@@ -349,7 +357,7 @@ async function browseGateway(deps: NewSessionDeps, host: WireHost, roots: readon
   }
 }
 
-function lastSessionOf(deps: NewSessionDeps, adapter: AdapterChoice): SessionInfo | undefined {
+function lastSessionOf(deps: NewAgentDeps, adapter: AdapterChoice): SessionInfo | undefined {
   const engine = adapter.profile.engine ?? 'claude'
   return (
     (deps.state().sessions[adapter.host.id] ?? [])
@@ -362,13 +370,12 @@ function lastSessionOf(deps: NewSessionDeps, adapter: AdapterChoice): SessionInf
   )
 }
 
-async function pickModelAndCreate(deps: NewSessionDeps, adapter: AdapterChoice, cwd: string, agent: boolean): Promise<Answer<void>> {
+async function pickModelAndCreate(deps: NewAgentDeps, adapter: AdapterChoice, cwd: string): Promise<Answer<void>> {
   const previous = lastSessionOf(deps, adapter)
   const mode = resolveMode(adapter, previous)
   const models = adapter.profile.models ?? []
-  const noun = agent ? 'agent' : 'session'
   if (models.length === 0) {
-    const named = agent ? await askAgent(deps, adapter) : undefined
+    const named = await askAgent(deps, adapter)
     if (named === CANCEL) {
       return CANCEL
     }
@@ -377,8 +384,8 @@ async function pickModelAndCreate(deps: NewSessionDeps, adapter: AdapterChoice, 
   }
 
   const picked = await pickModel(models, {
-    title: `New ${noun}: model`,
-    placeHolder: `Model for this ${noun} - permission mode: ${modeLabel(mode)}`,
+    title: 'New agent: model',
+    placeHolder: `Model for this agent - permission mode: ${modeLabel(mode)}`,
     defaultModel: adapter.profile.defaultModel,
     current: previous?.model,
     currentTag: 'last used',
@@ -391,7 +398,7 @@ async function pickModelAndCreate(deps: NewSessionDeps, adapter: AdapterChoice, 
   if (picked === BACK) {
     return BACK
   }
-  const named = agent ? await askAgent(deps, adapter) : undefined
+  const named = await askAgent(deps, adapter)
   if (named === CANCEL) {
     return CANCEL
   }
@@ -399,14 +406,14 @@ async function pickModelAndCreate(deps: NewSessionDeps, adapter: AdapterChoice, 
   return undefined
 }
 
-// Both answers are optional: a blank name lets the gateway suggest one, a blank brief means none. Sharing is asked
-// only where another owner could see the agent at all: a gateway that allows sharing and either dials a relay or
-// hosts several owners itself.
-async function askAgent(deps: NewSessionDeps, adapter: AdapterChoice): Promise<NewAgentAnswers | typeof CANCEL> {
+// The name is required, the brief optional. Sharing is asked only where another owner could see the agent at all: a
+// gateway that allows sharing and either dials a relay or hosts several owners itself.
+async function askAgent(deps: NewAgentDeps, adapter: AdapterChoice): Promise<NewAgentAnswers | typeof CANCEL> {
   const name = await vscode.window.showInputBox({
     title: 'New agent: name',
-    prompt: 'Leave empty for a suggested name',
+    prompt: 'What should this agent be called?',
     ignoreFocusOut: true,
+    validateInput: (value) => (value.trim() ? undefined : 'An agent needs a name'),
   })
   if (name === undefined) {
     return CANCEL
@@ -419,7 +426,7 @@ async function askAgent(deps: NewSessionDeps, adapter: AdapterChoice): Promise<N
   if (brief === undefined) {
     return CANCEL
   }
-  const answers = { name: name.trim() || undefined, brief: brief.trim() || undefined }
+  const answers = { name: name.trim(), brief: brief.trim() || undefined }
   const host = deps.store.get(adapter.host.id)
   const defaults = host ? agentDefaultsCached(host) : undefined
   if (!host || !(relayOfCached(host) || defaults?.multiOwner) || defaults?.allowShared === false) {
@@ -444,7 +451,7 @@ async function askAgent(deps: NewSessionDeps, adapter: AdapterChoice): Promise<N
 
 function resolveMode(adapter: AdapterChoice, previous: SessionInfo | undefined): PermissionMode | undefined {
   // User-level only, whatever the manifest's scope says: a cloned repo's settings must never start a session on bypass.
-  const setting = vscode.workspace.getConfiguration('workerdeck').inspect<string>('newSession.permissionMode')
+  const setting = vscode.workspace.getConfiguration('workerdeck').inspect<string>('newAgent.permissionMode')
   const pinned = setting?.globalValue ?? setting?.defaultValue ?? 'remember'
   const wanted =
     pinned && pinned !== 'remember' ? (pinned as PermissionMode) : (previous?.permissionMode ?? adapter.profile.defaults?.permissionMode)
@@ -475,67 +482,7 @@ function modeLabel(mode: PermissionMode | undefined): string {
   return mode.charAt(0).toUpperCase() + mode.slice(1)
 }
 
-async function pickAndResume(deps: NewSessionDeps, adapter: AdapterChoice, cwd: string): Promise<Answer<void>> {
-  const caps = adapter.profile.capabilities ?? ENGINE_CAPABILITIES[adapter.profile.engine ?? 'claude']
-  if (!caps.listSessions) {
-    void vscode.window.showInformationMessage(`WorkerDeck: ${adapter.profile.engine ?? 'claude'} cannot list stored sessions.`)
-    return undefined
-  }
-  const client = await clientFor(deps.store, adapter.host)
-  if (!client) {
-    return undefined
-  }
-
-  let stored: SdkSessionSummary[]
-  try {
-    stored = await vscode.window.withProgress({ location: { viewId: 'workerdeck.sessions' }, title: 'Loading sessions…' }, () =>
-      client.listSdkSessions({
-        dir: cwd,
-        limit: 20,
-        profile: adapter.explicit ? adapter.profile.name : undefined,
-      }),
-    )
-  } catch (err) {
-    void vscode.window.showErrorMessage(`WorkerDeck: ${errorMessage(err)}`)
-    return undefined
-  }
-  if (stored.length === 0) {
-    void vscode.window.showInformationMessage(`WorkerDeck: no stored sessions in ${cwd}.`)
-    return BACK
-  }
-
-  type StoredItem = vscode.QuickPickItem & { stored: SdkSessionSummary }
-  const items: StoredItem[] = stored.map((s) => ({
-    label: s.customTitle ?? s.summary,
-    description: s.gitBranch,
-    detail: new Date(s.lastModified).toLocaleString(),
-    stored: s,
-  }))
-  const picked = await showPick(items, {
-    title: 'Resume session',
-    placeHolder: `Stored sessions in ${cwd}`,
-    step: 3,
-    totalSteps: 3,
-  })
-  if (picked === CANCEL) {
-    return CANCEL
-  }
-  if (picked === BACK) {
-    return BACK
-  }
-  await create(deps, adapter, {
-    cwd: picked.stored.cwd ?? cwd,
-    resume: picked.stored.sessionId,
-    // Without it a resumed session is titleless: the derived fallback reads a first prompt that a resume never sends.
-    title: (picked.stored.customTitle ?? picked.stored.summary).trim() || undefined,
-    // A resumed thread carries no mode of its own, so leaving this unset would silently
-    // ignore a pinned "always Auto". Model stays unset: the thread already has one.
-    permissionMode: resolveMode(adapter, lastSessionOf(deps, adapter)),
-  })
-  return undefined
-}
-
-async function create(deps: NewSessionDeps, adapter: AdapterChoice, body: CreateBody): Promise<void> {
+async function create(deps: NewAgentDeps, adapter: AdapterChoice, body: CreateBody): Promise<void> {
   const client = await clientFor(deps.store, adapter.host)
   if (!client) {
     return
@@ -547,42 +494,29 @@ async function create(deps: NewSessionDeps, adapter: AdapterChoice, body: Create
     const info = await vscode.window.withProgress(
       {
         location: vscode.ProgressLocation.Notification,
-        title: `WorkerDeck: creating ${body.agent ? 'agent' : 'session'}…${modeNote}`,
+        title: `WorkerDeck: creating agent…${modeNote}`,
       },
       async () => {
-        if (body.agent) {
-          const created = await client.createAgent({
-            name: body.agent.name,
-            config: {
-              cwd: body.cwd,
-              profile: adapter.explicit ? adapter.profile.name : undefined,
-              model: body.model,
-              permissionMode: body.permissionMode,
-              brief: body.agent.brief,
-            },
-            ...(body.agent.sharing ? { sharing: body.agent.sharing } : {}),
-          })
-          if (!created.session) {
-            throw new Error('the gateway created the agent without a session')
-          }
-          return created.session
-        }
-        return await client.createSession({
-          cwd: body.cwd,
-          profile: adapter.explicit ? adapter.profile.name : undefined,
-          resume: body.resume,
-          model: body.model,
-          permissionMode: body.permissionMode,
-          // The CLI only allows bypass when the process was spawned for it: decided here or
-          // never, and asking for the mode without this flag is asking to be refused.
-          allowDangerouslySkipPermissions: body.permissionMode === 'bypassPermissions' ? true : undefined,
-          meta: body.title ? { title: body.title } : undefined,
+        const created = await client.createAgent({
+          name: body.agent.name,
+          config: {
+            cwd: body.cwd,
+            profile: adapter.explicit ? adapter.profile.name : undefined,
+            model: body.model,
+            permissionMode: body.permissionMode,
+            brief: body.agent.brief,
+          },
+          ...(body.agent.sharing ? { sharing: body.agent.sharing } : {}),
         })
+        if (!created.session) {
+          throw new Error('the gateway created the agent without a session')
+        }
+        return created.session
       },
     )
     await deps.refresh()
     await deps.reveal(adapter.host.id, info.id)
   } catch (err) {
-    void vscode.window.showErrorMessage(`WorkerDeck: could not create the ${body.agent ? 'agent' : 'session'} - ${errorMessage(err)}`)
+    void vscode.window.showErrorMessage(`WorkerDeck: could not create the agent - ${errorMessage(err)}`)
   }
 }

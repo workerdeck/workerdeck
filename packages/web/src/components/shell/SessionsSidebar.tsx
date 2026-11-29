@@ -56,8 +56,7 @@ import {
   type ConversationRecovery,
   type GroupTarget,
 } from '@workerdeck/ui'
-import { Archive, ChevronDown, Layers, Plus, RefreshCw, Search, UserPlus } from 'lucide-react'
-import { CreateSessionDialog } from '@/views/SessionsView.tsx'
+import { Archive, ChevronDown, Layers, RefreshCw, Search, UserPlus } from 'lucide-react'
 import { NewAgentDialog } from '@/components/NewAgentDialog.tsx'
 import { ConversationsDialog, PastAgentsDialog, type ConversationsTarget } from '@/components/ConversationsDialog.tsx'
 import { DeleteAgentDialog, type DeleteAgentTarget } from '@/components/DeleteAgentDialog.tsx'
@@ -86,7 +85,6 @@ export function SessionsSidebar() {
   const failures = snapshots.filter((s) => s.error !== undefined)
   const primary = primaryHost()
   const [config, setConfig] = useViewConfig()
-  const [creating, setCreating] = useState(false)
   const [creatingAgent, setCreatingAgent] = useState(false)
   const [renaming, setRenaming] = useState<SessionRow>()
   const [labeling, setLabeling] = useState<SessionRow>()
@@ -99,14 +97,8 @@ export function SessionsSidebar() {
   const [crossing, setCrossing] = useState<CrossOwnerQuestion>()
   // Kept after close so the dialog does not re-render against another gateway while it fades out.
   const [target, setTarget] = useState<Partial<GroupTarget>>({})
-  const startCreate = (next: Partial<GroupTarget>) => {
-    setTarget(next)
-    setCreatingAgent(false)
-    setCreating(true)
-  }
   const startAgent = (next: Partial<GroupTarget>) => {
     setTarget(next)
-    setCreating(false)
     setCreatingAgent(true)
   }
   const createHostId = target.hostId ?? primary?.id
@@ -349,10 +341,6 @@ export function SessionsSidebar() {
         agentCall(row, 'Delete failed', (client) => client.deleteSession(row.info.id))
         break
       }
-      case 'make-agent': {
-        agentCall(row, 'Could not make an agent', (client) => client.nameSession(row.info.id, {}))
-        break
-      }
       case 'join': {
         teamMove({ row, lead: action.lead }).catch((e: unknown) => toast.error(errorMessage(e, 'Could not join the team')))
         break
@@ -440,7 +428,7 @@ export function SessionsSidebar() {
       <Menu>
         <MenuTrigger
           render={
-            <Button variant="ghost" size="icon-sm" aria-label="More ways to start" title="New session or agent" className="w-4">
+            <Button variant="ghost" size="icon-sm" aria-label="More ways to start" title="New or past agents" className="w-4">
               <ChevronDown className="size-3" />
             </Button>
           }
@@ -448,9 +436,6 @@ export function SessionsSidebar() {
         <MenuContent>
           <MenuItem onClick={() => startAgent({})}>
             <UserPlus className="size-3.5 text-fg-3" /> New agent
-          </MenuItem>
-          <MenuItem onClick={() => startCreate({})}>
-            <Plus className="size-3.5 text-fg-3" /> New one-off session
           </MenuItem>
           <MenuItem onClick={() => setPastAgents(true)}>
             <Archive className="size-3.5 text-fg-3" /> Past agents…
@@ -527,7 +512,7 @@ export function SessionsSidebar() {
             onKillShell={killShell}
             onShellAgentWrite={shellAgentWrite}
             onShellKeepAwake={shellKeepAwake}
-            onCreateInGroup={startCreate}
+            onCreateInGroup={startAgent}
             onRename={rename}
             onRenameAgent={renameAgent}
             onTeamMove={teamMove}
@@ -543,25 +528,10 @@ export function SessionsSidebar() {
                 onAction={(action) => onCardAction(row, action)}
               />
             )}
-            emptyState={
-              <Empty icon={<Layers />} title="No sessions yet" description={<>Start an agent or a session from the buttons above.</>} />
-            }
+            emptyState={<Empty icon={<Layers />} title="No sessions yet" description={<>Start an agent from the button above.</>} />}
           />
         </SidebarBody>
       </SidebarFrame>
-
-      <CreateSessionDialog
-        open={creating}
-        onOpenChange={setCreating}
-        sessions={createSessions}
-        target={target}
-        gatewayName={createGatewayName}
-        onCreated={(id) => {
-          setCreating(false)
-          openCreated(id)
-          void refresh()
-        }}
-      />
 
       <NewAgentDialog
         open={creatingAgent}
@@ -576,7 +546,6 @@ export function SessionsSidebar() {
           openCreated(id)
           void refresh()
         }}
-        onOneOff={(next) => startCreate({ hostId: next.hostId, cwd: next.cwd })}
       />
 
       <AvatarDialog

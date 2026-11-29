@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.ui.draw.blur
 import androidx.compose.material.icons.filled.Search
@@ -94,7 +93,7 @@ fun SessionsScreen(
     onOpenPast: (hostId: String, sessionId: String, title: String, conversation: Long) -> Unit,
     onAdd: () -> Unit,
     onForget: (Gateway) -> Unit,
-    onNew: (hostId: String, agent: Boolean, cwd: String?) -> Unit,
+    onNew: (hostId: String, cwd: String?) -> Unit,
 ) {
     val ui by model.ui.collectAsStateWithLifecycle()
     val colors = Wd.colors
@@ -144,7 +143,8 @@ fun SessionsScreen(
             }
         },
         toggleGroup = model::toggleGroup,
-        newIn = { hostId, cwd -> onNew(hostId, false, cwd) },
+        canCreate = model::canCreateAgent,
+        newIn = { hostId, cwd -> onNew(hostId, cwd) },
     )
     LaunchedEffect(ui.notice) {
         ui.notice?.let {
@@ -161,7 +161,7 @@ fun SessionsScreen(
             snackbarHost = { SnackbarHost(snackbar) },
             contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
             bottomBar = {
-                SearchBar(ui.search, model::setSearch) { NewMenu(gateways, model::canCreateAgent) { id, agent -> onNew(id, agent, null) } }
+                SearchBar(ui.search, model::setSearch) { NewMenu(gateways, model::canCreateAgent) { id -> onNew(id, null) } }
             },
             topBar = {
                 CenterAlignedTopAppBar(
@@ -205,7 +205,6 @@ fun SessionsScreen(
                     onNewConversation = { model.newConversation(row) },
                     onConversations = { history = ConversationsTarget(row.hostId, row.sessionId, row.agent ?: row.title, row.title, retired = false) },
                     onChangeAvatar = { model.changeAvatar(row) },
-                    onMakeAgent = { model.makeAgent(row) },
                     onSleep = { model.sleep(row.hostId, row.sessionId, row.conversation) },
                     onJoin = { join(row, it) },
                     onLeave = { model.leave(row) },
@@ -307,31 +306,24 @@ fun SessionsScreen(
     }
 }
 
-// New session, and New agent where the gateway runs agents; with more than one gateway the menu names them. One
-// gateway without agents skips the menu.
+// New agent, on a gateway that runs agents; with more than one such gateway the menu names them. With none there is
+// nothing to create, so no button.
 @Composable
-private fun NewMenu(gateways: List<Gateway>, canCreateAgent: (String) -> Boolean, onNew: (String, Boolean) -> Unit) {
+private fun NewMenu(gateways: List<Gateway>, canCreateAgent: (String) -> Boolean, onNew: (String) -> Unit) {
+    val creatable = gateways.filter { canCreateAgent(it.id) }
+    if (creatable.isEmpty()) return
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = {
-            val only = gateways.singleOrNull()
-            if (only != null && !canCreateAgent(only.id)) onNew(only.id, false) else open = true
-        }) { Icon(Icons.Filled.Add, contentDescription = "New") }
+            val only = creatable.singleOrNull()
+            if (only != null) onNew(only.id) else open = true
+        }) { Icon(Icons.Filled.Add, contentDescription = "New agent") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            for (gateway in gateways) {
-                if (gateways.size > 1) {
-                    DropdownMenuItem(text = { Text(gateway.name, color = Wd.colors.secondary) }, onClick = {}, enabled = false)
-                }
-                DropdownMenuItem(text = { Text("New session") }, onClick = {
+            for (gateway in creatable) {
+                DropdownMenuItem(text = { Text(gateway.name) }, onClick = {
                     open = false
-                    onNew(gateway.id, false)
+                    onNew(gateway.id)
                 })
-                if (canCreateAgent(gateway.id)) {
-                    DropdownMenuItem(text = { Text("New agent") }, onClick = {
-                        open = false
-                        onNew(gateway.id, true)
-                    })
-                }
             }
         }
     }
@@ -503,7 +495,6 @@ private fun peekActions(
     onNewConversation: () -> Unit,
     onConversations: () -> Unit,
     onChangeAvatar: () -> Unit,
-    onMakeAgent: () -> Unit,
     onSleep: () -> Unit,
     onJoin: (TeamLead) -> Unit,
     onLeave: () -> Unit,
@@ -520,7 +511,6 @@ private fun peekActions(
     val general = buildList {
         add(PeekAction("Conversations…", Icons.AutoMirrored.Filled.List, run = onConversations))
         if (agent) add(PeekAction("Change avatar", Icons.Filled.Face, run = onChangeAvatar))
-        if (!agent) add(PeekAction("Make agent", Icons.Filled.Person, run = onMakeAgent))
         if (row.canSleep) add(PeekAction("Sleep", null, run = onSleep))
     }
     val team = buildList {

@@ -351,7 +351,7 @@ describe('agents', () => {
     expect(await server.records.get(member.agent.id)).toMatchObject({ conversation: 2, conversations: [{ n: 1 }] })
   })
 
-  it('names an existing session through PATCH, under its own id, and refuses unsupported create fields', async () => {
+  it('refuses to name an existing session, and refuses unsupported create fields', async () => {
     const { base, server } = await startGateway()
     const session = (await call<{ session: SessionInfo }>(base, '/sessions', 'POST', { cwd: '/tmp/project' })).body.session
     const adopt = await call<{ error: string }>(base, '/agents', 'POST', { adopt: session.id, name: 'Quill' })
@@ -360,11 +360,9 @@ describe('agents', () => {
     expect(several).toMatchObject({ status: 400, body: { error: 'unsupported fields: resume, team' } })
     expect(server.registry.list()).toHaveLength(1)
     expect((await call<{ agents: AgentInfo[] }>(base, '/agents')).body.agents).toEqual([])
-    const named = await call<{ session: SessionInfo }>(base, `/sessions/${session.id}`, 'PATCH', { agent: { name: 'Quill' } })
-    expect(named.status).toBe(200)
-    expect(named.body.session.agent).toMatchObject({ id: session.id, name: 'Quill' })
-    const agent = (await call<AgentResponse>(base, `/agents/${session.id}`)).body.agent
-    expect(agent).toMatchObject({ id: session.id, name: 'Quill', config: { cwd: '/tmp/project' } })
+    const named = await call<{ error: string }>(base, `/sessions/${session.id}`, 'PATCH', { agent: { name: 'Quill' } })
+    expect(named).toMatchObject({ status: 409, body: { error: 'this session is not an agent; create one with POST /agents' } })
+    expect((await call<{ agents: AgentInfo[] }>(base, '/agents')).body.agents).toEqual([])
   })
 
   it('rolls a face per seed, replaces or rerolls it, and refuses a malformed one', async () => {

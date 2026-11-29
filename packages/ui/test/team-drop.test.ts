@@ -29,7 +29,7 @@ describe('teamDropRefusal', () => {
   it('mirrors the gateway rules, with its wording', () => {
     const atlas = row('atlas', { leads: true })
     expect(teamDropRefusal(row('pip', {}), atlas)).toBeUndefined()
-    expect(teamDropRefusal(row('plain'), atlas)).toBeUndefined()
+    expect(teamDropRefusal(row('plain'), atlas)).toBe('only an agent can join a team')
     expect(teamDropRefusal(atlas, atlas)).toBe('an agent cannot lead its own team')
     expect(teamDropRefusal(row('pip', {}), row('juno', { lead: 'a-atlas' }))).toBe('juno is a member of a team; teams are one level deep')
     expect(teamDropRefusal(atlas, row('orbit', {}))).toBe('atlas leads a team; teams are one level deep')

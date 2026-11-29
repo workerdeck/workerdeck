@@ -580,7 +580,7 @@ struct UIPreviewHarness: View {
   let variant: UIPreview
 
   private static func createForm() -> CreateForm {
-    let form = CreateForm.session(cwd: "/Users/you/projects/app")
+    let form = CreateForm.agent(cwd: "/Users/you/projects/app", list: SessionList(configJson: nil, marksJson: nil), hostId: "preview")
     let profiles = #"""
       {"profiles":[
         {"name":"work","engine":"claude","defaults":{"permissionMode":"plan"},

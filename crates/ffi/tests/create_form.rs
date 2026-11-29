@@ -19,26 +19,25 @@ fn list() -> std::sync::Arc<SessionList> {
 }
 
 #[test]
-fn a_session_form_reads_profiles_and_builds_its_create() {
-    let form = CreateForm::session("/repo".into(), None);
+fn a_form_reads_profiles_and_needs_a_name() {
+    let form = CreateForm::agent("/repo".into(), list(), "h1".into(), None);
     assert!(form.state().needs_profiles);
     assert!(!form.set_profiles("<html>".into()));
     assert!(form.set_profiles(PROFILES.into()));
     let state = form.state();
-    assert_eq!((state.title.as_str(), state.submit_label.as_str(), state.is_agent), ("New session", "Start", false));
     assert_eq!(state.profiles[1], FormProfile { name: "cx".into(), engine: "codex".into(), unavailable: true });
-    assert!(state.shows_profile_picker && state.setting_sources && state.budgets && !state.needs_profiles);
+    assert!(state.shows_profile_picker && !state.needs_profiles && !state.can_submit);
     assert_eq!(form.fields().permission_mode, Mode::Plan);
     let mut fields = form.fields();
     fields.profile = Some("cx".into());
+    fields.agent_name = "Ada".into();
     let fields = form.update(fields);
     assert_eq!(fields.permission_mode, Mode::Default);
-    assert!(!form.state().setting_sources);
+    assert!(form.state().can_submit);
     let call = form.call();
-    assert_eq!((call.method.as_str(), call.path.as_str()), ("POST", "/sessions"));
-    assert_eq!(body(&call)["profile"], json!("cx"));
+    assert_eq!((call.method.as_str(), call.path.as_str()), ("POST", "/agents"));
+    assert_eq!((body(&call)["name"].clone(), body(&call)["config"]["profile"].clone()), (json!("Ada"), json!("cx")));
     assert_eq!(form.mode_picker().rows.len(), 4);
-    assert_eq!(form.resume_candidates_call().path, "/sdk-sessions?dir=%2Frepo&limit=20&profile=cx");
 }
 
 #[test]
@@ -61,15 +60,13 @@ fn an_agent_form_follows_the_list_and_feeds_it_profiles() {
 }
 
 #[test]
-fn a_host_without_agents_gets_a_session_form() {
+fn a_host_without_agents_meta_still_builds_an_agent() {
     let form = CreateForm::agent("/repo".into(), SessionList::new(None, None), "h1".into(), None);
-    assert!(!form.state().is_agent);
+    assert!(form.state().leads.is_empty() && !form.state().shows_sharing);
+    assert_eq!(form.call().path, "/agents");
 }
 
 #[test]
 fn r2_calls_name_their_routes() {
-    let named = name_session_call("s1".into(), None, None, 2);
-    assert_eq!((named.path.as_str(), named.body.as_deref(), named.generation), ("/sessions/s1", Some(r#"{"agent":{}}"#), Some(2)));
-    assert_eq!(list_sdk_sessions_call(None, Some(50), None, None).path, "/sdk-sessions?limit=50");
     assert_eq!(get_profile_call("a/b".into()).path, "/profiles/a%2Fb");
 }

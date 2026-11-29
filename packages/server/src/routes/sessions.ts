@@ -27,7 +27,7 @@ import { handleConversations } from './conversations.ts'
 import { handleMcp } from './mcp.ts'
 import { handleProducedFiles } from './produced-files.ts'
 import { handleProjectIcon } from './project-icon.ts'
-import { createNamedSession, editSettings, endSession, identityOf, nameSession, retireAgent, unnameSession } from './named-sessions.ts'
+import { createNamedSession, editSettings, endSession, identityOf, retireAgent, updateIdentity } from './named-sessions.ts'
 import { listSessions, requireLive, resolveSession, sessionInfoOf, withStoredFailure, type ResolvedSession } from './session-lookup.ts'
 import { HUMAN_SETTER, type GoalChange } from '../services/goals.ts'
 import { handleShells } from './shells.ts'
@@ -258,22 +258,18 @@ async function handleSession({ ctx, req, res, auth, route, runner, parked, info 
   json(res, 200, { session: projects.withProject(runner?.info() ?? { ...(parked?.info ?? info), status: 'closed' as const }) })
 }
 
-// Naming and un-naming are the `/agents` routes' to guard: operator only, an un-name refused in a team.
+// An agent's identity edits here; a name is given at create (`POST /agents`) and kept until the agent is deleted.
 async function renameIdentity(ctx: ServerContext, auth: AuthContext, info: SessionInfo, agent: unknown): Promise<void> {
   if (!ctx.auth.isOperator(auth)) {
-    fail(403, 'only an operator can name a session')
-  }
-  if (agent === null) {
-    if (!ctx.agents.get(info.id)) {
-      fail(409, 'this session has no name to remove')
-    }
-    await unnameSession(ctx, info.id)
-    return
+    fail(403, 'only an operator can edit an agent')
   }
   if (!isRecord(agent)) {
-    fail(400, 'agent must be an object or null')
+    fail(400, 'agent must be an object')
   }
-  await nameSession(ctx, info, agent as SessionAgentRequest)
+  if (!ctx.agents.get(info.id)) {
+    fail(409, 'this session is not an agent; create one with POST /agents')
+  }
+  await updateIdentity(ctx, info, agent as SessionAgentRequest)
 }
 
 const SETTING_TYPES = {

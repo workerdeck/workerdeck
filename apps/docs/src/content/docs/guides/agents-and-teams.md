@@ -4,10 +4,11 @@ description: Long-lived, named agents with an avatar and a standing brief, group
 order: 13
 ---
 
-An **agent** is a session with a name. Every session keeps one id for its whole life; naming it
-adds an identity to that same session: a name, an avatar, a standing brief, its team and its
-sharing, kept by the gateway in `<state-dir>/agents.json`. An agent's id is its session's
-id, and un-naming a session leaves it a plain session with the same id and history.
+An **agent** is a session with a name. Every session keeps one id for its whole life; an agent
+adds an identity to that session: a name, an avatar, a standing brief, its team and its
+sharing, kept by the gateway in `<state-dir>/agents.json`. An agent's id is its session's id.
+The clients create agents only, and an agent keeps its name until it is deleted; plain unnamed
+sessions come from the API, embedded hosts and job runs.
 
 What a session runs is its current **conversation**. Compaction, sleep and a gateway restart all
 keep it; *New conversation* starts a fresh one under the same id, identity and team (see
@@ -15,17 +16,16 @@ keep it; *New conversation* starts a fresh one under the same id, identity and t
 
 ## Create one
 
-- **VS Code:** the person icon in the Sessions title (*New Agent*), or *Make agent* in a card's
-  `⋯` menu to keep an existing session as an agent.
-- **Dashboard:** the `+` split button opens the New agent dialog (name, project, model, brief, an
-  optional first prompt). Leave the name blank and the gateway picks one.
+- **VS Code:** the `+` in the Sessions title (*New Agent*), or a project heading's `+`.
+- **Dashboard:** the `+` button opens the New agent dialog (name, project, model, brief, an
+  optional first prompt). The name is required; the avatar is rolled for you.
 - **Change one later:** in VS Code, *Edit settings* and *Edit brief* in the card's `⋯` menu open
   the agent's settings as JSON (with completion) and its brief as markdown; saving applies them.
   Over REST, `PATCH /v1/agents/:id` with `{ "config": { ... } }` merges keys, and `null` clears one.
 - **REST:** `POST /v1/agents` with `{ name, brief, config: { cwd, model, ... }, prompt }`, or
-  `POST /v1/sessions` with an `agent: { name, brief }` block. An existing session is named with
-  `PATCH /v1/sessions/:id { "agent": { "name": "..." } }` and un-named with `{ "agent": null }`
-  (refused while it is in a team). The `/agents` routes and naming are operator-only.
+  `POST /v1/sessions` with an `agent: { name, brief }` block. An existing unnamed session cannot
+  become an agent, and an agent keeps its name until it is deleted. The `/agents` routes are
+  operator-only.
 
 The brief reaches the model as host instructions on every session the agent runs; it is not part
 of the session data clients receive.

@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { AttachmentInput, EngineAdapter, SendMessageOptions, SessionRunnerConfig } from '@workerdeck/core'
 import { ENGINE_CAPABILITIES, type AgentInfo, type ProfileInfo, type SessionInfo } from '@workerdeck/protocol'
 import {
@@ -163,29 +163,21 @@ describe('a named session', () => {
     expect((await call(base, '/sessions')).body.sessions).toEqual([])
   })
 
-  it('names and un-names an unnamed session by PATCH; a team member or lead keeps its name', async () => {
+  it('neither names an unnamed session nor un-names an agent by PATCH', async () => {
     const dir = await fixture.stateDir()
     const { server, base } = await gateway(dir)
     const plain = (await call(base, '/sessions', 'POST', { cwd: '/tmp', profile: 'claude-a' })).body.session as SessionInfo
     await settled(server, plain.id)
     const named = await call(base, `/sessions/${plain.id}`, 'PATCH', { agent: { name: 'Quill' } }, 1)
-    expect(named.status).toBe(200)
-    expect(named.body.session.agent).toMatchObject({ id: plain.id, name: 'Quill' })
+    expect(named.status).toBe(409)
 
-    const lead = await createNamed(base, 'Lead')
-    const member = await createNamed(base, 'Member', { lead: lead.id })
-    for (const id of [lead.id, member.id]) {
-      const refused = await call(base, `/sessions/${id}`, 'PATCH', { agent: null }, 1)
-      expect(refused.status).toBe(409)
-      expect(refused.body.error).toContain('is in a team')
-    }
-
-    const before = await server.records.get(plain.id)
-    const unnamed = await call(base, `/sessions/${plain.id}`, 'PATCH', { agent: null }, 1)
-    expect(unnamed.status).toBe(200)
-    expect(unnamed.body.session.agent).toBeUndefined()
-    expect(((await call(base, '/agents')).body.agents as AgentInfo[]).map((agent) => agent.name).sort()).toEqual(['Lead', 'Member'])
-    expect(await server.records.get(plain.id)).toEqual(before)
+    const agent = await createNamed(base, 'Wren')
+    await settled(server, agent.id)
+    const before = await server.records.get(agent.id)
+    const unnamed = await call(base, `/sessions/${agent.id}`, 'PATCH', { agent: null }, 1)
+    expect(unnamed.status).toBe(400)
+    expect(((await call(base, '/agents')).body.agents as AgentInfo[]).map((row) => row.name)).toEqual(['Wren'])
+    expect(await server.records.get(agent.id)).toEqual(before)
   })
 
   it('keeps its id and identity through a new conversation', async () => {
@@ -501,7 +493,7 @@ describe('review probes', () => {
     expect((JSON.parse(await readFile(join(dir, 'agents.json'), 'utf8')) as StoredAgent[]).find((row) => row.id === id)?.config.model).toBe('new')
   })
 
-  it('moves an owner into every config a rebuild or a cut reads, kept through un-name, wake, cut and restart', async () => {
+  it('moves an owner into every config a rebuild or a cut reads, kept through wake, cut and restart', async () => {
     const dir = await fixture.stateDir()
     const owned = { profiles: [...PROFILES.map((profile) => ({ ...profile, owner: 'alice' })), { name: 'claude-b', engine: 'claude' as const, configDir: '/tmp', owner: 'bob' }] }
     const first = await gateway(dir, { options: owned })
@@ -510,7 +502,6 @@ describe('review probes', () => {
     expect((await call(first.base, `/agents/${session.id}`, 'PATCH', { owner: 'bob' })).status).toBe(200)
     const record = (await first.server.records.get(session.id))!
     expect([record.owner, record.requested?.owner, record.running?.owner]).toEqual(['bob', 'bob', 'bob'])
-    expect((await call(first.base, `/sessions/${session.id}`, 'PATCH', { agent: null }, 1)).status).toBe(200)
     await stop(first.server)
 
     const second = await gateway(dir, { options: owned })
@@ -551,15 +542,10 @@ describe('recheck probes', () => {
     expect(((await call(second.base, '/agents')).body.agents as AgentInfo[]).map((agent) => [agent.id, agent.name]).sort()).toContainEqual([id, 'Atlas'])
   })
 
-  it('never starts a named create unnamed: a name taken at recovery leaves a failed create that naming and Retry start complete', async () => {
+  it('never starts a named create unnamed: a name taken at recovery starts it under a free variant', async () => {
     const dir = await fixture.stateDir()
     const id = await crashedNamedCreate(dir, true)
     const second = await gateway(dir)
-    expect(second.built).toHaveLength(0)
-    expect((await second.server.records.get(id))?.startFailed?.error).toContain('already exists')
-    expect(second.server.registry.get(id)).toBeUndefined()
-    expect((await call(second.base, `/sessions/${id}`, 'PATCH', { agent: { name: 'Atlas 2' } }, 1)).status).toBe(200)
-    expect((await call(second.base, `/sessions/${id}/conversations/retry`, 'POST', { expectedGeneration: 1 })).status).toBe(200)
     expect(second.built.map((runner) => runner.id)).toEqual([id])
     expect((await call(second.base, `/agents/${id}`)).body.agent).toMatchObject({ id, name: 'Atlas 2' })
   })

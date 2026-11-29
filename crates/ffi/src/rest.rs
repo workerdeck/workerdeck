@@ -147,15 +147,7 @@ pub fn update_session_call(id: String, patch: SessionPatch, generation: i64) -> 
         StatusEdit::Set { text, emoji } => Edit::Set(calls::StatusInput { text, emoji }),
         StatusEdit::Clear => Edit::Clear,
     });
-    calls::update_session(&id, &calls::SessionPatch { title: edit(patch.title), status_label, agent: None }, generation).into()
-}
-
-// Make agent (no `lead`) or a team join (`lead`, with `cross_owner` for another owner's lead) of an unnamed session:
-// it keeps its id, now named.
-#[uniffi::export(default(lead = None, cross_owner = None))]
-pub fn name_session_call(id: String, lead: Option<String>, cross_owner: Option<bool>, generation: i64) -> HttpCall {
-    let agent = calls::SessionAgent { lead, cross_owner, ..calls::SessionAgent::default() };
-    calls::update_session(&id, &calls::SessionPatch { agent: Some(Edit::Set(agent)), ..Default::default() }, generation).into()
+    calls::update_session(&id, &calls::SessionPatch { title: edit(patch.title), status_label }, generation).into()
 }
 
 #[uniffi::export]
@@ -269,11 +261,6 @@ pub fn list_profiles_call() -> HttpCall {
 #[uniffi::export]
 pub fn session_request_call(session_id: String, method: String, path: String, scoped: bool, generation: Option<i64>) -> HttpCall {
     HttpCall { method, path: calls::session_request_path(&session_id, &path, scoped), body: None, generation }
-}
-
-#[uniffi::export(default(dir = None, limit = None, offset = None, profile = None))]
-pub fn list_sdk_sessions_call(dir: Option<String>, limit: Option<u32>, offset: Option<u32>, profile: Option<String>) -> HttpCall {
-    calls::list_sdk_sessions(&calls::SdkSessionQuery { dir, limit, offset, profile }).into()
 }
 
 #[uniffi::export]
@@ -434,14 +421,7 @@ struct AgentRecordConfig {
     cwd: Option<String>,
 }
 
-// The answer to `CreateForm.call()` for a session.
-#[uniffi::export]
-pub fn created_session(body: String) -> Option<Created> {
-    let session = read::<SessionBody>(&body)?.session;
-    Some(Created { session_id: Some(session.id), cwd: Some(session.cwd) })
-}
-
-// The answer to `CreateForm.call()` for an agent: its first session when it started one.
+// The answer to `CreateForm.call()`: the agent's first session when it started one.
 #[uniffi::export]
 pub fn created_agent(body: String) -> Option<Created> {
     let answer = read::<AgentBody>(&body)?;
@@ -456,59 +436,6 @@ pub fn session_status(body: String) -> Option<String> {
     serde_json::to_value(status).ok()?.as_str().map(str::to_owned)
 }
 
-// A stored SDK session a new session can resume. `ago` is drawn against the clock passed to `sdk_sessions`.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct SdkSession {
-    pub session_id: String,
-    pub summary: String,
-    pub last_modified: f64,
-    pub custom_title: Option<String>,
-    pub git_branch: Option<String>,
-    pub cwd: Option<String>,
-    pub cwd_name: Option<String>,
-    pub ago: String,
-}
-
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SdkSessionsBody {
-    sdk_sessions: Vec<SdkSessionWire>,
-}
-
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SdkSessionWire {
-    session_id: String,
-    summary: String,
-    last_modified: f64,
-    #[serde(default)]
-    custom_title: Option<String>,
-    #[serde(default)]
-    git_branch: Option<String>,
-    #[serde(default)]
-    cwd: Option<String>,
-}
-
-#[uniffi::export]
-pub fn sdk_sessions(body: String, now_ms: f64) -> Option<Vec<SdkSession>> {
-    Some(
-        read::<SdkSessionsBody>(&body)?
-            .sdk_sessions
-            .into_iter()
-            .map(|s| SdkSession {
-                cwd_name: s.cwd.as_deref().map(|cwd| cwd.rsplit('/').find(|p| !p.is_empty()).unwrap_or(cwd).to_owned()),
-                ago: wd_native::vm::fmt::ago(s.last_modified, now_ms),
-                session_id: s.session_id,
-                summary: s.summary,
-                last_modified: s.last_modified,
-                custom_title: s.custom_title,
-                git_branch: s.git_branch,
-                cwd: s.cwd,
-            })
-            .collect(),
-    )
-}
-
 #[cfg(test)]
 mod answer_tests {
     use super::*;
@@ -518,10 +445,6 @@ mod answer_tests {
     #[test]
     fn create_answers_name_the_session_and_its_directory() {
         assert_eq!(
-            created_session(format!(r#"{{"session":{SESSION}}}"#)),
-            Some(Created { session_id: Some("s1".into()), cwd: Some("/w/app".into()) })
-        );
-        assert_eq!(
             created_agent(r#"{"agent":{"id":"a","name":"Ada","config":{"cwd":"/w/agent"}}}"#.into()),
             Some(Created { session_id: None, cwd: Some("/w/agent".into()) })
         );
@@ -529,15 +452,7 @@ mod answer_tests {
             created_agent(format!(r#"{{"agent":{{"id":"a","name":"Ada"}},"session":{SESSION}}}"#)),
             Some(Created { session_id: Some("s1".into()), cwd: Some("/w/app".into()) })
         );
-        assert_eq!(created_session("<html>".into()), None);
+        assert_eq!(created_agent("<html>".into()), None);
         assert_eq!(session_status(format!(r#"{{"session":{SESSION}}}"#)).as_deref(), Some("awaiting_approval"));
-    }
-
-    #[test]
-    fn sdk_sessions_read_their_rows_with_an_age() {
-        let body = r#"{"sdkSessions":[{"sessionId":"x","summary":"Fix it","lastModified":0,"cwd":"/w/app/","gitBranch":"main"}]}"#;
-        let rows = sdk_sessions(body.into(), 7_200_000.0).unwrap();
-        assert_eq!((rows[0].cwd_name.as_deref(), rows[0].ago.as_str(), rows[0].git_branch.as_deref()), (Some("app"), "2h", Some("main")));
-        assert_eq!(sdk_sessions("{}".into(), 0.0), None);
     }
 }

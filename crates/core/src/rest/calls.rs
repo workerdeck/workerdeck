@@ -1,5 +1,4 @@
-use super::{AgentConfig, PermissionMode, Sharing, encode_component};
-use serde::Serialize;
+use super::{AgentConfig, Sharing, encode_component};
 use serde_json::{Map, Value, json};
 
 pub const GENERATION_HEADER: &str = "x-workerdeck-generation";
@@ -50,22 +49,6 @@ pub struct StatusInput {
 pub struct SessionPatch {
     pub title: Option<Edit<String>>,
     pub status_label: Option<Edit<StatusInput>>,
-    // Names the session (Make agent, a team join), updates a named one's identity; `Clear` un-names it.
-    pub agent: Option<Edit<SessionAgent>>,
-}
-
-// The identity a create or a PATCH names a session with.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SessionAgent {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub brief: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub lead: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cross_owner: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -83,49 +66,6 @@ pub enum PermissionDecision {
     Deny { message: Option<String>, interrupt: Option<bool> },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum SettingSource {
-    User,
-    Project,
-    Local,
-}
-
-#[derive(Debug, Clone, PartialEq, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct NewSession {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cwd: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub prompt: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub permission_mode: Option<PermissionMode>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub allow_dangerously_skip_permissions: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub setting_sources: Option<Vec<SettingSource>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub model: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub max_turns: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub max_budget_usd: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub resume: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub fork_session: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reasoning_effort: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub include_partial_messages: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub meta: Option<Map<String, Value>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub agent: Option<SessionAgent>,
-}
-
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct NewAgent {
     pub name: Option<String>,
@@ -134,14 +74,6 @@ pub struct NewAgent {
     pub lead: Option<String>,
     pub sharing: Option<Sharing>,
     pub cross_owner: Option<bool>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct SdkSessionQuery {
-    pub dir: Option<String>,
-    pub limit: Option<u32>,
-    pub offset: Option<u32>,
-    pub profile: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -172,10 +104,6 @@ fn put<T: Into<Value> + Clone>(body: &mut Map<String, Value>, key: &str, value: 
     }
 }
 
-pub fn create_session(request: &NewSession) -> HttpCall {
-    HttpCall::with("POST", "/sessions".to_owned(), serde_json::to_value(request).unwrap_or_else(|_| json!({})))
-}
-
 pub fn create_agent(request: &NewAgent) -> HttpCall {
     let mut body = Map::new();
     put(&mut body, "name", &request.name);
@@ -189,24 +117,6 @@ pub fn create_agent(request: &NewAgent) -> HttpCall {
     }
     put(&mut body, "crossOwner", &request.cross_owner);
     HttpCall::with("POST", "/agents".to_owned(), Value::Object(body))
-}
-
-pub fn list_sdk_sessions(query: &SdkSessionQuery) -> HttpCall {
-    let mut pairs = Vec::new();
-    if let Some(dir) = &query.dir {
-        pairs.push(format!("dir={}", encode_component(dir)));
-    }
-    if let Some(limit) = query.limit {
-        pairs.push(format!("limit={limit}"));
-    }
-    if let Some(offset) = query.offset {
-        pairs.push(format!("offset={offset}"));
-    }
-    if let Some(profile) = &query.profile {
-        pairs.push(format!("profile={}", encode_component(profile)));
-    }
-    let suffix = if pairs.is_empty() { String::new() } else { format!("?{}", pairs.join("&")) };
-    HttpCall::get(format!("/sdk-sessions{suffix}"))
 }
 
 pub fn get_profile(name: &str) -> HttpCall {
@@ -229,7 +139,6 @@ pub fn update_session(id: &str, patch: &SessionPatch, generation: i64) -> HttpCa
         Some(emoji) => json!({ "text": label.text, "emoji": emoji }),
         None => json!({ "text": label.text }),
     });
-    put_edit(&mut body, "agent", &patch.agent, |agent| serde_json::to_value(agent).unwrap_or_else(|_| json!({})));
     HttpCall::with("PATCH", session(id), Value::Object(body)).for_conversation(generation)
 }
 
@@ -556,16 +465,11 @@ mod tests {
     fn a_session_patch_keeps_all_three_states() {
         let rename = SessionPatch { title: Some(Edit::Set("Named".into())), ..Default::default() };
         assert_eq!(update_session("s", &rename, 2), at("PATCH", "/sessions/s", Some(r#"{"title":"Named"}"#), 2));
-        let clear = SessionPatch { title: Some(Edit::Clear), status_label: Some(Edit::Clear), agent: Some(Edit::Clear) };
-        assert_eq!(update_session("s", &clear, 1).body.as_deref(), Some(r#"{"title":null,"statusLabel":null,"agent":null}"#));
+        let clear = SessionPatch { title: Some(Edit::Clear), status_label: Some(Edit::Clear) };
+        assert_eq!(update_session("s", &clear, 1).body.as_deref(), Some(r#"{"title":null,"statusLabel":null}"#));
         let status = SessionPatch { status_label: Some(Edit::Set(StatusInput { text: "busy".into(), emoji: None })), ..Default::default() };
         assert_eq!(update_session("s", &status, 1).body.as_deref(), Some(r#"{"statusLabel":{"text":"busy"}}"#));
         assert_eq!(update_session("s", &SessionPatch::default(), 1).body.as_deref(), Some("{}"));
-        let join = SessionAgent { lead: Some("ag".into()), cross_owner: Some(true), ..Default::default() };
-        let named = SessionPatch { agent: Some(Edit::Set(join)), ..Default::default() };
-        assert_eq!(update_session("s", &named, 1).body.as_deref(), Some(r#"{"agent":{"lead":"ag","crossOwner":true}}"#));
-        let make = SessionPatch { agent: Some(Edit::Set(SessionAgent::default())), ..Default::default() };
-        assert_eq!(update_session("s", &make, 1).body.as_deref(), Some(r#"{"agent":{}}"#));
     }
 
     #[test]
@@ -631,25 +535,6 @@ mod tests {
     }
 
     #[test]
-    fn a_new_session_omits_every_unset_field() {
-        assert_eq!(create_session(&NewSession::default()), call("POST", "/sessions", Some("{}")));
-        let request = NewSession {
-            cwd: Some("/w".into()),
-            permission_mode: Some(PermissionMode::BypassPermissions),
-            allow_dangerously_skip_permissions: Some(true),
-            setting_sources: Some(vec![SettingSource::User, SettingSource::Local]),
-            max_turns: Some(3),
-            ..Default::default()
-        };
-        assert_eq!(
-            create_session(&request).body.as_deref(),
-            Some(
-                r#"{"cwd":"/w","permissionMode":"bypassPermissions","allowDangerouslySkipPermissions":true,"settingSources":["user","local"],"maxTurns":3}"#
-            )
-        );
-    }
-
-    #[test]
     fn a_new_agent_carries_its_config_and_team() {
         let member = NewAgent { lead: Some("a2".into()), cross_owner: Some(true), ..Default::default() };
         assert_eq!(create_agent(&member), call("POST", "/agents", Some(r#"{"lead":"a2","crossOwner":true}"#)));
@@ -659,10 +544,7 @@ mod tests {
     }
 
     #[test]
-    fn sdk_sessions_and_profile_detail() {
-        assert_eq!(list_sdk_sessions(&SdkSessionQuery::default()), call("GET", "/sdk-sessions", None));
-        let query = SdkSessionQuery { dir: Some("/a b".into()), limit: Some(20), offset: None, profile: Some("p&q".into()) };
-        assert_eq!(list_sdk_sessions(&query), call("GET", "/sdk-sessions?dir=%2Fa%20b&limit=20&profile=p%26q", None));
+    fn profile_detail() {
         assert_eq!(get_profile("my profile"), call("GET", "/profiles/my%20profile", None));
     }
 

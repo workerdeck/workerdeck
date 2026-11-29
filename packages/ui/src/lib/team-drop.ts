@@ -28,6 +28,9 @@ export function teamDropRefusal(dragged: SessionRow, lead: SessionRow, relays: H
   if (!target) {
     return 'only an agent can lead a team'
   }
+  if (!mover) {
+    return 'only an agent can join a team'
+  }
   if (mover?.id === target.id || dragged.info.id === lead.info.id) {
     return 'an agent cannot lead its own team'
   }

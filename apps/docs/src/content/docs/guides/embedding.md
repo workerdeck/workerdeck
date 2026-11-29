@@ -90,7 +90,6 @@ const archived = client.attach(id, { conversation: n })      // a read-only sock
 
 | Method | What it does |
 | --- | --- |
-| `nameSession(id, agent)` / `unnameSession(id)` | Make a session an agent under the same id, or a plain session again (operator only). |
 | `updateSessionSettings(id, config)` | What the next conversation starts from (`cwd`, `profile`, `model`, ...); `null` clears one. |
 | `newConversation(id, request)` | Start conversation n+1. A 409 that `unconfirmedInputOf(error)` recognises means pending input would be lost: show it, then `discardAndCut(id, { expectedGeneration, inputRevision })` once a person confirms. |
 | `conversations(id)` / `conversationHistory(id, n)` | The list of past conversations / one of them, read from the engine's own store. |
@@ -100,8 +99,8 @@ const archived = client.attach(id, { conversation: n })      // a read-only sock
 | `conversationOf(id)` / `noteConversation(id, n)` | Read or set the token the client sends for a session. |
 
 `SessionHandle.clearContext()` sends the same cut over the socket, queued behind a running turn.
-`createAgent` refuses any field outside `CreateAgentRequest` (400), `adopt` included: name an existing session with
-`nameSession` instead.
+`createAgent` refuses any field outside `CreateAgentRequest` (400), `adopt` included: an existing session cannot
+become an agent.
 
 ## The UI options ladder
 

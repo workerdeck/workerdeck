@@ -2,7 +2,7 @@ import WorkerDeckCore
 import WorkerDeckKit
 import SwiftUI
 
-/// Pick a working directory off the host, for the New Session form.
+/// Pick a working directory off the host, for the New agent form.
 ///
 /// The sibling of `HostFilesView`, and deliberately not the same screen. That one
 /// is rooted at a session's cwd and opens files; this one starts at the server's
@@ -11,7 +11,7 @@ import SwiftUI
 ///
 /// The roots it offers are the server's *read* roots, which is the right set:
 /// they are what `--cwd-root`/`--fs-root` allow, so a folder picked here is one
-/// the gateway will also agree to start a session in.
+/// the gateway will also agree to start an agent in.
 struct FolderPickerView: View {
   let client: WorkerClient
   let onSelect: (String) -> Void

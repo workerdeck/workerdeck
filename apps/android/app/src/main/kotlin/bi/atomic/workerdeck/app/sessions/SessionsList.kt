@@ -57,6 +57,7 @@ class ListEvents(
     val peek: (ListRow) -> Unit,
     val drop: (DropAction) -> Unit,
     val toggleGroup: (String) -> Unit,
+    val canCreate: (hostId: String) -> Boolean,
     val newIn: (hostId: String, cwd: String) -> Unit,
 )
 
@@ -206,9 +207,9 @@ private fun GroupHeading(group: ListGroup, label: String, tones: ListTones, icon
         }
         val host = group.hostId
         val cwd = group.cwd
-        if (host != null && cwd != null && !group.earlier) {
+        if (host != null && cwd != null && !group.earlier && events.canCreate(host)) {
             Box(
-                Modifier.size(20.dp).clip(shape).clickable { events.newIn(host, cwd) }.semantics { contentDescription = "New session in $label" },
+                Modifier.size(20.dp).clip(shape).clickable { events.newIn(host, cwd) }.semantics { contentDescription = "New agent in $label" },
                 contentAlignment = Alignment.Center,
             ) { Icon(painterResource(R.drawable.plus), contentDescription = null, tint = tones.fg3, modifier = Modifier.size(14.dp)) }
         }

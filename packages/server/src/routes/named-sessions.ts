@@ -114,44 +114,10 @@ export function identityOf(agent: SessionAgentRequest): IdentityInput {
 }
 
 // The caller holds the session's lifecycle lock.
-export async function nameSession(ctx: ServerContext, info: SessionInfo, input: SessionAgentRequest): Promise<StoredAgent> {
-  const agents = ctx.agents
-  const named = agents.get(info.id)
-  if (named) {
-    const { brief, instructionScope, sleepAfterMs, ...identity } = input
-    const config = stripUndefined({ brief, instructionScope, sleepAfterMs })
-    return settled(await updateAgentLocked(ctx, named.id, { ...identity, ...(Object.keys(config).length > 0 ? { config } : {}) }))
-  }
-  const record = await ctx.records.get(info.id)
-  if (!record || record.closedAt !== undefined) {
-    fail(404, 'session not found')
-  }
-  const owner = input.owner === undefined && info.owner !== undefined ? info.owner : settledOwner(ctx.owners.resolve(info.profile, input.owner))
-  const identity = identityOf(input)
-  const name = input.name ?? (typeof info.title === 'string' && info.title.trim() !== '' ? agents.freeName(info.title.trim()) : undefined)
-  const draft = settled(
-    agents.draft({
-      ...identity,
-      id: info.id,
-      name,
-      config: { ...configOfInfo(info), ...identity.config },
-      owner,
-      sharing: sharingFor(ctx, info.profile, input.sharing),
-    }),
-  )
-  if (draft.owner !== record.owner) {
-    await writeRecordAuthority(ctx, info.id, undefined, draft.owner)
-  }
-  const agent = await writeIdentity(ctx, draft, info, remoteLeadOf(ctx, input.lead), input.crossOwner === true)
-  ctx.teams?.republish()
-  return agent
-}
-
-// Un-naming: refused in a team; the record keeps its owner, scope, history and conversation.
-export async function unnameSession(ctx: ServerContext, id: string): Promise<void> {
-  const gone = settled(await ctx.agents.unname(id))
-  ctx.teams?.retiring(gone)
-  ctx.teams?.republish()
+export async function updateIdentity(ctx: ServerContext, info: SessionInfo, input: SessionAgentRequest): Promise<StoredAgent> {
+  const { brief, instructionScope, sleepAfterMs, ...identity } = input
+  const config = stripUndefined({ brief, instructionScope, sleepAfterMs })
+  return settled(await updateAgentLocked(ctx, info.id, { ...identity, ...(Object.keys(config).length > 0 ? { config } : {}) }))
 }
 
 // Every leaving session is gated and fenced first, then the tombstones land, then each record closes. A close that
@@ -545,16 +511,6 @@ export async function pastConversations(ctx: ServerContext, id: string, auth: Au
   return rows
 }
 
-async function writeIdentity(
-  ctx: ServerContext,
-  draft: StoredAgent,
-  info: SessionInfo,
-  remoteLead: string | undefined,
-  crossOwner: boolean,
-): Promise<StoredAgent> {
-  return createIdentity(ctx, withAvatar(ctx, draft, info), remoteLead, crossOwner)
-}
-
 function withAvatar(ctx: ServerContext, draft: StoredAgent, info: SessionInfo): StoredAgent {
   return { ...draft, face: rollFace(draft.avatarSeed, faceProject(ctx, draft, info)) }
 }
@@ -632,16 +588,6 @@ function configOfRequest(request: Record<string, unknown>): AgentConfig {
     model: pick('model'),
     reasoningEffort: pick('reasoningEffort'),
     permissionMode: pick('permissionMode') as AgentConfig['permissionMode'],
-  })
-}
-
-function configOfInfo(info: SessionInfo): AgentConfig {
-  return stripUndefined({
-    cwd: info.cwd || undefined,
-    profile: info.profile,
-    model: info.model,
-    reasoningEffort: info.effort ?? undefined,
-    permissionMode: info.permissionMode,
   })
 }
 

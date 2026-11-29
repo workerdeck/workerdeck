@@ -7,12 +7,9 @@ import bi.atomic.workerdeck.core.ffi.CreateFormFields
 import bi.atomic.workerdeck.core.ffi.CreateFormState
 import bi.atomic.workerdeck.core.ffi.Created
 import bi.atomic.workerdeck.core.ffi.HttpAnswer
-import bi.atomic.workerdeck.core.ffi.SdkSession
 import bi.atomic.workerdeck.core.ffi.createdAgent
-import bi.atomic.workerdeck.core.ffi.createdSession
 import bi.atomic.workerdeck.core.ffi.listProfilesCall
 import bi.atomic.workerdeck.core.ffi.restError
-import bi.atomic.workerdeck.core.ffi.sdkSessions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -24,7 +21,7 @@ data class CreateUi(
     val error: String? = null,
 )
 
-// The create form over the core's `CreateForm`, which owns every field rule and builds the request; this moves bytes.
+// The create agent form over the core's `CreateForm`, which owns every field rule and builds the request; this moves bytes.
 class CreateModel(private val form: CreateForm, val client: GatewayClient) {
     private val flow = MutableStateFlow(CreateUi(form.fields(), form.state()))
     val ui: StateFlow<CreateUi> = flow
@@ -49,26 +46,11 @@ class CreateModel(private val form: CreateForm, val client: GatewayClient) {
         reload()
     }
 
-    // The stored sessions the chosen profile's engine could resume, scoped to the cwd field.
-    suspend fun resumeCandidates(): Result<List<SdkSession>> {
-        val answer = client.answer(form.resumeCandidatesCall())
-        failure(answer)?.let { return Result.failure(IllegalStateException(it)) }
-        return sdkSessions(answer.body, System.currentTimeMillis().toDouble())?.let { Result.success(it) }
-            ?: Result.failure(IllegalStateException("The gateway sent stored sessions this app cannot read"))
-    }
-
-    fun adopt(stored: SdkSession) {
-        form.adoptStoredSession(stored.sessionId, stored.cwd, stored.customTitle, stored.summary)
-        reload()
-    }
-
     suspend fun submit(): Created? {
         flow.value = flow.value.copy(submitting = true)
         val answer = client.answer(form.call())
         val error = failure(answer)
-        val created = if (error == null) {
-            if (flow.value.state.isAgent) createdAgent(answer.body) else createdSession(answer.body)
-        } else null
+        val created = if (error == null) createdAgent(answer.body) else null
         flow.value = flow.value.copy(
             submitting = false,
             error = error ?: if (created == null) "The gateway answered in a shape this app cannot read" else null,
@@ -85,7 +67,7 @@ class CreateModel(private val form: CreateForm, val client: GatewayClient) {
     }
 }
 
-// The last few working directories a gateway started sessions in, newest first.
+// The last few working directories a gateway started agents in, newest first.
 class RecentCwds(context: Context) {
     private val prefs = context.getSharedPreferences("recent-cwds", Context.MODE_PRIVATE)
 

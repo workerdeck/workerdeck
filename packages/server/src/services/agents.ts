@@ -457,32 +457,6 @@ export class AgentService {
     })
   }
 
-  // Un-naming: the index row goes, the session record stays as it is. Refused while the agent holds any team edge.
-  unname(id: string): Promise<StoredAgent | AgentRefusal> {
-    return this.#transition(async () => {
-      const agent = this.#agents.get(id)
-      if (!agent) {
-        return { status: 404, error: `no such agent: ${id}` }
-      }
-      if (this.#frozen.has(id)) {
-        return { status: 409, error: `${agent.name} was written by a newer WorkerDeck; this one leaves it as it is` }
-      }
-      if (
-        agent.lead !== undefined ||
-        this.hasMembers(id) ||
-        (agent.remoteMembers ?? []).length > 0 ||
-        agent.pendingJoin !== undefined ||
-        this.#joining.has(id)
-      ) {
-        return { status: 409, error: `${agent.name} is in a team; it keeps its name until it leaves` }
-      }
-      await this.#apply([], [id])
-      this.#agents.delete(id)
-      this.#changed()
-      return agent
-    })
-  }
-
   // Startup reconciliation: an index row whose session record is gone names nothing and leaves the index.
   drop(ids: readonly string[]): Promise<void> {
     return this.#transition(async () => {

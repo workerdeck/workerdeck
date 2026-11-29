@@ -531,17 +531,6 @@ describe('stable session address', () => {
     })
   }
 
-  it('names and un-names a session through PATCH under its own id', async () => {
-    const calls: { method?: string; url: string; body?: unknown; generation?: string }[] = []
-    const client = recording(calls, { session: { id: 's1', conversation: 2 } })
-    await client.nameSession('s1', { name: 'Atlas' })
-    await client.unnameSession('s1')
-    expect(calls).toEqual([
-      { method: 'PATCH', url: 'http://host/v1/sessions/s1', body: { agent: { name: 'Atlas' } } },
-      { method: 'PATCH', url: 'http://host/v1/sessions/s1', body: { agent: null }, generation: '2' },
-    ])
-  })
-
   it('sets, pauses and clears a goal under the session conversation header', async () => {
     const calls: { method?: string; url: string; body?: unknown; generation?: string }[] = []
     const client = recording(calls, { session: { id: 's1', conversation: 2 }, goal: null })

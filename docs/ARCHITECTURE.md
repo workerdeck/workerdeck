@@ -595,8 +595,9 @@ avatar, a standing brief, sharing, team) in the agent index (`agents.json`) unde
 The record owns everything about conversations, so naming changes none of it: an agent cuts, wakes
 and sleeps like any session, and `SessionInfo.agent` (`AgentRef`) is decoration. An unnamed session
 is a plain card with no avatar. `POST /agents` and `POST /sessions { agent }` create a named session
-through the ordinary create ladder; `PATCH /sessions/:id { agent }` names one, `{ agent: null }`
-un-names it (refused in a team), and the id never changes either way. **Deleting** an agent
+through the ordinary create ladder, and every client creates agents only (unnamed sessions are the
+API's, embedded hosts' and job runs'). `PATCH /sessions/:id { agent }` edits an agent's identity and
+refuses an unnamed session (409) and `{ agent: null }` (400): a name is given at create and kept. **Deleting** an agent
 (`DELETE`) writes a **tombstone**, then closes its record (the current conversation joins the
 history), releasing its members (or retiring them, `members: 'retire'`), so its history stays
 reachable under Past agents (`GET /agents?retired=1`). Invariants: `docs/GOTCHAS.md` § Named

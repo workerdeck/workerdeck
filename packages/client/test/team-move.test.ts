@@ -1,17 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { WorkerDeckError, runTeamMove, teamMoveMessage, withdrawTeamInvitation, type WorkerDeckClient } from '../src/index.ts'
 
-type Failures = Partial<Record<'update' | 'create' | 'invite' | 'withdraw', Error>>
+type Failures = Partial<Record<'update' | 'invite' | 'withdraw', Error>>
 
 function fakeClient(calls: string[], name: string, fail: Failures = {}, inviteState: 'invited' | 'accepted' = 'invited'): WorkerDeckClient {
-  const record = (what: string, kind: keyof Failures, agent: object = { id: 'adopted' }) => {
+  const record = (what: string, kind: keyof Failures, agent: object = { id: 'W' }) => {
     calls.push(`${name} ${what}`)
     const failure = fail[kind]
     return failure ? Promise.reject(failure) : Promise.resolve({ agent })
   }
   return {
     updateAgent: (id: string, patch: unknown) => record(`update ${id} ${JSON.stringify(patch)}`, 'update'),
-    nameSession: (id: string, agent: unknown) => record(`name ${id} ${JSON.stringify(agent)}`, 'create'),
     inviteRemoteMember: (id: string, agent: string, owner?: string) =>
       record(`invite ${id} ${agent}${owner ? ` as ${owner}` : ''}`, 'invite', {
         id,
@@ -50,22 +49,40 @@ describe('runTeamMove', () => {
     expect(calls).toEqual(['mac update P {"lead":"A","order":0}'])
   })
 
-  it('carries the confirmation of a cross-owner join on one gateway, for an agent and for an adoption', async () => {
+  it('carries the confirmation of a cross-owner join on one gateway', async () => {
     const calls: string[] = []
     const mac = fakeClient(calls, 'mac')
     await runTeamMove(
       { mover: { hostId: 'mac', sessionId: 's1', agentId: 'P' }, lead: { hostId: 'mac', agentId: 'A' }, crossOwner: true },
       () => mac,
     )
-    await runTeamMove({ mover: { hostId: 'mac', sessionId: 's2' }, lead: { hostId: 'mac', agentId: 'A' }, crossOwner: true }, () => mac)
-    expect(calls).toEqual(['mac update P {"lead":"A","crossOwner":true}', 'mac name s2 {"lead":"A","crossOwner":true}'])
+    expect(calls).toEqual(['mac update P {"lead":"A","crossOwner":true}'])
+  })
+
+  it('refuses a session that is not an agent, on one gateway or across, before changing anything', async () => {
+    const calls: string[] = []
+    const mac = fakeClient(calls, 'mac')
+    await expect(
+      runTeamMove({ mover: { hostId: 'mac', sessionId: 's2' }, lead: { hostId: 'mac', agentId: 'A' } }, () => mac),
+    ).rejects.toThrow('only an agent can join a team, and this session is not one')
+    await expect(
+      runTeamMove({ mover: { hostId: 'desk', sessionId: 's9' }, lead: { hostId: 'mac', agentId: 'A' } }, pair(calls), (id) => relays[id]),
+    ).rejects.toThrow('only an agent can join a team, and this session is not one')
+    expect(calls).toEqual([])
+  })
+
+  it('lets a session that is not an agent leave no team without a call', async () => {
+    const calls: string[] = []
+    const mac = fakeClient(calls, 'mac')
+    expect(await runTeamMove({ mover: { hostId: 'mac', sessionId: 's2' }, lead: null }, () => mac)).toEqual({ committed: 'yes' })
+    expect(calls).toEqual([])
   })
 
   it('invites on the lead gateway with the mover owner before the mover joins with the qualified lead', async () => {
     const calls: string[] = []
     const outcome = await runTeamMove(
       {
-        mover: { hostId: 'desk', sessionId: 's9', owner: 'ruli' },
+        mover: { hostId: 'desk', sessionId: 's9', agentId: 'W', owner: 'ruli' },
         lead: { hostId: 'mac', agentId: 'A' },
         order: 1,
         siblings: [{ hostId: 'mac', agentId: 'J', order: 0 }],
@@ -73,13 +90,8 @@ describe('runTeamMove', () => {
       pair(calls),
       (id) => relays[id],
     )
-    expect(outcome).toEqual({ committed: 'yes', adopted: { hostId: 'desk', agentId: 's9' } })
-    expect(calls).toEqual([
-      'desk name s9 {}',
-      'mac invite A sw-desk:s9 as ruli',
-      'desk update s9 {"lead":"sw-mac:A","order":1}',
-      'mac update J {"order":0}',
-    ])
+    expect(outcome).toEqual({ committed: 'yes' })
+    expect(calls).toEqual(['mac invite A sw-desk:W as ruli', 'desk update W {"lead":"sw-mac:A","order":1}', 'mac update J {"order":0}'])
   })
 
   it('refuses a move across gateways without both relay identities, before changing anything', async () => {
@@ -90,21 +102,20 @@ describe('runTeamMove', () => {
     expect(calls).toEqual([])
   })
 
-  it('withdraws its own invitation by id when the join is refused, and reports the adoption it keeps', async () => {
+  it('withdraws its own invitation by id when the join is refused', async () => {
     const calls: string[] = []
     const outcome = await runTeamMove(
-      { mover: { hostId: 'desk', sessionId: 's9' }, lead: { hostId: 'mac', agentId: 'A' } },
+      { mover: { hostId: 'desk', sessionId: 's9', agentId: 'W' }, lead: { hostId: 'mac', agentId: 'A' } },
       pair(calls, { update: refused }),
       (id) => relays[id],
     )
     expect(outcome).toEqual({
       committed: 'no',
       error: 'AC-Lead has not invited this agent',
-      adopted: { hostId: 'desk', agentId: 's9' },
-      invitation: { hostId: 'mac', leadAgentId: 'A', member: 'sw-desk:s9', invite: 'inv-1', state: 'withdrawn' },
+      invitation: { hostId: 'mac', leadAgentId: 'A', member: 'sw-desk:W', invite: 'inv-1', state: 'withdrawn' },
     })
-    expect(calls.at(-1)).toBe('mac withdraw A sw-desk:s9 inv-1')
-    expect(teamMoveMessage(outcome)).toBe('AC-Lead has not invited this agent. The session stays an agent. The invitation was withdrawn.')
+    expect(calls.at(-1)).toBe('mac withdraw A sw-desk:W inv-1')
+    expect(teamMoveMessage(outcome)).toBe('AC-Lead has not invited this agent. The invitation was withdrawn.')
   })
 
   it('leaves the invitation open when the join went unanswered, since it may still commit', async () => {
@@ -152,19 +163,18 @@ describe('runTeamMove', () => {
     expect(calls.some((call) => call.includes('withdraw'))).toBe(false)
   })
 
-  it('reports a refused invitation with the adoption it keeps and never joins', async () => {
+  it('reports a refused invitation and never joins', async () => {
     const calls: string[] = []
     const outcome = await runTeamMove(
-      { mover: { hostId: 'desk', sessionId: 's9' }, lead: { hostId: 'mac', agentId: 'A' } },
+      { mover: { hostId: 'desk', sessionId: 's9', agentId: 'W' }, lead: { hostId: 'mac', agentId: 'A' } },
       pair(calls, {}, { invite: new WorkerDeckError('a team holds at most 8 members from other gateways', 409) }),
       (id) => relays[id],
     )
     expect(outcome).toEqual({
       committed: 'no',
       error: 'a team holds at most 8 members from other gateways',
-      adopted: { hostId: 'desk', agentId: 's9' },
     })
-    expect(calls).toEqual(['desk name s9 {}', 'mac invite A sw-desk:s9'])
+    expect(calls).toEqual(['mac invite A sw-desk:W'])
   })
 
   it('reports an invitation of unknown state when the invite got no answer, and offers no withdrawal without an id', async () => {
@@ -214,7 +224,7 @@ describe('runTeamMove', () => {
   })
 
   it('says nothing about a move that simply went through', () => {
-    expect(teamMoveMessage({ committed: 'yes', adopted: { hostId: 'mac', agentId: 'X' } })).toBeUndefined()
+    expect(teamMoveMessage({ committed: 'yes' })).toBeUndefined()
   })
 
   it('withdraws an open invitation on its own gateway', async () => {

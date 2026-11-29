@@ -17,14 +17,6 @@ import WorkerDeckKit
 @MainActor
 @Observable
 final class SessionListModel {
-  enum Tab: String, CaseIterable, Identifiable {
-    case live
-    case resume
-
-    var id: String { rawValue }
-    var label: String { self == .live ? "Live" : "Resume" }
-  }
-
   /// One gateway's fetch outcome. `failed` carries the server's own message.
   enum Probe: Equatable {
     case pending
@@ -36,11 +28,8 @@ final class SessionListModel {
   /// probe says the reading is stale, the rows say what was true last time.
   struct HostSnapshot {
     var probe: Probe = .pending
-    var sdkSessions: [SdkSession] = []
-    var hasLoadedSdkSessions = false
   }
 
-  var tab: Tab = .live
   // How the list is filtered, grouped and sorted. The core owns it; this is its last reading, for the filter menu and
   // the search box. Persisted so the phone keeps the reader's layout.
   private(set) var filter: ListFilter
@@ -186,46 +175,6 @@ final class SessionListModel {
     projectIcons.ensure(requests) { [weak self] id in self?.context(for: id)?.client }
   }
 
-  /// The Agent SDK's on-disk sessions, per gateway, for the Resume tab.
-  func refreshSdkSessions() async {
-    let hosts = hostStore.hosts
-    await withTaskGroup(of: (UUID, Result<[SdkSession], any Error>).self) { group in
-      for host in hosts {
-        guard let client = context(for: host.id)?.client else { continue }
-        group.addTask {
-          do {
-            let body = String(decoding: try await client.perform(listSdkSessionsCall(limit: 50)), as: UTF8.self)
-            guard let stored = sdkSessions(body: body, nowMs: Date().timeIntervalSince1970 * 1000) else {
-              throw WorkerClientError(message: "The gateway sent stored sessions this app cannot read")
-            }
-            return (host.id, .success(stored))
-          } catch {
-            return (host.id, .failure(error))
-          }
-        }
-      }
-      for await (id, outcome) in group {
-        switch outcome {
-        case .success(let sdkSessions):
-          snapshots[id, default: HostSnapshot()].sdkSessions = sdkSessions
-          snapshots[id, default: HostSnapshot()].hasLoadedSdkSessions = true
-        case .failure(let error):
-          // Resume rides the same probe: an unreachable gateway reads the same
-          // on both tabs.
-          snapshots[id, default: HostSnapshot()].probe = .failed(Self.describe(error))
-        }
-      }
-    }
-  }
-
-  /// Refresh whichever tab is showing (pull-to-refresh, foreground, post-create).
-  func refreshCurrentTab() async {
-    switch tab {
-    case .live: await refresh()
-    case .resume: await refreshSdkSessions()
-    }
-  }
-
   /// The poll follows the work, like the extension's: while anything runs or
   /// waits on a human the rollups move fast enough that 5s reads as asleep.
   var pollInterval: Duration {
@@ -333,14 +282,10 @@ final class SessionListModel {
   // A drop's join or reorder: the mover's lead and place, then each sibling the team renumbering moved.
   func teamMove(_ item: ListItem, leadAgentId: String, order: Double, siblings: [SiblingMove], crossOwner: Bool) async {
     let crossing = crossOwner ? true : nil
+    guard let agentId = item.row.agentId else { return }
     await agentAct(on: item, "Could not move the agent") { client in
-      if let agentId = item.row.agentId {
-        try await client.perform(
-          updateAgentCall(id: agentId, patch: AgentPatch(lead: .set(value: leadAgentId), order: order, crossOwner: crossing)))
-      } else {
-        try await client.perform(
-          nameSessionCall(id: item.sessionId, lead: leadAgentId, crossOwner: crossing, generation: item.row.conversation))
-      }
+      try await client.perform(
+        updateAgentCall(id: agentId, patch: AgentPatch(lead: .set(value: leadAgentId), order: order, crossOwner: crossing)))
       for sibling in siblings {
         try await client.perform(updateAgentCall(id: sibling.agentId, patch: AgentPatch(order: sibling.order)))
       }
@@ -524,12 +469,6 @@ final class SessionListModel {
     }
   }
 
-  func makeAgent(_ item: ListItem) async {
-    await agentAct(on: item, "Could not make an agent") {
-      try await $0.perform(nameSessionCall(id: item.sessionId, generation: item.row.conversation))
-    }
-  }
-
   // The lead's owner when it differs from the row's; the gateway refuses a cross-owner join without `crossOwner`.
   func crossedOwner(_ item: ListItem, into lead: TeamLead) -> String? {
     guard let mine = item.row.owner, let theirs = lead.owner, mine != theirs else { return nil }
@@ -537,15 +476,10 @@ final class SessionListModel {
   }
 
   func join(_ item: ListItem, lead: TeamLead, crossOwner: Bool = false) async {
+    guard let agentId = item.row.agentId else { return }
     let crossing = crossOwner ? true : nil
-    await agentAct(on: item, "Could not join the team") { client in
-      if let agentId = item.row.agentId {
-        try await client.perform(
-          updateAgentCall(id: agentId, patch: AgentPatch(lead: .set(value: lead.agentId), crossOwner: crossing)))
-      } else {
-        try await client.perform(
-          nameSessionCall(id: item.sessionId, lead: lead.agentId, crossOwner: crossing, generation: item.row.conversation))
-      }
+    await agentAct(on: item, "Could not join the team") {
+      try await $0.perform(updateAgentCall(id: agentId, patch: AgentPatch(lead: .set(value: lead.agentId), crossOwner: crossing)))
     }
   }
 
@@ -644,17 +578,15 @@ final class SessionListModel {
 
   static func offset(_ date: Date) -> Int32 { Int32(TimeZone.current.secondsFromGMT(for: date) / 60) }
 
-  // Nil while the gateway has not said it runs agents.
+  // Nil while the gateway has not said it runs agents; with none there is nothing to create.
   func agentSeed(for hostId: UUID) -> NewAgentSeed? {
     _ = revision
     return core.agentSeed(hostId: hostId.uuidString, leadSessionId: nil, profile: nil)
   }
 
   // The create form's agent seeding reads the list core directly.
-  func createForm(for hostId: UUID, seed: CreateSessionSeed) -> CreateForm {
-    seed.agent
-      ? CreateForm.agent(cwd: seed.cwd, list: core, hostId: hostId.uuidString)
-      : CreateForm.session(cwd: seed.cwd, resume: seed.resume)
+  func createForm(for hostId: UUID, cwd: String) -> CreateForm {
+    CreateForm.agent(cwd: cwd, list: core, hostId: hostId.uuidString)
   }
 
   private func agentAct(on item: ListItem, _ failure: String, _ body: (WorkerClient) async throws -> Void) async {

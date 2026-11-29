@@ -200,21 +200,15 @@ struct SessionListView: View {
       } else {
         missingHost
       }
-    case .create(let hostId, let seed):
-      createScreen(hostId, seed)
+    case .create(let hostId, let cwd):
+      createScreen(hostId, cwd)
     }
   }
 
   @ViewBuilder
-  private func createScreen(_ hostId: UUID, _ seed: CreateSessionSeed) -> some View {
+  private func createScreen(_ hostId: UUID, _ cwd: String) -> some View {
     if let model, let context = model.context(for: hostId) {
-      CreateSessionView(
-        form: model.createForm(for: hostId, seed: seed), client: context.client,
-        onAgentCreated: { created in
-          if let cwd = created.cwd { context.rememberCwd(cwd) }
-          path = created.sessionId.map { [.session(hostId: hostId, sessionId: $0)] } ?? []
-        }
-      ) { created in
+      CreateSessionView(form: model.createForm(for: hostId, cwd: cwd), client: context.client) { created in
         if let cwd = created.cwd { context.rememberCwd(cwd) }
         // Replace the create step so Back from the session lands on the list.
         path = created.sessionId.map { [.session(hostId: hostId, sessionId: $0)] } ?? []
@@ -240,15 +234,6 @@ struct SessionListView: View {
   private func content(_ model: SessionListModel) -> some View {
     @Bindable var model = model
     VStack(spacing: 0) {
-      Picker("View", selection: $model.tab) {
-        ForEach(SessionListModel.Tab.allCases) { tab in
-          Text(tab.label).tag(tab)
-        }
-      }
-      .pickerStyle(.segmented)
-      .padding(.horizontal)
-      .padding(.bottom, 8)
-
       // A gateway that is unreachable or unauthorized is a visible state - but
       // only when there is nothing else working. With one gateway down and
       // another serving happily, the down one is a fact about a machine, not a
@@ -258,7 +243,7 @@ struct SessionListView: View {
       // is the whole content of the message.
       ForEach(model.allGatewaysDown ? model.failedHosts : [], id: \.host.id) { failed in
         ErrorBanner(message: "\(failed.host.displayName): \(failed.message)") {
-          Task { await model.refreshCurrentTab() }
+          Task { await model.refresh() }
         }
         .padding(.horizontal)
         .padding(.bottom, 8)
@@ -266,19 +251,11 @@ struct SessionListView: View {
 
       // The one "you are seeing a subset" signal - unconditional while it
       // applies, because the controls doing the hiding live behind a menu.
-      if model.tab == .live, let subset = model.subset {
+      if let subset = model.subset {
         subsetLine(subset, model: model)
       }
 
-      switch model.tab {
-      case .live: liveList(model)
-      case .resume: resumeList(model)
-      }
-    }
-    // Every switch, not just the first: the other tab's rows are as old as the
-    // last time it was on screen, and both lists move without us.
-    .onChange(of: model.tab) { _, _ in
-      Task { await model.refreshCurrentTab() }
+      liveList(model)
     }
     // The icon badge mirrors the same summed count the list shows - rows unseen
     // over the sessions the filter is showing, never over hidden ones.
@@ -646,9 +623,11 @@ struct SessionListView: View {
 
   @ViewBuilder
   private func headingMenu(_ group: ListGroup, model: SessionListModel) -> some View {
-    if let hostId = group.hostId.flatMap(UUID.init(uuidString:)), model.filter.groupBy == .project {
-      Button("New session", systemImage: "plus") {
-        path.append(.create(hostId: hostId, seed: CreateSessionSeed(cwd: group.cwd ?? "")))
+    if let hostId = group.hostId.flatMap(UUID.init(uuidString:)), model.filter.groupBy == .project,
+      model.agentSeed(for: hostId) != nil
+    {
+      Button("New agent", systemImage: "plus") {
+        path.append(.create(hostId: hostId, cwd: group.cwd ?? ""))
       }
     }
     if let id = group.custom {
@@ -936,13 +915,6 @@ struct SessionListView: View {
       }
     }
     Divider()
-    if agent == nil {
-      Button {
-        Task { await model.makeAgent(row) }
-      } label: {
-        Label("Make agent", systemImage: "person.badge.plus")
-      }
-    }
     let leads = model.teamLeads(for: row)
     if !leads.isEmpty {
       Menu {
@@ -1093,7 +1065,7 @@ struct SessionListView: View {
       ContentUnavailableView {
         Label("No sessions", systemImage: "bubble.left.and.text.bubble.right")
       } description: {
-        Text("Start one with the + button, or pick up an earlier one from Resume.")
+        Text("Create an agent with the + button.")
       }
     }
   }
@@ -1119,65 +1091,6 @@ struct SessionListView: View {
       return { Task { await model.stopTask(row, toolUseId: toolUseId) } }
     case .agent:
       return nil
-    }
-  }
-
-  // MARK: - Resume list
-
-  @ViewBuilder
-  private func resumeList(_ model: SessionListModel) -> some View {
-    // A gateway that failed has settled too - it just settled badly. Waiting for
-    // `hasLoadedSdkSessions` on a host that will never set it leaves this tab
-    // permanently blank, which was survivable only while a banner was there to
-    // explain it. Now that one working gateway suppresses the banner, "loaded"
-    // has to mean "every host has answered", not "every host succeeded".
-    let loaded = hosts.hosts.allSatisfy {
-      guard let snapshot = model.snapshots[$0.id] else { return false }
-      if case .failed = snapshot.probe { return true }
-      return snapshot.hasLoadedSdkSessions
-    }
-    let empty = hosts.hosts.allSatisfy {
-      (model.snapshots[$0.id]?.sdkSessions ?? []).isEmpty
-    }
-    List {
-      // Not while the banner is up: "nothing to resume" under an error strip
-      // reads as a fact about the server's disk, and it isn't one. With one
-      // gateway working the strip is gone, and then this line is the honest
-      // summary of every gateway that actually answered.
-      if empty, loaded, !model.allGatewaysDown {
-        ContentUnavailableView {
-          Label("Nothing to resume", systemImage: "clock.arrow.circlepath")
-        } description: {
-          Text("Agent SDK sessions stored on each server's disk show up here.")
-        }
-        .listRowSeparator(.hidden)
-        .listRowBackground(Color.clear)
-      }
-      ForEach(hosts.hosts) { host in
-        let summaries = model.snapshots[host.id]?.sdkSessions ?? []
-        if !summaries.isEmpty {
-          Section {
-            ForEach(summaries, id: \.sessionId) { summary in
-              NavigationLink(
-                value: SessionRoute.create(
-                  hostId: host.id,
-                  seed: CreateSessionSeed(cwd: summary.cwd ?? "", resume: summary.sessionId))
-              ) {
-                SdkSessionRowView(summary: summary)
-              }
-            }
-          } header: {
-            if hosts.hosts.count > 1 {
-              Text(host.displayName)
-            }
-          }
-        }
-      }
-    }
-    .listStyle(.plain)
-    .refreshable { await model.refreshSdkSessions() }
-    .task {
-      if !loaded { await model.refreshSdkSessions() }
     }
   }
 
@@ -1273,40 +1186,31 @@ struct SessionListView: View {
     }
   }
 
-  /// New session - on which gateway is part of the question now, so with more
-  /// than one host the + is a menu naming them.
+  /// New agent - on which gateway is part of the question, so with more than
+  /// one gateway that runs agents the + is a menu naming them. A gateway that
+  /// has not said it runs agents offers nothing to create.
   @ViewBuilder
   private var addButton: some View {
-    Menu {
-      ForEach(hosts.hosts) { host in
-        Section(hosts.hosts.count > 1 ? host.displayName : "") {
-          Button {
-            path.append(.create(hostId: host.id, seed: seed(for: host)))
-          } label: {
-            Label("New session", systemImage: "bubble.left")
-          }
-          if model?.agentSeed(for: host.id) != nil {
-            Button {
-              var agentSeed = seed(for: host)
-              agentSeed.agent = true
-              path.append(.create(hostId: host.id, seed: agentSeed))
-            } label: {
-              Label("New agent", systemImage: "person.crop.square")
-            }
-          }
-        }
+    let creatable = hosts.hosts.filter { model?.agentSeed(for: $0.id) != nil }
+    if creatable.count == 1, let host = creatable.first {
+      Button {
+        create(on: host)
+      } label: {
+        Label("New agent", systemImage: "plus")
       }
-    } label: {
-      Label("New", systemImage: "plus")
-    } primaryAction: {
-      if hosts.hosts.count == 1, let host = hosts.hosts.first {
-        path.append(.create(hostId: host.id, seed: seed(for: host)))
+    } else if !creatable.isEmpty {
+      Menu {
+        ForEach(creatable) { host in
+          Button(host.displayName) { create(on: host) }
+        }
+      } label: {
+        Label("New agent", systemImage: "plus")
       }
     }
   }
 
-  private func seed(for host: Host) -> CreateSessionSeed {
-    CreateSessionSeed(cwd: model?.context(for: host.id)?.recentCwds.first ?? "")
+  private func create(on host: Host) {
+    path.append(.create(hostId: host.id, cwd: model?.context(for: host.id)?.recentCwds.first ?? ""))
   }
 }
 

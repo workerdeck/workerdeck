@@ -37,7 +37,7 @@ enum SessionRoute: Hashable {
     hostId: UUID, sessionId: String, seq: Int? = nil, epoch: Int? = nil,
     subagent: String? = nil, reveal: String? = nil, shell: String? = nil, conversation: Int64? = nil,
     requested: Int64? = nil)
-  case create(hostId: UUID, seed: CreateSessionSeed)
+  case create(hostId: UUID, cwd: String)
 
   // Where a step line under a session row goes. Here rather than at the list,
   // because the preview harness routes its own copy of the same rows: with the
@@ -62,12 +62,4 @@ enum SessionRoute: Hashable {
     if let reveal { return .reveal(reveal) }
     return seq.map { .seq($0, epoch: epoch) }
   }
-}
-
-// Pre-fill for the create form: the Resume tab supplies both strings, the "+" button a recent cwd. `agent` asks for an
-// agent form, which the core seeds from the gateway's meta.
-struct CreateSessionSeed: Hashable {
-  var cwd: String = ""
-  var resume: String?
-  var agent = false
 }

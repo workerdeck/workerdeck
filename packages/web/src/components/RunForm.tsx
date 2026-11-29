@@ -73,14 +73,13 @@ export function useRunForm(kind: DefaultsKind, target: RunTarget = {}) {
 
   // `allowBypass` is the caller's: an interactive session pre-authorizes `bypassPermissions` because the CLI refuses
   // the switch mid-session, while a job makes it an opt-in.
-  const sessionFields = (options: { prompt?: string; resume?: string; allowBypass?: boolean }): CreateSessionRequest => ({
+  const sessionFields = (options: { prompt?: string; allowBypass?: boolean }): CreateSessionRequest => ({
     // Omitted for an engine with no host filesystem, which would otherwise drag a never-opened path through `allowedCwdRoots`.
     cwd: engine.capabilities.hostCwd === false ? undefined : cwd.trim(),
     profile: profile || undefined,
     prompt: options.prompt,
     permissionMode: engine.mode,
     model: engine.model.trim() || undefined,
-    resume: options.resume,
     // Only a value the current model offers: a sticky choice from another profile must not 400.
     reasoningEffort: effort && engine.reasoningEfforts.includes(effort) ? effort : undefined,
     questionBehavior: engine.capabilities.interactiveApprovals ? questions : undefined,
@@ -151,7 +150,6 @@ export interface RunFormFieldsProps {
   promptPlaceholder?: string
   extras?: React.ReactNode
   actions?: React.ReactNode
-  onProfileChange?: (name: string) => void
 }
 
 export function RunFormFields({
@@ -161,7 +159,6 @@ export function RunFormFields({
   promptPlaceholder = 'e.g. /verify-content 42, or a task description',
   extras,
   actions,
-  onProfileChange,
 }: RunFormFieldsProps) {
   const { engine } = form
 
@@ -173,15 +170,7 @@ export function RunFormFields({
         <Textarea value={form.prompt} onChange={(e) => form.setPrompt(e.target.value)} rows={2} placeholder={promptPlaceholder} />
       </label>
       <div className="flex flex-wrap items-end gap-3">
-        <ProfileSelect
-          profiles={form.profiles}
-          value={form.profile}
-          onChange={(name) => {
-            form.selectProfile(name)
-            onProfileChange?.(name)
-          }}
-          className="min-w-32"
-        />
+        <ProfileSelect profiles={form.profiles} value={form.profile} onChange={form.selectProfile} className="min-w-32" />
         <label className="flex min-w-0 flex-col gap-1">
           <span className="text-label font-medium text-fg-3">Permission mode</span>
           <PermissionModeSelect variant="form" mode={engine.mode} onModeChange={form.setMode} modes={engine.modes} className="min-w-44" />

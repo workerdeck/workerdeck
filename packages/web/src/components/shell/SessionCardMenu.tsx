@@ -26,7 +26,6 @@ import {
   Trash2,
   Ungroup,
   X,
-  UserPlus,
   Users,
 } from 'lucide-react'
 
@@ -39,7 +38,6 @@ export type CardAction =
   | { kind: 'avatar' }
   | { kind: 'sleep' }
   | { kind: 'close' }
-  | { kind: 'make-agent' }
   | { kind: 'join'; lead: SessionRow }
   | { kind: 'leave' }
   | { kind: 'sharing'; sharing: Sharing }
@@ -87,7 +85,7 @@ export function SessionCardMenu({
 }) {
   const { info } = row
   const agent = info.agent
-  const leads = agent?.lead === undefined && !agent?.leads ? teamLeads(rows, row.hostId, row) : []
+  const leads = agent && agent.lead === undefined && !agent.leads ? teamLeads(rows, row.hostId, row) : []
   const sleepable = canSleep(info)
   const gate = newConversationGate(info)
   const cuttable = clearContextOffered(info)
@@ -139,11 +137,6 @@ export function SessionCardMenu({
         </>
       ) : null}
       <MenuSeparator />
-      {agent ? null : (
-        <Item icon={<UserPlus />} onClick={() => onAction({ kind: 'make-agent' })}>
-          Make agent
-        </Item>
-      )}
       {leads.length ? (
         <>
           <div className="px-2 pt-1.5 pb-1 text-label text-fg-4">Add to team</div>

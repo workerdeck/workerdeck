@@ -2,7 +2,7 @@
 
 Native iOS remote control for a self-hosted [WorkerDeck](../../README.md) server: watch and
 drive coding agent sessions from your phone - streaming transcript, permission prompts, session
-creation/resume, context + rate-limit HUD, and a browser/editor for the host's project tree -
+agent creation, context + rate-limit HUD, and a browser/editor for the host's project tree -
 over your own network (typically Tailscale). No relay, no cloud: the app is a plain HTTP/WS
 client to the gateway you already run.
 
@@ -76,7 +76,7 @@ cards renderer, the composer, the status bar or `UIPREVIEW` variants other than 
     of the two ways into the same actions - a long press and a swipe - both built from one builder
     on the list. The **drawing** is a file per unit beside those two:
     `SessionCard` (in `AgentCardView.swift`: every card shape, chips, tray, `CardBackground`), `SessionRowView`,
-    `SessionStatusIcon`, `SessionStepRow`, `SdkSessionRowView`, `SessionFilterMenu`. They were one
+    `SessionStatusIcon`, `SessionStepRow`, `SessionFilterMenu`. They were one
     1,240-line file until 2026-09-02, which is where two bugs in one day came from; the view is
     now what owns the stack, the poll and the actions, and nothing else.
 
@@ -171,10 +171,10 @@ cards renderer, the composer, the status bar or `UIPREVIEW` variants other than 
     underneath the keyboard. The measurement is a `GeometryReader`, floored by the composer's
     focus state - belt and braces, because whether SwiftUI shrinks this particular stack for the
     keyboard is not something to bet a layout on.
-  - The New Session / New Agent form is the core's `CreateForm` (`crates/core/src/vm/create_form.rs`):
+  - The New Agent form is the core's `CreateForm` (`crates/core/src/vm/create_form.rs`):
     `CreateSessionModel` only binds its fields (`update` answers them back, adopting a new
     profile's defaults) and reads `state()`; the core decides the offered modes, models and
-    efforts, builds the `POST /sessions` or `POST /agents` call, and draws the rows of the same
+    efforts, builds the `POST /agents` call, and draws the rows of the same
     model and mode sheets a live session uses. Its model list comes from the profile's `models`,
     which the server remembers from the last session that ran on that profile - so a server that
     has never run one still shows a text field. `UIPREVIEW=createform` draws it over two canned
@@ -288,7 +288,7 @@ cards renderer, the composer, the status bar or `UIPREVIEW` variants other than 
     reading follows the cwd roots, so a session that was allowed to start is normally browsable);
     and `canWrite` is false without `--fs-write`, which hides Save. Saving sends the hash the read returned, so a 409 means the
     agent edited the file first - the alert offers Reload, never a force.
-    `FolderPickerView` is the same tree asked a different question: the New Session form's cwd
+    `FolderPickerView` is the same tree asked a different question: the New Agent form's cwd
     picker, which starts at the **roots** (there is no cwd yet - that is what is being chosen),
     lists directories only, and makes every level selectable as well as enterable. Those roots
     are the server's read roots, so a folder picked here is one the gateway will also start a

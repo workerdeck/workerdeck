@@ -25,7 +25,6 @@ export type WireHost = {
   cwdSuggestion?: string
   managed?: boolean
   relay?: GatewayRelayMeta
-  keepAwake?: boolean | 'always'
 }
 
 export type WireProfile = {
@@ -233,7 +232,7 @@ export type SidebarToHost =
       config: ViewConfig
     }
   | {
-      kind: 'wd-new-session'
+      kind: 'wd-new-agent'
       hostId: string
       cwd?: string
     }

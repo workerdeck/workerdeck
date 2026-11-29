@@ -131,7 +131,7 @@ a WorkerDeck group, `ui` / `server` / `web` is the one thing the group header ca
 
 Project groups are per gateway. With more than one gateway configured, a heading names both,
 `mac-mini WorkerDeck`, and there is no separate grouping by gateway. Hover a heading for its `+`,
-which starts a new session on that gateway, in that project's folder.
+which starts a new agent on that gateway, in that project's folder.
 
 The **Custom** grouping is yours to curate: add groups with *New group*, drag sessions between
 them (or onto another session to place it above), drag a heading to reorder groups, and
