@@ -54,14 +54,14 @@
     "format:check": "oxfmt --check"
   },
   "devDependencies": {
-    "@ai-sdk/anthropic": "^4.0.106",
-    "@ai-sdk/moonshotai": "^3.0.94",
-    "@ai-sdk/openai": "^4.0.121",
+    "@ai-sdk/anthropic": "^4.0.111",
+    "@ai-sdk/moonshotai": "^3.0.97",
+    "@ai-sdk/openai": "^4.0.125",
     "@jitl/quickjs-ng-wasmfile-release-asyncify": "^0.31.0",
     "@openai/codex": "~0.170.0",
     "@swc-node/register": "^1.12.1",
     "@swc/core": "^1.16.22",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "@types/ws": "^8.18.2",
     "@typescript/native-preview": "7.0.0-dev.20260707.2",
     "ai": "^7.0.177",
