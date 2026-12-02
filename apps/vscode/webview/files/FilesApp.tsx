@@ -829,7 +829,7 @@ export function FilesApp({ bridge }: { bridge: Bridge }) {
           className={listClass}
           tabIndex={0}
           role="tree"
-          aria-label="Agent Files"
+          aria-label="Files"
           aria-multiselectable="true"
           onKeyDown={onKeyDown}
           onFocus={() => setListFocused(true)}

@@ -150,7 +150,7 @@ FileSystemProvider over `/fs/*` (hash-guarded conditional writes, plus mkdir/del
 a rename never overwrites, so `overwrite` surfaces as FileExists), which is also what makes
 `extensionKind: ["workspace","ui"]` the whole Remote SSH story.
 
-**Agent Files** (`src/files-view.ts` + `webview/files/`, view `workerdeck.files` in the Explorer
+**Files** (`src/files-view.ts` + `webview/files/`, view `workerdeck.files` in the Explorer
 container) is a webview that redraws the Explorer, not a `TreeDataProvider`: the native tree API has
 no inline rename or inline new-file. It roots at the focused surface's session cwd, as a `file://` URI
 when `machine.ts` judges the gateway local (Reveal in Finder, the terminal, git decorations and the
@@ -232,12 +232,12 @@ remote exactly as before. The answer is cached per gateway *against the URL it w
 because the extension must not import the server; the two change together or local files quietly
 stop opening natively.
 
-**Agent Search** (`src/search-view.ts` + `webview/search/`, view `workerdeck.search` in its own
+**Search** (`src/search-view.ts` + `webview/search/`, view `workerdeck.search` in its own
 activity-bar container `workerdeck-search`) is the Search view redrawn the same way, for the window
 that has no folder open: VS Code's own search only walks workspace folders, and a remote gateway's
-tree is not one. It follows the focused session like Agent Files and searches through `POST
+tree is not one. It follows the focused session like Files and searches through `POST
 /v1/fs/search` for local and remote gateways alike; only opening and replacing touch the editor, on
-the same `file://` / `workerdeck://` URI Agent Files would use.
+the same `file://` / `workerdeck://` URI Files would use.
 
 - **The state is the shared headless model.** `useHostSearch` in `@workerdeck/react` owns the query,
   search on type (`search.searchOnType`, `searchOnTypeDebouncePeriod`), the stream fold and
@@ -400,7 +400,7 @@ bridge carries a list and three verbs (`wd-add-profile`, `wd-edit-profile`, `wd-
 A **declared** profile draws no buttons at all rather than offering two that answer 403, and the
 dot on each row is the gateway's credential probe: green available, red with the reason inline,
 grey not yet reported. The gateway name appears on a row only when more than one gateway has
-profiles - the same "facet, not frame" rule the Sessions view follows. `ProfilesModel` is
+profiles - the same "facet, not frame" rule the Agents view follows. `ProfilesModel` is
 **not polled**, unlike `SessionsModel`: a profile changes when someone changes it, and the one
 reading that moves on its own is the credential probe on a ~60s server-side TTL, which the title's
 refresh action and becoming-visible both cover. A poll here would be a request per gateway per
@@ -441,16 +441,16 @@ start/stop/restart/gateways/log QuickPick - a `StatusBarItem` has one command an
 and that QuickPick is `workerdeck.host.actions`'s **only** entry point (`"when": false` keeps it
 out of the palette), which is why the gateway list the badge counts had to be added to it.
 
-### The Sessions and Gateways views
+### The Agents, Archived Agents and Gateways views
 
-The Sessions view lists every gateway's sessions at once - gateway
+The Agents view (`workerdeck.sessions`) lists every gateway's sessions at once - gateway
 is a facet (filter/group/sort) beside adapter and state, not the frame. The title bar carries
 a **search toggle** (`$(search)`/`$(search-stop)`, `workerdeck.sessionsSearchOpen`; the *host*
 owns that boolean, since the key lives where commands do, and closing the bar clears the search
 so no hidden text keeps filtering the list) and a **filter button** that opens the shared
 `SessionFilters` as a popover the webview draws in its top-right corner (`wd-filters-toggle`;
 a press before the view has booted is held until `onReady`). The button is `$(filter-filled)`
-whenever a facet is set (`workerdeck.sessionsFiltered`, from protocol's `facetFilterCount`). **Gateways are their own collapsible view**, not a screen: a
+whenever a facet is set (`workerdeck.sessionsFiltered`, from protocol's `facetFilterCount`). A **New Group** button (`$(new-folder)`, `workerdeck.newGroup`) adds a custom group and opens its name, through `SessionBrowser`'s `newGroupRequest`; the list's own trailing "New group" button is off here (`showNewGroup={false}`). **Archived Agents** (`workerdeck.archivedAgents`, collapsed by default) is the same `SidebarProvider` and webview in `mode: 'archived'` (`data-mode` on `#root`): it draws the rows protocol's `splitArchived` puts aside (an agent with `AgentRef.archived` and its team) with a hover Restore, the count as the view badge, and Deleted Agents (`workerdeck.pastAgents`) in its title bar. A top-level agent's row menu carries Move to Archived (`PATCH /agents/:id { archived }`); the Agents instance owns the row commands for both views. **Gateways are their own collapsible view**, not a screen: a
 gateway is a mode every session belongs to, so managing them sits beside the list
 permanently, with the connected count in the view header's description. There is **no
 implicit localhost gateway**.

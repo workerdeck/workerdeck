@@ -20,6 +20,8 @@ export const SESSION_ACTIONS = [
   'editSettings',
   'editBrief',
   'conversations',
+  'archive',
+  'restore',
   'deleteAgent',
   'delete',
 ] as const
@@ -79,7 +81,11 @@ export function sessionActions(info: SessionInfo, at: { surface?: 'editor' | 'pa
   if (agent) {
     actions.push('editSettings', 'editBrief')
   }
-  actions.push('conversations', agent ? 'deleteAgent' : 'delete')
+  actions.push('conversations')
+  if (agent && agent.lead === undefined) {
+    actions.push(agent.archived ? 'restore' : 'archive')
+  }
+  actions.push(agent ? 'deleteAgent' : 'delete')
   return actions
 }
 

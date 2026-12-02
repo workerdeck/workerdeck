@@ -16,7 +16,7 @@ import { SessionPanelView } from './panel.ts'
 import { SessionEditorTab, sessionTitle } from './session-tab.ts'
 import { SurfaceRegistry } from './surfaces.ts'
 import type { AnySurface, SessionRef, SurfaceDelegate } from './session-surface.ts'
-import type { SelectOptions } from './sidebar.ts'
+import type { SelectOptions, SidebarDelegate } from './sidebar.ts'
 import type { SurfaceState } from './bridge-protocol.ts'
 import { addProfile, editProfile, manageProfiles, removeProfile, type ProfileFlowDeps } from './profiles.ts'
 import { ProfilesModel } from './profiles-model.ts'
@@ -341,7 +341,7 @@ export function activate(context: vscode.ExtensionContext): void {
       surface.openShell(options.shellId)
     }
   }
-  sidebar = new SidebarProvider(context, context.extensionUri, store, model, {
+  const sidebarDelegate: SidebarDelegate = {
     selectSession,
     sessionDeleted: async (hostId, sessionId) => {
       for (const tab of registry.tabsOf(hostId, sessionId)) {
@@ -363,7 +363,9 @@ export function activate(context: vscode.ExtensionContext): void {
     newAgent: (preset) => createAgent(agentFlow, preset),
     unread: (rows, waiting) => unread.update(rows, waiting),
     subagents: (running, sessions) => subagents.update(running, sessions),
-  })
+  }
+  sidebar = new SidebarProvider(context, context.extensionUri, store, model, sidebarDelegate)
+  const archived = new SidebarProvider(context, context.extensionUri, store, model, sidebarDelegate, 'archived')
 
   const agentFlow: NewAgentDeps = {
     extensionUri: context.extensionUri,
@@ -503,6 +505,7 @@ export function activate(context: vscode.ExtensionContext): void {
     registry,
     panel,
     sidebar,
+    archived,
     gateways,
     profiles,
     fs,
@@ -514,6 +517,9 @@ export function activate(context: vscode.ExtensionContext): void {
     hostStatus,
     ...(hostSupervisor ? [hostSupervisor] : []),
     vscode.window.registerWebviewViewProvider(SidebarProvider.viewId, sidebar, {
+      webviewOptions: { retainContextWhenHidden: true },
+    }),
+    vscode.window.registerWebviewViewProvider(SidebarProvider.archivedViewId, archived, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
     vscode.window.registerWebviewViewProvider(GatewaysViewProvider.viewId, gateways),
@@ -575,6 +581,7 @@ export function activate(context: vscode.ExtensionContext): void {
         'workerdeck.addGateway': () => addGateway(gatewayFlow),
         'workerdeck.showGateways': () => gateways.reveal(),
         'workerdeck.newAgent': () => createAgent(agentFlow),
+        'workerdeck.newGroup': () => sidebar.newGroup(),
         'workerdeck.pastAgents': () => showPastAgents({ store, selectSession }),
         'workerdeck.refreshSessions': () => model.refresh(),
       },

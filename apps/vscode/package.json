@@ -77,7 +77,7 @@
       "activitybar": [
         {
           "id": "workerdeck-search",
-          "title": "Agent Search",
+          "title": "Search",
           "icon": "media/search.svg"
         }
       ]
@@ -87,14 +87,22 @@
         {
           "id": "workerdeck.sessions",
           "type": "webview",
-          "name": "Sessions",
-          "contextualTitle": "Sessions",
+          "name": "Agents",
+          "contextualTitle": "Agents",
           "icon": "media/sidebar.svg"
         },
         {
+          "id": "workerdeck.archivedAgents",
+          "type": "webview",
+          "name": "Archived Agents",
+          "contextualTitle": "Archived Agents",
+          "icon": "media/sidebar.svg",
+          "visibility": "collapsed"
+        },
+        {
           "id": "workerdeck.files",
-          "name": "Agent Files",
-          "contextualTitle": "Agent Files",
+          "name": "Files",
+          "contextualTitle": "Files",
           "icon": "media/sidebar.svg",
           "type": "webview"
         }
@@ -162,8 +170,8 @@
         {
           "id": "workerdeck.search",
           "type": "webview",
-          "name": "Agent Search",
-          "contextualTitle": "Agent Search",
+          "name": "Search",
+          "contextualTitle": "Search",
           "icon": "media/search.svg"
         }
       ]
@@ -176,20 +184,26 @@
         "icon": "$(add)"
       },
       {
-        "command": "workerdeck.pastAgents",
-        "title": "Past Agents",
+        "command": "workerdeck.newGroup",
+        "title": "New Group",
         "category": "WorkerDeck",
-        "icon": "$(archive)"
+        "icon": "$(new-folder)"
+      },
+      {
+        "command": "workerdeck.pastAgents",
+        "title": "Deleted Agents",
+        "category": "WorkerDeck",
+        "icon": "$(trash)"
       },
       {
         "command": "workerdeck.showSearch",
-        "title": "Search Sessions",
+        "title": "Search Agents",
         "category": "WorkerDeck",
         "icon": "$(search)"
       },
       {
         "command": "workerdeck.hideSearch",
-        "title": "Hide Session Search",
+        "title": "Hide Agent Search",
         "category": "WorkerDeck",
         "icon": "$(search-stop)"
       },
@@ -201,29 +215,29 @@
       },
       {
         "command": "workerdeck.toggleSearch",
-        "title": "Toggle Session Search",
+        "title": "Toggle Agent Search",
         "category": "WorkerDeck"
       },
       {
         "command": "workerdeck.showFilter",
-        "title": "Filter Sessions",
+        "title": "Filter Agents",
         "category": "WorkerDeck",
         "icon": "$(filter)"
       },
       {
         "command": "workerdeck.showFilterActive",
-        "title": "Filter Sessions (filters active)",
+        "title": "Filter Agents (filters active)",
         "category": "WorkerDeck",
         "icon": "$(filter-filled)"
       },
       {
         "command": "workerdeck.toggleFilter",
-        "title": "Toggle Session Filter",
+        "title": "Toggle Agent Filter",
         "category": "WorkerDeck"
       },
       {
         "command": "workerdeck.refreshSessions",
-        "title": "Refresh Sessions",
+        "title": "Refresh Agents",
         "category": "WorkerDeck",
         "icon": "$(refresh)"
       },
@@ -402,13 +416,13 @@
       },
       {
         "command": "workerdeck.files.refresh",
-        "title": "Refresh Agent Files",
+        "title": "Refresh Files",
         "category": "WorkerDeck",
         "icon": "$(refresh)"
       },
       {
         "command": "workerdeck.files.collapseAll",
-        "title": "Collapse Folders in Agent Files",
+        "title": "Collapse Folders in Files",
         "category": "WorkerDeck",
         "icon": "$(collapse-all)"
       },
@@ -598,6 +612,18 @@
         "title": "Delete",
         "category": "WorkerDeck",
         "icon": "$(trash)"
+      },
+      {
+        "command": "workerdeck.session.archive",
+        "title": "Move to Archived",
+        "category": "WorkerDeck",
+        "icon": "$(archive)"
+      },
+      {
+        "command": "workerdeck.session.restore",
+        "title": "Restore",
+        "category": "WorkerDeck",
+        "icon": "$(discard)"
       },
       {
         "command": "workerdeck.session.deleteAgent",
@@ -802,29 +828,34 @@
           "group": "navigation@1"
         },
         {
+          "command": "workerdeck.newGroup",
+          "when": "view == workerdeck.sessions",
+          "group": "navigation@2"
+        },
+        {
           "command": "workerdeck.showSearch",
           "when": "view == workerdeck.sessions && !workerdeck.sessionsSearchOpen",
-          "group": "navigation@2"
+          "group": "navigation@3"
         },
         {
           "command": "workerdeck.hideSearch",
           "when": "view == workerdeck.sessions && workerdeck.sessionsSearchOpen",
-          "group": "navigation@2"
+          "group": "navigation@3"
         },
         {
           "command": "workerdeck.showFilter",
           "when": "view == workerdeck.sessions && !workerdeck.sessionsFiltered",
-          "group": "navigation@3"
+          "group": "navigation@4"
         },
         {
           "command": "workerdeck.showFilterActive",
           "when": "view == workerdeck.sessions && workerdeck.sessionsFiltered",
-          "group": "navigation@3"
+          "group": "navigation@4"
         },
         {
           "command": "workerdeck.pastAgents",
-          "when": "view == workerdeck.sessions",
-          "group": "1_workerdeck@2"
+          "when": "view == workerdeck.archivedAgents",
+          "group": "navigation@1"
         },
         {
           "command": "workerdeck.refreshSessions",
@@ -1074,6 +1105,14 @@
           "when": "false"
         },
         {
+          "command": "workerdeck.session.archive",
+          "when": "false"
+        },
+        {
+          "command": "workerdeck.session.restore",
+          "when": "false"
+        },
+        {
           "command": "workerdeck.session.makePrivate",
           "when": "false"
         },
@@ -1295,6 +1334,11 @@
           "group": "4_agent@4"
         },
         {
+          "command": "workerdeck.session.archive",
+          "when": "webviewId == 'workerdeck.sessions' && webviewSection == 'session' && wd_archive",
+          "group": "4_agent@6"
+        },
+        {
           "command": "workerdeck.session.share",
           "when": "webviewId == 'workerdeck.sessions' && webviewSection == 'session' && wd_share",
           "group": "4_agent@5"
@@ -1332,6 +1376,31 @@
         {
           "command": "workerdeck.session.deleteAgent",
           "when": "webviewId == 'workerdeck.sessions' && webviewSection == 'session' && wd_deleteAgent",
+          "group": "9_delete@1"
+        },
+        {
+          "command": "workerdeck.session.restore",
+          "when": "webviewId == 'workerdeck.archivedAgents' && webviewSection == 'session' && wd_restore",
+          "group": "1_archive@1"
+        },
+        {
+          "command": "workerdeck.session.openInEditor",
+          "when": "webviewId == 'workerdeck.archivedAgents' && webviewSection == 'session' && wd_openInEditor",
+          "group": "2_open@1"
+        },
+        {
+          "command": "workerdeck.session.conversations",
+          "when": "webviewId == 'workerdeck.archivedAgents' && webviewSection == 'session' && wd_conversations",
+          "group": "2_open@2"
+        },
+        {
+          "command": "workerdeck.session.more",
+          "when": "webviewId == 'workerdeck.archivedAgents' && webviewSection == 'session'",
+          "group": "8_more@1"
+        },
+        {
+          "command": "workerdeck.session.deleteAgent",
+          "when": "webviewId == 'workerdeck.archivedAgents' && webviewSection == 'session' && wd_deleteAgent",
           "group": "9_delete@1"
         },
         {

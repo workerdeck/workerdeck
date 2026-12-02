@@ -9,6 +9,7 @@ import {
   canSleep as canSleepRule,
   errorMessage,
   newConversationGate,
+  splitArchived,
   type SessionInfo,
   type StatusLabelInput,
 } from '@workerdeck/protocol'
@@ -87,8 +88,17 @@ async function openAgentFile(hostId: string, agentId: string, name: string, file
   await vscode.window.showTextDocument(document, { preview: false })
 }
 
+export type SidebarMode = 'agents' | 'archived'
+
+// One class draws both lists: the Agents view, and the Archived Agents view below it (`mode: 'archived'`). The Agents
+// instance owns the title bar state (search, filters, unread) and the row commands, which serve both views.
 export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSidebar> implements vscode.Disposable {
   static readonly viewId = 'workerdeck.sessions'
+  static readonly archivedViewId = 'workerdeck.archivedAgents'
+
+  readonly viewId: string
+  readonly #mode: SidebarMode
+  #newGroupRequested = false
 
   readonly #store: HostStore
   readonly #model: SessionsModel
@@ -109,8 +119,11 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
     store: HostStore,
     model: SessionsModel,
     delegate: SidebarDelegate,
+    mode: SidebarMode = 'agents',
   ) {
     super(extensionUri)
+    this.#mode = mode
+    this.viewId = mode === 'archived' ? SidebarProvider.archivedViewId : SidebarProvider.viewId
     this.#context = context
     this.#store = store
     this.#model = model
@@ -118,20 +131,27 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
     this.#icons = new ProjectIconCache(store, () => this.post({ kind: 'wd-project-icons', icons: this.#icons.entries() }))
     this.#viewConfig = normalizeViewConfig(context.globalState.get<ViewConfig>(VIEW_CONFIG_KEY))
     // Seeds the context keys, so the title bar shows the right toggle icons before the view opens.
-    this.setSearchOpen(context.globalState.get<boolean>(SEARCH_OPEN_KEY) ?? false)
-    this.#syncFiltered()
+    if (mode === 'agents') {
+      this.setSearchOpen(context.globalState.get<boolean>(SEARCH_OPEN_KEY) ?? false)
+      this.#syncFiltered()
+    }
     model.onDidChange(() => this.#pushState())
   }
 
   protected override wire(view: vscode.WebviewView): void {
     this.resetForReload()
-    view.onDidChangeVisibility(() => this.#model.setWatching(SidebarProvider.viewId, view.visible))
-    this.#model.setWatching(SidebarProvider.viewId, view.visible)
+    view.onDidChangeVisibility(() => this.#model.setWatching(this.viewId, view.visible))
+    this.#model.setWatching(this.viewId, view.visible)
+    this.#syncBadge()
   }
 
   protected override resetForReload(): void {
     this.#transports?.dispose()
     this.#transports = new WebviewTransportHost(this.#store, (msg) => this.post(msg))
+  }
+
+  protected override rootAttrs(): Record<string, string> {
+    return { 'data-mode': this.#mode }
   }
 
   protected override intercept(msg: SidebarToHost): Promise<boolean> | boolean {
@@ -140,7 +160,7 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
 
   protected override onViewDisposed(): void {
     this.#transports?.dispose()
-    this.#model.setWatching(SidebarProvider.viewId, false)
+    this.#model.setWatching(this.viewId, false)
   }
 
   setSearchOpen(open: boolean): void {
@@ -164,6 +184,25 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
     void vscode.commands.executeCommand(`${SidebarProvider.viewId}.focus`)
   }
 
+  // Held like the filters: the name field lives in the webview, which may not have booted yet.
+  newGroup(): void {
+    if (this.view && this.ready) {
+      this.post({ kind: 'wd-new-group' })
+      return
+    }
+    this.#newGroupRequested = true
+    void vscode.commands.executeCommand(`${this.viewId}.focus`)
+  }
+
+  #syncBadge(): void {
+    if (this.#mode !== 'archived' || !this.view) {
+      return
+    }
+    const rows = splitArchived(buildRows(this.#model.sidebarState())).archived
+    const count = rows.filter((row) => row.info.agent?.lead === undefined).length
+    this.view.badge = count > 0 ? { value: count, tooltip: `${count} archived agent${count === 1 ? '' : 's'}` } : undefined
+  }
+
   #syncFiltered(): void {
     const filtered = facetFilterCount(this.#viewConfig) > 0
     void vscode.commands.executeCommand('setContext', FILTERED_CONTEXT_KEY, filtered)
@@ -175,12 +214,15 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
       this.post({ kind: 'wd-sidebar-state', state })
       this.#icons.ensure(state.sessions)
     }
-    this.refreshUnread()
+    this.#syncBadge()
+    if (this.#mode === 'agents') {
+      this.refreshUnread()
+    }
   }
 
   refreshUnread(): void {
     const state = this.#model.sidebarState()
-    const visible = filterRows(buildRows(state), this.#viewConfig, state.scope)
+    const visible = filterRows(splitArchived(buildRows(state)).active, this.#viewConfig, state.scope)
     const drawn = visible.filter((row) => row.info.agent?.lead !== undefined && row.state !== 'working')
     const rows = drawn.reduce((total, row) => total + (state.unseen?.[`${row.hostId}:${row.info.id}`] ?? 0), 0)
     this.#delegate.unread(rows, this.#model.attentionCount())
@@ -207,6 +249,10 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
       this.#filtersRequested = false
       this.post({ kind: 'wd-filters-toggle' })
     }
+    if (this.#newGroupRequested) {
+      this.#newGroupRequested = false
+      this.post({ kind: 'wd-new-group' })
+    }
     if (this.#avatarRequested) {
       this.post(this.#avatarRequested)
       this.#avatarRequested = undefined
@@ -220,6 +266,9 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
         return
       }
       case 'wd-view-config': {
+        if (this.#mode !== 'agents') {
+          return
+        }
         this.#viewConfig = msg.config
         void this.#context.globalState.update(VIEW_CONFIG_KEY, msg.config)
         this.#syncFiltered()
@@ -265,6 +314,10 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
       }
       case 'wd-team-move': {
         return this.#teamMove(msg)
+      }
+      case 'wd-archive-agent': {
+        const info = this.#model.sessionsOf(msg.hostId).find((s) => s.id === msg.sessionId)
+        return info ? this.#archive(msg.hostId, info, msg.archived) : undefined
       }
       case 'wd-delete-session': {
         return this.#deleteSession(msg.hostId, msg.sessionId)
@@ -428,6 +481,22 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
             }),
         }
       }
+      case 'archive': {
+        return {
+          label: '$(archive) Move to Archived',
+          detail: agent?.leads
+            ? 'Put the team aside in Archived Agents; restore it from there'
+            : 'Put the agent aside in Archived Agents; restore it from there',
+          run: () => this.#archive(hostId, info, true),
+        }
+      }
+      case 'restore': {
+        return {
+          label: '$(discard) Restore',
+          detail: agent?.leads ? 'Bring the team back to Agents' : 'Bring the agent back to Agents',
+          run: () => this.#archive(hostId, info, false),
+        }
+      }
       case 'makePrivate':
       case 'share': {
         return this.#sharingItem(hostId, agent!.id, action === 'makePrivate')
@@ -484,6 +553,16 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
         }
       }
     }
+  }
+
+  #archive(hostId: string, info: SessionInfo, archived: boolean): Promise<void> {
+    const agentId = info.agent?.id
+    if (!agentId) {
+      return Promise.resolve()
+    }
+    return this.#agentCall(hostId, archived ? 'could not archive the agent' : 'could not restore the agent', (client) =>
+      client.updateAgent(agentId, { archived }),
+    )
   }
 
   async agentSaved(saved: { hostId: string; agentId: string; name: string; file: AgentFile }): Promise<void> {

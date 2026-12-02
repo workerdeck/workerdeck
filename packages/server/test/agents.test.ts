@@ -16,12 +16,7 @@ import {
   type AgentResponse,
   type SessionInfo,
 } from '@workerdeck/protocol'
-import {
-  createFileAgentStore,
-  createFileSessionRecordStore,
-  createWorkerServer,
-  type WorkerServerOptions,
-} from '../src/index.ts'
+import { createFileAgentStore, createFileSessionRecordStore, createWorkerServer, type WorkerServerOptions } from '../src/index.ts'
 import { createMemoryAgentStore } from '../src/services/agent-store.ts'
 import { AgentService } from '../src/services/agents.ts'
 import { eventually, fakeHarness, fileRuntimeStore, gatewayFixture, listenOn } from './helpers.ts'
@@ -44,7 +39,6 @@ const initMessage = {
   uuid: 'uuid-init',
 } as unknown as SDKMessage
 
-
 const { servers, stateDir, cleanup } = gatewayFixture('wd-agents-')
 afterEach(cleanup)
 
@@ -62,10 +56,7 @@ afterAll(() => {
 })
 
 // `ownQuery` gives every session its own fake query: closing one session then ends only its own stream.
-async function startGateway(
-  dir?: string,
-  { ownQuery, ...extra }: Pick<WorkerServerOptions, 'authenticate'> & { ownQuery?: boolean } = {},
-) {
+async function startGateway(dir?: string, { ownQuery, ...extra }: Pick<WorkerServerOptions, 'authenticate'> & { ownQuery?: boolean } = {}) {
   const harness = fakeHarness()
   const queryFn: typeof harness.queryFn = ownQuery ? (params) => fakeHarness().queryFn(params) : harness.queryFn
   const server = createWorkerServer({
@@ -281,6 +272,35 @@ describe('agents', () => {
     expect(after.find((s) => s.agent?.name === 'Atlas')?.agent).not.toHaveProperty('leads')
   })
 
+  it('archives a top-level agent, keeps it across a restart, and refuses a member', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wd-archive-'))
+    const first = await startGateway(dir)
+    const make = async (name: string) =>
+      (await call<AgentResponse>(first.base, '/agents', 'POST', { name, config: { cwd: '/tmp/project' } })).body
+    const atlas = await make('Atlas')
+    const pip = await make('Pip')
+    expect((await call(first.base, `/agents/${pip.agent.id}`, 'PATCH', { lead: atlas.agent.id })).status).toBe(200)
+
+    const refused = await call<{ error: string }>(first.base, `/agents/${pip.agent.id}`, 'PATCH', { archived: true })
+    expect(refused).toEqual({ status: 409, body: { error: 'Pip is a team member; archive its lead instead' } })
+    expect((await call(first.base, `/agents/${atlas.agent.id}`, 'PATCH', { archived: 'yes' })).status).toBe(400)
+
+    const archived = await call<{ session: SessionInfo }>(first.base, `/sessions/${atlas.agent.id}`, 'PATCH', { agent: { archived: true } })
+    expect(archived.status).toBe(200)
+    const listed = (await call<{ sessions: SessionInfo[] }>(first.base, '/sessions')).body.sessions
+    expect(listed.find((s) => s.agent?.name === 'Atlas')?.agent).toMatchObject({ archived: true, leads: true })
+    expect(listed.find((s) => s.agent?.name === 'Pip')?.agent).not.toHaveProperty('archived')
+    await first.server.close()
+
+    const second = await startGateway(dir)
+    const again = (await call<{ sessions: SessionInfo[] }>(second.base, '/sessions')).body.sessions
+    expect(again.find((s) => s.agent?.name === 'Atlas')?.agent).toMatchObject({ archived: true })
+    expect((await call(second.base, `/agents/${atlas.agent.id}`, 'PATCH', { archived: false })).status).toBe(200)
+    const restored = (await call<{ sessions: SessionInfo[] }>(second.base, '/sessions')).body.sessions
+    expect(restored.find((s) => s.agent?.name === 'Atlas')?.agent).not.toHaveProperty('archived')
+    rmSync(dir, { recursive: true, force: true })
+  })
+
   it('retires a lead, releasing its members by default', async () => {
     const { base, server } = await startGateway()
     const lead = (await call<AgentResponse>(base, '/agents', 'POST', { name: 'Atlas', config: { cwd: '/tmp/project' } })).body
@@ -289,7 +309,9 @@ describe('agents', () => {
     ).body
     expect(member.agent.lead).toBe(lead.agent.id)
 
-    const retired = await call<{ retired: string[]; released: string[] }>(base, `/agents/${lead.agent.id}`, 'DELETE', { expectedGeneration: 1 })
+    const retired = await call<{ retired: string[]; released: string[] }>(base, `/agents/${lead.agent.id}`, 'DELETE', {
+      expectedGeneration: 1,
+    })
     expect(retired.body).toEqual({ retired: [lead.agent.id], released: [member.agent.id] })
     expect(server.registry.get(lead.session!.id)).toBeUndefined()
     expect(await server.records.get(lead.session!.id)).toMatchObject({ closedAt: expect.any(Number), conversations: [{ n: 1 }] })
@@ -337,7 +359,9 @@ describe('agents', () => {
     const member = (
       await call<AgentResponse>(base, '/agents', 'POST', { name: 'Pip', config: { cwd: '/tmp/project' }, lead: lead.agent.id })
     ).body
-    const restarted = await call<{ session: SessionInfo }>(base, `/sessions/${member.agent.id}/conversations`, 'POST', { expectedGeneration: 1 })
+    const restarted = await call<{ session: SessionInfo }>(base, `/sessions/${member.agent.id}/conversations`, 'POST', {
+      expectedGeneration: 1,
+    })
     expect(restarted.status).toBe(200)
     expect((await call<AgentResponse>(base, `/agents/${member.agent.id}`)).body.agent).toMatchObject({
       id: member.agent.id,

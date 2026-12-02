@@ -1,7 +1,7 @@
-import { Layers, Plug } from 'lucide-react'
+import { Archive, ArchiveRestore, Layers, Plug } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { WorkerDeckClient } from '@workerdeck/client'
-import type { SessionRow } from '@workerdeck/protocol'
+import { DEFAULT_VIEW_CONFIG, splitArchived, type SessionRow } from '@workerdeck/protocol'
 import type { SidebarState, SidebarToHost, SurfaceTarget } from '../../src/bridge-protocol.ts'
 import type { AppHostMessage, Bridge } from '../bridge.ts'
 import { AvatarDialog, SessionBrowser, SessionFilters, SessionSearch, faceProjectOf, type SelectModifiers } from '@workerdeck/ui'
@@ -16,6 +16,11 @@ type Persisted = { config?: ViewConfig }
 type RowMessage = Extract<SidebarToHost, { hostId: string; sessionId: string }>
 
 type RowExtra<K extends RowMessage['kind']> = Omit<Extract<RowMessage, { kind: K }>, 'kind' | 'hostId' | 'sessionId'>
+
+// Stamped on #root by the host: the Archived Agents view runs this same app over the archived rows.
+const ARCHIVED = typeof document !== 'undefined' && document.getElementById('root')?.dataset.mode === 'archived'
+
+const ARCHIVED_CONFIG: ViewConfig = { ...DEFAULT_VIEW_CONFIG, scoped: false, groupBy: 'none' }
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
@@ -39,15 +44,20 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
   const [avatarFor, setAvatarFor] = useState<{ hostId: string; sessionId: string }>()
   const persisted = bridge.getState<Persisted>()
   // Normalized: a config persisted by an older build is missing newer fields, or groups by the retired gateway facet.
-  const [config, setConfig] = useState<ViewConfig>(() => normalizeViewConfig(persisted?.config))
+  const [config, setConfig] = useState<ViewConfig>(() => (ARCHIVED ? ARCHIVED_CONFIG : normalizeViewConfig(persisted?.config)))
+  const [newGroupRequest, setNewGroupRequest] = useState(0)
 
   // The view config outlives a reload - VS Code tears webviews down freely.
   useEffect(() => {
-    bridge.setState<Persisted>({ config })
+    if (!ARCHIVED) {
+      bridge.setState<Persisted>({ config })
+    }
   }, [bridge, config])
 
   useEffect(() => {
-    bridge.post({ kind: 'wd-view-config', config })
+    if (!ARCHIVED) {
+      bridge.post({ kind: 'wd-view-config', config })
+    }
   }, [bridge, config])
 
   useEffect(
@@ -77,6 +87,10 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
             setFiltersOpen((open) => !open)
             return
           }
+          case 'wd-new-group': {
+            setNewGroupRequest((n) => n + 1)
+            return
+          }
         }
       }),
     [bridge],
@@ -85,7 +99,10 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
   const hosts = state?.hosts ?? []
   const relays = useMemo(() => Object.fromEntries(hosts.map((host) => [host.id, host.relay])), [hosts])
   const scope = state?.scope
-  const rows = useMemo(() => buildRows(state), [state])
+  const rows = useMemo(() => {
+    const split = splitArchived(buildRows(state))
+    return ARCHIVED ? split.archived : split.active
+  }, [state])
   const gateways = useMemo(() => hosts.map((host) => ({ id: host.id, name: host.name })), [hosts])
   const filtered = useMemo(() => filterRows(rows, config, scope), [rows, config, scope])
   const connected = hosts.filter((h) => h.probe === 'connected')
@@ -96,7 +113,10 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
   const avatarAgent = avatarInfo?.agent && { ...avatarInfo.agent, project: faceProjectOf(avatarInfo) }
   const avatarBaseUrl = avatarFor ? hosts.find((h) => h.id === avatarFor.hostId)?.baseUrl : undefined
   const avatarClient = useMemo(
-    () => (avatarBaseUrl ? new WorkerDeckClient({ baseUrl: avatarBaseUrl, fetchImpl: bridge.fetch, WebSocketImpl: bridge.WebSocketImpl }) : undefined),
+    () =>
+      avatarBaseUrl
+        ? new WorkerDeckClient({ baseUrl: avatarBaseUrl, fetchImpl: bridge.fetch, WebSocketImpl: bridge.WebSocketImpl })
+        : undefined,
     [bridge, avatarBaseUrl],
   )
   const postRow = <K extends RowMessage['kind']>(kind: K, row: SessionRow, extra: RowExtra<K>) =>
@@ -162,7 +182,19 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
             isActive={isActive}
             activeSubagentId={selected?.subagentToolUseId}
             activeShellId={selected?.shellId}
-            rowActions={(row) => <CardActions inEditor={state?.open?.[`${row.hostId}:${row.info.id}`] === 'editor'} />}
+            showNewGroup={false}
+            newGroupRequest={ARCHIVED ? undefined : newGroupRequest}
+            rowActions={(row) => (
+              <>
+                <CardActions inEditor={state?.open?.[`${row.hostId}:${row.info.id}`] === 'editor'} />
+                {ARCHIVED && row.info.agent && row.info.agent.lead === undefined ? (
+                  <RestoreButton
+                    team={Boolean(row.info.agent.leads)}
+                    onRestore={() => postRow('wd-archive-agent', row, { archived: false })}
+                  />
+                ) : null}
+              </>
+            )}
             rowAttributes={(row) => ({
               'data-vscode-context': sessionMenuContext(row.info, row.hostId, {
                 surface: state?.open?.[`${row.hostId}:${row.info.id}`] === 'editor' ? 'editor' : 'panel',
@@ -179,31 +211,61 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
             onShellKeepAwake={(row, shellId, enabled) => postRow('wd-shell-keep-awake', row, { shellId, enabled })}
             onRename={(row, title) => postRow('wd-rename-session', row, { title })}
             onRenameAgent={(row, name) => postRow('wd-rename-agent', row, { name })}
-            onTeamMove={(move) =>
-              postRow('wd-team-move', move.row, {
-                leadSessionId: move.lead?.info.id ?? null,
-                ...(move.lead && move.lead.hostId !== move.row.hostId ? { leadHostId: move.lead.hostId } : {}),
-                order: move.order,
-                siblings: move.siblings?.map((s) => ({ hostId: s.row.hostId, sessionId: s.row.info.id, order: s.order })),
-              })
+            onTeamMove={
+              ARCHIVED
+                ? undefined
+                : (move) =>
+                    postRow('wd-team-move', move.row, {
+                      leadSessionId: move.lead?.info.id ?? null,
+                      ...(move.lead && move.lead.hostId !== move.row.hostId ? { leadHostId: move.lead.hostId } : {}),
+                      order: move.order,
+                      siblings: move.siblings?.map((s) => ({ hostId: s.row.hostId, sessionId: s.row.info.id, order: s.order })),
+                    })
             }
             onCreateInGroup={(target) => bridge.post({ kind: 'wd-new-agent', hostId: target.hostId, cwd: target.cwd })}
             emptyState={
-              <Empty
-                icon={<Layers />}
-                title="No sessions yet"
-                description={
-                  <>
-                    Start one with <Key>+</Key> above.
-                  </>
-                }
-              />
+              ARCHIVED ? (
+                <Empty
+                  icon={<Archive />}
+                  title="No archived agents"
+                  description="Right-click an agent and choose Move to Archived to put it aside."
+                />
+              ) : (
+                <Empty
+                  icon={<Layers />}
+                  title="No agents yet"
+                  description={
+                    <>
+                      Start one with <Key>+</Key> above.
+                    </>
+                  }
+                />
+              )
             }
           />
         )}
       </div>
       <AvatarDialog client={avatarClient} agent={avatarAgent} onClose={() => setAvatarFor(undefined)} />
     </div>
+  )
+}
+
+function RestoreButton({ team, onRestore }: { team: boolean; onRestore: () => void }) {
+  const label = team ? 'Restore team' : 'Restore agent'
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      className="flex size-5 shrink-0 items-center justify-center rounded-[4px] text-fg-3 opacity-0 transition-opacity group-hover/session:opacity-100 hover:bg-row-hover hover:text-fg-1 focus-visible:opacity-100"
+      onClick={(e) => {
+        e.stopPropagation()
+        onRestore()
+      }}
+      onDoubleClick={(e) => e.stopPropagation()}
+    >
+      <ArchiveRestore className="size-3.5" />
+    </button>
   )
 }
 

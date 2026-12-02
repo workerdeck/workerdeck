@@ -43,6 +43,7 @@ import {
   orderGroups,
   resetGroupOrder,
   visibleShells,
+  splitArchived,
 } from '@workerdeck/protocol'
 import type { SessionInfo, SessionRow, ShellInfo, SubagentInfo, ViewConfig, WorkspaceScope } from '@workerdeck/protocol'
 
@@ -744,5 +745,29 @@ describe('leadFleet', () => {
     expect(leadFleet(rows[1]!, rows)).toEqual([])
     expect(leadFleet(rows[6]!, rows)).toEqual([])
     expect(leadFleet(lead, rows.slice(0, 2))).toEqual([])
+  })
+})
+
+describe('splitArchived', () => {
+  const agentRow = (id: string, agent: Record<string, unknown>, hostId = 'mac') =>
+    row({ hostId, info: info({ id, agent: { id, name: id.toUpperCase(), ...agent } as SessionInfo['agent'] }) })
+
+  it('moves an archived lead and its members on the same gateway, and nothing else', () => {
+    const rows = [
+      agentRow('lead', { archived: true, leads: true }),
+      agentRow('member', { lead: 'lead', team: 'LEAD' }),
+      agentRow('remote', { lead: 'lead', leadGateway: 'box', team: 'LEAD' }),
+      agentRow('other', {}, 'pi'),
+      agentRow('solo', {}),
+      row({ info: info({ id: 'plain' }) }),
+    ]
+    const { active, archived } = splitArchived(rows)
+    expect(archived.map((r) => r.info.id)).toEqual(['lead', 'member'])
+    expect(active.map((r) => r.info.id)).toEqual(['remote', 'other', 'solo', 'plain'])
+  })
+
+  it('does not follow a lead of the same id on another gateway', () => {
+    const rows = [agentRow('lead', { archived: true }), agentRow('member', { lead: 'lead' }, 'pi')]
+    expect(splitArchived(rows).active.map((r) => r.info.id)).toEqual(['member'])
   })
 })

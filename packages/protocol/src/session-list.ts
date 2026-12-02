@@ -235,6 +235,19 @@ export function relayHostsOf(relays: HostRelays): Record<string, string> {
 
 export const UNGROUPED_KEY = 'custom:ungrouped'
 
+// An archived agent leaves the main list with its team: a member follows its lead on the same gateway.
+export function splitArchived<T extends Pick<SessionRow, 'hostId' | 'info'>>(rows: readonly T[]): { active: T[]; archived: T[] } {
+  const leads = new Set(rows.filter((row) => row.info.agent?.archived).map((row) => `${row.hostId}:${row.info.agent!.id}`))
+  const active: T[] = []
+  const archived: T[] = []
+  for (const row of rows) {
+    const agent = row.info.agent
+    const lead = agent?.lead !== undefined && agent.leadGateway === undefined ? `${row.hostId}:${agent.lead}` : undefined
+    ;(agent?.archived || (lead !== undefined && leads.has(lead)) ? archived : active).push(row)
+  }
+  return { active, archived }
+}
+
 export function sessionKey(row: Pick<SessionRow, 'hostId' | 'info'>): string {
   return `${row.hostId}:${row.info.id}`
 }
@@ -761,7 +774,9 @@ export function leadFleet(lead: Pick<SessionRow, 'hostId' | 'info'>, rows: Itera
     }
     const failure = row.info.failure
     const retry = failure?.start && failure.conversation !== undefined ? { retry: { n: failure.conversation, at: failure.at } } : {}
-    return [{ key: sessionKey(row), id: row.info.id, name: row.info.agent!.name, reasons, text: attentionTitle(reasons[0]!, row.info), ...retry }]
+    return [
+      { key: sessionKey(row), id: row.info.id, name: row.info.agent!.name, reasons, text: attentionTitle(reasons[0]!, row.info), ...retry },
+    ]
   })
 }
 

@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { HTMLAttributes, ReactNode } from 'react'
 import { ChevronDown, ChevronRight, FolderOpen, Layers, Plus, Search, SearchX, X } from 'lucide-react'
 import {
@@ -104,6 +104,10 @@ export interface SessionBrowserProps {
   emptyState?: ReactNode
   // The facet controls, drawn inline. A host with a header puts `SessionFiltersButton` there instead.
   showControls?: boolean
+  // False drops the trailing "New group" button, for a host that offers the action in its own toolbar.
+  showNewGroup?: boolean
+  // Each new value adds a custom group and opens its name for editing, switching the list to custom groups.
+  newGroupRequest?: number
   showSearch?: boolean
   autoFocusSearch?: boolean
   projectIcons?: Record<string, string>
@@ -152,6 +156,8 @@ export function SessionBrowser({
   emptyState,
   showControls = true,
   showSearch = showControls,
+  showNewGroup = true,
+  newGroupRequest,
   autoFocusSearch,
   projectIcons,
   className,
@@ -182,6 +188,7 @@ export function SessionBrowser({
   const subset = subsetSummary(config, scope, visible.length, rows.length)
   const custom = config.groupBy === 'custom'
   const [editingGroup, setEditingGroup] = useState<string>()
+  const handledRequest = useRef(newGroupRequest)
   const views = useMemo(() => {
     const out = new Map<string, TeamView>()
     for (const group of groups) {
@@ -196,6 +203,17 @@ export function SessionBrowser({
   }, [groups, config, isActive])
 
   const set = (patch: Partial<ViewConfig>) => onConfigChange({ ...config, ...patch })
+  const addGroup = () => {
+    const id = newCustomGroupId()
+    set({ groupBy: 'custom', customGroups: addCustomGroup(config.customGroups ?? [], 'New group', id) })
+    setEditingGroup(id)
+  }
+  useEffect(() => {
+    if (newGroupRequest !== undefined && newGroupRequest !== handledRequest.current) {
+      handledRequest.current = newGroupRequest
+      addGroup()
+    }
+  })
   const byKey = useMemo(() => {
     const out = new Map(rows.map((row) => [sessionKey(row), row]))
     for (const group of groups) {
@@ -587,15 +605,7 @@ export function SessionBrowser({
             )
           })}
           {drag.spacer(GROUPS_LANE, undefined)}
-          {custom ? (
-            <NewGroupButton
-              onClick={() => {
-                const id = newCustomGroupId()
-                setCustom(addCustomGroup(customGroups, 'New group', id))
-                setEditingGroup(id)
-              }}
-            />
-          ) : null}
+          {custom && showNewGroup ? <NewGroupButton onClick={addGroup} /> : null}
         </div>
       )}
       {keepAwake ? <KeepAwakeNote rows={rows} awake={keepAwake} /> : null}

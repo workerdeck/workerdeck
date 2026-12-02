@@ -14,6 +14,8 @@ export type AgentRef = {
   order?: number
   // Which conversation the agent is on, from 1: each restart ("New conversation") starts the next one.
   conversation?: number
+  // A top-level agent the operator put aside: clients draw it, and its team, in their archived list instead.
+  archived?: true
 }
 
 export const INSTRUCTION_SCOPES = ['ancestors', 'cwd'] as const
@@ -82,6 +84,8 @@ export type AgentInfo = {
   order?: number
   remoteLead?: RemoteLead
   remoteMembers?: RemoteMember[]
+  // When the operator archived it; only a top-level agent carries it, and joining a team clears it.
+  archivedAt?: number
 }
 
 // The identity a create or a PATCH names a session with; the session's own request carries cwd, profile and model.
@@ -94,6 +98,7 @@ export type SessionAgentRequest = {
   owner?: string
   sharing?: Sharing
   crossOwner?: boolean
+  archived?: boolean
 }
 
 export type InviteRemoteMemberRequest = { agent: string; owner?: string }
@@ -120,6 +125,7 @@ export type UpdateAgentRequest = {
   owner?: string
   sharing?: Sharing
   crossOwner?: boolean
+  archived?: boolean
 }
 
 export type RetireAgentRequest = { members?: 'release' | 'retire'; expectedGeneration: number }
@@ -152,6 +158,9 @@ export function agentRef(agent: AgentInfo, team: { leadName?: string; leadGatewa
   }
   if (agent.order !== undefined) {
     ref.order = agent.order
+  }
+  if (agent.archivedAt !== undefined && agent.lead === undefined) {
+    ref.archived = true
   }
   return ref
 }

@@ -213,6 +213,7 @@ export type SidebarToHost =
       title: string
     }
   | { kind: 'wd-rename-agent'; hostId: string; sessionId: string; name: string }
+  | { kind: 'wd-archive-agent'; hostId: string; sessionId: string; archived: boolean }
   | {
       kind: 'wd-team-move'
       hostId: string
@@ -245,6 +246,7 @@ export type HostToSidebar =
       open: boolean
     }
   | { kind: 'wd-filters-toggle' }
+  | { kind: 'wd-new-group' }
   | {
       kind: 'wd-vitals'
       vitals?: SessionVitals

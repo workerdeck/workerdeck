@@ -344,14 +344,7 @@ export class AgentService {
   }
 
   public(agent: StoredAgent): AgentInfo {
-    const {
-      avatarSeed: _seed,
-      schema: _schema,
-      pendingJoin: _pending,
-      roster: _roster,
-      retiredAt: _retired,
-      ...rest
-    } = agent
+    const { avatarSeed: _seed, schema: _schema, pendingJoin: _pending, roster: _roster, retiredAt: _retired, ...rest } = agent
     return rest
   }
 
@@ -711,7 +704,11 @@ export class AgentService {
     })
   }
 
-  #updated(agent: StoredAgent, patch: UpdateAgentRequest, joined: RemoteJoin | undefined): { next: StoredAgent; cancelled?: JoinReservation } | AgentRefusal {
+  #updated(
+    agent: StoredAgent,
+    patch: UpdateAgentRequest,
+    joined: RemoteJoin | undefined,
+  ): { next: StoredAgent; cancelled?: JoinReservation } | AgentRefusal {
     let cancelled: JoinReservation | undefined
     const next: StoredAgent = { ...agent }
     if (patch.name !== undefined) {
@@ -740,6 +737,19 @@ export class AgentService {
         return { status: 409, error: SHARING_OFF }
       }
       next.sharing = patch.sharing
+    }
+    if (patch.archived !== undefined) {
+      if (typeof patch.archived !== 'boolean') {
+        return { status: 400, error: 'archived must be a boolean' }
+      }
+      if (patch.archived && (agent.lead !== undefined || (patch.lead !== undefined && patch.lead !== null))) {
+        return { status: 409, error: `${agent.name} is a team member; archive its lead instead` }
+      }
+      if (patch.archived) {
+        next.archivedAt = agent.archivedAt ?? Date.now()
+      } else {
+        delete next.archivedAt
+      }
     }
     if (patch.config !== undefined) {
       if (!isRecord(patch.config)) {
@@ -780,6 +790,7 @@ export class AgentService {
         next.lead = joined.lead
         next.remoteLead = joined.remoteLead
         delete next.pendingJoin
+        delete next.archivedAt
       } else {
         const refused = this.leadRefusal(next, leadId, patch.crossOwner === true)
         if (refused) {
@@ -787,6 +798,7 @@ export class AgentService {
         }
         next.lead = leadId
         delete next.remoteLead
+        delete next.archivedAt
       }
     }
     if (patch.order !== undefined) {
@@ -957,4 +969,3 @@ function readConfig(value: unknown): AgentConfig | AgentRefusal {
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
-
