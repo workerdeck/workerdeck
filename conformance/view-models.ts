@@ -64,6 +64,7 @@ function shell(id: string, over: Partial<ShellInfo> = {}): ShellInfo {
 
 const WD = { name: 'WorkerDeck', root: '/work/workerdeck', shortcode: 'WD' }
 const API = { name: 'api', root: '/work/api' }
+const LINKED = { root: '/wt/workerdeck/feat', main: '/work/workerdeck', name: 'feat', primary: false, branch: 'wd/feat' }
 
 const lead: AgentRef = { id: 'ag-lead', name: 'WD-Lead', leads: true }
 
@@ -385,6 +386,11 @@ const SESSION_LIST: VmCase[] = [
       [row('mac', info('x', { cwd: '/work/workerdeck-2/src', project: WD }))],
       [row('mac', info('y', { cwd: '/work/workerdeck/', project: WD }))],
       [row('mac', info('z', { cwd: 'C:\\work\\workerdeck\\apps\\ios', project: { name: 'WD', root: 'C:/work/workerdeck/' } }))],
+      [row('mac', info('w1', { cwd: '/wt/workerdeck/feat/packages/ui', project: WD, worktree: LINKED }))],
+      [row('mac', info('w2', { cwd: '/wt/workerdeck/feat/', project: WD, worktree: LINKED }))],
+      [row('mac', info('w3', { cwd: '/wt/workerdeck/feat/app/src', project: { name: 'App', root: '/work/workerdeck/app' }, worktree: LINKED }))],
+      [row('mac', info('w4', { cwd: '/work/workerdeck/apps/ios', project: WD, worktree: { ...LINKED, root: '/work/workerdeck', primary: true } }))],
+      [row('mac', info('w5', { cwd: '/elsewhere/src', project: { name: 'X', root: '/elsewhere' }, worktree: LINKED }))],
     ],
   },
   { module: 'session-list', name: 'job-runs', fn: 'isJobRun', calls: [...ROWS.map((r) => [r.info]), [info('j', { meta: { jobId: 7 } })]] },

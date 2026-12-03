@@ -8,9 +8,11 @@ export type SessionWorktree = {
   branch?: string
 }
 
-export type WorktreeHomeAgent = AgentRef & { state: 'live' | 'dormant' | 'archived'; sessionId?: string }
+export type WorktreeHome = { state: 'live' | 'dormant' | 'archived'; sessionId?: string; agent?: AgentRef; title?: string }
 
 export type WorktreeShell = { id: string; sessionId: string; label: string; cwd: string }
+
+export type WorktreeStatus = { dirty: boolean; untracked: boolean; upstream?: { ahead: number; behind: number } }
 
 export type WorktreeEntry = {
   path: string
@@ -20,11 +22,9 @@ export type WorktreeEntry = {
   head?: string
   locked?: { reason?: string }
   prunable?: boolean
-  dirty: boolean
-  untracked: boolean
-  upstream?: { ahead: number; behind: number }
-  inPrimary: boolean
-  homeAgents: WorktreeHomeAgent[]
+  status?: WorktreeStatus
+  inPrimary?: boolean
+  homes: WorktreeHome[]
   shells: WorktreeShell[]
 }
 
@@ -39,7 +39,8 @@ export type WorktreeArchiveRefusal =
   | 'dirty'
   | 'untracked'
   | 'unreferenced-head'
-  | 'home-agent'
+  | 'unreadable'
+  | 'home'
   | 'running-shell'
   | 'locked'
   | 'prunable'
@@ -63,20 +64,4 @@ export function worktreesQuery(project: string): string {
 
 export function worktreeArchiveQuery(project: string, path: string): string {
   return `?project=${encodeURIComponent(project)}&path=${encodeURIComponent(path)}`
-}
-
-export function worktreeProjectBase(projectRoot: string, worktree: SessionWorktree | undefined): string {
-  if (!worktree || worktree.primary) {
-    return projectRoot
-  }
-  const main = trimSlash(worktree.main)
-  const root = trimSlash(projectRoot)
-  if (root === main) {
-    return worktree.root
-  }
-  return root.startsWith(`${main}/`) ? `${trimSlash(worktree.root)}${root.slice(main.length)}` : projectRoot
-}
-
-function trimSlash(path: string): string {
-  return path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path
 }

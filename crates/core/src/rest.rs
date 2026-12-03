@@ -481,6 +481,16 @@ pub enum ProjectIcon {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionWorktree {
+    pub root: String,
+    pub main: String,
+    pub name: String,
+    pub primary: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProjectInfo {
     pub name: String,
     pub root: String,
@@ -658,6 +668,8 @@ pub struct SessionInfo {
     pub scope: Option<Entries<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<ProjectInfo>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<SessionWorktree>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shells: Option<Vec<ShellInfo>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

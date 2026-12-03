@@ -560,6 +560,154 @@
           },
           "unseen": 0
         }
+      ],
+      [
+        {
+          "hostId": "mac",
+          "hostName": "Mac mini",
+          "local": true,
+          "adapter": "claude",
+          "state": "idle",
+          "info": {
+            "id": "w1",
+            "status": "idle",
+            "cwd": "/wt/workerdeck/feat/packages/ui",
+            "createdAt": 1760000000000,
+            "lastSeq": 0,
+            "pendingPermissionCount": 0,
+            "project": {
+              "name": "WorkerDeck",
+              "root": "/work/workerdeck",
+              "shortcode": "WD"
+            },
+            "worktree": {
+              "root": "/wt/workerdeck/feat",
+              "main": "/work/workerdeck",
+              "name": "feat",
+              "primary": false,
+              "branch": "wd/feat"
+            }
+          },
+          "unseen": 0
+        }
+      ],
+      [
+        {
+          "hostId": "mac",
+          "hostName": "Mac mini",
+          "local": true,
+          "adapter": "claude",
+          "state": "idle",
+          "info": {
+            "id": "w2",
+            "status": "idle",
+            "cwd": "/wt/workerdeck/feat/",
+            "createdAt": 1760000000000,
+            "lastSeq": 0,
+            "pendingPermissionCount": 0,
+            "project": {
+              "name": "WorkerDeck",
+              "root": "/work/workerdeck",
+              "shortcode": "WD"
+            },
+            "worktree": {
+              "root": "/wt/workerdeck/feat",
+              "main": "/work/workerdeck",
+              "name": "feat",
+              "primary": false,
+              "branch": "wd/feat"
+            }
+          },
+          "unseen": 0
+        }
+      ],
+      [
+        {
+          "hostId": "mac",
+          "hostName": "Mac mini",
+          "local": true,
+          "adapter": "claude",
+          "state": "idle",
+          "info": {
+            "id": "w3",
+            "status": "idle",
+            "cwd": "/wt/workerdeck/feat/app/src",
+            "createdAt": 1760000000000,
+            "lastSeq": 0,
+            "pendingPermissionCount": 0,
+            "project": {
+              "name": "App",
+              "root": "/work/workerdeck/app"
+            },
+            "worktree": {
+              "root": "/wt/workerdeck/feat",
+              "main": "/work/workerdeck",
+              "name": "feat",
+              "primary": false,
+              "branch": "wd/feat"
+            }
+          },
+          "unseen": 0
+        }
+      ],
+      [
+        {
+          "hostId": "mac",
+          "hostName": "Mac mini",
+          "local": true,
+          "adapter": "claude",
+          "state": "idle",
+          "info": {
+            "id": "w4",
+            "status": "idle",
+            "cwd": "/work/workerdeck/apps/ios",
+            "createdAt": 1760000000000,
+            "lastSeq": 0,
+            "pendingPermissionCount": 0,
+            "project": {
+              "name": "WorkerDeck",
+              "root": "/work/workerdeck",
+              "shortcode": "WD"
+            },
+            "worktree": {
+              "root": "/work/workerdeck",
+              "main": "/work/workerdeck",
+              "name": "feat",
+              "primary": true,
+              "branch": "wd/feat"
+            }
+          },
+          "unseen": 0
+        }
+      ],
+      [
+        {
+          "hostId": "mac",
+          "hostName": "Mac mini",
+          "local": true,
+          "adapter": "claude",
+          "state": "idle",
+          "info": {
+            "id": "w5",
+            "status": "idle",
+            "cwd": "/elsewhere/src",
+            "createdAt": 1760000000000,
+            "lastSeq": 0,
+            "pendingPermissionCount": 0,
+            "project": {
+              "name": "X",
+              "root": "/elsewhere"
+            },
+            "worktree": {
+              "root": "/wt/workerdeck/feat",
+              "main": "/work/workerdeck",
+              "name": "feat",
+              "primary": false,
+              "branch": "wd/feat"
+            }
+          },
+          "unseen": 0
+        }
       ]
     ]
   },
@@ -579,6 +727,11 @@
     null,
     null,
     null,
-    "apps/ios"
+    "apps/ios",
+    "packages/ui",
+    null,
+    "src",
+    "apps/ios",
+    "src"
   ]
 }

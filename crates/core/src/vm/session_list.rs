@@ -1,5 +1,5 @@
 use crate::rest::{
-    ChecklistStatus, Entries, GatewayRelayMeta, SessionInfo, SessionStatus, ShellInfo, ShellStatus, SubagentInfo, SubagentStatus,
+    ChecklistStatus, Entries, GatewayRelayMeta, SessionInfo, SessionStatus, SessionWorktree, ShellInfo, ShellStatus, SubagentInfo, SubagentStatus,
 };
 use crate::vm::agents::project_accent;
 use crate::vm::collate::{locale_compare, locale_compare_base};
@@ -541,6 +541,18 @@ pub fn can_sleep(info: &SessionInfo) -> bool {
         && info.sdk_session_id.is_some()
 }
 
+fn project_base(project_root: &str, worktree: Option<&SessionWorktree>) -> String {
+    let root = normalize_path(project_root);
+    let Some(worktree) = worktree.filter(|w| !w.primary) else {
+        return root;
+    };
+    let main = normalize_path(&worktree.main);
+    if root != main && !root.starts_with(&format!("{main}/")) {
+        return root;
+    }
+    format!("{}{}", normalize_path(&worktree.root), &root[main.len()..])
+}
+
 fn normalize_path(path: &str) -> String {
     path.replace('\\', "/").trim_end_matches('/').to_owned()
 }
@@ -571,7 +583,7 @@ pub fn project_subpath(info: &SessionInfo) -> Option<String> {
     if info.cwd.is_empty() {
         return None;
     }
-    let base = normalize_path(root);
+    let base = project_base(root, info.worktree.as_ref());
     let dir = normalize_path(&info.cwd);
     if dir == base {
         return None;
