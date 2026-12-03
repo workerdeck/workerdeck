@@ -1,5 +1,6 @@
 import { projectAccent } from './agents.ts'
 import { goalCardText } from './goal.ts'
+import { worktreeProjectBase } from './worktrees.ts'
 import { SHELL_LINGER_MS, SHELL_PROMOTE_MS } from './index.ts'
 import type { GatewayRelayMeta, SessionInfo, ShellInfo, SubagentInfo } from './index.ts'
 
@@ -296,7 +297,7 @@ export function projectSubpath(row: Pick<SessionRow, 'info'>): string | undefine
   if (root === undefined || !row.info.cwd) {
     return undefined
   }
-  const base = normalizePath(root)
+  const base = normalizePath(worktreeProjectBase(root, row.info.worktree))
   const dir = normalizePath(row.info.cwd)
   if (dir === base) {
     return undefined

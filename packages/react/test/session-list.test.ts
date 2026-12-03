@@ -357,6 +357,16 @@ describe('project facet', () => {
     expect(projectSubpath(nowhere)).toBeUndefined()
   })
 
+  it('reads the sub-path of a linked worktree against that worktree, marker folder included', () => {
+    const linked = { root: '/wt/deck/feat', main: '/work/deck', name: 'feat', primary: false }
+    expect(projectSubpath(row({ info: info({ id: 'w1', cwd: '/wt/deck/feat/packages/ui', project, worktree: linked }) }))).toBe('packages/ui')
+    expect(projectSubpath(row({ info: info({ id: 'w2', cwd: '/wt/deck/feat', project, worktree: linked }) }))).toBeUndefined()
+    const nested = { name: 'App', root: '/work/deck/app' }
+    expect(projectSubpath(row({ info: info({ id: 'w3', cwd: '/wt/deck/feat/app/src', project: nested, worktree: linked }) }))).toBe('src')
+    const primary = { ...linked, root: '/work/deck', primary: true }
+    expect(projectSubpath(row({ info: info({ id: 'w4', cwd: '/work/deck/packages/web', project, worktree: primary }) }))).toBe('packages/web')
+  })
+
   it('does not mistake a sibling directory for a child of the project', () => {
     expect(projectSubpath(row({ info: info({ id: 's1', cwd: '/work/deck-two/pkg', project }) }))).toBeUndefined()
   })

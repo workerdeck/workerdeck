@@ -2,6 +2,7 @@ import type { AgentConfig, AgentRef, SessionAgentRequest, Sharing } from './agen
 import type { StatusLabel, StatusLabelInput } from './status-label.ts'
 import type { GoalCapabilities, GoalInput, GoalNotice, SessionGoal } from './goal.ts'
 import type { ByModel, PricingOverrides, ProfileSpend } from './pricing.ts'
+import type { SessionWorktree } from './worktrees.ts'
 
 export const PROTOCOL_VERSION = 2
 
@@ -981,6 +982,7 @@ export type SessionInfo = {
   contextUsage?: ContextReading
   scope?: Record<string, string>
   project?: ProjectInfo
+  worktree?: SessionWorktree
   shells?: ShellInfo[]
   // Present when the agent holds the shell write tools, so a client offers the operator's grant only where it can bite.
   shellAgentWrite?: 'gated' | 'allow'
@@ -1506,3 +1508,4 @@ export * from './goal.ts'
 export * from './tool-titles.ts'
 export * from './usage.ts'
 export * from './watermarks.ts'
+export * from './worktrees.ts'
