@@ -183,6 +183,19 @@ export const Codex: Story = {
   },
 }
 
+export const InLinkedWorktree: Story = {
+  args: {
+    row: makeRow({
+      id: 'wt',
+      title: 'Worktree inventory route',
+      agent: { id: 'wt1', name: 'WD-Work' },
+      cwd: '/Users/me/.workerdeck/worktrees/workerdeck/server',
+      project: { name: 'WorkerDeck', root: '/Users/me/projects/workerdeck' },
+      worktree: { root: '/Users/me/.workerdeck/worktrees/workerdeck/server', main: '/Users/me/projects/workerdeck', name: 'server', primary: false, branch: 'wd/server' },
+    } as never),
+  },
+}
+
 export const TheList: Story = {
   args: { row: makeRow({ id: 'x', title: 'unused' }) },
   render: (args) => (

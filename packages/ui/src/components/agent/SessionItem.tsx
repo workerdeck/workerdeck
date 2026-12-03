@@ -19,6 +19,7 @@ import { ModelBadge } from './EngineIcon.tsx'
 import { StepChips, StepRow, sessionSteps } from './SessionSteps.tsx'
 import type { Step } from './SessionSteps.tsx'
 import { cn } from '../../lib/utils.ts'
+import { WorktreeChip } from '../worktree/WorktreeChip.tsx'
 import { formatRelativeTime, friendlyModel } from '../../lib/format.ts'
 
 const SHARED_TITLE = 'Shared with other owners'
@@ -242,6 +243,7 @@ export function SessionItem({
               <Globe className="size-3" />
             </span>
           ) : null}
+          <WorktreeChip worktree={info.worktree} />
           {isEditing ? null : line ? (
             <span title={lineTitle} className={cn('min-w-0 truncate text-label tracking-[-0.005em]', lineTone)}>
               {line.text}

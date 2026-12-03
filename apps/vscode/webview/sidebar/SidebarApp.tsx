@@ -4,7 +4,16 @@ import { WorkerDeckClient } from '@workerdeck/client'
 import { DEFAULT_VIEW_CONFIG, splitArchived, type SessionRow } from '@workerdeck/protocol'
 import type { SidebarState, SidebarToHost, SurfaceTarget } from '../../src/bridge-protocol.ts'
 import type { AppHostMessage, Bridge } from '../bridge.ts'
-import { AvatarDialog, SessionBrowser, SessionFilters, SessionSearch, faceProjectOf, type SelectModifiers } from '@workerdeck/ui'
+import {
+  AvatarDialog,
+  SessionBrowser,
+  SessionFilters,
+  SessionSearch,
+  WorktreesDialog,
+  faceProjectOf,
+  type SelectModifiers,
+  type WorktreesTarget,
+} from '@workerdeck/ui'
 import { Empty, Key } from '../ui/Empty.tsx'
 import { CardActions } from './CardActions.tsx'
 import { SubsetLine } from './SubsetLine.tsx'
@@ -119,6 +128,15 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
         : undefined,
     [bridge, avatarBaseUrl],
   )
+  const [worktreesOf, setWorktreesOf] = useState<WorktreesTarget>()
+  const worktreesBaseUrl = worktreesOf ? hosts.find((h) => h.id === worktreesOf.hostId)?.baseUrl : undefined
+  const worktreesClient = useMemo(
+    () =>
+      worktreesBaseUrl
+        ? new WorkerDeckClient({ baseUrl: worktreesBaseUrl, fetchImpl: bridge.fetch, WebSocketImpl: bridge.WebSocketImpl })
+        : undefined,
+    [bridge, worktreesBaseUrl],
+  )
   const postRow = <K extends RowMessage['kind']>(kind: K, row: SessionRow, extra: RowExtra<K>) =>
     bridge.post({ kind, hostId: row.hostId, sessionId: row.info.id, ...extra } as RowMessage)
 
@@ -223,6 +241,7 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
                     })
             }
             onCreateInGroup={(target) => bridge.post({ kind: 'wd-new-agent', hostId: target.hostId, cwd: target.cwd })}
+            onShowWorktrees={setWorktreesOf}
             emptyState={
               ARCHIVED ? (
                 <Empty
@@ -246,6 +265,15 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
         )}
       </div>
       <AvatarDialog client={avatarClient} agent={avatarAgent} onClose={() => setAvatarFor(undefined)} />
+      {worktreesOf && worktreesClient ? (
+        <WorktreesDialog
+          source={worktreesClient}
+          project={worktreesOf.project}
+          label={worktreesOf.label}
+          open
+          onOpenChange={(next) => (next ? undefined : setWorktreesOf(undefined))}
+        />
+      ) : null}
     </div>
   )
 }

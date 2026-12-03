@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { HTMLAttributes, ReactNode } from 'react'
-import { ChevronDown, ChevronRight, FolderOpen, Layers, Plus, Search, SearchX, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, FolderOpen, GitBranch, Layers, Plus, Search, SearchX, X } from 'lucide-react'
 import {
   clearFilters,
   filterRows,
@@ -101,6 +101,8 @@ export interface SessionBrowserProps {
   keepAwake?: Readonly<Record<string, boolean | 'always' | undefined>>
   // Draws a `+` on each project heading: start an agent on that gateway, in that project's root.
   onCreateInGroup?: (target: GroupTarget) => void
+  // Draws a branch on a project heading once one of its sessions sits in a linked worktree: open its worktree list.
+  onShowWorktrees?: (target: WorktreesTarget) => void
   emptyState?: ReactNode
   // The facet controls, drawn inline. A host with a header puts `SessionFiltersButton` there instead.
   showControls?: boolean
@@ -115,6 +117,8 @@ export interface SessionBrowserProps {
 }
 
 export type GroupTarget = { hostId: string; cwd?: string }
+
+export type WorktreesTarget = { hostId: string; project: string; label: string }
 
 export function rowShapeClass(active: boolean): string {
   return cn('px-2 py-1.5 hover:bg-row-hover', active ? 'mr-1 ml-0 rounded-r-md border-l-4 border-l-accent' : 'mx-1 rounded-md')
@@ -153,6 +157,7 @@ export function SessionBrowser({
   relays,
   keepAwake,
   onCreateInGroup,
+  onShowWorktrees,
   emptyState,
   showControls = true,
   showSearch = showControls,
@@ -391,6 +396,11 @@ export function SessionBrowser({
     const project = config.groupBy === 'project'
     const target = project && group.hostId ? { hostId: group.hostId, cwd: group.cwd } : undefined
     const label = project ? (group.project ?? group.label) : group.label
+    const projectRoot = group.rows[0]?.info.project?.root
+    const worktrees =
+      project && group.hostId && projectRoot && group.rows.some((row) => row.info.worktree && !row.info.worktree.primary)
+        ? { hostId: group.hostId, project: projectRoot, label }
+        : undefined
     return (
       <FacetGroupHeader
         group={group}
@@ -404,11 +414,18 @@ export function SessionBrowser({
           ) : undefined
         }
         actions={
-          target && onCreateInGroup ? (
-            <HeadingAction label={`New agent in ${label}`} onClick={() => onCreateInGroup(target)}>
-              <Plus className="size-3" />
-            </HeadingAction>
-          ) : undefined
+          <>
+            {worktrees && onShowWorktrees ? (
+              <HeadingAction label={`Worktrees of ${label}`} onClick={() => onShowWorktrees(worktrees)}>
+                <GitBranch className="size-3" />
+              </HeadingAction>
+            ) : null}
+            {target && onCreateInGroup ? (
+              <HeadingAction label={`New agent in ${label}`} onClick={() => onCreateInGroup(target)}>
+                <Plus className="size-3" />
+              </HeadingAction>
+            ) : null}
+          </>
         }
         dragProps={headingDrag(group)}
         draggable={groupDraggable(group)}

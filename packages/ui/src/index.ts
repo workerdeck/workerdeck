@@ -176,6 +176,7 @@ export {
   SessionSearch,
   rowShapeClass,
   type GroupTarget,
+  type WorktreesTarget,
   type SessionBrowserProps,
 } from './components/agent/SessionBrowser.tsx'
 export { alreadyInTeam, crossOwnerDrop, rowOwner, teamDropRefusal, type TeamMove } from './lib/team-drop.ts'
@@ -185,6 +186,16 @@ export {
   type SessionFiltersButtonProps,
   type SessionFiltersProps,
 } from './components/agent/SessionFilters.tsx'
+export { WorktreeChip, worktreeChipTitle } from './components/worktree/WorktreeChip.tsx'
+export {
+  WorktreeList,
+  WORKTREE_REFUSAL_TEXT,
+  worktreeHomesText,
+  worktreeStatusText,
+  type WorktreeArchiveStep,
+  type WorktreeListProps,
+} from './components/worktree/WorktreeList.tsx'
+export { WorktreesDialog, type WorktreeSource, type WorktreesDialogProps } from './components/worktree/WorktreesDialog.tsx'
 export { KeepAwakeNote } from './components/agent/KeepAwakeNote.tsx'
 export type { KeepAwakeNoteProps } from './components/agent/KeepAwakeNote.tsx'
 export { SessionItem, type SelectModifiers, type SessionItemProps } from './components/agent/SessionItem.tsx'
