@@ -1,10 +1,17 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { PROTOCOL_VERSION, type GatewayAgentDefaults, type GatewayMeta } from '@workerdeck/protocol'
+import {
+  PROTOCOL_VERSION,
+  WORKTREES_ARCHIVE_ROUTE,
+  WORKTREES_ROUTE,
+  type GatewayAgentDefaults,
+  type GatewayMeta,
+} from '@workerdeck/protocol'
 import type { ServerContext } from '../context.ts'
 import { json, type Refusal } from '../lib/http.ts'
 import { machineId } from '../lib/machine-id.ts'
 import { parseSessionRoute } from '../lib/parse-route.ts'
 import type { AuthContext } from '../services/auth.ts'
+import { WorktreeService } from '../services/worktrees.ts'
 import { handleAgents } from './agents.ts'
 import { handleExecutionResult } from './executions.ts'
 import { handleHostFiles } from './fs.ts'
@@ -13,6 +20,7 @@ import { handleOwnerRename } from './owners.ts'
 import { handleProfiles } from './profiles.ts'
 import { handleSdkSessions } from './sdk-sessions.ts'
 import { handleSessions } from './sessions.ts'
+import { handleWorktrees } from './worktrees.ts'
 
 // `any` is every authenticated principal; `operator` answers a non-operator with the same 404 as a missing route,
 // because those surfaces describe the gateway itself and there is nothing to filter.
@@ -56,6 +64,7 @@ export function route<M>(spec: RouteSpec<M>): HttpRoute {
 export function httpRoutes(ctx: ServerContext): HttpRoute[] {
   const base = ctx.basePath
   const under = (prefix: string) => (pathname: string) => pathname === base + prefix || pathname.startsWith(base + prefix + '/')
+  const worktrees = new WorktreeService(ctx)
   return [
     route({
       match: pathWhere((pathname) => under('/jobs')(pathname) || pathname === base + '/queue'),
@@ -72,6 +81,11 @@ export function httpRoutes(ctx: ServerContext): HttpRoute[] {
       match: pathWhere(under('/agents')),
       auth: 'operator',
       handler: (req, res, pathname, auth) => handleAgents(ctx, req, res, pathname, auth),
+    }),
+    route({
+      match: pathWhere((pathname) => pathname === base + WORKTREES_ROUTE || pathname === base + WORKTREES_ARCHIVE_ROUTE),
+      auth: 'operator',
+      handler: (req, res, pathname) => handleWorktrees(ctx, worktrees, req, res, pathname),
     }),
     route({
       match: pathWhere((pathname) => pathname === base + '/owners/rename'),

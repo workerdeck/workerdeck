@@ -1,5 +1,8 @@
 import type {
   AgentFace,
+  WorktreeArchivePreflight,
+  WorktreeArchiveRequest,
+  WorktreeInventory,
   AgentInfo,
   AgentResponse,
   CompleteAccountRequest,
@@ -62,7 +65,15 @@ import type {
   SessionSettingsPatch,
   UpdateSessionResponse,
 } from '@workerdeck/protocol'
-import { GENERATION_HEADER, INPUT_CHANGED_CODE, UNCONFIRMED_INPUT_CODE } from '@workerdeck/protocol'
+import {
+  GENERATION_HEADER,
+  INPUT_CHANGED_CODE,
+  UNCONFIRMED_INPUT_CODE,
+  WORKTREES_ARCHIVE_ROUTE,
+  WORKTREES_ROUTE,
+  worktreeArchiveQuery,
+  worktreesQuery,
+} from '@workerdeck/protocol'
 import { SessionHandle, type AttachOptions } from './session-handle.ts'
 import { QueueHandle } from './queue-handle.ts'
 import { sessionWsUrl } from './ws-url.ts'
@@ -386,6 +397,29 @@ export class WorkerDeckClient {
   // Operator-only: moves every agent and session stamped `from` to `to` on this gateway.
   async renameOwner(request: RenameOwnerRequest): Promise<RenameOwnerResponse> {
     return await this.#call('POST', '/owners/rename', request)
+  }
+
+  async worktrees(project: string): Promise<WorktreeInventory> {
+    return await this.#call('GET', `${WORKTREES_ROUTE}${worktreesQuery(project)}`)
+  }
+
+  async worktreeArchivePreflight(project: string, path: string): Promise<WorktreeArchivePreflight> {
+    return await this.#call('GET', `${WORKTREES_ARCHIVE_ROUTE}${worktreeArchiveQuery(project, path)}`)
+  }
+
+  // Resolves the fresh preflight when the worktree changed since it was checked and the gateway refused.
+  async archiveWorktree(project: string, path: string): Promise<WorktreeArchivePreflight | undefined> {
+    const body: WorktreeArchiveRequest = { project, path }
+    try {
+      await this.#call('POST', WORKTREES_ARCHIVE_ROUTE, body)
+      return undefined
+    } catch (error) {
+      const preflight = error instanceof WorkerDeckError && error.status === 409 ? error.body?.preflight : undefined
+      if (preflight && typeof preflight === 'object') {
+        return preflight as WorktreeArchivePreflight
+      }
+      throw error
+    }
   }
 
   async listSdkSessions(params?: { dir?: string; limit?: number; offset?: number; profile?: string }): Promise<SdkSessionSummary[]> {
