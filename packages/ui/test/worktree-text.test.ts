@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { WorktreeArchiveRefusal, WorktreeEntry } from '@workerdeck/protocol'
 import { WORKTREE_REFUSAL_TEXT, worktreeHomesText, worktreeKeepText, worktreeStatusText } from '../src/components/worktree/WorktreeList.tsx'
 
-const entry = (over: Partial<WorktreeEntry>): WorktreeEntry => ({ path: '/wt/a', name: 'a', primary: false, homes: [], shells: [], ...over })
+function entry(over: Partial<WorktreeEntry>): WorktreeEntry {
+  return { path: '/wt/a', name: 'a', primary: false, homes: [], shells: [], ...over }
+}
 
 describe('worktree text', () => {
   it('never draws an unreadable status as clean', () => {
