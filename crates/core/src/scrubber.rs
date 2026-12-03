@@ -199,6 +199,9 @@ fn row_outcomes(items: &[Item], frame_parent_id: Option<&str>, rows: &TerminalRo
     outcome.into_values().collect()
 }
 
+// The dispatch is marked by name too: Claude Code no longer streams a sub-agent's own rows, so a call can have none.
+const SUBAGENT_TOOLS: [&str; 2] = ["Agent", "Task"];
+
 pub fn build_marks(input: &ScrubberInput) -> Vec<Mark> {
     let ScrubberInput { items, rows, frame_parent_id, .. } = *input;
     let at =
@@ -216,7 +219,7 @@ pub fn build_marks(input: &ScrubberInput) -> Vec<Mark> {
     };
     for (index, item) in items.iter().enumerate() {
         if let Item::ToolCall(call) = item
-            && subagent_parents.contains(&*call.id)
+            && (subagent_parents.contains(&*call.id) || SUBAGENT_TOOLS.contains(&&*call.name))
         {
             marks.push(at(MarkKind::Subagent, index));
         }

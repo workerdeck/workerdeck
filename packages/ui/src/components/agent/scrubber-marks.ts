@@ -2,6 +2,9 @@ import type { TranscriptItem } from '@workerdeck/react'
 import { formatCost, formatDuration, toolInputPreview } from '../../lib/format.ts'
 import { parentOf } from '../terminal/blocks.ts'
 
+// The dispatch is marked by name too: Claude Code no longer streams a sub-agent's own rows, so a call can have none.
+const SUBAGENT_TOOLS = new Set(['Agent', 'Task'])
+
 export type Lane = 'l' | 'r' | 'f'
 export type MarkKind = 'user' | 'subagent' | 'shell' | 'turn' | 'turnFailed' | 'toolFailed' | 'error' | 'approval' | 'recap' | 'bookmark'
 
@@ -156,7 +159,7 @@ export function buildMarks(
     segment = {}
   }
   items.forEach((item, index) => {
-    if (item.kind === 'tool_call' && subagentParents.has(item.id)) {
+    if (item.kind === 'tool_call' && (subagentParents.has(item.id) || SUBAGENT_TOOLS.has(item.name))) {
       marks.push({ kind: 'subagent', itemIndex: index })
     }
     if (item.kind === 'user' && parentOf(item) === frameParentId) {

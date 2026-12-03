@@ -88,6 +88,11 @@ describe('buildMarks', () => {
     expect(kinds(items)).toEqual(['user@0', 'subagent@1', 'turn@5'])
   })
 
+  it('marks a sub-agent dispatch whose own rows never arrived', () => {
+    const dispatch: TranscriptItem = { kind: 'tool_call', id: 'task-2', name: 'Agent', input: {}, parentToolUseId: null, status: 'settled' }
+    expect(kinds([user('go'), dispatch, assistant('report'), turn()])).toEqual(['user@0', 'subagent@1', 'turn@2'])
+  })
+
   it('inside a frame, every narration step is its own mark', () => {
     const items = [assistant('step one', 'task-1'), assistant('step two', 'task-1')]
     expect(buildMarks(items, { frameParentId: 'task-1' }).map((m) => m.kind)).toEqual(['turn', 'turn'])
