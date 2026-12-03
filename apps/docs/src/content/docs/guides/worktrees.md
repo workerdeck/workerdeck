@@ -32,7 +32,8 @@ agent from a project header uses the primary checkout.
 Web and VS Code offer the worktree list from every project heading whose sessions are in a Git
 repository. With only the primary checkout, the dialog says **No other worktrees.** A chip
 identifies sessions in a linked worktree. iOS and Android share the project grouping but
-have no worktree inventory or archive UI.
+have no worktree inventory or archive UI. The project must sit inside the main worktree Git
+lists; a project outside it, like an unknown project, returns 404.
 
 The inventory includes every worktree Git lists, regardless of its creator or branch name:
 
@@ -97,13 +98,25 @@ Archive is a human action in a client, one worktree at a time. It removes the ch
 the confirmation shows ignored files that will be deleted, the count of commits in
 `<primary HEAD>..HEAD`, the branch kept when present, and the warning that agents on other
 gateways are not shown. An unreadable commit count is omitted, not reported as zero.
-Review ignored files carefully: `_docs/` can contain work that Git does not preserve.
+Review ignored files carefully: `_docs/` can contain work that Git does not preserve. If the
+gateway cannot read the ignored-file list, archive refuses with `unreadable`; an empty list
+never stands in for a failed read. Files marked assume-unchanged or skip-worktree are invisible
+to Git's status and are removed with the checkout.
 
 Archive refuses a primary, locked or prunable worktree; dirty or untracked files; an unreadable
 status; or a HEAD contained in no ref. It also refuses any local home session or agent (live,
 dormant or archived), or any running shell inside the worktree. A clean branch with commits
 not in the primary can be archived because the branch survives. Git can still refuse removal,
 for example for submodules or a concurrent change; that failure is reported instead of forced.
+Removal has its own 10-minute timeout; Git reads have a 10-second timeout.
+
+The gateway disables Git hooks, the filesystem monitor and filter drivers defined in the
+repository's local or worktree config, including files included from those scopes. The
+operator's system, global and command config remain trusted, including global `includeIf`
+settings and a globally configured git-lfs. Status always includes normal untracked-file reporting, even when repository settings
+hide untracked files, so archive cannot rely on that setting to treat them as absent.
+Status ignores submodules: a dirty submodule does not mark the worktree dirty in the inventory.
+Git refuses to remove a worktree containing submodules, and archive reports that refusal.
 
 A prunable entry refers to a checkout Git can no longer find. Inspect it and clear stale
 entries with `git worktree prune` in a shell. For a locked checkout, identify who locked it

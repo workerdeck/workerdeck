@@ -855,13 +855,24 @@ sockets (§Relay in GOTCHAS). State lives in `~/.workerdeck/relay` unless `--sta
 **Worktrees** use the operator-only `GET /v1/worktrees?project=<root>` inventory,
 `GET /v1/worktrees/archive?project=<root>&path=<worktree>` preflight and
 `POST /v1/worktrees/archive` removal routes (under the gateway base path). `project` is the
-main-mapped `ProjectInfo.root`; an unknown project or a path Git does not list returns 404.
+main-mapped `ProjectInfo.root`; an unknown project, a project outside the main worktree Git
+lists, or a path Git does not list returns 404.
 Unknown projects never trigger Git discovery. Missing `status` or `inPrimary` means unknown,
 never clean or merged. Archive rechecks its guards, returns 409 with the preflight on refusal,
 and never passes `--force`; a Git removal failure returns 409 with its first stderr line.
-Read-only Git runs with `--no-optional-locks -c core.fsmonitor=false -c core.hooksPath=/dev/null`,
-`GIT_TERMINAL_PROMPT=0` and a timeout: repository configuration must not execute hooks or a
-filesystem monitor, and inventory must not take an agent's index lock. Never fetch.
+Git runs with `--no-optional-locks -c core.fsmonitor=false -c core.hooksPath=/dev/null`
+and `-c status.showUntrackedFiles=normal`, with `GIT_TERMINAL_PROMPT=0`. These disable hooks
+and the filesystem monitor, avoid taking an agent's index lock, and prevent a repository's
+hidden-untracked setting from letting archive delete untracked files. Filter drivers defined
+in local or worktree config (including files included from those scopes) have their clean,
+smudge and process commands neutralised and their required setting disabled. System, global
+and command scopes remain trusted, including `includeIf` from global config, so a globally
+configured git-lfs keeps working. The filter scan and read are separate processes; a filter
+added between them can still run, so protection against a deliberate configuration race is
+best-effort. Status uses `--ignore-submodules=all`: a dirty submodule does not mark the worktree
+dirty in the inventory, and Git refuses to remove a worktree containing submodules.
+Reads have a 10-second timeout; removal has its own 10-minute timeout. A failed ignored-file
+read refuses archive as `unreadable`, never as an empty ignored list. Never fetch.
 Project mapping, home membership and the archive rules are in [WORKTREES.md](WORKTREES.md).
 
 **Effort defaults**: `effortDefaults` (server option) merged under a profile's `defaults.efforts`
