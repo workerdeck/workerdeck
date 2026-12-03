@@ -50,7 +50,7 @@ export type WorktreeArchivePreflight = {
   refusals: WorktreeArchiveRefusal[]
   ignored: string[]
   branch?: string
-  unmergedCommits: number
+  unmergedCommits?: number
 }
 
 export type WorktreeArchiveRequest = { project: string; path: string }
