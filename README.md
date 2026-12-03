@@ -121,6 +121,9 @@ stay in step, because there is one ordered, seq-numbered stream and everything r
 - **Close-to-real sessions.** A session behaves like the agent's own CLI launched in that
   directory: the same skills, the same project instructions, the same MCP surface, the same
   permission system.
+- **Worktrees in one project.** Linked checkouts share their primary's project identity. Web and
+  VS Code show Git's worktree inventory and offer guarded archive that keeps branches.
+  See [Worktrees](docs/WORKTREES.md) for setup, sharing and removal rules.
 - **Human-in-the-loop permissions.** A tool call not covered by the session's permission mode
   becomes a pending approval, and the tool blocks until someone decides - deny-on-timeout by
   default. This is what makes it safe to point at a real checkout.

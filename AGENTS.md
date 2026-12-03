@@ -14,6 +14,7 @@ doc for whatever you are about to touch:
   per package. Read the section for the package you're changing before you change it.
 - `docs/CLIENTS.md` - the VS Code extension, `apps/embedded` (the reference embedding), the
   iOS app and `apps/demo` (the interactive tour); same shape, one `##` section each.
+- `docs/WORKTREES.md` - project identity, worktree inventory, setup, sharing and safe archive.
 - `docs/ARCHITECTURE.md` - package map, dependency rule, session/job/parking lifecycles.
 - `docs/DEVELOPMENT.md` - tooling (pnpm/turbo/tsgo/oxlint/oxfmt, the `@workerdeck/source`
   condition), and what each package's tests actually cover.
@@ -35,7 +36,7 @@ Detail for every one of these is in `docs/PACKAGES.md` / `docs/CLIENTS.md`.
 
 | Package | What it is |
 | --- | --- |
-| `packages/protocol` | Wire types **and the few rules both sides must agree on** (`transcriptActivity`, `transcriptProse`, `transcriptContent`, `replayCoalesceKey`, `logCoalesceKey`, `snapshotRetains`, `replayRetains`, result truncation, image refs, tool titles, `teamReaches`, `projectAccent`, `SessionAddress` and the cut's wire; the sessions-list, unread and usage view models). Dependency-free, browser-safe. Breaking → bump `PROTOCOL_VERSION` (currently **2**: since 4.0.0 a session id spans many conversations and every mutation must name its own, which an older client cannot; **locked**, so every breaking change costs a bump and a mismatch banner). |
+| `packages/protocol` | Wire types **and the few rules both sides must agree on** (`transcriptActivity`, `transcriptProse`, `transcriptContent`, `replayCoalesceKey`, `logCoalesceKey`, `snapshotRetains`, `replayRetains`, result truncation, image refs, tool titles, `teamReaches`, `projectAccent`, `SessionAddress`, the cut's wire and `worktrees.ts`; the sessions-list, unread and usage view models). Dependency-free, browser-safe. Breaking → bump `PROTOCOL_VERSION` (currently **2**: since 4.0.0 a session id spans many conversations and every mutation must name its own, which an older client cannot; **locked**, so every breaking change costs a bump and a mismatch banner). |
 | `packages/core` | The engines, shipped as adapters: `SessionRunner` (Claude SDK), `CodexRunner` (codex app-server), `AiSdkRunner` (provider), `AcpRunner` (`agy acp`, Gemini). No transport. |
 | `packages/sandbox` | Untrusted-code boundary: QuickJS-NG WASM guest, map VFS, by-value host bridge. Leaf. |
 | `packages/queue` | `JobQueue` + `QueueAdapter`. `claimNext` must stay atomic. |

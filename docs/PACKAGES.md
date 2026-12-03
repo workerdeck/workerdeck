@@ -10,7 +10,14 @@ stamped with a monotonic `seq`, plus a small command set (`SessionCommand`); cli
 WebSocket, optionally replaying from a known `seq`, and drive the session with commands. API
 message content is modelled structurally (`ApiMessage`) so a client can render a transcript without
 the Agent SDK. Dependency-free, browser-safe, depends
-on nothing and everything depends on it. Two helpers ride along because every client needs them to agree:
+on nothing and everything depends on it.
+
+`worktrees.ts` owns the inventory, archive request/preflight and refusal types, route constants
+and query helpers. `SessionInfo.worktree` is additive (`root`, `main`, `name`, `primary`, optional
+`branch`); it does not bump `PROTOCOL_VERSION`. `projectSubpath` reads a linked worktree's cwd
+against that worktree, so a subfolder marker keeps its position.
+
+Two helpers ride along because every client needs them to agree:
 `errorMessage(e, fallback?)` (an `Error`'s message, else the fallback, else `String(e)`) and
 `resolvePosix(target, cwd)` (a file link's normalized absolute path, or nothing for a relative one
 before the cwd is known; the dashboard's file links and the extension's both resolve through it). `chunkShellInput(data)` splits shell input into frames the gateway accepts (`SHELL_INPUT_MAX`, measured in UTF-8 bytes so it never undercounts the gateway's UTF-16 check, never inside a grapheme); `SessionHandle.writeShell` sends one `shell_input` per chunk, which is what lets a large paste reach a shell. iOS's `SessionHandle.chunk` is the same rule. Breaking → bump `PROTOCOL_VERSION`, now **2**: the conversation cut changed what a session id
@@ -844,6 +851,18 @@ sockets (§Relay in GOTCHAS). State lives in `~/.workerdeck/relay` unless `--sta
 `WORKERDECK_RELAY_STATE_DIR` says otherwise.
 
 ## `packages/server`
+
+**Worktrees** use the operator-only `GET /v1/worktrees?project=<root>` inventory,
+`GET /v1/worktrees/archive?project=<root>&path=<worktree>` preflight and
+`POST /v1/worktrees/archive` removal routes (under the gateway base path). `project` is the
+main-mapped `ProjectInfo.root`; an unknown project or a path Git does not list returns 404.
+Unknown projects never trigger Git discovery. Missing `status` or `inPrimary` means unknown,
+never clean or merged. Archive rechecks its guards, returns 409 with the preflight on refusal,
+and never passes `--force`; a Git removal failure returns 409 with its first stderr line.
+Read-only Git runs with `--no-optional-locks -c core.fsmonitor=false -c core.hooksPath=/dev/null`,
+`GIT_TERMINAL_PROMPT=0` and a timeout: repository configuration must not execute hooks or a
+filesystem monitor, and inventory must not take an agent's index lock. Never fetch.
+Project mapping, home membership and the archive rules are in [WORKTREES.md](WORKTREES.md).
 
 **Effort defaults**: `effortDefaults` (server option) merged under a profile's `defaults.efforts`
 in `session-factory.ts`'s `buildRunner`, fresh on every build like `pricing`, so a stored record

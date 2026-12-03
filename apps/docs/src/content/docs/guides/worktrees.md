@@ -1,0 +1,118 @@
+---
+title: Worktrees
+description: Keep parallel checkouts in one project, inspect their state and archive them safely.
+order: 11
+---
+
+A worktree is another checkout of the same Git repository, with its own files and index.
+WorkerDeck observes Git's worktree list. Agents create worktrees with Git in their shells;
+there is no required branch prefix, registry or setup script.
+
+## Project identity
+
+The repository's main checkout is the **primary** worktree. A linked worktree with a
+`.workerdeck.json` inside it belongs to the same project as the primary: its project root,
+key and accent map to the primary. The name and icon come from the marker found in the linked
+worktree. A marker in a subfolder keeps that relative position when mapped to the primary.
+Session paths are displayed relative to the corresponding directory in their own worktree.
+
+The nearest marker still wins. No marker means no project and no worktree inventory. A marker
+**above** the repository (for example `/work/.workerdeck.json` above `/work/deck`) is not on a central worktree's
+ancestor path, so that central checkout gets no project. Keep the marker inside the repository
+when linked worktrees should share its identity. A submodule's `.git` file alone does not make
+it a linked worktree. Worktrees of bare repositories and `--separate-git-dir` layouts do not
+map to a primary; they retain their existing identity.
+
+Saved project filters and custom groups that used a linked worktree's former project root
+must be re-added for the shared project; those stored keys are not migrated. Starting a new
+agent from a project header uses the primary checkout.
+
+## What the inventory shows
+
+Web and VS Code offer the worktree list from every project heading whose sessions are in a Git
+repository. With only the primary checkout, the dialog says **No other worktrees.** A chip
+identifies sessions in a linked worktree. iOS and Android share the project grouping but
+have no worktree inventory or archive UI.
+
+The inventory includes every worktree Git lists, regardless of its creator or branch name:
+
+- Path, primary or linked, branch or detached HEAD, lock reason and prunable state.
+- Dirty and untracked state, plus ahead/behind counts when an upstream exists.
+- Whether HEAD is contained in the primary worktree's current HEAD, labelled **in primary**.
+- Home sessions and agents, including live sessions without an agent name, dormant agents and
+  archived agents, and running shells whose cwd is inside the worktree.
+
+A stored agent's home comes from its session record's cwd, falling back to its configured
+cwd only when no record exists.
+The inventory is computed on request with a short cache. It never fetches, so ahead/behind
+counts use the locally known upstream. **Unknown** means the gateway could not read a status
+or determine containment, for example because a checkout is missing, HEAD is unborn, or Git
+failed or timed out. Unknown never means clean or merged.
+
+## Create and prepare a worktree
+
+Run from the repository, replacing `<repo>` with the primary checkout's folder name and
+`<name>` with a short task name:
+
+```sh
+git worktree add -b wd/<name> ~/.workerdeck/worktrees/<repo>/<name>
+```
+
+`wd/` is only a branch prefix. It makes agent branches recognisable and lets
+`git branch --list 'wd/*'` find leftovers; the inventory does not depend on it.
+Never put a worktree inside the repository: tree walkers and Claude Code's upward instruction
+walk can cross into the surrounding checkout.
+
+Relative references to sibling repositories, such as `../other` or `file:../x`, may break in
+the central directory. For those projects, use a sibling folder outside the repository with
+the expected relative layout instead.
+
+A new worktree contains tracked files, not the primary's local setup. The agent prepares the
+checkout in its shell:
+
+- Install dependencies and copy only the ignored files the task needs. In WorkerDeck these
+  can include `_docs/` and `apps/ios/.deploy.env`. Preserve private files as private files;
+  do not commit them as part of setup.
+- Check `.claude/settings.local.json`; without the local settings, permissions may differ.
+- Claude Code approvals are per path. Trust, `.mcp.json` and external instruction includes
+  may need approval for the new checkout. Codex inherits trust from the main repository.
+- Never point `CARGO_TARGET_DIR` into a worktree. Its build cache must not depend on a checkout
+  that can be archived.
+
+## Share a worktree or move an agent
+
+Several agents can work in one worktree. Split work by area and commit only your own paths.
+They share the working files and index, so coordinate before touching the same files.
+`git stash` affects the checkout as a whole, not just one agent's edits; coordinate before
+stashing anyone's work. The stash stack is shared across the repository's worktrees.
+
+To move an agent's home, choose **New conversation** with the new cwd. Changing directory in
+a shell does not move the agent's home. An archived or dormant agent whose home remains in a
+worktree still prevents that worktree from being archived.
+
+## Archive a worktree
+
+Archive is a human action in a client, one worktree at a time. It removes the checkout with
+`git worktree remove`, never `--force`, and keeps its branch, if it has one. Before removal,
+the confirmation shows ignored files that will be deleted, the count of commits in
+`<primary HEAD>..HEAD`, the branch kept when present, and the warning that agents on other
+gateways are not shown. An unreadable commit count is omitted, not reported as zero.
+Review ignored files carefully: `_docs/` can contain work that Git does not preserve.
+
+Archive refuses a primary, locked or prunable worktree; dirty or untracked files; an unreadable
+status; or a HEAD contained in no ref. It also refuses any local home session or agent (live,
+dormant or archived), or any running shell inside the worktree. A clean branch with commits
+not in the primary can be archived because the branch survives. Git can still refuse removal,
+for example for submodules or a concurrent change; that failure is reported instead of forced.
+
+A prunable entry refers to a checkout Git can no longer find. Inspect it and clear stale
+entries with `git worktree prune` in a shell. For a locked checkout, identify who locked it
+and confirm the lock is no longer needed before `git worktree unlock <path>`: Claude Code
+locks its live sub-agent worktrees.
+
+Other gateways' agents are not checked or locked. Coordinate with anyone sharing the repository
+before removal. To restore a checkout from its retained branch, use Git in a shell:
+
+```sh
+git worktree add <path> <branch>
+```
