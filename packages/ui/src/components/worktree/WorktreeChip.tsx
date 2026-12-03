@@ -14,7 +14,7 @@ export function WorktreeChip({ worktree, className }: { worktree: SessionWorktre
     <span
       data-slot="worktree-chip"
       title={worktreeChipTitle(worktree)}
-      className={cn('inline-flex min-w-0 shrink items-center gap-0.5 text-label leading-none text-fg-3', className)}
+      className={cn('inline-flex max-w-32 min-w-0 shrink-0 items-center gap-0.5 text-label leading-none text-fg-3', className)}
     >
       <GitBranch className="size-3 shrink-0" />
       <span className="truncate">{worktree.name}</span>
