@@ -113,8 +113,9 @@ Removal has its own 10-minute timeout; Git reads have a 10-second timeout.
 The gateway disables Git hooks, the filesystem monitor and filter drivers defined in the
 repository's local or worktree config, including files included from those scopes. The
 operator's system, global and command config remain trusted, including global `includeIf`
-settings and a globally configured git-lfs. Status always includes normal untracked-file reporting, even when repository settings
-hide untracked files, so archive cannot rely on that setting to treat them as absent.
+settings and a globally configured git-lfs. Status always includes normal untracked-file
+reporting, even when repository settings hide untracked files, so archive cannot rely on that
+setting to treat them as absent.
 Status ignores submodules: a dirty submodule does not mark the worktree dirty in the inventory.
 Git refuses to remove a worktree containing submodules, and archive reports that refusal.
 

@@ -1,7 +1,7 @@
 ---
 title: Theming & styling
 description: Three tiers of visual control - token overrides, className props, and source imports - from a quick re-skin to a fully custom component tree.
-order: 11
+order: 12
 ---
 
 WorkerDeck's UI is designed for embedding, and embedders need different levels of visual control.

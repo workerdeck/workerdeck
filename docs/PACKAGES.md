@@ -1529,7 +1529,9 @@ record and the detach reason are state, and the invariants around the three fram
 ## `packages/ui`
 
 styled layer (Tailwind v4 + `@base-ui/react` + cva): `src/components/ui`
-primitives, `src/components/agent` components, vendored prompt-area composer (MIT). Ships source
+primitives, `src/components/agent` components, `src/components/worktree` (`WorktreeChip` for a linked
+worktree only, `WorktreeList`, `WorktreesDialog` over a narrow `WorktreeSource` the client satisfies),
+vendored prompt-area composer (MIT). Ships source
 styles (`theme.css` + `@source`-scanned classnames; wiring in its README).
 
 `@workerdeck/ui/scoped.css` is the **second** integration, built by `scripts/build-scoped-css.mjs`,

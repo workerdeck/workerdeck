@@ -1,7 +1,7 @@
 ---
 title: Cross-gateway peers
 description: Let agents on separate machines list, peek at and message each other through one relay.
-order: 12
+order: 13
 ---
 
 Every session already gets `peers_list`, `peers_peek` and `peers_send` for the other sessions on

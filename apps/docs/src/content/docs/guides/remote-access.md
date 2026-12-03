@@ -1,7 +1,7 @@
 ---
 title: Remote access
 description: Use the gateway on your computer from your phone, laptop or another editor over Tailscale or your own proxy, with a pairing link.
-order: 14
+order: 15
 ---
 
 Agents run where the code is; every other device is a screen. Remote mode publishes a gateway to

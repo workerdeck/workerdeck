@@ -60,6 +60,9 @@ Routes (default `basePath: '/v1'`):
 | `WS /v1/sessions/:id/ws?afterSeq=n` | Attach: `attached` frame, replay past `n`, then live events |
 | `POST /v1/sessions/:id/permissions/:requestId` | Resolve a pending approval over REST |
 | `GET /v1/sdk-sessions?dir=…` | List the Agent SDK's on-disk sessions to offer resume |
+| `GET /v1/worktrees?project=<root>` | The project's git worktrees (`WorktreeInventory`): status, homes, shells (operator) |
+| `GET /v1/worktrees/archive?project=<root>&path=<worktree>` | Archive preflight (`WorktreeArchivePreflight`): refusals, ignored paths to be deleted, unmerged count (operator) |
+| `POST /v1/worktrees/archive` | `git worktree remove`, never `--force` (`WorktreeArchiveRequest`); 409 with the preflight when it refuses (operator) |
 | `GET /v1/sessions/:id/files`, `…/files/<path>` | List and download a session's scratch-filesystem deliverables |
 | `GET /v1/fs/roots`, `/fs/list?path=`, `/fs/read?path=` | Browse and read the **host's** real tree (the `allowedCwdRoots` trees, unless `hostFiles.roots` narrows them; 404 when neither is set) |
 | `GET /v1/fs/find?path=&q=` | Recursive fuzzy file search under one directory - what backs `@file` completion |

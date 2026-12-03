@@ -1,7 +1,7 @@
 ---
 title: Agents and teams
 description: Long-lived, named agents with an avatar and a standing brief, grouped into one-level teams.
-order: 13
+order: 14
 ---
 
 An **agent** is a session with a name. Every session keeps one id for its whole life; an agent

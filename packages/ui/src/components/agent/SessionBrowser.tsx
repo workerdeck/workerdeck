@@ -120,6 +120,14 @@ export type GroupTarget = { hostId: string; cwd?: string }
 
 export type WorktreesTarget = { hostId: string; project: string; label: string }
 
+function worktreeHoldsProject(main: string | undefined, root: string): boolean {
+  if (!main) {
+    return false
+  }
+  const base = main.replace(/\/+$/, '')
+  return root === base || root.startsWith(`${base}/`)
+}
+
 export function rowShapeClass(active: boolean): string {
   return cn('px-2 py-1.5 hover:bg-row-hover', active ? 'mr-1 ml-0 rounded-r-md border-l-4 border-l-accent' : 'mx-1 rounded-md')
 }
@@ -398,7 +406,7 @@ export function SessionBrowser({
     const label = project ? (group.project ?? group.label) : group.label
     const projectRoot = group.rows[0]?.info.project?.root
     const worktrees =
-      project && group.hostId && projectRoot && group.rows.some((row) => row.info.worktree)
+      project && group.hostId && projectRoot && group.rows.some((row) => worktreeHoldsProject(row.info.worktree?.main, projectRoot))
         ? { hostId: group.hostId, project: projectRoot, label }
         : undefined
     return (
