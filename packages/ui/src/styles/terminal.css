@@ -836,8 +836,20 @@ button.term-link {
   visibility: hidden;
 }
 
+/* Pinned, the head docks to the top edge like the composer docks to the bottom: the panel's own ground
+   across the whole scroller width with a rule beneath, no prompt band. Shadows rather than a wider box,
+   because a shadow is not scrollable overflow. Each spreads past the content column and is raised by its
+   own spread so it ends at the head's bottom edge (the border one a pixel lower: that pixel is the rule);
+   the clip cuts what they paint above the head. */
 [data-terminal] [data-sticky-headlane] > [data-sticky-head][data-stuck] {
   visibility: visible;
+  box-shadow:
+    0 -100vmax 0 100vmax var(--bg, transparent),
+    0 calc(1px - 100vmax) 0 100vmax var(--border, var(--term-faint));
+  clip-path: inset(0 -100vmax -1px -100vmax);
+}
+[data-terminal] [data-sticky-head][data-stuck] .term-user {
+  background: transparent;
 }
 
 [data-terminal] [data-sticky-headlane] > [data-sticky-head].term-row-gap {

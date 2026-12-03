@@ -205,8 +205,12 @@ export function TranscriptRows({
 }) {
   const stick = useStickToBottomContext()
   const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null)
+  // Only the human's own prompts pin: a peer's message is team traffic, not the turn's context (the Rust `prompt_rows` rule).
   const promptRows = useMemo(
-    () => rows.flatMap((row, index) => ('item' in row && row.item.kind === 'user' && parentOf(row.item) === undefined ? [index] : [])),
+    () =>
+      rows.flatMap((row, index) =>
+        'item' in row && row.item.kind === 'user' && parentOf(row.item) === undefined && !row.item.origin ? [index] : [],
+      ),
     [rows],
   )
   const pinRef = useRef<{ enabled: boolean; promptRows: readonly number[] }>({
@@ -426,7 +430,7 @@ export function TranscriptRows({
               onOpenSubagent={onOpenSubagent}
             />
           )
-          if (stickyPrompt && 'item' in row && row.item.kind === 'user' && parentOf(row.item) === undefined) {
+          if (stickyPrompt && 'item' in row && row.item.kind === 'user' && promptRows.includes(virtualRow.index)) {
             const next = promptRows.find((index) => index > virtualRow.index)
             const laneEnd = next === undefined ? virtualizer.getTotalSize() : (measurements[next]?.start ?? virtualRow.start)
             return (
