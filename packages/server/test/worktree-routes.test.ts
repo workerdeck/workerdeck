@@ -144,6 +144,56 @@ describe('worktree routes', () => {
   })
 })
 
+describe('worktree hardening', () => {
+  it('sees untracked files a repository hides from status, so git never deletes them', async () => {
+    const { root, repo, base } = await fixture()
+    await call(base, '/sessions', 'POST', { cwd: repo })
+    git(repo, 'config', 'status.showUntrackedFiles', 'no')
+    const side = join(root, 'side')
+    git(repo, 'worktree', 'add', '-q', '-b', 'wd/side', side)
+    writeFileSync(join(side, 'untracked-work.txt'), 'only copy')
+    expect((await call<WorktreeArchivePreflight>(base, preflightPath(repo, side))).body.refusals).toEqual(['untracked'])
+    expect((await call(base, '/worktrees/archive', 'POST', { project: repo, path: side })).status).toBe(409)
+    expect(existsSync(join(side, 'untracked-work.txt'))).toBe(true)
+  })
+
+  it('runs no filter driver the repository declares for itself', async () => {
+    const { root, repo, base } = await fixture()
+    await call(base, '/sessions', 'POST', { cwd: repo })
+    const marker = join(root, 'filter-ran')
+    writeFileSync(join(repo, '.gitattributes'), '*.txt filter=evil\n')
+    writeFileSync(join(repo, 'a.txt'), 'one\n')
+    git(repo, 'add', '-A')
+    git(repo, 'commit', '-qm', 'attrs')
+    git(repo, 'config', 'filter.evil.clean', `touch ${marker}; cat`)
+    git(repo, 'config', 'filter.evil.required', 'true')
+    writeFileSync(join(repo, 'a.txt'), 'two\n')
+    const inventory = await call<WorktreeInventory>(base, inventoryPath(repo))
+    expect(inventory.status).toBe(200)
+    expect(existsSync(marker)).toBe(false)
+  })
+
+  it('answers 404 when a forged pointer lists another repository', async () => {
+    const { root, repo, base } = await fixture()
+    const forger = join(root, 'forger')
+    mkdirSync(join(forger, 'forged'), { recursive: true })
+    writeFileSync(join(forger, '.git'), `gitdir: ${join(forger, 'forged')}\n`)
+    writeFileSync(join(forger, 'forged', 'commondir'), join(repo, '.git'))
+    writeFileSync(join(forger, 'forged', 'HEAD'), 'ref: refs/heads/main\n')
+    await call(base, '/sessions', 'POST', { cwd: forger })
+    expect((await call(base, inventoryPath(forger))).status).toBe(404)
+  })
+
+  it('refuses a prunable worktree as prunable alone', async () => {
+    const { root, repo, base } = await fixture()
+    await call(base, '/sessions', 'POST', { cwd: repo })
+    const gone = join(root, 'gone')
+    git(repo, 'worktree', 'add', '-q', '-b', 'wd/gone', gone)
+    execFileSync('rm', ['-rf', gone])
+    expect((await call<WorktreeArchivePreflight>(base, preflightPath(repo, gone))).body.refusals).toEqual(['prunable'])
+  })
+})
+
 describe('git output parsing', () => {
   it('reads porcelain worktree entries, including prunable, bare and unborn ones', () => {
     const list = [

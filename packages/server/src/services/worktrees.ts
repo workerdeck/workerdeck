@@ -17,14 +17,25 @@ import { fail } from '../lib/http.ts'
 import { contained } from './host-files.ts'
 
 const GIT_TIMEOUT_MS = 10_000
+const REMOVE_TIMEOUT_MS = 10 * 60_000
 const GIT_MAX_BUFFER = 8 * 1024 * 1024
 const INVENTORY_TTL_MS = 3_000
-const SAFE_GIT_FLAGS = ['--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null']
+const SAFE_GIT_FLAGS = [
+  '--no-optional-locks',
+  '-c',
+  'core.fsmonitor=false',
+  '-c',
+  'core.hooksPath=/dev/null',
+  '-c',
+  'status.showUntrackedFiles=normal',
+]
+const FILTER_KEYS_RE = '^filter\\..*\\.(clean|smudge|process)$'
+const TRUSTED_CONFIG_SCOPES = new Set(['system', 'global', 'command'])
 const GIT_ENV_DROPPED = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_CEILING_DIRECTORIES']
 
 export type GitResult = { ok: boolean; code: number | null; stdout: string; stderr: string }
 
-export type GitRunner = (cwd: string, args: readonly string[]) => Promise<GitResult>
+export type GitRunner = (cwd: string, args: readonly string[], timeoutMs?: number) => Promise<GitResult>
 
 type ListedWorktree = {
   path: string
@@ -40,12 +51,14 @@ type ListedWorktree = {
 type GitView = {
   main: string
   primaryHead?: string
-  worktrees: Array<ListedWorktree & { status?: WorktreeStatus; inPrimary?: boolean }>
+  worktrees: ViewedWorktree[]
 }
+
+type ViewedWorktree = ListedWorktree & { flags?: string[]; status?: WorktreeStatus; inPrimary?: boolean }
 
 type Occupant = { cwd: string }
 
-export function runGit(cwd: string, args: readonly string[]): Promise<GitResult> {
+export function runGit(cwd: string, args: readonly string[], timeoutMs = GIT_TIMEOUT_MS): Promise<GitResult> {
   const env: NodeJS.ProcessEnv = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' }
   for (const key of GIT_ENV_DROPPED) {
     delete env[key]
@@ -54,7 +67,7 @@ export function runGit(cwd: string, args: readonly string[]): Promise<GitResult>
     execFile(
       'git',
       [...SAFE_GIT_FLAGS, ...args],
-      { cwd, env, timeout: GIT_TIMEOUT_MS, maxBuffer: GIT_MAX_BUFFER, encoding: 'utf8' },
+      { cwd, env, timeout: timeoutMs, maxBuffer: GIT_MAX_BUFFER, encoding: 'utf8' },
       (error, stdout, stderr) => {
         const code = error ? (typeof error.code === 'number' ? error.code : null) : 0
         resolve({ ok: !error, code, stdout, stderr })
@@ -99,21 +112,26 @@ export class WorktreeService {
     add('primary', entry.primary)
     add('prunable', entry.prunable)
     add('locked', entry.locked !== undefined)
-    add('unreadable', entry.status === undefined)
+    add('unreadable', !entry.prunable && entry.status === undefined)
     add('dirty', entry.status?.dirty)
     add('untracked', entry.status?.untracked)
     add('home', entry.homes.length > 0)
     add('running-shell', entry.shells.length > 0)
-    const readable = !entry.primary && !entry.prunable && entry.status !== undefined
+    const flags = target.flags
+    const readable = !entry.primary && flags !== undefined && entry.status !== undefined
     const [referenced, ignored, unmerged] = readable
-      ? await Promise.all([this.#referenced(target.path), this.#ignored(target.path), this.#unmerged(target.path, view.primaryHead)])
-      : [undefined, [], undefined]
+      ? await Promise.all([
+          this.#referenced(target.path, flags),
+          this.#ignored(target.path, flags),
+          this.#unmerged(target.path, flags, view.primaryHead),
+        ])
+      : [undefined, undefined, undefined]
     add('unreferenced-head', readable && referenced === false)
-    add('unreadable', readable && referenced === undefined && !refusals.includes('unreadable'))
+    add('unreadable', readable && (referenced === undefined || ignored === undefined))
     return {
       path: target.path,
       refusals,
-      ignored,
+      ignored: ignored ?? [],
       ...(target.branch === undefined ? {} : { branch: target.branch }),
       ...(unmerged === undefined ? {} : { unmergedCommits: unmerged }),
     }
@@ -127,14 +145,14 @@ export class WorktreeService {
     const key = canonical(project) ?? project
     const view = await this.#view(key, false)
     const target = findListed(view, path)
-    const removed = await this.#git(view.main, ['worktree', 'remove', target.listed])
+    const removed = await this.#git(view.main, [...(target.flags ?? []), 'worktree', 'remove', target.listed], REMOVE_TIMEOUT_MS)
     this.#views.delete(key)
     if (!removed.ok) {
       fail(409, firstLine(removed.stderr) ?? 'git worktree remove failed')
     }
   }
 
-  #entry(listed: GitView['worktrees'][number], paths: readonly string[], occupants: Occupants): WorktreeEntry {
+  #entry(listed: ViewedWorktree, paths: readonly string[], occupants: Occupants): WorktreeEntry {
     const owns = (cwd: string): boolean => deepestContaining(paths, cwd) === listed.path
     return {
       path: listed.path,
@@ -223,46 +241,69 @@ export class WorktreeService {
     }
     const worktrees = parseWorktreeList(listed.stdout)
     const primary = worktrees[0]
-    if (!primary || primary.bare) {
+    if (!primary || primary.bare || !contained(primary.path, project)) {
       return undefined
     }
     const read = await Promise.all(
-      worktrees.map(async (entry) => {
+      worktrees.map(async (entry): Promise<ViewedWorktree> => {
         if (entry.prunable || entry.bare) {
           return entry
         }
-        const [status, inPrimary] = await Promise.all([this.#status(entry.path), this.#inPrimary(entry, primary)])
-        return { ...entry, ...(status ? { status } : {}), ...(inPrimary === undefined ? {} : { inPrimary }) }
+        const flags = await this.#filterOverrides(entry.path)
+        if (!flags) {
+          return entry
+        }
+        const [status, inPrimary] = await Promise.all([this.#status(entry.path, flags), this.#inPrimary(entry, primary, flags)])
+        return { ...entry, flags, ...(status ? { status } : {}), ...(inPrimary === undefined ? {} : { inPrimary }) }
       }),
     )
     return { main: primary.path, ...(primary.head ? { primaryHead: primary.head } : {}), worktrees: read.filter((entry) => !entry.bare) }
   }
 
-  async #status(path: string): Promise<WorktreeStatus | undefined> {
-    const result = await this.#git(path, ['status', '--porcelain=v2', '--branch', '-z'])
+  // Filter drivers a repository declares for itself run on `status`; an empty override keeps them from running here.
+  async #filterOverrides(path: string): Promise<string[] | undefined> {
+    const result = await this.#git(path, ['config', '--show-scope', '-z', '--get-regexp', FILTER_KEYS_RE])
+    if (!result.ok) {
+      return result.code === 1 ? [] : undefined
+    }
+    const names = new Set<string>()
+    const fields = result.stdout.split('\0')
+    for (let i = 0; i + 1 < fields.length; i += 2) {
+      const key = fields[i + 1]!.split('\n')[0]!
+      if (!TRUSTED_CONFIG_SCOPES.has(fields[i]!)) {
+        names.add(key.slice('filter.'.length, key.lastIndexOf('.')))
+      }
+    }
+    return [...names].flatMap((name) =>
+      ['clean', 'smudge', 'process', 'required'].flatMap((key) => ['-c', `filter.${name}.${key}=${key === 'required' ? 'false' : ''}`]),
+    )
+  }
+
+  async #status(path: string, flags: readonly string[]): Promise<WorktreeStatus | undefined> {
+    const result = await this.#git(path, [...flags, 'status', '--porcelain=v2', '--branch', '-z'])
     return result.ok ? parseStatus(result.stdout) : undefined
   }
 
-  async #inPrimary(entry: ListedWorktree, primary: ListedWorktree): Promise<boolean | undefined> {
+  async #inPrimary(entry: ListedWorktree, primary: ListedWorktree, flags: readonly string[]): Promise<boolean | undefined> {
     if (entry.primary) {
       return entry.head === undefined ? undefined : true
     }
     if (entry.head === undefined || primary.head === undefined) {
       return undefined
     }
-    const result = await this.#git(entry.path, ['merge-base', '--is-ancestor', entry.head, primary.head])
+    const result = await this.#git(entry.path, [...flags, 'merge-base', '--is-ancestor', entry.head, primary.head])
     return result.code === 0 ? true : result.code === 1 ? false : undefined
   }
 
-  async #referenced(path: string): Promise<boolean | undefined> {
-    const result = await this.#git(path, ['for-each-ref', '--count=1', '--contains', 'HEAD', '--format=%(refname)'])
+  async #referenced(path: string, flags: readonly string[]): Promise<boolean | undefined> {
+    const result = await this.#git(path, [...flags, 'for-each-ref', '--count=1', '--contains', 'HEAD', '--format=%(refname)'])
     return result.ok ? result.stdout.trim() !== '' : undefined
   }
 
-  async #ignored(path: string): Promise<string[]> {
-    const result = await this.#git(path, ['status', '--porcelain=v1', '--ignored', '-z'])
+  async #ignored(path: string, flags: readonly string[]): Promise<string[] | undefined> {
+    const result = await this.#git(path, [...flags, 'status', '--porcelain=v1', '--ignored', '-z'])
     if (!result.ok) {
-      return []
+      return undefined
     }
     return result.stdout
       .split('\0')
@@ -270,11 +311,11 @@ export class WorktreeService {
       .map((line) => line.slice(3))
   }
 
-  async #unmerged(path: string, primaryHead: string | undefined): Promise<number | undefined> {
+  async #unmerged(path: string, flags: readonly string[], primaryHead: string | undefined): Promise<number | undefined> {
     if (primaryHead === undefined) {
       return undefined
     }
-    const result = await this.#git(path, ['rev-list', '--count', `${primaryHead}..HEAD`])
+    const result = await this.#git(path, [...flags, 'rev-list', '--count', `${primaryHead}..HEAD`])
     const count = Number.parseInt(result.stdout.trim(), 10)
     return result.ok && Number.isFinite(count) ? count : undefined
   }
@@ -295,7 +336,7 @@ function liveHome(info: SessionInfo): WorktreeHome {
   }
 }
 
-function findListed(view: GitView, path: string): GitView['worktrees'][number] {
+function findListed(view: GitView, path: string): ViewedWorktree {
   const wanted = canonical(path) ?? path
   const found = view.worktrees.find((entry) => entry.path === wanted || entry.listed === path)
   if (!found) {
