@@ -769,8 +769,18 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
   `configDirGuard` accepted the path, so it never makes a directory outside the roots.
 - **`--app-data-dir` must be relative** (agy resolves it under `~/.gemini/` and refuses an absolute
   path); a profile's store is `antigravity-wd-<basename of geminiHome>`.
-- **Not wired yet:** the gateway tools (agy has no client-defined tools; they need an MCP server in
-  `session/new`), archive reads (`history-reader` answers missing for agy), Gemini pricing.
+- **The gateway tools reach agy as an MCP server.** ACP has no client-defined tools, so each `AcpRunner`
+  serves them from its own loopback Streamable HTTP server (`acp/tool-server.ts`: random path plus the same
+  bearer token, JSON replies only), declared as `workerdeck` on every `session/new|resume|load` beside the
+  request's own `mcpServers` (one named `workerdeck` is dropped). No `--process-per-session` needed (agy 1.5.16).
+  agy calls them `mcp_workerdeck_<tool>`, drawn under the bare name, and asks Allow/Deny for each: the runner
+  answers allow itself, except a shell write that needs the card, which is raised on that ask (the row agy drew);
+  a write agy did not ask about raises the card in `tools/call`. agy's completed update carries no output for an
+  MCP tool, so the result text is the gateway's own.
+- **`gcpLocation`:** Neon answers on `global` and the multi-regions `us` and `eu`; a single region
+  (`us-central1`, `europe-west4`) is a 404. The 403 "Access requires an eligible paid billing account in a
+  supported region" flapped on all three for the same project within minutes (2026-12-02), so it is not ours.
+- **Not wired yet:** archive reads (`history-reader` answers missing for agy), Gemini pricing.
 
 ## Engine adapters & capability records
 

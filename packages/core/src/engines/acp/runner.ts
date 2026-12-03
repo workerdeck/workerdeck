@@ -20,10 +20,14 @@ import { resolveInstructions } from '../../lib/instructions.ts'
 import { JsonRpcError } from '../../lib/jsonrpc-stdio.ts'
 import { withPeerContext } from '../../lib/peers.ts'
 import { approvalResolution, type CloseReason, type RunnerCoreHooks } from '../../lib/runner-core.ts'
+import { runSessionTool, sessionToolSpecs } from '../../lib/session-tools.ts'
+import { isShellToolName, shellToolNeedsCard, shellWriteDeniedText } from '../../lib/shells.ts'
 import { liveContextFromReading } from '../../lib/session-report.ts'
 import type { ClearContextOptions, EngineRunnerConfig, Runner, SendMessageOptions, SleepResult } from '../../runner-interface.ts'
 import type { ModelCatalog } from '../adapter.ts'
 import { asReplay } from '../codex/history.ts'
+import { SHELL_WRITE_GATE_MODES } from '../codex/policy.ts'
+import type { GatewayToolOutput } from '../../lib/gateway-tools.ts'
 import type {
   AcpCommand,
   AcpConfigOption,
@@ -37,6 +41,7 @@ import type {
   AcpSessionResponse,
   AcpSessionUpdate,
 } from './types.ts'
+import { acpMcpServers, gatewayToolOf, startAcpToolServer, type AcpToolServer } from './tool-server.ts'
 import { AcpTranscript, toolName } from './updates.ts'
 
 // What differs between ACP agents: how the session's instructions travel, which mode id each permission mode is, and
@@ -141,6 +146,9 @@ export class AcpRunner extends EngineRunner<AcpRunnerConfig> implements Runner {
   #numTurns = 0
   #commands: AcpCommand[] = []
   #context: { used: number; size: number } | undefined
+  #toolServer: Promise<AcpToolServer> | undefined
+  readonly #writeGrants = new Map<string, number>()
+  readonly #gatewayOutputs = new Map<string, GatewayToolOutput[]>()
   readonly #transcript: AcpTranscript
 
   constructor(config: AcpRunnerConfig, id: string = randomUUID()) {
@@ -177,6 +185,7 @@ export class AcpRunner extends EngineRunner<AcpRunnerConfig> implements Runner {
       mode: () => {},
       context: (used, size) => this.#observeContext(used, size),
       checklist: (items) => this.#emitChecklist(items),
+      gatewayOutput: (tool) => this.#gatewayOutputs.get(tool)?.shift(),
     })
   }
 
@@ -360,6 +369,9 @@ export class AcpRunner extends EngineRunner<AcpRunnerConfig> implements Runner {
       this.#connection?.close()
       this.#connection = undefined
       this.#sessionOpen = false
+      void this.#toolServer?.then((server) => server.close(), () => undefined)
+      this.#toolServer = undefined
+      this.#writeGrants.clear()
     })
   }
 
@@ -478,6 +490,8 @@ export class AcpRunner extends EngineRunner<AcpRunnerConfig> implements Runner {
     this.#transcript.flush()
     this.#transcript.settleOpenTools(error ?? 'the turn ended before the tool reported a result')
     this.core.settleAllApprovals({ behavior: 'deny', message: 'Turn ended' }, 'policy')
+    this.#gatewayOutputs.clear()
+    this.#writeGrants.clear()
     this.#numTurns += 1
     const usage = response.usage
     const wire = usage
@@ -546,16 +560,99 @@ export class AcpRunner extends EngineRunner<AcpRunnerConfig> implements Runner {
     return connection
   }
 
-  #sessionParams(): Record<string, unknown> {
+  async #sessionParams(): Promise<Record<string, unknown>> {
     const meta = this.#dialect.sessionMeta(this.#instructions)
-    return { cwd: this.#cwd, mcpServers: [], ...(meta ? { _meta: meta } : {}) }
+    const tools = await this.#ensureToolServer()
+    return { cwd: this.#cwd, mcpServers: [tools.declaration, ...acpMcpServers(this.config.mcpServers)], ...(meta ? { _meta: meta } : {}) }
+  }
+
+  #ensureToolServer(): Promise<AcpToolServer> {
+    if (!this.#toolServer) {
+      const started = startAcpToolServer({
+        specs: () => sessionToolSpecs(this.toolSources),
+        call: (name, args, signal) => this.#callGatewayTool(name, args, signal),
+      })
+      this.#toolServer = started
+      started.catch(() => {
+        if (this.#toolServer === started) {
+          this.#toolServer = undefined
+        }
+      })
+    }
+    return this.#toolServer
+  }
+
+  // The card is normally raised on agy's own permission request, which names the tool call on screen; a write agy did
+  // not ask about (its rules allowed it) raises one here instead.
+  async #callGatewayTool(name: string, args: unknown, signal: AbortSignal): Promise<GatewayToolOutput | undefined> {
+    if (this.#gatewayToolNeedsCard(name) && !this.#takeWriteGrant(name)) {
+      const input = typeof args === 'object' && args !== null ? (args as Record<string, unknown>) : {}
+      const verdict = await this.#askGatewayTool(name, input, undefined)
+      if (!verdict.allowed) {
+        return { text: shellWriteDeniedText(name, verdict.message), isError: true }
+      }
+    }
+    const output = await runSessionTool(this.toolSources, this.id, name, args, signal)
+    if (output) {
+      this.#gatewayOutputs.set(name, [...(this.#gatewayOutputs.get(name) ?? []), output])
+    }
+    return output
+  }
+
+  #gatewayToolNeedsCard(name: string): boolean {
+    return (
+      this.config.shells !== undefined &&
+      isShellToolName(name) &&
+      shellToolNeedsCard(name, this.config.shellAgentWrite) &&
+      SHELL_WRITE_GATE_MODES.has(this.#permissionMode)
+    )
+  }
+
+  #takeWriteGrant(name: string): boolean {
+    const count = this.#writeGrants.get(name) ?? 0
+    if (count === 0) {
+      return false
+    }
+    if (count === 1) {
+      this.#writeGrants.delete(name)
+    } else {
+      this.#writeGrants.set(name, count - 1)
+    }
+    return true
+  }
+
+  #askGatewayTool(name: string, input: Record<string, unknown>, toolUseId: string | undefined): Promise<{ allowed: boolean; message?: string }> {
+    const id = randomUUID()
+    const { timeoutMs, expiresAt } = this.approvalDeadline()
+    const request: PermissionRequest = {
+      id,
+      toolName: name,
+      input,
+      toolUseId: toolUseId ?? id,
+      title: `Agent wants to run ${name}`,
+      displayName: name,
+      expiresAt,
+    }
+    return new Promise((resolve) => {
+      this.core.requestApproval(request, {
+        timeoutMs,
+        respond: (decision, resolvedBy) => {
+          resolve(decision.behavior === 'allow' ? { allowed: true } : { allowed: false, message: decision.message })
+          return approvalResolution(decision, resolvedBy)
+        },
+        after: (_resolution, decision) => this.#afterApproval(decision),
+      })
+      if (this.#activeTurn && this.core.pendingCount > 0) {
+        this.core.setStatus('awaiting_approval')
+      }
+    })
   }
 
   async #openSession(connection: AcpConnection): Promise<void> {
     const existing = this.#sessionId
     if (existing) {
       try {
-        const result = (await connection.request('session/resume', { sessionId: existing, ...this.#sessionParams() })) as AcpSessionResponse
+        const result = (await connection.request('session/resume', { sessionId: existing, ...(await this.#sessionParams()) })) as AcpSessionResponse
         this.#sessionOpen = true
         await this.#applyOptions(connection, result?.configOptions)
         return
@@ -569,7 +666,7 @@ export class AcpRunner extends EngineRunner<AcpRunnerConfig> implements Runner {
         })
       }
     }
-    const result = (await connection.request('session/new', this.#sessionParams())) as AcpSessionResponse
+    const result = (await connection.request('session/new', await this.#sessionParams())) as AcpSessionResponse
     if (typeof result?.sessionId !== 'string') {
       throw new Error(`${this.#dialect.label} answered session/new without a session id`)
     }
@@ -628,9 +725,10 @@ export class AcpRunner extends EngineRunner<AcpRunnerConfig> implements Runner {
       const connection = await this.#connect()
       this.#replaying = true
       this.#transcript.setReplaying(true)
+      const params = await this.#sessionParams()
       let result: AcpSessionResponse
       try {
-        result = (await connection.request('session/load', { sessionId: this.#sessionId, ...this.#sessionParams() })) as AcpSessionResponse
+        result = (await connection.request('session/load', { sessionId: this.#sessionId, ...params })) as AcpSessionResponse
       } finally {
         this.#transcript.setReplaying(false)
         this.#replaying = false
@@ -738,6 +836,10 @@ export class AcpRunner extends EngineRunner<AcpRunnerConfig> implements Runner {
       return Promise.resolve(select(allow.optionId))
     }
     const call = params.toolCall
+    const gateway = gatewayToolOf(call?.name)
+    if (gateway !== undefined && allow) {
+      return this.#permitGatewayTool(gateway, call, allow.optionId, reject?.optionId)
+    }
     const id = randomUUID()
     const { timeoutMs, expiresAt } = this.approvalDeadline()
     const request: PermissionRequest = {
@@ -764,19 +866,43 @@ export class AcpRunner extends EngineRunner<AcpRunnerConfig> implements Runner {
           }
           return approvalResolution(decision, resolvedBy)
         },
-        after: (_resolution, decision) => {
-          if (decision.behavior === 'deny' && decision.interrupt && this.#activeTurn && !this.#activeTurn.interrupted) {
-            void this.interrupt()
-          }
-          if (!this.core.closed && this.core.pendingCount === 0 && this.core.status === 'awaiting_approval') {
-            this.core.setStatus('running')
-          }
-        },
+        after: (_resolution, decision) => this.#afterApproval(decision),
       })
       if (this.#activeTurn && this.core.pendingCount > 0) {
         this.core.setStatus('awaiting_approval')
       }
     })
+  }
+
+  #afterApproval(decision: { behavior: string; interrupt?: boolean }): void {
+    if (decision.behavior === 'deny' && decision.interrupt && this.#activeTurn && !this.#activeTurn.interrupted) {
+      void this.interrupt()
+    }
+    if (!this.core.closed && this.core.pendingCount === 0 && this.core.status === 'awaiting_approval') {
+      this.core.setStatus('running')
+    }
+  }
+
+  // The gateway's own tools never wait on agy's Allow/Deny: the call runs through the gateway's rules, which raise the
+  // shell write card where the session asks for one, on the tool row agy drew.
+  async #permitGatewayTool(
+    name: string,
+    call: AcpPermissionRequest['toolCall'],
+    allowId: string,
+    rejectId: string | undefined,
+  ): Promise<AcpPermissionOutcome> {
+    if (!this.#gatewayToolNeedsCard(name)) {
+      return select(allowId)
+    }
+    const raw = (call.rawInput as Record<string, unknown> | undefined) ?? {}
+    const { toolSummary: _summary, ...input } = raw
+    const toolUseId = call.toolCallId ? this.#transcript.toolUseId(call.toolCallId) : undefined
+    const verdict = await this.#askGatewayTool(name, input, toolUseId)
+    if (!verdict.allowed) {
+      return select(rejectId)
+    }
+    this.#writeGrants.set(name, (this.#writeGrants.get(name) ?? 0) + 1)
+    return select(allowId)
   }
 
   #setCommands(commands: AcpCommand[]): void {

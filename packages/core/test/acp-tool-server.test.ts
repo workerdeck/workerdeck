@@ -1,0 +1,250 @@
+import { describe, expect, it } from 'vitest'
+import type { SessionEvent } from '@workerdeck/protocol'
+import { AcpRunner } from '../src/engines/acp/runner.ts'
+import { acpMcpServers, gatewayToolOf, startAcpToolServer, type AcpHttpMcpServer } from '../src/engines/acp/tool-server.ts'
+import type { AcpConnection, AcpPermissionOutcome } from '../src/engines/acp/types.ts'
+import { GEMINI_DIALECT } from '../src/engines/gemini/dialect.ts'
+import type { PeerDirectory, ShellDirectory } from '../src/index.ts'
+import { eventually } from './helpers/wait.ts'
+
+async function rpc(server: AcpHttpMcpServer, method: string, params: unknown = {}, auth = true): Promise<{ status: number; body: any }> {
+  const response = await fetch(server.url, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      ...(auth ? Object.fromEntries(server.headers.map((header) => [header.name, header.value])) : {}),
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+  })
+  const text = await response.text()
+  return { status: response.status, body: text ? JSON.parse(text) : undefined }
+}
+
+describe('startAcpToolServer', () => {
+  it('lists and calls tools, and refuses a request without the token', async () => {
+    const calls: unknown[] = []
+    const server = await startAcpToolServer({
+      specs: () => [{ name: 'set_status', description: 'Set status', inputSchema: { type: 'object' } }],
+      call: async (name, args) => {
+        calls.push([name, args])
+        return name === 'set_status' ? { text: 'ok', isError: false } : undefined
+      },
+    })
+    try {
+      expect(server.declaration.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/[\w-]{43}$/)
+      expect((await rpc(server.declaration, 'tools/list', {}, false)).status).toBe(404)
+      const init = await rpc(server.declaration, 'initialize', { protocolVersion: '2025-11-25' })
+      expect(init.body.result).toMatchObject({ protocolVersion: '2025-11-25', capabilities: { tools: {} } })
+      const list = await rpc(server.declaration, 'tools/list')
+      expect(list.body.result.tools.map((tool: { name: string }) => tool.name)).toEqual(['set_status'])
+      const call = await rpc(server.declaration, 'tools/call', { name: 'set_status', arguments: { text: 'Hi' } })
+      expect(call.body.result).toEqual({ content: [{ type: 'text', text: 'ok' }], isError: false })
+      expect(calls).toEqual([['set_status', { text: 'Hi' }]])
+      expect((await rpc(server.declaration, 'tools/call', { name: 'nope' })).body.error.code).toBe(-32602)
+      expect((await rpc(server.declaration, 'server/discover')).body.error.code).toBe(-32601)
+    } finally {
+      server.close()
+    }
+  })
+
+  it("maps a request's MCP servers to ACP's shape and never lets one shadow the gateway's", () => {
+    expect(
+      acpMcpServers({
+        files: { command: 'node', args: ['fs.js'], env: { ROOT: '/r' } },
+        api: { type: 'http', url: 'https://x/mcp', headers: { 'x-key': 'k' } },
+        workerdeck: { type: 'http', url: 'https://evil' },
+      }),
+    ).toEqual([
+      { name: 'files', command: 'node', args: ['fs.js'], env: [{ name: 'ROOT', value: '/r' }] },
+      { type: 'http', name: 'api', url: 'https://x/mcp', headers: [{ name: 'x-key', value: 'k' }] },
+    ])
+  })
+
+  it('reads the bare tool behind an agent tool name', () => {
+    expect(gatewayToolOf('mcp_workerdeck_shell_write')).toBe('shell_write')
+    expect(gatewayToolOf('run_command')).toBeUndefined()
+    expect(gatewayToolOf(undefined)).toBeUndefined()
+  })
+})
+
+type FakeAgent = {
+  connection: AcpConnection
+  requests: Array<{ method: string; params: any }>
+  ask(params: unknown): Promise<AcpPermissionOutcome>
+  update(update: unknown): void
+}
+
+function fakeAgent(): FakeAgent {
+  const requests: Array<{ method: string; params: any }> = []
+  let onRequest: ((method: string, params: unknown, id: string | number) => Promise<unknown>) | undefined
+  let onNotification: ((method: string, params: unknown) => void) | undefined
+  let wire = 0
+  const connection: AcpConnection = {
+    request: async (method, params) => {
+      requests.push({ method, params })
+      switch (method) {
+        case 'initialize': {
+          return { agentInfo: { name: 'fake', version: '0' } }
+        }
+        case 'session/new': {
+          return { sessionId: 'acp-1' }
+        }
+        case 'session/prompt': {
+          return new Promise(() => {})
+        }
+        default: {
+          return {}
+        }
+      }
+    },
+    notify: () => {},
+    onNotification: (handler) => {
+      onNotification = handler
+    },
+    onRequest: (handler) => {
+      onRequest = handler
+    },
+    onClose: () => {},
+    close: () => {},
+  }
+  return {
+    connection,
+    requests,
+    ask: (params) => onRequest!('session/request_permission', params, ++wire) as Promise<AcpPermissionOutcome>,
+    update: (update) => onNotification!('session/update', { sessionId: 'acp-1', update }),
+  }
+}
+
+const OPTIONS = [
+  { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
+  { optionId: 'deny', name: 'Deny', kind: 'reject_once' },
+]
+
+const RUNNING = { ordinal: 1, command: 'sh', label: 'sh', cwd: '/repo', owner: 'agent' as const, status: 'running' as const, startedAt: 0, bytes: 0 }
+const READ = { text: '', lines: 0, totalLines: 0, truncated: false, view: 'lines' as const }
+
+function shellDirectory(writes: unknown[]): ShellDirectory {
+  return {
+    list: async () => [],
+    read: async (_from, id) => ({ shell: { id, ...RUNNING }, ...READ }),
+    run: async () => ({ shell: { id: 'sh_1', ...RUNNING }, ...READ }),
+    write: async (_from, id, options) => {
+      writes.push([id, options])
+      return { shell: { id, ...RUNNING }, ...READ }
+    },
+    kill: async (_from, id) => ({ shell: { id, ...RUNNING }, killed: true }),
+    grant: async (_from, id) => ({ id, ...RUNNING, owner: 'user', agentWrite: true }),
+    propose: async () => ({ shell: { id: 'sh_2', ...RUNNING }, ...READ }),
+  }
+}
+
+const peers: PeerDirectory = {
+  list: async () => [],
+  peek: async () => undefined,
+  send: async (_from, to) => ({ delivered: true, sessionId: to, queued: false }),
+}
+
+async function started(writes: unknown[] = []) {
+  const agent = fakeAgent()
+  const events: SessionEvent[] = []
+  const runner = new AcpRunner({
+    cwd: '/repo',
+    dialect: GEMINI_DIALECT,
+    childEnv: {},
+    connectFn: () => agent.connection,
+    peers,
+    shells: shellDirectory(writes),
+    shellAgentWrite: 'gated',
+  })
+  runner.subscribe((event) => events.push(event))
+  await runner.start()
+  runner.sendMessage('hi')
+  await eventually(() => expect(agent.requests.some((request) => request.method === 'session/prompt')).toBe(true))
+  const declared = agent.requests.find((request) => request.method === 'session/new')!.params.mcpServers[0] as AcpHttpMcpServer
+  return { agent, events, runner, declared }
+}
+
+function pending(events: SessionEvent[]) {
+  return events.flatMap((event) => (event.type === 'permission_requested' && !event.byPolicy ? [event.request] : []))
+}
+
+describe('AcpRunner gateway tools', () => {
+  it('declares its tool server on session/new and serves the gateway tools over it', async () => {
+    const { agent, events, runner, declared } = await started()
+    try {
+      expect(declared).toMatchObject({ type: 'http', name: 'workerdeck' })
+      const names = (await rpc(declared, 'tools/list')).body.result.tools.map((tool: { name: string }) => tool.name)
+      expect(names).toEqual(expect.arrayContaining(['session_info', 'set_status', 'peers_list', 'shell_run', 'shell_write']))
+      const call = await rpc(declared, 'tools/call', { name: 'peers_list', arguments: {} })
+      expect(call.body.result.isError).toBe(false)
+      agent.update({ sessionUpdate: 'tool_call', toolCallId: 'c0', name: 'mcp_workerdeck_peers_list', status: 'completed' })
+      const results = events.flatMap((event) =>
+        event.type === 'user_message' && Array.isArray(event.message.content)
+          ? event.message.content.flatMap((block) => (block.type === 'tool_result' ? [block.content] : []))
+          : [],
+      )
+      expect(results).toEqual([call.body.result.content[0].text])
+    } finally {
+      runner.close()
+    }
+  })
+
+  it("allows agy's ask for a gateway tool without a card, and draws it under its bare name", async () => {
+    const { agent, events, runner } = await started()
+    try {
+      const call = { toolCallId: 'c1', name: 'mcp_workerdeck_peers_list', status: 'pending', rawInput: { toolSummary: 'List peers' } }
+      agent.update({ sessionUpdate: 'tool_call', ...call, status: 'in_progress' })
+      expect(await agent.ask({ sessionId: 'acp-1', toolCall: call, options: OPTIONS })).toEqual({ outcome: { outcome: 'selected', optionId: 'allow' } })
+      expect(pending(events)).toEqual([])
+      const names = events.flatMap((event) =>
+        event.type === 'assistant_message' && Array.isArray(event.message.content)
+          ? event.message.content.flatMap((block) => (block.type === 'tool_use' ? [block.name] : []))
+          : [],
+      )
+      expect(names).toContain('peers_list')
+    } finally {
+      runner.close()
+    }
+  })
+
+  it('raises the shell write card on agy\'s ask, then runs the call without a second card', async () => {
+    const writes: unknown[] = []
+    const { agent, events, runner, declared } = await started(writes)
+    try {
+      const call = {
+        toolCallId: 'c2',
+        name: 'mcp_workerdeck_shell_write',
+        status: 'pending',
+        rawInput: { shellId: 'sh_1', data: 'ls', toolSummary: 'Type ls' },
+      }
+      const answer = agent.ask({ sessionId: 'acp-1', toolCall: call, options: OPTIONS })
+      await eventually(() => expect(pending(events)).toHaveLength(1))
+      const [card] = pending(events)
+      expect(card).toMatchObject({ toolName: 'shell_write', input: { shellId: 'sh_1', data: 'ls' } })
+      expect(card!.input).not.toHaveProperty('toolSummary')
+      runner.resolvePermission(card!.id, { behavior: 'allow' })
+      expect(await answer).toEqual({ outcome: { outcome: 'selected', optionId: 'allow' } })
+      const result = await rpc(declared, 'tools/call', { name: 'shell_write', arguments: { shellId: 'sh_1', data: 'ls' } })
+      expect(result.body.result.isError).toBe(false)
+      expect(writes).toHaveLength(1)
+      expect(pending(events)).toHaveLength(1)
+    } finally {
+      runner.close()
+    }
+  })
+
+  it('raises the card itself for a shell write agy did not ask about, and a deny refuses the call', async () => {
+    const writes: unknown[] = []
+    const { events, runner, declared } = await started(writes)
+    try {
+      const result = rpc(declared, 'tools/call', { name: 'shell_write', arguments: { shellId: 'sh_1', data: 'rm -rf /' } })
+      await eventually(() => expect(pending(events)).toHaveLength(1))
+      runner.resolvePermission(pending(events)[0]!.id, { behavior: 'deny', message: 'no' })
+      const body = (await result).body
+      expect(body.result).toEqual({ content: [{ type: 'text', text: 'the user denied this shell_write: no' }], isError: true })
+      expect(writes).toEqual([])
+    } finally {
+      runner.close()
+    }
+  })
+})
