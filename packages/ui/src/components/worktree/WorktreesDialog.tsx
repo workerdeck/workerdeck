@@ -10,7 +10,7 @@ import { WorktreeList, type WorktreeArchiveStep } from './WorktreeList.tsx'
 export interface WorktreeSource {
   worktrees(project: string): Promise<WorktreeInventory>
   worktreeArchivePreflight(project: string, path: string): Promise<WorktreeArchivePreflight>
-  archiveWorktree(project: string, path: string): Promise<void>
+  archiveWorktree(project: string, path: string): Promise<WorktreeArchivePreflight | undefined>
 }
 
 export interface WorktreesDialogProps {
@@ -59,13 +59,17 @@ export function WorktreesDialog({ source, project, label, open, onOpenChange }: 
   const confirm = async (path: string) => {
     setStep({ kind: 'archiving', path })
     try {
-      await source.archiveWorktree(project, path)
-      setStep(undefined)
-      await load()
+      const refused = await source.archiveWorktree(project, path)
+      setStep(refused ? { kind: 'refused', preflight: refused } : undefined)
+      if (!refused) {
+        await load()
+      }
     } catch (err) {
       setStep({ kind: 'failed', path, error: errorMessage(err) })
     }
   }
+
+  const others = inventory ? inventory.worktrees.filter((entry) => !entry.primary).length : 0
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -91,6 +95,7 @@ export function WorktreesDialog({ source, project, label, open, onOpenChange }: 
               onCancel={() => setStep(undefined)}
             />
           ) : null}
+          {inventory && others === 0 ? <div className="text-label text-fg-4">No other worktrees.</div> : null}
         </DialogBody>
       </DialogContent>
     </Dialog>

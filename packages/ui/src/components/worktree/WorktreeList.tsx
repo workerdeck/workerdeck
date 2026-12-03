@@ -44,12 +44,21 @@ export function worktreeStatusText(entry: WorktreeEntry): string {
 }
 
 export function worktreeHomesText(homes: readonly WorktreeHome[], shells: number): string | undefined {
-  const names = homes.map((home) => home.agent?.name ?? home.title ?? 'unnamed session')
+  const names = homes.map((home) => {
+    const name = home.agent?.name ?? home.title ?? 'unnamed session'
+    return home.state === 'live' ? name : `${name} (${home.state})`
+  })
   const parts = names.length ? [names.join(', ')] : []
   if (shells) {
     parts.push(`${shells} shell${shells === 1 ? '' : 's'}`)
   }
   return parts.length ? parts.join(' · ') : undefined
+}
+
+export function worktreeKeepText(preflight: WorktreeArchivePreflight): string {
+  const count = preflight.unmergedCommits
+  const unmerged = count ? `, ${count} commit${count === 1 ? '' : 's'} not in the primary` : count === undefined ? ', merge state unknown' : ''
+  return preflight.branch ? `Branch ${preflight.branch} is kept${unmerged}.` : 'Detached, no branch to keep.'
 }
 
 export type WorktreeArchiveStep =
@@ -68,14 +77,13 @@ export interface WorktreeListProps {
   className?: string
 }
 
-const IGNORED_SHOWN = 8
-
 export function WorktreeList({ worktrees, step, onArchive, onConfirm, onCancel, className }: WorktreeListProps) {
   return (
     <ul data-slot="worktree-list" className={cn('flex flex-col divide-y divide-border', className)}>
       {worktrees.map((entry) => {
         const stepPath = step ? ('preflight' in step ? step.preflight.path : step.path) : undefined
         const own = stepPath === entry.path ? step : undefined
+        const busy = step?.kind === 'checking' || step?.kind === 'archiving'
         const homes = worktreeHomesText(entry.homes, entry.shells.length)
         return (
           <li key={entry.path} className="flex flex-col gap-1 py-2">
@@ -91,7 +99,7 @@ export function WorktreeList({ worktrees, step, onArchive, onConfirm, onCancel, 
               ) : null}
               <span className="flex-1" />
               {!entry.primary && onArchive && !own ? (
-                <Button variant="ghost" size="xs" title="Archive this worktree" onClick={() => onArchive(entry.path)}>
+                <Button variant="ghost" size="xs" title="Archive this worktree" disabled={busy} onClick={() => onArchive(entry.path)}>
                   <Archive />
                   Archive
                 </Button>
@@ -151,20 +159,14 @@ function ArchiveStep({ step, onConfirm, onCancel }: { step: WorktreeArchiveStep;
           <span className="text-fg-2">
             {ignored.length} ignored {ignored.length === 1 ? 'path' : 'paths'} will be deleted:
           </span>
-          <ul className="pl-4 font-mono">
-            {ignored.slice(0, IGNORED_SHOWN).map((path) => (
+          <ul className="max-h-40 overflow-y-auto pl-4 font-mono">
+            {ignored.map((path) => (
               <li key={path}>{path}</li>
             ))}
-            {ignored.length > IGNORED_SHOWN ? <li>and {ignored.length - IGNORED_SHOWN} more</li> : null}
           </ul>
         </div>
       ) : null}
-      {preflight.branch ? (
-        <div>
-          Branch {preflight.branch} is kept
-          {preflight.unmergedCommits ? `, ${preflight.unmergedCommits} commit${preflight.unmergedCommits === 1 ? '' : 's'} not in the primary` : null}.
-        </div>
-      ) : null}
+      <div>{worktreeKeepText(preflight)}</div>
       <div>Agents on other gateways are not shown.</div>
       <div className="flex gap-1">
         <Button variant="destructive" size="xs" onClick={() => onConfirm?.(preflight.path)}>

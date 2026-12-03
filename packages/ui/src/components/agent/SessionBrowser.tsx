@@ -101,7 +101,7 @@ export interface SessionBrowserProps {
   keepAwake?: Readonly<Record<string, boolean | 'always' | undefined>>
   // Draws a `+` on each project heading: start an agent on that gateway, in that project's root.
   onCreateInGroup?: (target: GroupTarget) => void
-  // Draws a branch on a project heading once one of its sessions sits in a linked worktree: open its worktree list.
+  // Draws a branch on a project heading that is a git repository: open its worktree list.
   onShowWorktrees?: (target: WorktreesTarget) => void
   emptyState?: ReactNode
   // The facet controls, drawn inline. A host with a header puts `SessionFiltersButton` there instead.
@@ -398,7 +398,7 @@ export function SessionBrowser({
     const label = project ? (group.project ?? group.label) : group.label
     const projectRoot = group.rows[0]?.info.project?.root
     const worktrees =
-      project && group.hostId && projectRoot && group.rows.some((row) => row.info.worktree && !row.info.worktree.primary)
+      project && group.hostId && projectRoot && group.rows.some((row) => row.info.worktree)
         ? { hostId: group.hostId, project: projectRoot, label }
         : undefined
     return (

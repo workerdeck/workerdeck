@@ -78,6 +78,7 @@ function fakeSource(): WorktreeSource {
     },
     archiveWorktree: async (_, path) => {
       entries = entries.filter((e) => e.path !== path)
+      return undefined
     },
   }
 }

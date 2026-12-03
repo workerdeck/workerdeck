@@ -97,9 +97,9 @@ export function SessionsSidebar() {
   const discard = useDiscardConfirmation()
   const [pastAgents, setPastAgents] = useState(false)
   const [crossing, setCrossing] = useState<CrossOwnerQuestion>()
-  // Kept after close so the dialog does not re-render against another gateway while it fades out.
   const [worktreesOf, setWorktreesOf] = useState<WorktreesTarget>()
   const worktreeClient = worktreesOf ? clientFor(worktreesOf.hostId) : undefined
+  // Kept after close so the dialog does not re-render against another gateway while it fades out.
   const [target, setTarget] = useState<Partial<GroupTarget>>({})
   const startAgent = (next: Partial<GroupTarget>) => {
     setTarget(next)

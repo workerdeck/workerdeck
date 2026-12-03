@@ -191,6 +191,7 @@ export {
   WorktreeList,
   WORKTREE_REFUSAL_TEXT,
   worktreeHomesText,
+  worktreeKeepText,
   worktreeStatusText,
   type WorktreeArchiveStep,
   type WorktreeListProps,
