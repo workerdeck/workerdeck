@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { lstatSync, realpathSync } from 'node:fs'
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
-import type { ProjectIcon, ProjectInfo, SessionInfo } from '@workerdeck/protocol'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import type { ProjectIcon, ProjectInfo, SessionInfo, SessionWorktree } from '@workerdeck/protocol'
 import { contained, readContained } from './host-files.ts'
 
 const PROJECT_FILE = '.workerdeck.json'
@@ -10,6 +10,12 @@ export const MAX_PROJECT_ICON_BYTES = 512 * 1024
 const MAX_NAME_CHARS = 80
 const GLYPH_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/
 const SHORTCODE_RE = /^[A-Z0-9]{2,5}$/
+const MAX_GIT_POINTER_BYTES = 4096
+const GITDIR_RE = /^gitdir:[ \t]*([^\r\n]+?)[ \t]*\r?$/m
+const HEAD_BRANCH_RE = /^ref:[ \t]*refs\/heads\/([^\r\n]+?)[ \t]*\r?$/m
+const MAX_BRANCH_CHARS = 255
+// oxlint-disable-next-line no-control-regex
+const CONTROL_RE = /[\u0000-\u001f\u007f]/
 
 const DEFAULT_TTL_MS = 30_000
 const SWEEP_ABOVE = 256
@@ -21,8 +27,11 @@ export type ResolvedProjectIcon = { path: string; mediaType: IconMediaType; hash
 type Resolution = {
   project?: ProjectInfo
   icon?: ResolvedProjectIcon
+  worktree?: SessionWorktree
   expiresAt: number
 }
+
+type Discovery = Omit<Resolution, 'expiresAt'> & { unnamed?: boolean }
 
 export class ProjectInfoService {
   readonly #ttlMs: number
@@ -40,14 +49,16 @@ export class ProjectInfoService {
     if (!info.cwd) {
       return this.#decorate(info)
     }
-    const project = this.#resolve(info.cwd).project
-    return this.#decorate(project ? { ...info, project } : info)
+    return this.#decorate(withResolution(info, this.#resolve(info.cwd)))
   }
 
   // The project lookup alone, for a past conversation: no decoration from the live session (agent, shells, owner).
   withProjectOnly(info: SessionInfo): SessionInfo {
-    const project = info.cwd ? this.#resolve(info.cwd).project : undefined
-    return project ? { ...info, project } : info
+    return info.cwd ? withResolution(info, this.#resolve(info.cwd)) : info
+  }
+
+  rootFor(cwd: string): string | undefined {
+    return this.#resolve(cwd).project?.root
   }
 
   iconFor(cwd: string): ResolvedProjectIcon | undefined {
@@ -76,7 +87,12 @@ export class ProjectInfoService {
   }
 }
 
-function discover(cwd: string): Omit<Resolution, 'expiresAt'> {
+function withResolution(info: SessionInfo, resolution: Resolution): SessionInfo {
+  const { project, worktree } = resolution
+  return project || worktree ? { ...info, ...(project ? { project } : {}), ...(worktree ? { worktree } : {}) } : info
+}
+
+function discover(cwd: string): Discovery {
   if (!isAbsolute(cwd) || cwd.includes('\0')) {
     return {}
   }
@@ -86,20 +102,111 @@ function discover(cwd: string): Omit<Resolution, 'expiresAt'> {
   } catch {
     return {}
   }
+  let found: Discovery | undefined
+  let markerDir: string | undefined
+  let gitTop: string | undefined
+  let markerGitTop: string | undefined
   for (;;) {
-    const found = tryLoad(join(dir, PROJECT_FILE), dir)
-    if (found) {
-      return found
+    if (!found) {
+      found = tryLoad(join(dir, PROJECT_FILE), dir)
+      markerDir = found ? dir : undefined
+    }
+    if ((gitTop === undefined || (found && markerGitTop === undefined)) && hasDotGit(dir)) {
+      gitTop ??= dir
+      markerGitTop = found ? dir : undefined
     }
     const parent = dirname(dir)
-    if (parent === dir) {
-      return {}
+    if ((found && markerGitTop !== undefined) || parent === dir) {
+      break
     }
     dir = parent
   }
+  const worktree = gitTop === undefined ? undefined : readWorktree(gitTop)
+  const markerWorktree = markerGitTop === gitTop ? worktree : markerGitTop === undefined ? undefined : readWorktree(markerGitTop)
+  const { unnamed, ...discovered } = found ?? {}
+  const project =
+    discovered.project && markerWorktree ? mapToMain(discovered.project, markerDir!, markerWorktree, unnamed) : discovered.project
+  return { ...discovered, ...(project ? { project } : {}), ...(worktree ? { worktree } : {}) }
 }
 
-function tryLoad(file: string, root: string): Omit<Resolution, 'expiresAt'> | undefined {
+function mapToMain(project: ProjectInfo, markerDir: string, worktree: SessionWorktree, unnamed: boolean | undefined): ProjectInfo {
+  if (worktree.primary) {
+    return project
+  }
+  const root = join(worktree.main, relative(worktree.root, markerDir))
+  return { ...project, root, ...(unnamed ? { name: basename(root) } : {}) }
+}
+
+function hasDotGit(dir: string): boolean {
+  try {
+    lstatSync(join(dir, '.git'))
+    return true
+  } catch {
+    return false
+  }
+}
+
+// A linked worktree maps to its main only when the common dir is that main's own `.git` directory, which rules out
+// bare repositories, submodules and `--separate-git-dir` layouts; the admin dir must sit in that common dir, so a
+// forged `.git` file cannot claim another repository's identity.
+function readWorktree(top: string): SessionWorktree | undefined {
+  const dotGit = join(top, '.git')
+  let stat
+  try {
+    stat = lstatSync(dotGit)
+  } catch {
+    return undefined
+  }
+  if (stat.isDirectory()) {
+    return { root: top, main: top, name: basename(top), primary: true, ...branchOf(dotGit) }
+  }
+  const gitdirLine = GITDIR_RE.exec(readPointer(dotGit) ?? '')?.[1]
+  if (!gitdirLine) {
+    return undefined
+  }
+  const gitdir = resolve(top, gitdirLine)
+  const commondir = readPointer(join(gitdir, 'commondir'))?.trim()
+  if (!commondir) {
+    return undefined
+  }
+  const common = realpathOrUndefined(resolve(gitdir, commondir))
+  if (!common) {
+    return undefined
+  }
+  const main = dirname(common)
+  const adminDir = realpathOrUndefined(gitdir)
+  if (main === top || !adminDir || dirname(adminDir) !== join(common, 'worktrees') || realpathOrUndefined(join(main, '.git')) !== common) {
+    return undefined
+  }
+  return { root: top, main, name: basename(top), primary: false, ...branchOf(gitdir) }
+}
+
+function branchOf(gitdir: string): { branch?: string } {
+  const branch = HEAD_BRANCH_RE.exec(readPointer(join(gitdir, 'HEAD')) ?? '')?.[1]
+  return branch && branch.length <= MAX_BRANCH_CHARS && !CONTROL_RE.test(branch) ? { branch } : {}
+}
+
+function readPointer(path: string): string | undefined {
+  try {
+    if (lstatSync(path).size > MAX_GIT_POINTER_BYTES) {
+      return undefined
+    }
+  } catch {
+    return undefined
+  }
+  const read = readContained(path)
+  return read.ok ? read.data.toString('utf8') : undefined
+}
+
+function realpathOrUndefined(path: string): string | undefined {
+  try {
+    return realpathSync(path)
+  } catch {
+    return undefined
+  }
+}
+
+function tryLoad(file: string, root: string): Discovery | undefined {
   let stat
   try {
     stat = lstatSync(file)
@@ -124,11 +231,14 @@ function tryLoad(file: string, root: string): Omit<Resolution, 'expiresAt'> | un
     return undefined
   }
   const raw = parsed as { name?: unknown; icon?: unknown; shortcode?: unknown }
-  const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, MAX_NAME_CHARS) : basename(root)
+  const declared = typeof raw.name === 'string' ? raw.name.trim().slice(0, MAX_NAME_CHARS) : ''
+  const name = declared || basename(root)
   const icon = classifyIcon(raw.icon, root)
   const shortcode = classifyShortcode(raw.shortcode)
+  const project: ProjectInfo = { name, root, ...(icon ? { icon: icon.wire } : {}), ...(shortcode ? { shortcode } : {}) }
   return {
-    project: { name, root, ...(icon ? { icon: icon.wire } : {}), ...(shortcode ? { shortcode } : {}) },
+    project,
+    ...(declared ? {} : { unnamed: true }),
     ...(icon?.resolved ? { icon: icon.resolved } : {}),
   }
 }

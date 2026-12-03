@@ -576,8 +576,8 @@ export function settled<T extends object>(outcome: T | AgentRefusal): T {
 
 // The swatch a roll keeps clear of: the session's project, read as clients read it (its root, else its cwd).
 export function faceProject(ctx: ServerContext, agent: StoredAgent, session: SessionInfo | undefined): FaceSwatch {
-  const project = session ? (ctx.projects.withProject(session).project?.root ?? session.cwd) : agent.config.cwd
-  return projectSwatch(project || agent.id)
+  const cwd = session ? session.cwd : agent.config.cwd
+  return projectSwatch((cwd && ctx.projects.rootFor(cwd)) || cwd || agent.id)
 }
 
 function configOfRequest(request: Record<string, unknown>): AgentConfig {
