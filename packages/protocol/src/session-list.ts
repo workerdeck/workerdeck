@@ -117,9 +117,9 @@ export function subagentLabel(sub: SubagentInfo): string {
 }
 
 export type Facet = 'gateway' | 'adapter' | 'state' | 'project'
-export type SortBy = 'recent' | 'name' | 'adapter' | 'state'
+export type SortBy = 'recent' | 'name' | 'state'
 
-const SORT_BY: readonly SortBy[] = ['recent', 'name', 'adapter', 'state']
+const SORT_BY: readonly SortBy[] = ['recent', 'name', 'state']
 
 export type ViewConfig = {
   search: string

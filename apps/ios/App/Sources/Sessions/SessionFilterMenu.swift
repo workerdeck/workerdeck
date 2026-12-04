@@ -69,7 +69,6 @@ struct FilterMenu: View, Equatable {
         Picker("Sort by", selection: pick(filter.sortBy) { list.setSortBy(sortBy: $0) }) {
           Text("Recent").tag(ListSortBy.recent)
           Text("Name").tag(ListSortBy.name)
-          Text("Engine").tag(ListSortBy.adapter)
           Text("State").tag(ListSortBy.state)
         }
         .pickerStyle(.menu)

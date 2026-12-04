@@ -431,7 +431,6 @@ pub struct ReadMark {
 pub enum ListSortBy {
     Recent,
     Name,
-    Adapter,
     State,
 }
 
@@ -469,7 +468,6 @@ fn sort_by_of(value: SortBy) -> ListSortBy {
     match value {
         SortBy::Recent => ListSortBy::Recent,
         SortBy::Name => ListSortBy::Name,
-        SortBy::Adapter => ListSortBy::Adapter,
         SortBy::State => ListSortBy::State,
     }
 }
@@ -1111,7 +1109,6 @@ impl SessionList {
         self.state().config.sort_by = match sort_by {
             ListSortBy::Recent => SortBy::Recent,
             ListSortBy::Name => SortBy::Name,
-            ListSortBy::Adapter => SortBy::Adapter,
             ListSortBy::State => SortBy::State,
         };
     }

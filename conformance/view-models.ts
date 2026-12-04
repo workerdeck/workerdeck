@@ -227,7 +227,7 @@ const SCOPE: WorkspaceScope = { label: 'workerdeck', roots: [{ path: '/work/work
 function groupCases(): VmCase[] {
   const calls: unknown[][] = []
   const cases: VmCase[] = []
-  for (const sortBy of ['recent', 'name', 'adapter', 'state'] as const) {
+  for (const sortBy of ['recent', 'name', 'state'] as const) {
     calls.push([ROWS, config({ sortBy }), { relayHosts: { mini: 'mac' } }])
   }
   cases.push({ module: 'session-list', name: 'group-matrix', fn: 'groupRows', calls })

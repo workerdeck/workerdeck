@@ -52,7 +52,6 @@ pub enum Facet {
 pub enum SortBy {
     Recent,
     Name,
-    Adapter,
     State,
 }
 
@@ -643,7 +642,6 @@ fn sign(delta: f64) -> Ordering {
 
 fn sort_facet(sort_by: SortBy) -> Option<Facet> {
     match sort_by {
-        SortBy::Adapter => Some(Facet::Adapter),
         SortBy::State => Some(Facet::State),
         SortBy::Recent | SortBy::Name => None,
     }
