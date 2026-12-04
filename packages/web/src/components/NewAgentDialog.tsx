@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   AGENT_SLEEP_AFTER_MS_DEFAULT,
   errorMessage,
+  FOLDER_MISSING_CODE,
   newAgentOwner,
   newAgentSharing,
   PROJECT_NAME_MAX,
@@ -133,8 +134,10 @@ function NewAgentForm({
   const newProject = target.cwd === undefined
   const hostCwd = engine.capabilities.hostCwd !== false
   const gateway = target.hostId === undefined ? client() : clientFor(target.hostId)
-  const identity = useProjectIdentity(newProject && hostCwd ? gateway : undefined, normalizeDir(form.cwd.trim()))
-  const identityBlocks = identity.status === 'loading' || identity.status === 'missing'
+  const typedDir = normalizeDir(form.cwd.trim())
+  const identity = useProjectIdentity(newProject && hostCwd ? gateway : undefined, typedDir)
+  const identityBlocks =
+    identity.status === 'loading' || identity.status === 'missing' || (identity.status !== 'none' && identity.dir !== typedDir)
   const [projectName, setProjectName] = useState('')
   const [glyph, setGlyph] = useState(NO_GLYPH)
   const [name, setName] = useState('')
@@ -373,10 +376,11 @@ function useProjectIdentity(gateway: WorkerDeckClient | undefined, dir: string):
             setState({ status: 'ready', dir, identity })
           }
         })
-        // Outside the gateway's roots answers 403, which creating the agent reports; a missing folder blocks Create.
+        // Only the route's own folder-missing refusal blocks Create; any other failure (outside the roots, a gateway without
+        // the route, a non-operator 404) leaves creating the agent to report it.
         .catch((error: unknown) => {
           if (live) {
-            setState({ status: (error as { status?: number }).status === 404 ? 'missing' : 'unavailable', dir })
+            setState({ status: (error as { code?: string }).code === FOLDER_MISSING_CODE ? 'missing' : 'unavailable', dir })
           }
         })
     }, IDENTITY_DEBOUNCE_MS)

@@ -186,7 +186,8 @@ function discover(cwd: string): Discovery {
 }
 
 // A linked worktree with no marker of its own (a gateway-written `.workerdeck.json` is uncommitted in the main) reads
-// the main's marker at the same relative path, nearest first.
+// the main's marker at the same relative path, nearest first. A cwd inside a nested clone or submodule sees that inner
+// repository as its worktree and gets no fallback.
 function markerInMain(start: string, worktree: SessionWorktree): Discovery | undefined {
   for (let rel = relative(worktree.root, start); ; rel = dirname(rel)) {
     const dir = rel === '.' ? worktree.main : join(worktree.main, rel)

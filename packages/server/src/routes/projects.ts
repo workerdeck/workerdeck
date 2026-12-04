@@ -1,6 +1,6 @@
 import { realpathSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { isProjectGlyph, PROJECT_NAME_MAX } from '@workerdeck/protocol'
+import { FOLDER_MISSING_CODE, isProjectGlyph, PROJECT_NAME_MAX } from '@workerdeck/protocol'
 import type { ServerContext } from '../context.ts'
 import { fail, json, readJsonBody, requireMethod } from '../lib/http.ts'
 import { sessionCwdAllowed } from '../services/project-info.ts'
@@ -29,7 +29,7 @@ export async function handleProjectIdentity(ctx: ServerContext, req: IncomingMes
   json(res, 201, ctx.projects.writeIdentity(dir, { name, glyph }))
 }
 
-// Answers the canonical path, the one both the roots check and the write use.
+// Answers the canonical path the roots check used: `PUT` writes there, `GET` echoes the caller's own `dir`.
 function allowedDir(ctx: ServerContext, value: string | null): string {
   if (!value || !value.startsWith('/') || value.includes('\0')) {
     fail(400, 'dir must be an absolute path')
@@ -38,7 +38,7 @@ function allowedDir(ctx: ServerContext, value: string | null): string {
   try {
     real = realpathSync(value)
   } catch {
-    fail(404, 'the folder does not exist')
+    fail(404, 'the folder does not exist', FOLDER_MISSING_CODE)
   }
   if (!sessionCwdAllowed(real, ctx.options.allowedCwdRoots)) {
     fail(403, 'dir is outside the allowed roots')

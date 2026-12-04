@@ -13,7 +13,8 @@ worktree. A marker in a subfolder keeps that relative position when mapped to th
 Session paths are displayed relative to the corresponding directory in their own worktree.
 A linked worktree with no marker of its own reads the primary's marker at the same relative path
 (nearest first), so a `.workerdeck.json` written in the primary and not committed yet still gives
-every linked worktree its project.
+every linked worktree its project. Until it is committed, that file shows the primary as having untracked files in
+the worktree inventory.
 
 The nearest marker still wins. No marker means no project and no worktree inventory. A marker
 **above** the repository (for example `/work/.workerdeck.json` above `/work/deck`) is not on a central worktree's

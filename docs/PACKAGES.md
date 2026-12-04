@@ -844,7 +844,8 @@ sockets (§Relay in GOTCHAS). State lives in `~/.workerdeck/relay` unless `--sta
 New project flow. There is no project registry: `PUT` only writes `.workerdeck.json` (`name`,
 `icon` as a glyph, or `{}` named after the folder) into a folder whose realpath passes the same
 `sessionCwdAllowed` check as a session cwd, linked-worktree rule included; the write goes to that
-same realpath. A folder that does not exist answers 404 on both `GET` and `PUT`. The file is opened `wx`, so an existing file or a symlink in its
+same realpath. A folder that does not exist answers 404 with `code: 'folder-missing'` (`FOLDER_MISSING_CODE`) on
+both `GET` and `PUT`; clients key on the code, because an operator-only route answers a bare 404 to anyone else. The file is opened `wx`, so an existing file or a symlink in its
 place answers 409 and is never followed or merged; image icons are not written. A successful write
 drops the whole project-resolution cache (it is small), so live sessions regroup on their next info,
 symlinked aliases of the folder included.

@@ -1,5 +1,12 @@
 import * as vscode from 'vscode'
-import { ENGINE_CAPABILITIES, errorMessage, modelMatches, newAgentSharing, PROJECT_NAME_MAX } from '@workerdeck/protocol'
+import {
+  ENGINE_CAPABILITIES,
+  errorMessage,
+  FOLDER_MISSING_CODE,
+  modelMatches,
+  newAgentSharing,
+  PROJECT_NAME_MAX,
+} from '@workerdeck/protocol'
 import type { HostFileRoot, PermissionMode, ProfileInfo, SessionInfo, Sharing } from '@workerdeck/protocol'
 import { clientFor } from './gateway.ts'
 import { agentDefaultsCached, relayOfCached } from './machine.ts'
@@ -415,7 +422,7 @@ async function askProjectName(
   const client = await clientFor(deps.store, adapter.host)
   let missing = false
   const identity = await client?.projectIdentity(cwd).catch((error: unknown) => {
-    missing = (error as { status?: number }).status === 404
+    missing = (error as { code?: string }).code === FOLDER_MISSING_CODE
     return undefined
   })
   if (missing) {

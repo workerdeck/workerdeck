@@ -907,6 +907,8 @@ export type ProjectInfo = {
 }
 
 export const PROJECT_IDENTITY_ROUTE = '/projects/identity'
+// The `code` of the 404 the identity route answers for a folder that does not exist; any other 404 is not that.
+export const FOLDER_MISSING_CODE = 'folder-missing'
 export const PROJECT_NAME_MAX = 80
 export const PROJECT_GLYPH_MAX = 64
 
