@@ -812,12 +812,22 @@ pub fn team_view(lead: &SessionRow, config: &ViewConfig, selected: Option<&str>)
     let members = lead.members.clone().unwrap_or_default();
     let expanded = is_team_expanded(config, lead);
     if expanded || has_facet_filter(config) {
-        return TeamView { expanded, shown: members, tray: Vec::new() };
+        return TeamView { expanded, shown: attention_first(members), tray: Vec::new() };
     }
     let (shown, tray) = members.into_iter().partition(|member| {
-        !attention_of(&member.info).reasons.is_empty() || selected == Some(row_key(member).as_str()) || is_member_pinned(config, member)
+        let state = list_state(member);
+        state == SessionState::Attention
+            || state == SessionState::Working
+            || selected == Some(row_key(member).as_str())
+            || is_member_pinned(config, member)
     });
-    TeamView { expanded, shown, tray }
+    TeamView { expanded, shown: attention_first(shown), tray }
+}
+
+fn attention_first(rows: Vec<SessionRow>) -> Vec<SessionRow> {
+    let (mut first, rest): (Vec<_>, Vec<_>) = rows.into_iter().partition(|row| list_state(row) == SessionState::Attention);
+    first.extend(rest);
+    first
 }
 
 pub fn is_worktrees_open(config: &ViewConfig, group_key: &str) -> bool {

@@ -1683,7 +1683,7 @@ The Android app's Gradle root (outside pnpm and turbo): **`:core`**, an Android 
 - **Teams are Auto** (`teamView` in the core, goldens `session-list.team-view.json`): a lead's
   row carries its `tray` (four Members, or three and `tray_overflow`, as on the web), `team_expanded`,
   `team_attention` and `team_summary` (the tray line); every row carries `needs_you` (the tint: its own attention only, a lead never tints for its team), `selected` and `reasons` (one
-  chip each, `danger` for a failure). Auto has no clock: a Member draws only while it needs a person. A phone has no
+  chip each, `danger` for a failure). Auto has no clock: a Member draws only while it needs a person (drawn first) or runs a turn. A phone has no
   lasting highlight, so the Member opened last counts as selected (`SessionList.select`), as on iOS.
   A pinned Member (`SessionList.toggle_pin`, the row's `pinned`) stays drawn too; Android has no pin control yet.
   A lead's session screen draws the fleet strip (`session/FleetStrip.kt`, `SessionList.fleet`) under its header,

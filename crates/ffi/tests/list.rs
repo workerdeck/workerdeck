@@ -132,7 +132,7 @@ fn values_from_a_newer_gateway_read_as_unknown() {
 }
 
 #[test]
-fn auto_shows_members_that_need_a_person_and_the_selected_one_and_trays_the_rest() {
+fn auto_shows_members_that_need_a_person_first_then_busy_and_selected_ones_and_trays_the_rest() {
     let list = SessionList::new(None, None);
     let agent = |id: &str, lead: &str| format!(r#","agent":{{"id":"{id}","name":"{id}"{lead}}}"#);
     let member = |id: &str, order: u32| agent(id, &format!(r#","lead":"L","order":{order}"#));
@@ -151,9 +151,9 @@ fn auto_shows_members_that_need_a_person_and_the_selected_one_and_trays_the_rest
     let rows = |list: &SessionList| list.groups(0.0).into_iter().flat_map(|g| g.rows).collect::<Vec<_>>();
     let drawn = rows(&list);
     let ids: Vec<_> = drawn.iter().map(|r| r.session_id.as_str()).collect();
-    assert_eq!(ids, ["lead", "failed", "blocked"]);
+    assert_eq!(ids, ["lead", "failed", "blocked", "busy"]);
     let lead = drawn.iter().find(|r| r.session_id == "lead").unwrap();
-    assert_eq!(lead.tray.iter().map(|t| t.session_id.as_str()).collect::<Vec<_>>(), ["busy", "quiet"]);
+    assert_eq!(lead.tray.iter().map(|t| t.session_id.as_str()).collect::<Vec<_>>(), ["quiet"]);
     assert!(!lead.team_expanded && !lead.needs_you);
     assert_eq!(lead.team_attention, 2);
     assert_eq!(lead.team_summary.as_deref(), Some("2 need you \u{00B7} 1 working \u{00B7} 1 idle"));

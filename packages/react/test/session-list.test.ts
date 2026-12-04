@@ -572,22 +572,22 @@ describe('teamView', () => {
   }
   const ids = (rows: SessionRow[]) => rows.map((r) => r.info.id)
 
-  it('shows only members that need a person in Auto; working and unread members sit in the tray', () => {
+  it('shows members that need a person first, then working ones, in Auto; unread and idle members sit in the tray', () => {
     const view = teamView(lead, DEFAULT_VIEW_CONFIG, undefined)
     expect(view.expanded).toBe(false)
-    expect(ids(view.shown)).toEqual(['s-asks', 's-failed', 's-blocked'])
-    expect(ids(view.tray)).toEqual(['s-busy', 's-unread', 's-quiet', 's-gone'])
+    expect(ids(view.shown)).toEqual(['s-asks', 's-failed', 's-blocked', 's-busy'])
+    expect(ids(view.tray)).toEqual(['s-unread', 's-quiet', 's-gone'])
   })
 
   it('keeps the selected member in the list', () => {
     const view = teamView(lead, DEFAULT_VIEW_CONFIG, 'mac:s-quiet')
-    expect(ids(view.tray)).toEqual(['s-busy', 's-unread', 's-gone'])
+    expect(ids(view.tray)).toEqual(['s-unread', 's-gone'])
   })
 
   it('shows every member when expanded or under a filter', () => {
     const expanded = teamView(lead, toggleTeamExpanded(DEFAULT_VIEW_CONFIG, lead), undefined)
     expect(expanded).toMatchObject({ expanded: true, tray: [] })
-    expect(expanded.shown).toHaveLength(7)
+    expect(ids(expanded.shown)).toEqual(['s-asks', 's-failed', 's-blocked', 's-busy', 's-unread', 's-quiet', 's-gone'])
     const searched = teamView(lead, config({ search: 'x' }), undefined)
     expect(searched).toMatchObject({ expanded: false, tray: [] })
     expect(searched.shown).toHaveLength(7)

@@ -423,8 +423,9 @@ dropped on normalize, never migrated, because its meaning is the inverse.
 
 **Team Auto.** Every team is in Auto unless its key is in `expandedTeams`; there is no setting and no
 fully collapsed state. `teamView(lead, config, selected)` returns `{ expanded, shown, tray }`: in Auto a Member is
-shown when `attentionOf` gives it a reason (approval, failed, blocked) or it is the selected row (`selected` is a
-`sessionKey`) or it is pinned (`pinnedMembers`, `toggleMemberPinned`); working, unread and idle Members go to `tray`.
+shown when `attentionOf` gives it a reason (approval, failed, blocked), it runs a turn, it is the selected row
+(`selected` is a `sessionKey`) or it is pinned (`pinnedMembers`, `toggleMemberPinned`); unread and idle Members go to
+`tray`. Auto or expanded, Members that need a person draw first, and return to their place once they no longer do.
 A pin outlives a move between teams (it names the session) and loses to a filter that hides the row. Expanded, or under any search or facet filter, every
 Member is shown. There is no clock and no linger: a Member leaves the moment its reason clears and it is not selected.
 

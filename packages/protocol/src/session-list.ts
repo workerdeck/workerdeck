@@ -543,22 +543,27 @@ export function toggleMemberPinned(config: ViewConfig, row: Pick<SessionRow, 'ho
 
 export type TeamView = { expanded: boolean; shown: SessionRow[]; tray: SessionRow[] }
 
-// Auto draws a member that needs a person (`attentionOf`), is pinned or is selected; the rest sit in the lead's tray. An expanded
-// team, or one under a search or facet filter, draws every member.
+// Auto draws a member that needs a person (`attentionOf`), runs a turn, is pinned or is selected; the rest sit in the lead's
+// tray. An expanded team, or one under a search or facet filter, draws every member. Either way a member that needs a
+// person draws first, and goes back to its place once it no longer does.
 export function teamView(lead: SessionRow, config: ViewConfig, selected: string | undefined): TeamView {
   const members = lead.members ?? []
   const expanded = isTeamExpanded(config, lead)
   if (expanded || hasFacetFilter(config)) {
-    return { expanded, shown: [...members], tray: [] }
+    return { expanded, shown: attentionFirst(members), tray: [] }
   }
   const shown: SessionRow[] = []
   const tray: SessionRow[] = []
   for (const member of members) {
-    const key = sessionKey(member)
-    const auto = attentionOf(member.info).reasons.length > 0 || key === selected || isMemberPinned(config, member)
+    const state = listState(member)
+    const auto = state === 'attention' || state === 'working' || sessionKey(member) === selected || isMemberPinned(config, member)
     ;(auto ? shown : tray).push(member)
   }
-  return { expanded, shown, tray }
+  return { expanded, shown: attentionFirst(shown), tray }
+}
+
+function attentionFirst(rows: readonly SessionRow[]): SessionRow[] {
+  return [...rows.filter((row) => listState(row) === 'attention'), ...rows.filter((row) => listState(row) !== 'attention')]
 }
 
 export function expandedStepsOf(config: ViewConfig, row: Pick<SessionRow, 'hostId' | 'info'>): FoldableStepKind[] {
