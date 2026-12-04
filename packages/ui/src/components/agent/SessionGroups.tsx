@@ -109,7 +109,7 @@ export function GroupHeading({
       {after}
       <span className="flex-1" />
       {actions ? (
-        <span className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover/heading:opacity-100 focus-within:opacity-100">
+        <span className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover/heading:opacity-100 focus-within:opacity-100 has-[[aria-pressed=true]]:opacity-100">
           {actions}
         </span>
       ) : null}
@@ -121,11 +121,13 @@ export function GroupHeading({
 export function HeadingAction({
   label,
   title,
+  pressed,
   onClick,
   children,
 }: {
   label: string
   title?: string
+  pressed?: boolean
   onClick: () => void
   children: ReactNode
 }) {
@@ -134,8 +136,9 @@ export function HeadingAction({
       variant="ghost"
       size="icon-sm"
       aria-label={label}
+      aria-pressed={pressed}
       title={title ?? label}
-      className="size-5 text-fg-3"
+      className={cn('size-5 text-fg-3', pressed && 'bg-row-active text-fg-1')}
       onClick={(e) => {
         e.stopPropagation()
         onClick()

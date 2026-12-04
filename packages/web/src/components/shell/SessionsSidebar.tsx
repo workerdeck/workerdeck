@@ -55,8 +55,6 @@ import {
   useDiscardConfirmation,
   type ConversationRecovery,
   type GroupTarget,
-  type WorktreesTarget,
-  WorktreesDialog,
 } from '@workerdeck/ui'
 import { Archive, ChevronDown, Layers, RefreshCw, Search, UserPlus } from 'lucide-react'
 import { NewAgentDialog } from '@/components/NewAgentDialog.tsx'
@@ -97,8 +95,6 @@ export function SessionsSidebar() {
   const discard = useDiscardConfirmation()
   const [pastAgents, setPastAgents] = useState(false)
   const [crossing, setCrossing] = useState<CrossOwnerQuestion>()
-  const [worktreesOf, setWorktreesOf] = useState<WorktreesTarget>()
-  const worktreeClient = worktreesOf ? clientFor(worktreesOf.hostId) : undefined
   // Kept after close so the dialog does not re-render against another gateway while it fades out.
   const [target, setTarget] = useState<Partial<GroupTarget>>({})
   const startAgent = (next: Partial<GroupTarget>) => {
@@ -517,7 +513,7 @@ export function SessionsSidebar() {
             onShellAgentWrite={shellAgentWrite}
             onShellKeepAwake={shellKeepAwake}
             onCreateInGroup={startAgent}
-            onShowWorktrees={setWorktreesOf}
+            worktreeSource={clientFor}
             onRename={rename}
             onRenameAgent={renameAgent}
             onTeamMove={teamMove}
@@ -538,15 +534,6 @@ export function SessionsSidebar() {
         </SidebarBody>
       </SidebarFrame>
 
-      {worktreesOf && worktreeClient ? (
-        <WorktreesDialog
-          source={worktreeClient}
-          project={worktreesOf.project}
-          label={worktreesOf.label}
-          open
-          onOpenChange={(next) => (next ? undefined : setWorktreesOf(undefined))}
-        />
-      ) : null}
 
       <NewAgentDialog
         open={creatingAgent}

@@ -1,4 +1,4 @@
-import { Fragment, useMemo } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import type { HTMLAttributes, ReactNode } from 'react'
 import { ChevronDown, ChevronRight, FolderOpen, GitBranch, Layers, Plus, Search, SearchX, X } from 'lucide-react'
 import {
@@ -36,6 +36,7 @@ import { Empty } from '../ui/Empty.tsx'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '../ui/Menu.tsx'
 import { Input } from '../ui/Input.tsx'
 import { KeepAwakeNote } from './KeepAwakeNote.tsx'
+import { WorktreeRollout, type WorktreeSource } from '../worktree/WorktreeRollout.tsx'
 import { ProjectIcon } from './ProjectIcon.tsx'
 import { SessionFilters } from './SessionFilters.tsx'
 import { SessionItem, type SelectModifiers } from './SessionItem.tsx'
@@ -93,8 +94,8 @@ export interface SessionBrowserProps {
   keepAwake?: Readonly<Record<string, boolean | 'always' | undefined>>
   // Draws a `+` on each project heading: start an agent on that gateway, in that project's root.
   onCreateInGroup?: (target: GroupTarget) => void
-  // Draws a branch on a project heading that is a git repository: open its worktree list.
-  onShowWorktrees?: (target: WorktreesTarget) => void
+  // Draws a branch on a project heading that holds a git worktree: rolls its worktrees out under the heading.
+  worktreeSource?: (hostId: string) => WorktreeSource | undefined
   emptyState?: ReactNode
   // The facet controls, drawn inline. A host with a header puts `SessionFiltersButton` there instead.
   showControls?: boolean
@@ -106,14 +107,17 @@ export interface SessionBrowserProps {
 
 export type GroupTarget = { hostId: string; cwd?: string }
 
-export type WorktreesTarget = { hostId: string; project: string; label: string }
-
 function worktreeHoldsProject(main: string | undefined, root: string): boolean {
   if (!main) {
     return false
   }
   const base = main.replace(/\/+$/, '')
   return root === base || root.startsWith(`${base}/`)
+}
+
+function worktreeProject(group: SessionGroup): string | undefined {
+  const root = group.rows[0]?.info.project?.root
+  return group.hostId && root && group.rows.some((row) => worktreeHoldsProject(row.info.worktree?.main, root)) ? root : undefined
 }
 
 export function rowShapeClass(active: boolean): string {
@@ -153,7 +157,7 @@ export function SessionBrowser({
   relays,
   keepAwake,
   onCreateInGroup,
-  onShowWorktrees,
+  worktreeSource,
   emptyState,
   showControls = true,
   showSearch = showControls,
@@ -161,6 +165,7 @@ export function SessionBrowser({
   projectIcons,
   className,
 }: SessionBrowserProps) {
+  const [openWorktrees, setOpenWorktrees] = useState<string[]>([])
   const { rows, hold } = useHeldEdits(incoming)
   const onRename =
     renameSession &&
@@ -320,6 +325,12 @@ export function SessionBrowser({
     return views.get(sessionKey(row)) ?? { expanded: false, shown: members, tray: [] }
   }
 
+  const rollout = (group: SessionGroup, hidden: boolean) => {
+    const project = worktreeProject(group)
+    const source = !hidden && project && group.hostId && openWorktrees.includes(group.key) ? worktreeSource?.(group.hostId) : undefined
+    return source && project ? <WorktreeRollout source={source} project={project} className="mx-1" /> : null
+  }
+
   const heading = (group: SessionGroup) => {
     if (group.earlier) {
       return (
@@ -333,11 +344,8 @@ export function SessionBrowser({
     }
     const target = group.hostId ? { hostId: group.hostId, cwd: group.cwd } : undefined
     const label = group.project ?? group.label ?? ''
-    const projectRoot = group.rows[0]?.info.project?.root
-    const worktrees =
-      group.hostId && projectRoot && group.rows.some((row) => worktreeHoldsProject(row.info.worktree?.main, projectRoot))
-        ? { hostId: group.hostId, project: projectRoot, label }
-        : undefined
+    const worktrees = worktreeSource && group.hostId && worktreeProject(group) ? worktreeSource(group.hostId) : undefined
+    const rolledOut = openWorktrees.includes(group.key)
     return (
       <ProjectGroupHeader
         group={group}
@@ -347,8 +355,13 @@ export function SessionBrowser({
         icon={<ProjectIcon icon={group.rows[0]?.info.project?.icon} src={iconSrcOf(group.rows[0], projectIcons)} name={label} />}
         actions={
           <>
-            {worktrees && onShowWorktrees ? (
-              <HeadingAction label={`Worktrees of ${label}`} onClick={() => onShowWorktrees(worktrees)}>
+            {worktrees ? (
+              <HeadingAction
+                label={`Worktrees of ${label}`}
+                title={`${rolledOut ? 'Hide' : 'Show'} worktrees of ${label}`}
+                pressed={rolledOut}
+                onClick={() => setOpenWorktrees((open) => (rolledOut ? open.filter((key) => key !== group.key) : [...open, group.key]))}
+              >
                 <GitBranch className="size-3" />
               </HeadingAction>
             ) : null}
@@ -485,6 +498,7 @@ export function SessionBrowser({
                 {drag.spacer(GROUPS_LANE, groupDragKey(group))}
                 <div {...drag.box(groupDragKey(group))} className={cn('flex flex-col gap-1 rounded-md', LIFTED)}>
                   {heading(group)}
+                  {rollout(group, hidden)}
                   {hidden || group.rows.length === 0 ? null : (
                     <div data-drag-fold="" className="flex flex-col gap-1">
                       {group.rows.map((row) => {

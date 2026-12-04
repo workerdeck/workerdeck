@@ -2,7 +2,6 @@ import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { WorktreeArchivePreflight, WorktreeEntry, WorktreeInventory } from '@workerdeck/protocol'
 import { WorktreeList } from '../src/components/worktree/WorktreeList.tsx'
-import { WorktreesDialog } from '../src/components/worktree/WorktreesDialog.tsx'
 import { WorktreeRollout, type WorktreeSource } from '../src/components/worktree/WorktreeRollout.tsx'
 
 const MAIN = '/Users/me/projects/workerdeck'
@@ -84,13 +83,6 @@ function fakeSource(): WorktreeSource {
   }
 }
 
-export const Dialog: StoryObj = {
-  render: () => {
-    const [open, setOpen] = useState(true)
-    const [source] = useState(fakeSource)
-    return <WorktreesDialog source={source} project={MAIN} label="WorkerDeck" open={open} onOpenChange={setOpen} />
-  },
-}
 
 export const Rollout: StoryObj = {
   render: () => {
