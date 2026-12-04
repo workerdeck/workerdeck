@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { lstatSync, realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import type { ProjectIcon, ProjectInfo, SessionInfo, SessionWorktree } from '@workerdeck/protocol'
+import { cwdAllowed } from '../lib/profile-env.ts'
 import { contained, readContained } from './host-files.ts'
 
 const PROJECT_FILE = '.workerdeck.json'
@@ -135,6 +136,36 @@ function mapToMain(project: ProjectInfo, markerDir: string, worktree: SessionWor
   }
   const root = join(worktree.main, relative(worktree.root, markerDir))
   return { ...project, root, ...(unnamed ? { name: basename(root) } : {}) }
+}
+
+// A linked worktree whose top contains its own main (a `.git` file planted in a home directory) widens nothing.
+export function sessionCwdAllowed(cwd: string, roots: string[] | undefined): boolean {
+  if (cwdAllowed(cwd, roots)) {
+    return true
+  }
+  const worktree = enclosingWorktree(cwd)
+  if (!worktree || worktree.primary || contained(worktree.root, worktree.main)) {
+    return false
+  }
+  return (
+    cwdAllowed(worktree.main, roots) ||
+    cwdAllowed(
+      worktree.main,
+      roots!.map((root) => realpathOrUndefined(root) ?? root),
+    )
+  )
+}
+
+function enclosingWorktree(cwd: string): SessionWorktree | undefined {
+  let dir = isAbsolute(cwd) && !cwd.includes('\0') ? realpathOrUndefined(cwd) : undefined
+  while (dir !== undefined) {
+    if (hasDotGit(dir)) {
+      return readWorktree(dir)
+    }
+    const parent = dirname(dir)
+    dir = parent === dir ? undefined : parent
+  }
+  return undefined
 }
 
 function hasDotGit(dir: string): boolean {

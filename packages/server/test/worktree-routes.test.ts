@@ -222,6 +222,60 @@ describe('worktree hardening', () => {
   })
 })
 
+describe('cwd roots and linked worktrees', () => {
+  async function rooted() {
+    const root = realpathSync(await stateDir())
+    const projects = join(root, 'projects')
+    const repo = join(projects, 'repo')
+    mkdirSync(repo, { recursive: true })
+    git(root, 'init', '-q', repo)
+    git(repo, 'commit', '-q', '--allow-empty', '-m', 'init')
+    const harness = fakeHarness()
+    const server = createWorkerServer({
+      allowUnauthenticated: true,
+      allowedCwdRoots: [projects],
+      buildRunnerConfig: (req) => ({ ...req, queryFn: harness.queryFn }),
+    })
+    servers.push(server)
+    const { base } = await listenOn(server)
+    return { root, repo, base }
+  }
+
+  it('accepts a cwd in a linked worktree whose main lies inside a root', async () => {
+    const { root, repo, base } = await rooted()
+    const linked = join(root, 'central', 'repo', 'feat')
+    git(repo, 'worktree', 'add', '-q', '-b', 'wd/feat', linked)
+    mkdirSync(join(linked, 'src'))
+    expect((await call(base, '/sessions', 'POST', { cwd: join(linked, 'src') })).status).toBe(201)
+  })
+
+  it('refuses a linked worktree whose main lies outside every root, and a plain dir outside', async () => {
+    const { root, base } = await rooted()
+    const outsideRepo = join(root, 'elsewhere', 'repo')
+    git(root, 'init', '-q', outsideRepo)
+    git(outsideRepo, 'commit', '-q', '--allow-empty', '-m', 'init')
+    const linked = join(root, 'central', 'other')
+    git(outsideRepo, 'worktree', 'add', '-q', '-b', 'wd/other', linked)
+    const plain = join(root, 'plain')
+    mkdirSync(plain)
+    for (const cwd of [linked, plain]) {
+      const refused = await call<{ error: string }>(base, '/sessions', 'POST', { cwd })
+      expect(refused.status).toBe(403)
+      expect(refused.body.error).toBe('cwd is outside the allowed roots')
+    }
+  })
+
+  it('refuses a planted worktree pointer whose top contains its own main', async () => {
+    const { root, repo, base } = await rooted()
+    const linked = join(root, 'central', 'real')
+    git(repo, 'worktree', 'add', '-q', '-b', 'wd/real', linked)
+    writeFileSync(join(root, '.git'), `gitdir: ${join(repo, '.git', 'worktrees', 'real')}\n`)
+    const home = join(root, 'home')
+    mkdirSync(home)
+    expect((await call(base, '/sessions', 'POST', { cwd: home })).status).toBe(403)
+  })
+})
+
 describe('git output parsing', () => {
   it('reads porcelain worktree entries, including prunable, bare and unborn ones', () => {
     const list = [

@@ -115,7 +115,9 @@ and more. Three levers keep that safe:
 
 - **`allowedCwdRoots`** - session `cwd` (and job `session.cwd`) must resolve inside one of these
   roots. `/sdk-sessions` follows the same policy: a `dir` must be inside the roots, and a listing
-  without one is filtered down to the sessions whose `cwd` is. Strongly recommended.
+  without one is filtered down to the sessions whose `cwd` is. A cwd inside a linked git worktree
+  also passes when that worktree's main checkout lies inside a root, so central worktrees
+  (`~/.workerdeck/worktrees/...`) need no root of their own. Strongly recommended.
 - **`buildRunnerConfig`** - map/patch every incoming `CreateSessionRequest` (client sessions and
   queue jobs alike) into the actual runner config: inject `env`, strip or override
   `mcpServers`, force `allowedTools`/`disallowedTools`, pin `permissionMode`.
