@@ -445,7 +445,6 @@ fn face_fn(fn_name: &str, a: &Args) -> Value {
                 size: field("size").and_then(Value::as_f64).unwrap(),
                 id: field("id").and_then(Value::as_str).unwrap(),
                 context: field("context").and_then(Value::as_f64),
-                threshold: field("threshold").and_then(Value::as_f64),
                 phase: field("phase").and_then(Value::as_str),
                 theme: serde_json::from_value::<FaceTheme>(field("theme").cloned().unwrap()).unwrap(),
             });

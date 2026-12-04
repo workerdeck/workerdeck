@@ -2233,7 +2233,7 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
   exit animations stay on the compositor. `term-shimmer` matters most: `background-position` never
   composites, so free-running it repaints the transcript every vsync. `[data-face-paused]` and
   `.wd-face[data-paused]` stay frozen.
-  The agent card also fills the backdrop to context use, amber from `CONTEXT_WRAP_UP_DEFAULT`.
+  Every agent row, team members included, fills the backdrop to context use: amber from `CONTEXT_CAUTION` (30%), coral from `CONTEXT_CRITICAL` (50%), one `contextWarning` rule in TS and Rust.
 
 ## Relay (cross-gateway peers)
 

@@ -3,7 +3,7 @@ import type { SessionRow, SessionState } from '@workerdeck/protocol'
 import { EngineIcon, vendorColor, vendorMarkClass } from './EngineIcon.tsx'
 import { SessionStatusIcon } from './SessionStatusIcon.tsx'
 import { useMotionClock } from './motion-clock.ts'
-import { CONTEXT_WRAP_UP_DEFAULT, faceHtml, faceProjectOf, faceStateOf } from '../../lib/face-svg.ts'
+import { contextWarning, faceHtml, faceProjectOf, faceStateOf } from '../../lib/face-svg.ts'
 import { cn } from '../../lib/utils.ts'
 
 export interface AgentAvatarProps {
@@ -11,9 +11,8 @@ export interface AgentAvatarProps {
   size?: number
   // The state the face draws; a folded lead passes its team's most urgent one.
   state?: SessionState
-  // Fills the backdrop to the session's context use, amber from `wrapUp` on.
+  // Fills the backdrop to the session's context use: amber from 30%, coral from 50%.
   context?: boolean
-  wrapUp?: number
   badge?: boolean
   title?: string
   className?: string
@@ -24,7 +23,6 @@ export function AgentAvatar({
   size = 32,
   state,
   context = false,
-  wrapUp = CONTEXT_WRAP_UP_DEFAULT,
   badge = true,
   title,
   className,
@@ -35,7 +33,7 @@ export function AgentAvatar({
   const agent = info.agent
   if (!agent) {
     return (
-      <EngineTile row={row} size={size} state={state} badge={badge} context={context} wrapUp={wrapUp} title={title} className={className} />
+      <EngineTile row={row} size={size} state={state} badge={badge} context={context} title={title} className={className} />
     )
   }
   const usage = context ? info.contextUsage : undefined
@@ -46,7 +44,7 @@ export function AgentAvatar({
     size,
     id,
     phase: agent.id,
-    ...(usage ? { context: usage.percentage / 100, threshold: wrapUp } : {}),
+    ...(usage ? { context: usage.percentage / 100 } : {}),
   })
   const reading = usage ? `Context ${usage.percentage.toFixed(0)}%` : undefined
   return (
@@ -68,7 +66,6 @@ function EngineTile({
   state,
   badge,
   context,
-  wrapUp = CONTEXT_WRAP_UP_DEFAULT,
   title,
   className,
 }: Required<Pick<AgentAvatarProps, 'row' | 'size' | 'badge'>> & AgentAvatarProps) {
@@ -78,7 +75,7 @@ function EngineTile({
   const badgeSize = size >= 28 ? 14 : 11
   const usage = context ? info.contextUsage : undefined
   const level = usage ? Math.min(100, Math.max(0, usage.percentage)) : 0
-  const warn = usage !== undefined && usage.percentage / 100 >= wrapUp
+  const warn = contextWarning(usage === undefined ? undefined : usage.percentage / 100)
   const vendor = vendorColor(engine, info.model)
   const tint = (share: number) => `color-mix(in oklab, ${vendor ?? 'var(--fg-4)'} ${share}%, var(--bg))`
   return (
@@ -95,7 +92,7 @@ function EngineTile({
             className="absolute inset-x-0 bottom-0"
             style={{
               height: `${level}%`,
-              background: warn ? 'color-mix(in oklab, var(--sw-amber-base) 45%, transparent)' : tint(48),
+              background: warn ? `color-mix(in oklab, var(--sw-${warn}-base) 45%, transparent)` : tint(48),
             }}
           />
         ) : null}

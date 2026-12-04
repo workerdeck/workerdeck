@@ -286,7 +286,6 @@ pub fn face_drawing(spec: FaceSpec, size: f64, dark: bool, show_context: bool) -
         size,
         id: "f",
         context: spec.context.filter(|_| show_context),
-        threshold: None,
         phase: Some(&spec.phase),
         theme: if dark { FaceTheme::Dark } else { FaceTheme::Light },
     });

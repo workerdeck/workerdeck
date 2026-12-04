@@ -144,8 +144,7 @@
           "id": "f",
           "phase": "mac:agent-1",
           "theme": "dark",
-          "context": 0.4,
-          "threshold": 0.5
+          "context": 0.4
         }
       ],
       [
@@ -1228,7 +1227,7 @@
                         "Z"
                       ]
                     ],
-                    "fill": "oklch(0.8 0.160 82)",
+                    "fill": "oklch(0.8 0.160 32)",
                     "opacity": 0.7
                   },
                   "children": []
@@ -1355,7 +1354,7 @@
                         "Z"
                       ]
                     ],
-                    "fill": "oklch(0.7 0.110 82)",
+                    "fill": "oklch(0.7 0.110 32)",
                     "opacity": 1
                   },
                   "children": []
@@ -1470,7 +1469,7 @@
                       ]
                     ],
                     "fill": "none",
-                    "stroke": "oklch(0.8 0.160 82)",
+                    "stroke": "oklch(0.8 0.160 32)",
                     "stroke-width": 1.1
                   },
                   "children": []
@@ -2101,7 +2100,7 @@
     {
       "tag": "svg",
       "attrs": {
-        "class": "wd-face st-attention",
+        "class": "wd-face st-attention warn",
         "style": {
           "--d": -1.193
         },
@@ -2319,8 +2318,8 @@
                         "Z"
                       ]
                     ],
-                    "fill": "oklch(0.48 0.080 58)",
-                    "opacity": 0.45
+                    "fill": "oklch(0.86 0.150 82)",
+                    "opacity": 0.7
                   },
                   "children": []
                 },
@@ -2446,8 +2445,123 @@
                         "Z"
                       ]
                     ],
-                    "fill": "oklch(0.48 0.080 58)",
-                    "opacity": 0.9
+                    "fill": "oklch(0.64 0.095 82)",
+                    "opacity": 1
+                  },
+                  "children": []
+                },
+                {
+                  "tag": "path",
+                  "attrs": {
+                    "class": "wave crest",
+                    "d": [
+                      [
+                        "M",
+                        -8,
+                        0
+                      ],
+                      [
+                        "Q",
+                        -6,
+                        -0.8,
+                        -4,
+                        0
+                      ],
+                      [
+                        "Q",
+                        -2,
+                        0.8,
+                        0,
+                        0
+                      ],
+                      [
+                        "Q",
+                        2,
+                        -0.8,
+                        4,
+                        0
+                      ],
+                      [
+                        "Q",
+                        6,
+                        0.8,
+                        8,
+                        0
+                      ],
+                      [
+                        "Q",
+                        10,
+                        -0.8,
+                        12,
+                        0
+                      ],
+                      [
+                        "Q",
+                        14,
+                        0.8,
+                        16,
+                        0
+                      ],
+                      [
+                        "Q",
+                        18,
+                        -0.8,
+                        20,
+                        0
+                      ],
+                      [
+                        "Q",
+                        22,
+                        0.8,
+                        24,
+                        0
+                      ],
+                      [
+                        "Q",
+                        26,
+                        -0.8,
+                        28,
+                        0
+                      ],
+                      [
+                        "Q",
+                        30,
+                        0.8,
+                        32,
+                        0
+                      ],
+                      [
+                        "Q",
+                        34,
+                        -0.8,
+                        36,
+                        0
+                      ],
+                      [
+                        "Q",
+                        38,
+                        0.8,
+                        40,
+                        0
+                      ],
+                      [
+                        "Q",
+                        42,
+                        -0.8,
+                        44,
+                        0
+                      ],
+                      [
+                        "Q",
+                        46,
+                        0.8,
+                        48,
+                        0
+                      ]
+                    ],
+                    "fill": "none",
+                    "stroke": "oklch(0.86 0.150 82)",
+                    "stroke-width": 1.1
                   },
                   "children": []
                 }
@@ -2977,7 +3091,7 @@
                         "Z"
                       ]
                     ],
-                    "fill": "oklch(0.8 0.160 82)",
+                    "fill": "oklch(0.8 0.160 32)",
                     "opacity": 0.7
                   },
                   "children": []
@@ -3104,7 +3218,7 @@
                         "Z"
                       ]
                     ],
-                    "fill": "oklch(0.7 0.110 82)",
+                    "fill": "oklch(0.7 0.110 32)",
                     "opacity": 1
                   },
                   "children": []
@@ -3219,7 +3333,7 @@
                       ]
                     ],
                     "fill": "none",
-                    "stroke": "oklch(0.8 0.160 82)",
+                    "stroke": "oklch(0.8 0.160 32)",
                     "stroke-width": 1.1
                   },
                   "children": []

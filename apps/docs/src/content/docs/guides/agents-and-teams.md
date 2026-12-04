@@ -161,7 +161,7 @@ Every agent wears a small robot: a head, an antenna, a visor, eyes and a mouth o
 backdrop, each part a kind and a colour. A new agent gets a random one in its project's colour. The
 robot also shows what the agent is doing: it blinks when idle, scans and types while working, holds
 up a `!` when it needs you, and dozes when its engine sleeps. On the agent's card the backdrop fills
-with its context use, and turns amber when it is time to wrap up.
+with its context use: amber from 30% as a first caution, coral from 50% when it is time to wrap up.
 
 *Change avatar* in a card's menu opens an editor: start from a few random robots, then pick each
 part's kind and colour. An agent can change its own with the `change_avatar` tool, either rerolling

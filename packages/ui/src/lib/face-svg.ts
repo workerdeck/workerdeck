@@ -19,7 +19,16 @@ import {
 export type FaceState = 'idle' | 'asleep' | 'starting' | 'working' | 'attention' | 'failed' | 'closed'
 export type FaceTheme = 'dark' | 'light'
 
-export const CONTEXT_WRAP_UP_DEFAULT = 0.4
+export const CONTEXT_CAUTION = 0.3
+export const CONTEXT_CRITICAL = 0.5
+
+// The swatch a context fill turns at each step: amber from the first caution, coral once it is critical.
+export function contextWarning(context: number | undefined): 'amber' | 'coral' | undefined {
+  if (context === undefined || context < CONTEXT_CAUTION) {
+    return undefined
+  }
+  return context >= CONTEXT_CRITICAL ? 'coral' : 'amber'
+}
 
 export function faceProjectOf(info: SessionInfo): FaceSwatch {
   return projectSwatch(info.project?.root ?? info.cwd ?? info.id)
@@ -102,8 +111,6 @@ export type FaceSvgOptions = {
   id: string
   // Context use 0 to 1; absent draws no fill.
   context?: number
-  // At or above it the fill turns to the wrap-up warning.
-  threshold?: number
   // A seed for the per-agent animation offset (the agent id), so a list never blinks in unison.
   phase?: string
   // A literal theme for a standalone file; absent paints with the CSS custom properties.
@@ -163,7 +170,7 @@ function faceParts(options: FaceSvgOptions): FaceParts {
   const pose = state === 'asleep' || state === 'closed' ? 'closed' : state === 'failed' ? 'x' : 'open'
   const tileColor = face.tile.color
   const tile = (attrs: string) => `<rect x="3" y="5" width="26" height="24" rx="${RADIUS[face.tile.shape]}" ${attrs}/>`
-  const warn = options.context !== undefined && options.context >= (options.threshold ?? 0.4)
+  const warn = contextWarning(options.context)
 
   const antenna = (): string => {
     const { kind, color: ref } = face.antenna
@@ -329,7 +336,7 @@ function faceParts(options: FaceSvgOptions): FaceParts {
       return undefined
     }
     const level = Math.min(1, Math.max(0, options.context))
-    const fill = warn ? color('amber', 'base') : swatchTone(face.backdrop, 'deep')
+    const fill = warn ? color(warn, 'base') : swatchTone(face.backdrop, 'deep')
     const wave = (amp: number, kind: string, opacity: number, paint = fill) => ({
       kind,
       path: `d="${waveTop(amp)}V40H-8Z" fill="${paint}" opacity="${opacity}"`,
@@ -337,9 +344,9 @@ function faceParts(options: FaceSvgOptions): FaceParts {
     return {
       tide: (32 * (1 - level)).toFixed(2),
       waves: [
-        warn ? wave(1.1, 'back', 0.7, color('amber', 'glow')) : wave(1.1, 'back', 0.45),
+        warn ? wave(1.1, 'back', 0.7, color(warn, 'glow')) : wave(1.1, 'back', 0.45),
         wave(0.8, 'front', warn ? 1 : 0.9),
-        ...(warn ? [{ kind: 'crest', path: `d="${waveTop(0.8)}" fill="none" stroke="${color('amber', 'glow')}" stroke-width="1.1"` }] : []),
+        ...(warn ? [{ kind: 'crest', path: `d="${waveTop(0.8)}" fill="none" stroke="${color(warn, 'glow')}" stroke-width="1.1"` }] : []),
       ],
     }
   }

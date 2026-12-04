@@ -1516,7 +1516,7 @@ const FACES: VmCase[] = [
       faceCall(FACE_NATIVE, 'idle', 40, { context: 0.22 }),
       faceCall(FACE_NATIVE, 'working', 40, { context: 0.55, theme: 'light' }),
       faceCall(FACE_STEEL, 'working', 32),
-      faceCall(FACE_STEEL, 'attention', 40, { project: 'copper', context: 0.4, threshold: 0.5 }),
+      faceCall(FACE_STEEL, 'attention', 40, { project: 'copper', context: 0.4 }),
       faceCall(FACE_ODD, 'asleep', 40, { theme: 'light', context: 1.3 }),
       faceCall(FACE_ODD, 'starting', 32, { project: 'olive' }),
       faceCall(FACE_SLIT, 'failed', 40, { context: -0.2 }),

@@ -208,7 +208,9 @@ export {
   type FaceViewProps,
 } from './components/agent/AvatarDialog.tsx'
 export {
-  CONTEXT_WRAP_UP_DEFAULT,
+  CONTEXT_CAUTION,
+  CONTEXT_CRITICAL,
+  contextWarning,
   FACE_HUES,
   FACE_TONE_VALUES,
   faceOklch,

@@ -7,7 +7,17 @@ use std::collections::HashMap;
 pub const FACE_SWATCHES: [&str; 12] =
     ["blue", "indigo", "violet", "rose", "coral", "copper", "amber", "olive", "green", "mint", "teal", "steel"];
 pub const FACE_TONES: [&str; 7] = ["wash", "base", "deep", "soft", "glow", "screen", "ink"];
-pub const CONTEXT_WRAP_UP_DEFAULT: f64 = 0.4;
+pub const CONTEXT_CAUTION: f64 = 0.3;
+pub const CONTEXT_CRITICAL: f64 = 0.5;
+
+// The web's `contextWarning`: amber from the first caution, coral once it is critical.
+pub fn context_warning(context: Option<f64>) -> Option<&'static str> {
+    match context {
+        Some(c) if c >= CONTEXT_CRITICAL => Some("coral"),
+        Some(c) if c >= CONTEXT_CAUTION => Some("amber"),
+        _ => None,
+    }
+}
 
 const PROJECT_SWATCHES: [&str; 8] = ["blue", "violet", "green", "copper", "rose", "teal", "olive", "indigo"];
 const TILE_KINDS: [&str; 3] = ["soft", "squircle", "boxy"];
@@ -429,7 +439,6 @@ pub struct FaceOptions<'a> {
     pub size: f64,
     pub id: &'a str,
     pub context: Option<f64>,
-    pub threshold: Option<f64>,
     pub phase: Option<&'a str>,
     pub theme: FaceTheme,
 }
@@ -647,19 +656,19 @@ pub fn face_tree(o: &FaceOptions) -> FaceNode {
             return Vec::new();
         };
         let level = context.clamp(0.0, 1.0);
-        let warn = level >= o.threshold.unwrap_or(CONTEXT_WRAP_UP_DEFAULT);
-        let fill = if warn { color(Some("amber"), "base") } else { swatch_tone(face.backdrop.as_deref(), "deep") };
+        let warn = context_warning(Some(level));
+        let fill = if let Some(tone) = warn { color(Some(tone), "base") } else { swatch_tone(face.backdrop.as_deref(), "deep") };
         let wave = |amp: f64, cls: &str, opacity: f64, paint: Paint| {
             path(vec![a("class", format!("wave {cls}")), d(&format!("{}V40H-8Z", wave_top(amp))), a("fill", paint), a("opacity", opacity)])
         };
-        let back = if warn { wave(1.1, "back", 0.7, color(Some("amber"), "glow")) } else { wave(1.1, "back", 0.45, fill.clone()) };
-        let mut tide = vec![back, wave(0.8, "front", if warn { 1.0 } else { 0.9 }, fill)];
-        if warn {
+        let back = if let Some(tone) = warn { wave(1.1, "back", 0.7, color(Some(tone), "glow")) } else { wave(1.1, "back", 0.45, fill.clone()) };
+        let mut tide = vec![back, wave(0.8, "front", if warn.is_some() { 1.0 } else { 0.9 }, fill)];
+        if let Some(tone) = warn {
             tide.push(path(vec![
                 a("class", "wave crest"),
                 d(&wave_top(0.8)),
                 a("fill", Paint::None),
-                a("stroke", color(Some("amber"), "glow")),
+                a("stroke", color(Some(tone), "glow")),
                 a("stroke-width", 1.1),
             ]));
         }
@@ -673,7 +682,7 @@ pub fn face_tree(o: &FaceOptions) -> FaceNode {
         ]
     };
 
-    let warn = o.context.is_some_and(|c| c >= o.threshold.unwrap_or(CONTEXT_WRAP_UP_DEFAULT));
+    let warn = context_warning(o.context).is_some();
     let mut children = vec![el("defs", Vec::new(), vec![el("clipPath", vec![a("id", id("t"))], vec![tile(Vec::new())])])];
     if state == FaceState::Attention && !small {
         children.push(rect(with(
@@ -1337,7 +1346,6 @@ mod tests {
             size: 40.0,
             id: "f",
             context: Some(0.6),
-            threshold: None,
             phase: Some("a"),
             theme: FaceTheme::Dark,
         }
