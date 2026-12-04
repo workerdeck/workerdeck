@@ -1,0 +1,51 @@
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { isProjectGlyph, PROJECT_NAME_MAX } from '@workerdeck/protocol'
+import type { ServerContext } from '../context.ts'
+import { fail, json, readJsonBody, requireMethod } from '../lib/http.ts'
+import { sessionCwdAllowed } from '../services/project-info.ts'
+
+// oxlint-disable-next-line no-control-regex
+const CONTROL_RE = /[\u0000-\u001f\u007f]/
+
+export async function handleProjectIdentity(ctx: ServerContext, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  requireMethod(req, 'GET', 'PUT')
+  if (req.method === 'GET') {
+    const dir = allowedDir(ctx, new URL(req.url ?? '/', 'http://internal').searchParams.get('dir'))
+    json(res, 200, ctx.projects.identity(dir))
+    return
+  }
+  const body = await readJsonBody(req, ctx.maxBodyBytes)
+  const dir = allowedDir(ctx, typeof body.dir === 'string' ? body.dir : null)
+  const name = optionalString(body.name, 'name')?.trim() || undefined
+  const glyph = optionalString(body.glyph, 'glyph') || undefined
+  if (name !== undefined && (name.length > PROJECT_NAME_MAX || CONTROL_RE.test(name))) {
+    fail(400, `name must be at most ${PROJECT_NAME_MAX} printable characters`)
+  }
+  if (glyph !== undefined && !isProjectGlyph(glyph)) {
+    fail(400, 'glyph must be a lucide icon name')
+  }
+  if (!name && !glyph) {
+    fail(400, 'name or glyph is required')
+  }
+  json(res, 201, ctx.projects.writeIdentity(dir, { name, glyph }))
+}
+
+function allowedDir(ctx: ServerContext, value: string | null): string {
+  if (!value || !value.startsWith('/') || value.includes('\0')) {
+    fail(400, 'dir must be an absolute path')
+  }
+  if (!sessionCwdAllowed(value, ctx.options.allowedCwdRoots)) {
+    fail(403, 'dir is outside the allowed roots')
+  }
+  return value
+}
+
+function optionalString(value: unknown, field: string): string | undefined {
+  if (value === undefined || value === null) {
+    return undefined
+  }
+  if (typeof value !== 'string') {
+    fail(400, `${field} must be a string`)
+  }
+  return value
+}

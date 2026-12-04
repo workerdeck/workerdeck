@@ -56,7 +56,7 @@ import {
   type ConversationRecovery,
   type GroupTarget,
 } from '@workerdeck/ui'
-import { Archive, ChevronDown, Layers, RefreshCw, Search, UserPlus } from 'lucide-react'
+import { Archive, ChevronDown, FolderPlus, Layers, RefreshCw, Search } from 'lucide-react'
 import { NewAgentDialog } from '@/components/NewAgentDialog.tsx'
 import { ConversationsDialog, PastAgentsDialog, type ConversationsTarget } from '@/components/ConversationsDialog.tsx'
 import { DeleteAgentDialog, type DeleteAgentTarget } from '@/components/DeleteAgentDialog.tsx'
@@ -65,7 +65,7 @@ import { SidebarBody, SidebarFrame } from './SidebarFrame.tsx'
 import { clientFor, hostById, primaryHost } from '@/lib/hosts.ts'
 import { getSearchShown, setSearchShown } from '@/lib/sidebar.ts'
 import { useProjectIcons } from '@workerdeck/react'
-import { useSessionRows, useSessions } from '@/hooks/useSessions.ts'
+import { useSessionRows, useSessions, type HostSnapshot } from '@/hooks/useSessions.ts'
 import { useHostMeta } from '@/hooks/useHostMeta.ts'
 import { useViewConfig } from '@/hooks/useViewConfig.ts'
 
@@ -417,25 +417,25 @@ export function SessionsSidebar() {
       search: task.toolUseId ? { reveal: task.toolUseId, rn: ++revealNonce.current } : {},
     })
 
-  const newAgent = (
-    <Button variant="ghost" size="icon-sm" aria-label="New agent" title="New agent" onClick={() => startAgent({})}>
-      <UserPlus className="size-4" />
+  const newProject = (
+    <Button variant="ghost" size="icon-sm" aria-label="New project" title="New project" onClick={() => startAgent({})}>
+      <FolderPlus className="size-4" />
     </Button>
   )
   const create = (
     <span className="flex items-center">
-      {newAgent}
+      {newProject}
       <Menu>
         <MenuTrigger
           render={
-            <Button variant="ghost" size="icon-sm" aria-label="More ways to start" title="New or past agents" className="w-4">
+            <Button variant="ghost" size="icon-sm" aria-label="More ways to start" title="New project or past agents" className="w-4">
               <ChevronDown className="size-3" />
             </Button>
           }
         />
         <MenuContent>
           <MenuItem onClick={() => startAgent({})}>
-            <UserPlus className="size-3.5 text-fg-3" /> New agent
+            <FolderPlus className="size-3.5 text-fg-3" /> New project…
           </MenuItem>
           <MenuItem onClick={() => setPastAgents(true)}>
             <Archive className="size-3.5 text-fg-3" /> Past agents…
@@ -450,7 +450,7 @@ export function SessionsSidebar() {
       <SidebarFrame
         section="sessions"
         title="Sessions"
-        railActions={newAgent}
+        railActions={newProject}
         actions={
           <>
             <Button
@@ -529,11 +529,10 @@ export function SessionsSidebar() {
                 onAction={(action) => onCardAction(row, action)}
               />
             )}
-            emptyState={<Empty icon={<Layers />} title="No sessions yet" description={<>Start an agent from the button above.</>} />}
+            emptyState={<Empty icon={<Layers />} title="No sessions yet" description={<>Start a project from the button above.</>} />}
           />
         </SidebarBody>
       </SidebarFrame>
-
 
       <NewAgentDialog
         open={creatingAgent}
@@ -543,6 +542,8 @@ export function SessionsSidebar() {
         agentDefaults={createHostId ? agentDefaults[createHostId] : undefined}
         target={target}
         gatewayName={createGatewayName}
+        gateways={createGateways(snapshots, createHostId)}
+        onGatewayChange={(hostId) => setTarget({ hostId })}
         onCreated={(id) => {
           setCreatingAgent(false)
           openCreated(id)
@@ -627,6 +628,11 @@ async function loadRecovery(row: SessionRow): Promise<ConversationRecovery | und
     ?.conversations(row.info.id)
     .catch(() => undefined)
   return answer && conversationRecovery(answer)
+}
+
+function createGateways(snapshots: HostSnapshot[], selected: string | undefined): { id: string; name: string }[] {
+  const gateways = snapshots.map((snap) => ({ id: snap.host.id, name: snap.host.name }))
+  return [...gateways.filter((g) => g.id === selected), ...gateways.filter((g) => g.id !== selected)]
 }
 
 function conversationsTarget(row: SessionRow): ConversationsTarget {

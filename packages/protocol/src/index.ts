@@ -906,6 +906,24 @@ export type ProjectInfo = {
   shortcode?: string
 }
 
+export const PROJECT_IDENTITY_ROUTE = '/projects/identity'
+export const PROJECT_NAME_MAX = 80
+export const PROJECT_GLYPH_MAX = 64
+
+export type ProjectIdentityRequest = { dir: string; name?: string; glyph?: string }
+
+// `marker` is whether `dir` itself holds a `.workerdeck.json`; `project` is what a session in `dir` resolves to,
+// which may come from a marker further up.
+export type ProjectIdentity = { dir: string; marker: boolean; project?: ProjectInfo }
+
+export function isProjectGlyph(name: string): boolean {
+  return name.length <= PROJECT_GLYPH_MAX && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(name)
+}
+
+export function projectIdentityQuery(dir: string): string {
+  return `?dir=${encodeURIComponent(dir)}`
+}
+
 // Who wrote a `user_message` when it was not the person at the keyboard. Absent means the human;
 // `peer` is another session on this or a sibling gateway, delivered through the peer tools.
 export type MessageOrigin = {

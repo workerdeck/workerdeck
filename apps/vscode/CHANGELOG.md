@@ -18,6 +18,9 @@ gateway and protocol it talks to.
 
 ### Changed
 
+- **New Project replaces New Agent in the Agents title bar.** Pick a gateway and a folder, optionally
+  name the project (written to the folder's `.workerdeck.json` when it has none), then set up its
+  first agent. A project heading's `+` still starts another agent in that project.
 - **Requires VS Code 1.146 or newer.**
 - Claude sessions run on Claude Code 2.1.328 (agent SDK 0.3.328), Codex sessions on codex 0.170.
 

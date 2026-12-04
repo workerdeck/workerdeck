@@ -1,15 +1,22 @@
 import { createHash } from 'node:crypto'
-import { lstatSync, realpathSync } from 'node:fs'
+import { lstatSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
-import type { ProjectIcon, ProjectInfo, SessionInfo, SessionWorktree } from '@workerdeck/protocol'
+import {
+  isProjectGlyph,
+  PROJECT_NAME_MAX,
+  type ProjectIcon,
+  type ProjectIdentity,
+  type ProjectInfo,
+  type SessionInfo,
+  type SessionWorktree,
+} from '@workerdeck/protocol'
+import { fail } from '../lib/http.ts'
 import { cwdAllowed } from '../lib/profile-env.ts'
 import { contained, readContained } from './host-files.ts'
 
 const PROJECT_FILE = '.workerdeck.json'
 const MAX_PROJECT_FILE_BYTES = 64 * 1024
 export const MAX_PROJECT_ICON_BYTES = 512 * 1024
-const MAX_NAME_CHARS = 80
-const GLYPH_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/
 const SHORTCODE_RE = /^[A-Z0-9]{2,5}$/
 const MAX_GIT_POINTER_BYTES = 4096
 const GITDIR_RE = /^gitdir:[ \t]*([^\r\n]+?)[ \t]*\r?$/m
@@ -69,6 +76,33 @@ export class ProjectInfoService {
     return this.#resolve(cwd).icon
   }
 
+  identity(dir: string): ProjectIdentity {
+    const { project } = this.#resolve(dir)
+    return { dir, marker: hasMarker(dir), ...(project ? { project } : {}) }
+  }
+
+  writeIdentity(dir: string, fields: { name?: string; glyph?: string }): ProjectIdentity {
+    const real = realpathOrUndefined(dir)
+    if (!real || !statSync(real).isDirectory()) {
+      fail(400, 'dir must be an existing directory')
+    }
+    const content = { ...(fields.name ? { name: fields.name } : {}), ...(fields.glyph ? { icon: fields.glyph } : {}) }
+    try {
+      writeFileSync(join(real, PROJECT_FILE), JSON.stringify(content, null, 2) + '\n', { flag: 'wx', mode: 0o644 })
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+        fail(409, 'the folder already has a project file')
+      }
+      throw error
+    }
+    for (const key of this.#byCwd.keys()) {
+      if (contained(dir, key) || contained(real, key)) {
+        this.#byCwd.delete(key)
+      }
+    }
+    return this.identity(dir)
+  }
+
   #resolve(cwd: string): Resolution {
     const now = Date.now()
     const held = this.#byCwd.get(cwd)
@@ -85,6 +119,15 @@ export class ProjectInfoService {
     const fresh = { ...discover(cwd), expiresAt: now + this.#ttlMs }
     this.#byCwd.set(cwd, fresh)
     return fresh
+  }
+}
+
+function hasMarker(dir: string): boolean {
+  try {
+    lstatSync(join(dir, PROJECT_FILE))
+    return true
+  } catch {
+    return false
   }
 }
 
@@ -265,7 +308,7 @@ function tryLoad(file: string, root: string): Discovery | undefined {
     return undefined
   }
   const raw = parsed as { name?: unknown; icon?: unknown; shortcode?: unknown }
-  const declared = typeof raw.name === 'string' ? raw.name.trim().slice(0, MAX_NAME_CHARS) : ''
+  const declared = typeof raw.name === 'string' ? raw.name.trim().slice(0, PROJECT_NAME_MAX) : ''
   const name = declared || basename(root)
   const icon = classifyIcon(raw.icon, root)
   const shortcode = classifyShortcode(raw.shortcode)
@@ -292,7 +335,7 @@ function classifyIcon(value: unknown, root: string): { wire: ProjectIcon; resolv
   const lower = declared.toLowerCase()
   const mediaType: IconMediaType | undefined = lower.endsWith('.png') ? 'image/png' : lower.endsWith('.svg') ? 'image/svg+xml' : undefined
   if (!mediaType) {
-    if (!GLYPH_RE.test(declared) || declared.length > 64) {
+    if (!isProjectGlyph(declared)) {
       return undefined
     }
     return { wire: { type: 'glyph', name: declared } }

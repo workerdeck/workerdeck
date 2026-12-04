@@ -60,6 +60,8 @@ Routes (default `basePath: '/v1'`):
 | `WS /v1/sessions/:id/ws?afterSeq=n` | Attach: `attached` frame, replay past `n`, then live events |
 | `POST /v1/sessions/:id/permissions/:requestId` | Resolve a pending approval over REST |
 | `GET /v1/sdk-sessions?dir=…` | List the Agent SDK's on-disk sessions to offer resume |
+| `GET /v1/projects/identity?dir=<folder>` | What a session in `dir` resolves to (`ProjectIdentity`: `project`, and `marker` when `dir` itself holds a `.workerdeck.json`). `dir` must pass the session cwd check (operator) |
+| `PUT /v1/projects/identity` | Writes `.workerdeck.json` into an existing `dir` (`ProjectIdentityRequest`: `dir`, `name?`, `glyph?`, at least one). Created exclusively, so an existing or symlinked file is a 409 and is never followed or overwritten (operator) |
 | `GET /v1/worktrees?project=<root>` | The project's git worktrees (`WorktreeInventory`): status, homes, shells (operator) |
 | `GET /v1/worktrees/archive?project=<root>&path=<worktree>` | Archive preflight (`WorktreeArchivePreflight`): refusals, ignored paths to be deleted, unmerged count (operator) |
 | `POST /v1/worktrees/archive` | `git worktree remove`, never `--force` (`WorktreeArchiveRequest`); 409 with the preflight when it refuses (operator) |

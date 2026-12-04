@@ -178,10 +178,10 @@
     },
     "commands": [
       {
-        "command": "workerdeck.newAgent",
-        "title": "New Agent",
+        "command": "workerdeck.newProject",
+        "title": "New Project",
         "category": "WorkerDeck",
-        "icon": "$(add)"
+        "icon": "$(new-folder)"
       },
       {
         "command": "workerdeck.pastAgents",
@@ -817,7 +817,7 @@
           "group": "navigation@1"
         },
         {
-          "command": "workerdeck.newAgent",
+          "command": "workerdeck.newProject",
           "when": "view == workerdeck.sessions",
           "group": "navigation@1"
         },
