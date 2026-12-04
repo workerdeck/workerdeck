@@ -11,10 +11,16 @@ export type HostFileRoot = {
   readonly canonical: string
 }
 
-export type HostFileRoots = { readonly roots: readonly HostFileRoot[] }
+// `linked` widens the roots to a linked worktree whose main lies inside one (`linkedWorktreeRoot`, the cwd rule): it
+// returns that worktree's realpath top, which then acts as a root for the request.
+export type HostFileRoots = {
+  readonly roots: readonly HostFileRoot[]
+  readonly linked?: (canonical: string, admits: (main: string) => boolean) => string | undefined
+}
 
-export function createHostFileRoots(roots: string[]): HostFileRoots {
+export function createHostFileRoots(roots: string[], linked?: HostFileRoots['linked']): HostFileRoots {
   return {
+    ...(linked ? { linked } : {}),
     roots: roots.map((configured) => {
       if (invalidRequest(configured)) {
         throw new Error(`createHostFileRoots: root must be an absolute path: ${JSON.stringify(configured)}`)
@@ -59,7 +65,12 @@ export function contained(rootCanonical: string, candidate: string): boolean {
 }
 
 function rootContaining(roots: HostFileRoots, canonical: string): HostFileRoot | undefined {
-  return roots.roots.find((root) => contained(root.canonical, canonical))
+  const root = roots.roots.find((r) => contained(r.canonical, canonical))
+  if (root || !roots.linked) {
+    return root
+  }
+  const top = roots.linked(canonical, (main) => roots.roots.some((r) => contained(r.canonical, main)))
+  return top === undefined ? undefined : { configured: top, canonical: top }
 }
 
 export function resolveExisting(roots: HostFileRoots, requested: string): ResolveOutcome {

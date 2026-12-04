@@ -209,21 +209,23 @@ function mapToMain(project: ProjectInfo, markerDir: string, worktree: SessionWor
 // A linked worktree whose top contains its own main (a `.git` file planted in a home directory) widens nothing; a
 // nested repository or submodule inside a qualifying worktree still passes through it.
 export function sessionCwdAllowed(cwd: string, roots: string[] | undefined): boolean {
-  if (cwdAllowed(cwd, roots)) {
-    return true
-  }
-  let dir = isAbsolute(cwd) && !cwd.includes('\0') ? realpathOrUndefined(cwd) : undefined
+  return cwdAllowed(cwd, roots) || linkedWorktreeRoot(cwd, (main) => cwdAllowed(main, roots)) !== undefined
+}
+
+// The realpath of the enclosing linked worktree's top whose main `admits` accepts, or undefined.
+export function linkedWorktreeRoot(path: string, admits: (main: string) => boolean): string | undefined {
+  let dir = isAbsolute(path) && !path.includes('\0') ? realpathOrUndefined(path) : undefined
   while (dir !== undefined) {
     if (hasDotGit(dir)) {
       const worktree = readWorktree(dir)
-      if (worktree && !worktree.primary && !contained(worktree.root, worktree.main) && cwdAllowed(worktree.main, roots)) {
-        return true
+      if (worktree && !worktree.primary && !contained(worktree.root, worktree.main) && admits(worktree.main)) {
+        return worktree.root
       }
     }
     const parent = dirname(dir)
     dir = parent === dir ? undefined : parent
   }
-  return false
+  return undefined
 }
 
 function hasDotGit(dir: string): boolean {

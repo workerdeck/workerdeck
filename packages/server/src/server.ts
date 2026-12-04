@@ -63,7 +63,7 @@ import { SpendLedger } from './services/spend-ledger.ts'
 import { createRelayLink } from './services/peer-relay.ts'
 import { TeamLinks } from './services/team-links.ts'
 import { createPeerService } from './services/peers.ts'
-import { ProjectInfoService } from './services/project-info.ts'
+import { linkedWorktreeRoot, ProjectInfoService } from './services/project-info.ts'
 import { SessionRegistry } from './services/registry.ts'
 import { OwnerService } from './services/owners.ts'
 import { createSessionFactory, type SessionFactory } from './services/session-factory.ts'
@@ -501,7 +501,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     : undefined
 
   const hostFileRootPaths = options.hostFiles?.roots ?? options.allowedCwdRoots
-  const hostFiles = hostFileRootPaths?.length ? createHostFileRoots(hostFileRootPaths) : null
+  const hostFiles = hostFileRootPaths?.length ? createHostFileRoots(hostFileRootPaths, linkedWorktreeRoot) : null
 
   const history =
     options.historyReader ?? createHistoryReader({ profile: (name) => profiles.get(name), sessionEnvFor: factory.sessionEnvFor })

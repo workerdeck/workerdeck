@@ -2634,8 +2634,10 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
   main (a `.git` file planted in a home directory) widens nothing. Worktrees of bare or
   `--separate-git-dir` repositories never pass. **Trust statement:** whoever can write an in-root
   repository's `.git` can make any directory they can also write a valid session cwd; `git worktree add`
-  is exactly that, which is the point of the rule. Profile `configDir` roots and host-file roots are not
-  widened. Every root comparison (`cwdAllowed`) is by realpath, resolved through the deepest existing
+  is exactly that, which is the point of the rule. Host-file roots widen the same way (`linkedWorktreeRoot`
+  passed to `createHostFileRoots`: the worktree's realpath top acts as the root for that request, so it is
+  never an entry itself and `/fs/roots` still lists only the configured roots); profile `configDir` roots
+  are not widened. Every root comparison (`cwdAllowed`) is by realpath, resolved through the deepest existing
   ancestor, so a symlink inside a root that points outside is refused and a path not created yet is judged
   by where it would land; an entry that exists but does not resolve (a dangling link, a loop) matches no root.
 

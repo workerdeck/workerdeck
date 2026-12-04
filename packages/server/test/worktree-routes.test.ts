@@ -317,6 +317,54 @@ describe('cwd roots and linked worktrees', () => {
   })
 })
 
+describe('host files and linked worktrees', () => {
+  async function hosted() {
+    const root = realpathSync(await stateDir())
+    const projects = join(root, 'projects')
+    const repo = join(projects, 'repo')
+    mkdirSync(repo, { recursive: true })
+    git(root, 'init', '-q', repo)
+    git(repo, 'commit', '-q', '--allow-empty', '-m', 'init')
+    const server = createWorkerServer({ allowUnauthenticated: true, allowedCwdRoots: [projects], hostFiles: { write: true } })
+    servers.push(server)
+    const { base } = await listenOn(server)
+    return { root, projects, repo, base }
+  }
+
+  const q = (path: string) => encodeURIComponent(path)
+
+  it('lists, reads, finds and writes inside a linked worktree whose main lies inside a root', async () => {
+    const { root, projects, repo, base } = await hosted()
+    const linked = join(root, 'central', 'repo', 'feat')
+    git(repo, 'worktree', 'add', '-q', '-b', 'wd/feat', linked)
+    mkdirSync(join(linked, 'src'))
+    writeFileSync(join(linked, 'src', 'main.ts'), 'export {}\n')
+    const listed = await call<{ entries: { name: string }[] }>(base, `/fs/list?path=${q(linked)}`)
+    expect(listed.status).toBe(200)
+    expect(listed.body.entries.map((e) => e.name)).toContain('src')
+    expect((await call(base, `/fs/read?path=${q(join(linked, 'src', 'main.ts'))}`)).status).toBe(200)
+    const found = await call<{ matches: { path: string }[] }>(base, `/fs/find?path=${q(linked)}&q=main`)
+    expect(found.body.matches.length).toBeGreaterThan(0)
+    expect((await call(base, '/fs/write', 'PUT', { path: join(linked, 'src', 'new.ts'), content: 'x' })).status).toBe(200)
+    const roots = await call<{ roots: { path: string }[] }>(base, '/fs/roots')
+    expect(roots.body.roots.map((r) => r.path)).toEqual([projects])
+  })
+
+  it('refuses a worktree whose main lies outside every root, and never offers the worktree top as an entry', async () => {
+    const { root, repo, base } = await hosted()
+    const outsideRepo = join(root, 'elsewhere', 'repo')
+    git(root, 'init', '-q', outsideRepo)
+    git(outsideRepo, 'commit', '-q', '--allow-empty', '-m', 'init')
+    const other = join(root, 'central', 'other')
+    git(outsideRepo, 'worktree', 'add', '-q', '-b', 'wd/other', other)
+    expect((await call(base, `/fs/list?path=${q(other)}`)).status).toBe(404)
+    const linked = join(root, 'central', 'feat')
+    git(repo, 'worktree', 'add', '-q', '-b', 'wd/feat', linked)
+    expect((await call(base, '/fs/delete', 'POST', { path: linked, recursive: true })).status).toBe(404)
+    expect(existsSync(linked)).toBe(true)
+  })
+})
+
 describe('git output parsing', () => {
   it('reads porcelain worktree entries, including prunable, bare and unborn ones', () => {
     const list = [
