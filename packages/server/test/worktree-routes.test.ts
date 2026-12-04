@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentResponse, SessionInfo, WorktreeArchivePreflight, WorktreeInventory } from '@workerdeck/protocol'
@@ -219,6 +219,101 @@ describe('worktree hardening', () => {
     git(repo, 'worktree', 'add', '-q', '-b', 'wd/gone', gone)
     execFileSync('rm', ['-rf', gone])
     expect((await call<WorktreeArchivePreflight>(base, preflightPath(repo, gone))).body.refusals).toEqual(['prunable'])
+  })
+})
+
+describe('cwd roots and linked worktrees', () => {
+  async function rooted() {
+    const root = realpathSync(await stateDir())
+    const projects = join(root, 'projects')
+    const repo = join(projects, 'repo')
+    mkdirSync(repo, { recursive: true })
+    git(root, 'init', '-q', repo)
+    git(repo, 'commit', '-q', '--allow-empty', '-m', 'init')
+    const harness = fakeHarness()
+    const server = createWorkerServer({
+      allowUnauthenticated: true,
+      allowedCwdRoots: [projects],
+      buildRunnerConfig: (req) => ({ ...req, queryFn: harness.queryFn }),
+    })
+    servers.push(server)
+    const { base } = await listenOn(server)
+    return { root, repo, base }
+  }
+
+  it('accepts a cwd in a linked worktree whose main lies inside a root', async () => {
+    const { root, repo, base } = await rooted()
+    const linked = join(root, 'central', 'repo', 'feat')
+    git(repo, 'worktree', 'add', '-q', '-b', 'wd/feat', linked)
+    mkdirSync(join(linked, 'src'))
+    expect((await call(base, '/sessions', 'POST', { cwd: join(linked, 'src') })).status).toBe(201)
+  })
+
+  it('refuses a linked worktree whose main lies outside every root, and a plain dir outside', async () => {
+    const { root, base } = await rooted()
+    const outsideRepo = join(root, 'elsewhere', 'repo')
+    git(root, 'init', '-q', outsideRepo)
+    git(outsideRepo, 'commit', '-q', '--allow-empty', '-m', 'init')
+    const linked = join(root, 'central', 'other')
+    git(outsideRepo, 'worktree', 'add', '-q', '-b', 'wd/other', linked)
+    const plain = join(root, 'plain')
+    mkdirSync(plain)
+    for (const cwd of [linked, plain]) {
+      const refused = await call<{ error: string }>(base, '/sessions', 'POST', { cwd })
+      expect(refused.status).toBe(403)
+      expect(refused.body.error).toBe('cwd is outside the allowed roots')
+    }
+  })
+
+  it('refuses a symlink inside a root that points outside, and judges a path not yet created by its parent', async () => {
+    const { root, repo, base } = await rooted()
+    const outside = join(root, 'outside')
+    mkdirSync(outside)
+    const link = join(repo, 'escape')
+    symlinkSync(outside, link)
+    expect((await call(base, '/sessions', 'POST', { cwd: link })).status).toBe(403)
+    expect((await call(base, '/sessions', 'POST', { cwd: join(link, 'deeper') })).status).toBe(403)
+    expect((await call(base, '/sessions', 'POST', { cwd: join(repo, 'not-yet') })).status).not.toBe(403)
+    const dangling = join(repo, 'dangling')
+    symlinkSync(join(outside, 'not-there-yet'), dangling)
+    expect((await call(base, '/sessions', 'POST', { cwd: dangling })).status).toBe(403)
+    expect((await call(base, '/sessions', 'POST', { cwd: join(dangling, 'deeper') })).status).toBe(403)
+  })
+
+  it('refuses a sibling directory whose pointer names an existing worktree it is not', async () => {
+    const { root, repo, base } = await rooted()
+    git(repo, 'worktree', 'add', '-q', '-b', 'wd/real', join(root, 'central', 'real'))
+    const planted = join(root, 'planted')
+    mkdirSync(planted)
+    writeFileSync(join(planted, '.git'), `gitdir: ${join(repo, '.git', 'worktrees', 'real')}\n`)
+    expect((await call(base, '/sessions', 'POST', { cwd: planted })).status).toBe(403)
+  })
+
+  it('accepts a nested clone or a submodule inside a qualifying linked worktree', async () => {
+    const { root, repo, base } = await rooted()
+    const seed = join(root, 'seed')
+    git(root, 'init', '-q', seed)
+    git(seed, 'commit', '-q', '--allow-empty', '-m', 'seed')
+    git(repo, '-c', 'protocol.file.allow=always', 'submodule', '-q', 'add', seed, 'vendor/seed')
+    git(repo, 'commit', '-qm', 'submodule')
+    const linked = join(root, 'central', 'feat')
+    git(repo, 'worktree', 'add', '-q', '-b', 'wd/feat', linked)
+    git(linked, '-c', 'protocol.file.allow=always', 'submodule', '-q', 'update', '--init')
+    const nested = join(linked, 'scratch', 'clone')
+    git(root, 'init', '-q', nested)
+    for (const cwd of [join(linked, 'vendor', 'seed'), nested]) {
+      expect((await call(base, '/sessions', 'POST', { cwd })).status).toBe(201)
+    }
+  })
+
+  it('refuses a planted worktree pointer whose top contains its own main', async () => {
+    const { root, repo, base } = await rooted()
+    const linked = join(root, 'central', 'real')
+    git(repo, 'worktree', 'add', '-q', '-b', 'wd/real', linked)
+    writeFileSync(join(root, '.git'), `gitdir: ${join(repo, '.git', 'worktrees', 'real')}\n`)
+    const home = join(root, 'home')
+    mkdirSync(home)
+    expect((await call(base, '/sessions', 'POST', { cwd: home })).status).toBe(403)
   })
 })
 

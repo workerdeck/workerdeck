@@ -2625,6 +2625,20 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
   the stored job record, and the four policies a smuggled key used to defeat) and
   `queue/test/queue.test.ts`.
 
+- **`allowedCwdRoots` also admits a linked worktree whose main is inside a root.** Session, job and
+  cut creation and `/sdk-sessions` call `sessionCwdAllowed` (`services/project-info.ts`): a cwd outside
+  every root still passes when some enclosing linked worktree (walking up past nested clones and
+  submodules) has its main checkout inside a root, read from the same pointer files as project identity
+  with no git process. The pointers must agree both ways (`.git` names an admin dir under the main's
+  `.git/worktrees/`, whose `gitdir` points back at that `.git`), and a worktree top that contains its own
+  main (a `.git` file planted in a home directory) widens nothing. Worktrees of bare or
+  `--separate-git-dir` repositories never pass. **Trust statement:** whoever can write an in-root
+  repository's `.git` can make any directory they can also write a valid session cwd; `git worktree add`
+  is exactly that, which is the point of the rule. Profile `configDir` roots and host-file roots are not
+  widened. Every root comparison (`cwdAllowed`) is by realpath, resolved through the deepest existing
+  ancestor, so a symlink inside a root that points outside is refused and a path not created yet is judged
+  by where it would land; an entry that exists but does not resolve (a dangling link, a loop) matches no root.
+
 ## Profile accounts (`claude setup-token` broker, `ProfileInfo.account`)
 
 - **The CLI does the OAuth, we only relay.** `server/src/accounts/setup-token.ts` runs the official

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { lstatSync, realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import type { ProjectIcon, ProjectInfo, SessionInfo, SessionWorktree } from '@workerdeck/protocol'
+import { cwdAllowed } from '../lib/profile-env.ts'
 import { contained, readContained } from './host-files.ts'
 
 const PROJECT_FILE = '.workerdeck.json'
@@ -137,6 +138,26 @@ function mapToMain(project: ProjectInfo, markerDir: string, worktree: SessionWor
   return { ...project, root, ...(unnamed ? { name: basename(root) } : {}) }
 }
 
+// A linked worktree whose top contains its own main (a `.git` file planted in a home directory) widens nothing; a
+// nested repository or submodule inside a qualifying worktree still passes through it.
+export function sessionCwdAllowed(cwd: string, roots: string[] | undefined): boolean {
+  if (cwdAllowed(cwd, roots)) {
+    return true
+  }
+  let dir = isAbsolute(cwd) && !cwd.includes('\0') ? realpathOrUndefined(cwd) : undefined
+  while (dir !== undefined) {
+    if (hasDotGit(dir)) {
+      const worktree = readWorktree(dir)
+      if (worktree && !worktree.primary && !contained(worktree.root, worktree.main) && cwdAllowed(worktree.main, roots)) {
+        return true
+      }
+    }
+    const parent = dirname(dir)
+    dir = parent === dir ? undefined : parent
+  }
+  return false
+}
+
 function hasDotGit(dir: string): boolean {
   try {
     lstatSync(join(dir, '.git'))
@@ -147,8 +168,8 @@ function hasDotGit(dir: string): boolean {
 }
 
 // A linked worktree maps to its main only when the common dir is that main's own `.git` directory, which rules out
-// bare repositories, submodules and `--separate-git-dir` layouts; the admin dir must sit in that common dir, so a
-// forged `.git` file cannot claim another repository's identity.
+// bare repositories, submodules and `--separate-git-dir` layouts; the admin dir must sit in that common dir and point
+// back at this `.git`, so a forged `.git` file cannot claim another repository's identity.
 function readWorktree(top: string): SessionWorktree | undefined {
   const dotGit = join(top, '.git')
   let stat
@@ -175,10 +196,23 @@ function readWorktree(top: string): SessionWorktree | undefined {
   }
   const main = dirname(common)
   const adminDir = realpathOrUndefined(gitdir)
-  if (main === top || !adminDir || dirname(adminDir) !== join(common, 'worktrees') || realpathOrUndefined(join(main, '.git')) !== common) {
+  const backlink = readPointer(join(gitdir, 'gitdir'))?.trim()
+  if (
+    main === top ||
+    !adminDir ||
+    dirname(adminDir) !== join(common, 'worktrees') ||
+    !backlink ||
+    !pointsBack(adminDir, backlink, dotGit) ||
+    realpathOrUndefined(join(main, '.git')) !== common
+  ) {
     return undefined
   }
   return { root: top, main, name: basename(top), primary: false, ...branchOf(gitdir) }
+}
+
+function pointsBack(adminDir: string, backlink: string, dotGit: string): boolean {
+  const target = realpathOrUndefined(resolve(adminDir, backlink))
+  return target !== undefined && target === realpathOrUndefined(dotGit)
 }
 
 function branchOf(gitdir: string): { branch?: string } {

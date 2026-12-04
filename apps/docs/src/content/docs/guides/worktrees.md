@@ -59,6 +59,10 @@ Run from the repository, replacing `<repo>` with the primary checkout's folder n
 git worktree add -b wd/<name> ~/.workerdeck/worktrees/<repo>/<name>
 ```
 
+A gateway started with `allowedCwdRoots` (`--cwd-root`) also accepts a session cwd inside a linked worktree
+whose main worktree lies inside one of those roots, so the central directory needs no root of its own.
+A worktree of a repository outside the roots stays refused.
+
 `wd/` is only a branch prefix. It makes agent branches recognisable and lets
 `git branch --list 'wd/*'` find leftovers; the inventory does not depend on it.
 Never put a worktree inside the repository: tree walkers and Claude Code's upward instruction

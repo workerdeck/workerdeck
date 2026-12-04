@@ -2,7 +2,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { peerContextPreview } from '@workerdeck/core'
 import type { ProfileInfo, SdkSessionSummary } from '@workerdeck/protocol'
 import { fail, json, requireMethod } from '../lib/http.ts'
-import { cwdAllowed, engineOf } from '../lib/profile-env.ts'
+import { engineOf } from '../lib/profile-env.ts'
+import { sessionCwdAllowed } from '../services/project-info.ts'
 import type { SdkSessionLister } from '../options.ts'
 import type { AuthContext } from '../services/auth.ts'
 import type { ServerContext } from '../context.ts'
@@ -18,7 +19,16 @@ function withoutEnvelopes(sessions: SdkSessionSummary[]): SdkSessionSummary[] {
 
 // A summary with no `cwd` cannot be shown to be inside the roots, so it is dropped.
 function withinRoots(sessions: SdkSessionSummary[], roots: string[], limit?: number, offset = 0): SdkSessionSummary[] {
-  const allowed = sessions.filter((s) => s.cwd !== undefined && cwdAllowed(s.cwd, roots)).sort((a, b) => b.lastModified - a.lastModified)
+  const byCwd = new Map<string, boolean>()
+  const passes = (cwd: string): boolean => {
+    let allowed = byCwd.get(cwd)
+    if (allowed === undefined) {
+      allowed = sessionCwdAllowed(cwd, roots)
+      byCwd.set(cwd, allowed)
+    }
+    return allowed
+  }
+  const allowed = sessions.filter((s) => s.cwd !== undefined && passes(s.cwd)).sort((a, b) => b.lastModified - a.lastModified)
   return limit === undefined ? allowed.slice(offset) : allowed.slice(offset, offset + limit)
 }
 
@@ -66,7 +76,7 @@ export async function handleSdkSessions(ctx: ServerContext, req: IncomingMessage
           })
         }
   const withinScope = roots !== undefined && roots.length > 0
-  if (withinScope && dir && !cwdAllowed(dir, roots)) {
+  if (withinScope && dir && !sessionCwdAllowed(dir, roots)) {
     fail(403, 'dir is outside the allowed roots')
   }
   try {

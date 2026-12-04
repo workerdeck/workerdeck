@@ -25,7 +25,8 @@ import type { Refusal } from '../lib/http.ts'
 import { bypassDisabled, refusePermissionMode, type BypassOption } from '../lib/permissions.ts'
 import { modelFor } from '../lib/models.ts'
 import { checkScope, sameScope } from '../lib/scope.ts'
-import { cliConfigDir, codexHomeDir, cwdAllowed, engineOf, isProviderProfile, offeredCapabilities } from '../lib/profile-env.ts'
+import { cliConfigDir, codexHomeDir, engineOf, isProviderProfile, offeredCapabilities } from '../lib/profile-env.ts'
+import { sessionCwdAllowed } from './project-info.ts'
 import { accountSessionEnv } from '../accounts/session-env.ts'
 import type { EngineRunnerContext, ShellAgentWriteOption } from '../options.ts'
 import type { BridgeHub } from './bridge.ts'
@@ -223,7 +224,7 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
       // Absent = true: an engine record that omits the field keeps the always-required behaviour.
       return adapterFor(profile?.engine).capabilities.hostCwd === false ? null : { status: 400, error: 'cwd is required' }
     }
-    return cwdAllowed(req.cwd, deps.allowedCwdRoots) ? null : { status: 403, error: 'cwd is outside the allowed roots' }
+    return sessionCwdAllowed(req.cwd, deps.allowedCwdRoots) ? null : { status: 403, error: 'cwd is outside the allowed roots' }
   }
 
   const withScope = (config: SessionRunnerConfig, scope: Record<string, string> | undefined): SessionRunnerConfig =>
