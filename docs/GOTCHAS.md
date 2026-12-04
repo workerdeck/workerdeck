@@ -2637,7 +2637,7 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
   is exactly that, which is the point of the rule. Profile `configDir` roots and host-file roots are not
   widened. Every root comparison (`cwdAllowed`) is by realpath, resolved through the deepest existing
   ancestor, so a symlink inside a root that points outside is refused and a path not created yet is judged
-  by where it would land.
+  by where it would land; an entry that exists but does not resolve (a dangling link, a loop) matches no root.
 
 ## Profile accounts (`claude setup-token` broker, `ProfileInfo.account`)
 

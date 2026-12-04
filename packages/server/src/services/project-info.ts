@@ -202,12 +202,17 @@ function readWorktree(top: string): SessionWorktree | undefined {
     !adminDir ||
     dirname(adminDir) !== join(common, 'worktrees') ||
     !backlink ||
-    realpathOrUndefined(resolve(adminDir, backlink)) !== realpathOrUndefined(dotGit) ||
+    !pointsBack(adminDir, backlink, dotGit) ||
     realpathOrUndefined(join(main, '.git')) !== common
   ) {
     return undefined
   }
   return { root: top, main, name: basename(top), primary: false, ...branchOf(gitdir) }
+}
+
+function pointsBack(adminDir: string, backlink: string, dotGit: string): boolean {
+  const target = realpathOrUndefined(resolve(adminDir, backlink))
+  return target !== undefined && target === realpathOrUndefined(dotGit)
 }
 
 function branchOf(gitdir: string): { branch?: string } {

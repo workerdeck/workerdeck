@@ -274,6 +274,10 @@ describe('cwd roots and linked worktrees', () => {
     expect((await call(base, '/sessions', 'POST', { cwd: link })).status).toBe(403)
     expect((await call(base, '/sessions', 'POST', { cwd: join(link, 'deeper') })).status).toBe(403)
     expect((await call(base, '/sessions', 'POST', { cwd: join(repo, 'not-yet') })).status).not.toBe(403)
+    const dangling = join(repo, 'dangling')
+    symlinkSync(join(outside, 'not-there-yet'), dangling)
+    expect((await call(base, '/sessions', 'POST', { cwd: dangling })).status).toBe(403)
+    expect((await call(base, '/sessions', 'POST', { cwd: join(dangling, 'deeper') })).status).toBe(403)
   })
 
   it('refuses a sibling directory whose pointer names an existing worktree it is not', async () => {
