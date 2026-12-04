@@ -17,9 +17,12 @@ type AdapterChoice = {
   explicit: boolean
 }
 
+// Set when the folder resolves to no project: New project then always writes its marker, named or not.
+type ProjectAnswer = { name?: string }
+
 type CreateBody = {
   cwd: string
-  projectName?: string
+  project?: ProjectAnswer
   model?: string
   permissionMode?: PermissionMode
   agent: NewAgentAnswers
@@ -61,7 +64,8 @@ export async function createAgent(base: NewAgentDeps, preset?: NewAgentPreset): 
   let step = 0
   let adapter: AdapterChoice | undefined
   let cwd: string | undefined = preset?.cwd
-  let projectName: string | undefined
+  let project: ProjectAnswer | undefined
+  let namePrompted = false
 
   while (step < 4) {
     if (step === 0) {
@@ -110,10 +114,11 @@ export async function createAgent(base: NewAgentDeps, preset?: NewAgentPreset): 
         step = 1
         continue
       }
-      projectName = named
+      project = named.project
+      namePrompted = named.prompted
       step = 3
     } else {
-      const done = await pickModelAndCreate(deps, adapter!, cwd!, projectName)
+      const done = await pickModelAndCreate(deps, adapter!, cwd!, project)
       if (done === BACK) {
         if (preset?.cwd) {
           if (adapters.length === 1) {
@@ -122,7 +127,7 @@ export async function createAgent(base: NewAgentDeps, preset?: NewAgentPreset): 
           step = 0
           continue
         }
-        step = 2
+        step = namePrompted ? 2 : 1
         continue
       }
       return
@@ -402,17 +407,21 @@ function lastSessionOf(deps: NewAgentDeps, adapter: AdapterChoice): SessionInfo 
 }
 
 // Asked only when the folder has no project file and resolves to no project above it; an empty answer writes nothing.
-async function askProjectName(deps: FlowDeps, adapter: AdapterChoice, cwd: string): Promise<Answer<string | undefined>> {
+async function askProjectName(
+  deps: FlowDeps,
+  adapter: AdapterChoice,
+  cwd: string,
+): Promise<Answer<{ prompted: boolean; project?: ProjectAnswer }>> {
   const client = await clientFor(deps.store, adapter.host)
   const identity = await client?.projectIdentity(cwd).catch(() => undefined)
   if (!identity || identity.marker || identity.project) {
-    return undefined
+    return { prompted: false }
   }
   const picked = await showPick<vscode.QuickPickItem & { name?: string }>(
-    [{ label: 'Skip', description: 'no project file', alwaysShow: true }],
+    [{ label: 'Use the folder name', description: cwd.split('/').filter(Boolean).at(-1) ?? '', alwaysShow: true }],
     {
       title: `${deps.noun}: name`,
-      placeHolder: `Name the project (saved as .workerdeck.json in ${cwd}), or skip`,
+      placeHolder: `Name the project (saved as .workerdeck.json in ${cwd})`,
       step: 3,
       totalSteps: deps.steps,
       freeText: (value) =>
@@ -429,14 +438,14 @@ async function askProjectName(deps: FlowDeps, adapter: AdapterChoice, cwd: strin
   if (picked === CANCEL || picked === BACK) {
     return picked
   }
-  return picked.name
+  return { prompted: true, project: picked.name ? { name: picked.name } : {} }
 }
 
 async function pickModelAndCreate(
   deps: FlowDeps,
   adapter: AdapterChoice,
   cwd: string,
-  projectName: string | undefined,
+  project: ProjectAnswer | undefined,
 ): Promise<Answer<void>> {
   const previous = lastSessionOf(deps, adapter)
   const mode = resolveMode(adapter, previous)
@@ -446,7 +455,7 @@ async function pickModelAndCreate(
     if (named === CANCEL) {
       return CANCEL
     }
-    await create(deps, adapter, { cwd, projectName, permissionMode: mode, agent: named })
+    await create(deps, adapter, { cwd, project, permissionMode: mode, agent: named })
     return undefined
   }
 
@@ -469,7 +478,7 @@ async function pickModelAndCreate(
   if (named === CANCEL) {
     return CANCEL
   }
-  await create(deps, adapter, { cwd, projectName, model: picked.model.value, permissionMode: mode, agent: named })
+  await create(deps, adapter, { cwd, project, model: picked.model.value, permissionMode: mode, agent: named })
   return undefined
 }
 
@@ -564,8 +573,8 @@ async function create(deps: NewAgentDeps, adapter: AdapterChoice, body: CreateBo
         title: `WorkerDeck: creating agent…${modeNote}`,
       },
       async () => {
-        if (body.projectName) {
-          await client.writeProjectIdentity({ dir: body.cwd, name: body.projectName })
+        if (body.project) {
+          await client.writeProjectIdentity({ dir: body.cwd, ...body.project })
         }
         const created = await client.createAgent({
           name: body.agent.name,

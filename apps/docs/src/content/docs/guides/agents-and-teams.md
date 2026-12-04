@@ -18,8 +18,8 @@ keep it; *New conversation* starts a fresh one under the same id, identity and t
 
 - **VS Code:** *New Project* in the Agents title starts a project's first agent; a project heading's
   `+` adds an agent to that project.
-- **Dashboard:** the folder-plus button opens New project (gateway, folder, an optional project name
-  and icon, then the agent: name, model, brief, an optional first prompt); a project heading's `+`
+- **Dashboard:** the folder-plus button opens New project (gateway, folder, a project name (empty
+  uses the folder name) and icon, then the agent: name, model, brief, an optional first prompt); a project heading's `+`
   opens the same dialog as New agent with the folder fixed. The agent name is required; the avatar is
   rolled for you. A project name or icon is written to the folder's `.workerdeck.json`, and only when
   the folder has none.

@@ -133,7 +133,8 @@ function NewAgentForm({
   const newProject = target.cwd === undefined
   const hostCwd = engine.capabilities.hostCwd !== false
   const gateway = target.hostId === undefined ? client() : clientFor(target.hostId)
-  const identity = useProjectIdentity(newProject && hostCwd ? gateway : undefined, form.cwd.trim())
+  const identity = useProjectIdentity(newProject && hostCwd ? gateway : undefined, normalizeDir(form.cwd.trim()))
+  const identityBlocks = identity.status === 'loading' || identity.status === 'missing'
   const [projectName, setProjectName] = useState('')
   const [glyph, setGlyph] = useState(NO_GLYPH)
   const [name, setName] = useState('')
@@ -172,14 +173,7 @@ function NewAgentForm({
         form.rememberCwd(fields.cwd)
       }
       const named = { name: projectName.trim() || undefined, glyph: glyph === NO_GLYPH ? undefined : glyph }
-      if (
-        newProject &&
-        fields.cwd &&
-        identity?.dir === fields.cwd &&
-        !identity.marker &&
-        !identity.project &&
-        (named.name || named.glyph)
-      ) {
+      if (newProject && fields.cwd && needsMarker(identity, normalizeDir(fields.cwd))) {
         await gateway.writeProjectIdentity({ dir: fields.cwd, ...named })
       }
       const created = await gateway.createAgent({
@@ -331,7 +325,7 @@ function NewAgentForm({
         <Button variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-        <Button onClick={() => void create()} disabled={creating || !trimmed || (crossOwner && !acrossOwners)}>
+        <Button onClick={() => void create()} disabled={creating || !trimmed || (crossOwner && !acrossOwners) || identityBlocks}>
           {creating ? (
             <Spinner className="size-3.5 text-current" />
           ) : newProject ? (
@@ -346,31 +340,52 @@ function NewAgentForm({
   )
 }
 
-function useProjectIdentity(gateway: WorkerDeckClient | undefined, dir: string): ProjectIdentity | undefined {
-  const [identity, setIdentity] = useState<ProjectIdentity>()
+type IdentityState =
+  | { status: 'none' }
+  | { status: 'loading'; dir: string }
+  | { status: 'ready'; dir: string; identity: ProjectIdentity }
+  | { status: 'missing'; dir: string }
+  | { status: 'unavailable'; dir: string }
+
+function normalizeDir(dir: string): string {
+  return dir.length > 1 ? dir.replace(/\/+$/, '') || '/' : dir
+}
+
+// New project always writes a marker when the folder resolves to no project, named or not; an unreadable one stays.
+function needsMarker(state: IdentityState, dir: string): boolean {
+  return state.status === 'ready' && state.dir === dir && !state.identity.marker && !state.identity.project
+}
+
+function useProjectIdentity(gateway: WorkerDeckClient | undefined, dir: string): IdentityState {
+  const [state, setState] = useState<IdentityState>({ status: 'none' })
   useEffect(() => {
-    setIdentity(undefined)
     if (!gateway || !dir.startsWith('/')) {
+      setState({ status: 'none' })
       return
     }
+    setState({ status: 'loading', dir })
     let live = true
     const timer = setTimeout(() => {
       gateway
         .projectIdentity(dir)
-        .then((found) => {
+        .then((identity) => {
           if (live) {
-            setIdentity(found)
+            setState({ status: 'ready', dir, identity })
           }
         })
-        // A folder outside the gateway's roots gets no identity; creating the agent reports why.
-        .catch(() => undefined)
+        // Outside the gateway's roots answers 403, which creating the agent reports; a missing folder blocks Create.
+        .catch((error: unknown) => {
+          if (live) {
+            setState({ status: (error as { status?: number }).status === 404 ? 'missing' : 'unavailable', dir })
+          }
+        })
     }, IDENTITY_DEBOUNCE_MS)
     return () => {
       live = false
       clearTimeout(timer)
     }
   }, [gateway, dir])
-  return identity
+  return state
 }
 
 function GatewayField({ choice }: { choice: GatewayChoice }) {
@@ -404,27 +419,34 @@ function ProjectFields({
   glyph,
   onGlyph,
 }: {
-  identity: ProjectIdentity | undefined
+  identity: IdentityState
   name: string
   onName: (name: string) => void
   glyph: string
   onGlyph: (glyph: string) => void
 }) {
-  if (!identity) {
+  if (identity.status === 'missing') {
+    return <p className="text-body-sm text-fg-3">This folder does not exist. Create it first, then pick it here.</p>
+  }
+  if (identity.status !== 'ready') {
     return null
   }
-  if (identity.project) {
+  const { project, marker } = identity.identity
+  if (project) {
     return (
       <p className="flex items-center gap-1.5 text-body-sm text-fg-3">
-        <ProjectIcon icon={identity.project.icon} name={identity.project.name} className="size-3.5" />
-        Joins the project <span className="font-medium text-fg-2">{identity.project.name}</span>
+        <ProjectIcon icon={project.icon} name={project.name} className="size-3.5" />
+        Joins the project <span className="font-medium text-fg-2">{project.name}</span>
       </p>
     )
+  }
+  if (marker) {
+    return <p className="text-body-sm text-fg-3">This folder has a project file that cannot be read.</p>
   }
   return (
     <div className="flex flex-wrap items-end gap-3">
       <label className="flex min-w-48 flex-1 flex-col gap-1">
-        <span className="text-label font-medium text-fg-3">Project name (optional, saved as .workerdeck.json)</span>
+        <span className="text-label font-medium text-fg-3">Project name (saved as .workerdeck.json; empty uses the folder name)</span>
         <Input value={name} onChange={(e) => onName(e.target.value)} maxLength={PROJECT_NAME_MAX} spellCheck={false} />
       </label>
       <label className="flex flex-col gap-1">

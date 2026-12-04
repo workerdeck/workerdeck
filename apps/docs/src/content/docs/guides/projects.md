@@ -20,9 +20,11 @@ Drop that at the root of a repo and every session started anywhere inside it - i
 `packages/ui` - reports the project on `SessionInfo.project`. Every client draws it, the sessions list is grouped
 by it, and it can be filtered by it.
 
-You do not have to write it by hand: **New project** in the dashboard and in VS Code takes an
-optional project name (and, in the dashboard, an icon) for a folder that has no project yet, and the
-gateway writes the file there (`PUT /v1/projects/identity`). It never overwrites an existing file.
+You do not have to write it by hand: **New project** in the dashboard and in VS Code writes the file
+for a folder that has no project yet (`PUT /v1/projects/identity`), with the name you type (and, in the
+dashboard, an icon) or, left empty, named after the folder. It never overwrites an existing file. A
+linked worktree without its own file uses the main checkout's, so a file written there and not yet
+committed still covers every worktree.
 
 Nothing else changes: it is a **display declaration**. No session behaves differently for
 having one, and a missing, malformed or oversized file degrades silently to the folder

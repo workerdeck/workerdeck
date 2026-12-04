@@ -11,7 +11,6 @@ use std::collections::HashSet;
 
 pub const SHELL_PROMOTE_MS: f64 = 3000.0;
 pub const SHELL_LINGER_MS: f64 = 60_000.0;
-pub const CUSTOM_GROUP_ICON_MAX: usize = 48_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

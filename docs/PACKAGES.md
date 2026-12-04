@@ -842,11 +842,12 @@ sockets (§Relay in GOTCHAS). State lives in `~/.workerdeck/relay` unless `--sta
 
 **Project identity** is the operator-only `GET`/`PUT /v1/projects/identity` pair behind the clients'
 New project flow. There is no project registry: `PUT` only writes `.workerdeck.json` (`name`,
-`icon` as a glyph) into a folder that passes the same `sessionCwdAllowed` check as a session cwd,
-linked-worktree rule included. The file is opened `wx`, so an existing file or a symlink in its
+`icon` as a glyph, or `{}` named after the folder) into a folder whose realpath passes the same
+`sessionCwdAllowed` check as a session cwd, linked-worktree rule included; the write goes to that
+same realpath. A folder that does not exist answers 404 on both `GET` and `PUT`. The file is opened `wx`, so an existing file or a symlink in its
 place answers 409 and is never followed or merged; image icons are not written. A successful write
-drops every cached project resolution at or under the folder, so live sessions there regroup on
-their next info.
+drops the whole project-resolution cache (it is small), so live sessions regroup on their next info,
+symlinked aliases of the folder included.
 
 **Worktrees** use the operator-only `GET /v1/worktrees?project=<root>` inventory,
 `GET /v1/worktrees/archive?project=<root>&path=<worktree>` preflight and
@@ -2536,8 +2537,10 @@ uses hash history, so only `index.html` is ever requested.
 **Agents.** The dashboard creates agents only, and every agent starts inside a project. The header
 button is a split button: the main half (a folder-plus) opens `NewAgentDialog` as **New project** (a
 gateway select when there are several, a required folder, then, for a folder that resolves to no
-project, an optional project name and glyph written through `PUT /v1/projects/identity` before the
-agent is created; a folder already in a project shows that project's name instead), the menu holds
+project, a project name (empty uses the folder name) and glyph, always written through
+`PUT /v1/projects/identity` before the agent is created; a folder already in a project shows that project's name
+instead, one whose project file cannot be read says so and writes nothing, and a folder that does not exist says so
+and keeps Create disabled, as it is while the folder's identity loads), the menu holds
 New project and Past agents. A project heading's `+` opens the same dialog as **New agent**, its
 gateway and folder fixed. Both carry the agent fields (a required name, profile, permission mode,
 model, effort, brief, first prompt, the context-reset and sleep toggles, join a team, Private or

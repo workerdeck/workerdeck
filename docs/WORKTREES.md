@@ -11,6 +11,9 @@ The repository's main checkout is the **primary** worktree. A linked worktree wi
 key and accent map to the primary. The name and icon come from the marker found in the linked
 worktree. A marker in a subfolder keeps that relative position when mapped to the primary.
 Session paths are displayed relative to the corresponding directory in their own worktree.
+A linked worktree with no marker of its own reads the primary's marker at the same relative path
+(nearest first), so a `.workerdeck.json` written in the primary and not committed yet still gives
+every linked worktree its project.
 
 The nearest marker still wins. No marker means no project and no worktree inventory. A marker
 **above** the repository (for example `/work/.workerdeck.json` above `/work/deck`) is not on a central worktree's

@@ -639,11 +639,13 @@ misalignment.
 ### Overflow menu, rename & theme colours
 
 **Agents.** `workerdeck.newProject` (New Project in the Agents title) is the top-level create: adapter,
-folder, an optional project name (asked only when the folder resolves to no project, written to its
-`.workerdeck.json` through `PUT /v1/projects/identity`; no glyph step), model, then a required agent
+folder, a project name (asked only when the folder resolves to no project; "Use the folder name" or a typed name,
+and either way the folder's `.workerdeck.json` is written through `PUT /v1/projects/identity`; no glyph step; Back
+from the model step returns to the folder when the name step never prompted), model, then a required agent
 name and an optional brief (`createProject` in `new-agent.ts`). A project heading's `+` posts
 `wd-new-agent` with its folder and runs the same flow as New Agent, without the folder and project
-steps (`createAgent`). There is no New Session and no Resume. Team verbs live in the
+steps (`createAgent`). New project exists on the web and VS Code only; the native apps park it, like the worktree UI.
+There is no New Session and no Resume. Team verbs live in the
 card's `⋯` QuickPick (`#teamItems` in `sidebar.ts`): Add to team, Leave team,
 Dissolve team, Conversations, Delete agent. Faces ride the session list (`AgentRef.face`), so the
 webviews draw them with no fetch. **Change avatar** is the one menu entry that does not stay
