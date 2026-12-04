@@ -349,6 +349,13 @@ type IdentityState =
   | { status: 'ready'; dir: string; identity: ProjectIdentity }
   | { status: 'missing'; dir: string }
   | { status: 'unavailable'; dir: string }
+  | { status: 'unsupported'; dir: string }
+
+// A bare 404 is a gateway without the route or a non-operator caller (operator-only routes answer the same 404).
+function identityFailure(error: unknown): 'missing' | 'unsupported' | 'unavailable' {
+  const { code, status } = error as { code?: string; status?: number }
+  return code === FOLDER_MISSING_CODE ? 'missing' : status === 404 ? 'unsupported' : 'unavailable'
+}
 
 function normalizeDir(dir: string): string {
   return dir.length > 1 ? dir.replace(/\/+$/, '') || '/' : dir
@@ -380,7 +387,7 @@ function useProjectIdentity(gateway: WorkerDeckClient | undefined, dir: string):
         // the route, a non-operator 404) leaves creating the agent to report it.
         .catch((error: unknown) => {
           if (live) {
-            setState({ status: (error as { code?: string }).code === FOLDER_MISSING_CODE ? 'missing' : 'unavailable', dir })
+            setState({ status: identityFailure(error), dir })
           }
         })
     }, IDENTITY_DEBOUNCE_MS)
@@ -431,6 +438,9 @@ function ProjectFields({
 }) {
   if (identity.status === 'missing') {
     return <p className="text-body-sm text-fg-3">This folder does not exist. Create it first, then pick it here.</p>
+  }
+  if (identity.status === 'unsupported') {
+    return <p className="text-body-sm text-fg-4">Project names are unavailable on this gateway.</p>
   }
   if (identity.status !== 'ready') {
     return null

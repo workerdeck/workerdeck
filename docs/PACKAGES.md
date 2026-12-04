@@ -2540,7 +2540,8 @@ button is a split button: the main half (a folder-plus) opens `NewAgentDialog` a
 gateway select when there are several, a required folder, then, for a folder that resolves to no
 project, a project name (empty uses the folder name) and glyph, always written through
 `PUT /v1/projects/identity` before the agent is created; a folder already in a project shows that project's name
-instead, one whose project file cannot be read says so and writes nothing, and a folder that does not exist says so
+instead, one whose project file cannot be read says so and writes nothing, a gateway without the route (any 404
+without the `folder-missing` code) gets a dim "Project names are unavailable on this gateway" and no marker, and a folder that does not exist says so
 and keeps Create disabled, as it is while the folder's identity loads), the menu holds
 New project and Past agents. A project heading's `+` opens the same dialog as **New agent**, its
 gateway and folder fixed. Both carry the agent fields (a required name, profile, permission mode,

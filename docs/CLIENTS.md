@@ -642,7 +642,8 @@ misalignment.
 folder, a project name (asked only when the folder resolves to no project; "Use the folder name" or a typed name,
 and either way the folder's `.workerdeck.json` is written through `PUT /v1/projects/identity`; no glyph step; Back
 from the model step returns to the folder when the name step never prompted; a typed folder that does not exist
-reports so and returns to the folder step), model, then a required agent
+reports so and returns to the folder step; a gateway without the route, or any 404 without the `folder-missing` code,
+skips the marker with a status-bar note that project names are unavailable there), model, then a required agent
 name and an optional brief (`createProject` in `new-agent.ts`). A project heading's `+` posts
 `wd-new-agent` with its folder and runs the same flow as New Agent, without the folder and project
 steps (`createAgent`). New project exists on the web and VS Code only; the native apps park it, like the worktree UI.

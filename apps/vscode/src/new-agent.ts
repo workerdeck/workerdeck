@@ -422,7 +422,11 @@ async function askProjectName(
   const client = await clientFor(deps.store, adapter.host)
   let missing = false
   const identity = await client?.projectIdentity(cwd).catch((error: unknown) => {
-    missing = (error as { code?: string }).code === FOLDER_MISSING_CODE
+    const { code, status } = error as { code?: string; status?: number }
+    missing = code === FOLDER_MISSING_CODE
+    if (!missing && status === 404) {
+      vscode.window.setStatusBarMessage('WorkerDeck: project names are unavailable on this gateway', 8000)
+    }
     return undefined
   })
   if (missing) {
