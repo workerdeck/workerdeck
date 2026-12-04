@@ -413,7 +413,15 @@ async function askProjectName(
   cwd: string,
 ): Promise<Answer<{ prompted: boolean; project?: ProjectAnswer }>> {
   const client = await clientFor(deps.store, adapter.host)
-  const identity = await client?.projectIdentity(cwd).catch(() => undefined)
+  let missing = false
+  const identity = await client?.projectIdentity(cwd).catch((error: unknown) => {
+    missing = (error as { status?: number }).status === 404
+    return undefined
+  })
+  if (missing) {
+    void vscode.window.showErrorMessage(`WorkerDeck: ${cwd} does not exist. Create the folder first.`)
+    return BACK
+  }
   if (!identity || identity.marker || identity.project) {
     return { prompted: false }
   }
