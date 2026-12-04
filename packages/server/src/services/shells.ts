@@ -38,6 +38,7 @@ import { writeStdinFile } from './shell-stdin.ts'
 import { ShellScreen } from './shell-screen.ts'
 import { indexedSessions, persistIndex, readIndex, runningIn } from './shell-index.ts'
 import type {
+  CarriedShells,
   KillTarget,
   PtyChild,
   PtyModule,
@@ -54,6 +55,7 @@ export { SHELL_REFUSAL }
 export { createShellDirectory, startShell, type ShellDirectoryDeps } from './shell-directory.ts'
 export { clampSize, loadPty, loginShell, shellChildEnv } from './shell-env.ts'
 export type {
+  CarriedShells,
   ShellAttachment,
   ShellErrorContext,
   ShellOutputQuery,
@@ -80,7 +82,13 @@ export function shellPermitted(shells: ShellRegistry | null, runner: Runner, ope
 
 // Running a proposed command is a `$` by another route, so allowing its card takes the same operator gate; anyone who
 // can see the card may still decline it.
-export function proposalRefusal(shells: ShellRegistry | null, runner: Runner, requestId: string, behavior: string, operator: boolean): boolean {
+export function proposalRefusal(
+  shells: ShellRegistry | null,
+  runner: Runner,
+  requestId: string,
+  behavior: string,
+  operator: boolean,
+): boolean {
   if (behavior !== 'allow') {
     return false
   }
@@ -104,6 +112,7 @@ export function createShellRegistry(options: ShellRegistryOptions): ShellRegistr
   const sweepIntervalMs = options.sweepIntervalMs ?? SWEEP_INTERVAL_MS
   const sessions = new Map<string, SessionShells>()
   const loading = new Map<string, Promise<SessionShells>>()
+  const tempBases = new Set(dir ? [] : [base])
   let sweeper: NodeJS.Timeout | undefined
   let stopped = false
 
@@ -190,6 +199,57 @@ export function createShellRegistry(options: ShellRegistryOptions): ShellRegistr
     return { state, cwd, pty }
   }
 
+  const hooksFor = (state: SessionShells, entry: ShellEntry) => ({
+    persist: () => persist(state),
+    notify: () => scheduleNotify(entry, fire),
+    exit: () => settle(state, entry, 'exit'),
+  })
+
+  const stop = (): void => {
+    stopped = true
+    if (sweeper) {
+      clearInterval(sweeper)
+      sweeper = undefined
+    }
+  }
+
+  const release = (): CarriedShells => {
+    stop()
+    const states = [...sessions.values()].filter((state) => runningIn(state).length > 0)
+    for (const state of states) {
+      sessions.delete(state.sessionId)
+    }
+    tempBases.delete(base)
+    return {
+      base,
+      states,
+      end: (reason) =>
+        killEntries(
+          states.flatMap((state) => runningIn(state).map((entry) => ({ state, entry }))),
+          reason,
+        ),
+    }
+  }
+
+  const adopt = (carried: CarriedShells, keep: (sessionId: string) => boolean): void => {
+    if (!dir && carried.base !== base) {
+      tempBases.add(carried.base)
+    }
+    const refused: KillTarget[] = []
+    for (const state of carried.states) {
+      sessions.set(state.sessionId, state)
+      for (const entry of runningIn(state)) {
+        entry.generation = generation
+        entry.hooks = hooksFor(state, entry)
+        if (!keep(state.sessionId)) {
+          refused.push({ state, entry })
+        }
+      }
+      persist(state)
+    }
+    killEntries(refused, 'killed')
+  }
+
   const spawn = async ({
     runner,
     command,
@@ -218,11 +278,7 @@ export function createShellRegistry(options: ShellRegistryOptions): ShellRegistr
       settle(state, entry, 'spawn_failed')
       throw error instanceof Error ? error : new Error('failed to start the shell')
     }
-    wireChild(entry, child, artifact, tailFlushMs, {
-      persist: () => persist(state),
-      notify: () => scheduleNotify(entry, fire),
-      exit: () => settle(state, entry, 'exit'),
-    })
+    wireChild(entry, child, artifact, tailFlushMs, hooksFor(state, entry))
     if (options.timeoutMs !== undefined && options.timeoutMs > 0) {
       entry.clock = setTimeout(() => killEntries([{ state, entry }], 'timeout'), options.timeoutMs)
       entry.clock.unref()
@@ -320,11 +376,7 @@ export function createShellRegistry(options: ShellRegistryOptions): ShellRegistr
       return { ...target.entry.info }
     },
     killAll: (reason) => {
-      stopped = true
-      if (sweeper) {
-        clearInterval(sweeper)
-        sweeper = undefined
-      }
+      stop()
       return killEntries(
         [...sessions.values()].flatMap((state) => runningIn(state).map((entry) => ({ state, entry }))),
         reason,
@@ -369,11 +421,13 @@ export function createShellRegistry(options: ShellRegistryOptions): ShellRegistr
       const states = [...sessions.values()]
       await Promise.all(states.flatMap((state) => [...state.entries.values()].map((entry) => entry.artifact.idle())))
       await Promise.all(states.map((state) => state.chain))
-      if (!dir && stopped) {
-        await rm(base, { recursive: true, force: true }).catch(() => {})
+      if (stopped) {
+        await Promise.all([...tempBases].map((path) => rm(path, { recursive: true, force: true }).catch(() => {})))
       }
     },
     decorate: (info) => decorateSession(info, sessions.get(info.id)),
+    release,
+    adopt,
     watch: (runner) =>
       runner.subscribe((event) => {
         if (event.type === 'session_closed' || (event.type === 'status_changed' && event.status === 'parked')) {

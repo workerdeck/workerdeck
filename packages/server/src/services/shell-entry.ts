@@ -10,9 +10,10 @@ import {
   type ShellOwner,
 } from '@workerdeck/protocol'
 import { killProcessTrees, type TreeKillDeps } from './process-tree.ts'
-import { LiveArtifact } from './shell-artifact.ts'
+import type { LiveArtifact } from './shell-artifact.ts'
 import { renderScreen } from './shell-screen.ts'
 import type {
+  ChildHooks,
   PtyChild,
   SessionShells,
   ShellAttachment,
@@ -26,8 +27,6 @@ import type {
 const NOTIFY_MS = 250
 const ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567'
 const ID_CHARS = 12
-
-export type ChildHooks = { persist: () => void; notify: () => void; exit: () => void }
 
 export type ShellMarks = { proposed?: boolean; keepAwake?: boolean }
 
@@ -60,6 +59,7 @@ export function newShellInfo(
 export function wireChild(entry: ShellEntry, child: PtyChild, artifact: LiveArtifact, tailFlushMs: number, hooks: ChildHooks): void {
   entry.child = child
   entry.pid = child.pid
+  entry.hooks = hooks
   child.onData((data) => {
     if (entry.info.status !== 'running') {
       return
@@ -72,7 +72,7 @@ export function wireChild(entry: ShellEntry, child: PtyChild, artifact: LiveArti
       if (ttyRedraws(scanned)) {
         entry.info.interactive = true
         entry.redrawCarry = undefined
-        hooks.persist()
+        entry.hooks?.persist()
       } else {
         entry.redrawCarry = scanned.slice(-TTY_REDRAW_CARRY)
       }
@@ -83,7 +83,7 @@ export function wireChild(entry: ShellEntry, child: PtyChild, artifact: LiveArti
         entry.tailTimer = setInterval(() => artifact.writeTail(), tailFlushMs)
         entry.tailTimer.unref()
       }
-      hooks.persist()
+      entry.hooks?.persist()
     }
     for (const sink of entry.sinks) {
       try {
@@ -92,7 +92,7 @@ export function wireChild(entry: ShellEntry, child: PtyChild, artifact: LiveArti
         entry.sinks.delete(sink)
       }
     }
-    hooks.notify()
+    entry.hooks?.notify()
   })
   child.onExit(({ exitCode, signal }) => {
     if (entry.info.status !== 'running') {
@@ -103,7 +103,7 @@ export function wireChild(entry: ShellEntry, child: PtyChild, artifact: LiveArti
     } else {
       entry.info.exitCode = exitCode
     }
-    hooks.exit()
+    entry.hooks?.exit()
   })
 }
 
@@ -119,10 +119,11 @@ export function endEntry(entry: ShellEntry, reason: ShellEndReason): void {
   entry.clock = entry.notify = entry.tailTimer = undefined
   entry.child = undefined
   entry.pid = undefined
-  if (entry.artifact instanceof LiveArtifact) {
+  if ('close' in entry.artifact) {
     entry.artifact.close()
   }
   entry.screen?.close()
+  entry.hooks = undefined
   for (const sink of entry.sinks) {
     try {
       sink.end(reason)

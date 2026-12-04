@@ -2,7 +2,13 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import * as nodeModule from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { createFileSessionRecordStore, reloadPlan, type CarriedSession, type SessionRecordStore } from '@workerdeck/server'
+import {
+  createFileSessionRecordStore,
+  reloadPlan,
+  type CarriedSession,
+  type CarriedShells,
+  type SessionRecordStore,
+} from '@workerdeck/server'
 import type { CliFlags } from '../config.ts'
 import type { Instance } from '../lib/instance.ts'
 import { installShutdown } from '../lib/shutdown.ts'
@@ -38,6 +44,10 @@ async function persistProvider(parking: Parking, runner: CarriedRunner): Promise
   await parking.flush(runner.id)
   const record = await parking.get(runner.id)
   return record && record.kind !== 'dormant' && record.parkedAt >= before ? how : 'lost'
+}
+
+function runningShells(carried: CarriedShells | undefined): number {
+  return carried?.states.flatMap((state) => [...state.entries.values()]).filter((entry) => entry.info.status === 'running').length ?? 0
 }
 
 // Runs the gateway inside a shell that can re-evaluate every module under `packages/` in place, carrying the live
@@ -89,7 +99,7 @@ export async function runHotReload(flags: CliFlags, env: NodeJS.ProcessEnv = pro
   let stateDir: string | null = null
   let pidPath: string | undefined
 
-  const start = async (carried: CarriedSession[]): Promise<Instance> => {
+  const start = async (carried: CarriedSession[], carriedShells?: CarriedShells): Promise<Instance> => {
     const config = (await import(`${packagesUrl}cli/src/config.ts`)) as typeof import('../config.ts')
     const lib = (await import(`${packagesUrl}cli/src/lib/instance.ts`)) as typeof import('../lib/instance.ts')
     const loaded = await config.loadConfigFile(flags.config)
@@ -110,11 +120,12 @@ export async function runHotReload(flags: CliFlags, env: NodeJS.ProcessEnv = pro
       // are never written, so a reload would end them.
       persistLive: true,
     }
-    return await lib.startInstance(resolved, { quiet: generation > 0, carried })
+    return await lib.startInstance(resolved, { quiet: generation > 0, carried, carriedShells })
   }
 
   let instance = await start([])
   let orphans: CarriedSession[] = []
+  let heldShells: CarriedShells | undefined
 
   if (stateDir) {
     pidPath = join(stateDir, 'gateway.pid')
@@ -170,11 +181,14 @@ export async function runHotReload(flags: CliFlags, env: NodeJS.ProcessEnv = pro
           orphans.push(released)
         }
       }
-      const endedShells = instance.server.shells?.running().length ?? 0
+      heldShells ??= instance.server.shells?.release()
       instance.server.releaseRelay()
       await instance.close()
       generation += 1
-      instance = await start(orphans)
+      const handedShells = runningShells(heldShells)
+      instance = await start(orphans, heldShells)
+      heldShells = undefined
+      const carriedShells = instance.server.shells?.running().length ?? 0
       const adopted = new Set(instance.adopted)
       const ended = orphans.filter((carried) => !adopted.has(carried.runner.id)).map((carried) => carried.runner.id)
       orphans = []
@@ -182,7 +196,7 @@ export async function runHotReload(flags: CliFlags, env: NodeJS.ProcessEnv = pro
         `[workerdeck] reloaded on ${trigger}: gen ${generation} in ${Date.now() - started}ms, ` +
           `${adopted.size} carried${persisted.length ? `, persisted ${persisted.join(', ')}` : ''}` +
           `${dropped.length ? `, dropped ${dropped.join(', ')}` : ''}${ended.length ? `, ended while held ${ended.join(', ')}` : ''}` +
-          `${endedShells > 0 ? `, ended ${endedShells} shell(s)` : ''}`,
+          `${handedShells > 0 ? `, ${carriedShells} of ${handedShells} shell(s) carried` : ''}`,
       )
     } catch (error) {
       line(`[workerdeck] reload failed at gen ${generation}: ${error instanceof Error ? error.message : String(error)}`)
@@ -201,7 +215,10 @@ export async function runHotReload(flags: CliFlags, env: NodeJS.ProcessEnv = pro
     current: () => instance,
     // Held across a failed generation, so no registry holds them and `close()` cannot reach them. Nothing else
     // would end their engine children promptly.
-    alsoClose: () => orphans.map((carried) => carried.runner),
+    alsoClose: () => {
+      heldShells?.end('server_stopped')
+      return orphans.map((carried) => carried.runner)
+    },
     log: line,
   })
 

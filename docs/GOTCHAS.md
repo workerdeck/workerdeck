@@ -2794,8 +2794,10 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
   by-generation reconcile `shell-index.ts`, the agent's `ShellDirectory` `shell-directory.ts`, and
   the shared types `shell-types.ts`; `shells.ts` re-exports every name it used to define, so
   importers never moved. `services/process-tree.ts` runs `ps` at kill time, the one other
-  subprocess. PTY shells are never carried across a hot reload (the old generation's `killAll`
-  ends them), so the split changes nothing there.
+  subprocess. A hot reload carries PTY shells (next bullets), not the modules: a carried entry
+  keeps running the old generation's `wireChild` closure, which is why it reads `entry.hooks` at
+  call time and why `endEntry` tests the artifact by shape, never by `instanceof` (each generation
+  has its own `LiveArtifact` class).
 - **It goes through nothing.** A Bash tool call raises a permission card and honours
   `disableBypassPermissions`; a `$` command has none of that, it is a shell on whatever the gateway
   process can reach, in the session's cwd. It is its own switch (`shell: { enabled }`, CLI
@@ -2848,9 +2850,15 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
 - **Reconcile by generation, never by pid.** A record `running` under a generation that is not this
   one becomes `server_restarted`, and the copy says the process may still be alive. The pid on the
   record is for killing only: a recycled pid would kill an innocent process.
-- **Hot reload is a restart for shells and bumps the same generation.** `close()` kills the groups
-  and flushes the index before the next generation starts; carrying a PTY is out. The reload line
-  counts them.
+- **Hot reload hands shells over; a restart kills them.** The driver calls `shells.release()`
+  (every session with a running shell leaves the old registry, so its `close()` kills nothing) and
+  `startInstance` calls `adopt` after the sessions and **before `listen()`**: `hydrate` would read
+  the carried shells' index records as another generation's and settle them `server_restarted`.
+  `adopt` rebinds each entry's `hooks` to the new registry, retags `generation` and kills the shells
+  of any session the new generation did not adopt. A failed generation releases them again and the
+  driver holds the token; shutdown ends held shells through its `end`. The reload line counts
+  carried of handed. Without `artifactDir` the temp base moves with the shells, so only the last
+  owner removes it.
 - **The force path kills too.** `installShutdown`'s second signal runs `killAllSync()` before
   `process.exit`; a detached group leader outlives a plain exit. The first signal names the running
   shells before the graceful close kills them.

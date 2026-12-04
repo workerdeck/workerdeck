@@ -6,6 +6,8 @@ import type { EngineAdapter, Runner, SessionRunnerConfig } from '@workerdeck/cor
 import { ENGINE_CAPABILITIES, type SessionEvent, type SessionEventBody, type SessionInfo } from '@workerdeck/protocol'
 import { createWorkerServer, reloadPlan, type SessionRecord, type SessionRecordStore, type WorkerServer } from '../src/index.ts'
 import { drained, until } from './helpers.ts'
+import { ptySuite } from './shell-helpers.ts'
+import { loadPty } from '../src/services/shells.ts'
 import { ParkableRunner } from './parkable-runner.ts'
 
 // An engine that runs behind a child process: no `snapshot`, no `park`, resume-capable. This is the shape that a
@@ -138,7 +140,7 @@ function countingStore(): SessionRecordStore & { saves: number; deletes: number 
 
 type Built = { server: WorkerServer; runners: CarryRunner[]; notifications: string[] }
 
-function build(store: SessionRecordStore, notifications: string[]): Built {
+function build(store: SessionRecordStore, notifications: string[], shellDir?: string): Built {
   const runners: CarryRunner[] = []
   const adapter: EngineAdapter = {
     engine: 'claude',
@@ -158,6 +160,7 @@ function build(store: SessionRecordStore, notifications: string[]): Built {
     engines: { claude: adapter },
     sessions: { store },
     notifications: { onNotification: (notification) => notifications.push(`${notification.type}:${notification.session.id}`) },
+    ...(shellDir ? { shell: { enabled: true, artifactDir: shellDir } } : {}),
   })
   return { server, runners, notifications }
 }
@@ -300,5 +303,43 @@ describe('the hot-reload seam', () => {
     runner.close('error')
     expect(second.server.adoptSession({ runner })).toBe(false)
     expect(second.server.registry.get('held')).toBeUndefined()
+  })
+})
+
+ptySuite(await loadPty(), 'hot-reload-seam.test')('the hot-reload seam with shells', () => {
+  it('carries a running shell with its session, and the next server kills it when the session closes', async () => {
+    const store = countingStore()
+    const shellDir = mkdtempSync(join(tmpdir(), 'wd-seam-shells-'))
+    try {
+      const first = build(store, [], shellDir)
+      open.push(first.server)
+      const { port } = await first.server.listen(0, '127.0.0.1')
+      const created = await fetch(`http://127.0.0.1:${port}/v1/sessions`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ cwd: '/tmp', profile: 'claude' }),
+      })
+      const id = ((await created.json()) as { session: SessionInfo }).session.id
+      const runner = first.runners[0]!
+      runner.init('sdk-1')
+      const { shell } = await first.server.shells!.spawn({ runner, command: 'sleep 30', owner: 'user' })
+
+      const carried = first.server.releaseSession(id)!
+      const shells = first.server.shells!.release()
+      await first.server.close()
+      expect(shells.states[0]!.entries.get(shell.id)?.info.status).toBe('running')
+
+      const second = build(store, [], shellDir)
+      open.push(second.server)
+      expect(second.server.adoptSession(carried)).toBe(true)
+      second.server.shells!.adopt(shells, (sessionId) => sessionId === id)
+      await second.server.listen(0, '127.0.0.1')
+      expect(second.server.shells!.get(id, shell.id)).toMatchObject({ status: 'running' })
+
+      runner.close('client')
+      expect(second.server.shells!.get(id, shell.id)).toMatchObject({ status: 'exited', endReason: 'killed' })
+    } finally {
+      rmSync(shellDir, { recursive: true, force: true })
+    }
   })
 })

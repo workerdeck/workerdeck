@@ -47,6 +47,10 @@ export type ShellRegistryOptions = {
   onError?: ShellErrorReporter
 }
 
+// Live shells handed from one registry to the next inside one process (`--hot-reload`). `end` kills them through the
+// registry that released them, for a generation that cannot take them on.
+export type CarriedShells = { base: string; states: SessionShells[]; end: (reason: ShellEndReason) => number }
+
 export type StoredShellRecord = ShellInfo & { generation: string; output?: string; artifact?: string }
 
 export type StoredShellIndex = { version: 1; sessionId: string; nextOrdinal: number; shells: StoredShellRecord[] }
@@ -72,6 +76,11 @@ export type ShellRegistry = {
   flush: () => Promise<void>
   decorate: (info: SessionInfo) => SessionInfo
   watch: (runner: Runner) => () => void
+  // Hands every session with a running shell out without killing it; this registry stops and holds them no longer.
+  release: () => CarriedShells
+  // Must run before `hydrate`, which would read the carried shells' index as ended by a restart. Shells of a session
+  // `keep` refuses are killed.
+  adopt: (carried: CarriedShells, keep: (sessionId: string) => boolean) => void
 }
 
 export type PtyChild = {
@@ -105,7 +114,10 @@ export type ShellEntry = {
   redrawCarry?: string
   screen?: ShellScreen
   release?: () => void
+  hooks?: ChildHooks
 }
+
+export type ChildHooks = { persist: () => void; notify: () => void; exit: () => void }
 
 export type SessionShells = {
   sessionId: string

@@ -136,7 +136,9 @@ Restarting the gateway kills every engine child with it, and dormancy brings a s
 `workerdeck --hot-reload` sidesteps that by never restarting the process. It re-evaluates every
 module under `packages/` in place and carries the live runners, and therefore the `claude` /
 `codex app-server` children, their subagents and their shell grandchildren, into the new code.
-Measured at ~90ms per reload, mid-turn, with a 30-second `bash` loop spanning the swap.
+Measured at ~90ms per reload, mid-turn, with a 30-second `bash` loop spanning the swap. The
+gateway's own PTY shells (`$` commands, `shell_run`, accepted proposals) are handed over too
+(`ShellRegistry.release` / `adopt`); a client's attached socket drops and reattaches.
 
 It is manual, never a watcher: reloading between two halves of a multi-file edit would boot a
 generation that does not compile. Three triggers, all the same signal underneath:
@@ -182,8 +184,9 @@ loop and not a deployment strategy. The invariants that bite are in
 ## Safe restarts across the fleet
 
 Tobias's dev gateway hosts other projects' agents, and the decks (mini, MAGWIN) host more. A hot
-reload ends every running PTY shell and in-flight `shell_run` / bash command in every session on
-that gateway; a restart also ends every turn. The WorkerDeck lead agent (WD-Lead) coordinates
+reload carries turns, engine children and PTY shells, but a generation that fails to start holds
+every session unreachable until the next good reload; a restart ends every turn and every PTY
+shell on that gateway. The WorkerDeck lead agent (WD-Lead) coordinates
 these, and **only with Tobias's approval**. The procedure, run before any reload or restart:
 
 1. **Inventory.** `peers_list` shows every session on this gateway and, through the relay, the

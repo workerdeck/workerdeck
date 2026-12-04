@@ -8,6 +8,7 @@ import {
   createFileSpendStore,
   createWorkerServer,
   type CarriedSession,
+  type CarriedShells,
   type WorkerServer,
   type WorkerServerOptions,
 } from '@workerdeck/server'
@@ -33,6 +34,8 @@ export type StartOptions = {
   quiet?: boolean
   // Live sessions handed over from a previous generation of this process. See `docs/DEVELOPMENT.md` §Hot reload.
   carried?: CarriedSession[]
+  // Live shells handed over with them; a shell whose session was not adopted is killed.
+  carriedShells?: CarriedShells
 }
 
 export type Instance = {
@@ -299,6 +302,14 @@ export async function startInstance(config: ResolvedConfig, options: StartOption
       adopted.push(carried)
     }
   }
+  if (options.carriedShells) {
+    const kept = new Set(adopted.map((carried) => carried.runner.id))
+    if (server.shells) {
+      server.shells.adopt(options.carriedShells, (id) => kept.has(id))
+    } else {
+      options.carriedShells.end('server_stopped')
+    }
+  }
 
   let port: number
   try {
@@ -309,6 +320,7 @@ export async function startInstance(config: ResolvedConfig, options: StartOption
     for (const carried of adopted) {
       server.releaseSession(carried.runner.id)
     }
+    server.shells?.release()
     await server.close()
     throw error
   }

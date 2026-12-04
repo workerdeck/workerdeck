@@ -53,6 +53,7 @@ export {
 } from './services/agent-store.ts'
 export { createShellDirectory, createShellRegistry, shellPermitted, SHELL_REFUSAL } from './services/shells.ts'
 export type {
+  CarriedShells,
   ShellDirectoryDeps,
   ShellRegistry,
   ShellRegistryOptions,

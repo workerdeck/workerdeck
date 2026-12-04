@@ -816,3 +816,49 @@ describe('helpers', () => {
     expect(loginShell({})).toBe('/bin/sh')
   })
 })
+
+describe('carry across a hot reload', () => {
+  it('hands a running shell to the next registry, which streams, persists and settles it', async () => {
+    const dir = tempDir()
+    const first = makeScripted({ artifactDir: dir })
+    const owner = runner('s1')
+    const { shell, child, source } = await scripted(first, owner, 'npm run dev')
+    child.emit('before\r\n')
+    const carried = first.release()
+    first.killAll('server_stopped')
+    await first.flush()
+    expect(signals).toEqual([])
+
+    const second = makeScripted({ artifactDir: dir, generation: 'gen-b' })
+    second.adopt(carried, () => true)
+    await second.hydrate()
+    expect(second.get('s1', shell.id)).toMatchObject({ status: 'running' })
+    const seen: string[] = []
+    await second.attach('s1', shell.id, { write: (data) => seen.push(data), end: () => {} })
+    child.emit('after\r\n')
+    expect(seen).toEqual(['after\r\n'])
+    child.exit(0)
+    await expect(settled(source)).resolves.toMatchObject({ status: 'exited', exitCode: 0, endReason: 'exit' })
+    await expect(second.output('s1', shell.id, { view: 'text' })).resolves.toBe('before\nafter\n')
+    await second.flush()
+    expect(readIndex(dir, 's1').shells).toEqual([expect.objectContaining({ id: shell.id, status: 'exited', generation: 'gen-b' })])
+  })
+
+  it('kills a carried shell whose session the next generation did not adopt', async () => {
+    const first = makeScripted()
+    const { shell } = await scripted(first, runner('s1'), 'sleep 100')
+    const second = makeScripted({ generation: 'gen-b' })
+    second.adopt(first.release(), () => false)
+    expect(second.get('s1', shell.id)).toMatchObject({ status: 'exited', endReason: 'killed' })
+    expect(signals.length).toBeGreaterThan(0)
+  })
+
+  it('lets the releasing registry end what it handed out', async () => {
+    const first = makeScripted()
+    const { shell } = await scripted(first, runner('s1'), 'sleep 100')
+    const carried = first.release()
+    expect(first.running()).toEqual([])
+    expect(carried.end('server_stopped')).toBe(1)
+    expect(carried.states[0]!.entries.get(shell.id)?.info).toMatchObject({ status: 'exited', endReason: 'server_stopped' })
+  })
+})
