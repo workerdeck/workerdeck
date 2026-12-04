@@ -184,12 +184,6 @@
         "icon": "$(add)"
       },
       {
-        "command": "workerdeck.newGroup",
-        "title": "New Group",
-        "category": "WorkerDeck",
-        "icon": "$(new-folder)"
-      },
-      {
         "command": "workerdeck.pastAgents",
         "title": "Deleted Agents",
         "category": "WorkerDeck",
@@ -826,11 +820,6 @@
           "command": "workerdeck.newAgent",
           "when": "view == workerdeck.sessions",
           "group": "navigation@1"
-        },
-        {
-          "command": "workerdeck.newGroup",
-          "when": "view == workerdeck.sessions",
-          "group": "navigation@2"
         },
         {
           "command": "workerdeck.showSearch",

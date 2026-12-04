@@ -5,13 +5,6 @@
       [
         [
           {
-            "key": "head:a",
-            "lane": "a",
-            "kind": "heading",
-            "top": 0,
-            "height": 20
-          },
-          {
             "key": "lead",
             "lane": "a",
             "kind": "row",
@@ -59,20 +52,6 @@
             "kind": "pinned",
             "top": 260,
             "height": 20
-          },
-          {
-            "key": "head:b",
-            "lane": "b",
-            "kind": "heading",
-            "top": 290,
-            "height": 20
-          },
-          {
-            "key": "empty:b",
-            "lane": "b",
-            "kind": "empty",
-            "top": 310,
-            "height": 36
           }
         ],
         "m1"
@@ -80,13 +59,6 @@
       [
         [
           {
-            "key": "head:a",
-            "lane": "a",
-            "kind": "heading",
-            "top": 0,
-            "height": 20
-          },
-          {
             "key": "lead",
             "lane": "a",
             "kind": "row",
@@ -134,20 +106,6 @@
             "kind": "pinned",
             "top": 260,
             "height": 20
-          },
-          {
-            "key": "head:b",
-            "lane": "b",
-            "kind": "heading",
-            "top": 290,
-            "height": 20
-          },
-          {
-            "key": "empty:b",
-            "lane": "b",
-            "kind": "empty",
-            "top": 310,
-            "height": 36
           }
         ],
         "m3"
@@ -155,13 +113,6 @@
       [
         [
           {
-            "key": "head:a",
-            "lane": "a",
-            "kind": "heading",
-            "top": 0,
-            "height": 20
-          },
-          {
             "key": "lead",
             "lane": "a",
             "kind": "row",
@@ -209,20 +160,6 @@
             "kind": "pinned",
             "top": 260,
             "height": 20
-          },
-          {
-            "key": "head:b",
-            "lane": "b",
-            "kind": "heading",
-            "top": 290,
-            "height": 20
-          },
-          {
-            "key": "empty:b",
-            "lane": "b",
-            "kind": "empty",
-            "top": 310,
-            "height": 36
           }
         ],
         "plain"
@@ -230,13 +167,6 @@
       [
         [
           {
-            "key": "head:a",
-            "lane": "a",
-            "kind": "heading",
-            "top": 0,
-            "height": 20
-          },
-          {
             "key": "lead",
             "lane": "a",
             "kind": "row",
@@ -284,20 +214,6 @@
             "kind": "pinned",
             "top": 260,
             "height": 20
-          },
-          {
-            "key": "head:b",
-            "lane": "b",
-            "kind": "heading",
-            "top": 290,
-            "height": 20
-          },
-          {
-            "key": "empty:b",
-            "lane": "b",
-            "kind": "empty",
-            "top": 310,
-            "height": 36
           }
         ],
         "gone"

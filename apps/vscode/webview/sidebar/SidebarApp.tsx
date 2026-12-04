@@ -29,7 +29,7 @@ type RowExtra<K extends RowMessage['kind']> = Omit<Extract<RowMessage, { kind: K
 // Stamped on #root by the host: the Archived Agents view runs this same app over the archived rows.
 const ARCHIVED = typeof document !== 'undefined' && document.getElementById('root')?.dataset.mode === 'archived'
 
-const ARCHIVED_CONFIG: ViewConfig = { ...DEFAULT_VIEW_CONFIG, scoped: false, groupBy: 'none' }
+const ARCHIVED_CONFIG: ViewConfig = { ...DEFAULT_VIEW_CONFIG, scoped: false }
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
@@ -54,7 +54,6 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
   const persisted = bridge.getState<Persisted>()
   // Normalized: a config persisted by an older build is missing newer fields, or groups by the retired gateway facet.
   const [config, setConfig] = useState<ViewConfig>(() => (ARCHIVED ? ARCHIVED_CONFIG : normalizeViewConfig(persisted?.config)))
-  const [newGroupRequest, setNewGroupRequest] = useState(0)
 
   // The view config outlives a reload - VS Code tears webviews down freely.
   useEffect(() => {
@@ -94,10 +93,6 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
           }
           case 'wd-filters-toggle': {
             setFiltersOpen((open) => !open)
-            return
-          }
-          case 'wd-new-group': {
-            setNewGroupRequest((n) => n + 1)
             return
           }
         }
@@ -200,8 +195,6 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
             isActive={isActive}
             activeSubagentId={selected?.subagentToolUseId}
             activeShellId={selected?.shellId}
-            showNewGroup={false}
-            newGroupRequest={ARCHIVED ? undefined : newGroupRequest}
             rowActions={(row) => (
               <>
                 <CardActions inEditor={state?.open?.[`${row.hostId}:${row.info.id}`] === 'editor'} />

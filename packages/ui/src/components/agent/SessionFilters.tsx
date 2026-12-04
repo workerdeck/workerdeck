@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
 import type { ReactNode } from 'react'
 import { Filter, X } from 'lucide-react'
-import { STATE_LABELS, STATE_ORDER, adaptersOf, facetFilterCount, orderedGroupBy, projectsOf, resetGroupOrder } from '@workerdeck/protocol'
-import type { GroupBy, SessionRow, SessionState, SortBy, ViewConfig, WorkspaceScope } from '@workerdeck/protocol'
+import { STATE_LABELS, STATE_ORDER, adaptersOf, facetFilterCount, projectsOf, resetGroupOrder } from '@workerdeck/protocol'
+import type { SessionRow, SessionState, SortBy, ViewConfig, WorkspaceScope } from '@workerdeck/protocol'
 import { Button } from '../ui/Button.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/Popover.tsx'
 import { OptionSelect, Select, SelectContent, SelectItem, SelectItemText, SelectTrigger, SelectValue } from '../ui/Select.tsx'
@@ -91,30 +91,6 @@ export function SessionFilters({ config, onConfigChange, rows, scope, gateways: 
       </Section>
 
       <Section title="Layout">
-        <FilterRow label="Group">
-          <OptionSelect
-            className="w-full min-w-0"
-            label="Group"
-            value={config.groupBy}
-            options={[
-              { value: 'none', label: 'No grouping' },
-              { value: 'state', label: 'By state' },
-              { value: 'adapter', label: 'By engine' },
-              { value: 'project', label: gateways.length > 1 ? 'By gateway & project' : 'By project' },
-              { value: 'custom', label: 'Custom' },
-            ]}
-            onChange={(groupBy) => set({ groupBy: groupBy as GroupBy })}
-          />
-        </FilterRow>
-        {orderedGroupBy(config.groupBy) && config.groupOrder?.[config.groupBy]?.length ? (
-          <button
-            type="button"
-            className="self-end text-label text-fg-3 underline underline-offset-2 hover:text-fg-1"
-            onClick={() => onConfigChange(resetGroupOrder(config))}
-          >
-            Reset group order
-          </button>
-        ) : null}
         <FilterRow label="Sort">
           <OptionSelect
             className="w-full min-w-0"
@@ -124,12 +100,20 @@ export function SessionFilters({ config, onConfigChange, rows, scope, gateways: 
               { value: 'recent', label: 'Recent' },
               { value: 'name', label: 'Name' },
               { value: 'state', label: 'State' },
-              ...(projects.length > 1 ? [{ value: 'project' as const, label: 'Project' }] : []),
               ...(gateways.length > 1 ? [{ value: 'gateway' as const, label: 'Gateway' }] : []),
             ]}
             onChange={(sortBy) => set({ sortBy: sortBy as SortBy })}
           />
         </FilterRow>
+        {config.groupOrder?.length ? (
+          <button
+            type="button"
+            className="self-end text-label text-fg-3 underline underline-offset-2 hover:text-fg-1"
+            onClick={() => onConfigChange(resetGroupOrder(config))}
+          >
+            Reset group order
+          </button>
+        ) : null}
       </Section>
     </div>
   )

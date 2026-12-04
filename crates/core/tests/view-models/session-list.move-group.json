@@ -10,28 +10,27 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent"
         },
         [
           {
-            "key": "attention",
-            "label": "Needs you",
+            "key": "mac:/work/api",
+            "label": "api",
             "rows": []
           },
           {
-            "key": "working",
-            "label": "Working",
+            "key": "mac:/work/docs",
+            "label": "docs",
             "rows": []
           },
           {
-            "key": "idle",
-            "label": "Idle",
+            "key": "mac:/work/web",
+            "label": "web",
             "rows": []
           },
           {
-            "key": "ended",
-            "label": "Ended",
+            "key": "box:C:/work/api",
+            "label": "api",
             "rows": []
           },
           {
@@ -41,8 +40,8 @@
             "earlier": true
           }
         ],
-        "attention",
-        "idle"
+        "mac:/work/api",
+        "mac:/work/web"
       ],
       [
         {
@@ -52,28 +51,27 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent"
         },
         [
           {
-            "key": "attention",
-            "label": "Needs you",
+            "key": "mac:/work/api",
+            "label": "api",
             "rows": []
           },
           {
-            "key": "working",
-            "label": "Working",
+            "key": "mac:/work/docs",
+            "label": "docs",
             "rows": []
           },
           {
-            "key": "idle",
-            "label": "Idle",
+            "key": "mac:/work/web",
+            "label": "web",
             "rows": []
           },
           {
-            "key": "ended",
-            "label": "Ended",
+            "key": "box:C:/work/api",
+            "label": "api",
             "rows": []
           },
           {
@@ -83,8 +81,8 @@
             "earlier": true
           }
         ],
-        "ended",
-        "working"
+        "box:C:/work/api",
+        "mac:/work/docs"
       ],
       [
         {
@@ -94,28 +92,27 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent"
         },
         [
           {
-            "key": "attention",
-            "label": "Needs you",
+            "key": "mac:/work/api",
+            "label": "api",
             "rows": []
           },
           {
-            "key": "working",
-            "label": "Working",
+            "key": "mac:/work/docs",
+            "label": "docs",
             "rows": []
           },
           {
-            "key": "idle",
-            "label": "Idle",
+            "key": "mac:/work/web",
+            "label": "web",
             "rows": []
           },
           {
-            "key": "ended",
-            "label": "Ended",
+            "key": "box:C:/work/api",
+            "label": "api",
             "rows": []
           },
           {
@@ -125,8 +122,8 @@
             "earlier": true
           }
         ],
-        "idle",
-        "idle"
+        "mac:/work/web",
+        "mac:/work/web"
       ],
       [
         {
@@ -136,28 +133,27 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent"
         },
         [
           {
-            "key": "attention",
-            "label": "Needs you",
+            "key": "mac:/work/api",
+            "label": "api",
             "rows": []
           },
           {
-            "key": "working",
-            "label": "Working",
+            "key": "mac:/work/docs",
+            "label": "docs",
             "rows": []
           },
           {
-            "key": "idle",
-            "label": "Idle",
+            "key": "mac:/work/web",
+            "label": "web",
             "rows": []
           },
           {
-            "key": "ended",
-            "label": "Ended",
+            "key": "box:C:/work/api",
+            "label": "api",
             "rows": []
           },
           {
@@ -167,7 +163,7 @@
             "earlier": true
           }
         ],
-        "idle",
+        "mac:/work/web",
         "earlier"
       ],
       [
@@ -178,37 +174,31 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent",
-          "groupOrder": {
-            "state": [
-              "hidden-a",
-              "working"
-            ],
-            "project": [
-              "p"
-            ]
-          }
+          "groupOrder": [
+            "hidden-a",
+            "mac:/work/docs"
+          ]
         },
         [
           {
-            "key": "attention",
-            "label": "Needs you",
+            "key": "mac:/work/api",
+            "label": "api",
             "rows": []
           },
           {
-            "key": "working",
-            "label": "Working",
+            "key": "mac:/work/docs",
+            "label": "docs",
             "rows": []
           },
           {
-            "key": "idle",
-            "label": "Idle",
+            "key": "mac:/work/web",
+            "label": "web",
             "rows": []
           },
           {
-            "key": "ended",
-            "label": "Ended",
+            "key": "box:C:/work/api",
+            "label": "api",
             "rows": []
           },
           {
@@ -218,50 +208,8 @@
             "earlier": true
           }
         ],
-        "working",
-        "ended"
-      ],
-      [
-        {
-          "search": "",
-          "gateways": [],
-          "adapters": [],
-          "states": [],
-          "projects": [],
-          "scoped": true,
-          "groupBy": "custom",
-          "sortBy": "recent"
-        },
-        [
-          {
-            "key": "attention",
-            "label": "Needs you",
-            "rows": []
-          },
-          {
-            "key": "working",
-            "label": "Working",
-            "rows": []
-          },
-          {
-            "key": "idle",
-            "label": "Idle",
-            "rows": []
-          },
-          {
-            "key": "ended",
-            "label": "Ended",
-            "rows": []
-          },
-          {
-            "key": "earlier",
-            "label": "Earlier",
-            "rows": [],
-            "earlier": true
-          }
-        ],
-        "attention",
-        "idle"
+        "mac:/work/docs",
+        "box:C:/work/api"
       ]
     ]
   },
@@ -273,16 +221,13 @@
       "states": [],
       "projects": [],
       "scoped": true,
-      "groupBy": "state",
       "sortBy": "recent",
-      "groupOrder": {
-        "state": [
-          "working",
-          "idle",
-          "attention",
-          "ended"
-        ]
-      }
+      "groupOrder": [
+        "mac:/work/docs",
+        "mac:/work/web",
+        "mac:/work/api",
+        "box:C:/work/api"
+      ]
     },
     {
       "search": "",
@@ -291,16 +236,13 @@
       "states": [],
       "projects": [],
       "scoped": true,
-      "groupBy": "state",
       "sortBy": "recent",
-      "groupOrder": {
-        "state": [
-          "attention",
-          "ended",
-          "working",
-          "idle"
-        ]
-      }
+      "groupOrder": [
+        "mac:/work/api",
+        "box:C:/work/api",
+        "mac:/work/docs",
+        "mac:/work/web"
+      ]
     },
     {
       "search": "",
@@ -309,7 +251,6 @@
       "states": [],
       "projects": [],
       "scoped": true,
-      "groupBy": "state",
       "sortBy": "recent"
     },
     {
@@ -319,7 +260,6 @@
       "states": [],
       "projects": [],
       "scoped": true,
-      "groupBy": "state",
       "sortBy": "recent"
     },
     {
@@ -329,30 +269,14 @@
       "states": [],
       "projects": [],
       "scoped": true,
-      "groupBy": "state",
       "sortBy": "recent",
-      "groupOrder": {
-        "state": [
-          "attention",
-          "idle",
-          "ended",
-          "working",
-          "hidden-a"
-        ],
-        "project": [
-          "p"
-        ]
-      }
-    },
-    {
-      "search": "",
-      "gateways": [],
-      "adapters": [],
-      "states": [],
-      "projects": [],
-      "scoped": true,
-      "groupBy": "custom",
-      "sortBy": "recent"
+      "groupOrder": [
+        "mac:/work/api",
+        "mac:/work/web",
+        "box:C:/work/api",
+        "mac:/work/docs",
+        "hidden-a"
+      ]
     }
   ]
 }

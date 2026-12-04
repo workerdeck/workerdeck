@@ -1,80 +1,9 @@
-import { useRef, useState } from 'react'
 import type { HTMLAttributes, ReactNode } from 'react'
-import { ChevronDown, ChevronRight, CircleAlert, Image as ImageIcon, Pencil, Plus, Trash2 } from 'lucide-react'
-import { customGroupColor, groupFoldSummary, PROJECT_ACCENTS } from '@workerdeck/protocol'
-import type { CustomGroup, SessionGroup } from '@workerdeck/protocol'
+import { ChevronDown, ChevronRight, CircleAlert } from 'lucide-react'
+import { groupFoldSummary } from '@workerdeck/protocol'
+import type { SessionGroup } from '@workerdeck/protocol'
 import { Button } from '../ui/Button.tsx'
-import { Input } from '../ui/Input.tsx'
-import { ContextMenu, ContextMenuContent, ContextMenuTrigger, MenuItem } from '../ui/Menu.tsx'
-import { Popover, PopoverContent, PopoverTrigger } from '../ui/Popover.tsx'
 import { cn } from '../../lib/utils.ts'
-
-export function CustomGroupHeader({
-  group,
-  look,
-  editing,
-  onEditingChange,
-  onRename,
-  onRemove,
-  onStyle,
-  dragProps,
-  draggable = false,
-  collapsed = false,
-  onToggleCollapsed,
-}: {
-  group: SessionGroup
-  // The stored group, for its colour and image; absent for the ungrouped bucket.
-  look?: CustomGroup
-  editing: boolean
-  onEditingChange: (editing: boolean) => void
-  onRename: (name: string) => void
-  onRemove: () => void
-  onStyle?: (look: { color?: string | null; icon?: string | null }) => void
-  dragProps: HTMLAttributes<HTMLElement>
-  draggable?: boolean
-  collapsed?: boolean
-  onToggleCollapsed?: () => void
-}) {
-  if (editing) {
-    return <GroupNameInput initial={group.label ?? ''} onRename={onRename} onDone={() => onEditingChange(false)} />
-  }
-
-  const custom = group.custom !== undefined
-  const heading = (
-    <GroupHeading
-      {...dragProps}
-      label={group.label ?? ''}
-      caps={!custom}
-      className={cn('group/heading', draggable && 'cursor-grab')}
-      onDoubleClick={custom ? () => onEditingChange(true) : undefined}
-      leading={custom && look ? <GroupBadge group={look} onStyle={onStyle} /> : undefined}
-      fold={
-        <>
-          <FoldAttention group={group} collapsed={collapsed} />
-          {onToggleCollapsed ? <FoldButton name={group.label ?? 'group'} collapsed={collapsed} onToggle={onToggleCollapsed} /> : null}
-        </>
-      }
-    />
-  )
-  if (!custom) {
-    return heading
-  }
-  return (
-    <ContextMenu>
-      <ContextMenuTrigger className="contents">{heading}</ContextMenuTrigger>
-      <ContextMenuContent onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-        <MenuItem onClick={() => onEditingChange(true)} className="[&_svg]:size-3.5">
-          <Pencil />
-          Rename group
-        </MenuItem>
-        <MenuItem destructive title="Its sessions move to Ungrouped" onClick={onRemove} className="[&_svg]:size-3.5">
-          <Trash2 />
-          Delete group
-        </MenuItem>
-      </ContextMenuContent>
-    </ContextMenu>
-  )
-}
 
 // A folded group that holds a session needing a person says so with one icon; the counts are its tooltip.
 function FoldAttention({ group, collapsed }: { group: SessionGroup; collapsed: boolean }) {
@@ -107,11 +36,10 @@ export function FoldButton({ name, collapsed, onToggle }: { name: string; collap
   )
 }
 
-// A state, engine or project heading: folds, drags to reorder, and names a project's gateway as a badge after it.
-export function FacetGroupHeader({
+// A project heading: folds, drags to reorder, and names the project's gateway as a badge after it.
+export function ProjectGroupHeader({
   group,
   label,
-  caps,
   icon,
   badge,
   title,
@@ -123,7 +51,6 @@ export function FacetGroupHeader({
 }: {
   group: SessionGroup
   label: string
-  caps: boolean
   icon?: ReactNode
   badge?: string
   title?: string
@@ -138,7 +65,7 @@ export function FacetGroupHeader({
       {...dragProps}
       label={label}
       title={title}
-      caps={caps}
+      caps={false}
       className={cn(draggable && 'cursor-grab')}
       leading={icon}
       fold={
@@ -150,38 +77,6 @@ export function FacetGroupHeader({
       badge={badge}
       actions={actions}
     />
-  )
-}
-
-function GroupNameInput({ initial, onRename, onDone }: { initial: string; onRename: (name: string) => void; onDone: () => void }) {
-  const [draft, setDraft] = useState(initial)
-  const commit = () => {
-    const name = draft.trim()
-    if (name && name !== initial) {
-      onRename(name)
-    }
-    onDone()
-  }
-  return (
-    <div className="px-2">
-      <Input
-        autoFocus
-        aria-label="Group name"
-        value={draft}
-        onFocus={(e) => e.currentTarget.select()}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            commit()
-          } else if (e.key === 'Escape') {
-            e.stopPropagation()
-            onDone()
-          }
-        }}
-        className="h-6 text-label"
-      />
-    </div>
   )
 }
 
@@ -249,115 +144,4 @@ export function HeadingAction({
       {children}
     </Button>
   )
-}
-
-export function NewGroupButton({ onClick }: { onClick: () => void }) {
-  return (
-    <Button variant="ghost" size="xs" className="mx-1 self-start text-fg-3" onClick={onClick}>
-      <Plus />
-      New group
-    </Button>
-  )
-}
-
-const ICON_PX = 64
-
-// A group's badge: its image, else its colour; pressing it picks either.
-export function GroupBadge({
-  group,
-  onStyle,
-}: {
-  group: CustomGroup
-  onStyle?: (look: { color?: string | null; icon?: string | null }) => void
-}) {
-  const [error, setError] = useState<string>()
-  const file = useRef<HTMLInputElement>(null)
-  const mark = group.icon ? (
-    <img src={group.icon} alt="" className="size-3.5 rounded-[3px] object-cover" draggable={false} />
-  ) : (
-    <span className="size-2 rounded-[2px]" style={{ background: customGroupColor(group) }} />
-  )
-  if (!onStyle) {
-    return <span className="flex size-3.5 shrink-0 items-center justify-center">{mark}</span>
-  }
-  return (
-    <Popover>
-      <PopoverTrigger
-        render={
-          <button
-            type="button"
-            aria-label={`Colour or image for ${group.name}`}
-            title="Colour or image"
-            onClick={(e) => e.stopPropagation()}
-            onDoubleClick={(e) => e.stopPropagation()}
-            className="flex size-3.5 shrink-0 items-center justify-center rounded-[3px] hover:ring-1 hover:ring-border"
-          >
-            {mark}
-          </button>
-        }
-      />
-      <PopoverContent align="start" className="flex w-44 flex-col gap-2">
-        <div className="grid grid-cols-4 gap-1.5">
-          {PROJECT_ACCENTS.map((color) => (
-            <button
-              key={color}
-              type="button"
-              aria-label={`Colour ${color}`}
-              onClick={() => onStyle({ color, icon: null })}
-              className={cn(
-                'h-6 rounded-[4px] ring-offset-1 ring-offset-surface',
-                !group.icon && customGroupColor(group) === color && 'ring-2 ring-fg-3',
-              )}
-              style={{ background: color }}
-            />
-          ))}
-        </div>
-        <input
-          ref={file}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={(e) => {
-            const picked = e.target.files?.[0]
-            e.target.value = ''
-            if (!picked) {
-              return
-            }
-            setError(undefined)
-            void iconFromFile(picked)
-              .then((icon) => onStyle({ icon }))
-              .catch(() => setError('That image could not be read'))
-          }}
-        />
-        <Button variant="outline" size="xs" onClick={() => file.current?.click()}>
-          <ImageIcon />
-          Choose image…
-        </Button>
-        {group.icon ? (
-          <Button variant="ghost" size="xs" onClick={() => onStyle({ icon: null })}>
-            Remove image
-          </Button>
-        ) : null}
-        {error ? <span className="text-label text-danger">{error}</span> : null}
-      </PopoverContent>
-    </Popover>
-  )
-}
-
-// Scaled to cover a 64 px square and re-encoded, so a photo from disk stores as a few kB in the view config.
-async function iconFromFile(file: File): Promise<string> {
-  const bitmap = await createImageBitmap(file)
-  const canvas = document.createElement('canvas')
-  canvas.width = ICON_PX
-  canvas.height = ICON_PX
-  const context = canvas.getContext('2d')
-  if (!context) {
-    throw new Error('no canvas')
-  }
-  const scale = Math.max(ICON_PX / bitmap.width, ICON_PX / bitmap.height)
-  const width = bitmap.width * scale
-  const height = bitmap.height * scale
-  context.drawImage(bitmap, (ICON_PX - width) / 2, (ICON_PX - height) / 2, width, height)
-  bitmap.close()
-  return canvas.toDataURL('image/png')
 }

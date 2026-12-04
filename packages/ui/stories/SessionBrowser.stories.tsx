@@ -103,22 +103,7 @@ export const WithControls: Story = { render: () => <Browser showControls /> }
 export const Empty: Story = { render: () => <Browser rows={[]} showControls={false} /> }
 
 export const ByGatewayAndProject: Story = {
-  render: () => <Browser rows={GATEWAY_ROWS} showControls={false} initial={{ groupBy: 'project' }} onCreateInGroup={() => {}} />,
-}
-
-export const Custom: Story = {
-  render: () => (
-    <Browser
-      showControls={false}
-      initial={{
-        groupBy: 'custom',
-        customGroups: [
-          { id: 'focus', name: 'Focus', members: ['local:3', 'local:1'] },
-          { id: 'later', name: 'Later', members: [] },
-        ],
-      }}
-    />
-  ),
+  render: () => <Browser rows={GATEWAY_ROWS} showControls={false} onCreateInGroup={() => {}} />,
 }
 
 function agent(id: string, name: string, team: { lead?: string; team?: string; leads?: true; order?: number } = {}) {
@@ -206,15 +191,12 @@ export const Teams: Story = {
       activeId="t3"
       showControls={false}
       onRenameAgent={() => {}}
-      initial={{ groupBy: 'none' }}
     />
   ),
 }
 
 export const TeamsExpanded: Story = {
-  render: () => (
-    <Browser rows={TEAM_ROWS} activeId="t3" showControls={false} initial={{ groupBy: 'none', expandedTeams: ['local:atlas'] }} />
-  ),
+  render: () => <Browser rows={TEAM_ROWS} activeId="t3" showControls={false} initial={{ expandedTeams: ['local:atlas'] }} />,
 }
 
 const AUTO_ROWS = [
@@ -250,11 +232,7 @@ const AUTO_ROWS = [
 // Juno failed and Rook waits on the human, so both draw with a reason chip; Marlow is working and stays in the tray.
 // The lead's count and tray tooltip read "2 need you · 1 working · 1 idle"; hover a tray avatar for its card.
 export const TeamsAuto: Story = {
-  render: () => <Browser rows={AUTO_ROWS} showControls={false} initial={{ groupBy: 'none' }} />,
-}
-
-export const TeamsByState: Story = {
-  render: () => <Browser rows={TEAM_ROWS} showControls={false} initial={{ groupBy: 'state' }} />,
+  render: () => <Browser rows={AUTO_ROWS} showControls={false} />,
 }
 
 function applyMove(rows: SessionRow[], move: TeamMove): SessionRow[] {
@@ -277,13 +255,12 @@ function applyMove(rows: SessionRow[], move: TeamMove): SessionRow[] {
   })
 }
 
-function DraggableTeams({ initial = { groupBy: 'none' } }: { initial?: Partial<ViewConfig> }) {
+function DraggableTeams() {
   const [rows, setRows] = useState(TEAM_ROWS)
   return (
     <Browser
       rows={rows}
       showControls={false}
-      initial={initial}
       onTeamMove={(move) => {
         if (move.row.info.id === 't5') {
           throw new Error('Marlow is busy; try again when the turn ends')
@@ -296,23 +273,8 @@ function DraggableTeams({ initial = { groupBy: 'none' } }: { initial?: Partial<V
 
 export const TeamsDrag: Story = { render: () => <DraggableTeams /> }
 
-export const TeamsDragCustom: Story = {
-  render: () => (
-    <DraggableTeams
-      initial={{
-        groupBy: 'custom',
-        customGroups: [
-          { id: 'focus', name: 'Focus', members: ['local:t1', 'local:t5'] },
-          { id: 'later', name: 'Later', members: ['local:t8'] },
-          { id: 'empty', name: 'Empty', members: [] },
-        ],
-      }}
-    />
-  ),
-}
-
 export const ProjectsDrag: Story = {
-  render: () => <Browser rows={GATEWAY_ROWS} showControls={false} initial={{ groupBy: 'project' }} />,
+  render: () => <Browser rows={GATEWAY_ROWS} showControls={false} />,
 }
 
 export const Heading: Story = {

@@ -261,7 +261,6 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent"
         },
         null
@@ -525,7 +524,6 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent"
         },
         "mac:s-quiet-a"
@@ -789,7 +787,6 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent"
         },
         "mac:s-failed"
@@ -1053,7 +1050,6 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent",
           "expandedTeams": [
             "mac:ag-lead"
@@ -1320,7 +1316,6 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent"
         },
         null
@@ -1584,7 +1579,6 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent",
           "pinnedMembers": [
             "mac:s-quiet-a"
@@ -1851,7 +1845,6 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent",
           "pinnedMembers": [
             "mac:s-quiet-a"
@@ -1892,7 +1885,6 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent"
         },
         null

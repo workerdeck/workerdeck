@@ -5,13 +5,6 @@
       [
         [
           {
-            "key": "head:a",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 0,
-            "height": 20
-          },
-          {
             "key": "lead",
             "lane": "groups",
             "kind": "row",
@@ -59,37 +52,16 @@
             "kind": "pinned",
             "top": 260,
             "height": 20
-          },
-          {
-            "key": "head:b",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 290,
-            "height": 20
-          },
-          {
-            "key": "empty:b",
-            "lane": "groups",
-            "kind": "empty",
-            "top": 310,
-            "height": 36
           }
         ],
         -10,
         {
           "lane": "groups"
         },
-        "head:a"
+        "lead"
       ],
       [
         [
-          {
-            "key": "head:a",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 0,
-            "height": 20
-          },
           {
             "key": "lead",
             "lane": "groups",
@@ -138,37 +110,16 @@
             "kind": "pinned",
             "top": 260,
             "height": 20
-          },
-          {
-            "key": "head:b",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 290,
-            "height": 20
-          },
-          {
-            "key": "empty:b",
-            "lane": "groups",
-            "kind": "empty",
-            "top": 310,
-            "height": 36
           }
         ],
         5,
         {
           "lane": "groups"
         },
-        "head:a"
+        "lead"
       ],
       [
         [
-          {
-            "key": "head:a",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 0,
-            "height": 20
-          },
           {
             "key": "lead",
             "lane": "groups",
@@ -217,37 +168,16 @@
             "kind": "pinned",
             "top": 260,
             "height": 20
-          },
-          {
-            "key": "head:b",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 290,
-            "height": 20
-          },
-          {
-            "key": "empty:b",
-            "lane": "groups",
-            "kind": "empty",
-            "top": 310,
-            "height": 36
           }
         ],
         25,
         {
           "lane": "groups"
         },
-        "head:a"
+        "lead"
       ],
       [
         [
-          {
-            "key": "head:a",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 0,
-            "height": 20
-          },
           {
             "key": "lead",
             "lane": "groups",
@@ -296,37 +226,16 @@
             "kind": "pinned",
             "top": 260,
             "height": 20
-          },
-          {
-            "key": "head:b",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 290,
-            "height": 20
-          },
-          {
-            "key": "empty:b",
-            "lane": "groups",
-            "kind": "empty",
-            "top": 310,
-            "height": 36
           }
         ],
         38,
         {
           "lane": "groups"
         },
-        "head:a"
+        "lead"
       ],
       [
         [
-          {
-            "key": "head:a",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 0,
-            "height": 20
-          },
           {
             "key": "lead",
             "lane": "groups",
@@ -375,37 +284,16 @@
             "kind": "pinned",
             "top": 260,
             "height": 20
-          },
-          {
-            "key": "head:b",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 290,
-            "height": 20
-          },
-          {
-            "key": "empty:b",
-            "lane": "groups",
-            "kind": "empty",
-            "top": 310,
-            "height": 36
           }
         ],
         52,
         {
           "lane": "groups"
         },
-        "head:a"
+        "lead"
       ],
       [
         [
-          {
-            "key": "head:a",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 0,
-            "height": 20
-          },
           {
             "key": "lead",
             "lane": "groups",
@@ -454,37 +342,16 @@
             "kind": "pinned",
             "top": 260,
             "height": 20
-          },
-          {
-            "key": "head:b",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 290,
-            "height": 20
-          },
-          {
-            "key": "empty:b",
-            "lane": "groups",
-            "kind": "empty",
-            "top": 310,
-            "height": 36
           }
         ],
         65,
         {
           "lane": "groups"
         },
-        "head:a"
+        "lead"
       ],
       [
         [
-          {
-            "key": "head:a",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 0,
-            "height": 20
-          },
           {
             "key": "lead",
             "lane": "groups",
@@ -533,37 +400,16 @@
             "kind": "pinned",
             "top": 260,
             "height": 20
-          },
-          {
-            "key": "head:b",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 290,
-            "height": 20
-          },
-          {
-            "key": "empty:b",
-            "lane": "groups",
-            "kind": "empty",
-            "top": 310,
-            "height": 36
           }
         ],
         110,
         {
           "lane": "groups"
         },
-        "head:a"
+        "lead"
       ],
       [
         [
-          {
-            "key": "head:a",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 0,
-            "height": 20
-          },
           {
             "key": "lead",
             "lane": "groups",
@@ -612,37 +458,16 @@
             "kind": "pinned",
             "top": 260,
             "height": 20
-          },
-          {
-            "key": "head:b",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 290,
-            "height": 20
-          },
-          {
-            "key": "empty:b",
-            "lane": "groups",
-            "kind": "empty",
-            "top": 310,
-            "height": 36
           }
         ],
         150,
         {
           "lane": "groups"
         },
-        "head:a"
+        "lead"
       ],
       [
         [
-          {
-            "key": "head:a",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 0,
-            "height": 20
-          },
           {
             "key": "lead",
             "lane": "groups",
@@ -691,37 +516,16 @@
             "kind": "pinned",
             "top": 260,
             "height": 20
-          },
-          {
-            "key": "head:b",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 290,
-            "height": 20
-          },
-          {
-            "key": "empty:b",
-            "lane": "groups",
-            "kind": "empty",
-            "top": 310,
-            "height": 36
           }
         ],
         175,
         {
           "lane": "groups"
         },
-        "head:a"
+        "lead"
       ],
       [
         [
-          {
-            "key": "head:a",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 0,
-            "height": 20
-          },
           {
             "key": "lead",
             "lane": "groups",
@@ -770,37 +574,16 @@
             "kind": "pinned",
             "top": 260,
             "height": 20
-          },
-          {
-            "key": "head:b",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 290,
-            "height": 20
-          },
-          {
-            "key": "empty:b",
-            "lane": "groups",
-            "kind": "empty",
-            "top": 310,
-            "height": 36
           }
         ],
         185,
         {
           "lane": "groups"
         },
-        "head:a"
+        "lead"
       ],
       [
         [
-          {
-            "key": "head:a",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 0,
-            "height": 20
-          },
           {
             "key": "lead",
             "lane": "groups",
@@ -849,37 +632,16 @@
             "kind": "pinned",
             "top": 260,
             "height": 20
-          },
-          {
-            "key": "head:b",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 290,
-            "height": 20
-          },
-          {
-            "key": "empty:b",
-            "lane": "groups",
-            "kind": "empty",
-            "top": 310,
-            "height": 36
           }
         ],
         198,
         {
           "lane": "groups"
         },
-        "head:a"
+        "lead"
       ],
       [
         [
-          {
-            "key": "head:a",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 0,
-            "height": 20
-          },
           {
             "key": "lead",
             "lane": "groups",
@@ -928,37 +690,16 @@
             "kind": "pinned",
             "top": 260,
             "height": 20
-          },
-          {
-            "key": "head:b",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 290,
-            "height": 20
-          },
-          {
-            "key": "empty:b",
-            "lane": "groups",
-            "kind": "empty",
-            "top": 310,
-            "height": 36
           }
         ],
         215,
         {
           "lane": "groups"
         },
-        "head:a"
+        "lead"
       ],
       [
         [
-          {
-            "key": "head:a",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 0,
-            "height": 20
-          },
           {
             "key": "lead",
             "lane": "groups",
@@ -1007,37 +748,16 @@
             "kind": "pinned",
             "top": 260,
             "height": 20
-          },
-          {
-            "key": "head:b",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 290,
-            "height": 20
-          },
-          {
-            "key": "empty:b",
-            "lane": "groups",
-            "kind": "empty",
-            "top": 310,
-            "height": 36
           }
         ],
         230,
         {
           "lane": "groups"
         },
-        "head:a"
+        "lead"
       ],
       [
         [
-          {
-            "key": "head:a",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 0,
-            "height": 20
-          },
           {
             "key": "lead",
             "lane": "groups",
@@ -1086,37 +806,16 @@
             "kind": "pinned",
             "top": 260,
             "height": 20
-          },
-          {
-            "key": "head:b",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 290,
-            "height": 20
-          },
-          {
-            "key": "empty:b",
-            "lane": "groups",
-            "kind": "empty",
-            "top": 310,
-            "height": 36
           }
         ],
         250,
         {
           "lane": "groups"
         },
-        "head:a"
+        "lead"
       ],
       [
         [
-          {
-            "key": "head:a",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 0,
-            "height": 20
-          },
           {
             "key": "lead",
             "lane": "groups",
@@ -1165,37 +864,16 @@
             "kind": "pinned",
             "top": 260,
             "height": 20
-          },
-          {
-            "key": "head:b",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 290,
-            "height": 20
-          },
-          {
-            "key": "empty:b",
-            "lane": "groups",
-            "kind": "empty",
-            "top": 310,
-            "height": 36
           }
         ],
         265,
         {
           "lane": "groups"
         },
-        "head:a"
+        "lead"
       ],
       [
         [
-          {
-            "key": "head:a",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 0,
-            "height": 20
-          },
           {
             "key": "lead",
             "lane": "groups",
@@ -1244,37 +922,16 @@
             "kind": "pinned",
             "top": 260,
             "height": 20
-          },
-          {
-            "key": "head:b",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 290,
-            "height": 20
-          },
-          {
-            "key": "empty:b",
-            "lane": "groups",
-            "kind": "empty",
-            "top": 310,
-            "height": 36
           }
         ],
         295,
         {
           "lane": "groups"
         },
-        "head:a"
+        "lead"
       ],
       [
         [
-          {
-            "key": "head:a",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 0,
-            "height": 20
-          },
           {
             "key": "lead",
             "lane": "groups",
@@ -1323,37 +980,16 @@
             "kind": "pinned",
             "top": 260,
             "height": 20
-          },
-          {
-            "key": "head:b",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 290,
-            "height": 20
-          },
-          {
-            "key": "empty:b",
-            "lane": "groups",
-            "kind": "empty",
-            "top": 310,
-            "height": 36
           }
         ],
         330,
         {
           "lane": "groups"
         },
-        "head:a"
+        "lead"
       ],
       [
         [
-          {
-            "key": "head:a",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 0,
-            "height": 20
-          },
           {
             "key": "lead",
             "lane": "groups",
@@ -1402,42 +1038,28 @@
             "kind": "pinned",
             "top": 260,
             "height": 20
-          },
-          {
-            "key": "head:b",
-            "lane": "groups",
-            "kind": "heading",
-            "top": 290,
-            "height": 20
-          },
-          {
-            "key": "empty:b",
-            "lane": "groups",
-            "kind": "empty",
-            "top": 310,
-            "height": 36
           }
         ],
         400,
         {
           "lane": "groups"
         },
-        "head:a"
+        "lead"
       ]
     ]
   },
   "output": [
     {
       "lane": "groups",
-      "before": "lead"
+      "before": "m1"
     },
     {
       "lane": "groups",
-      "before": "lead"
+      "before": "m1"
     },
     {
       "lane": "groups",
-      "before": "lead"
+      "before": "m1"
     },
     {
       "lane": "groups",
@@ -1489,15 +1111,15 @@
     },
     {
       "lane": "groups",
-      "before": "head:b"
+      "before": "earlier"
     },
     {
       "lane": "groups",
-      "before": "lead"
+      "before": "earlier"
     },
     {
       "lane": "groups",
-      "before": "lead"
+      "before": "earlier"
     }
   ]
 }

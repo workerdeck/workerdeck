@@ -10,7 +10,6 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent",
           "pinnedMembers": [
             "mac:s-review-02"
@@ -57,7 +56,6 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent"
         },
         {

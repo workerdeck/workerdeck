@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useMemo } from 'react'
 import type { HTMLAttributes, ReactNode } from 'react'
 import { ChevronDown, ChevronRight, FolderOpen, GitBranch, Layers, Plus, Search, SearchX, X } from 'lucide-react'
 import {
@@ -18,15 +18,7 @@ import {
   toggleTeamExpanded,
   expandedStepsOf,
   isGroupCollapsed,
-  addCustomGroup,
-  moveCustomGroup,
-  moveToCustomGroup,
-  newCustomGroupId,
-  removeCustomGroup,
-  renameCustomGroup,
-  styleCustomGroup,
   orderGroups,
-  orderedGroupBy,
   toggleGroupCollapsed,
   toggleStepsExpanded,
 } from '@workerdeck/protocol'
@@ -47,7 +39,7 @@ import { KeepAwakeNote } from './KeepAwakeNote.tsx'
 import { ProjectIcon } from './ProjectIcon.tsx'
 import { SessionFilters } from './SessionFilters.tsx'
 import { SessionItem, type SelectModifiers } from './SessionItem.tsx'
-import { CustomGroupHeader, FacetGroupHeader, FoldButton, GroupHeading, HeadingAction, NewGroupButton } from './SessionGroups.tsx'
+import { FoldButton, GroupHeading, HeadingAction, ProjectGroupHeader } from './SessionGroups.tsx'
 import { useListDrag, type DragCue, type DragItem } from './use-list-drag.tsx'
 import { crossOwnerDrop, joinDrop, memberDrop, type TeamMove } from '../../lib/team-drop.ts'
 import { teamMovePatches, useHeldEdits } from '../../lib/held-edits.ts'
@@ -106,10 +98,6 @@ export interface SessionBrowserProps {
   emptyState?: ReactNode
   // The facet controls, drawn inline. A host with a header puts `SessionFiltersButton` there instead.
   showControls?: boolean
-  // False drops the trailing "New group" button, for a host that offers the action in its own toolbar.
-  showNewGroup?: boolean
-  // Each new value adds a custom group and opens its name for editing, switching the list to custom groups.
-  newGroupRequest?: number
   showSearch?: boolean
   autoFocusSearch?: boolean
   projectIcons?: Record<string, string>
@@ -169,8 +157,6 @@ export function SessionBrowser({
   emptyState,
   showControls = true,
   showSearch = showControls,
-  showNewGroup = true,
-  newGroupRequest,
   autoFocusSearch,
   projectIcons,
   className,
@@ -199,9 +185,6 @@ export function SessionBrowser({
     [visible, config, gateways, rows, relayHosts],
   )
   const subset = subsetSummary(config, scope, visible.length, rows.length)
-  const custom = config.groupBy === 'custom'
-  const [editingGroup, setEditingGroup] = useState<string>()
-  const handledRequest = useRef(newGroupRequest)
   const views = useMemo(() => {
     const out = new Map<string, TeamView>()
     for (const group of groups) {
@@ -216,17 +199,6 @@ export function SessionBrowser({
   }, [groups, config, isActive])
 
   const set = (patch: Partial<ViewConfig>) => onConfigChange({ ...config, ...patch })
-  const addGroup = () => {
-    const id = newCustomGroupId()
-    set({ groupBy: 'custom', customGroups: addCustomGroup(config.customGroups ?? [], 'New group', id) })
-    setEditingGroup(id)
-  }
-  useEffect(() => {
-    if (newGroupRequest !== undefined && newGroupRequest !== handledRequest.current) {
-      handledRequest.current = newGroupRequest
-      addGroup()
-    }
-  })
   const byKey = useMemo(() => {
     const out = new Map(rows.map((row) => [sessionKey(row), row]))
     for (const group of groups) {
@@ -238,10 +210,6 @@ export function SessionBrowser({
     }
     return out
   }, [rows, groups])
-  const ordered = orderedGroupBy(config.groupBy)
-  const customGroups = config.customGroups ?? []
-  const setCustom = (next: ViewConfig['customGroups']) => set({ customGroups: next })
-  const groupByLane = new Map(groups.map((group) => [laneOf(group), group]))
   const groupByDragKey = new Map(groups.map((group) => [groupDragKey(group), group]))
 
   const move = (key: string, next: TeamMove) => {
@@ -277,7 +245,6 @@ export function SessionBrowser({
     return sessionTarget(rowsAt, y, current, {
       dragged: item.key,
       origin,
-      reorder: custom,
       joinable,
       team: item.lead && team && leadLane ? { lane: teamLane(item.lead), lead: item.lead, leadLane, ...team } : undefined,
     })
@@ -287,12 +254,6 @@ export function SessionBrowser({
     const before = slot.before === undefined ? undefined : groupByDragKey.get(slot.before)
     const moving = groupByDragKey.get(key)
     if (!moving) {
-      return
-    }
-    if (custom) {
-      if (moving.custom !== undefined) {
-        setCustom(moveCustomGroup(customGroups, moving.custom, before?.custom))
-      }
       return
     }
     onConfigChange(placeGroup(config, groups, moving.key, before && !before.earlier ? before.key : undefined))
@@ -311,13 +272,8 @@ export function SessionBrowser({
       }
       return
     }
-    const group = groupByLane.get(target.slot.lane)
-    const place = () => group && setCustom(moveToCustomGroup(customGroups, item.key, group.custom, target.slot.before))
     if (item.lead && target.leave) {
       move(item.key, { row: dragged, lead: null })
-      if (custom) {
-        place()
-      }
       return
     }
     if (sameSlot(target.slot, origin)) {
@@ -332,10 +288,6 @@ export function SessionBrowser({
       } else {
         move(item.key, result)
       }
-      return
-    }
-    if (custom) {
-      place()
     }
   }
 
@@ -348,16 +300,14 @@ export function SessionBrowser({
   })
   const groupDrag = drag.active?.kind === 'group'
   const sessionDrag = drag.active?.kind === 'session' ? drag.active : undefined
-  const groupDraggable = (group: SessionGroup) => (custom ? group.custom !== undefined : ordered && !group.earlier)
-  const folded = (group: SessionGroup) => groupDrag || (!group.earlier && config.groupBy !== 'none' && isGroupCollapsed(config, group))
+  const folded = (group: SessionGroup) => groupDrag || (!group.earlier && isGroupCollapsed(config, group))
   const headingDrag = (group: SessionGroup): HTMLAttributes<HTMLElement> => {
     if (sessionDrag) {
-      return custom ? drag.row(`head:${group.key}`, laneOf(group), 'heading') : {}
+      return {}
     }
-    const pinned = group.earlier || (custom && group.custom === undefined)
     return {
-      ...drag.row(groupDragKey(group), GROUPS_LANE, pinned ? 'pinned' : 'row'),
-      ...(groupDraggable(group) ? drag.grip({ kind: 'group', key: groupDragKey(group) }) : {}),
+      ...drag.row(groupDragKey(group), GROUPS_LANE, group.earlier ? 'pinned' : 'row'),
+      ...(group.earlier ? {} : drag.grip({ kind: 'group', key: groupDragKey(group) })),
     }
   }
   const viewOf = (row: SessionRow): TeamView => {
@@ -371,23 +321,6 @@ export function SessionBrowser({
   }
 
   const heading = (group: SessionGroup) => {
-    if (custom) {
-      return (
-        <CustomGroupHeader
-          group={group}
-          look={config.customGroups?.find((stored) => stored.id === group.custom)}
-          onStyle={(look) => group.custom && setCustom(styleCustomGroup(customGroups, group.custom, look))}
-          editing={group.custom !== undefined && editingGroup === group.custom}
-          onEditingChange={(editing) => setEditingGroup(editing ? group.custom : undefined)}
-          onRename={(name) => group.custom && setCustom(renameCustomGroup(customGroups, group.custom, name))}
-          onRemove={() => group.custom && setCustom(removeCustomGroup(customGroups, group.custom))}
-          dragProps={headingDrag(group)}
-          draggable={groupDraggable(group)}
-          collapsed={folded(group)}
-          onToggleCollapsed={() => onConfigChange(toggleGroupCollapsed(config, group))}
-        />
-      )
-    }
     if (group.earlier) {
       return (
         <GroupHeading
@@ -398,29 +331,20 @@ export function SessionBrowser({
         />
       )
     }
-    if (config.groupBy === 'none' || !group.label) {
-      return null
-    }
-    const project = config.groupBy === 'project'
-    const target = project && group.hostId ? { hostId: group.hostId, cwd: group.cwd } : undefined
-    const label = project ? (group.project ?? group.label) : group.label
+    const target = group.hostId ? { hostId: group.hostId, cwd: group.cwd } : undefined
+    const label = group.project ?? group.label ?? ''
     const projectRoot = group.rows[0]?.info.project?.root
     const worktrees =
-      project && group.hostId && projectRoot && group.rows.some((row) => worktreeHoldsProject(row.info.worktree?.main, projectRoot))
+      group.hostId && projectRoot && group.rows.some((row) => worktreeHoldsProject(row.info.worktree?.main, projectRoot))
         ? { hostId: group.hostId, project: projectRoot, label }
         : undefined
     return (
-      <FacetGroupHeader
+      <ProjectGroupHeader
         group={group}
         label={label}
-        caps={!project}
-        badge={project ? group.gateway : undefined}
-        title={project && group.cwd ? group.cwd : undefined}
-        icon={
-          project ? (
-            <ProjectIcon icon={group.rows[0]?.info.project?.icon} src={iconSrcOf(group.rows[0], projectIcons)} name={label} />
-          ) : undefined
-        }
+        badge={group.gateway}
+        title={group.cwd}
+        icon={<ProjectIcon icon={group.rows[0]?.info.project?.icon} src={iconSrcOf(group.rows[0], projectIcons)} name={label} />}
         actions={
           <>
             {worktrees && onShowWorktrees ? (
@@ -436,7 +360,7 @@ export function SessionBrowser({
           </>
         }
         dragProps={headingDrag(group)}
-        draggable={groupDraggable(group)}
+        draggable
         collapsed={folded(group)}
         onToggleCollapsed={() => onConfigChange(toggleGroupCollapsed(config, group))}
       />
@@ -500,8 +424,7 @@ export function SessionBrowser({
               extra: Partial<SessionRowItemProps> = {},
             ) => {
               const key = sessionKey(member)
-              const grabbable = onTeamMove !== undefined || (custom && variant === 'card')
-              const handles = grabbable
+              const handles = onTeamMove
                 ? {
                     ...(lead || member.members?.length ? {} : drag.box(key)),
                     ...drag.row(key, lead ? teamLane(sessionKey(lead)) : lane),
@@ -526,8 +449,6 @@ export function SessionBrowser({
                   now={now}
                   showTime={showTime}
                   rootAttributes={rowAttributes?.(member)}
-                  showGateway={gateways > 1 && config.groupBy !== 'project'}
-                  showProject={config.groupBy !== 'project'}
                   expandedSteps={expandedStepsOf(config, member)}
                   onToggleSteps={(kind) => onConfigChange(toggleStepsExpanded(config, member, kind))}
                   onSelect={onSelect}
@@ -559,26 +480,11 @@ export function SessionBrowser({
                 node
               )
             }
-            const emptyBox =
-              !groupDrag &&
-              custom &&
-              group.custom !== undefined &&
-              group.rows.length === 0 &&
-              !hidden &&
-              drag.active?.target?.slot.lane !== lane
             return (
               <Fragment key={group.key}>
                 {drag.spacer(GROUPS_LANE, groupDragKey(group))}
                 <div {...drag.box(groupDragKey(group))} className={cn('flex flex-col gap-1 rounded-md', LIFTED)}>
                   {heading(group)}
-                  {!emptyBox ? null : (
-                    <div
-                      {...(sessionDrag ? drag.row(`empty:${group.key}`, lane, 'empty') : {})}
-                      className="mx-1 rounded-md border border-dashed border-border px-2 py-2 text-center text-label text-fg-4"
-                    >
-                      Drag sessions here
-                    </div>
-                  )}
                   {hidden || group.rows.length === 0 ? null : (
                     <div data-drag-fold="" className="flex flex-col gap-1">
                       {group.rows.map((row) => {
@@ -601,7 +507,7 @@ export function SessionBrowser({
                               lead={row}
                               view={view}
                               selected={teamSelected}
-                              boxProps={onTeamMove || custom ? drag.box(key) : {}}
+                              boxProps={onTeamMove ? drag.box(key) : {}}
                               spacer={(before) => drag.spacer(teamLane(key), before)}
                               landing={
                                 sessionDrag?.height !== undefined && sessionDrag.target?.slot.lane === teamLane(key)
@@ -630,7 +536,6 @@ export function SessionBrowser({
             )
           })}
           {drag.spacer(GROUPS_LANE, undefined)}
-          {custom && showNewGroup ? <NewGroupButton onClick={addGroup} /> : null}
         </div>
       )}
       {keepAwake ? <KeepAwakeNote rows={rows} awake={keepAwake} /> : null}
@@ -676,8 +581,6 @@ interface SessionRowItemProps {
   now?: number
   showTime?: boolean
   rootAttributes?: Record<`data-${string}`, string>
-  showGateway?: boolean
-  showProject?: boolean
   expandedSteps?: readonly FoldableStepKind[]
   onToggleSteps?: (kind: FoldableStepKind) => void
   onSelect?: (row: SessionRow, modifiers: SelectModifiers) => void
@@ -711,8 +614,6 @@ function SessionRowItem({
   now,
   showTime,
   rootAttributes,
-  showGateway,
-  showProject = true,
   expandedSteps,
   onToggleSteps,
   onSelect,
@@ -738,8 +639,8 @@ function SessionRowItem({
       now={now}
       showTime={showTime}
       rootAttributes={rootAttributes}
-      showGateway={showGateway}
-      showProject={showProject}
+      showGateway={false}
+      showProject={false}
       expandedSteps={expandedSteps}
       onToggleSteps={onToggleSteps}
       onSelect={(modifiers) => onSelect?.(row, modifiers)}

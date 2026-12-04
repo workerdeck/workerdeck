@@ -201,12 +201,6 @@ const TEAM: SessionRow = {
   ],
 }
 
-const CUSTOM = [
-  { id: 'g-core', name: 'Core', members: ['mac:s-codex-0006', 'box:s-windows-8', 'mac:missing'], color: '#3f8f6b' },
-  { id: 'g-ops', name: 'Ops', members: ['mac:s-shells-09', 'mac:s-codex-0006'] },
-  { id: 'g-empty', name: 'Empty', members: [], icon: 'data:image/png;base64,AAAA' },
-]
-
 const STEPS = [
   { key: 'a1', fold: 'agent', state: 'running' },
   { key: 'a2', fold: 'agent', state: 'done' },
@@ -217,10 +211,10 @@ const STEPS = [
 ]
 
 const GROUPS = [
-  { key: 'attention', label: 'Needs you', rows: [] },
-  { key: 'working', label: 'Working', rows: [] },
-  { key: 'idle', label: 'Idle', rows: [] },
-  { key: 'ended', label: 'Ended', rows: [] },
+  { key: 'mac:/work/api', label: 'api', rows: [] },
+  { key: 'mac:/work/docs', label: 'docs', rows: [] },
+  { key: 'mac:/work/web', label: 'web', rows: [] },
+  { key: 'box:C:/work/api', label: 'api', rows: [] },
   { key: 'earlier', label: 'Earlier', rows: [], earlier: true },
 ]
 
@@ -233,10 +227,8 @@ const SCOPE: WorkspaceScope = { label: 'workerdeck', roots: [{ path: '/work/work
 function groupCases(): VmCase[] {
   const calls: unknown[][] = []
   const cases: VmCase[] = []
-  for (const groupBy of ['none', 'state', 'adapter', 'project', 'custom'] as const) {
-    for (const sortBy of ['recent', 'name', 'gateway', 'adapter', 'state', 'project'] as const) {
-      calls.push([ROWS, config({ groupBy, sortBy, customGroups: CUSTOM }), { relayHosts: { mini: 'mac' } }])
-    }
+  for (const sortBy of ['recent', 'name', 'gateway', 'adapter', 'state'] as const) {
+    calls.push([ROWS, config({ sortBy }), { relayHosts: { mini: 'mac' } }])
   }
   cases.push({ module: 'session-list', name: 'group-matrix', fn: 'groupRows', calls })
   const filtered = pick('s-review-02', 's-remote-07', 's-orphan-12', 's-solo-0004')
@@ -245,15 +237,13 @@ function groupCases(): VmCase[] {
     name: 'group-teams',
     fn: 'groupRows',
     calls: [
-      [ROWS, config({ groupBy: 'none' })],
-      [filtered, config({ groupBy: 'project' }), { all: ROWS, relayHosts: { mini: 'mac' } }],
-      [filtered, config({ groupBy: 'state' }), { all: ROWS }],
-      [filtered, config({ groupBy: 'project' }), { all: ROWS, gatewayCount: 1 }],
-      [pick('s-art-0003'), config({ groupBy: 'none', sortBy: 'name' }), { all: ROWS }],
-      [pick('s-lead-0001', 's-art-0003'), config({ groupBy: 'project' }), { gatewayCount: 3 }],
+      [ROWS, config()],
+      [filtered, config(), { all: ROWS, relayHosts: { mini: 'mac' } }],
+      [filtered, config({ sortBy: 'state' }), { all: ROWS }],
+      [filtered, config(), { all: ROWS, gatewayCount: 1 }],
+      [pick('s-art-0003'), config({ sortBy: 'name' }), { all: ROWS }],
+      [pick('s-lead-0001', 's-art-0003'), config(), { gatewayCount: 3 }],
       [[], config()],
-      [[], config({ groupBy: 'custom', customGroups: CUSTOM })],
-      [pick('s-codex-0006', 's-windows-8', 's-shells-09'), config({ groupBy: 'custom', customGroups: CUSTOM })],
     ],
   })
   return cases
@@ -365,9 +355,11 @@ const SESSION_LIST: VmCase[] = [
     calls: [
       [undefined],
       [{}],
-      [{ groupBy: 'gateway' }],
-      [{ groupBy: 'banana', sortBy: 'name' }],
-      [{ groupBy: 'custom', customGroups: CUSTOM, collapsedGroups: ['custom:g-ops'], earlierOpen: true }],
+      [{ sortBy: 'project' }],
+      [{ sortBy: 'name', groupOrder: ['mac:/work/api', 'box:C:/work/api'] }],
+      [{ groupOrder: { project: ['mac:/work/api'] } }],
+      [{ groupOrder: ['mac:/work/api', 7] }],
+      [{ collapsedGroups: ['mac:/work/api'], earlierOpen: true }],
       [{ search: 'api', gateways: ['mac'], states: ['working'], scoped: false, expandedTeams: ['mac:ag-x'] }],
     ],
   },
@@ -517,8 +509,8 @@ const SESSION_LIST: VmCase[] = [
     name: 'group-collapse',
     fn: 'toggleGroupCollapsed',
     calls: [
-      [config(), { key: 'custom:g-core' }],
-      [config({ collapsedGroups: ['custom:g-core', 'custom:g-ops'] }), { key: 'custom:g-core' }],
+      [config(), { key: 'mac:/work/api' }],
+      [config({ collapsedGroups: ['mac:/work/api', 'mac:/work/web'] }), { key: 'mac:/work/api' }],
     ],
   },
   {
@@ -526,8 +518,8 @@ const SESSION_LIST: VmCase[] = [
     name: 'group-collapsed',
     fn: 'isGroupCollapsed',
     calls: [
-      [config({ collapsedGroups: ['custom:g-core'] }), { key: 'custom:g-core' }],
-      [config(), { key: 'custom:g-core' }],
+      [config({ collapsedGroups: ['mac:/work/api'] }), { key: 'mac:/work/api' }],
+      [config(), { key: 'mac:/work/api' }],
     ],
   },
   {
@@ -596,8 +588,8 @@ const SESSION_LIST: VmCase[] = [
     name: 'attention-groups',
     fn: 'groupRows',
     calls: [
-      [TEAM.members!, config({ groupBy: 'state' })],
-      [[TEAM], config({ groupBy: 'state' })],
+      [TEAM.members!, config({ sortBy: 'state' })],
+      [[TEAM], config({ sortBy: 'state' })],
     ],
   },
   {
@@ -648,10 +640,9 @@ const SESSION_LIST: VmCase[] = [
     fn: 'orderGroups',
     calls: [
       [GROUPS, config()],
-      [GROUPS, config({ groupOrder: { state: ['idle', 'attention'] } })],
-      [GROUPS, config({ groupOrder: { state: ['ended', 'gone', 'working'] } })],
-      [GROUPS, config({ groupBy: 'none', groupOrder: { state: ['idle'] } })],
-      [GROUPS, config({ groupBy: 'adapter', groupOrder: { state: ['idle'], adapter: [] } })],
+      [GROUPS, config({ groupOrder: ['mac:/work/web', 'mac:/work/api'] })],
+      [GROUPS, config({ groupOrder: ['box:C:/work/api', 'gone', 'mac:/work/docs'] })],
+      [GROUPS, config({ groupOrder: [] })],
     ],
   },
   {
@@ -659,12 +650,11 @@ const SESSION_LIST: VmCase[] = [
     name: 'move-group',
     fn: 'moveGroup',
     calls: [
-      [config(), GROUPS, 'attention', 'idle'],
-      [config(), GROUPS, 'ended', 'working'],
-      [config(), GROUPS, 'idle', 'idle'],
-      [config(), GROUPS, 'idle', 'earlier'],
-      [config({ groupOrder: { state: ['hidden-a', 'working'], project: ['p'] } }), GROUPS, 'working', 'ended'],
-      [config({ groupBy: 'custom' }), GROUPS, 'attention', 'idle'],
+      [config(), GROUPS, 'mac:/work/api', 'mac:/work/web'],
+      [config(), GROUPS, 'box:C:/work/api', 'mac:/work/docs'],
+      [config(), GROUPS, 'mac:/work/web', 'mac:/work/web'],
+      [config(), GROUPS, 'mac:/work/web', 'earlier'],
+      [config({ groupOrder: ['hidden-a', 'mac:/work/docs'] }), GROUPS, 'mac:/work/docs', 'box:C:/work/api'],
     ],
   },
   {
@@ -673,37 +663,9 @@ const SESSION_LIST: VmCase[] = [
     fn: 'resetGroupOrder',
     calls: [
       [config()],
-      [config({ groupOrder: { state: ['idle'], project: ['p'] } })],
-      [config({ groupBy: 'project', groupOrder: { project: ['p'] } })],
-      [config({ groupBy: 'custom', groupOrder: { state: ['idle'] } })],
+      [config({ groupOrder: ['mac:/work/web'] })],
     ],
   },
-  {
-    module: 'session-list',
-    name: 'custom-group-edits',
-    fn: 'customGroupScript',
-    calls: [
-      [CUSTOM, ['add', 'Fresh', 'g-new']],
-      [CUSTOM, ['rename', 'g-ops', 'Operations']],
-      [CUSTOM, ['rename', 'g-missing', 'Nope']],
-      [CUSTOM, ['remove', 'g-core']],
-      [CUSTOM, ['moveTo', 'mac:s-shells-09', 'g-core', 'box:s-windows-8']],
-      [CUSTOM, ['moveTo', 'mac:s-shells-09', 'g-core', 'mac:nowhere']],
-      [CUSTOM, ['moveTo', 'mac:s-codex-0006', undefined]],
-      [CUSTOM, ['moveTo', 'mac:s-lead-0001', 'g-empty']],
-      [CUSTOM, ['move', 'g-empty', 'g-core']],
-      [CUSTOM, ['move', 'g-core', undefined]],
-      [CUSTOM, ['move', 'g-core', 'g-core']],
-      [CUSTOM, ['move', 'g-missing', 'g-core']],
-      [CUSTOM, ['move', 'g-ops', 'g-missing']],
-      [CUSTOM, ['style', 'g-core', { color: null }]],
-      [CUSTOM, ['style', 'g-ops', { color: '#a85a6e', icon: 'data:image/png;base64,QUJD' }]],
-      [CUSTOM, ['style', 'g-empty', { icon: null }]],
-      [CUSTOM, ['style', 'g-ops', { icon: 'https://example.com/x.png' }]],
-      [CUSTOM, ['style', 'g-ops', { icon: `data:image/png;base64,${'A'.repeat(48_000)}` }]],
-    ],
-  },
-  { module: 'session-list', name: 'custom-group-colors', fn: 'customGroupColor', calls: CUSTOM.map((g) => [g]) },
   {
     module: 'session-list',
     name: 'subset-summary',
@@ -740,11 +702,9 @@ const SESSION_LIST: VmCase[] = [
           adapters: ['codex'],
           states: ['idle'],
           projects: ['mac:/work/api'],
-          groupBy: 'custom',
           sortBy: 'name',
-          customGroups: CUSTOM,
           expandedTeams: ['mac:ag-lead'],
-          collapsedGroups: ['custom:g-ops'],
+          collapsedGroups: ['mac:/work/web'],
           earlierOpen: true,
         }),
       ],
@@ -1644,7 +1604,6 @@ const GOALS: VmCase[] = [
 ]
 
 const DRAG_ROWS = [
-  { key: 'head:a', lane: 'a', kind: 'heading', top: 0, height: 20 },
   { key: 'lead', lane: 'a', kind: 'row', top: 20, height: 36 },
   { key: 'm1', lane: 'team:lead', kind: 'row', top: 60, height: 36 },
   { key: 'm2', lane: 'team:lead', kind: 'row', top: 100, height: 36 },
@@ -1652,16 +1611,12 @@ const DRAG_ROWS = [
   { key: 'solo', lane: 'a', kind: 'row', top: 180, height: 36 },
   { key: 'plain', lane: 'a', kind: 'row', top: 220, height: 36 },
   { key: 'earlier', lane: 'a', kind: 'pinned', top: 260, height: 20 },
-  { key: 'head:b', lane: 'b', kind: 'heading', top: 290, height: 20 },
-  { key: 'empty:b', lane: 'b', kind: 'empty', top: 310, height: 36 },
 ]
 const DRAG_YS = [-10, 5, 25, 38, 52, 65, 110, 150, 175, 185, 198, 215, 230, 250, 265, 295, 330, 400]
 const TEAM_BLOCK = { lane: 'team:lead', lead: 'lead', leadLane: 'a', top: 20, bottom: 176 }
 const DRAG_CONTEXTS = [
-  { dragged: 'm1', origin: { lane: 'team:lead', before: 'm2' }, reorder: false, joinable: { solo: true, plain: 'only an agent can lead a team' }, team: TEAM_BLOCK },
-  { dragged: 'm1', origin: { lane: 'team:lead', before: 'm2' }, reorder: true, joinable: { solo: true }, team: TEAM_BLOCK },
-  { dragged: 'plain', origin: { lane: 'a', before: 'earlier' }, reorder: false, joinable: { lead: true, solo: 'Solo is a member of a team; teams are one level deep' } },
-  { dragged: 'plain', origin: { lane: 'a', before: 'earlier' }, reorder: true, joinable: { lead: true } },
+  { dragged: 'm1', origin: { lane: 'team:lead', before: 'm2' }, joinable: { solo: true, plain: 'only an agent can lead a team' }, team: TEAM_BLOCK },
+  { dragged: 'plain', origin: { lane: 'a', before: 'earlier' }, joinable: { lead: true, solo: 'Solo is a member of a team; teams are one level deep' } },
 ]
 const LIST_DRAG: VmCase[] = [
   {
@@ -1675,14 +1630,14 @@ const LIST_DRAG: VmCase[] = [
     name: 'session-target-held',
     fn: 'sessionTargetOf',
     calls: DRAG_CONTEXTS.flatMap((ctx) =>
-      [5, 175, 400].map((y) => [DRAG_ROWS.filter((drag) => drag.kind !== 'heading'), y, { slot: { lane: 'a', before: 'solo' }, leave: true }, ctx]),
+      [5, 175, 400].map((y) => [DRAG_ROWS, y, { slot: { lane: 'a', before: 'solo' }, leave: true }, ctx]),
     ),
   },
   {
     module: 'list-drag',
     name: 'group-slot',
     fn: 'groupSlot',
-    calls: DRAG_YS.map((y) => [DRAG_ROWS.map((drag) => ({ ...drag, lane: 'groups' })), y, { lane: 'groups' }, 'head:a']),
+    calls: DRAG_YS.map((y) => [DRAG_ROWS.map((drag) => ({ ...drag, lane: 'groups' })), y, { lane: 'groups' }, 'lead']),
   },
   { module: 'list-drag', name: 'origin-slot', fn: 'originSlot', calls: [[DRAG_ROWS, 'm1'], [DRAG_ROWS, 'm3'], [DRAG_ROWS, 'plain'], [DRAG_ROWS, 'gone']] },
   {

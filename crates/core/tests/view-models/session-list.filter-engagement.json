@@ -10,7 +10,6 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent"
         }
       ],
@@ -22,7 +21,6 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent"
         }
       ],
@@ -38,7 +36,6 @@
             "mac:/w"
           ],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent"
         }
       ],
@@ -50,7 +47,6 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent"
         }
       ]

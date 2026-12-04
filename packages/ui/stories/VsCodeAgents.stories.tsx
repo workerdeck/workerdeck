@@ -7,7 +7,6 @@ import {
   ChevronDown,
   ChevronRight,
   Ellipsis,
-  FolderPlus,
   ListFilter,
   Plus,
   Search,
@@ -18,8 +17,8 @@ import {
   Trash2,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { DEFAULT_VIEW_CONFIG, addCustomGroup, rollFace, sessionKey } from '@workerdeck/protocol'
-import type { CustomGroup, FaceSwatch, SessionRow, ViewConfig } from '@workerdeck/protocol'
+import { DEFAULT_VIEW_CONFIG, rollFace, sessionKey } from '@workerdeck/protocol'
+import type { FaceSwatch, SessionRow, ViewConfig } from '@workerdeck/protocol'
 import { SessionBrowser } from '../src/components/agent/SessionBrowser.tsx'
 import { HeadingAction } from '../src/components/agent/SessionGroups.tsx'
 import { MenuItem, MenuSeparator } from '../src/components/ui/Menu.tsx'
@@ -112,13 +111,6 @@ const FLEET: SessionRow[] = [
   seedRow({ id: 'grid-css', name: 'Grid-CSS', title: 'Container queries spike', swatch: 'copper', lead: 'grid', order: 0 }),
 ]
 
-const GROUPS: CustomGroup[] = [
-  { id: 'focus', name: 'Focus', members: ['local:wd-lead', 'local:swp-lead'], color: 'blue' },
-  { id: 'wd', name: 'WorkerDeck', members: ['local:wd-neon', 'local:sh-review'], color: 'violet' },
-  { id: 'infra', name: 'Infra', members: ['local:box', 'local:magwin', 'local:zigby'], color: 'olive' },
-  { id: 'spikes', name: 'Spikes', members: ['local:grid'], color: 'mint' },
-]
-
 const SHELVED = ['local:zigby', 'local:magwin', 'local:grid']
 
 function leadKey(row: SessionRow): string {
@@ -152,12 +144,8 @@ function useShelf(initial: string[] = SHELVED) {
   return { shelved, toggle }
 }
 
-function useConfig(initial: Partial<ViewConfig>) {
-  return useState<ViewConfig>({ ...DEFAULT_VIEW_CONFIG, scoped: false, groupBy: 'custom', customGroups: GROUPS, ...initial })
-}
-
-function withNewGroup(config: ViewConfig): ViewConfig {
-  return { ...config, groupBy: 'custom', customGroups: addCustomGroup(config.customGroups ?? [], 'New group') }
+function useConfig() {
+  return useState<ViewConfig>({ ...DEFAULT_VIEW_CONFIG, scoped: false })
 }
 
 function menu(row: SessionRow, shelved: boolean, toggle: (row: SessionRow) => void) {
@@ -194,15 +182,11 @@ function Browser({
   onConfigChange: (config: ViewConfig) => void
 }) {
   const [activeId, setActiveId] = useState('wd-lead')
-  const present = new Set(rows.map(sessionKey))
-  const all = config.customGroups ?? []
-  const shown = all.filter((group) => group.members.length === 0 || group.members.some((key) => present.has(key)))
-  const resting = all.filter((group) => !shown.includes(group))
   return (
     <SessionBrowser
       rows={rows}
-      config={{ ...config, customGroups: shown }}
-      onConfigChange={(next) => onConfigChange({ ...next, customGroups: [...(next.customGroups ?? []), ...resting] })}
+      config={config}
+      onConfigChange={onConfigChange}
       activeId={activeId}
       onSelect={(row) => setActiveId(row.info.id)}
       onRenameAgent={() => {}}
@@ -351,19 +335,7 @@ function ActivityBar() {
   )
 }
 
-function SessionsPane({
-  config,
-  onConfigChange,
-  extra,
-  below,
-  children,
-}: {
-  config: ViewConfig
-  onConfigChange: (config: ViewConfig) => void
-  extra?: ReactNode
-  below?: ReactNode
-  children: ReactNode
-}) {
+function SessionsPane({ extra, below, children }: { extra?: ReactNode; below?: ReactNode; children: ReactNode }) {
   return (
     <div className="vsc-pane flex h-[640px] w-[348px] overflow-hidden">
       <style>{PANE_CSS}</style>
@@ -379,7 +351,6 @@ function SessionsPane({
           actions={
             <>
               <TitleAction label="New Agent" icon={Plus} />
-              <TitleAction label="New Group" icon={FolderPlus} onClick={() => onConfigChange(withNewGroup(config))} />
               {extra}
               <TitleAction label="Search Agents" icon={Search} />
               <TitleAction label="Filter Agents" icon={ListFilter} />
@@ -407,7 +378,7 @@ function ArchivedPane({
   initialOpen?: boolean
 }) {
   const [open, setOpen] = useState(initialOpen)
-  const [config, setConfig] = useConfig({ groupBy: 'none' })
+  const [config, setConfig] = useConfig()
   const count = rows.filter(isLeadOrSolo).length
   const restore = (row: SessionRow): ReactNode =>
     isLeadOrSolo(row) ? (
@@ -452,15 +423,11 @@ export const A_ArchivedPanelOpen: Story = { name: 'Archived Agents view (open)',
 // "Agents" with its own "Archived Agents" view below, collapsed and badged with its count. Right-click (long-press on
 // a phone) "Move to Archived" on a lead; hover an archived row for Restore. The trash icon opens deleted agents.
 function ArchivedPanel({ initialOpen = false }: { initialOpen?: boolean }) {
-  const [config, setConfig] = useConfig({})
+  const [config, setConfig] = useConfig()
   const { shelved, toggle } = useShelf()
   const { active, resting } = splitShelf(FLEET, shelved)
   return (
-    <SessionsPane
-      config={config}
-      onConfigChange={setConfig}
-      below={<ArchivedPane rows={resting} toggle={toggle} initialOpen={initialOpen} />}
-    >
+    <SessionsPane below={<ArchivedPane rows={resting} toggle={toggle} initialOpen={initialOpen} />}>
       <Browser rows={active} config={config} onConfigChange={setConfig} rowMenu={(row) => menu(row, false, toggle)} />
     </SessionsPane>
   )

@@ -581,7 +581,6 @@ export function activate(context: vscode.ExtensionContext): void {
         'workerdeck.addGateway': () => addGateway(gatewayFlow),
         'workerdeck.showGateways': () => gateways.reveal(),
         'workerdeck.newAgent': () => createAgent(agentFlow),
-        'workerdeck.newGroup': () => sidebar.newGroup(),
         'workerdeck.pastAgents': () => showPastAgents({ store, selectSession }),
         'workerdeck.refreshSessions': () => model.refresh(),
       },

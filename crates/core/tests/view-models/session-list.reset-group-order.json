@@ -10,7 +10,6 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent"
         }
       ],
@@ -22,50 +21,10 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent",
-          "groupOrder": {
-            "state": [
-              "idle"
-            ],
-            "project": [
-              "p"
-            ]
-          }
-        }
-      ],
-      [
-        {
-          "search": "",
-          "gateways": [],
-          "adapters": [],
-          "states": [],
-          "projects": [],
-          "scoped": true,
-          "groupBy": "project",
-          "sortBy": "recent",
-          "groupOrder": {
-            "project": [
-              "p"
-            ]
-          }
-        }
-      ],
-      [
-        {
-          "search": "",
-          "gateways": [],
-          "adapters": [],
-          "states": [],
-          "projects": [],
-          "scoped": true,
-          "groupBy": "custom",
-          "sortBy": "recent",
-          "groupOrder": {
-            "state": [
-              "idle"
-            ]
-          }
+          "groupOrder": [
+            "mac:/work/web"
+          ]
         }
       ]
     ]
@@ -78,7 +37,6 @@
       "states": [],
       "projects": [],
       "scoped": true,
-      "groupBy": "state",
       "sortBy": "recent"
     },
     {
@@ -88,39 +46,7 @@
       "states": [],
       "projects": [],
       "scoped": true,
-      "groupBy": "state",
-      "sortBy": "recent",
-      "groupOrder": {
-        "project": [
-          "p"
-        ]
-      }
-    },
-    {
-      "search": "",
-      "gateways": [],
-      "adapters": [],
-      "states": [],
-      "projects": [],
-      "scoped": true,
-      "groupBy": "project",
-      "sortBy": "recent",
-      "groupOrder": {}
-    },
-    {
-      "search": "",
-      "gateways": [],
-      "adapters": [],
-      "states": [],
-      "projects": [],
-      "scoped": true,
-      "groupBy": "custom",
-      "sortBy": "recent",
-      "groupOrder": {
-        "state": [
-          "idle"
-        ]
-      }
+      "sortBy": "recent"
     }
   ]
 }
