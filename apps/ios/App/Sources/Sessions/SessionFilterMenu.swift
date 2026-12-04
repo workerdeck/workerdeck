@@ -66,21 +66,11 @@ struct FilterMenu: View, Equatable {
         }
       }
       Section {
-        Picker("Group by", selection: pick(filter.groupBy) { list.setGroupBy(groupBy: $0) }) {
-          Text("None").tag(ListGroupBy.none)
-          Text("Engine").tag(ListGroupBy.adapter)
-          Text("State").tag(ListGroupBy.state)
-          Text("Project").tag(ListGroupBy.project)
-          Text("Custom").tag(ListGroupBy.custom)
-        }
-        .pickerStyle(.menu)
         Picker("Sort by", selection: pick(filter.sortBy) { list.setSortBy(sortBy: $0) }) {
           Text("Recent").tag(ListSortBy.recent)
           Text("Name").tag(ListSortBy.name)
-          Text("Gateway").tag(ListSortBy.gateway)
           Text("Engine").tag(ListSortBy.adapter)
           Text("State").tag(ListSortBy.state)
-          Text("Project").tag(ListSortBy.project)
         }
         .pickerStyle(.menu)
       }

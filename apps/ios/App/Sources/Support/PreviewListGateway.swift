@@ -107,15 +107,21 @@ final class PreviewListGateway: URLProtocol {
       fields.merge(extra) { _, new in new }
       return ListFixture.session(id, status: status, fields)
     }
+    let deck: [String: Any] = ["name": "Deck", "root": "/w/deck"]
+    let ops: [String: Any] = ["name": "Ops", "root": "/w/ops"]
+    let relay: [String: Any] = ["name": "Relay", "root": "/w/relay"]
     return [
-      row("lead", "running", ["agent": ["id": "A", "name": "WD-Lead", "leads": true]]),
+      row("lead", "running", ["project": deck, "agent": ["id": "A", "name": "WD-Lead", "leads": true]]),
       row(
         "review", "awaiting_approval",
-        ["pendingPermissionCount": 1, "agent": ["id": "B", "name": "WD-Review", "lead": "A", "team": "WD-Lead", "order": 0]]),
-      row("codex", "running", ["title": "Codex parity sweep", "engine": "codex", "model": "gpt-6-sol"]),
-      row("box", "idle", ["agent": ["id": "E", "name": "BOX-Lead"]]),
-      row("docs", "idle", ["agent": ["id": "D", "name": "WD-Docs"]]),
-      row("plain", "idle", ["title": "Fix the relay drop"]),
+        [
+          "project": deck, "pendingPermissionCount": 1,
+          "agent": ["id": "B", "name": "WD-Review", "lead": "A", "team": "WD-Lead", "order": 0],
+        ]),
+      row("codex", "running", ["project": ops, "title": "Codex parity sweep", "engine": "codex", "model": "gpt-6-sol"]),
+      row("box", "idle", ["project": relay, "agent": ["id": "E", "name": "BOX-Lead"]]),
+      row("docs", "idle", ["project": relay, "agent": ["id": "D", "name": "WD-Docs"]]),
+      row("plain", "idle", ["project": relay, "title": "Fix the relay drop"]),
     ]
   }
 }

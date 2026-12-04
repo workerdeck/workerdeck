@@ -109,7 +109,7 @@ private struct TeamsPreview: View {
       row("old", agent: nil, status: "closed", title: "Old one-off"),
     ],
     unseen: ["lead": 2, "m2": 1],
-    config: #"{"groupBy":"none"}"#)
+    config: "{}")
   @State private var revision = 0
 
   // `UIPREVIEW_TEAM=open` draws the team expanded with WD-Docs as the row opened last, so its block takes the card.
@@ -183,9 +183,7 @@ private struct ListPreview: View {
   private static let defaults: UserDefaults = {
     let defaults = UserDefaults(suiteName: suite) ?? .standard
     defaults.removePersistentDomain(forName: suite)
-    let custom = ProcessInfo.processInfo.environment["UIPREVIEW_GROUP"] == "custom"
-    let config = custom ? #"{"groupBy":"custom","customGroups":[{"id":"g1","name":"Release","members":[]}]}"# : #"{"groupBy":"state"}"#
-    defaults.set(config, forKey: SessionListModel.configKey)
+    defaults.set("{}", forKey: SessionListModel.configKey)
     return defaults
   }()
 
@@ -298,7 +296,7 @@ private struct SessionsPreview: View {
       row(id: "6", title: "Codex parity sweep", engine: "codex", model: "gpt-5-codex", context: 41),
     ],
     unseen: ["1": 5, "2": 3, "3": 5, "4": 3, "5": 12],
-    config: #"{"groupBy":"none"}"#)
+    config: "{}")
   // The core list is not observable: the filter menu bumps this so the rows redraw.
   @State private var revision = 0
   @State private var path: [SessionRoute] = []

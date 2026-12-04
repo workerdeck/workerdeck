@@ -1406,7 +1406,7 @@ replaced, and a `ToolbarItem` with no `id` is re-identified when the builder re-
 ids, plus a `FilterMenu` that is `Equatable` over plain values and never the model. Worth
 remembering as a shape, not an incident: any toolbar control whose body touches polled state
 wants both halves. Every section of that dropdown is a submenu that names its value (State, Gateway, Engine, Project:
-"All", the one chosen or "N selected"; Group by, Sort by), and a facet's toggles keep it open
+"All", the one chosen or "N selected"; Sort by), and a facet's toggles keep it open
 (`menuActionDismissBehavior(.disabled)`).
 `MarkdownBlocks` (headings, lists, quotes, rules, fences; tables stay literal, and anything
 unmodelled falls through as prose rather than being lost) - the classifier is **line-local by
@@ -1514,27 +1514,19 @@ row never joins a team. Team moves are **same-gateway only** on the phone;
 cross-gateway invitations stay on the web and VS Code. `UIPREVIEW=teams`
 draws every state from canned rows.
 
-**Custom groups on iOS** (`Sessions/CustomGroupSheet.swift`). The filter menu's Group by has Custom; the groups are the
-same `ViewConfig.customGroups` the dashboard keeps, stored in the app's own config (not synced between clients). The
-core owns every edit (`SessionList.add_custom_group`, `rename_custom_group`, `set_custom_group_color` (drops the
-image), `set_custom_group_icon` (a 64px PNG data URL, as the web's `iconFromFile`), `remove_custom_group`,
-`move_to_custom_group`); `ListGroup.color`/`icon` draw the heading's badge. A custom heading's `…` menu edits (a sheet:
-name, the eight `PROJECT_ACCENTS`, an image, delete) or deletes; it is a button because SwiftUI wires a List's
-`.contextMenu` for rows only, so a long press on a section heading opens nothing; "New group" closes the list and opens that sheet. A
-row's long-press menu has "Move to group" (each group, Ungrouped, New group). Custom headings drag to reorder
-(`move_group` maps to `move_custom_group`; Ungrouped stays last), and an empty group draws a dashed drop row whose
-`empty:<group>` frame the core reads as that group's end. Pressed by `CustomGroupsUITests` (`UIPREVIEW_GROUP=custom`).
-Android has the core calls but no UI.
+**Project groups on iOS.** The list always groups by project, like the web and VS Code: a heading carries the
+project's icon, name and (across gateways) a gateway badge, its long-press menu starts a new agent there, and a heading
+drags to reorder (`move_group`, `reset_group_order` from the filter menu). Ended sessions with no agent fold into the
+trailing Earlier group, whose cards name their project (and gateway, when there are several). There is no grouping
+choice and no custom groups.
 
 **Drag and drop in the iOS list** (`Sessions/ListDrag.swift`). Hold, then move: the card or heading itself rides
 under the finger, vertical only. A lifted heading folds every group over 220 ms and the others slide aside as it passes
 them (`move_group` on release). A lifted card leaves the list and a gap as tall as it slides to where it would land,
 the web's list drag on the core: `SessionList.begin_drag` folds every team to its lead but the dragged member's own
-(all members shown), `drag_move` resolves the finger over the frames drawn now (the card's lift frame, `head:<group>`
-headings, `spacer`) through `vm::list_drag` (the port of `row-drag.ts`, goldens `list-drag.*`), and `end_drag` reads
-what the drop asks for (`ListDrop`: a join or a reorder inside the team with the renumbered siblings, a leave, or a
-custom-group placement applied to the config). The middle half of an agent's card joins its team (ringed); a Member
-reorders inside its team or shows "Leave" outside it; top-level cards reorder only in custom groups. A new join across
+(all members shown), `drag_move` resolves the finger over the frames drawn now (the card's lift frame and `spacer`) through `vm::list_drag` (the port of `row-drag.ts`, goldens `list-drag.*`), and `end_drag` reads
+what the drop asks for (`ListDrop`: a join or a reorder inside the team with the renumbered siblings, or a leave). The middle half of an agent's card joins its team (ringed); a Member
+reorders inside its team or shows "Leave" outside it; a top-level card never reorders. A new join across
 owners asks first (`confirm_owner`); a reorder inside the team it is already in sends `crossOwner` without asking. A
 still hold is the long-press menu, a sideways move the swipe.
 - SwiftUI's `.contextMenu` makes every gesture on its row, and every `UILongPressGestureRecognizer` around it, wait for

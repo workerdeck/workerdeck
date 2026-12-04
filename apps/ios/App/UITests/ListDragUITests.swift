@@ -1,20 +1,20 @@
 import XCTest
 
-// The real `SessionListView` over `PreviewListGateway` (`UIPREVIEW=list`), grouped by state: Needs attention (WD-Lead
-// with its Member WD-Review), Working (Codex parity sweep), Idle (BOX-Lead, WD-Docs, Fix the relay drop).
+// The real `SessionListView` over `PreviewListGateway` (`UIPREVIEW=list`), grouped by project: Deck (WD-Lead with its
+// Member WD-Review), Ops (Codex parity sweep), Relay (BOX-Lead, WD-Docs, Fix the relay drop).
 final class ListDragUITests: XCTestCase {
   @MainActor
   func testHeadingsReorderBothWays() throws {
     let app = launchPreview("list")
-    XCTAssertTrue(heading(app, "Idle").waitForExistence(timeout: 8))
+    XCTAssertTrue(heading(app, "Relay").waitForExistence(timeout: 8))
 
-    drag(app, heading(app, "Idle"), toY: 150, shots: "idle-up")
-    XCTAssertTrue(above(heading(app, "Idle"), heading(app, "Needs attention")), "Idle did not move to the top")
-    XCTAssertTrue(above(heading(app, "Needs attention"), heading(app, "Working")))
+    drag(app, heading(app, "Relay"), toY: 150, shots: "relay-up")
+    XCTAssertTrue(above(heading(app, "Relay"), heading(app, "Deck")), "Relay did not move to the top")
+    XCTAssertTrue(above(heading(app, "Deck"), heading(app, "Ops")))
 
-    drag(app, heading(app, "Needs attention"), toY: 700, shots: "attention-down")
-    XCTAssertTrue(above(heading(app, "Working"), heading(app, "Needs attention")), "Needs attention did not move last")
-    XCTAssertTrue(above(heading(app, "Idle"), heading(app, "Working")))
+    drag(app, heading(app, "Deck"), toY: 700, shots: "deck-down")
+    XCTAssertTrue(above(heading(app, "Ops"), heading(app, "Deck")), "Deck did not move last")
+    XCTAssertTrue(above(heading(app, "Relay"), heading(app, "Ops")))
     XCTAssertTrue(card(app, "WD-Docs").exists, "the cards did not come back after the drop")
   }
 
@@ -138,7 +138,7 @@ final class ListDragUITests: XCTestCase {
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
   }
 
-  // Drawn inside the Needs attention team's card, or as a face in its lead's tray.
+  // Drawn inside the Deck team's card, or as a face in its lead's tray.
   @MainActor
   private func inTeam(_ app: XCUIApplication, _ name: String) -> Bool {
     let deadline = Date().addingTimeInterval(5)
@@ -146,7 +146,7 @@ final class ListDragUITests: XCTestCase {
       // Auto folds an idle Member away; the lead's caret brings the whole team back.
       let caret = app.buttons["Show all Team Members of WD-Lead"]
       if caret.exists, !card(app, name).exists { caret.tap() }
-      if above(card(app, name), heading(app, "Working")) { return true }
+      if above(card(app, name), heading(app, "Ops")) { return true }
       usleep(200_000)
     }
     attach(app.debugDescription, "tree")

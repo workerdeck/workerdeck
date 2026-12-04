@@ -37,7 +37,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import bi.atomic.workerdeck.R
@@ -176,12 +175,11 @@ private fun GroupHeading(group: ListGroup, label: String, tones: ListTones, icon
         ProjectIcon(group.projectIconHash, group.projectGlyph, icons, tones, 16.dp)
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                if (group.caps) label.uppercase() else label,
+                label,
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
                 fontWeight = FontWeight.Medium,
-                letterSpacing = if (group.caps) 0.025.em else 0.em,
-                color = if (group.caps) tones.fg4 else tones.fg3,
+                color = tones.fg3,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),

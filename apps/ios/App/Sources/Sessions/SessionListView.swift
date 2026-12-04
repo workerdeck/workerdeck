@@ -30,7 +30,6 @@ struct SessionListView: View {
   @State private var statusText = ""
   @State private var pendingDelete: ListItem?
   @State private var history: ConversationsTarget?
-  @State private var groupEdit: GroupEdit?
   @State private var pendingDiscard: PendingDiscard?
   @State private var pendingCrossing: Crossing?
   @State private var dragging: ListDragSession?
@@ -346,9 +345,6 @@ struct SessionListView: View {
     } message: { pending in
       Text(pending.confirmation.detail)
     }
-    .sheet(item: $groupEdit) { edit in
-      CustomGroupSheet(id: edit.id, model: model)
-    }
     .sheet(item: $history) { target in
       ConversationsSheet(target: target, model: model) { route in
         history = nil
@@ -416,9 +412,6 @@ struct SessionListView: View {
               case .spacer(let nest): spacer(nest)
               }
             }
-            if showsEmptyBox(section, dragged: dragged) {
-              emptyGroupBox(section)
-            }
           }
         } header: {
           if section.earlier {
@@ -428,9 +421,6 @@ struct SessionListView: View {
           }
         }
         .listSectionSeparator(.hidden)
-      }
-      if model.filter.groupBy == .custom, liveOrder == nil {
-        newGroupButton(model)
       }
     }
     .listStyle(.plain)
@@ -449,7 +439,7 @@ struct SessionListView: View {
   private func card(_ item: ListItem, model: SessionListModel, sections: [ListSection]) -> some View {
     if sessionRoute(for: item) != nil {
       let row = item.row
-      sessionCard(item, model: model)
+      sessionCard(item, model: model, sections: sections)
         .opacity(row.context ? 0.5 : 1)
         .overlay {
           if dropTarget?.join == item.id {
@@ -482,14 +472,14 @@ struct SessionListView: View {
   }
 
   @ViewBuilder
-  private func sessionCard(_ item: ListItem, model: SessionListModel) -> some View {
+  private func sessionCard(_ item: ListItem, model: SessionListModel, sections: [ListSection]) -> some View {
     if let route = sessionRoute(for: item) {
       let row = item.row
       SessionCard(
         item: item,
         caret: Self.caret(row) { model.toggleTeam(item) },
-        hostName: showsHostNames(model) && model.filter.groupBy != .project ? row.hostName : nil,
-        showsProject: model.filter.groupBy != .project,
+        hostName: row.showGateway ? row.hostName : nil,
+        showsProject: sections.contains { $0.earlier && $0.items.contains { $0.id == item.id } },
         actions: CardActions(
           open: {
             guard settled else { return }
@@ -541,9 +531,9 @@ struct SessionListView: View {
     .listRowInsets(Self.headingInsets)
   }
 
-  // `FacetGroupHeader`: project icon, label (capitals for a facet), gateway badge, then the fold chevron in the team
-  // caret's column; folded, one warning icon says a session in it needs a person. No count. A project group's
-  // long-press menu starts a session there. Drag it onto another heading to reorder.
+  // `FacetGroupHeader`: project icon, label, gateway badge, then the fold chevron in the team caret's column; folded,
+  // one warning icon says a session in it needs a person. No count. The long-press menu starts a session in the
+  // project. Drag it onto another heading to reorder.
   private func groupHeader(_ group: ListGroup, model: SessionListModel, sections: [ListSection]) -> some View {
     groupHeading(group, model: model)
       .opacity(dragging?.subject == .group(group.key) ? 0 : 1)
@@ -562,17 +552,13 @@ struct SessionListView: View {
         if settled { model.toggleGroup(group.key) }
       } label: {
         HStack(spacing: 8) {
-          if group.custom != nil {
-            CustomGroupBadge(color: group.color, icon: group.icon)
-          }
           if let glyph = group.projectGlyph {
             Image(systemName: projectSymbol(forLucideName: glyph)).font(.system(size: 11))
           } else if let hash = group.projectIconHash, let image = model.projectIcons.image(forHash: hash) {
             Image(uiImage: image)
           }
-          Text(group.caps ? label.uppercased() : label)
-            .tracking(group.caps ? 0.3 : 0)
-            .foregroundStyle(group.caps ? ListPalette.fg4 : ListPalette.fg3)
+          Text(label)
+            .foregroundStyle(ListPalette.fg3)
             .lineLimit(1)
           if let gateway = group.gateway {
             Text(gateway)
@@ -588,17 +574,6 @@ struct SessionListView: View {
       }
       .buttonStyle(.plain)
       .accessibilityLabel("\(group.collapsed ? "Expand" : "Collapse") \(label)")
-      if group.custom != nil {
-        Menu {
-          headingMenu(group, model: model)
-        } label: {
-          Image(systemName: "ellipsis")
-            .font(.system(size: 12, weight: .medium))
-            .frame(width: 20, height: 20)
-            .contentShape(Rectangle())
-        }
-        .accessibilityLabel("Actions for \(label)")
-      }
       if group.collapsed, group.foldAttention {
         Image(systemName: "exclamationmark.circle")
           .font(.system(size: 12, weight: .medium))
@@ -623,56 +598,12 @@ struct SessionListView: View {
 
   @ViewBuilder
   private func headingMenu(_ group: ListGroup, model: SessionListModel) -> some View {
-    if let hostId = group.hostId.flatMap(UUID.init(uuidString:)), model.filter.groupBy == .project,
-      model.agentSeed(for: hostId) != nil
+    if let hostId = group.hostId.flatMap(UUID.init(uuidString:)), model.agentSeed(for: hostId) != nil
     {
       Button("New agent", systemImage: "plus") {
         path.append(.create(hostId: hostId, cwd: group.cwd ?? ""))
       }
     }
-    if let id = group.custom {
-      Button("Edit group…", systemImage: "pencil") { groupEdit = GroupEdit(id: id) }
-      Button("Delete group", systemImage: "trash", role: .destructive) { model.removeCustomGroup(id) }
-    }
-  }
-
-  private func showsEmptyBox(_ section: ListSection, dragged: String?) -> Bool {
-    section.group.custom != nil && section.items.allSatisfy { $0.id == dragged }
-  }
-
-  // `Drag sessions here` under an empty custom group: a drop row the core reads as the group's end.
-  private func emptyGroupBox(_ section: ListSection) -> some View {
-    let targeted = dropTarget?.lane == section.id
-    return Text(dragging == nil ? "Hold a session and drag it here" : "Drop here")
-      .font(ListType.label())
-      .foregroundStyle(ListPalette.fg4)
-      .frame(maxWidth: .infinity)
-      .padding(.vertical, 8)
-      .background(RoundedRectangle(cornerRadius: 6).fill(targeted ? Color.accentColor.opacity(0.1) : .clear))
-      .overlay(
-        RoundedRectangle(cornerRadius: 6)
-          .strokeBorder(targeted ? Color.accentColor : ListPalette.borderStrong, style: StrokeStyle(lineWidth: 1, dash: targeted ? [] : [3, 3])))
-      .listFrame { frames.cards["empty:\(section.id)"] = $0 }
-      .listRowInsets(EdgeInsets(top: 2, leading: CardBackground.edge + 4, bottom: 6, trailing: CardBackground.edge + 4))
-      .listRowSeparator(.hidden)
-      .listRowBackground(Color.clear)
-  }
-
-  private func newGroupButton(_ model: SessionListModel) -> some View {
-    Button {
-      groupEdit = GroupEdit(id: model.addCustomGroup())
-    } label: {
-      Label("New group", systemImage: "plus")
-        .font(ListType.label(.medium))
-        .foregroundStyle(ListPalette.fg3)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    .accessibilityIdentifier("NewGroup")
-    .listRowInsets(Self.headingInsets)
-    .listRowSeparator(.hidden)
-    .listRowBackground(Color.clear)
   }
 
   // MARK: - Drag and drop
@@ -694,7 +625,7 @@ struct SessionListView: View {
       end: { endDrag(commit: $0, sections: sections, model: model) })
   }
 
-  // What a hold at this point would lift: a reorderable heading, or a card that could join, reorder or leave a team.
+  // What a hold at this point would lift: a reorderable heading, or a card that could join a team or move inside its own.
   private func liftable(at point: CGPoint, model: SessionListModel, sections: [ListSection]) -> ListDragSubject? {
     let reorderable = sections.filter(\.group.reorderable)
     if reorderable.count > 1,
@@ -704,7 +635,7 @@ struct SessionListView: View {
     }
     let drawn = sections.filter { !$0.group.collapsed }.flatMap(\.items)
     guard let item = drawn.first(where: { frames.cards[$0.id]?.contains(point) ?? false }),
-      item.row.member || !model.teamLeads(for: item).isEmpty || model.filter.groupBy == .custom
+      item.row.member || !model.teamLeads(for: item).isEmpty
     else { return nil }
     return .card(item.id)
   }
@@ -734,16 +665,10 @@ struct SessionListView: View {
       guard let model else { return }
       var shown: [DragFrame] = [DragFrame(key: id, top: session.frame.minY, height: session.frame.height)]
       for section in sections where !section.group.collapsed && liveOrder == nil {
-        if let heading = frames.groups[section.id] {
-          shown.append(DragFrame(key: "head:\(section.id)", top: heading.minY, height: heading.height))
-        }
         for row in section.drawn(dragged: id, target: dropTarget) {
           let key = row.id
           guard let frame = frames.cards[key] else { continue }
           shown.append(DragFrame(key: key, top: frame.minY, height: frame.height))
-        }
-        if showsEmptyBox(section, dragged: id), let frame = frames.cards["empty:\(section.id)"] {
-          shown.append(DragFrame(key: "empty:\(section.id)", top: frame.minY, height: frame.height))
         }
       }
       let next = model.dragMove(frames: shown, y: point.y)
@@ -795,7 +720,7 @@ struct SessionListView: View {
       }
     case .leave:
       Task { await model.leave(source) }
-    case .placed, .nothing:
+    case .nothing:
       break
     }
   }
@@ -820,7 +745,7 @@ struct SessionListView: View {
         switch session.subject {
         case .card(let id):
           if let item = sections.flatMap(\.items).first(where: { $0.id == id }) {
-            sessionCard(item, model: model)
+            sessionCard(item, model: model, sections: sections)
               .background(RoundedRectangle(cornerRadius: CardBackground.radius).fill(ListPalette.nest))
               .overlay {
                 if dropTarget?.join != nil {
@@ -933,9 +858,6 @@ struct SessionListView: View {
         Label("Add to team", systemImage: "person.2")
       }
     }
-    if model.filter.groupBy == .custom {
-      moveToGroupMenu(row, model: model)
-    }
     if row.row.member {
       Button {
         model.togglePin(row)
@@ -1000,41 +922,6 @@ struct SessionListView: View {
         Label("Close", systemImage: "xmark.circle")
       }
     }
-  }
-
-  private func moveToGroupMenu(_ row: ListItem, model: SessionListModel) -> some View {
-    let current = model.customGroup(of: row)
-    return Menu {
-      ForEach(model.customGroups, id: \.id) { group in
-        Button {
-          model.moveToCustomGroup(row, group.id)
-        } label: {
-          if group.id == current {
-            Label(group.name, systemImage: "checkmark")
-          } else {
-            Text(group.name)
-          }
-        }
-        .disabled(group.id == current)
-      }
-      if current != nil {
-        Button("Ungrouped") { model.moveToCustomGroup(row, nil) }
-      }
-      Divider()
-      Button("New group…", systemImage: "plus") {
-        let id = model.addCustomGroup()
-        model.moveToCustomGroup(row, id)
-        groupEdit = GroupEdit(id: id)
-      }
-    } label: {
-      Label("Move to group", systemImage: "folder")
-    }
-  }
-
-  /// A gateway name on each card earns its space only when there is more than
-  /// one gateway to tell apart.
-  private func showsHostNames(_ model: SessionListModel) -> Bool {
-    hosts.hosts.count > 1
   }
 
   @ViewBuilder
