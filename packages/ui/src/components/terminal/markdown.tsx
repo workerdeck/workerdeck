@@ -2,6 +2,7 @@ import { memo, type ReactNode } from 'react'
 import { Streamdown, type Components } from 'streamdown'
 import { cn } from '../../lib/utils.ts'
 import { parseFileLink } from '../../lib/file-link.ts'
+import { findUrls } from '../../lib/terminal-links.ts'
 import { CopyAction, WithActions } from './affordances.tsx'
 import { useFileLinks } from './file-link.tsx'
 import { Band } from './row.tsx'
@@ -50,6 +51,21 @@ function heading(tone: 'bright' | 'fg'): Components['h1'] {
 
 // An agent writes a file as a markdown link far more often than it writes a URL, and the link text is
 // its name, not its path: an anchor to a scheme-less href resolves against the host page and leads nowhere.
+function CodeUrls({ text }: { text: string }) {
+  const urls = findUrls(text)
+  if (urls.length === 0) {
+    return text
+  }
+  const parts: ReactNode[] = []
+  let at = 0
+  for (const { url, start, end } of urls) {
+    parts.push(text.slice(at, start), <Link key={start} href={url}>{url}</Link>)
+    at = end
+  }
+  parts.push(text.slice(at))
+  return parts
+}
+
 function Link({ href, children }: { href?: string; children: ReactNode }) {
   const links = useFileLinks()
   const file = links ? parseFileLink(href, links.cwd) : undefined
@@ -106,7 +122,7 @@ const TERMINAL_COMPONENTS: Components = {
   pre: ({ children }) => <CodeBand code={codeText(children)} language={fenceLanguage(children)} />,
   code: ({ children }) => (
     <code className="term-inline-code" data-tone="blue">
-      {children}
+      {typeof children === 'string' ? <CodeUrls text={children} /> : children}
     </code>
   ),
 
