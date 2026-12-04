@@ -89,15 +89,26 @@ describe('project identity route', () => {
     expect((await put(url, { dir: outside, name: 'X' })).status).toBe(403)
     expect((await put(url, { dir: escape, name: 'X' })).status).toBe(403)
     expect((await put(url, { dir: 'relative', name: 'X' })).status).toBe(400)
-    expect((await put(url, { dir: join(root, 'missing'), name: 'X' })).status).toBe(400)
+    expect((await put(url, { dir: join(root, 'missing'), name: 'X' })).status).toBe(404)
+    expect((await call(url, `/projects/identity?dir=${encodeURIComponent(join(root, 'missing'))}`)).status).toBe(404)
     expect((await put(url, { dir: file, name: 'X' })).status).toBe(400)
-    expect((await put(url, { dir: root })).status).toBe(400)
     expect((await put(url, { dir: root, name: 'x'.repeat(81) })).status).toBe(400)
     expect((await put(url, { dir: root, name: 'a\nb' })).status).toBe(400)
     expect((await put(url, { dir: root, glyph: './icon.png' })).status).toBe(400)
     expect((await put(url, { dir: root, glyph: 7 })).status).toBe(400)
     expect(existsSync(join(root, '.workerdeck.json'))).toBe(false)
     expect((await call(url, `/projects/identity?dir=${encodeURIComponent(outside)}`)).status).toBe(403)
+  })
+
+  it('writes an empty identity named after the folder, and refuses a second write', async () => {
+    const { root, url } = await fixture()
+    const dir = join(root, 'plain-folder')
+    mkdirSync(dir)
+    const written = await put(url, { dir })
+    expect(written.status).toBe(201)
+    expect(written.body).toMatchObject({ marker: true, project: { name: 'plain-folder', root: realpathSync(dir) } })
+    expect(readFileSync(join(dir, '.workerdeck.json'), 'utf8')).toBe('{}\n')
+    expect((await put(url, { dir })).status).toBe(409)
   })
 
   it('accepts a linked worktree of a repository inside the roots', async () => {

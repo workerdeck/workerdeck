@@ -130,6 +130,28 @@ describe('linked worktrees', () => {
     expect('worktree' in info).toBe(false)
   })
 
+  it('falls back to the main worktree marker a linked worktree does not carry, nearest first', () => {
+    const root = tempRoot()
+    const repo = join(root, 'repo')
+    mkdirSync(join(repo, 'apps', 'site'), { recursive: true })
+    writeFileSync(join(repo, 'apps', 'site', 'keep'), '')
+    git(root, 'init', '-q', repo)
+    git(repo, 'add', '-A')
+    git(repo, 'commit', '-qm', 'init')
+    const linked = join(root, 'wt', 'feat')
+    git(repo, 'worktree', 'add', '-q', '-b', 'feat', linked)
+    writeFileSync(join(repo, '.workerdeck.json'), JSON.stringify({ name: 'Deck', icon: 'rocket' }))
+    expect(resolve(join(linked, 'apps')).project).toEqual({ name: 'Deck', root: repo, icon: { type: 'glyph', name: 'rocket' } })
+    expect(resolve(linked).worktree).toMatchObject({ root: linked, main: repo, primary: false })
+
+    writeFileSync(join(repo, 'apps', 'site', '.workerdeck.json'), '{}')
+    mkdirSync(join(linked, 'apps', 'site', 'pages'))
+    expect(resolve(join(linked, 'apps', 'site', 'pages')).project).toEqual({ name: 'site', root: join(repo, 'apps', 'site') })
+
+    writeFileSync(join(linked, '.workerdeck.json'), JSON.stringify({ name: 'Own' }))
+    expect(resolve(join(linked, 'apps')).project).toEqual({ name: 'Own', root: repo })
+  })
+
   it('maps by the repository holding the marker, even from a nested repository or submodule below it', () => {
     const root = tempRoot()
     const repo = repoWithMarker(root, '.', { name: 'Deck' })

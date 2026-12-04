@@ -81,25 +81,21 @@ export class ProjectInfoService {
     return { dir, marker: hasMarker(dir), ...(project ? { project } : {}) }
   }
 
+  // `dir` is the canonical path the caller already checked against the roots.
   writeIdentity(dir: string, fields: { name?: string; glyph?: string }): ProjectIdentity {
-    const real = realpathOrUndefined(dir)
-    if (!real || !statSync(real).isDirectory()) {
+    if (!isDirectory(dir)) {
       fail(400, 'dir must be an existing directory')
     }
     const content = { ...(fields.name ? { name: fields.name } : {}), ...(fields.glyph ? { icon: fields.glyph } : {}) }
     try {
-      writeFileSync(join(real, PROJECT_FILE), JSON.stringify(content, null, 2) + '\n', { flag: 'wx', mode: 0o644 })
+      writeFileSync(join(dir, PROJECT_FILE), JSON.stringify(content, null, 2) + '\n', { flag: 'wx', mode: 0o644 })
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
         fail(409, 'the folder already has a project file')
       }
       throw error
     }
-    for (const key of this.#byCwd.keys()) {
-      if (contained(dir, key) || contained(real, key)) {
-        this.#byCwd.delete(key)
-      }
-    }
+    this.#byCwd.clear()
     return this.identity(dir)
   }
 
@@ -119,6 +115,14 @@ export class ProjectInfoService {
     const fresh = { ...discover(cwd), expiresAt: now + this.#ttlMs }
     this.#byCwd.set(cwd, fresh)
     return fresh
+  }
+}
+
+function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory()
+  } catch {
+    return false
   }
 }
 
@@ -146,6 +150,7 @@ function discover(cwd: string): Discovery {
   } catch {
     return {}
   }
+  const start = dir
   let found: Discovery | undefined
   let markerDir: string | undefined
   let gitTop: string | undefined
@@ -166,11 +171,30 @@ function discover(cwd: string): Discovery {
     dir = parent
   }
   const worktree = gitTop === undefined ? undefined : readWorktree(gitTop)
+  if (worktree && !worktree.primary && (markerDir === undefined || !contained(worktree.root, markerDir))) {
+    const fromMain = markerInMain(start, worktree)
+    if (fromMain) {
+      const { unnamed: _unnamed, ...main } = fromMain
+      return { ...main, worktree }
+    }
+  }
   const markerWorktree = markerGitTop === gitTop ? worktree : markerGitTop === undefined ? undefined : readWorktree(markerGitTop)
   const { unnamed, ...discovered } = found ?? {}
   const project =
     discovered.project && markerWorktree ? mapToMain(discovered.project, markerDir!, markerWorktree, unnamed) : discovered.project
   return { ...discovered, ...(project ? { project } : {}), ...(worktree ? { worktree } : {}) }
+}
+
+// A linked worktree with no marker of its own (a gateway-written `.workerdeck.json` is uncommitted in the main) reads
+// the main's marker at the same relative path, nearest first.
+function markerInMain(start: string, worktree: SessionWorktree): Discovery | undefined {
+  for (let rel = relative(worktree.root, start); ; rel = dirname(rel)) {
+    const dir = rel === '.' ? worktree.main : join(worktree.main, rel)
+    const found = tryLoad(join(dir, PROJECT_FILE), dir)
+    if (found || rel === '.' || rel === '') {
+      return found
+    }
+  }
 }
 
 function mapToMain(project: ProjectInfo, markerDir: string, worktree: SessionWorktree, unnamed: boolean | undefined): ProjectInfo {
