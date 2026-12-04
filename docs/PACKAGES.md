@@ -840,6 +840,14 @@ sockets (§Relay in GOTCHAS). State lives in `~/.workerdeck/relay` unless `--sta
 
 ## `packages/server`
 
+**Project identity** is the operator-only `GET`/`PUT /v1/projects/identity` pair behind the clients'
+New project flow. There is no project registry: `PUT` only writes `.workerdeck.json` (`name`,
+`icon` as a glyph) into a folder that passes the same `sessionCwdAllowed` check as a session cwd,
+linked-worktree rule included. The file is opened `wx`, so an existing file or a symlink in its
+place answers 409 and is never followed or merged; image icons are not written. A successful write
+drops every cached project resolution at or under the folder, so live sessions there regroup on
+their next info.
+
 **Worktrees** use the operator-only `GET /v1/worktrees?project=<root>` inventory,
 `GET /v1/worktrees/archive?project=<root>&path=<worktree>` preflight and
 `POST /v1/worktrees/archive` removal routes (under the gateway base path). `project` is the

@@ -62,12 +62,16 @@ import type {
   ToolResultBlock,
   UnconfirmedInputRefusal,
   EraseConversationResponse,
+  ProjectIdentity,
+  ProjectIdentityRequest,
   SessionSettingsPatch,
   UpdateSessionResponse,
 } from '@workerdeck/protocol'
 import {
   GENERATION_HEADER,
   INPUT_CHANGED_CODE,
+  PROJECT_IDENTITY_ROUTE,
+  projectIdentityQuery,
   UNCONFIRMED_INPUT_CODE,
   WORKTREES_ARCHIVE_ROUTE,
   WORKTREES_ROUTE,
@@ -397,6 +401,15 @@ export class WorkerDeckClient {
   // Operator-only: moves every agent and session stamped `from` to `to` on this gateway.
   async renameOwner(request: RenameOwnerRequest): Promise<RenameOwnerResponse> {
     return await this.#call('POST', '/owners/rename', request)
+  }
+
+  async projectIdentity(dir: string): Promise<ProjectIdentity> {
+    return await this.#call('GET', `${PROJECT_IDENTITY_ROUTE}${projectIdentityQuery(dir)}`)
+  }
+
+  // Refused with 409 when `dir` already holds a project file; the gateway never overwrites one.
+  async writeProjectIdentity(request: ProjectIdentityRequest): Promise<ProjectIdentity> {
+    return await this.#call('PUT', PROJECT_IDENTITY_ROUTE, request)
   }
 
   async worktrees(project: string): Promise<WorktreeInventory> {
