@@ -534,7 +534,6 @@ export function SessionsSidebar() {
         </SidebarBody>
       </SidebarFrame>
 
-
       <NewAgentDialog
         open={creatingAgent}
         onOpenChange={setCreatingAgent}

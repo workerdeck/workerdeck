@@ -52,7 +52,11 @@ describe('project identity route', () => {
 
     const written = await put(url, { dir, name: '  Atlas  ', glyph: 'rocket' })
     expect(written.status).toBe(201)
-    expect(written.body).toMatchObject({ dir, marker: true, project: { name: 'Atlas', root: dir, icon: { type: 'glyph', name: 'rocket' } } })
+    expect(written.body).toMatchObject({
+      dir,
+      marker: true,
+      project: { name: 'Atlas', root: dir, icon: { type: 'glyph', name: 'rocket' } },
+    })
     expect(JSON.parse(readFileSync(join(dir, '.workerdeck.json'), 'utf8'))).toEqual({ name: 'Atlas', icon: 'rocket' })
 
     const listed = await call<{ sessions: SessionInfo[] }>(url, '/sessions')

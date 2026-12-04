@@ -10,7 +10,7 @@ import { GatewaysViewProvider } from './gateways-view.ts'
 import { AgentFaceIcons, peerRowsOf } from './agent-faces.ts'
 import { addGateway, editGateway, type GatewayFlowDeps } from './new-gateway.ts'
 import { HostStore } from './hosts.ts'
-import { createAgent, type NewAgentDeps } from './new-agent.ts'
+import { createAgent, createProject, type NewAgentDeps } from './new-agent.ts'
 import { showPastAgents } from './conversations.ts'
 import { SessionPanelView } from './panel.ts'
 import { SessionEditorTab, sessionTitle } from './session-tab.ts'
@@ -580,7 +580,7 @@ export function activate(context: vscode.ExtensionContext): void {
         'workerdeck.refreshProfiles': () => profilesModel.refresh(),
         'workerdeck.addGateway': () => addGateway(gatewayFlow),
         'workerdeck.showGateways': () => gateways.reveal(),
-        'workerdeck.newAgent': () => createAgent(agentFlow),
+        'workerdeck.newProject': () => createProject(agentFlow),
         'workerdeck.pastAgents': () => showPastAgents({ store, selectSession }),
         'workerdeck.refreshSessions': () => model.refresh(),
       },

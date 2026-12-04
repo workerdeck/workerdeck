@@ -172,7 +172,14 @@ function NewAgentForm({
         form.rememberCwd(fields.cwd)
       }
       const named = { name: projectName.trim() || undefined, glyph: glyph === NO_GLYPH ? undefined : glyph }
-      if (newProject && fields.cwd && identity?.dir === fields.cwd && !identity.marker && !identity.project && (named.name || named.glyph)) {
+      if (
+        newProject &&
+        fields.cwd &&
+        identity?.dir === fields.cwd &&
+        !identity.marker &&
+        !identity.project &&
+        (named.name || named.glyph)
+      ) {
         await gateway.writeProjectIdentity({ dir: fields.cwd, ...named })
       }
       const created = await gateway.createAgent({
@@ -214,7 +221,9 @@ function NewAgentForm({
       {newProject ? (
         <>
           <CwdField form={form} sessions={sessions} label="Folder" />
-          {hostCwd ? <ProjectFields identity={identity} name={projectName} onName={setProjectName} glyph={glyph} onGlyph={setGlyph} /> : null}
+          {hostCwd ? (
+            <ProjectFields identity={identity} name={projectName} onName={setProjectName} glyph={glyph} onGlyph={setGlyph} />
+          ) : null}
         </>
       ) : (
         <div className="flex min-w-0 flex-col gap-1">
@@ -232,7 +241,13 @@ function NewAgentForm({
         </label>
         <label className="flex min-w-0 flex-col gap-1">
           <span className="text-label font-medium text-fg-3">Model</span>
-          <ModelPicker value={engine.model} onChange={form.setModel} models={engine.models} defaultModel={engine.defaultModel} className="min-w-40" />
+          <ModelPicker
+            value={engine.model}
+            onChange={form.setModel}
+            models={engine.models}
+            defaultModel={engine.defaultModel}
+            className="min-w-40"
+          />
         </label>
         <EffortField form={form} />
       </div>

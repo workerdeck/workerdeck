@@ -53,9 +53,9 @@ Already running a gateway somewhere, or want to point at one on another machine?
 and use the **Gateways** view instead (the plug icon above the Sessions list) to add it by URL
 and auth key.
 
-**3. Start a session.** Click **+** above the Sessions list in the Explorer sidebar, pick a
-directory and an engine, and type a prompt. The Agent panel opens at the bottom, beside
-Terminal.
+**3. Start a project.** Click **New Project** above the Agents list in the Explorer sidebar, pick
+an engine and a folder, optionally name the project, then name its first agent. The Agent panel
+opens at the bottom, beside Terminal. A project heading's **+** adds another agent to that project.
 
 **Requirements:** VS Code 1.146 or newer, Node 22 or newer, and a logged-in
 [Claude Code](https://claude.ai/code) or [Codex](https://developers.openai.com/codex/cli) CLI.
