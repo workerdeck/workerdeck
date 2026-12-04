@@ -2797,7 +2797,8 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
   subprocess. A hot reload carries PTY shells (next bullets), not the modules: a carried entry
   keeps running the old generation's `wireChild` closure, which is why it reads `entry.hooks` at
   call time and why `endEntry` tests the artifact by shape, never by `instanceof` (each generation
-  has its own `LiveArtifact` class).
+  has its own `LiveArtifact` class). So a fix to shell output handling reaches only shells started
+  after the reload.
 - **It goes through nothing.** A Bash tool call raises a permission card and honours
   `disableBypassPermissions`; a `$` command has none of that, it is a shell on whatever the gateway
   process can reach, in the session's cwd. It is its own switch (`shell: { enabled }`, CLI
@@ -2857,10 +2858,12 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
   `adopt` rebinds each entry's `hooks` to the new registry, retags `generation` and kills the shells
   of any session the new generation did not adopt. A failed generation releases them again and the
   driver holds the token; shutdown ends held shells through its `end`. The reload line counts
-  carried of handed. Without `artifactDir` the temp base moves with the shells, so only the last
-  owner removes it.
-- **The force path kills too.** `installShutdown`'s second signal runs `killAllSync()` before
-  `process.exit`; a detached group leader outlives a plain exit. The first signal names the running
+  carried of handed. Without `artifactDir` every temp base a registry holds (its own and the ones
+  it adopted) moves with the shells, so only the last owner removes them. `adopt` skips a state it
+  already holds and a `load` that lands after it keeps the adopted state.
+- **The force path kills too.** `installShutdown`'s second signal runs `killAllSync()` and the held
+  shells' `end` before `process.exit`; a detached group leader outlives a plain exit. A graceful
+  close that rejects (a failed generation's closed instance) still ends the held ones. The first signal names the running
   shells before the graceful close kills them.
 - **Killed by process tree, and that is not the same as killed.** `process.kill(-pid)` plus the
   descendant closure (next bullet), since a bare kill leaves grandchildren (`sleep 9999 &`) running

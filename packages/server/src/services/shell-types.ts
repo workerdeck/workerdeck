@@ -49,7 +49,7 @@ export type ShellRegistryOptions = {
 
 // Live shells handed from one registry to the next inside one process (`--hot-reload`). `end` kills them through the
 // registry that released them, for a generation that cannot take them on.
-export type CarriedShells = { base: string; states: SessionShells[]; end: (reason: ShellEndReason) => number }
+export type CarriedShells = { bases: string[]; states: SessionShells[]; end: (reason: ShellEndReason) => number }
 
 export type StoredShellRecord = ShellInfo & { generation: string; output?: string; artifact?: string }
 

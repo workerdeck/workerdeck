@@ -19,11 +19,17 @@ export function installShutdown({
   // accident - the second call re-entered `instance.close()` and got an immediate callback out of an already-closed
   // http server - so it evaporated the moment close stopped being idempotent-by-luck. Make it a real path.
   let shuttingDown = false
+  const closeHeld = (): void => {
+    for (const runner of alsoClose?.() ?? []) {
+      runner.close('server')
+    }
+  }
   const shutdown = (signal: string): void => {
     if (shuttingDown) {
       process.stdout.write(`\n[workerdeck] ${signal} again - terminating now\n`)
       // Shell children are detached group leaders, so a plain exit orphans every one of them.
       current().server.shells?.killAllSync()
+      closeHeld()
       process.exit(130)
     }
     shuttingDown = true
@@ -53,12 +59,14 @@ export function installShutdown({
       })
       .catch(() => undefined)
       .then(() => instance.close())
-      .then(() => {
-        for (const runner of alsoClose?.() ?? []) {
-          runner.close('server')
-        }
+      .then(
+        () => 0,
+        () => 1,
+      )
+      .then((code) => {
+        closeHeld()
+        process.exit(code)
       })
-      .then(() => process.exit(0))
       .catch(() => process.exit(1))
   }
   process.on('SIGINT', () => shutdown('SIGINT'))

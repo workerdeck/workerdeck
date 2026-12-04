@@ -141,8 +141,12 @@ export function createShellRegistry(options: ShellRegistryOptions): ShellRegistr
     let inflight = loading.get(sessionId)
     if (!inflight) {
       inflight = readIndex({ dir, generation, report }, sessionId).then((state) => {
-        sessions.set(sessionId, state)
         loading.delete(sessionId)
+        const adopted = sessions.get(sessionId)
+        if (adopted) {
+          return adopted
+        }
+        sessions.set(sessionId, state)
         return state
       })
       loading.set(sessionId, inflight)
@@ -219,9 +223,10 @@ export function createShellRegistry(options: ShellRegistryOptions): ShellRegistr
     for (const state of states) {
       sessions.delete(state.sessionId)
     }
-    tempBases.delete(base)
+    const bases = [...tempBases]
+    tempBases.clear()
     return {
-      base,
+      bases,
       states,
       end: (reason) =>
         killEntries(
@@ -232,11 +237,16 @@ export function createShellRegistry(options: ShellRegistryOptions): ShellRegistr
   }
 
   const adopt = (carried: CarriedShells, keep: (sessionId: string) => boolean): void => {
-    if (!dir && carried.base !== base) {
-      tempBases.add(carried.base)
+    if (!dir) {
+      for (const carriedBase of carried.bases) {
+        tempBases.add(carriedBase)
+      }
     }
     const refused: KillTarget[] = []
     for (const state of carried.states) {
+      if (sessions.get(state.sessionId) === state) {
+        continue
+      }
       sessions.set(state.sessionId, state)
       for (const entry of runningIn(state)) {
         entry.generation = generation

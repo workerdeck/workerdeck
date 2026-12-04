@@ -422,6 +422,23 @@ describe('index', () => {
     await shells.hydrate()
     expect(shells.get('s1', shell.id)).toBeDefined()
   })
+
+  it('hands every temp base on across two reloads, so flushing the middle generation keeps the spilled output', async () => {
+    const owner = runner('s1')
+    const first = makeScripted({ artifactDir: null, spillBytes: 64 })
+    const { source, child } = await scripted(first, owner, 'scripted')
+    child.emit('a'.repeat(200))
+    const second = makeScripted({ artifactDir: null, spillBytes: 64, generation: 'gen-b' })
+    second.adopt(first.release(), () => true)
+    await first.flush()
+    const third = makeScripted({ artifactDir: null, spillBytes: 64, generation: 'gen-c' })
+    third.adopt(second.release(), () => true)
+    await second.flush()
+    child.emit('b'.repeat(200))
+    child.exit(0)
+    await third.flush()
+    await expect(third.output('s1', source.info().id, { view: 'raw' })).resolves.toBe(`${'a'.repeat(200)}${'b'.repeat(200)}`)
+  })
 })
 
 describe('source', () => {
