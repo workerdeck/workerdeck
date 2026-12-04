@@ -1,17 +1,12 @@
 import { errorMessage } from '@workerdeck/protocol'
-import type { WorktreeArchivePreflight, WorktreeInventory } from '@workerdeck/protocol'
+import type { WorktreeInventory } from '@workerdeck/protocol'
 import { RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Button } from '../ui/Button.tsx'
 import { Dialog, DialogBody, DialogContent, DialogHeader } from '../ui/Dialog.tsx'
 import { Spinner } from '../ui/Spinner.tsx'
 import { WorktreeList, type WorktreeArchiveStep } from './WorktreeList.tsx'
-
-export interface WorktreeSource {
-  worktrees(project: string): Promise<WorktreeInventory>
-  worktreeArchivePreflight(project: string, path: string): Promise<WorktreeArchivePreflight>
-  archiveWorktree(project: string, path: string): Promise<WorktreeArchivePreflight | undefined>
-}
+import type { WorktreeSource } from './WorktreeRollout.tsx'
 
 export interface WorktreesDialogProps {
   source: WorktreeSource

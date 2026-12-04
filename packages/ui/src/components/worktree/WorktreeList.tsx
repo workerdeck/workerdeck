@@ -1,6 +1,8 @@
 import type { WorktreeArchivePreflight, WorktreeArchiveRefusal, WorktreeEntry, WorktreeHome } from '@workerdeck/protocol'
-import { Archive, GitBranch, Lock } from 'lucide-react'
+import { Archive, GitBranch, Lock, Users, X } from 'lucide-react'
 import { Button } from '../ui/Button.tsx'
+import { Spinner } from '../ui/Spinner.tsx'
+import { Tip } from '../ui/Tooltip.tsx'
 import { cn } from '../../lib/utils.ts'
 
 export const WORKTREE_REFUSAL_TEXT: Record<WorktreeArchiveRefusal, string> = {
@@ -77,40 +79,39 @@ export interface WorktreeListProps {
   className?: string
 }
 
+const IGNORED_SHOWN = 12
+
 export function WorktreeList({ worktrees, step, onArchive, onConfirm, onCancel, className }: WorktreeListProps) {
+  const stepPath = step ? ('preflight' in step ? step.preflight.path : step.path) : undefined
+  const busy = step?.kind === 'checking' || step?.kind === 'archiving'
   return (
-    <ul data-slot="worktree-list" className={cn('flex flex-col divide-y divide-border', className)}>
+    <ul data-slot="worktree-list" className={cn('flex flex-col', className)}>
       {worktrees.map((entry) => {
-        const stepPath = step ? ('preflight' in step ? step.preflight.path : step.path) : undefined
         const own = stepPath === entry.path ? step : undefined
-        const busy = step?.kind === 'checking' || step?.kind === 'archiving'
-        const homes = worktreeHomesText(entry.homes, entry.shells.length)
         return (
-          <li key={entry.path} className="flex flex-col gap-1 py-2">
-            <div className="flex items-center gap-2">
-              <GitBranch className="size-3.5 shrink-0 text-fg-3" />
-              <span className="font-medium">{entry.name}</span>
-              <span className="truncate text-label text-fg-3">{entry.branch ?? 'detached'}</span>
-              {entry.primary ? <span className="text-label text-fg-4">primary</span> : null}
-              {entry.locked ? (
-                <span title={entry.locked.reason ?? 'locked'} className="flex text-fg-4">
-                  <Lock className="size-3" />
-                </span>
-              ) : null}
-              <span className="flex-1" />
+          <li key={entry.path} className="flex flex-col">
+            <div className="group/wt flex w-full items-center rounded-[4px] pr-1.5 text-micro hover:bg-row-active">
+              <Tip content={<WorktreeTip entry={entry} />} render={<div className="flex min-w-0 flex-1 items-center gap-1.5 py-1 pr-1 pl-3.5" />}>
+                <GitBranch className="size-[11px] shrink-0 text-fg-4" />
+                <span className="min-w-0 shrink truncate text-fg-2">{entry.name}</span>
+                <span className="min-w-0 flex-1 truncate text-fg-4">{entry.branch ?? entry.head ?? 'detached'}</span>
+                <WorktreeGlyphs entry={entry} />
+              </Tip>
               {!entry.primary && onArchive && !own ? (
-                <Button variant="ghost" size="xs" title="Archive this worktree" disabled={busy} onClick={() => onArchive(entry.path)}>
-                  <Archive />
-                  Archive
-                </Button>
+                <button
+                  type="button"
+                  aria-label={`Archive ${entry.name}`}
+                  title="Archive this worktree"
+                  disabled={busy}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onArchive(entry.path)
+                  }}
+                  className="shrink-0 px-1 leading-none text-fg-4 opacity-0 outline-none group-hover/wt:opacity-100 hover:text-fg-1 focus-visible:opacity-100 disabled:opacity-0"
+                >
+                  <Archive className="size-3" />
+                </button>
               ) : null}
-            </div>
-            <div className="truncate text-label text-fg-4" title={entry.path}>
-              {entry.path}
-            </div>
-            <div className="text-label text-fg-3">
-              {worktreeStatusText(entry)}
-              {homes ? ` · ${homes}` : null}
             </div>
             {own ? <ArchiveStep step={own} onConfirm={onConfirm} onCancel={onCancel} /> : null}
           </li>
@@ -120,61 +121,109 @@ export function WorktreeList({ worktrees, step, onArchive, onConfirm, onCancel, 
   )
 }
 
+function WorktreeGlyphs({ entry }: { entry: WorktreeEntry }) {
+  const upstream = entry.status?.upstream
+  const residents = entry.homes.length + entry.shells.length
+  return (
+    <span className="flex shrink-0 items-center gap-1.5 tabular-nums">
+      {entry.status === undefined ? <span className="text-fg-4">?</span> : null}
+      {entry.status?.dirty ? <span className="text-warning">●</span> : null}
+      {entry.status?.untracked ? <span className="text-warning">+</span> : null}
+      {upstream?.ahead ? <span className="text-fg-4">↑{upstream.ahead}</span> : null}
+      {upstream?.behind ? <span className="text-fg-4">↓{upstream.behind}</span> : null}
+      {entry.prunable ? <span className="text-danger">missing</span> : null}
+      {entry.locked ? <Lock className="size-3 text-fg-4" /> : null}
+      {residents ? (
+        <span className="flex items-center gap-0.5 text-fg-4">
+          <Users className="size-3" />
+          {residents}
+        </span>
+      ) : null}
+    </span>
+  )
+}
+
+function WorktreeTip({ entry }: { entry: WorktreeEntry }) {
+  const homes = worktreeHomesText(entry.homes, entry.shells.length)
+  return (
+    <div className="flex max-w-96 flex-col gap-0.5">
+      <span className="text-fg-1">
+        {entry.name}
+        {entry.primary ? <span className="text-fg-4"> · primary</span> : null}
+      </span>
+      <span className="font-mono break-all text-fg-3">{entry.path}</span>
+      <span>{worktreeStatusText(entry)}</span>
+      {homes ? <span>{homes}</span> : null}
+      {entry.locked ? <span>Locked{entry.locked.reason ? `: ${entry.locked.reason}` : ''}</span> : null}
+    </div>
+  )
+}
+
 function ArchiveStep({ step, onConfirm, onCancel }: { step: WorktreeArchiveStep; onConfirm?: (path: string) => void; onCancel?: () => void }) {
+  const line = 'flex items-start gap-1.5 py-0.5 pr-1.5 pl-7 text-micro'
   if (step.kind === 'checking' || step.kind === 'archiving') {
-    return <div className="text-label text-fg-3">{step.kind === 'checking' ? 'Checking…' : 'Archiving…'}</div>
+    return (
+      <div className={cn(line, 'text-fg-3')}>
+        <Spinner className="size-[11px]" />
+        {step.kind === 'checking' ? 'Checking…' : 'Archiving…'}
+      </div>
+    )
   }
-  const cancel = (
-    <Button variant="ghost" size="xs" onClick={onCancel}>
-      {step.kind === 'confirm' ? 'Cancel' : 'Dismiss'}
-    </Button>
+  const dismiss = (
+    <button type="button" aria-label="Dismiss" title="Dismiss" onClick={onCancel} className="shrink-0 px-1 leading-none text-fg-4 outline-none hover:text-fg-1">
+      <X className="size-3" />
+    </button>
   )
   if (step.kind === 'failed') {
     return (
-      <div className="flex items-center gap-2 rounded-md bg-danger-bg px-2 py-1.5 text-label text-danger">
-        <span className="flex-1">{step.error}</span>
-        {cancel}
+      <div className={cn(line, 'text-danger')}>
+        <span className="min-w-0 flex-1 break-words">{step.error}</span>
+        {dismiss}
       </div>
     )
   }
   const { preflight } = step
   if (step.kind === 'refused') {
+    const reasons = preflight.refusals.map((refusal) => WORKTREE_REFUSAL_TEXT[refusal]).join('; ')
     return (
-      <div className="flex flex-col gap-1 rounded-md bg-surface px-2 py-1.5 text-label">
-        <span className="text-fg-2">Not archived:</span>
-        <ul className="list-disc pl-4 text-fg-3">
-          {preflight.refusals.map((refusal) => (
-            <li key={refusal}>{WORKTREE_REFUSAL_TEXT[refusal]}</li>
-          ))}
-        </ul>
-        <div>{cancel}</div>
+      <div className={cn(line, 'text-fg-3')}>
+        <span className="min-w-0 flex-1">Not archived: {reasons}</span>
+        {dismiss}
       </div>
     )
   }
   const ignored = preflight.ignored
+  const keep = worktreeKeepText(preflight)
   return (
-    <div className="flex flex-col gap-1 rounded-md bg-surface px-2 py-1.5 text-label text-fg-3">
-      {ignored.length ? (
-        <div>
-          <span className="text-fg-2">
-            {ignored.length} ignored {ignored.length === 1 ? 'path' : 'paths'} will be deleted:
-          </span>
-          <ul className="max-h-40 overflow-y-auto pl-4 font-mono">
-            {ignored.map((path) => (
-              <li key={path}>{path}</li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      <div>{worktreeKeepText(preflight)}</div>
-      <div>Agents on other gateways are not shown.</div>
-      <div className="flex gap-1">
+    <div className="flex flex-col gap-0.5 py-0.5 pr-1.5 pl-7 text-micro text-fg-3">
+      <span>
+        {ignored.length ? (
+          <Tip
+            content={
+              <ul className="font-mono">
+                {ignored.slice(0, IGNORED_SHOWN).map((path) => (
+                  <li key={path}>{path}</li>
+                ))}
+                {ignored.length > IGNORED_SHOWN ? <li className="text-fg-4">and {ignored.length - IGNORED_SHOWN} more</li> : null}
+              </ul>
+            }
+            render={<span className="underline decoration-dotted underline-offset-2" />}
+          >
+            {ignored.length} ignored {ignored.length === 1 ? 'path' : 'paths'} deleted.
+          </Tip>
+        ) : (
+          'Nothing ignored to delete.'
+        )}{' '}
+        {keep} Agents on other gateways are not shown.
+      </span>
+      <span className="flex justify-end gap-1">
         <Button variant="destructive" size="xs" onClick={() => onConfirm?.(preflight.path)}>
-          <Archive />
           Archive
         </Button>
-        {cancel}
-      </div>
+        <Button variant="ghost" size="xs" onClick={onCancel}>
+          Cancel
+        </Button>
+      </span>
     </div>
   )
 }

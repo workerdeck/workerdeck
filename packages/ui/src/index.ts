@@ -196,7 +196,8 @@ export {
   type WorktreeArchiveStep,
   type WorktreeListProps,
 } from './components/worktree/WorktreeList.tsx'
-export { WorktreesDialog, type WorktreeSource, type WorktreesDialogProps } from './components/worktree/WorktreesDialog.tsx'
+export { WorktreesDialog, type WorktreesDialogProps } from './components/worktree/WorktreesDialog.tsx'
+export { WorktreeRollout, type WorktreeRolloutProps, type WorktreeSource } from './components/worktree/WorktreeRollout.tsx'
 export { KeepAwakeNote } from './components/agent/KeepAwakeNote.tsx'
 export type { KeepAwakeNoteProps } from './components/agent/KeepAwakeNote.tsx'
 export { SessionItem, type SelectModifiers, type SessionItemProps } from './components/agent/SessionItem.tsx'

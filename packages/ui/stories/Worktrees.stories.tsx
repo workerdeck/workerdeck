@@ -2,7 +2,8 @@ import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { WorktreeArchivePreflight, WorktreeEntry, WorktreeInventory } from '@workerdeck/protocol'
 import { WorktreeList } from '../src/components/worktree/WorktreeList.tsx'
-import { WorktreesDialog, type WorktreeSource } from '../src/components/worktree/WorktreesDialog.tsx'
+import { WorktreesDialog } from '../src/components/worktree/WorktreesDialog.tsx'
+import { WorktreeRollout, type WorktreeSource } from '../src/components/worktree/WorktreeRollout.tsx'
 
 const MAIN = '/Users/me/projects/workerdeck'
 const CENTRAL = '/Users/me/.workerdeck/worktrees/workerdeck'
@@ -45,7 +46,7 @@ const meta: Meta<typeof WorktreeList> = {
   component: WorktreeList,
   decorators: [
     (Story) => (
-      <div className="w-[560px] p-4">
+      <div className="w-[320px] p-4">
         <Story />
       </div>
     ),
@@ -88,5 +89,12 @@ export const Dialog: StoryObj = {
     const [open, setOpen] = useState(true)
     const [source] = useState(fakeSource)
     return <WorktreesDialog source={source} project={MAIN} label="WorkerDeck" open={open} onOpenChange={setOpen} />
+  },
+}
+
+export const Rollout: StoryObj = {
+  render: () => {
+    const [source] = useState(fakeSource)
+    return <WorktreeRollout source={source} project={MAIN} />
   },
 }
