@@ -1528,7 +1528,7 @@ in precedence order: `approval`, then `failed` (`info.failure` set), then `block
 'human'`). An agent asking on a card usually also set the flag, and two chips for one question read as two tasks
 (Tobias, 2026-11-20). `reasons` stays an array for the wire shape. Unread is never attention.
 
-- **Lists read it through `listState`, never `sessionState`.** The state filter, state grouping, `teamState`, team
+- **Lists read it through `listState`, never `sessionState`.** The state filter, the state sort, `teamState`, team
   Auto and the summaries switch to attention; `sessionState` stays activity only, because the gateway's shutdown drain
   sorts live sessions by it (a blocked but running agent must still count as `working` there).
 

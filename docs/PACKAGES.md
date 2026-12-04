@@ -280,17 +280,17 @@ it, and two foldings would mean a name picked off a list that does not match its
 `session-list.ts` is the
 **sessions-list view model** (the `attention/working/idle/ended` buckets, the
 gateway/adapter/state/**project** facets, `filterRows`/`groupRows`/`subsetSummary`/`clearFilters`
-- which preserves `groupBy`, `sortBy` and the folding state, those being layout preferences rather than
+- which preserves `sortBy` and the folding state, those being layout preferences rather than
 facets, so "clear filters" never silently re-draws the list a different shape -
 `runningSubagents`,
 `projectLabel` and its companion `projectSubpath` - what a row shows *instead of* the project
-name when the list is already grouped by project, i.e. where in the project the session sits, and
+name inside its project group, i.e. where in the project the session sits, and
 nothing at all at the root, and
 the scope-containment rule where a gateway-tagged root scopes only that gateway and an
 untagged one only loopback; `orderGroups`/`moveGroup`/`resetGroupOrder` apply the operator's dragged
-order per grouping from `ViewConfig.groupOrder` *after* `groupRows`, so the Rust core's `group_rows`
-goldens never see it, and a group the order never named lands after its ranked predecessor;
-`collapsedGroups` folds any grouping, its keys being disjoint across groupings), and `watermarks.ts` is the **unread model** (marks
+project order from `ViewConfig.groupOrder` (a plain list of group keys) *after* `groupRows`, so the
+Rust core's `group_rows` goldens never see it, and a group the order never named lands after its
+ranked predecessor; `collapsedGroups` folds project headings), and `watermarks.ts` is the **unread model** (marks
 behind a `WatermarkStore` seam: lifetime `activity`/`prose` take the max, `itemCount` is scoped to its
 `conversation`; `unseenCount`'s prose arithmetic, `catchUpFrom`/`catchUpItems` for the recap start). They are
 rules, not preferences: the extension's unread status-bar item counts the *same* rows its
@@ -317,9 +317,8 @@ ordinary registry session in every respect - `JobQueue`'s claim path creates it 
 back at it. So a client that has its own jobs surface must not list it a second time among the
 sessions (the dashboard filters it out in `useSessions`), and a client with **no** jobs surface -
 the extension, the phone - must list it, or queued work runs where nobody can see it. `groupRows`
-sorts *rows* by `sortBy` but *groups* by their own facet rank: grouping by state while sorting by
-name must still put "Needs attention" first, so a group's position never comes from the order of
-the rows inside it.
+always groups by project: it sorts *rows* by `sortBy` but *groups* by their own rank (gateway, then
+label), so a group's position never comes from the order of the rows inside it.
 `ProjectInfo` (`SessionInfo.project`) is **what a folder is called**, and it is on the wire for
 the same reason `SubagentInfo` is: a client cannot work it out. A `.workerdeck.json` declares a
 name and an icon; the *gateway* finds it by ancestor walk from the session's realpath'd cwd,
@@ -408,28 +407,17 @@ one gateway a project heading reads `{gateway} {project}` and ranks by gateway f
 gateways, the extension's rule) so a filter never renames a heading. Each project group carries
 `hostId` and `cwd` (the project root, else the session's cwd, else nothing for a filesystem-less
 session): that is the `+` on the heading, `SessionBrowser`'s `onCreateInGroup` seam, which starts a
-session on that gateway in that folder. `normalizeViewConfig` reads a stored `groupBy: 'gateway'` as
-`project`; every host loads its persisted config through it.
-
-**Custom groups** (`groupBy: 'custom'`) are the operator's own: `ViewConfig.customGroups`, an
-ordered list of `{id, name, members}` where members are `sessionKey` output (`hostId:sessionId`,
-since session ids are unique only per gateway) in the order the group draws them. They live in the
-view config and therefore **per client** (web localStorage, the extension's globalState), never on a
-gateway: a group spans gateways, and no single gateway could own it. A session sits in the first
-group listing it; every unplaced session falls into a trailing "Ungrouped" bucket sorted by
-`sortBy`, which is absent when empty. Members of sessions that are gone are ignored rather than
-pruned, because a gateway that is merely unreachable must not empty a group. `clearFilters` keeps
-them. The pure edits (`addCustomGroup`, `renameCustomGroup`, `removeCustomGroup`,
-`moveToCustomGroup`, `moveCustomGroup`) are here; the drag and drop is `packages/ui`'s
-`use-list-drag.tsx` (see § ui, list drag). iOS mirrors the gateway merge only, and does not draw custom groups yet.
+session on that gateway in that folder. Projects are the only grouping: there is no grouping by
+state or engine and no custom groups. `normalizeViewConfig` resets a sort it does not know (a stored
+`sortBy: 'project'`) and drops a `groupOrder` that is not a list of strings; every host loads its
+persisted config through it.
 
 **Agent teams in the list.** `groupRows` assembles team units before grouping: a lead row carries
 `members` (team order, then creation) and `teamState` (the most urgent `listState` across the team, which
-is what state grouping places it by), and members never appear top-level. Pass the unfiltered list
+is what a state sort places it by), and members never appear top-level. Pass the unfiltered list
 as `options.all`: a filter that matches only a member then pulls its lead in as a `context` row. A
 member whose lead is not in the list at all stays top-level rather than vanish. Ended sessions with
-no agent fold into a trailing `earlier` group, except under state grouping (which already has
-Ended) and custom grouping (the operator placed them). `expandedTeams` (team keys,
+no agent fold into a trailing `earlier` group. `expandedTeams` (team keys,
 `hostId:agentId`), `pinnedMembers` (session keys) and `earlierOpen` are per-client view preferences; a stored `collapsedTeams` is
 dropped on normalize, never migrated, because its meaning is the inverse.
 
@@ -441,7 +429,7 @@ A pin outlives a move between teams (it names the session) and loses to a filter
 Member is shown. There is no clock and no linger: a Member leaves the moment its reason clears and it is not selected.
 
 **Attention in the list.** `listState(row)` is `'attention'` when `attentionOf(row.info)` has a reason, else
-`row.state`. The state filter, state grouping, `teamState`, the Earlier fold and the summaries read it, so a failed or
+`row.state`. The state filter, the state sort, `teamState`, the Earlier fold and the summaries read it, so a failed or
 blocked session (lone agents and plain sessions too) sits under Needs attention while `row.state` (and the card's
 dot) still says what it is doing. `sessionState` itself is unchanged: the gateway's drain sorts by it. `teamSummary`
 counts each Member once (`attention`, then `working` and `idle` from the rest, adding up to `members`) and
@@ -2152,7 +2140,7 @@ slides from where the pointer left it. Rules that bite: hit-testing reads layout
 (`offsetTop`, which ignores transforms) relative to the list root, which must stay `relative`; a
 pointer over no row keeps the last answer, so moving the spacer can never flip its own decision
 back; a join leaves the spacer where it was for the same reason. Reordering exists only where an
-order is stored: custom groups (rows and groups), facet group order, and team order. Escape cancels;
+order is stored: project heading order and team order; a top-level card never reorders. Escape cancels;
 the click that ends a drag is swallowed. Two owners are a question, not a
 refusal: `crossOwnerDrop(dragged, lead, relays)` (owner from `info.owner`, else the row's relay
 `owner`, `rowOwner`) tells the host to confirm before it moves. A shared top-level agent
@@ -2163,12 +2151,8 @@ record's current conversation, sent from the second on). A card whose own state 
 listed under it) (the warning hue at the
 selection's weight; the VS Code webview mixes the theme's warning colour into the sidebar), so the
 card that asks for an action is the loudest one. A group heading draws no count and no hover icons: its fold chevron sits last on the line in the team caret's
-style and column (20 px, `-mr-0.5`), and a custom group's Rename and Delete live in a right-click context menu
-on the heading (a project heading keeps its hover `+`). A folded group shows no summary text, only a warning
-`CircleAlert` before the chevron when a member needs a person (`groupFoldSummary`'s text is its tooltip). Custom groups draw a badge (`GroupBadge`: the
-group's `icon`, else `customGroupColor`, a stable palette colour until one is picked) and keep the
-case the operator typed; an image from disk is scaled to 64 px and stored as a data URL in the view
-config (`CUSTOM_GROUP_ICON_MAX`). `AgentAvatar` draws the agent's face (`AgentRef.face`) as composited
+style and column (20 px, `-mr-0.5`); a project heading keeps its hover actions (`+`, worktrees). A folded group shows no summary text, only a warning
+`CircleAlert` before the chevron when a member needs a person (`groupFoldSummary`'s text is its tooltip). `AgentAvatar` draws the agent's face (`AgentRef.face`) as composited
 HTML layers over inline SVG art through `faceHtml` (`lib/face-svg.ts`, pure; `faceSvg` draws the same
 face as one SVG, exported from `./format` for hosts that need a file), posed and animated by the row's state (`faceStateOf`); on the agent card it also fills the
 backdrop to context use, which replaces the context ring there. The agent card is 48 px (4 px

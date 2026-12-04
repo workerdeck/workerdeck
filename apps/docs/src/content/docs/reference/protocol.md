@@ -267,8 +267,8 @@ The React reducer renders by it and the runners count with it (`SessionInfo.acti
 Change one, change both.
 
 **`session-list.ts`** is the sessions-list view model. Sessions bucket into four states -
-`attention`, `working`, `idle`, `ended` (`sessionState`) - and the list is filtered, grouped and
-sorted along three facets: gateway, adapter and state. `filterRows` / `groupRows` /
+`attention`, `working`, `idle`, `ended` (`sessionState`) - and the list is filtered and sorted along
+three facets (gateway, adapter and state) and always grouped by project. `filterRows` / `groupRows` /
 `subsetSummary` / `clearFilters` are the operations, `ViewConfig` is the persisted shape, and
 `subsetSummary` is what lets a client say *"12 of 30"* and name the cause instead of silently
 showing a short list. Workspace scope has one non-obvious containment rule: a scope root tagged

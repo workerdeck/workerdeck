@@ -444,13 +444,13 @@ out of the palette), which is why the gateway list the badge counts had to be ad
 ### The Agents, Archived Agents and Gateways views
 
 The Agents view (`workerdeck.sessions`) lists every gateway's sessions at once - gateway
-is a facet (filter/group/sort) beside adapter and state, not the frame. The title bar carries
+is a facet (filter/sort) beside adapter and state, not the frame; the list is grouped by project. The title bar carries
 a **search toggle** (`$(search)`/`$(search-stop)`, `workerdeck.sessionsSearchOpen`; the *host*
 owns that boolean, since the key lives where commands do, and closing the bar clears the search
 so no hidden text keeps filtering the list) and a **filter button** that opens the shared
 `SessionFilters` as a popover the webview draws in its top-right corner (`wd-filters-toggle`;
 a press before the view has booted is held until `onReady`). The button is `$(filter-filled)`
-whenever a facet is set (`workerdeck.sessionsFiltered`, from protocol's `facetFilterCount`). A **New Group** button (`$(new-folder)`, `workerdeck.newGroup`) adds a custom group and opens its name, through `SessionBrowser`'s `newGroupRequest`; the list's own trailing "New group" button is off here (`showNewGroup={false}`). Worktrees: a card in a linked worktree carries `WorktreeChip`; a project heading whose project lies inside a session's main worktree gets a branch action (`onShowWorktrees`) that opens `WorktreesDialog` on a client built like the avatar dialog's; the web dashboard does the same through `clientFor`. **Archived Agents** (`workerdeck.archivedAgents`, collapsed by default) is the same `SidebarProvider` and webview in `mode: 'archived'` (`data-mode` on `#root`): it draws the rows protocol's `splitArchived` puts aside (an agent with `AgentRef.archived` and its team) with a hover Restore, the count as the view badge, and Deleted Agents (`workerdeck.pastAgents`) in its title bar. A top-level agent's row menu carries Move to Archived (`PATCH /agents/:id { archived }`); the Agents instance owns the row commands for both views. **Gateways are their own collapsible view**, not a screen: a
+whenever a facet is set (`workerdeck.sessionsFiltered`, from protocol's `facetFilterCount`). Worktrees: a card in a linked worktree carries `WorktreeChip`; a project heading whose project lies inside a session's main worktree gets a branch action (`onShowWorktrees`) that opens `WorktreesDialog` on a client built like the avatar dialog's; the web dashboard does the same through `clientFor`. **Archived Agents** (`workerdeck.archivedAgents`, collapsed by default) is the same `SidebarProvider` and webview in `mode: 'archived'` (`data-mode` on `#root`): it draws the rows protocol's `splitArchived` puts aside (an agent with `AgentRef.archived` and its team) with a hover Restore, the count as the view badge, and Deleted Agents (`workerdeck.pastAgents`) in its title bar. A top-level agent's row menu carries Move to Archived (`PATCH /agents/:id { archived }`); the Agents instance owns the row commands for both views. **Gateways are their own collapsible view**, not a screen: a
 gateway is a mode every session belongs to, so managing them sits beside the list
 permanently, with the connected count in the view header's description. There is **no
 implicit localhost gateway**.
@@ -595,8 +595,7 @@ the rows.
 A project heading's `+` posts `wd-new-agent {hostId, cwd}`, and the host runs the ordinary
 new-agent flow with that preset (`createAgent(deps, preset)`): adapters narrowed to that
 gateway and the folder step skipped, so a gateway with one profile goes straight to the model pick.
-Custom groups ride the view config, so they persist in `globalState` beside the rest of it.
-Grouping by project **suppresses it on the row** and
+The list is always grouped by project, which **suppresses the project on the row** and
 hands the slot back to the basename - `ui`, `server`, `web` under one WorkerDeck heading, which
 is the one thing the header cannot say - exactly the rule `hostName` already followed one facet
 over, and the answer to "what about the subdirectory". Icon bytes come from the host as a
