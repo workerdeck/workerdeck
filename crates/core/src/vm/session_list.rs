@@ -1,7 +1,7 @@
 use crate::rest::{
-    ChecklistStatus, Entries, GatewayRelayMeta, SessionInfo, SessionStatus, SessionWorktree, ShellInfo, ShellStatus, SubagentInfo, SubagentStatus,
+    ChecklistStatus, Entries, GatewayRelayMeta, SessionInfo, SessionStatus, SessionWorktree, ShellInfo, ShellStatus, SubagentInfo,
+    SubagentStatus,
 };
-use crate::vm::agents::project_accent;
 use crate::vm::collate::{locale_compare, locale_compare_base};
 use crate::vm::text::{js_trim, utf16_len};
 use serde::{Deserialize, Serialize};
@@ -12,7 +12,6 @@ use std::collections::HashSet;
 pub const SHELL_PROMOTE_MS: f64 = 3000.0;
 pub const SHELL_LINGER_MS: f64 = 60_000.0;
 pub const CUSTOM_GROUP_ICON_MAX: usize = 48_000;
-pub const UNGROUPED_KEY: &str = "custom:ungrouped";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -51,34 +50,11 @@ pub enum Facet {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum GroupBy {
-    None,
-    State,
-    Adapter,
-    Project,
-    Custom,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
 pub enum SortBy {
     Recent,
     Name,
-    Gateway,
     Adapter,
     State,
-    Project,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct CustomGroup {
-    pub id: String,
-    pub name: String,
-    pub members: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub color: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub icon: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -91,12 +67,11 @@ pub struct ViewConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub projects: Option<Vec<String>>,
     pub scoped: bool,
-    pub group_by: GroupBy,
     pub sort_by: SortBy,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub custom_groups: Option<Vec<CustomGroup>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expanded_teams: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open_worktrees: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub collapsed_groups: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -104,7 +79,7 @@ pub struct ViewConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expanded_steps: Option<Entries<Vec<FoldableStepKind>>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub group_order: Option<GroupOrder>,
+    pub group_order: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub earlier_open: Option<bool>,
 }
@@ -118,36 +93,6 @@ pub enum FoldableStepKind {
     Task,
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-pub struct GroupOrder {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub state: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub adapter: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub project: Option<Vec<String>>,
-}
-
-impl GroupOrder {
-    fn slot(&mut self, by: GroupBy) -> Option<&mut Option<Vec<String>>> {
-        match by {
-            GroupBy::State => Some(&mut self.state),
-            GroupBy::Adapter => Some(&mut self.adapter),
-            GroupBy::Project => Some(&mut self.project),
-            _ => None,
-        }
-    }
-
-    fn get(&self, by: GroupBy) -> Option<&Vec<String>> {
-        match by {
-            GroupBy::State => self.state.as_ref(),
-            GroupBy::Adapter => self.adapter.as_ref(),
-            GroupBy::Project => self.project.as_ref(),
-            _ => None,
-        }
-    }
-}
-
 impl Default for ViewConfig {
     fn default() -> Self {
         ViewConfig {
@@ -157,10 +102,9 @@ impl Default for ViewConfig {
             states: Vec::new(),
             projects: Some(Vec::new()),
             scoped: true,
-            group_by: GroupBy::State,
             sort_by: SortBy::Recent,
-            custom_groups: None,
             expanded_teams: None,
+            open_worktrees: None,
             collapsed_groups: None,
             pinned_members: None,
             expanded_steps: None,
@@ -218,8 +162,6 @@ pub struct SessionGroup {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub custom: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub earlier: Option<bool>,
 }
 
@@ -262,18 +204,6 @@ pub struct SubsetSummary {
     pub shown: u64,
     pub total: u64,
     pub causes: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-pub struct CustomGroupLook {
-    #[serde(default, deserialize_with = "present")]
-    pub color: Option<Option<String>>,
-    #[serde(default, deserialize_with = "present")]
-    pub icon: Option<Option<String>>,
-}
-
-fn present<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<Option<String>>, D::Error> {
-    Option::<String>::deserialize(deserializer).map(Some)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -469,16 +399,13 @@ pub fn normalize_view_config(stored: Option<&Value>) -> ViewConfig {
     if let Some(sort_by) = parse_enum(stored, "sortBy") {
         config.sort_by = sort_by;
     }
-    config.custom_groups = parse_enum(stored, "customGroups");
     config.expanded_teams = parse_enum(stored, "expandedTeams");
+    config.open_worktrees = parse_enum(stored, "openWorktrees");
     config.collapsed_groups = parse_enum(stored, "collapsedGroups");
     config.pinned_members = parse_enum(stored, "pinnedMembers");
     config.expanded_steps = parse_enum(stored, "expandedSteps");
     config.group_order = parse_enum(stored, "groupOrder");
     config.earlier_open = parse_enum(stored, "earlierOpen");
-    if let Some(group_by) = parse_enum(stored, "groupBy") {
-        config.group_by = group_by;
-    }
     config
 }
 
@@ -685,15 +612,6 @@ fn unit_state(row: &SessionRow) -> SessionState {
     row.team_state.unwrap_or_else(|| list_state(row))
 }
 
-fn facet_key(row: &SessionRow, facet: Facet) -> String {
-    match facet {
-        Facet::Gateway => row.host_id.clone(),
-        Facet::Adapter => row.adapter.clone(),
-        Facet::Project => project_key(row),
-        Facet::State => serde_json::to_value(unit_state(row)).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default(),
-    }
-}
-
 fn facet_label(row: &SessionRow, facet: Facet, multi_gateway: bool) -> String {
     match facet {
         Facet::Project if multi_gateway => format!("{} {}", row.host_name, project_label(&row.info)),
@@ -726,10 +644,8 @@ fn sign(delta: f64) -> Ordering {
 
 fn sort_facet(sort_by: SortBy) -> Option<Facet> {
     match sort_by {
-        SortBy::Gateway => Some(Facet::Gateway),
         SortBy::Adapter => Some(Facet::Adapter),
         SortBy::State => Some(Facet::State),
-        SortBy::Project => Some(Facet::Project),
         SortBy::Recent | SortBy::Name => None,
     }
 }
@@ -759,9 +675,7 @@ pub fn group_rows(rows: &[SessionRow], config: &ViewConfig, options: &GroupOptio
     let relay_hosts = options.relay_hosts.as_ref().unwrap_or(&empty);
     let mut units = team_units(rows, options.all.as_deref().unwrap_or(rows), relay_hosts);
     units.sort_by(|a, b| compare(a, b, config.sort_by));
-    let folds_earlier = !matches!(config.group_by, GroupBy::State | GroupBy::Custom);
-    let (earlier, sorted): (Vec<SessionRow>, Vec<SessionRow>) =
-        if folds_earlier { units.into_iter().partition(is_earlier) } else { (Vec::new(), units) };
+    let (earlier, sorted): (Vec<SessionRow>, Vec<SessionRow>) = units.into_iter().partition(is_earlier);
     let trailing: Vec<SessionGroup> = if earlier.is_empty() {
         Vec::new()
     } else {
@@ -773,37 +687,22 @@ pub fn group_rows(rows: &[SessionRow], config: &ViewConfig, options: &GroupOptio
             ..SessionGroup::default()
         }]
     };
-    let facet = match config.group_by {
-        GroupBy::None => {
-            let mut out = Vec::new();
-            if !sorted.is_empty() {
-                out.push(SessionGroup { key: "all".into(), rows: sorted, ..SessionGroup::default() });
-            }
-            out.extend(trailing);
-            return out;
-        }
-        GroupBy::Custom => return custom_group_rows(sorted, config.custom_groups.as_deref().unwrap_or_default()),
-        GroupBy::State => Facet::State,
-        GroupBy::Adapter => Facet::Adapter,
-        GroupBy::Project => Facet::Project,
-    };
     let gateway_count = options.gateway_count.unwrap_or_else(|| rows.iter().map(|r| &r.host_id).collect::<HashSet<_>>().len());
     let multi_gateway = gateway_count > 1;
     let mut groups: Vec<(String, SessionGroup)> = Vec::new();
     for row in sorted {
-        let key = facet_key(&row, facet);
+        let key = project_key(&row);
         if let Some((_, group)) = groups.iter_mut().find(|(_, g)| g.key == key) {
             group.rows.push(row);
             continue;
         }
-        let rank = facet_rank(&row, facet, multi_gateway);
-        let mut group = SessionGroup { key: key.clone(), label: Some(facet_label(&row, facet, multi_gateway)), ..SessionGroup::default() };
-        if facet == Facet::Project {
-            project_target(&row, &mut group);
-            if multi_gateway {
-                group.gateway = Some(row.host_name.clone());
-                group.project = Some(project_label(&row.info));
-            }
+        let rank = facet_rank(&row, Facet::Project, multi_gateway);
+        let mut group =
+            SessionGroup { key: key.clone(), label: Some(facet_label(&row, Facet::Project, multi_gateway)), ..SessionGroup::default() };
+        project_target(&row, &mut group);
+        if multi_gateway {
+            group.gateway = Some(row.host_name.clone());
+            group.project = Some(project_label(&row.info));
         }
         group.rows.push(row);
         groups.push((rank, group));
@@ -924,10 +823,12 @@ pub fn team_view(lead: &SessionRow, config: &ViewConfig, selected: Option<&str>)
     TeamView { expanded, shown, tray }
 }
 
-// `SessionBrowser`'s `showGateway`: a row names its gateway only when there is more than one and the list is not
-// grouped by project (a project group's label already carries it).
-pub fn shows_gateway(gateway_count: usize, config: &ViewConfig) -> bool {
-    gateway_count > 1 && config.group_by != GroupBy::Project
+pub fn is_worktrees_open(config: &ViewConfig, group_key: &str) -> bool {
+    config.open_worktrees.as_deref().unwrap_or_default().iter().any(|k| k == group_key)
+}
+
+pub fn toggle_worktrees_open(config: &ViewConfig, group_key: &str) -> ViewConfig {
+    ViewConfig { open_worktrees: Some(toggled(config.open_worktrees.as_ref(), group_key)), ..config.clone() }
 }
 
 pub fn is_group_collapsed(config: &ViewConfig, group_key: &str) -> bool {
@@ -938,14 +839,9 @@ pub fn toggle_group_collapsed(config: &ViewConfig, group_key: &str) -> ViewConfi
     ViewConfig { collapsed_groups: Some(toggled(config.collapsed_groups.as_ref(), group_key)), ..config.clone() }
 }
 
-pub fn ordered_group_by(group_by: GroupBy) -> bool {
-    matches!(group_by, GroupBy::State | GroupBy::Adapter | GroupBy::Project)
-}
-
 // A group the stored order does not name lands after its nearest ranked predecessor; the Earlier fold stays last.
 pub fn order_groups(groups: &[SessionGroup], config: &ViewConfig) -> Vec<SessionGroup> {
-    let stored = config.group_order.as_ref().and_then(|order| order.get(config.group_by)).filter(|keys| !keys.is_empty());
-    let Some(stored) = stored.filter(|_| ordered_group_by(config.group_by)) else {
+    let Some(stored) = config.group_order.as_ref().filter(|keys| !keys.is_empty()) else {
         return groups.to_vec();
     };
     let ranked: Vec<&SessionGroup> = groups.iter().filter(|g| g.earlier != Some(true)).collect();
@@ -962,8 +858,7 @@ pub fn order_groups(groups: &[SessionGroup], config: &ViewConfig) -> Vec<Session
 
 // `drawn` is the list as `order_groups` returned it: a drop further down lands after the target, further up before it.
 pub fn move_group(config: &ViewConfig, drawn: &[SessionGroup], key: &str, onto: &str) -> ViewConfig {
-    let by = config.group_by;
-    if !ordered_group_by(by) || key == onto {
+    if key == onto {
         return config.clone();
     }
     let keys: Vec<&str> = drawn.iter().filter(|g| g.earlier != Some(true)).map(|g| g.key.as_str()).collect();
@@ -973,24 +868,13 @@ pub fn move_group(config: &ViewConfig, drawn: &[SessionGroup], key: &str, onto: 
     let mut order: Vec<String> = keys.iter().filter(|k| **k != key).map(|k| (*k).to_owned()).collect();
     let at = order.iter().position(|k| k == onto).unwrap_or(0) + usize::from(from < to);
     order.insert(at, key.to_owned());
-    let mut group_order = config.group_order.clone().unwrap_or_default();
-    let hidden: Vec<String> = group_order.get(by).into_iter().flatten().filter(|k| !keys.contains(&k.as_str())).cloned().collect();
+    let hidden = config.group_order.iter().flatten().filter(|k| !keys.contains(&k.as_str())).cloned();
     order.extend(hidden);
-    if let Some(slot) = group_order.slot(by) {
-        *slot = Some(order);
-    }
-    ViewConfig { group_order: Some(group_order), ..config.clone() }
+    ViewConfig { group_order: Some(order), ..config.clone() }
 }
 
 pub fn reset_group_order(config: &ViewConfig) -> ViewConfig {
-    let mut group_order = config.group_order.clone().unwrap_or_default();
-    if !ordered_group_by(config.group_by) || group_order.get(config.group_by).is_none() {
-        return config.clone();
-    }
-    if let Some(slot) = group_order.slot(config.group_by) {
-        *slot = None;
-    }
-    ViewConfig { group_order: Some(group_order), ..config.clone() }
+    ViewConfig { group_order: None, ..config.clone() }
 }
 
 pub fn expanded_steps_of(config: &ViewConfig, host_id: &str, session_id: &str) -> Vec<FoldableStepKind> {
@@ -1127,107 +1011,6 @@ pub fn lead_fleet(lead: &SessionRow, rows: &[SessionRow]) -> Vec<FleetRow> {
         .collect()
 }
 
-fn custom_group_rows(sorted: Vec<SessionRow>, custom: &[CustomGroup]) -> Vec<SessionGroup> {
-    let mut placed: HashSet<String> = HashSet::new();
-    let mut groups: Vec<SessionGroup> = custom
-        .iter()
-        .map(|group| {
-            let mut rows = Vec::new();
-            for member in &group.members {
-                if let Some(row) = sorted.iter().find(|row| &row_key(row) == member)
-                    && placed.insert(member.clone())
-                {
-                    rows.push(row.clone());
-                }
-            }
-            SessionGroup {
-                key: format!("custom:{}", group.id),
-                label: Some(group.name.clone()),
-                rows,
-                custom: Some(group.id.clone()),
-                ..SessionGroup::default()
-            }
-        })
-        .collect();
-    let rest: Vec<SessionRow> = sorted.into_iter().filter(|row| !placed.contains(&row_key(row))).collect();
-    if !rest.is_empty() {
-        groups.push(SessionGroup { key: UNGROUPED_KEY.into(), label: Some("Ungrouped".into()), rows: rest, ..SessionGroup::default() });
-    }
-    groups
-}
-
-pub fn add_custom_group(groups: &[CustomGroup], name: &str, id: &str) -> Vec<CustomGroup> {
-    let mut out = groups.to_vec();
-    out.push(CustomGroup { id: id.to_owned(), name: name.to_owned(), members: Vec::new(), color: None, icon: None });
-    out
-}
-
-pub fn rename_custom_group(groups: &[CustomGroup], id: &str, name: &str) -> Vec<CustomGroup> {
-    groups.iter().map(|g| if g.id == id { CustomGroup { name: name.to_owned(), ..g.clone() } } else { g.clone() }).collect()
-}
-
-pub fn custom_group_color(group: &CustomGroup) -> String {
-    group.color.clone().unwrap_or_else(|| project_accent(&format!("group:{}", group.id)))
-}
-
-pub fn style_custom_group(groups: &[CustomGroup], id: &str, look: &CustomGroupLook) -> Vec<CustomGroup> {
-    groups
-        .iter()
-        .map(|group| {
-            if group.id != id {
-                return group.clone();
-            }
-            let mut next = group.clone();
-            match &look.color {
-                Some(None) => next.color = None,
-                Some(Some(color)) => next.color = Some(color.clone()),
-                None => {}
-            }
-            match &look.icon {
-                Some(None) => next.icon = None,
-                Some(Some(icon)) if icon.starts_with("data:image/") && utf16_len(icon) <= CUSTOM_GROUP_ICON_MAX => {
-                    next.icon = Some(icon.clone())
-                }
-                _ => {}
-            }
-            next
-        })
-        .collect()
-}
-
-pub fn remove_custom_group(groups: &[CustomGroup], id: &str) -> Vec<CustomGroup> {
-    groups.iter().filter(|g| g.id != id).cloned().collect()
-}
-
-pub fn move_to_custom_group(groups: &[CustomGroup], key: &str, target: Option<&str>, before: Option<&str>) -> Vec<CustomGroup> {
-    groups
-        .iter()
-        .map(|group| {
-            let mut members: Vec<String> = group.members.iter().filter(|m| *m != key).cloned().collect();
-            if Some(group.id.as_str()) != target {
-                return CustomGroup { members, ..group.clone() };
-            }
-            match before.and_then(|b| members.iter().position(|m| m == b)) {
-                Some(at) => members.insert(at, key.to_owned()),
-                None => members.push(key.to_owned()),
-            }
-            CustomGroup { members, ..group.clone() }
-        })
-        .collect()
-}
-
-pub fn move_custom_group(groups: &[CustomGroup], id: &str, before: Option<&str>) -> Vec<CustomGroup> {
-    let Some(moving) = groups.iter().find(|g| g.id == id).filter(|_| before != Some(id)) else {
-        return groups.to_vec();
-    };
-    let mut rest: Vec<CustomGroup> = groups.iter().filter(|g| g.id != id).cloned().collect();
-    match before.and_then(|b| rest.iter().position(|g| g.id == b)) {
-        Some(at) => rest.insert(at, moving.clone()),
-        None => rest.push(moving.clone()),
-    }
-    rest
-}
-
 pub fn subset_summary(config: &ViewConfig, scope: Option<&WorkspaceScope>, shown: u64, total: u64) -> Option<SubsetSummary> {
     if shown >= total {
         return None;
@@ -1260,12 +1043,12 @@ pub fn facet_filter_count(config: &ViewConfig) -> u32 {
 pub fn clear_filters(config: &ViewConfig) -> ViewConfig {
     ViewConfig {
         scoped: false,
-        group_by: config.group_by,
         sort_by: config.sort_by,
-        custom_groups: config.custom_groups.clone(),
         expanded_teams: config.expanded_teams.clone(),
+        open_worktrees: config.open_worktrees.clone(),
         collapsed_groups: config.collapsed_groups.clone(),
         pinned_members: config.pinned_members.clone(),
+        group_order: config.group_order.clone(),
         earlier_open: config.earlier_open,
         ..ViewConfig::default()
     }
@@ -1349,15 +1132,6 @@ mod tests {
         assert!(team_leads(&rows, &rows[2]).is_empty());
         let members: Vec<&str> = team_members(&rows[1], &rows).iter().map(|r| r.info.id.as_str()).collect();
         assert_eq!(members, ["member"]);
-    }
-
-    #[test]
-    fn shows_gateway_only_for_several_outside_project_grouping() {
-        let state = ViewConfig { group_by: GroupBy::State, ..ViewConfig::default() };
-        let project = ViewConfig { group_by: GroupBy::Project, ..ViewConfig::default() };
-        assert!(!shows_gateway(1, &state));
-        assert!(shows_gateway(2, &state));
-        assert!(!shows_gateway(2, &project));
     }
 
     #[test]

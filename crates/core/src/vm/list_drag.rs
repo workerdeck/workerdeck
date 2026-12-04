@@ -7,8 +7,6 @@ use std::collections::HashMap;
 #[serde(rename_all = "lowercase")]
 pub enum DragRowKind {
     Row,
-    Heading,
-    Empty,
     Pinned,
 }
 
@@ -57,8 +55,6 @@ pub enum Joinable {
 pub struct TeamBlock {
     pub lane: String,
     pub lead: String,
-    #[serde(rename = "leadLane")]
-    pub lead_lane: String,
     pub top: f64,
     pub bottom: f64,
 }
@@ -67,7 +63,6 @@ pub struct TeamBlock {
 pub struct SessionDragContext {
     pub dragged: String,
     pub origin: Slot,
-    pub reorder: bool,
     #[serde(default)]
     pub joinable: HashMap<String, Joinable>,
     #[serde(default)]
@@ -170,14 +165,7 @@ pub fn session_target(rows: &[DragRow], y: f64, current: &DragTarget, ctx: &Sess
     let hit = hit_at(rows, y, &ctx.dragged);
     let dragged = ctx.dragged.as_str();
     if let Some(team) = &ctx.team {
-        let leave_at = |row: &DragRow, slot: Slot| -> DragTarget {
-            if ctx.reorder {
-                let slot = if row.kind == DragRowKind::Empty { Slot { lane: row.lane.clone(), before: None } } else { slot };
-                DragTarget { slot, leave: Some(true), ..DragTarget::default() }
-            } else {
-                DragTarget { slot: ctx.origin.clone(), leave: Some(true), ..DragTarget::default() }
-            }
-        };
+        let leave = DragTarget { slot: ctx.origin.clone(), leave: Some(true), ..DragTarget::default() };
         if y >= team.top && y < team.bottom {
             let Some(hit) = hit else { return current.clone() };
             if hit.lane == team.lane {
@@ -185,7 +173,7 @@ pub fn session_target(rows: &[DragRow], y: f64, current: &DragTarget, ctx: &Sess
             }
             if hit.key == team.lead {
                 return if drop_zone(y - hit.top, hit.height) == DropZone::Before {
-                    leave_at(hit, Slot { lane: hit.lane.clone(), before: Some(hit.key.clone()) })
+                    leave
                 } else {
                     slot_only(Slot { lane: team.lane.clone(), before: first_in(rows, &team.lane, dragged) })
                 };
@@ -193,28 +181,14 @@ pub fn session_target(rows: &[DragRow], y: f64, current: &DragTarget, ctx: &Sess
             return current.clone();
         }
         let Some(hit) = hit else {
-            if current.leave == Some(true) {
-                return current.clone();
-            }
-            let lead = rows.iter().find(|row| row.key == team.lead);
-            return match lead {
-                Some(lead) if ctx.reorder => DragTarget {
-                    slot: Slot { lane: team.lead_lane.clone(), before: next_in(rows, lead, dragged) },
-                    leave: Some(true),
-                    ..DragTarget::default()
-                },
-                _ => DragTarget { slot: ctx.origin.clone(), leave: Some(true), ..DragTarget::default() },
-            };
+            return if current.leave == Some(true) { current.clone() } else { leave };
         };
-        if hit.kind == DragRowKind::Heading {
-            return leave_at(hit, Slot { lane: hit.lane.clone(), before: first_in(rows, &hit.lane, dragged) });
-        }
         if hit.kind == DragRowKind::Row && drop_zone(y - hit.top, hit.height) == DropZone::Join {
             match ctx.joinable.get(&hit.key) {
                 Some(Joinable::Yes(true)) => {
                     return DragTarget { slot: current.slot.clone(), join: Some(hit.key.clone()), ..DragTarget::default() };
                 }
-                Some(Joinable::No(message)) if !ctx.reorder => {
+                Some(Joinable::No(message)) => {
                     return DragTarget {
                         slot: current.slot.clone(),
                         leave: Some(true),
@@ -225,20 +199,10 @@ pub fn session_target(rows: &[DragRow], y: f64, current: &DragTarget, ctx: &Sess
                 _ => {}
             }
         }
-        return leave_at(hit, halves(rows, hit, y, dragged));
+        return leave;
     }
 
     let Some(hit) = hit else { return current.clone() };
-    if hit.kind == DragRowKind::Empty {
-        return if ctx.reorder { slot_only(Slot { lane: hit.lane.clone(), before: None }) } else { current.clone() };
-    }
-    if hit.kind == DragRowKind::Heading {
-        return if ctx.reorder {
-            slot_only(Slot { lane: hit.lane.clone(), before: first_in(rows, &hit.lane, dragged) })
-        } else {
-            current.clone()
-        };
-    }
     let verdict = if hit.kind == DragRowKind::Row { ctx.joinable.get(&hit.key) } else { None };
     if let Some(verdict) = verdict
         && drop_zone(y - hit.top, hit.height) == DropZone::Join
@@ -247,7 +211,7 @@ pub fn session_target(rows: &[DragRow], y: f64, current: &DragTarget, ctx: &Sess
             Joinable::Yes(true) => {
                 return DragTarget { slot: current.slot.clone(), join: Some(hit.key.clone()), ..DragTarget::default() };
             }
-            Joinable::No(message) if !ctx.reorder => {
+            Joinable::No(message) => {
                 return DragTarget {
                     slot: current.slot.clone(),
                     refusal: Some(Refusal { key: hit.key.clone(), message: message.clone() }),
@@ -257,7 +221,7 @@ pub fn session_target(rows: &[DragRow], y: f64, current: &DragTarget, ctx: &Sess
             _ => {}
         }
     }
-    if ctx.reorder { slot_only(halves(rows, hit, y, dragged)) } else { slot_only(current.slot.clone()) }
+    slot_only(current.slot.clone())
 }
 
 pub fn group_slot(rows: &[DragRow], y: f64, current: &Slot, dragged: &str) -> Slot {
@@ -306,9 +270,8 @@ mod tests {
         let ctx = SessionDragContext {
             dragged: "a".into(),
             origin: Slot { lane: "team:lead".into(), before: Some("b".into()) },
-            reorder: false,
             joinable: HashMap::new(),
-            team: Some(TeamBlock { lane: "team:lead".into(), lead: "lead".into(), lead_lane: "g".into(), top: 0.0, bottom: 156.0 }),
+            team: Some(TeamBlock { lane: "team:lead".into(), lead: "lead".into(), top: 0.0, bottom: 156.0 }),
         };
         let current = DragTarget { slot: ctx.origin.clone(), ..DragTarget::default() };
         let got = session_target(&rows, 130.0, &current, &ctx);

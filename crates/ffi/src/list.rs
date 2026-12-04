@@ -4,14 +4,14 @@ use crate::face::{FaceSpec, face_spec};
 use std::sync::Mutex;
 use wd_native::planner::fmt_cost;
 use wd_native::rest::{Entries, GatewayAgentDefaults, GatewayRelayMeta, ProfileEngine, ProfileInfo, ProjectIcon, SessionInfo, Sharing};
-use wd_native::vm::agents::{PROJECT_ACCENTS, new_agent_owner, new_agent_sharing};
+use wd_native::vm::agents::{new_agent_owner, new_agent_sharing};
 use wd_native::vm::conversations::{clear_context_offered, new_conversation_gate};
 use wd_native::vm::create_form::{AgentSeed as FormSeed, SeedLead};
 use wd_native::vm::engine_mark::{EngineMark, engine_mark};
 use wd_native::vm::list_drag::{self as drag, DragRow, DragRowKind, DragTarget, Joinable, SessionDragContext, Slot, TeamBlock};
 use wd_native::vm::session_list::{
-    self as vm, FoldableStepKind, GroupBy, GroupOptions, SessionGroup, SessionRow, SessionState, SortBy, ViewConfig, filter_rows,
-    group_rows, normalize_view_config,
+    self as vm, FoldableStepKind, GroupOptions, SessionGroup, SessionRow, SessionState, SortBy, ViewConfig, filter_rows, group_rows,
+    normalize_view_config,
 };
 use wd_native::vm::steps;
 use wd_native::vm::watermarks::{Seen, Watermarks, unseen_count};
@@ -297,18 +297,12 @@ const TRAY_MAX: usize = 4;
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ListGroup {
     pub key: String,
-    // What the heading says: a project group's project name, else the facet label.
+    // What the heading says: the project's name, else the group label.
     pub label: Option<String>,
-    // A facet label draws in capitals; a project or custom group name keeps its own case.
-    pub caps: bool,
     // A project group's gateway, drawn as a badge when the list spans gateways.
     pub gateway: Option<String>,
     pub host_id: Option<String>,
     pub cwd: Option<String>,
-    pub custom: Option<String>,
-    // A custom group's badge: its image as a data URL, else its colour.
-    pub color: Option<String>,
-    pub icon: Option<String>,
     pub earlier: bool,
     pub project_icon_hash: Option<String>,
     pub project_glyph: Option<String>,
@@ -352,7 +346,7 @@ pub struct SiblingMove {
 
 // What a drop asks the gateway for. `Team` joins or reorders: the mover's lead and order, then each renumbered
 // sibling; `cross_owner` is sent whenever the owners differ, `confirm_owner` names the lead's owner only when the
-// move is a new join the person has to confirm. `Placed` changed the view config (a custom group), nothing to send.
+// move is a new join the person has to confirm.
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum ListDrop {
     Nothing,
@@ -365,7 +359,6 @@ pub enum ListDrop {
         confirm_owner: Option<String>,
     },
     Leave,
-    Placed,
 }
 
 struct Drag {
@@ -411,15 +404,6 @@ pub struct Subset {
     pub causes: Vec<String>,
 }
 
-// A custom group for the row menu's "Move to group".
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct GroupChoice {
-    pub id: String,
-    pub name: String,
-    pub color: String,
-    pub icon: Option<String>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ProjectChoice {
     pub key: String,
@@ -444,22 +428,11 @@ pub struct ReadMark {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum ListGroupBy {
-    None,
-    State,
-    Adapter,
-    Project,
-    Custom,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum ListSortBy {
     Recent,
     Name,
-    Gateway,
     Adapter,
     State,
-    Project,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -477,7 +450,6 @@ pub struct ListFilter {
     pub gateways: Vec<String>,
     pub adapters: Vec<String>,
     pub projects: Vec<String>,
-    pub group_by: ListGroupBy,
     pub sort_by: ListSortBy,
     pub engaged: bool,
 }
@@ -493,24 +465,12 @@ pub struct NewAgentSeed {
     pub owner: Option<String>,
 }
 
-fn group_by_of(value: GroupBy) -> ListGroupBy {
-    match value {
-        GroupBy::None => ListGroupBy::None,
-        GroupBy::State => ListGroupBy::State,
-        GroupBy::Adapter => ListGroupBy::Adapter,
-        GroupBy::Project => ListGroupBy::Project,
-        GroupBy::Custom => ListGroupBy::Custom,
-    }
-}
-
 fn sort_by_of(value: SortBy) -> ListSortBy {
     match value {
         SortBy::Recent => ListSortBy::Recent,
         SortBy::Name => ListSortBy::Name,
-        SortBy::Gateway => ListSortBy::Gateway,
         SortBy::Adapter => ListSortBy::Adapter,
         SortBy::State => ListSortBy::State,
-        SortBy::Project => ListSortBy::Project,
     }
 }
 
@@ -779,12 +739,6 @@ impl SessionList {
         self.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn style_group(&self, id: &str, look: vm::CustomGroupLook) {
-        let mut state = self.state();
-        let groups = state.config.custom_groups.clone().unwrap_or_default();
-        state.config = ViewConfig { custom_groups: Some(vm::style_custom_group(&groups, id, &look)), ..state.config.clone() };
-    }
-
     // `agent_seed` for the create form, each lead with its owner so a cross-owner join can say so.
     pub(crate) fn form_seed(&self, host_id: &str, profile: Option<&str>) -> Option<FormSeed> {
         let seed = self.agent_seed(host_id.to_owned(), None, profile.map(str::to_owned))?;
@@ -858,12 +812,9 @@ impl SessionList {
         let rows = state.rows();
         let drawn = state.drawn(&rows);
         let config = state.config.clone();
-        let custom_mode = config.group_by == GroupBy::Custom;
-        let reorderable = vm::ordered_group_by(config.group_by);
-        let stored = config.custom_groups.clone().unwrap_or_default();
         let selected = state.selected.clone();
         let dragging = state.drag.as_ref().map(|d| d.key.clone());
-        let look = RowLook { show_gateway: vm::shows_gateway(state.hosts.len(), &config), selected: selected.as_deref(), config: &config };
+        let multi_gateway = state.hosts.len() > 1;
         drawn
             .into_iter()
             .map(|group| {
@@ -871,6 +822,7 @@ impl SessionList {
                 let earlier = group.earlier == Some(true);
                 let collapsed = if earlier { config.earlier_open != Some(true) } else { vm::is_group_collapsed(&config, &group.key) };
                 let fold = if collapsed && !earlier { vm::group_fold_summary(&group.rows) } else { None };
+                let look = RowLook { show_gateway: earlier && multi_gateway, selected: selected.as_deref(), config: &config };
                 let mut out = Vec::new();
                 for row in &group.rows {
                     if row.members.is_none() {
@@ -884,38 +836,24 @@ impl SessionList {
                     out.push(list_row(row, 0, &look, Some(&team), steps_of(row, &config, now_ms)));
                     out.extend(team.shown.iter().map(|m| list_row(m, 1, &look, None, steps_of(m, &config, now_ms))));
                 }
-                let project = config.group_by == GroupBy::Project;
                 let icon = group.rows.first().and_then(|row| row.info.project.as_ref()).and_then(|p| p.icon.clone());
-                let look = group.custom.as_ref().and_then(|id| stored.iter().find(|g| &g.id == id));
                 ListGroup {
-                    label: if project { group.project.clone().or(group.label.clone()) } else { group.label.clone() },
-                    caps: !project && config.group_by != GroupBy::Custom,
-                    gateway: if project { group.gateway.clone() } else { None },
+                    label: group.project.clone().or(group.label.clone()),
+                    gateway: group.gateway.clone(),
                     host_id: group.host_id.clone(),
                     cwd: group.cwd.clone(),
-                    custom: group.custom.clone(),
-                    color: look.map(vm::custom_group_color),
-                    icon: look.and_then(|g| g.icon.clone()),
                     earlier,
-                    project_icon_hash: if project {
-                        match &icon {
-                            Some(ProjectIcon::Image { hash, .. }) => Some(hash.clone()),
-                            _ => None,
-                        }
-                    } else {
-                        None
+                    project_icon_hash: match &icon {
+                        Some(ProjectIcon::Image { hash, .. }) => Some(hash.clone()),
+                        _ => None,
                     },
-                    project_glyph: if project {
-                        match &icon {
-                            Some(ProjectIcon::Glyph { name }) => Some(name.clone()),
-                            _ => None,
-                        }
-                    } else {
-                        None
+                    project_glyph: match &icon {
+                        Some(ProjectIcon::Glyph { name }) => Some(name.clone()),
+                        _ => None,
                     },
                     fold_summary: fold.as_ref().map(|f| f.text.clone()),
                     fold_attention: fold.is_some_and(|f| f.attention > 0),
-                    reorderable: if custom_mode { group.custom.is_some() } else { reorderable && !earlier },
+                    reorderable: !earlier,
                     key: group.key,
                     collapsed,
                     sessions: summary.sessions as u32,
@@ -933,87 +871,10 @@ impl SessionList {
         let mut state = self.state();
         let rows = state.rows();
         let drawn = state.drawn(&rows);
-        if state.config.group_by != GroupBy::Custom {
-            state.config = vm::move_group(&state.config, &drawn, &key, &onto);
-            return;
-        }
-        let groups = state.config.custom_groups.clone().unwrap_or_default();
-        let id_of = |k: &str| drawn.iter().find(|g| g.key == k).and_then(|g| g.custom.clone());
-        let (Some(id), Some(onto_id)) = (id_of(&key), id_of(&onto)) else { return };
-        let (Some(from), Some(to)) = (groups.iter().position(|g| g.id == id), groups.iter().position(|g| g.id == onto_id)) else {
-            return;
-        };
-        let rest: Vec<&str> = groups.iter().filter(|g| g.id != id).map(|g| g.id.as_str()).collect();
-        let at = rest.iter().position(|g| *g == onto_id).unwrap_or(0) + usize::from(from < to);
-        let moved = vm::move_custom_group(&groups, &id, rest.get(at).copied());
-        state.config = ViewConfig { custom_groups: Some(moved), ..state.config.clone() };
+        state.config = vm::move_group(&state.config, &drawn, &key, &onto);
     }
 
-    pub fn custom_groups(&self) -> Vec<GroupChoice> {
-        let state = self.state();
-        let groups = state.config.custom_groups.clone().unwrap_or_default();
-        groups
-            .iter()
-            .map(|g| GroupChoice { id: g.id.clone(), name: g.name.clone(), color: vm::custom_group_color(g), icon: g.icon.clone() })
-            .collect()
-    }
-
-    // The custom group row `key` (`ListRow.key`) sits in, None when ungrouped.
-    pub fn custom_group_of(&self, key: String) -> Option<String> {
-        let state = self.state();
-        state.config.custom_groups.as_ref()?.iter().find(|g| g.members.contains(&key)).map(|g| g.id.clone())
-    }
-
-    // Appends a group and answers its id.
-    pub fn add_custom_group(&self, name: String) -> String {
-        let mut state = self.state();
-        let groups = state.config.custom_groups.clone().unwrap_or_default();
-        let id = new_group_id(&groups);
-        let name = if name.trim().is_empty() { "New group".to_owned() } else { name.trim().to_owned() };
-        state.config = ViewConfig { custom_groups: Some(vm::add_custom_group(&groups, &name, &id)), ..state.config.clone() };
-        id
-    }
-
-    pub fn rename_custom_group(&self, id: String, name: String) {
-        let name = name.trim();
-        if name.is_empty() {
-            return;
-        }
-        let mut state = self.state();
-        let groups = state.config.custom_groups.clone().unwrap_or_default();
-        state.config = ViewConfig { custom_groups: Some(vm::rename_custom_group(&groups, &id, name)), ..state.config.clone() };
-    }
-
-    // A colour clears the group's image, as the dashboard's swatch does.
-    pub fn set_custom_group_color(&self, id: String, color: String) {
-        self.style_group(&id, vm::CustomGroupLook { color: Some(Some(color)), icon: Some(None) });
-    }
-
-    // A `data:image/` URL of at most `CUSTOM_GROUP_ICON_MAX` units, or None to drop the image.
-    pub fn set_custom_group_icon(&self, id: String, icon: Option<String>) {
-        self.style_group(&id, vm::CustomGroupLook { color: None, icon: Some(icon) });
-    }
-
-    // Its sessions fall back to Ungrouped.
-    pub fn remove_custom_group(&self, id: String) {
-        let mut state = self.state();
-        let groups = state.config.custom_groups.clone().unwrap_or_default();
-        state.config = ViewConfig { custom_groups: Some(vm::remove_custom_group(&groups, &id)), ..state.config.clone() };
-    }
-
-    // Row `key` to the end of group `id`, or out of every group with None.
-    pub fn move_to_custom_group(&self, key: String, id: Option<String>) {
-        let mut state = self.state();
-        let groups = state.config.custom_groups.clone().unwrap_or_default();
-        state.config =
-            ViewConfig { custom_groups: Some(vm::move_to_custom_group(&groups, &key, id.as_deref(), None)), ..state.config.clone() };
-    }
-
-    pub fn group_colors(&self) -> Vec<String> {
-        PROJECT_ACCENTS.iter().map(|c| (*c).to_owned()).collect()
-    }
-
-    // Back to the facet's own order.
+    // Back to the default project order.
     pub fn reset_group_order(&self) {
         let mut state = self.state();
         state.config = vm::reset_group_order(&state.config);
@@ -1048,15 +909,10 @@ impl SessionList {
         let mut state = self.state();
         let rows = state.rows();
         let drawn = state.drawn(&rows);
-        let custom = state.config.group_by == GroupBy::Custom;
         let drag_state = state.drag.as_ref()?;
         let key = drag_state.key.clone();
         let mut lanes: std::collections::HashMap<String, (String, DragRowKind)> = std::collections::HashMap::new();
         for group in &drawn {
-            if custom {
-                lanes.insert(format!("head:{}", group.key), (group.key.clone(), DragRowKind::Heading));
-                lanes.insert(format!("empty:{}", group.key), (group.key.clone(), DragRowKind::Empty));
-            }
             for row in &group.rows {
                 let row_key = vm::session_key(&row.host_id, &row.info.id);
                 for member in row.members.iter().flatten() {
@@ -1092,10 +948,10 @@ impl SessionList {
                 .map(|r| r.top + r.height)
                 .chain(spacer.filter(|f| f.top >= lead_row.top).map(|f| f.top + f.height))
                 .fold(lead_row.top + lead_row.height, f64::max);
-            Some(TeamBlock { lane, lead: lead.clone(), lead_lane: lead_row.lane.clone(), top: lead_row.top, bottom })
+            Some(TeamBlock { lane, lead: lead.clone(), top: lead_row.top, bottom })
         });
         let current = drag_state.target.clone().unwrap_or_else(|| DragTarget { slot: origin.clone(), ..DragTarget::default() });
-        let ctx = SessionDragContext { dragged: key, origin: origin.clone(), reorder: custom, joinable, team };
+        let ctx = SessionDragContext { dragged: key, origin: origin.clone(), joinable, team };
         let target = drag::session_target(&layout, y, &current, &ctx);
         let out = to_target(&target);
         if let Some(d) = state.drag.as_mut() {
@@ -1105,7 +961,7 @@ impl SessionList {
         Some(out)
     }
 
-    // Ends the drag; with `commit` it reads what the last target asks for (a custom group move is applied here).
+    // Ends the drag; with `commit` it reads what the last target asks for.
     pub fn end_drag(&self, commit: bool) -> ListDrop {
         let mut state = self.state();
         let Some(Drag { key, origin, target, member_of }) = state.drag.take() else { return ListDrop::Nothing };
@@ -1144,19 +1000,7 @@ impl SessionList {
         if let Some(join) = &target.join {
             return row_of(join).map_or(ListDrop::Nothing, |lead| team_move(lead, None, true));
         }
-        let custom = state.config.group_by == GroupBy::Custom;
-        let lane_group = drawn.iter().find(|g| g.key == target.slot.lane).map(|g| g.custom.clone());
-        let place = |state: &mut State| -> ListDrop {
-            let Some(custom_id) = &lane_group else { return ListDrop::Nothing };
-            let groups = state.config.custom_groups.clone().unwrap_or_default();
-            let moved = vm::move_to_custom_group(&groups, &key, custom_id.as_deref(), target.slot.before.as_deref());
-            state.config = ViewConfig { custom_groups: Some(moved), ..state.config.clone() };
-            ListDrop::Placed
-        };
         if member_of.is_some() && target.leave == Some(true) {
-            if custom {
-                place(&mut state);
-            }
             return ListDrop::Leave;
         }
         if drag::same_slot(&target.slot, &origin) {
@@ -1166,9 +1010,6 @@ impl SessionList {
             && target.slot.lane == team_lane(member_of.as_deref().unwrap_or_default())
         {
             return team_move(lead, target.slot.before.as_deref(), false);
-        }
-        if custom {
-            return place(&mut state);
         }
         ListDrop::Nothing
     }
@@ -1248,7 +1089,6 @@ impl SessionList {
             gateways: config.gateways.clone(),
             adapters: config.adapters.clone(),
             projects: config.projects.clone().unwrap_or_default(),
-            group_by: group_by_of(config.group_by),
             sort_by: sort_by_of(config.sort_by),
             engaged: vm::facet_filter_count(config) > 0,
         }
@@ -1267,24 +1107,12 @@ impl SessionList {
         }
     }
 
-    pub fn set_group_by(&self, group_by: ListGroupBy) {
-        self.state().config.group_by = match group_by {
-            ListGroupBy::None => GroupBy::None,
-            ListGroupBy::State => GroupBy::State,
-            ListGroupBy::Adapter => GroupBy::Adapter,
-            ListGroupBy::Project => GroupBy::Project,
-            ListGroupBy::Custom => GroupBy::Custom,
-        };
-    }
-
     pub fn set_sort_by(&self, sort_by: ListSortBy) {
         self.state().config.sort_by = match sort_by {
             ListSortBy::Recent => SortBy::Recent,
             ListSortBy::Name => SortBy::Name,
-            ListSortBy::Gateway => SortBy::Gateway,
             ListSortBy::Adapter => SortBy::Adapter,
             ListSortBy::State => SortBy::State,
-            ListSortBy::Project => SortBy::Project,
         };
     }
 
@@ -1504,30 +1332,4 @@ impl SessionList {
     pub fn marks_json(&self) -> String {
         serde_json::to_string(self.state().marks.all()).unwrap_or_default()
     }
-}
-
-fn new_group_id(groups: &[vm::CustomGroup]) -> String {
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    let mut n = nanos;
-    loop {
-        let id = base36(n);
-        if !groups.iter().any(|g| g.id == id) {
-            return id;
-        }
-        n += 1;
-    }
-}
-
-fn base36(mut n: u128) -> String {
-    let digits = b"0123456789abcdefghijklmnopqrstuvwxyz";
-    let mut out = Vec::new();
-    loop {
-        out.push(digits[(n % 36) as usize]);
-        n /= 36;
-        if n == 0 {
-            break;
-        }
-    }
-    out.reverse();
-    String::from_utf8(out).unwrap_or_default()
 }

@@ -14,7 +14,7 @@ use wd_native::transcript::{
 use wd_native::vm::conversations::{self, CurrentConversation, SessionAddress};
 use wd_native::vm::face::{self, FaceOptions, FaceState, FaceTheme};
 use wd_native::vm::goal;
-use wd_native::vm::session_list::{self as sl, CustomGroup, SessionRow, ViewConfig};
+use wd_native::vm::session_list::{self as sl, SessionRow, ViewConfig};
 use wd_native::vm::status_label::StatusLabelRead;
 use wd_native::vm::watermarks::{Watermark, Watermarks};
 use wd_native::vm::{agents, checklist, model_menu, peer_mentions, pricing, tool_titles, usage, watermarks};
@@ -167,20 +167,6 @@ fn session_list(fn_name: &str, a: &Args) -> Value {
         "listState" => out(sl::list_state(&a.get(0))),
         "attentionTitle" => out(sl::attention_title(a.get(0), &a.info(1))),
         "leadFleet" => out(sl::lead_fleet(&a.get(0), &a.get::<Vec<SessionRow>>(1))),
-        "customGroupColor" => out(sl::custom_group_color(&a.get(0))),
-        "customGroupScript" => {
-            let groups: Vec<CustomGroup> = a.get(0);
-            let op = Args(a.raw(1).as_array().unwrap());
-            let name = op.str(1).unwrap();
-            out(match op.str(0).unwrap().as_str() {
-                "add" => sl::add_custom_group(&groups, &name, &op.str(2).unwrap()),
-                "rename" => sl::rename_custom_group(&groups, &name, &op.str(2).unwrap()),
-                "remove" => sl::remove_custom_group(&groups, &name),
-                "moveTo" => sl::move_to_custom_group(&groups, &name, op.str(2).as_deref(), op.str(3).as_deref()),
-                "move" => sl::move_custom_group(&groups, &name, op.str(2).as_deref()),
-                _ => sl::style_custom_group(&groups, &name, &op.get(2)),
-            })
-        }
         "subsetSummary" => out(sl::subset_summary(&a.get(0), a.opt::<sl::WorkspaceScope>(1).as_ref(), a.get(2), a.get(3))),
         "filterEngagement" => {
             let config: ViewConfig = a.get(0);
