@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentResponse, SessionInfo, WorktreeArchivePreflight, WorktreeInventory } from '@workerdeck/protocol'
@@ -263,6 +263,17 @@ describe('cwd roots and linked worktrees', () => {
       expect(refused.status).toBe(403)
       expect(refused.body.error).toBe('cwd is outside the allowed roots')
     }
+  })
+
+  it('refuses a symlink inside a root that points outside, and judges a path not yet created by its parent', async () => {
+    const { root, repo, base } = await rooted()
+    const outside = join(root, 'outside')
+    mkdirSync(outside)
+    const link = join(repo, 'escape')
+    symlinkSync(outside, link)
+    expect((await call(base, '/sessions', 'POST', { cwd: link })).status).toBe(403)
+    expect((await call(base, '/sessions', 'POST', { cwd: join(link, 'deeper') })).status).toBe(403)
+    expect((await call(base, '/sessions', 'POST', { cwd: join(repo, 'not-yet') })).status).not.toBe(403)
   })
 
   it('refuses a sibling directory whose pointer names an existing worktree it is not', async () => {

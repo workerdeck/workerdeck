@@ -145,16 +145,10 @@ export function sessionCwdAllowed(cwd: string, roots: string[] | undefined): boo
     return true
   }
   let dir = isAbsolute(cwd) && !cwd.includes('\0') ? realpathOrUndefined(cwd) : undefined
-  const realRoots = roots?.map((root) => realpathOrUndefined(root) ?? root)
   while (dir !== undefined) {
     if (hasDotGit(dir)) {
       const worktree = readWorktree(dir)
-      if (
-        worktree &&
-        !worktree.primary &&
-        !contained(worktree.root, worktree.main) &&
-        (cwdAllowed(worktree.main, roots) || cwdAllowed(worktree.main, realRoots))
-      ) {
+      if (worktree && !worktree.primary && !contained(worktree.root, worktree.main) && cwdAllowed(worktree.main, roots)) {
         return true
       }
     }

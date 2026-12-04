@@ -1,7 +1,7 @@
 import type { EngineCapabilities, ProfileConfigSnapshot, ProfileEngine, ProfileInfo } from '@workerdeck/protocol'
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, resolve as resolvePath, sep } from 'node:path'
+import { basename, dirname, join, resolve as resolvePath, sep } from 'node:path'
 
 export function isProviderProfile(profile: ProfileInfo): boolean {
   return profile.engine === 'provider'
@@ -47,11 +47,31 @@ export function cwdAllowed(cwd: string, roots: string[] | undefined): boolean {
   if (!roots || roots.length === 0) {
     return true
   }
-  const resolved = resolvePath(cwd)
+  const resolved = canonicalPath(cwd)
   return roots.some((root) => {
-    const r = resolvePath(root)
+    const r = canonicalPath(root)
     return resolved === r || resolved.startsWith(r + sep)
   })
+}
+
+// Symlinks resolve through the deepest existing ancestor, so a link inside a root that points outside does not pass
+// and a path that does not exist yet is still judged by where it would land.
+function canonicalPath(path: string): string {
+  const absolute = resolvePath(path)
+  const rest: string[] = []
+  let existing = absolute
+  for (;;) {
+    try {
+      return join(realpathSync(existing), ...rest)
+    } catch {
+      const parent = dirname(existing)
+      if (parent === existing) {
+        return absolute
+      }
+      rest.unshift(basename(existing))
+      existing = parent
+    }
+  }
 }
 
 function listDirs(path: string): string[] {
