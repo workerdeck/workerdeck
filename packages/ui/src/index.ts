@@ -249,7 +249,7 @@ export {
   shellInfoStatusText,
   shellTitle,
 } from './components/terminal/shell-row.ts'
-export { ProjectIcon } from './components/agent/ProjectIcon.tsx'
+export { PROJECT_GLYPHS, ProjectIcon } from './components/agent/ProjectIcon.tsx'
 export { SessionEmptyState, type SessionEmptyStateProps } from './components/agent/SessionEmptyState.tsx'
 export { PromptTokenText, SessionNamesProvider, SkillNamesProvider } from './components/agent/PromptTokenText.tsx'
 export { STATUS_META } from './components/agent/status.ts'

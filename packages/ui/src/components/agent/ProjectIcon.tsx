@@ -229,6 +229,8 @@ const GLYPHS: Record<string, ComponentType<{ className?: string }>> = {
   zap: Zap,
 }
 
+export const PROJECT_GLYPHS = Object.keys(GLYPHS)
+
 export function ProjectIcon({
   icon,
   src,

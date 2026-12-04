@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   AGENT_SLEEP_AFTER_MS_DEFAULT,
   errorMessage,
   newAgentOwner,
   newAgentSharing,
+  PROJECT_NAME_MAX,
   type GatewayAgentDefaults,
+  type ProjectIdentity,
   type SessionInfo,
   type SessionRow,
   type Sharing,
@@ -17,6 +19,8 @@ import {
   DialogHeader,
   Input,
   PermissionModeSelect,
+  PROJECT_GLYPHS,
+  ProjectIcon,
   Select,
   SelectContent,
   SelectItem,
@@ -27,7 +31,8 @@ import {
   Textarea,
   toast,
 } from '@workerdeck/ui'
-import { UserPlus } from 'lucide-react'
+import type { WorkerDeckClient } from '@workerdeck/client'
+import { FolderPlus, UserPlus } from 'lucide-react'
 import { ModelPicker } from '@/components/ModelPicker.tsx'
 import { ProfileSelect } from '@/components/ProfileSelect.tsx'
 import { CwdField, EffortField, useRunForm, type RunTarget } from '@/components/RunForm.tsx'
@@ -35,6 +40,8 @@ import { client } from '@/lib/client.ts'
 import { clientFor } from '@/lib/hosts.ts'
 
 const NO_TEAM = 'none'
+const NO_GLYPH = 'none'
+const IDENTITY_DEBOUNCE_MS = 300
 const SLEEP_MINUTES = AGENT_SLEEP_AFTER_MS_DEFAULT / 60_000
 const SHARING_ITEMS = [
   { value: 'private', label: 'Private' },
@@ -49,8 +56,14 @@ export interface NewAgentDialogProps {
   agentDefaults?: GatewayAgentDefaults
   target?: RunTarget
   gatewayName?: string
+  gateways?: GatewayOption[]
+  onGatewayChange?: (hostId: string) => void
   onCreated: (sessionId: string) => void
 }
+
+type GatewayOption = { id: string; name: string }
+
+type GatewayChoice = { id: string; options: GatewayOption[]; onChange: (hostId: string) => void }
 
 export function NewAgentDialog({
   open,
@@ -60,14 +73,26 @@ export function NewAgentDialog({
   agentDefaults,
   target = {},
   gatewayName,
+  gateways = [],
+  onGatewayChange,
   onCreated,
 }: NewAgentDialogProps) {
+  const newProject = target.cwd === undefined
+  const gateway =
+    newProject && gateways.length > 1 && onGatewayChange
+      ? { id: target.hostId ?? gateways[0]!.id, options: gateways, onChange: onGatewayChange }
+      : undefined
+  const noun = newProject ? 'New project' : 'New agent'
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="lg">
         <DialogHeader
-          title={gatewayName ? `New agent on ${gatewayName}` : 'New agent'}
-          description="A named, long-lived session with an avatar and a standing brief that survives every new conversation."
+          title={gatewayName && !gateway ? `${noun} on ${gatewayName}` : noun}
+          description={
+            newProject
+              ? 'Pick a folder on a gateway, optionally name the project, and start its first agent.'
+              : 'A named, long-lived session with an avatar and a standing brief that survives every new conversation.'
+          }
         />
         <DialogBody>
           <NewAgentForm
@@ -76,6 +101,7 @@ export function NewAgentDialog({
             leads={leads}
             agentDefaults={agentDefaults}
             target={target}
+            gateway={gateway}
             onCreated={onCreated}
             onCancel={() => onOpenChange(false)}
           />
@@ -90,6 +116,7 @@ function NewAgentForm({
   leads,
   agentDefaults,
   target,
+  gateway: gatewayChoice,
   onCreated,
   onCancel,
 }: {
@@ -97,11 +124,18 @@ function NewAgentForm({
   leads: SessionRow[]
   agentDefaults?: GatewayAgentDefaults
   target: RunTarget
+  gateway?: GatewayChoice
   onCreated: (sessionId: string) => void
   onCancel: () => void
 }) {
   const form = useRunForm('session', target)
   const { engine } = form
+  const newProject = target.cwd === undefined
+  const hostCwd = engine.capabilities.hostCwd !== false
+  const gateway = target.hostId === undefined ? client() : clientFor(target.hostId)
+  const identity = useProjectIdentity(newProject && hostCwd ? gateway : undefined, form.cwd.trim())
+  const [projectName, setProjectName] = useState('')
+  const [glyph, setGlyph] = useState(NO_GLYPH)
   const [name, setName] = useState('')
   const [brief, setBrief] = useState('')
   const [contextReset, setContextReset] = useState(true)
@@ -125,11 +159,10 @@ function NewAgentForm({
       return
     }
     const fields = form.sessionFields({ prompt: form.prompt.trim() || undefined })
-    if (engine.capabilities.hostCwd !== false && !fields.cwd) {
-      toast.error('Project directory is required')
+    if (hostCwd && !fields.cwd) {
+      toast.error('Project folder is required')
       return
     }
-    const gateway = target.hostId === undefined ? client() : clientFor(target.hostId)
     if (!gateway) {
       return
     }
@@ -137,6 +170,10 @@ function NewAgentForm({
     try {
       if (fields.cwd) {
         form.rememberCwd(fields.cwd)
+      }
+      const named = { name: projectName.trim() || undefined, glyph: glyph === NO_GLYPH ? undefined : glyph }
+      if (newProject && fields.cwd && identity?.dir === fields.cwd && !identity.marker && !identity.project && (named.name || named.glyph)) {
+        await gateway.writeProjectIdentity({ dir: fields.cwd, ...named })
       }
       const created = await gateway.createAgent({
         name: trimmed,
@@ -173,7 +210,20 @@ function NewAgentForm({
         <span className="text-label font-medium text-fg-3">Name</span>
         <Input value={name} onChange={(e) => setName(e.target.value)} spellCheck={false} />
       </label>
-      <CwdField form={form} sessions={sessions} label="Project" />
+      {gatewayChoice ? <GatewayField choice={gatewayChoice} /> : null}
+      {newProject ? (
+        <>
+          <CwdField form={form} sessions={sessions} label="Folder" />
+          {hostCwd ? <ProjectFields identity={identity} name={projectName} onName={setProjectName} glyph={glyph} onGlyph={setGlyph} /> : null}
+        </>
+      ) : (
+        <div className="flex min-w-0 flex-col gap-1">
+          <span className="text-label font-medium text-fg-3">Project</span>
+          <span className="truncate font-mono text-body-sm text-fg-2" title={target.cwd}>
+            {target.cwd}
+          </span>
+        </div>
+      )}
       <div className="flex flex-wrap items-end gap-3">
         <ProfileSelect profiles={form.profiles} value={form.profile} onChange={form.selectProfile} className="min-w-32" />
         <label className="flex min-w-0 flex-col gap-1">
@@ -267,10 +317,124 @@ function NewAgentForm({
           Cancel
         </Button>
         <Button onClick={() => void create()} disabled={creating || !trimmed || (crossOwner && !acrossOwners)}>
-          {creating ? <Spinner className="size-3.5 text-current" /> : <UserPlus className="size-4" />}
+          {creating ? (
+            <Spinner className="size-3.5 text-current" />
+          ) : newProject ? (
+            <FolderPlus className="size-4" />
+          ) : (
+            <UserPlus className="size-4" />
+          )}
           {trimmed ? `Create ${trimmed}` : 'Create agent'}
         </Button>
       </div>
+    </div>
+  )
+}
+
+function useProjectIdentity(gateway: WorkerDeckClient | undefined, dir: string): ProjectIdentity | undefined {
+  const [identity, setIdentity] = useState<ProjectIdentity>()
+  useEffect(() => {
+    setIdentity(undefined)
+    if (!gateway || !dir.startsWith('/')) {
+      return
+    }
+    let live = true
+    const timer = setTimeout(() => {
+      gateway
+        .projectIdentity(dir)
+        .then((found) => {
+          if (live) {
+            setIdentity(found)
+          }
+        })
+        // A folder outside the gateway's roots gets no identity; creating the agent reports why.
+        .catch(() => undefined)
+    }, IDENTITY_DEBOUNCE_MS)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [gateway, dir])
+  return identity
+}
+
+function GatewayField({ choice }: { choice: GatewayChoice }) {
+  return (
+    <label className="flex flex-col gap-1">
+      <span className="text-label font-medium text-fg-3">Gateway</span>
+      <Select
+        items={choice.options.map((option) => ({ value: option.id, label: option.name }))}
+        value={choice.id}
+        onValueChange={(value) => choice.onChange(String(value))}
+      >
+        <SelectTrigger className="w-fit min-w-44">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {choice.options.map((option) => (
+            <SelectItem key={option.id} value={option.id}>
+              <SelectItemText>{option.name}</SelectItemText>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </label>
+  )
+}
+
+function ProjectFields({
+  identity,
+  name,
+  onName,
+  glyph,
+  onGlyph,
+}: {
+  identity: ProjectIdentity | undefined
+  name: string
+  onName: (name: string) => void
+  glyph: string
+  onGlyph: (glyph: string) => void
+}) {
+  if (!identity) {
+    return null
+  }
+  if (identity.project) {
+    return (
+      <p className="flex items-center gap-1.5 text-body-sm text-fg-3">
+        <ProjectIcon icon={identity.project.icon} name={identity.project.name} className="size-3.5" />
+        Joins the project <span className="font-medium text-fg-2">{identity.project.name}</span>
+      </p>
+    )
+  }
+  return (
+    <div className="flex flex-wrap items-end gap-3">
+      <label className="flex min-w-48 flex-1 flex-col gap-1">
+        <span className="text-label font-medium text-fg-3">Project name (optional, saved as .workerdeck.json)</span>
+        <Input value={name} onChange={(e) => onName(e.target.value)} maxLength={PROJECT_NAME_MAX} spellCheck={false} />
+      </label>
+      <label className="flex flex-col gap-1">
+        <span className="text-label font-medium text-fg-3">Icon</span>
+        <Select
+          items={[{ value: NO_GLYPH, label: 'None' }, ...PROJECT_GLYPHS.map((value) => ({ value, label: value }))]}
+          value={glyph}
+          onValueChange={(value) => onGlyph(String(value))}
+        >
+          <SelectTrigger className="min-w-36">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={NO_GLYPH}>
+              <SelectItemText>None</SelectItemText>
+            </SelectItem>
+            {PROJECT_GLYPHS.map((value) => (
+              <SelectItem key={value} value={value}>
+                <ProjectIcon icon={{ type: 'glyph', name: value }} className="size-3.5" />
+                <SelectItemText>{value}</SelectItemText>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </label>
     </div>
   )
 }

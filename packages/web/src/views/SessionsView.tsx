@@ -6,7 +6,7 @@ export function SessionsView() {
       <Empty
         icon={<BrandMark />}
         title="No session open"
-        description="Pick one on the left, or start a new agent from the button above it."
+        description="Pick one on the left, or start a new project from the button above it."
       />
     </div>
   )
