@@ -51,6 +51,9 @@ export function WorktreesDialog({ source, project, label, open, onOpenChange }: 
     try {
       const preflight = await source.worktreeArchivePreflight(project, path)
       setStep({ kind: preflight.refusals.length ? 'refused' : 'confirm', preflight })
+      if (preflight.refusals.length) {
+        await load()
+      }
     } catch (err) {
       setStep({ kind: 'failed', path, error: errorMessage(err) })
     }
@@ -61,9 +64,7 @@ export function WorktreesDialog({ source, project, label, open, onOpenChange }: 
     try {
       const refused = await source.archiveWorktree(project, path)
       setStep(refused ? { kind: 'refused', preflight: refused } : undefined)
-      if (!refused) {
-        await load()
-      }
+      await load()
     } catch (err) {
       setStep({ kind: 'failed', path, error: errorMessage(err) })
     }
