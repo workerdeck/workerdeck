@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import * as protocol from '@workerdeck/protocol'
-import type { CustomGroup, SessionTask, ViewConfig, Watermark } from '@workerdeck/protocol'
+import type { SessionTask, ViewConfig, Watermark } from '@workerdeck/protocol'
 
 import {
   applyEvent,
@@ -28,29 +28,6 @@ import { VM_CORPUS } from './view-models.ts'
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'crates', 'core', 'tests', 'view-models')
 
 type Fn = (...args: never[]) => unknown
-
-function customGroupScript(groups: CustomGroup[], [op, a, b, c]: [string, string, unknown, unknown]): unknown {
-  switch (op) {
-    case 'add': {
-      return protocol.addCustomGroup(groups, a, b as string)
-    }
-    case 'rename': {
-      return protocol.renameCustomGroup(groups, a, b as string)
-    }
-    case 'remove': {
-      return protocol.removeCustomGroup(groups, a)
-    }
-    case 'moveTo': {
-      return protocol.moveToCustomGroup(groups, a, b as string | undefined, c as string | undefined)
-    }
-    case 'move': {
-      return protocol.moveCustomGroup(groups, a, b as string | undefined)
-    }
-    default: {
-      return protocol.styleCustomGroup(groups, a, b as { color?: string | null; icon?: string | null })
-    }
-  }
-}
 
 function expandedStepsScript(initial: ViewConfig, ops: [string, string, protocol.FoldableStepKind][]) {
   let config = initial
@@ -244,7 +221,6 @@ const FNS: Record<string, Fn> = {
   placeMemberOf,
   groupSlot,
   originSlot: (rows: DragRow[], key: string) => originSlot(rows, key) ?? null,
-  customGroupScript,
   filterEngagement,
   watermarkScript,
   taskScript,

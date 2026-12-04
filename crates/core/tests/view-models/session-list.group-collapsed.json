@@ -10,14 +10,13 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent",
           "collapsedGroups": [
-            "custom:g-core"
+            "mac:/work/api"
           ]
         },
         {
-          "key": "custom:g-core"
+          "key": "mac:/work/api"
         }
       ],
       [
@@ -28,11 +27,10 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent"
         },
         {
-          "key": "custom:g-core"
+          "key": "mac:/work/api"
         }
       ]
     ]

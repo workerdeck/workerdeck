@@ -7,7 +7,7 @@ function rows(lane: string, keys: string[], from = 0, height = 40): DragRow[] {
 }
 
 function card(over: Partial<SessionDragContext> = {}): SessionDragContext {
-  return { dragged: 'a', origin: { lane: 'g', before: 'b' }, reorder: true, joinable: () => undefined, ...over }
+  return { dragged: 'a', origin: { lane: 'g', before: 'b' }, joinable: () => undefined, ...over }
 }
 
 describe('originSlot', () => {
@@ -22,18 +22,15 @@ describe('sessionTarget for a top-level card', () => {
   const list = rows('g', ['a', 'b', 'c'])
   const start = { slot: { lane: 'g', before: 'b' } }
 
-  it('reorders by halves of the row under the pointer', () => {
-    expect(sessionTarget(list, 45, start, card()).slot).toEqual({ lane: 'g', before: 'b' })
-    expect(sessionTarget(list, 75, start, card()).slot).toEqual({ lane: 'g', before: 'c' })
-    expect(sessionTarget(list, 115, start, card()).slot).toEqual({ lane: 'g', before: undefined })
+  it('never reorders: a card keeps its slot', () => {
+    expect(sessionTarget(list, 75, start, card())).toEqual({ slot: start.slot })
+    expect(sessionTarget(list, 500, start, card())).toEqual({ slot: start.slot })
   })
 
-  it('keeps the last answer over a gap, and clamps past either end', () => {
+  it('keeps the last answer over a gap', () => {
     const gapped: DragRow[] = [...rows('g', ['a', 'b']), { key: 'c', lane: 'g', kind: 'row', top: 120, height: 40 }]
     const moved = { slot: { lane: 'g', before: 'c' } }
     expect(sessionTarget(gapped, 100, moved, card())).toBe(moved)
-    expect(sessionTarget(gapped, 500, moved, card()).slot).toEqual({ lane: 'g', before: undefined })
-    expect(sessionTarget(rows('g', ['b', 'c'], 40), 10, moved, card()).slot).toEqual({ lane: 'g', before: 'b' })
   })
 
   it('joins through the middle of an agent and leaves the gap where it was', () => {
@@ -42,25 +39,13 @@ describe('sessionTarget for a top-level card', () => {
     expect(sessionTarget(list, 45, start, card({ joinable: () => true })).join).toBeUndefined()
   })
 
-  it('falls back to reordering on a refused join, and shows the refusal only where nothing reorders', () => {
+  it('shows a refused join on the target', () => {
     const refused = () => 'atlas leads a team; teams are one level deep'
-    expect(sessionTarget(list, 55, start, card({ joinable: refused }))).toEqual({ slot: start.slot })
-    expect(sessionTarget(list, 75, start, card({ joinable: refused })).slot).toEqual({ lane: 'g', before: 'c' })
-    expect(sessionTarget(list, 60, start, card({ joinable: refused, reorder: false }))).toEqual({
+    expect(sessionTarget(list, 60, start, card({ joinable: refused }))).toEqual({
       slot: start.slot,
       refusal: { key: 'b', message: 'atlas leads a team; teams are one level deep' },
     })
-  })
-
-  it('does not reorder without custom groups', () => {
-    expect(sessionTarget(list, 75, start, card({ reorder: false }))).toEqual({ slot: start.slot })
-  })
-
-  it('lands at the top of a group through its heading, and into an empty group through its box', () => {
-    const more: DragRow[] = [...list, { key: 'head:h', lane: 'h', kind: 'heading', top: 130, height: 20 }, ...rows('h', ['x'], 150)]
-    expect(sessionTarget(more, 135, start, card()).slot).toEqual({ lane: 'h', before: 'x' })
-    const empty: DragRow[] = [...list, { key: 'empty:e', lane: 'e', kind: 'empty', top: 130, height: 30 }]
-    expect(sessionTarget(empty, 140, start, card()).slot).toEqual({ lane: 'e' })
+    expect(sessionTarget(list, 75, start, card({ joinable: refused }))).toEqual({ slot: start.slot })
   })
 })
 
@@ -82,10 +67,9 @@ describe('sessionTarget for a member', () => {
   })
 
   it('leaves above its lead or anywhere outside the team block', () => {
-    expect(sessionTarget(list, 4, { slot: origin }, member())).toEqual({ slot: { lane: 'g', before: 'lead' }, leave: true })
-    expect(sessionTarget(list, 175, { slot: origin }, member())).toEqual({ slot: { lane: 'g', before: 'other' }, leave: true })
-    expect(sessionTarget(list, 235, { slot: origin }, member()).slot).toEqual({ lane: 'g', before: 'last' })
-    expect(sessionTarget(list, 250, { slot: origin }, member({ reorder: false }))).toEqual({ slot: origin, leave: true })
+    expect(sessionTarget(list, 4, { slot: origin }, member())).toEqual({ slot: origin, leave: true })
+    expect(sessionTarget(list, 175, { slot: origin }, member())).toEqual({ slot: origin, leave: true })
+    expect(sessionTarget(list, 250, { slot: origin }, member())).toEqual({ slot: origin, leave: true })
   })
 
   it('joins another team through the middle of its lead', () => {
@@ -108,10 +92,10 @@ describe('groupSlot', () => {
 
 describe('placeGroup', () => {
   const drawn = ['a', 'b', 'c'].map((key) => ({ key, rows: [] })) as SessionGroup[]
-  const config = { groupBy: 'project', groupOrder: { project: ['a', 'b', 'c', 'gone'] } } as unknown as ViewConfig
+  const config = { groupOrder: ['a', 'b', 'c', 'gone'] } as unknown as ViewConfig
 
   it('puts the group before another, or last, keeping hidden keys at the end', () => {
-    expect(placeGroup(config, drawn, 'c', 'a').groupOrder?.project).toEqual(['c', 'a', 'b', 'gone'])
-    expect(placeGroup(config, drawn, 'a', undefined).groupOrder?.project).toEqual(['b', 'c', 'a', 'gone'])
+    expect(placeGroup(config, drawn, 'c', 'a').groupOrder).toEqual(['c', 'a', 'b', 'gone'])
+    expect(placeGroup(config, drawn, 'a', undefined).groupOrder).toEqual(['b', 'c', 'a', 'gone'])
   })
 })

@@ -1,9 +1,8 @@
-import { orderedGroupBy } from '@workerdeck/protocol'
 import type { SessionGroup, ViewConfig } from '@workerdeck/protocol'
 import { dropZone } from './team-drop.ts'
 
-// `pinned` is a row nothing may land after (Ungrouped, Earlier); `empty` is an empty custom group's drop box.
-export type DragRowKind = 'row' | 'heading' | 'empty' | 'pinned'
+// `pinned` is a row nothing may land after (Earlier).
+export type DragRowKind = 'row' | 'pinned'
 
 export type DragRow = { key: string; lane: string; kind: DragRowKind; top: number; height: number }
 
@@ -14,7 +13,6 @@ export type DragTarget = { slot: Slot; join?: string; leave?: boolean; refusal?:
 export type SessionDragContext = {
   dragged: string
   origin: Slot
-  reorder: boolean
   // `true` joins the target's team, a string is why it may not, undefined when the target leads no team at all.
   joinable: (target: string) => true | string | undefined
   // Set for a member: its team's lane, its lead's row and the vertical extent of the team's block.
@@ -39,7 +37,10 @@ export function sameTarget(a: DragTarget, b: DragTarget): boolean {
 function hitAt(rows: readonly DragRow[], y: number, dragged: string): DragRow | undefined {
   const others = rows.filter((row) => row.key !== dragged)
   const first = others.reduce<DragRow | undefined>((best, row) => (!best || row.top < best.top ? row : best), undefined)
-  const last = others.reduce<DragRow | undefined>((best, row) => (!best || row.top + row.height > best.top + best.height ? row : best), undefined)
+  const last = others.reduce<DragRow | undefined>(
+    (best, row) => (!best || row.top + row.height > best.top + best.height ? row : best),
+    undefined,
+  )
   if (first && y < first.top) {
     return first
   }
@@ -85,8 +86,7 @@ export function sessionTarget(rows: readonly DragRow[], y: number, current: Drag
   const hit = hitAt(rows, y, ctx.dragged)
   const team = ctx.team
   if (team) {
-    const leaveAt = (row: DragRow, slot: Slot): DragTarget =>
-      ctx.reorder ? { slot: row.kind === 'empty' ? { lane: row.lane } : slot, leave: true } : { slot: ctx.origin, leave: true }
+    const leave: DragTarget = { slot: ctx.origin, leave: true }
     if (y >= team.top && y < team.bottom) {
       if (!hit) {
         return current
@@ -96,54 +96,34 @@ export function sessionTarget(rows: readonly DragRow[], y: number, current: Drag
       }
       if (hit.key === team.lead) {
         return dropZone(y - hit.top, hit.height) === 'before'
-          ? leaveAt(hit, { lane: hit.lane, before: hit.key })
+          ? leave
           : { slot: { lane: team.lane, before: firstIn(rows, team.lane, ctx.dragged) } }
       }
       return current
     }
     if (!hit) {
-      if (current.leave) {
-        return current
-      }
-      const lead = rows.find((row) => row.key === team.lead)
-      return ctx.reorder && lead
-        ? { slot: { lane: team.leadLane, before: nextIn(rows, lead, ctx.dragged) }, leave: true }
-        : { slot: ctx.origin, leave: true }
-    }
-    if (hit.kind === 'heading') {
-      return leaveAt(hit, { lane: hit.lane, before: firstIn(rows, hit.lane, ctx.dragged) })
+      return current.leave ? current : leave
     }
     if (hit.kind === 'row' && dropZone(y - hit.top, hit.height) === 'join') {
       const verdict = ctx.joinable(hit.key)
       if (verdict === true) {
         return { slot: current.slot, join: hit.key }
       }
-      if (typeof verdict === 'string' && !ctx.reorder) {
+      if (typeof verdict === 'string') {
         return { slot: current.slot, leave: true, refusal: { key: hit.key, message: verdict } }
       }
     }
-    return leaveAt(hit, halves(rows, hit, y, ctx.dragged))
+    return leave
   }
 
   if (!hit) {
     return current
   }
-  if (hit.kind === 'empty') {
-    return ctx.reorder ? { slot: { lane: hit.lane } } : current
-  }
-  if (hit.kind === 'heading') {
-    return ctx.reorder ? { slot: { lane: hit.lane, before: firstIn(rows, hit.lane, ctx.dragged) } } : current
-  }
   const verdict = hit.kind === 'row' ? ctx.joinable(hit.key) : undefined
   if (verdict !== undefined && dropZone(y - hit.top, hit.height) === 'join') {
-    if (verdict === true) {
-      return { slot: current.slot, join: hit.key }
-    }
-    if (!ctx.reorder) {
-      return { slot: current.slot, refusal: { key: hit.key, message: verdict } }
-    }
+    return verdict === true ? { slot: current.slot, join: hit.key } : { slot: current.slot, refusal: { key: hit.key, message: verdict } }
   }
-  return ctx.reorder ? { slot: halves(rows, hit, y, ctx.dragged) } : { slot: current.slot }
+  return { slot: current.slot }
 }
 
 export function groupSlot(rows: readonly DragRow[], y: number, current: Slot, dragged: string): Slot {
@@ -153,10 +133,6 @@ export function groupSlot(rows: readonly DragRow[], y: number, current: Slot, dr
 
 // Puts `key` before `before` (or last) in the drawn order; keys of groups a filter hides keep their place at the end.
 export function placeGroup(config: ViewConfig, drawn: readonly SessionGroup[], key: string, before: string | undefined): ViewConfig {
-  const by = config.groupBy
-  if (!orderedGroupBy(by)) {
-    return config
-  }
   const keys = drawn.filter((group) => !group.earlier).map((group) => group.key)
   if (!keys.includes(key)) {
     return config
@@ -164,6 +140,6 @@ export function placeGroup(config: ViewConfig, drawn: readonly SessionGroup[], k
   const rest = keys.filter((k) => k !== key)
   const at = before === undefined ? -1 : rest.indexOf(before)
   const order = at < 0 ? [...rest, key] : [...rest.slice(0, at), key, ...rest.slice(at)]
-  const hidden = (config.groupOrder?.[by] ?? []).filter((k) => !keys.includes(k))
-  return { ...config, groupOrder: { ...config.groupOrder, [by]: [...order, ...hidden] } }
+  const hidden = (config.groupOrder ?? []).filter((k) => !keys.includes(k))
+  return { ...config, groupOrder: [...order, ...hidden] }
 }

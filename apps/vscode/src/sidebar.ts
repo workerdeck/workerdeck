@@ -98,7 +98,6 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
 
   readonly viewId: string
   readonly #mode: SidebarMode
-  #newGroupRequested = false
 
   readonly #store: HostStore
   readonly #model: SessionsModel
@@ -184,16 +183,6 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
     void vscode.commands.executeCommand(`${SidebarProvider.viewId}.focus`)
   }
 
-  // Held like the filters: the name field lives in the webview, which may not have booted yet.
-  newGroup(): void {
-    if (this.view && this.ready) {
-      this.post({ kind: 'wd-new-group' })
-      return
-    }
-    this.#newGroupRequested = true
-    void vscode.commands.executeCommand(`${this.viewId}.focus`)
-  }
-
   #syncBadge(): void {
     if (this.#mode !== 'archived' || !this.view) {
       return
@@ -248,10 +237,6 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
     if (this.#filtersRequested) {
       this.#filtersRequested = false
       this.post({ kind: 'wd-filters-toggle' })
-    }
-    if (this.#newGroupRequested) {
-      this.#newGroupRequested = false
-      this.post({ kind: 'wd-new-group' })
     }
     if (this.#avatarRequested) {
       this.post(this.#avatarRequested)

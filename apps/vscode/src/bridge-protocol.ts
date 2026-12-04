@@ -246,7 +246,6 @@ export type HostToSidebar =
       open: boolean
     }
   | { kind: 'wd-filters-toggle' }
-  | { kind: 'wd-new-group' }
   | {
       kind: 'wd-vitals'
       vitals?: SessionVitals

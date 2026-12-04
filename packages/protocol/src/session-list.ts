@@ -1,4 +1,3 @@
-import { projectAccent } from './agents.ts'
 import { goalCardText } from './goal.ts'
 import { SHELL_LINGER_MS, SHELL_PROMOTE_MS } from './index.ts'
 import type { GatewayRelayMeta, SessionInfo, ShellInfo, SubagentInfo } from './index.ts'
@@ -118,18 +117,9 @@ export function subagentLabel(sub: SubagentInfo): string {
 }
 
 export type Facet = 'gateway' | 'adapter' | 'state' | 'project'
-export type GroupBy = 'none' | 'state' | 'adapter' | 'project' | 'custom'
-export type SortBy = 'recent' | 'name' | Facet
+export type SortBy = 'recent' | 'name' | Exclude<Facet, 'project'>
 
-export const GROUP_BY: readonly GroupBy[] = ['none', 'state', 'adapter', 'project', 'custom']
-
-// `members` are `sessionKey` values, in the order the group draws them. `color` is the badge colour (one of
-// `PROJECT_ACCENTS` from the pickers, any CSS colour accepted); `icon` an image the operator chose, as a small data URL,
-// drawn instead of the colour.
-export type CustomGroup = { id: string; name: string; members: string[]; color?: string; icon?: string }
-
-// The largest `icon` data URL a client stores: a 64 px PNG fits many times over, a raw photo does not.
-export const CUSTOM_GROUP_ICON_MAX = 48_000
+const SORT_BY: readonly SortBy[] = ['recent', 'name', 'gateway', 'adapter', 'state']
 
 export type ViewConfig = {
   search: string
@@ -138,31 +128,21 @@ export type ViewConfig = {
   states: SessionState[]
   projects?: string[]
   scoped: boolean
-  groupBy: GroupBy
   sortBy: SortBy
-  customGroups?: CustomGroup[]
   // `teamKey` values: the teams this client draws expanded rather than Auto. A viewing preference, never sent to the gateway.
   expandedTeams?: string[]
-  // `SessionGroup.key` values: the custom groups this client draws folded. A viewing preference too.
+  // `SessionGroup.key` values: the project groups this client draws folded. A viewing preference too.
   collapsedGroups?: string[]
   // `sessionKey` values: the team members this client keeps drawn while their team is in Auto. A viewing preference.
   pinnedMembers?: string[]
   // `sessionKey` -> the step kinds this client draws as rows on that card; every other kind folds into a chip.
   expandedSteps?: Record<string, FoldableStepKind[]>
-  groupOrder?: GroupOrder
+  // `SessionGroup.key` values of project groups, in the order the operator dragged them into. A viewing preference.
+  groupOrder?: string[]
   earlierOpen?: boolean
 }
 
 export type FoldableStepKind = 'agent' | 'shell' | 'bash' | 'task'
-
-export type OrderedGroupBy = 'state' | 'adapter' | 'project'
-
-// `SessionGroup.key` values per grouping, in the order the operator dragged them into. A viewing preference.
-export type GroupOrder = Partial<Record<OrderedGroupBy, string[]>>
-
-export function orderedGroupBy(groupBy: GroupBy): groupBy is OrderedGroupBy {
-  return groupBy === 'state' || groupBy === 'adapter' || groupBy === 'project'
-}
 
 export const DEFAULT_VIEW_CONFIG: ViewConfig = {
   search: '',
@@ -171,7 +151,6 @@ export const DEFAULT_VIEW_CONFIG: ViewConfig = {
   states: [],
   projects: [],
   scoped: true,
-  groupBy: 'state',
   sortBy: 'recent',
 }
 
@@ -209,8 +188,6 @@ export type SessionGroup = {
   // Set on a project group: where a session started from its header runs.
   hostId?: string
   cwd?: string
-  // Set on a custom group; the ungrouped bucket has neither this nor a place in `customGroups`.
-  custom?: string
   // The trailing fold of ended sessions that belong to no agent.
   earlier?: true
 }
@@ -233,8 +210,6 @@ export function relayHostsOf(relays: HostRelays): Record<string, string> {
   return hosts
 }
 
-export const UNGROUPED_KEY = 'custom:ungrouped'
-
 // An archived agent leaves the main list with its team: a member follows its lead on the same gateway.
 export function splitArchived<T extends Pick<SessionRow, 'hostId' | 'info'>>(rows: readonly T[]): { active: T[]; archived: T[] } {
   const leads = new Set(rows.filter((row) => row.info.agent?.archived).map((row) => `${row.hostId}:${row.info.agent!.id}`))
@@ -255,7 +230,13 @@ export function sessionKey(row: Pick<SessionRow, 'hostId' | 'info'>): string {
 // A stored value this reader does not know falls back to the default; unknown keys stay unread.
 export function normalizeViewConfig(stored: Partial<ViewConfig> | undefined): ViewConfig {
   const config = { ...DEFAULT_VIEW_CONFIG, ...stored }
-  return GROUP_BY.includes(config.groupBy) ? config : { ...config, groupBy: DEFAULT_VIEW_CONFIG.groupBy }
+  if (!SORT_BY.includes(config.sortBy)) {
+    config.sortBy = DEFAULT_VIEW_CONFIG.sortBy
+  }
+  if (config.groupOrder !== undefined && !(Array.isArray(config.groupOrder) && config.groupOrder.every((key) => typeof key === 'string'))) {
+    delete config.groupOrder
+  }
+  return config
 }
 
 export function adaptersOf(rows: readonly SessionRow[]): string[] {
@@ -393,10 +374,6 @@ export function filterRows(rows: readonly SessionRow[], config: ViewConfig, scop
   )
 }
 
-function facetKey(row: SessionRow, facet: Facet): string {
-  return facet === 'gateway' ? row.hostId : facet === 'adapter' ? row.adapter : facet === 'project' ? projectKey(row) : unitState(row)
-}
-
 function unitState(row: SessionRow): SessionState {
   return row.teamState ?? listState(row)
 }
@@ -440,33 +417,25 @@ function compare(a: SessionRow, b: SessionRow, sortBy: SortBy): number {
 // filter never renames a project heading.
 export function groupRows(rows: readonly SessionRow[], config: ViewConfig, options: GroupOptions = {}): SessionGroup[] {
   const units = teamUnits(rows, options.all ?? rows, options.relayHosts ?? {}).sort((a, b) => compare(a, b, config.sortBy))
-  const foldsEarlier = config.groupBy !== 'state' && config.groupBy !== 'custom'
-  const earlier = foldsEarlier ? units.filter(isEarlier) : []
+  const earlier = units.filter(isEarlier)
   const sorted = earlier.length ? units.filter((row) => !isEarlier(row)) : units
   const trailing: SessionGroup[] = earlier.length ? [{ key: 'earlier', label: 'Earlier', rows: earlier, earlier: true }] : []
-  if (config.groupBy === 'none') {
-    return [...(sorted.length ? [{ key: 'all', rows: sorted }] : []), ...trailing]
-  }
-  if (config.groupBy === 'custom') {
-    return customGroupRows(sorted, config.customGroups ?? [])
-  }
-  const facet = config.groupBy
   const multiGateway = (options.gatewayCount ?? new Set(rows.map((row) => row.hostId)).size) > 1
   const groups = new Map<string, SessionGroup>()
   const ranks = new Map<string, string>()
   for (const row of sorted) {
-    const key = facetKey(row, facet)
+    const key = projectKey(row)
     const group = groups.get(key)
     if (group) {
       group.rows.push(row)
     } else {
-      ranks.set(key, facetRank(row, facet, multiGateway))
+      ranks.set(key, facetRank(row, 'project', multiGateway))
       groups.set(key, {
         key,
-        label: facetLabel(row, facet, multiGateway),
+        label: facetLabel(row, 'project', multiGateway),
         rows: [row],
-        ...(facet === 'project' ? projectTarget(row) : {}),
-        ...(facet === 'project' && multiGateway ? { gateway: row.hostName, project: projectLabel(row) } : {}),
+        ...projectTarget(row),
+        ...(multiGateway ? { gateway: row.hostName, project: projectLabel(row) } : {}),
       })
     }
   }
@@ -616,10 +585,10 @@ export function toggleGroupCollapsed(config: ViewConfig, group: Pick<SessionGrou
   return { ...config, collapsedGroups: held.includes(group.key) ? held.filter((k) => k !== group.key) : [...held, group.key] }
 }
 
-// A group the stored order does not name lands after its nearest ranked predecessor, so a new project or state
-// appears where `groupRows` would have put it rather than at the end. The Earlier fold stays last.
+// A group the stored order does not name lands after its nearest ranked predecessor, so a new project appears where
+// `groupRows` would have put it rather than at the end. The Earlier fold stays last.
 export function orderGroups(groups: readonly SessionGroup[], config: ViewConfig): SessionGroup[] {
-  const stored = orderedGroupBy(config.groupBy) ? config.groupOrder?.[config.groupBy] : undefined
+  const stored = config.groupOrder
   if (!stored?.length) {
     return [...groups]
   }
@@ -646,8 +615,7 @@ export function orderGroups(groups: readonly SessionGroup[], config: ViewConfig)
 // `drawn` is the list as `orderGroups` returned it. Dropping on a group further down lands after it, further up
 // before it, so every slot is reachable. Keys of groups a filter hides keep their place at the end.
 export function moveGroup(config: ViewConfig, drawn: readonly SessionGroup[], key: string, onto: string): ViewConfig {
-  const by = config.groupBy
-  if (!orderedGroupBy(by) || key === onto) {
+  if (key === onto) {
     return config
   }
   const keys = drawn.filter((group) => !group.earlier).map((group) => group.key)
@@ -659,16 +627,16 @@ export function moveGroup(config: ViewConfig, drawn: readonly SessionGroup[], ke
   const rest = keys.filter((k) => k !== key)
   const at = rest.indexOf(onto) + (from < to ? 1 : 0)
   const order = [...rest.slice(0, at), key, ...rest.slice(at)]
-  const hidden = (config.groupOrder?.[by] ?? []).filter((k) => !keys.includes(k))
-  return { ...config, groupOrder: { ...config.groupOrder, [by]: [...order, ...hidden] } }
+  const hidden = (config.groupOrder ?? []).filter((k) => !keys.includes(k))
+  return { ...config, groupOrder: [...order, ...hidden] }
 }
 
 export function resetGroupOrder(config: ViewConfig): ViewConfig {
-  if (!orderedGroupBy(config.groupBy) || !config.groupOrder?.[config.groupBy]) {
+  if (!config.groupOrder) {
     return config
   }
-  const { [config.groupBy]: _dropped, ...rest } = config.groupOrder
-  return { ...config, groupOrder: rest }
+  const { groupOrder: _dropped, ...rest } = config
+  return rest
 }
 
 export type GroupSummary = { sessions: number; working: number; attention: number; unseen: number }
@@ -797,93 +765,6 @@ function projectTarget(row: SessionRow): { hostId: string; cwd?: string } {
   return cwd ? { hostId: row.hostId, cwd } : { hostId: row.hostId }
 }
 
-// Custom groups keep their stored order, rows in member order; a session belongs to the first group listing it.
-function customGroupRows(sorted: readonly SessionRow[], custom: readonly CustomGroup[]): SessionGroup[] {
-  const byKey = new Map(sorted.map((row) => [sessionKey(row), row]))
-  const placed = new Set<string>()
-  const groups: SessionGroup[] = custom.map((group) => {
-    const rows: SessionRow[] = []
-    for (const member of group.members) {
-      const row = byKey.get(member)
-      if (row && !placed.has(member)) {
-        placed.add(member)
-        rows.push(row)
-      }
-    }
-    return { key: `custom:${group.id}`, label: group.name, rows, custom: group.id }
-  })
-  const rest = sorted.filter((row) => !placed.has(sessionKey(row)))
-  return rest.length ? [...groups, { key: UNGROUPED_KEY, label: 'Ungrouped', rows: rest }] : groups
-}
-
-export function newCustomGroupId(): string {
-  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
-}
-
-export function addCustomGroup(groups: readonly CustomGroup[], name: string, id = newCustomGroupId()): CustomGroup[] {
-  return [...groups, { id, name, members: [] }]
-}
-
-export function renameCustomGroup(groups: readonly CustomGroup[], id: string, name: string): CustomGroup[] {
-  return groups.map((group) => (group.id === id ? { ...group, name } : group))
-}
-
-// The colour a group's badge draws: its own, else a stable one derived from its id.
-export function customGroupColor(group: Pick<CustomGroup, 'id' | 'color'>): string {
-  return group.color ?? projectAccent(`group:${group.id}`)
-}
-
-// `null` removes the field; an `icon` over `CUSTOM_GROUP_ICON_MAX` or not an image data URL is ignored.
-export function styleCustomGroup(
-  groups: readonly CustomGroup[],
-  id: string,
-  look: { color?: string | null; icon?: string | null },
-): CustomGroup[] {
-  return groups.map((group) => {
-    if (group.id !== id) {
-      return group
-    }
-    const next = { ...group }
-    if (look.color === null) {
-      delete next.color
-    } else if (look.color !== undefined) {
-      next.color = look.color
-    }
-    if (look.icon === null) {
-      delete next.icon
-    } else if (look.icon !== undefined && look.icon.startsWith('data:image/') && look.icon.length <= CUSTOM_GROUP_ICON_MAX) {
-      next.icon = look.icon
-    }
-    return next
-  })
-}
-
-export function removeCustomGroup(groups: readonly CustomGroup[], id: string): CustomGroup[] {
-  return groups.filter((group) => group.id !== id)
-}
-
-// `target` undefined moves the session to the ungrouped bucket; `before` is the member it lands above, else it appends.
-export function moveToCustomGroup(groups: readonly CustomGroup[], key: string, target: string | undefined, before?: string): CustomGroup[] {
-  return groups.map((group) => {
-    const members = group.members.filter((member) => member !== key)
-    if (group.id !== target) {
-      return members.length === group.members.length ? group : { ...group, members }
-    }
-    const at = before === undefined ? -1 : members.indexOf(before)
-    return { ...group, members: at < 0 ? [...members, key] : [...members.slice(0, at), key, ...members.slice(at)] }
-  })
-}
-
-export function moveCustomGroup(groups: readonly CustomGroup[], id: string, before: string | undefined): CustomGroup[] {
-  const moving = groups.find((group) => group.id === id)
-  if (!moving || id === before) {
-    return [...groups]
-  }
-  const rest = groups.filter((group) => group.id !== id)
-  const at = before === undefined ? -1 : rest.findIndex((group) => group.id === before)
-  return at < 0 ? [...rest, moving] : [...rest.slice(0, at), moving, ...rest.slice(at)]
-}
-
 export type SubsetSummary = { shown: number; total: number; causes: string[] }
 
 export function subsetSummary(
@@ -928,9 +809,7 @@ export function clearFilters(config: ViewConfig): ViewConfig {
   return {
     ...DEFAULT_VIEW_CONFIG,
     scoped: false,
-    groupBy: config.groupBy,
     sortBy: config.sortBy,
-    customGroups: config.customGroups,
     expandedTeams: config.expandedTeams,
     collapsedGroups: config.collapsedGroups,
     pinnedMembers: config.pinnedMembers,

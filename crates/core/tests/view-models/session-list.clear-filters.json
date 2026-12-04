@@ -10,7 +10,6 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent"
         }
       ],
@@ -30,39 +29,12 @@
             "mac:/work/api"
           ],
           "scoped": true,
-          "groupBy": "custom",
           "sortBy": "name",
-          "customGroups": [
-            {
-              "id": "g-core",
-              "name": "Core",
-              "members": [
-                "mac:s-codex-0006",
-                "box:s-windows-8",
-                "mac:missing"
-              ],
-              "color": "#3f8f6b"
-            },
-            {
-              "id": "g-ops",
-              "name": "Ops",
-              "members": [
-                "mac:s-shells-09",
-                "mac:s-codex-0006"
-              ]
-            },
-            {
-              "id": "g-empty",
-              "name": "Empty",
-              "members": [],
-              "icon": "data:image/png;base64,AAAA"
-            }
-          ],
           "expandedTeams": [
             "mac:ag-lead"
           ],
           "collapsedGroups": [
-            "custom:g-ops"
+            "mac:/work/web"
           ],
           "earlierOpen": true
         }
@@ -77,7 +49,6 @@
       "states": [],
       "projects": [],
       "scoped": false,
-      "groupBy": "state",
       "sortBy": "recent"
     },
     {
@@ -87,39 +58,12 @@
       "states": [],
       "projects": [],
       "scoped": false,
-      "groupBy": "custom",
       "sortBy": "name",
-      "customGroups": [
-        {
-          "id": "g-core",
-          "name": "Core",
-          "members": [
-            "mac:s-codex-0006",
-            "box:s-windows-8",
-            "mac:missing"
-          ],
-          "color": "#3f8f6b"
-        },
-        {
-          "id": "g-ops",
-          "name": "Ops",
-          "members": [
-            "mac:s-shells-09",
-            "mac:s-codex-0006"
-          ]
-        },
-        {
-          "id": "g-empty",
-          "name": "Empty",
-          "members": [],
-          "icon": "data:image/png;base64,AAAA"
-        }
-      ],
       "expandedTeams": [
         "mac:ag-lead"
       ],
       "collapsedGroups": [
-        "custom:g-ops"
+        "mac:/work/web"
       ],
       "earlierOpen": true
     }

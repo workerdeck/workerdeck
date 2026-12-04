@@ -17,8 +17,8 @@ a short code to stand in for it.
 ```
 
 Drop that at the root of a repo and every session started anywhere inside it - including in
-`packages/ui` - reports the project on `SessionInfo.project`. Every client draws it, and
-sessions can be filtered, grouped and sorted by it.
+`packages/ui` - reports the project on `SessionInfo.project`. Every client draws it, the sessions list is grouped
+by it, and it can be filtered by it.
 
 Nothing else changes: it is a **display declaration**. No session behaves differently for
 having one, and a missing, malformed or oversized file degrades silently to the folder
@@ -131,14 +131,10 @@ The clients agree on the rules and differ where the surface genuinely differs.
   It prefixes instead - `WorkerDeck · packages/ui` - dropping the relative half when the session
   sits at the root.
 
-When a list is **grouped by project**, the row's slot hands back to the folder basename: inside
+The sessions list is always **grouped by project**, so the row's slot hands back to the folder basename: inside
 a WorkerDeck group, `ui` / `server` / `web` is the one thing the group header cannot tell you.
 
 Project groups are per gateway. With more than one gateway configured, a heading names both,
-`mac-mini WorkerDeck`, and there is no separate grouping by gateway. Hover a heading for its `+`,
-which starts a new agent on that gateway, in that project's folder.
-
-The **Custom** grouping is yours to curate: add groups with *New group*, drag sessions between
-them (or onto another session to place it above), drag a heading to reorder groups, and
-double-click a heading to rename it. Custom groups are stored by each client, so the dashboard and
-VS Code each keep their own.
+`mac-mini WorkerDeck`. Hover a heading for its `+`, which starts a new agent on that gateway, in
+that project's folder. Drag a heading to reorder the projects, or fold it; each client keeps its
+own order. Ended sessions that belong to no agent fold into a trailing Earlier group.

@@ -23,7 +23,7 @@ when linked worktrees should share its identity. A submodule's `.git` file alone
 it a linked worktree. Worktrees of bare repositories and `--separate-git-dir` layouts do not
 map to a primary; they retain their existing identity.
 
-Saved project filters and custom groups that used a linked worktree's former project root
+Saved project filters, folds and heading order that used a linked worktree's former project root
 must be re-added for the shared project; those stored keys are not migrated. Starting a new
 agent from a project header uses the primary checkout.
 

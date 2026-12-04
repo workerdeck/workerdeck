@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_VIEW_CONFIG,
-  UNGROUPED_KEY,
   relayHostsOf,
-  addCustomGroup,
   adaptersOf,
   clearFilters,
   displayedTasks,
@@ -13,8 +11,6 @@ import {
   hasFacetFilter,
   inScope,
   isTeamExpanded,
-  moveCustomGroup,
-  moveToCustomGroup,
   normalizeViewConfig,
   projectKey,
   projectLabel,
@@ -22,9 +18,7 @@ import {
   projectSubpath,
   projectsOf,
   promotedShells,
-  removeCustomGroup,
   scopeActive,
-  sessionKey,
   sessionLabel,
   sessionState,
   subsetSummary,
@@ -184,14 +178,12 @@ describe('scope', () => {
 })
 
 describe('groupRows', () => {
-  const attention = row({
-    info: info({ id: 'x', title: 'Zebra', status: 'awaiting_approval', lastActivityAt: 5 }),
-  })
-  const idle = row({ info: info({ id: 'y', title: 'Apple', lastActivityAt: 9 }) })
+  const zebra = row({ info: info({ id: 'x', title: 'Apple', cwd: '/work/zebra', lastActivityAt: 5 }) })
+  const apple = row({ info: info({ id: 'y', title: 'Zebra', cwd: '/work/apple', lastActivityAt: 9 }) })
 
-  it('orders groups by facet rank even when rows sort by name', () => {
-    const groups = groupRows([idle, attention], config({ groupBy: 'state', sortBy: 'name' }))
-    expect(groups.map((g) => g.key)).toEqual(['attention', 'idle'])
+  it('orders project groups by label whatever the rows sort by', () => {
+    const groups = groupRows([zebra, apple], config({ sortBy: 'name' }))
+    expect(groups.map((g) => g.label)).toEqual(['apple', 'zebra'])
   })
 
   it('falls back to recency as the universal tiebreak', () => {
@@ -199,12 +191,12 @@ describe('groupRows', () => {
       row({ info: info({ id: 'old', title: 'Same', lastActivityAt: 1 }) }),
       row({ info: info({ id: 'new', title: 'Same', lastActivityAt: 2 }) }),
     ]
-    const [group] = groupRows(same, config({ groupBy: 'none', sortBy: 'name' }))
+    const [group] = groupRows(same, config({ sortBy: 'name' }))
     expect(group?.rows.map((r) => r.info.id)).toEqual(['new', 'old'])
   })
 
   it('returns no groups at all for an empty list', () => {
-    expect(groupRows([], config({ groupBy: 'none' }))).toEqual([])
+    expect(groupRows([], config())).toEqual([])
   })
 })
 
@@ -227,10 +219,9 @@ describe('subsetSummary', () => {
 
 describe('clearFilters', () => {
   it('turns off every filter including scope, and keeps the layout choices', () => {
-    const next = clearFilters(config({ search: 'x', states: ['idle'], groupBy: 'custom', sortBy: 'name' }))
+    const next = clearFilters(config({ search: 'x', states: ['idle'], sortBy: 'name' }))
     expect(hasFacetFilter(next)).toBe(false)
     expect(next.scoped).toBe(false)
-    expect(next.groupBy).toBe('custom')
     expect(next.sortBy).toBe('name')
   })
 
@@ -239,9 +230,9 @@ describe('clearFilters', () => {
   })
 
   it('keeps what the reader folded, which is layout too', () => {
-    const next = clearFilters(config({ search: 'x', expandedTeams: ['mac:A'], collapsedGroups: ['custom:g'], earlierOpen: true }))
+    const next = clearFilters(config({ search: 'x', expandedTeams: ['mac:A'], collapsedGroups: ['mac:/work/alpha'], earlierOpen: true }))
     expect(next.expandedTeams).toEqual(['mac:A'])
-    expect(next.collapsedGroups).toEqual(['custom:g'])
+    expect(next.collapsedGroups).toEqual(['mac:/work/alpha'])
     expect(next.earlierOpen).toBe(true)
   })
 })
@@ -359,12 +350,16 @@ describe('project facet', () => {
 
   it('reads the sub-path of a linked worktree against that worktree, marker folder included', () => {
     const linked = { root: '/wt/deck/feat', main: '/work/deck', name: 'feat', primary: false }
-    expect(projectSubpath(row({ info: info({ id: 'w1', cwd: '/wt/deck/feat/packages/ui', project, worktree: linked }) }))).toBe('packages/ui')
+    expect(projectSubpath(row({ info: info({ id: 'w1', cwd: '/wt/deck/feat/packages/ui', project, worktree: linked }) }))).toBe(
+      'packages/ui',
+    )
     expect(projectSubpath(row({ info: info({ id: 'w2', cwd: '/wt/deck/feat', project, worktree: linked }) }))).toBeUndefined()
     const nested = { name: 'App', root: '/work/deck/app' }
     expect(projectSubpath(row({ info: info({ id: 'w3', cwd: '/wt/deck/feat/app/src', project: nested, worktree: linked }) }))).toBe('src')
     const primary = { ...linked, root: '/work/deck', primary: true }
-    expect(projectSubpath(row({ info: info({ id: 'w4', cwd: '/work/deck/packages/web', project, worktree: primary }) }))).toBe('packages/web')
+    expect(projectSubpath(row({ info: info({ id: 'w4', cwd: '/work/deck/packages/web', project, worktree: primary }) }))).toBe(
+      'packages/web',
+    )
   })
 
   it('does not mistake a sibling directory for a child of the project', () => {
@@ -382,25 +377,25 @@ describe('project facet', () => {
   })
 
   it('groups declared and undeclared rows side by side, alphabetically by label', () => {
-    const groups = groupRows([undeclared, declaredUi, declaredWeb], config({ groupBy: 'project', sortBy: 'recent' }))
+    const groups = groupRows([undeclared, declaredUi, declaredWeb], config({ sortBy: 'recent' }))
     expect(groups.map((g) => g.label)).toEqual(['alpha', 'WorkerDeck'])
     expect(groups[1]?.rows.map((r) => r.info.id)).toEqual(['p1', 'p2'])
   })
 
   it('names the gateway on project groups once there is more than one', () => {
-    const both = groupRows([declaredUi, remoteTwin], config({ groupBy: 'project' }))
+    const both = groupRows([declaredUi, remoteTwin], config())
     expect(both.map((g) => g.label)).toEqual(['Mac mini WorkerDeck', 'Pi WorkerDeck'])
     expect(both[0]).toMatchObject({ gateway: 'Mac mini', project: 'WorkerDeck' })
-    expect(groupRows([declaredUi], config({ groupBy: 'project' }))[0]?.gateway).toBeUndefined()
-    expect(groupRows([declaredUi], config({ groupBy: 'project' }))[0]?.label).toBe('WorkerDeck')
-    expect(groupRows([declaredUi], config({ groupBy: 'project' }), { gatewayCount: 2 })[0]?.label).toBe('Mac mini WorkerDeck')
+    expect(groupRows([declaredUi], config())[0]?.gateway).toBeUndefined()
+    expect(groupRows([declaredUi], config())[0]?.label).toBe('WorkerDeck')
+    expect(groupRows([declaredUi], config(), { gatewayCount: 2 })[0]?.label).toBe('Mac mini WorkerDeck')
   })
 
   it('carries where a session started from a project heading runs', () => {
-    const [group] = groupRows([declaredUi], config({ groupBy: 'project' }))
+    const [group] = groupRows([declaredUi], config())
     expect(group).toMatchObject({ hostId: 'mac', cwd: '/work/deck' })
-    expect(groupRows([undeclared], config({ groupBy: 'project' }))[0]).toMatchObject({ hostId: 'mac', cwd: '/work/alpha' })
-    expect(groupRows([nowhere], config({ groupBy: 'project' }))[0]?.cwd).toBeUndefined()
+    expect(groupRows([undeclared], config())[0]).toMatchObject({ hostId: 'mac', cwd: '/work/alpha' })
+    expect(groupRows([nowhere], config())[0]?.cwd).toBeUndefined()
   })
 
   it('filters by project key, and a config predating the field filters nothing', () => {
@@ -479,59 +474,16 @@ describe('promotedShells', () => {
 })
 
 describe('normalizeViewConfig', () => {
-  it('reads a grouping it does not know as the default', () => {
-    expect(normalizeViewConfig({ groupBy: 'gateway' as never }).groupBy).toBe(DEFAULT_VIEW_CONFIG.groupBy)
-    expect(normalizeViewConfig({ groupBy: 'bogus' as never }).groupBy).toBe(DEFAULT_VIEW_CONFIG.groupBy)
+  it('reads a sort it does not know as the default', () => {
+    expect(normalizeViewConfig({ sortBy: 'project' as never }).sortBy).toBe(DEFAULT_VIEW_CONFIG.sortBy)
+    expect(normalizeViewConfig({ sortBy: 'name' }).sortBy).toBe('name')
     expect(normalizeViewConfig(undefined)).toEqual(DEFAULT_VIEW_CONFIG)
   })
-})
 
-describe('custom groups', () => {
-  const a = row({ info: info({ id: 'a', lastActivityAt: 3 }) })
-  const b = row({ info: info({ id: 'b', lastActivityAt: 2 }) })
-  const c = row({ hostId: 'pi', hostName: 'Pi', info: info({ id: 'a', lastActivityAt: 1 }) })
-  const groups = [
-    { id: 'g1', name: 'Review', members: [sessionKey(b), sessionKey(c)] },
-    { id: 'g2', name: 'Empty', members: [] },
-  ]
-
-  it('draws groups in stored order, members in member order, the rest ungrouped by the sort', () => {
-    const out = groupRows([a, b, c], config({ groupBy: 'custom', customGroups: groups }))
-    expect(out.map((g) => g.key)).toEqual(['custom:g1', 'custom:g2', UNGROUPED_KEY])
-    expect(out[0]?.rows).toEqual([b, c])
-    expect(out[1]?.rows).toEqual([])
-    expect(out[2]?.rows).toEqual([a])
-  })
-
-  it('keys members per gateway, since session ids are unique only per gateway', () => {
-    expect(sessionKey(a)).not.toBe(sessionKey(c))
-  })
-
-  it('omits the ungrouped bucket when every session is placed, and ignores members that are gone', () => {
-    const out = groupRows([b], config({ groupBy: 'custom', customGroups: groups }))
-    expect(out.map((g) => g.key)).toEqual(['custom:g1', 'custom:g2'])
-    expect(out[0]?.rows).toEqual([b])
-  })
-
-  it('moves a session between groups, above a member or at the end, and out to ungrouped', () => {
-    const into = moveToCustomGroup(groups, sessionKey(a), 'g1', sessionKey(c))
-    expect(into[0]?.members).toEqual([sessionKey(b), sessionKey(a), sessionKey(c)])
-    const across = moveToCustomGroup(into, sessionKey(a), 'g2')
-    expect(across[0]?.members).toEqual([sessionKey(b), sessionKey(c)])
-    expect(across[1]?.members).toEqual([sessionKey(a)])
-    expect(moveToCustomGroup(across, sessionKey(a), undefined).every((g) => !g.members.includes(sessionKey(a)))).toBe(true)
-  })
-
-  it('adds, reorders and removes groups', () => {
-    const added = addCustomGroup(groups, 'Later', 'g3')
-    expect(added.map((g) => g.id)).toEqual(['g1', 'g2', 'g3'])
-    expect(moveCustomGroup(added, 'g3', 'g1').map((g) => g.id)).toEqual(['g3', 'g1', 'g2'])
-    expect(moveCustomGroup(added, 'g1', undefined).map((g) => g.id)).toEqual(['g2', 'g3', 'g1'])
-    expect(removeCustomGroup(added, 'g2').map((g) => g.id)).toEqual(['g1', 'g3'])
-  })
-
-  it('survives clearFilters', () => {
-    expect(clearFilters(config({ groupBy: 'custom', customGroups: groups, search: 'x' })).customGroups).toBe(groups)
+  it('drops a group order that is not a list of keys', () => {
+    expect(normalizeViewConfig({ groupOrder: { project: ['a'] } as never })).not.toHaveProperty('groupOrder')
+    expect(normalizeViewConfig({ groupOrder: ['a', 1] as never })).not.toHaveProperty('groupOrder')
+    expect(normalizeViewConfig({ groupOrder: ['a', 'b'] }).groupOrder).toEqual(['a', 'b'])
   })
 })
 
@@ -548,20 +500,18 @@ describe('agent teams in the list', () => {
   const all = [lead, pip, juno, solo, oneOff]
 
   it('draws members under their lead in team order, never top-level', () => {
-    const [group] = groupRows(all, { ...DEFAULT_VIEW_CONFIG, groupBy: 'none' })
+    const [group] = groupRows(all, DEFAULT_VIEW_CONFIG)
     expect(group!.rows.map((r) => r.info.id)).toEqual(['s-lead', 's-solo'])
     expect(group!.rows[0]!.members?.map((r) => r.info.id)).toEqual(['s-juno', 's-pip'])
   })
 
-  it('places a team by its most urgent state', () => {
-    const groups = groupRows(all, { ...DEFAULT_VIEW_CONFIG, groupBy: 'state' })
-    expect(groups[0]!.key).toBe('attention')
-    expect(groups[0]!.rows.map((r) => r.info.id)).toEqual(['s-lead'])
-    expect(groups[0]!.rows[0]!.teamState).toBe('attention')
+  it('gives a team its most urgent state', () => {
+    const [group] = groupRows(all, DEFAULT_VIEW_CONFIG)
+    expect(group!.rows[0]!.teamState).toBe('attention')
   })
 
   it('keeps the lead as a dimmed context row when a filter matches only a member', () => {
-    const working = { ...DEFAULT_VIEW_CONFIG, groupBy: 'none' as const, states: ['working' as const] }
+    const working = { ...DEFAULT_VIEW_CONFIG, states: ['working' as const] }
     const [group] = groupRows(filterRows(all, working), working, { all })
     expect(group!.rows).toHaveLength(1)
     expect(group!.rows[0]).toMatchObject({ context: true, info: { id: 's-lead' } })
@@ -569,7 +519,7 @@ describe('agent teams in the list', () => {
   })
 
   it('leaves a member top-level when its lead is not in the list at all', () => {
-    const [group] = groupRows([pip, solo], { ...DEFAULT_VIEW_CONFIG, groupBy: 'none' })
+    const [group] = groupRows([pip, solo], DEFAULT_VIEW_CONFIG)
     expect(group!.rows.map((r) => r.info.id).sort()).toEqual(['s-pip', 's-solo'])
   })
 
@@ -580,22 +530,21 @@ describe('agent teams in the list', () => {
     }
     const rows = [lead, remote]
     const relayHosts = relayHostsOf({ mac: { gateway: 'sw-mac', online: true, features: ['teams'] }, win: undefined })
-    const [joined] = groupRows(rows, { ...DEFAULT_VIEW_CONFIG, groupBy: 'none' }, { relayHosts })
+    const [joined] = groupRows(rows, DEFAULT_VIEW_CONFIG, { relayHosts })
     expect(joined!.rows.map((r) => r.info.id)).toEqual(['s-lead'])
     expect(joined!.rows[0]!.members?.map((r) => `${r.hostId}:${r.info.id}`)).toEqual(['win:s-win'])
-    const [apart] = groupRows(rows, { ...DEFAULT_VIEW_CONFIG, groupBy: 'none' })
-    expect(apart!.rows.map((r) => r.info.id).sort()).toEqual(['s-lead', 's-win'])
+    const apart = groupRows(rows, DEFAULT_VIEW_CONFIG).flatMap((group) => group.rows)
+    expect(apart.map((r) => r.info.id).sort()).toEqual(['s-lead', 's-win'])
   })
 
-  it('folds ended one-off sessions into a trailing Earlier group, except under state and custom grouping', () => {
-    const groups = groupRows(all, { ...DEFAULT_VIEW_CONFIG, groupBy: 'project' })
+  it('folds ended one-off sessions into a trailing Earlier group', () => {
+    const groups = groupRows(all, DEFAULT_VIEW_CONFIG)
     expect(groups.at(-1)).toMatchObject({ key: 'earlier', earlier: true })
     expect(groups.at(-1)!.rows.map((r) => r.info.id)).toEqual(['s-old'])
-    expect(groupRows(all, { ...DEFAULT_VIEW_CONFIG, groupBy: 'state' }).some((g) => g.earlier)).toBe(false)
   })
 
   it('toggles expansion per team key and sums the members for the summary', () => {
-    const [group] = groupRows(all, { ...DEFAULT_VIEW_CONFIG, groupBy: 'none' })
+    const [group] = groupRows(all, DEFAULT_VIEW_CONFIG)
     const unit = group!.rows[0]!
     const expanded = toggleTeamExpanded(DEFAULT_VIEW_CONFIG, unit)
     expect(expanded.expandedTeams).toEqual(['mac:A'])
@@ -662,23 +611,21 @@ describe('listState', () => {
     expect(listState(plain)).toBe('idle')
   })
 
-  it('drives the Needs attention filter and the state group, and keeps a failed one-off out of Earlier', () => {
+  it('drives the Needs attention filter, and keeps a failed one-off out of Earlier', () => {
     const rows = [failed, blocked, plain]
     expect(filterRows(rows, config({ states: ['attention'] })).map((r) => r.info.id)).toEqual([failed.info.id, blocked.info.id])
-    const groups = groupRows(rows, { ...DEFAULT_VIEW_CONFIG, groupBy: 'state' })
-    expect(groups.find((g) => g.key === 'attention')!.rows).toHaveLength(2)
-    expect(groupRows(rows, { ...DEFAULT_VIEW_CONFIG, groupBy: 'project' }).some((g) => g.earlier)).toBe(false)
+    expect(groupRows(rows, DEFAULT_VIEW_CONFIG).some((g) => g.earlier)).toBe(false)
   })
 })
 
-describe('custom group collapse', () => {
+describe('group collapse', () => {
   it('toggles per group key and sums every session, members included, for the folded header', () => {
     const lead = row({ state: 'working', unseen: 2, members: [row({ state: 'attention' }), row({ state: 'working', unseen: 1 })] })
-    const group = { key: 'custom:g1', rows: [lead, row({ state: 'idle' })] }
+    const group = { key: 'mac:/work/alpha', rows: [lead, row({ state: 'idle' })] }
     const folded = toggleGroupCollapsed(DEFAULT_VIEW_CONFIG, group)
-    expect(folded.collapsedGroups).toEqual(['custom:g1'])
+    expect(folded.collapsedGroups).toEqual(['mac:/work/alpha'])
     expect(isGroupCollapsed(folded, group)).toBe(true)
-    expect(isGroupCollapsed(folded, { key: 'custom:ungrouped' })).toBe(false)
+    expect(isGroupCollapsed(folded, { key: 'mac:/work/beta' })).toBe(false)
     expect(isGroupCollapsed(toggleGroupCollapsed(folded, group), group)).toBe(false)
     expect(groupSummary(group)).toEqual({ sessions: 4, working: 2, attention: 1, unseen: 3 })
   })
@@ -699,33 +646,32 @@ describe('expanded steps', () => {
   })
 })
 
-describe('facet group order', () => {
+describe('project group order', () => {
   const g = (key: string, earlier = false) => ({ key, rows: [], ...(earlier ? { earlier: true as const } : {}) })
-  const byState: ViewConfig = { ...DEFAULT_VIEW_CONFIG, groupBy: 'state' }
   const keys = (groups: { key: string }[]) => groups.map((group) => group.key)
 
   it('keeps the ranked order until the operator moves a group, and keeps Earlier last', () => {
-    const ranked = [g('attention'), g('working'), g('idle'), g('earlier', true)]
-    expect(keys(orderGroups(ranked, byState))).toEqual(['attention', 'working', 'idle', 'earlier'])
-    const down = moveGroup(byState, ranked, 'attention', 'idle')
-    expect(down.groupOrder?.state).toEqual(['working', 'idle', 'attention'])
-    expect(keys(orderGroups(ranked, down))).toEqual(['working', 'idle', 'attention', 'earlier'])
-    const up = moveGroup(down, orderGroups(ranked, down), 'attention', 'working')
-    expect(up.groupOrder?.state).toEqual(['attention', 'working', 'idle'])
+    const ranked = [g('a'), g('b'), g('c'), g('earlier', true)]
+    expect(keys(orderGroups(ranked, DEFAULT_VIEW_CONFIG))).toEqual(['a', 'b', 'c', 'earlier'])
+    const down = moveGroup(DEFAULT_VIEW_CONFIG, ranked, 'a', 'c')
+    expect(down.groupOrder).toEqual(['b', 'c', 'a'])
+    expect(keys(orderGroups(ranked, down))).toEqual(['b', 'c', 'a', 'earlier'])
+    const up = moveGroup(down, orderGroups(ranked, down), 'a', 'b')
+    expect(up.groupOrder).toEqual(['a', 'b', 'c'])
   })
 
   it('slots a group the stored order never named after its ranked predecessor', () => {
-    const config = { ...byState, groupOrder: { state: ['idle', 'attention'] } }
-    expect(keys(orderGroups([g('attention'), g('working'), g('idle')], config))).toEqual(['idle', 'attention', 'working'])
-    expect(keys(orderGroups([g('ended'), g('idle')], config))).toEqual(['ended', 'idle'])
+    const stored = { ...DEFAULT_VIEW_CONFIG, groupOrder: ['c', 'a'] }
+    expect(keys(orderGroups([g('a'), g('b'), g('c')], stored))).toEqual(['c', 'a', 'b'])
+    expect(keys(orderGroups([g('0'), g('c')], stored))).toEqual(['0', 'c'])
   })
 
-  it('stores one order per grouping, keeps hidden keys, and resets only the current one', () => {
-    const config: ViewConfig = { ...byState, groupOrder: { state: ['idle', 'ended', 'working'], adapter: ['codex', 'claude'] } }
-    const moved = moveGroup(config, [g('idle'), g('working')], 'working', 'idle')
-    expect(moved.groupOrder).toEqual({ state: ['working', 'idle', 'ended'], adapter: ['codex', 'claude'] })
-    expect(resetGroupOrder(moved).groupOrder).toEqual({ adapter: ['codex', 'claude'] })
-    expect(moveGroup({ ...moved, groupBy: 'custom' }, [g('a'), g('b')], 'a', 'b')).toEqual({ ...moved, groupBy: 'custom' })
+  it('keeps hidden keys at the end, and resets to the ranked order', () => {
+    const stored: ViewConfig = { ...DEFAULT_VIEW_CONFIG, groupOrder: ['c', 'gone', 'b'] }
+    const moved = moveGroup(stored, [g('c'), g('b')], 'b', 'c')
+    expect(moved.groupOrder).toEqual(['b', 'c', 'gone'])
+    expect(resetGroupOrder(moved)).not.toHaveProperty('groupOrder')
+    expect(resetGroupOrder(DEFAULT_VIEW_CONFIG)).toBe(DEFAULT_VIEW_CONFIG)
   })
 })
 

@@ -10,7 +10,6 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent"
         },
         {
@@ -34,7 +33,6 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent"
         },
         null
@@ -47,7 +45,6 @@
           "states": [],
           "projects": [],
           "scoped": false,
-          "groupBy": "state",
           "sortBy": "recent"
         },
         {

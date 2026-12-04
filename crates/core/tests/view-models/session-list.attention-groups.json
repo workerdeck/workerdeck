@@ -208,8 +208,7 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
-          "sortBy": "recent"
+          "sortBy": "state"
         }
       ],
       [
@@ -473,8 +472,7 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
-          "sortBy": "recent"
+          "sortBy": "state"
         }
       ]
     ]
@@ -482,39 +480,9 @@
   "output": [
     [
       {
-        "key": "attention",
-        "label": "Needs attention",
+        "key": "mac:/work/alpha",
+        "label": "alpha",
         "rows": [
-          {
-            "hostId": "mac",
-            "hostName": "Mac mini",
-            "local": true,
-            "adapter": "claude",
-            "state": "attention",
-            "info": {
-              "id": "s-art-0003",
-              "status": "idle",
-              "cwd": "/work/workerdeck",
-              "createdAt": 1760000000200,
-              "lastSeq": 0,
-              "pendingPermissionCount": 1,
-              "title": "WD-Art",
-              "project": {
-                "name": "WorkerDeck",
-                "root": "/work/workerdeck",
-                "shortcode": "WD"
-              },
-              "agent": {
-                "id": "ag-art",
-                "name": "WD-Art",
-                "lead": "ag-lead",
-                "team": "WD-Lead",
-                "order": 1
-              },
-              "lastActivityAt": 1760000001000
-            },
-            "unseen": 0
-          },
           {
             "hostId": "mac",
             "hostName": "Mac mini",
@@ -573,51 +541,7 @@
               }
             },
             "unseen": 0
-          }
-        ]
-      },
-      {
-        "key": "working",
-        "label": "Working",
-        "rows": [
-          {
-            "hostId": "mac",
-            "hostName": "Mac mini",
-            "local": true,
-            "adapter": "codex",
-            "state": "working",
-            "info": {
-              "id": "s-review-02",
-              "status": "running",
-              "cwd": "/work/workerdeck/packages/ui",
-              "createdAt": 1760000000100,
-              "lastSeq": 0,
-              "pendingPermissionCount": 0,
-              "title": "WD-Review",
-              "project": {
-                "name": "WorkerDeck",
-                "root": "/work/workerdeck",
-                "shortcode": "WD"
-              },
-              "agent": {
-                "id": "ag-review",
-                "name": "WD-Review",
-                "lead": "ag-lead",
-                "team": "WD-Lead",
-                "order": 2
-              },
-              "lastActivityAt": 1760000007000,
-              "engine": "codex",
-              "proseCount": 3
-            },
-            "unseen": 1
-          }
-        ]
-      },
-      {
-        "key": "idle",
-        "label": "Idle",
-        "rows": [
+          },
           {
             "hostId": "mac",
             "hostName": "Mac mini",
@@ -693,13 +617,85 @@
             },
             "unseen": 0
           }
-        ]
+        ],
+        "hostId": "mac",
+        "cwd": "/work/alpha"
+      },
+      {
+        "key": "mac:/work/workerdeck",
+        "label": "WD",
+        "rows": [
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "adapter": "claude",
+            "state": "attention",
+            "info": {
+              "id": "s-art-0003",
+              "status": "idle",
+              "cwd": "/work/workerdeck",
+              "createdAt": 1760000000200,
+              "lastSeq": 0,
+              "pendingPermissionCount": 1,
+              "title": "WD-Art",
+              "project": {
+                "name": "WorkerDeck",
+                "root": "/work/workerdeck",
+                "shortcode": "WD"
+              },
+              "agent": {
+                "id": "ag-art",
+                "name": "WD-Art",
+                "lead": "ag-lead",
+                "team": "WD-Lead",
+                "order": 1
+              },
+              "lastActivityAt": 1760000001000
+            },
+            "unseen": 0
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "adapter": "codex",
+            "state": "working",
+            "info": {
+              "id": "s-review-02",
+              "status": "running",
+              "cwd": "/work/workerdeck/packages/ui",
+              "createdAt": 1760000000100,
+              "lastSeq": 0,
+              "pendingPermissionCount": 0,
+              "title": "WD-Review",
+              "project": {
+                "name": "WorkerDeck",
+                "root": "/work/workerdeck",
+                "shortcode": "WD"
+              },
+              "agent": {
+                "id": "ag-review",
+                "name": "WD-Review",
+                "lead": "ag-lead",
+                "team": "WD-Lead",
+                "order": 2
+              },
+              "lastActivityAt": 1760000007000,
+              "engine": "codex",
+              "proseCount": 3
+            },
+            "unseen": 1
+          }
+        ],
+        "hostId": "mac",
+        "cwd": "/work/workerdeck"
       }
     ],
     [
       {
-        "key": "idle",
-        "label": "Idle",
+        "key": "mac:/work/workerdeck",
+        "label": "WD",
         "rows": [
           {
             "hostId": "mac",
@@ -952,7 +948,9 @@
               }
             ]
           }
-        ]
+        ],
+        "hostId": "mac",
+        "cwd": "/work/workerdeck"
       }
     ]
   ]

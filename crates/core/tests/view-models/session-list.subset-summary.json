@@ -10,7 +10,6 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent"
         },
         {
@@ -40,7 +39,6 @@
           ],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent"
         },
         {
@@ -68,7 +66,6 @@
           "states": [],
           "projects": [],
           "scoped": false,
-          "groupBy": "state",
           "sortBy": "recent"
         },
         {
@@ -96,7 +93,6 @@
             "mac:/work/api"
           ],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent"
         },
         null,
@@ -111,7 +107,6 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent"
         },
         null,

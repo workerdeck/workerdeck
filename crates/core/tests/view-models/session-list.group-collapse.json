@@ -10,11 +10,10 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent"
         },
         {
-          "key": "custom:g-core"
+          "key": "mac:/work/api"
         }
       ],
       [
@@ -25,15 +24,14 @@
           "states": [],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent",
           "collapsedGroups": [
-            "custom:g-core",
-            "custom:g-ops"
+            "mac:/work/api",
+            "mac:/work/web"
           ]
         },
         {
-          "key": "custom:g-core"
+          "key": "mac:/work/api"
         }
       ]
     ]
@@ -46,10 +44,9 @@
       "states": [],
       "projects": [],
       "scoped": true,
-      "groupBy": "state",
       "sortBy": "recent",
       "collapsedGroups": [
-        "custom:g-core"
+        "mac:/work/api"
       ]
     },
     {
@@ -59,10 +56,9 @@
       "states": [],
       "projects": [],
       "scoped": true,
-      "groupBy": "state",
       "sortBy": "recent",
       "collapsedGroups": [
-        "custom:g-ops"
+        "mac:/work/web"
       ]
     }
   ]

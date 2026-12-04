@@ -210,7 +210,6 @@
           ],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent"
         }
       ],
@@ -887,7 +886,6 @@
           ],
           "projects": [],
           "scoped": true,
-          "groupBy": "state",
           "sortBy": "recent"
         }
       ]
