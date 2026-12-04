@@ -19,7 +19,16 @@ function withoutEnvelopes(sessions: SdkSessionSummary[]): SdkSessionSummary[] {
 
 // A summary with no `cwd` cannot be shown to be inside the roots, so it is dropped.
 function withinRoots(sessions: SdkSessionSummary[], roots: string[], limit?: number, offset = 0): SdkSessionSummary[] {
-  const allowed = sessions.filter((s) => s.cwd !== undefined && sessionCwdAllowed(s.cwd, roots)).sort((a, b) => b.lastModified - a.lastModified)
+  const byCwd = new Map<string, boolean>()
+  const passes = (cwd: string): boolean => {
+    let allowed = byCwd.get(cwd)
+    if (allowed === undefined) {
+      allowed = sessionCwdAllowed(cwd, roots)
+      byCwd.set(cwd, allowed)
+    }
+    return allowed
+  }
+  const allowed = sessions.filter((s) => s.cwd !== undefined && passes(s.cwd)).sort((a, b) => b.lastModified - a.lastModified)
   return limit === undefined ? allowed.slice(offset) : allowed.slice(offset, offset + limit)
 }
 

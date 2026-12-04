@@ -138,34 +138,30 @@ function mapToMain(project: ProjectInfo, markerDir: string, worktree: SessionWor
   return { ...project, root, ...(unnamed ? { name: basename(root) } : {}) }
 }
 
-// A linked worktree whose top contains its own main (a `.git` file planted in a home directory) widens nothing.
+// A linked worktree whose top contains its own main (a `.git` file planted in a home directory) widens nothing; a
+// nested repository or submodule inside a qualifying worktree still passes through it.
 export function sessionCwdAllowed(cwd: string, roots: string[] | undefined): boolean {
   if (cwdAllowed(cwd, roots)) {
     return true
   }
-  const worktree = enclosingWorktree(cwd)
-  if (!worktree || worktree.primary || contained(worktree.root, worktree.main)) {
-    return false
-  }
-  return (
-    cwdAllowed(worktree.main, roots) ||
-    cwdAllowed(
-      worktree.main,
-      roots!.map((root) => realpathOrUndefined(root) ?? root),
-    )
-  )
-}
-
-function enclosingWorktree(cwd: string): SessionWorktree | undefined {
   let dir = isAbsolute(cwd) && !cwd.includes('\0') ? realpathOrUndefined(cwd) : undefined
+  const realRoots = roots?.map((root) => realpathOrUndefined(root) ?? root)
   while (dir !== undefined) {
     if (hasDotGit(dir)) {
-      return readWorktree(dir)
+      const worktree = readWorktree(dir)
+      if (
+        worktree &&
+        !worktree.primary &&
+        !contained(worktree.root, worktree.main) &&
+        (cwdAllowed(worktree.main, roots) || cwdAllowed(worktree.main, realRoots))
+      ) {
+        return true
+      }
     }
     const parent = dirname(dir)
     dir = parent === dir ? undefined : parent
   }
-  return undefined
+  return false
 }
 
 function hasDotGit(dir: string): boolean {
@@ -178,8 +174,8 @@ function hasDotGit(dir: string): boolean {
 }
 
 // A linked worktree maps to its main only when the common dir is that main's own `.git` directory, which rules out
-// bare repositories, submodules and `--separate-git-dir` layouts; the admin dir must sit in that common dir, so a
-// forged `.git` file cannot claim another repository's identity.
+// bare repositories, submodules and `--separate-git-dir` layouts; the admin dir must sit in that common dir and point
+// back at this `.git`, so a forged `.git` file cannot claim another repository's identity.
 function readWorktree(top: string): SessionWorktree | undefined {
   const dotGit = join(top, '.git')
   let stat
@@ -206,7 +202,15 @@ function readWorktree(top: string): SessionWorktree | undefined {
   }
   const main = dirname(common)
   const adminDir = realpathOrUndefined(gitdir)
-  if (main === top || !adminDir || dirname(adminDir) !== join(common, 'worktrees') || realpathOrUndefined(join(main, '.git')) !== common) {
+  const backlink = readPointer(join(gitdir, 'gitdir'))?.trim()
+  if (
+    main === top ||
+    !adminDir ||
+    dirname(adminDir) !== join(common, 'worktrees') ||
+    !backlink ||
+    realpathOrUndefined(resolve(adminDir, backlink)) !== realpathOrUndefined(dotGit) ||
+    realpathOrUndefined(join(main, '.git')) !== common
+  ) {
     return undefined
   }
   return { root: top, main, name: basename(top), primary: false, ...branchOf(gitdir) }

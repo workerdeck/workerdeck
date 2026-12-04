@@ -265,6 +265,32 @@ describe('cwd roots and linked worktrees', () => {
     }
   })
 
+  it('refuses a sibling directory whose pointer names an existing worktree it is not', async () => {
+    const { root, repo, base } = await rooted()
+    git(repo, 'worktree', 'add', '-q', '-b', 'wd/real', join(root, 'central', 'real'))
+    const planted = join(root, 'planted')
+    mkdirSync(planted)
+    writeFileSync(join(planted, '.git'), `gitdir: ${join(repo, '.git', 'worktrees', 'real')}\n`)
+    expect((await call(base, '/sessions', 'POST', { cwd: planted })).status).toBe(403)
+  })
+
+  it('accepts a nested clone or a submodule inside a qualifying linked worktree', async () => {
+    const { root, repo, base } = await rooted()
+    const seed = join(root, 'seed')
+    git(root, 'init', '-q', seed)
+    git(seed, 'commit', '-q', '--allow-empty', '-m', 'seed')
+    git(repo, '-c', 'protocol.file.allow=always', 'submodule', '-q', 'add', seed, 'vendor/seed')
+    git(repo, 'commit', '-qm', 'submodule')
+    const linked = join(root, 'central', 'feat')
+    git(repo, 'worktree', 'add', '-q', '-b', 'wd/feat', linked)
+    git(linked, '-c', 'protocol.file.allow=always', 'submodule', '-q', 'update', '--init')
+    const nested = join(linked, 'scratch', 'clone')
+    git(root, 'init', '-q', nested)
+    for (const cwd of [join(linked, 'vendor', 'seed'), nested]) {
+      expect((await call(base, '/sessions', 'POST', { cwd })).status).toBe(201)
+    }
+  })
+
   it('refuses a planted worktree pointer whose top contains its own main', async () => {
     const { root, repo, base } = await rooted()
     const linked = join(root, 'central', 'real')
