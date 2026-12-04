@@ -2533,10 +2533,15 @@ Serve hashed assets `immutable` and `index.html` with `no-cache`, or a deployed 
 reaches a browser that already has the old one. Routing needs no server support at all - the app
 uses hash history, so only `index.html` is ever requested.
 
-**Agents.** The dashboard creates agents only. The header `+` is a split button: the main half opens
-`NewAgentDialog` (a required name, project, profile, permission mode, model, effort, brief, first prompt,
-the context-reset and sleep toggles, join a team, Private or Shared), the menu holds New agent and Past
-agents; a project heading's `+` opens the same dialog preset with that gateway and folder. The
+**Agents.** The dashboard creates agents only, and every agent starts inside a project. The header
+button is a split button: the main half (a folder-plus) opens `NewAgentDialog` as **New project** (a
+gateway select when there are several, a required folder, then, for a folder that resolves to no
+project, an optional project name and glyph written through `PUT /v1/projects/identity` before the
+agent is created; a folder already in a project shows that project's name instead), the menu holds
+New project and Past agents. A project heading's `+` opens the same dialog as **New agent**, its
+gateway and folder fixed. Both carry the agent fields (a required name, profile, permission mode,
+model, effort, brief, first prompt, the context-reset and sleep toggles, join a team, Private or
+Shared). The
 sharing select defaults the way the gateway would (`newAgentSharing`: profile `defaults.sharing`,
 then `GatewayMeta.agents.sharing`) and is greyed when the gateway disallows sharing or a team is
 chosen; joining a lead of another owner needs a ticked "Join across owners" (`crossOwner`).

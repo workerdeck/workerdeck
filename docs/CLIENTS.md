@@ -638,9 +638,12 @@ misalignment.
 
 ### Overflow menu, rename & theme colours
 
-**Agents.** `workerdeck.newAgent` (the `+` in the Sessions title) is the only create: adapter,
-folder, model, then a required name and an optional brief (`createAgent` in `new-agent.ts`). There is no
-New Session and no Resume. Team verbs live in the
+**Agents.** `workerdeck.newProject` (New Project in the Agents title) is the top-level create: adapter,
+folder, an optional project name (asked only when the folder resolves to no project, written to its
+`.workerdeck.json` through `PUT /v1/projects/identity`; no glyph step), model, then a required agent
+name and an optional brief (`createProject` in `new-agent.ts`). A project heading's `+` posts
+`wd-new-agent` with its folder and runs the same flow as New Agent, without the folder and project
+steps (`createAgent`). There is no New Session and no Resume. Team verbs live in the
 card's `⋯` QuickPick (`#teamItems` in `sidebar.ts`): Add to team, Leave team,
 Dissolve team, Conversations, Delete agent. Faces ride the session list (`AgentRef.face`), so the
 webviews draw them with no fetch. **Change avatar** is the one menu entry that does not stay
@@ -662,7 +665,7 @@ Drag and Add to team share `#moveIntoTeam`: a join between two owners asks in a 
 the `TeamMoveOutcome` (`packages/client`) comes back as one message, with a Withdraw invitation
 button while an invitation stays open. The QuickPick title carries the owner; a top-level agent
 gets Share with other owners / Make private (marked "turned off on this gateway" when the gateway
-refuses sharing, since QuickPick rows cannot be disabled). New Agent asks Private or Shared only
+refuses sharing, since QuickPick rows cannot be disabled). Both create flows ask Private or Shared only
 for a gateway that allows sharing and dials a relay or hosts several owners (`meta.agents.multiOwner`), defaulting as the gateway would. The host setting
 `workerdeck.host.agentSharing` (`private`, `shared`, `never`) reaches the server as
 `--agent-sharing` when not `private`, and is a restart-offer key. `refreshLocality` reads `/meta`

@@ -217,8 +217,9 @@ stay in step, because there is one ordered, seq-numbered stream and everything r
   names the conversation it was meant for, so a stale tab or a late call is refused instead of
   landing in the next conversation.
 - **Agents, in teams.** An agent is a session with a name: an avatar and a standing brief the
-  gateway keeps across restarts, on the same id. Every client creates agents only: *New agent*
-  asks for a name, and an agent keeps it until it is deleted. Drag one agent onto another to form a team (one level
+  gateway keeps across restarts, on the same id. Every client creates agents only, each inside a
+  project: *New project* picks a folder (and can name it), a project heading's `+` adds an agent there,
+  both ask for a name, and an agent keeps it until it is deleted. Drag one agent onto another to form a team (one level
   deep): members sit under their lead in every client, reach only their lead and teammates through the peer tools, and sleep
   when idle (`--agent-sleep-after`, 15 minutes by default). `#` in the composer finds an agent by
   name. Over a relay a team can span machines and owners: every agent answers to an owner

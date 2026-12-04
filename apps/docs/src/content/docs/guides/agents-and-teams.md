@@ -16,9 +16,13 @@ keep it; *New conversation* starts a fresh one under the same id, identity and t
 
 ## Create one
 
-- **VS Code:** the `+` in the Sessions title (*New Agent*), or a project heading's `+`.
-- **Dashboard:** the `+` button opens the New agent dialog (name, project, model, brief, an
-  optional first prompt). The name is required; the avatar is rolled for you.
+- **VS Code:** *New Project* in the Agents title starts a project's first agent; a project heading's
+  `+` adds an agent to that project.
+- **Dashboard:** the folder-plus button opens New project (gateway, folder, an optional project name
+  and icon, then the agent: name, model, brief, an optional first prompt); a project heading's `+`
+  opens the same dialog as New agent with the folder fixed. The agent name is required; the avatar is
+  rolled for you. A project name or icon is written to the folder's `.workerdeck.json`, and only when
+  the folder has none.
 - **Change one later:** in VS Code, *Edit settings* and *Edit brief* in the card's `⋯` menu open
   the agent's settings as JSON (with completion) and its brief as markdown; saving applies them.
   Over REST, `PATCH /v1/agents/:id` with `{ "config": { ... } }` merges keys, and `null` clears one.

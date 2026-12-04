@@ -38,9 +38,9 @@ generates an auth key for you - printed once, reused across restarts.
 
 ## Create a first agent
 
-In the dashboard, the `+` opens New agent:
+In the dashboard, the folder-plus button opens New project:
 
-1. Name it and point it at a project directory.
+1. Pick the project folder (optionally name the project), then name the agent.
 2. Give it a prompt - plain text or a skill invocation like `/verify-content 42`.
 3. Pick a permission mode, and watch the live transcript.
 

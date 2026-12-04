@@ -20,6 +20,10 @@ Drop that at the root of a repo and every session started anywhere inside it - i
 `packages/ui` - reports the project on `SessionInfo.project`. Every client draws it, the sessions list is grouped
 by it, and it can be filtered by it.
 
+You do not have to write it by hand: **New project** in the dashboard and in VS Code takes an
+optional project name (and, in the dashboard, an icon) for a folder that has no project yet, and the
+gateway writes the file there (`PUT /v1/projects/identity`). It never overwrites an existing file.
+
 Nothing else changes: it is a **display declaration**. No session behaves differently for
 having one, and a missing, malformed or oversized file degrades silently to the folder
 basename, which is exactly what shipped before this existed.
