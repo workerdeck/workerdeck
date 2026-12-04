@@ -1518,7 +1518,7 @@ record and the detach reason are state, and the invariants around the three fram
 
 styled layer (Tailwind v4 + `@base-ui/react` + cva): `src/components/ui`
 primitives, `src/components/agent` components, `src/components/worktree` (`WorktreeChip` for a linked
-worktree only, `WorktreeList`, `WorktreesDialog` over a narrow `WorktreeSource` the client satisfies),
+worktree only, `WorktreeList`, `WorktreeRollout` over a narrow `WorktreeSource` the client satisfies),
 vendored prompt-area composer (MIT). Ships source
 styles (`theme.css` + `@source`-scanned classnames; wiring in its README).
 

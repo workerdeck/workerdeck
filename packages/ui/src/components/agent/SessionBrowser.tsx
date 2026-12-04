@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useMemo } from 'react'
 import type { HTMLAttributes, ReactNode } from 'react'
 import { ChevronDown, ChevronRight, FolderOpen, GitBranch, Layers, Plus, Search, SearchX, X } from 'lucide-react'
 import {
@@ -20,6 +20,8 @@ import {
   isGroupCollapsed,
   orderGroups,
   toggleGroupCollapsed,
+  isWorktreesOpen,
+  toggleWorktreesOpen,
   toggleStepsExpanded,
 } from '@workerdeck/protocol'
 import type {
@@ -165,7 +167,6 @@ export function SessionBrowser({
   projectIcons,
   className,
 }: SessionBrowserProps) {
-  const [openWorktrees, setOpenWorktrees] = useState<string[]>([])
   const { rows, hold } = useHeldEdits(incoming)
   const onRename =
     renameSession &&
@@ -327,7 +328,7 @@ export function SessionBrowser({
 
   const rollout = (group: SessionGroup, hidden: boolean) => {
     const project = worktreeProject(group)
-    const source = !hidden && project && group.hostId && openWorktrees.includes(group.key) ? worktreeSource?.(group.hostId) : undefined
+    const source = !hidden && project && group.hostId && isWorktreesOpen(config, group) ? worktreeSource?.(group.hostId) : undefined
     return source && project ? <WorktreeRollout source={source} project={project} className="mx-1" /> : null
   }
 
@@ -345,7 +346,7 @@ export function SessionBrowser({
     const target = group.hostId ? { hostId: group.hostId, cwd: group.cwd } : undefined
     const label = group.project ?? group.label ?? ''
     const worktrees = worktreeSource && group.hostId && worktreeProject(group) ? worktreeSource(group.hostId) : undefined
-    const rolledOut = openWorktrees.includes(group.key)
+    const rolledOut = isWorktreesOpen(config, group)
     return (
       <ProjectGroupHeader
         group={group}
@@ -360,7 +361,7 @@ export function SessionBrowser({
                 label={`Worktrees of ${label}`}
                 title={`${rolledOut ? 'Hide' : 'Show'} worktrees of ${label}`}
                 pressed={rolledOut}
-                onClick={() => setOpenWorktrees((open) => (rolledOut ? open.filter((key) => key !== group.key) : [...open, group.key]))}
+                onClick={() => onConfigChange(toggleWorktreesOpen(config, group))}
               >
                 <GitBranch className="size-3" />
               </HeadingAction>

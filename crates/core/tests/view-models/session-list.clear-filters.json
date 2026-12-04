@@ -40,6 +40,9 @@
           "groupOrder": [
             "mac:/work/web",
             "mac:/work/api"
+          ],
+          "openWorktrees": [
+            "mac:/work/api"
           ]
         }
       ]
@@ -72,6 +75,9 @@
       "earlierOpen": true,
       "groupOrder": [
         "mac:/work/web",
+        "mac:/work/api"
+      ],
+      "openWorktrees": [
         "mac:/work/api"
       ]
     }

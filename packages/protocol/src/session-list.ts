@@ -131,6 +131,8 @@ export type ViewConfig = {
   sortBy: SortBy
   // `teamKey` values: the teams this client draws expanded rather than Auto. A viewing preference, never sent to the gateway.
   expandedTeams?: string[]
+  // `SessionGroup.key` values: the project headings whose worktrees this client rolls out. A viewing preference.
+  openWorktrees?: string[]
   // `SessionGroup.key` values: the project groups this client draws folded. A viewing preference too.
   collapsedGroups?: string[]
   // `sessionKey` values: the team members this client keeps drawn while their team is in Auto. A viewing preference.
@@ -576,6 +578,15 @@ export function toggleStepsExpanded(config: ViewConfig, row: Pick<SessionRow, 'h
   return { ...config, expandedSteps }
 }
 
+export function isWorktreesOpen(config: ViewConfig, group: Pick<SessionGroup, 'key'>): boolean {
+  return (config.openWorktrees ?? []).includes(group.key)
+}
+
+export function toggleWorktreesOpen(config: ViewConfig, group: Pick<SessionGroup, 'key'>): ViewConfig {
+  const held = config.openWorktrees ?? []
+  return { ...config, openWorktrees: held.includes(group.key) ? held.filter((k) => k !== group.key) : [...held, group.key] }
+}
+
 export function isGroupCollapsed(config: ViewConfig, group: Pick<SessionGroup, 'key'>): boolean {
   return (config.collapsedGroups ?? []).includes(group.key)
 }
@@ -816,5 +827,6 @@ export function clearFilters(config: ViewConfig): ViewConfig {
     expandedSteps: config.expandedSteps,
     earlierOpen: config.earlierOpen,
     groupOrder: config.groupOrder,
+    openWorktrees: config.openWorktrees,
   }
 }

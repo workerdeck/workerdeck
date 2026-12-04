@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import type { WorktreeArchivePreflight, WorktreeArchiveRefusal, WorktreeEntry, WorktreeHome } from '@workerdeck/protocol'
-import { Archive, GitBranch, Lock, Users, X } from 'lucide-react'
+import { Archive, GitBranch, Lock, RefreshCw, Users, X } from 'lucide-react'
 import { Button } from '../ui/Button.tsx'
 import { Spinner } from '../ui/Spinner.tsx'
 import { Tip } from '../ui/Tooltip.tsx'
@@ -76,12 +77,11 @@ export interface WorktreeListProps {
   onArchive?: (path: string) => void
   onConfirm?: (path: string) => void
   onCancel?: () => void
+  onRefresh?: () => void
   className?: string
 }
 
-const IGNORED_SHOWN = 12
-
-export function WorktreeList({ worktrees, step, onArchive, onConfirm, onCancel, className }: WorktreeListProps) {
+export function WorktreeList({ worktrees, step, onArchive, onConfirm, onCancel, onRefresh, className }: WorktreeListProps) {
   const stepPath = step ? ('preflight' in step ? step.preflight.path : step.path) : undefined
   const busy = step?.kind === 'checking' || step?.kind === 'archiving'
   return (
@@ -94,7 +94,7 @@ export function WorktreeList({ worktrees, step, onArchive, onConfirm, onCancel, 
               <Tip content={<WorktreeTip entry={entry} />} render={<div className="flex min-w-0 flex-1 items-center gap-1.5 py-1 pr-1 pl-3.5" />}>
                 <GitBranch className="size-[11px] shrink-0 text-fg-4" />
                 <span className="min-w-0 shrink truncate text-fg-2">{entry.name}</span>
-                <span className="min-w-0 flex-1 truncate text-fg-4">{entry.branch ?? entry.head ?? 'detached'}</span>
+                <span className="min-w-0 flex-1 truncate text-fg-4">{entry.branch ?? entry.head?.slice(0, 7) ?? 'detached'}</span>
                 <WorktreeGlyphs entry={entry} />
               </Tip>
               {!entry.primary && onArchive && !own ? (
@@ -107,9 +107,24 @@ export function WorktreeList({ worktrees, step, onArchive, onConfirm, onCancel, 
                     event.stopPropagation()
                     onArchive(entry.path)
                   }}
-                  className="shrink-0 px-1 leading-none text-fg-4 opacity-0 outline-none group-hover/wt:opacity-100 hover:text-fg-1 focus-visible:opacity-100 disabled:opacity-0"
+                  className="shrink-0 px-1 leading-none text-fg-4 opacity-0 outline-none group-hover/wt:opacity-100 hover:text-fg-1 focus-visible:opacity-100 pointer-coarse:opacity-100 disabled:opacity-0"
                 >
                   <Archive className="size-3" />
+                </button>
+              ) : null}
+              {entry.primary && onRefresh ? (
+                <button
+                  type="button"
+                  aria-label="Reread worktrees"
+                  title="Reread worktrees"
+                  disabled={busy}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onRefresh()
+                  }}
+                  className="shrink-0 px-1 leading-none text-fg-4 opacity-0 outline-none group-hover/wt:opacity-100 hover:text-fg-1 focus-visible:opacity-100 pointer-coarse:opacity-100 disabled:opacity-0"
+                >
+                  <RefreshCw className="size-3" />
                 </button>
               ) : null}
             </div>
@@ -194,28 +209,31 @@ function ArchiveStep({ step, onConfirm, onCancel }: { step: WorktreeArchiveStep;
   }
   const ignored = preflight.ignored
   const keep = worktreeKeepText(preflight)
+  const [listed, setListed] = useState(false)
   return (
     <div className="flex flex-col gap-0.5 py-0.5 pr-1.5 pl-7 text-micro text-fg-3">
       <span>
         {ignored.length ? (
-          <Tip
-            content={
-              <ul className="font-mono">
-                {ignored.slice(0, IGNORED_SHOWN).map((path) => (
-                  <li key={path}>{path}</li>
-                ))}
-                {ignored.length > IGNORED_SHOWN ? <li className="text-fg-4">and {ignored.length - IGNORED_SHOWN} more</li> : null}
-              </ul>
-            }
-            render={<span className="underline decoration-dotted underline-offset-2" />}
+          <button
+            type="button"
+            aria-expanded={listed}
+            onClick={() => setListed(!listed)}
+            className="underline decoration-dotted underline-offset-2 outline-none hover:text-fg-1 focus-visible:text-fg-1"
           >
             {ignored.length} ignored {ignored.length === 1 ? 'path' : 'paths'} deleted.
-          </Tip>
+          </button>
         ) : (
           'Nothing ignored to delete.'
         )}{' '}
         {keep} Agents on other gateways are not shown.
       </span>
+      {listed ? (
+        <ul className="max-h-40 overflow-y-auto font-mono text-fg-4">
+          {ignored.map((path) => (
+            <li key={path}>{path}</li>
+          ))}
+        </ul>
+      ) : null}
       <span className="flex justify-end gap-1">
         <Button variant="destructive" size="xs" onClick={() => onConfirm?.(preflight.path)}>
           Archive

@@ -708,6 +708,7 @@ const SESSION_LIST: VmCase[] = [
           collapsedGroups: ['mac:/work/web'],
           earlierOpen: true,
           groupOrder: ['mac:/work/web', 'mac:/work/api'],
+          openWorktrees: ['mac:/work/api'],
         }),
       ],
     ],

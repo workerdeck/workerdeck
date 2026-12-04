@@ -1,5 +1,5 @@
 import { Archive, ArchiveRestore, Layers, Plug } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { WorkerDeckClient } from '@workerdeck/client'
 import { DEFAULT_VIEW_CONFIG, splitArchived, type SessionRow } from '@workerdeck/protocol'
 import type { SidebarState, SidebarToHost, SurfaceTarget } from '../../src/bridge-protocol.ts'
@@ -121,10 +121,12 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
         : undefined,
     [bridge, avatarBaseUrl],
   )
+  const hostsRef = useRef(hosts)
+  hostsRef.current = hosts
   const worktreeClients = useMemo(() => {
     const clients = new Map<string, WorkerDeckClient>()
     return (hostId: string) => {
-      const baseUrl = hosts.find((h) => h.id === hostId)?.baseUrl
+      const baseUrl = hostsRef.current.find((h) => h.id === hostId)?.baseUrl
       if (!baseUrl) {
         return undefined
       }
@@ -132,7 +134,7 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
       clients.set(baseUrl, held)
       return held
     }
-  }, [bridge, hosts])
+  }, [bridge])
   const postRow = <K extends RowMessage['kind']>(kind: K, row: SessionRow, extra: RowExtra<K>) =>
     bridge.post({ kind, hostId: row.hostId, sessionId: row.info.id, ...extra } as RowMessage)
 
