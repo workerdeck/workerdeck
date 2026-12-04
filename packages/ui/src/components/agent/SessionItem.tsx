@@ -232,7 +232,8 @@ export function SessionItem({
         <AgentAvatar
           row={row}
           size={28}
-          {...(variant === 'member' ? {} : { state: badgeState, context: true })}
+          context
+          {...(variant === 'member' ? {} : { state: badgeState })}
           className={cn(quietAvatar)}
         />
         <div className={cn('flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden', info.engineAsleep && 'opacity-60')}>
