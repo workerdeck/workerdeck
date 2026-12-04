@@ -207,9 +207,21 @@ function ArchiveStep({ step, onConfirm, onCancel }: { step: WorktreeArchiveStep;
       </div>
     )
   }
+  return <ArchiveConfirm key={preflight.path} preflight={preflight} onConfirm={onConfirm} onCancel={onCancel} />
+}
+
+function ArchiveConfirm({
+  preflight,
+  onConfirm,
+  onCancel,
+}: {
+  preflight: WorktreeArchivePreflight
+  onConfirm?: (path: string) => void
+  onCancel?: () => void
+}) {
+  const [listed, setListed] = useState(false)
   const ignored = preflight.ignored
   const keep = worktreeKeepText(preflight)
-  const [listed, setListed] = useState(false)
   return (
     <div className="flex flex-col gap-0.5 py-0.5 pr-1.5 pl-7 text-micro text-fg-3">
       <span>
