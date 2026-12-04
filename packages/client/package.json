@@ -27,7 +27,7 @@
     "@workerdeck/protocol": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "@types/ws": "^8.18.2",
     "@workerdeck/core": "workspace:*",
     "@workerdeck/server": "workspace:*",
