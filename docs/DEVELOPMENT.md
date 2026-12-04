@@ -183,11 +183,18 @@ loop and not a deployment strategy. The invariants that bite are in
 
 ## Safe restarts across the fleet
 
-Tobias's dev gateway hosts other projects' agents, and the decks (mini, MAGWIN) host more. A hot
-reload carries turns, engine children and PTY shells, but a generation that fails to start holds
-every session unreachable until the next good reload; a restart ends every turn and every PTY
-shell on that gateway. The WorkerDeck lead agent (WD-Lead) coordinates
-these, and **only with Tobias's approval**. The procedure, run before any reload or restart:
+Tobias's dev gateway hosts other projects' agents, and the decks (mini, MAGWIN) host more. Both
+reloads and restarts are always Tobias's to run by hand; an agent never sends SIGUSR2 or restarts a
+gateway.
+
+**A reload needs no fleet pause.** It carries turns, engine children and PTY shells. What it does
+not carry: a provider (AI SDK) session, whose turn in flight is interrupted and persisted
+(GOTCHAS § Hot reload), and a carried session keeps running the engine code it was born with. A
+generation that fails to start holds every session unreachable until the next good reload. So when
+a change needs a reload, the agent tells Tobias and names any provider session with a live turn.
+
+**A restart ends every turn and every PTY shell** on that gateway, and Tobias pauses the fleet
+himself first. When he asks the lead agent (WD-Lead) to coordinate it instead, the procedure is:
 
 1. **Inventory.** `peers_list` shows every session on this gateway and, through the relay, the
    others. `peers_peek` each one that matters: `status` says whether a turn runs, but an idle
@@ -210,8 +217,7 @@ these, and **only with Tobias's approval**. The procedure, run before any reload
    other teams are not in your list (`teamReaches`), so for them you have only their lead's word;
    say so.
 6. **Report to Tobias** that the fleet is paused, with the bring-back steps, and let him do the
-   laptop restart or approve the reload himself. Never send SIGUSR2 or restart the laptop gateway
-   on your own.
+   restart.
 
 ## Testing
 
