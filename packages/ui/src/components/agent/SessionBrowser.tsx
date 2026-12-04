@@ -246,12 +246,12 @@ export function SessionBrowser({
       const result = joinDrop(dragged, lead, relays)
       return typeof result === 'string' ? result : true
     }
-    const leadLane = item.lead ? rowsAt.find((row) => row.key === item.lead)?.lane : undefined
+    const leadShown = item.lead !== undefined && rowsAt.some((row) => row.key === item.lead)
     return sessionTarget(rowsAt, y, current, {
       dragged: item.key,
       origin,
       joinable,
-      team: item.lead && team && leadLane ? { lane: teamLane(item.lead), lead: item.lead, leadLane, ...team } : undefined,
+      team: item.lead && team && leadShown ? { lane: teamLane(item.lead), lead: item.lead, ...team } : undefined,
     })
   }
 
@@ -455,6 +455,8 @@ export function SessionBrowser({
                   }}
                   row={member}
                   variant={variant}
+                  showProject={group.earlier === true}
+                  showGateway={group.earlier && gateways > 1}
                   active={isActive(member)}
                   activeSubagentId={activeSubagentId}
                   activeShellId={activeShellId}
@@ -579,6 +581,8 @@ function iconSrcOf(row: SessionRow | undefined, icons: Record<string, string> | 
 }
 
 interface SessionRowItemProps {
+  showProject?: boolean
+  showGateway?: boolean
   row: SessionRow
   variant?: 'card' | 'member'
   teamTray?: ReactNode
@@ -639,6 +643,8 @@ function SessionRowItem({
   onKillShell,
   onShellAgentWrite,
   onShellKeepAwake,
+  showProject = false,
+  showGateway = false,
 }: SessionRowItemProps) {
   const item = (
     <SessionItem
@@ -653,8 +659,8 @@ function SessionRowItem({
       now={now}
       showTime={showTime}
       rootAttributes={rootAttributes}
-      showGateway={false}
-      showProject={false}
+      showGateway={showGateway}
+      showProject={showProject}
       expandedSteps={expandedSteps}
       onToggleSteps={onToggleSteps}
       onSelect={(modifiers) => onSelect?.(row, modifiers)}

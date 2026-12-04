@@ -16,7 +16,7 @@ export type SessionDragContext = {
   // `true` joins the target's team, a string is why it may not, undefined when the target leads no team at all.
   joinable: (target: string) => true | string | undefined
   // Set for a member: its team's lane, its lead's row and the vertical extent of the team's block.
-  team?: { lane: string; lead: string; leadLane: string; top: number; bottom: number }
+  team?: { lane: string; lead: string; top: number; bottom: number }
 }
 
 export function sameSlot(a: Slot, b: Slot): boolean {

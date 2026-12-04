@@ -227,7 +227,7 @@ const SCOPE: WorkspaceScope = { label: 'workerdeck', roots: [{ path: '/work/work
 function groupCases(): VmCase[] {
   const calls: unknown[][] = []
   const cases: VmCase[] = []
-  for (const sortBy of ['recent', 'name', 'gateway', 'adapter', 'state'] as const) {
+  for (const sortBy of ['recent', 'name', 'adapter', 'state'] as const) {
     calls.push([ROWS, config({ sortBy }), { relayHosts: { mini: 'mac' } }])
   }
   cases.push({ module: 'session-list', name: 'group-matrix', fn: 'groupRows', calls })
@@ -356,6 +356,7 @@ const SESSION_LIST: VmCase[] = [
       [undefined],
       [{}],
       [{ sortBy: 'project' }],
+      [{ sortBy: 'gateway' }],
       [{ sortBy: 'name', groupOrder: ['mac:/work/api', 'box:C:/work/api'] }],
       [{ groupOrder: { project: ['mac:/work/api'] } }],
       [{ groupOrder: ['mac:/work/api', 7] }],
@@ -706,6 +707,7 @@ const SESSION_LIST: VmCase[] = [
           expandedTeams: ['mac:ag-lead'],
           collapsedGroups: ['mac:/work/web'],
           earlierOpen: true,
+          groupOrder: ['mac:/work/web', 'mac:/work/api'],
         }),
       ],
     ],
@@ -1613,7 +1615,7 @@ const DRAG_ROWS = [
   { key: 'earlier', lane: 'a', kind: 'pinned', top: 260, height: 20 },
 ]
 const DRAG_YS = [-10, 5, 25, 38, 52, 65, 110, 150, 175, 185, 198, 215, 230, 250, 265, 295, 330, 400]
-const TEAM_BLOCK = { lane: 'team:lead', lead: 'lead', leadLane: 'a', top: 20, bottom: 176 }
+const TEAM_BLOCK = { lane: 'team:lead', lead: 'lead', top: 20, bottom: 176 }
 const DRAG_CONTEXTS = [
   { dragged: 'm1', origin: { lane: 'team:lead', before: 'm2' }, joinable: { solo: true, plain: 'only an agent can lead a team' }, team: TEAM_BLOCK },
   { dragged: 'plain', origin: { lane: 'a', before: 'earlier' }, joinable: { lead: true, solo: 'Solo is a member of a team; teams are one level deep' } },

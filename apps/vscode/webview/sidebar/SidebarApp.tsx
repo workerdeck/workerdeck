@@ -50,7 +50,7 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [avatarFor, setAvatarFor] = useState<{ hostId: string; sessionId: string }>()
   const persisted = bridge.getState<Persisted>()
-  // Normalized: a config persisted by an older build is missing newer fields, or groups by the retired gateway facet.
+  // Normalized: a config persisted by an older build is missing newer fields.
   const [config, setConfig] = useState<ViewConfig>(() => (ARCHIVED ? ARCHIVED_CONFIG : normalizeViewConfig(persisted?.config)))
 
   // The view config outlives a reload - VS Code tears webviews down freely.
@@ -234,8 +234,8 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
                       siblings: move.siblings?.map((s) => ({ hostId: s.row.hostId, sessionId: s.row.info.id, order: s.order })),
                     })
             }
-            onCreateInGroup={(target) => bridge.post({ kind: 'wd-new-agent', hostId: target.hostId, cwd: target.cwd })}
-            worktreeSource={worktreeClients}
+            onCreateInGroup={ARCHIVED ? undefined : (target) => bridge.post({ kind: 'wd-new-agent', hostId: target.hostId, cwd: target.cwd })}
+            worktreeSource={ARCHIVED ? undefined : worktreeClients}
             emptyState={
               ARCHIVED ? (
                 <Empty

@@ -75,7 +75,6 @@
           "team": {
             "lane": "team:lead",
             "lead": "lead",
-            "leadLane": "a",
             "top": 20,
             "bottom": 176
           }
@@ -154,7 +153,6 @@
           "team": {
             "lane": "team:lead",
             "lead": "lead",
-            "leadLane": "a",
             "top": 20,
             "bottom": 176
           }
@@ -233,7 +231,6 @@
           "team": {
             "lane": "team:lead",
             "lead": "lead",
-            "leadLane": "a",
             "top": 20,
             "bottom": 176
           }

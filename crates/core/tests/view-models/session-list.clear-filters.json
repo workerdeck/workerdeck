@@ -36,7 +36,11 @@
           "collapsedGroups": [
             "mac:/work/web"
           ],
-          "earlierOpen": true
+          "earlierOpen": true,
+          "groupOrder": [
+            "mac:/work/web",
+            "mac:/work/api"
+          ]
         }
       ]
     ]
@@ -65,7 +69,11 @@
       "collapsedGroups": [
         "mac:/work/web"
       ],
-      "earlierOpen": true
+      "earlierOpen": true,
+      "groupOrder": [
+        "mac:/work/web",
+        "mac:/work/api"
+      ]
     }
   ]
 }

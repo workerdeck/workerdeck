@@ -59,7 +59,7 @@ describe('sessionTarget for a member', () => {
   ]
   const origin = { lane, before: 'm3' }
   const member = (over: Partial<SessionDragContext> = {}) =>
-    card({ dragged: 'm2', origin, team: { lane, lead: 'lead', leadLane: 'g', top: 0, bottom: 168 }, ...over })
+    card({ dragged: 'm2', origin, team: { lane, lead: 'lead', top: 0, bottom: 168 }, ...over })
 
   it('reorders inside its team', () => {
     expect(sessionTarget(list, 50, { slot: origin }, member()).slot).toEqual({ lane, before: 'm1' })

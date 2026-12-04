@@ -117,9 +117,9 @@ export function subagentLabel(sub: SubagentInfo): string {
 }
 
 export type Facet = 'gateway' | 'adapter' | 'state' | 'project'
-export type SortBy = 'recent' | 'name' | Exclude<Facet, 'project'>
+export type SortBy = 'recent' | 'name' | 'adapter' | 'state'
 
-const SORT_BY: readonly SortBy[] = ['recent', 'name', 'gateway', 'adapter', 'state']
+const SORT_BY: readonly SortBy[] = ['recent', 'name', 'adapter', 'state']
 
 export type ViewConfig = {
   search: string
@@ -815,5 +815,6 @@ export function clearFilters(config: ViewConfig): ViewConfig {
     pinnedMembers: config.pinnedMembers,
     expandedSteps: config.expandedSteps,
     earlierOpen: config.earlierOpen,
+    groupOrder: config.groupOrder,
   }
 }

@@ -230,10 +230,13 @@ describe('clearFilters', () => {
   })
 
   it('keeps what the reader folded, which is layout too', () => {
-    const next = clearFilters(config({ search: 'x', expandedTeams: ['mac:A'], collapsedGroups: ['mac:/work/alpha'], earlierOpen: true }))
+    const next = clearFilters(
+      config({ search: 'x', expandedTeams: ['mac:A'], collapsedGroups: ['mac:/work/alpha'], earlierOpen: true, groupOrder: ['mac:/work/beta'] }),
+    )
     expect(next.expandedTeams).toEqual(['mac:A'])
     expect(next.collapsedGroups).toEqual(['mac:/work/alpha'])
     expect(next.earlierOpen).toBe(true)
+    expect(next.groupOrder).toEqual(['mac:/work/beta'])
   })
 })
 
