@@ -23,7 +23,7 @@ const GITDIR_RE = /^gitdir:[ \t]*([^\r\n]+?)[ \t]*\r?$/m
 const HEAD_BRANCH_RE = /^ref:[ \t]*refs\/heads\/([^\r\n]+?)[ \t]*\r?$/m
 const MAX_BRANCH_CHARS = 255
 // oxlint-disable-next-line no-control-regex
-const CONTROL_RE = /[\u0000-\u001f\u007f]/
+export const CONTROL_RE = /[\u0000-\u001f\u007f]/
 
 const DEFAULT_TTL_MS = 30_000
 const SWEEP_ABOVE = 256

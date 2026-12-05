@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { WORKTREES_ARCHIVE_ROUTE } from '@workerdeck/protocol'
 import type { ServerContext } from '../context.ts'
-import { fail, json, readJsonBody, requireMethod } from '../lib/http.ts'
+import { absolutePath, json, readJsonBody, requireMethod } from '../lib/http.ts'
 import type { WorktreeService } from '../services/worktrees.ts'
 
 export async function handleWorktrees(
@@ -28,16 +28,9 @@ export async function handleWorktrees(
 }
 
 function param(url: URL, name: string): string {
-  return absolute(url.searchParams.get(name), name)
+  return absolutePath(url.searchParams.get(name), name)
 }
 
 function field(body: Record<string, unknown>, name: string): string {
-  return absolute(typeof body[name] === 'string' ? body[name] : null, name)
-}
-
-function absolute(value: string | null, name: string): string {
-  if (!value || !value.startsWith('/') || value.includes('\0')) {
-    fail(400, `${name} must be an absolute path`)
-  }
-  return value
+  return absolutePath(body[name], name)
 }

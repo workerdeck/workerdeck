@@ -2,11 +2,9 @@ import { realpathSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { FOLDER_MISSING_CODE, isProjectGlyph, PROJECT_NAME_MAX, projectArchiveKey } from '@workerdeck/protocol'
 import type { ServerContext } from '../context.ts'
-import { fail, json, readJsonBody, requireMethod } from '../lib/http.ts'
-import { sessionCwdAllowed } from '../services/project-info.ts'
+import { absolutePath, fail, json, readJsonBody, requireMethod } from '../lib/http.ts'
+import { CONTROL_RE, sessionCwdAllowed } from '../services/project-info.ts'
 
-// oxlint-disable-next-line no-control-regex
-const CONTROL_RE = /[\u0000-\u001f\u007f]/
 const MAX_ROOT_CHARS = 4096
 
 export async function handleProjectIdentity(ctx: ServerContext, req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -18,7 +16,7 @@ export async function handleProjectIdentity(ctx: ServerContext, req: IncomingMes
     return
   }
   const body = await readJsonBody(req, ctx.maxBodyBytes)
-  const dir = allowedDir(ctx, typeof body.dir === 'string' ? body.dir : null)
+  const dir = allowedDir(ctx, body.dir)
   const name = optionalString(body.name, 'name')?.trim() || undefined
   const glyph = optionalString(body.glyph, 'glyph') || undefined
   if (name !== undefined && (name.length > PROJECT_NAME_MAX || CONTROL_RE.test(name))) {
@@ -34,25 +32,24 @@ export async function handleProjectIdentity(ctx: ServerContext, req: IncomingMes
 export async function handleProjectArchive(ctx: ServerContext, req: IncomingMessage, res: ServerResponse): Promise<void> {
   requireMethod(req, 'PUT')
   const body = await readJsonBody(req, ctx.maxBodyBytes)
-  if (typeof body.root !== 'string' || !body.root.startsWith('/') || body.root.length > MAX_ROOT_CHARS || CONTROL_RE.test(body.root)) {
+  const requested = absolutePath(body.root, 'root')
+  if (requested.length > MAX_ROOT_CHARS || CONTROL_RE.test(requested)) {
     fail(400, 'root must be an absolute path')
   }
   if (typeof body.archived !== 'boolean') {
     fail(400, 'archived must be a boolean')
   }
-  const root = projectArchiveKey({ cwd: body.root })
+  const root = projectArchiveKey({ cwd: requested })
   ctx.projectArchive.set(root, body.archived)
   json(res, 200, { root, archived: body.archived })
 }
 
 // Answers the canonical path the roots check used: `PUT` writes there, `GET` echoes the caller's own `dir`.
-function allowedDir(ctx: ServerContext, value: string | null): string {
-  if (!value || !value.startsWith('/') || value.includes('\0')) {
-    fail(400, 'dir must be an absolute path')
-  }
+function allowedDir(ctx: ServerContext, value: unknown): string {
+  const dir = absolutePath(value, 'dir')
   let real: string
   try {
-    real = realpathSync(value)
+    real = realpathSync(dir)
   } catch {
     fail(404, 'the folder does not exist', FOLDER_MISSING_CODE)
   }

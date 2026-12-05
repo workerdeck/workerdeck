@@ -52,6 +52,13 @@ export function fail(status: number, message: string, code?: string, details?: R
   throw new HttpError(status, message, code, details)
 }
 
+export function absolutePath(value: unknown, name: string): string {
+  if (typeof value !== 'string' || !value.startsWith('/') || value.includes('\0')) {
+    fail(400, `${name} must be an absolute path`)
+  }
+  return value
+}
+
 export function requireMethod(req: IncomingMessage, ...methods: string[]): void {
   if (!methods.includes(req.method ?? '')) {
     fail(405, 'method not allowed')
