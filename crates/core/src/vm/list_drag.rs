@@ -224,13 +224,6 @@ pub fn session_target(rows: &[DragRow], y: f64, current: &DragTarget, ctx: &Sess
     slot_only(current.slot.clone())
 }
 
-pub fn group_slot(rows: &[DragRow], y: f64, current: &Slot, dragged: &str) -> Slot {
-    match hit_at(rows, y, dragged) {
-        Some(hit) => halves(rows, hit, y, dragged),
-        None => current.clone(),
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SiblingOrder {
     pub index: usize,

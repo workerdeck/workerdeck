@@ -32,7 +32,7 @@ import {
   toggleGroupCollapsed,
   toggleStepsExpanded,
   expandedStepsOf,
-  moveGroup,
+  placeGroup,
   orderGroups,
   resetGroupOrder,
   visibleShells,
@@ -621,10 +621,10 @@ describe('project group order', () => {
   it('keeps the ranked order until the operator moves a group, and keeps Earlier last', () => {
     const ranked = [g('a'), g('b'), g('c'), g('earlier', true)]
     expect(keys(orderGroups(ranked, DEFAULT_VIEW_CONFIG))).toEqual(['a', 'b', 'c', 'earlier'])
-    const down = moveGroup(DEFAULT_VIEW_CONFIG, ranked, 'a', 'c')
+    const down = placeGroup(DEFAULT_VIEW_CONFIG, ranked, 'a', undefined)
     expect(down.groupOrder).toEqual(['b', 'c', 'a'])
     expect(keys(orderGroups(ranked, down))).toEqual(['b', 'c', 'a', 'earlier'])
-    const up = moveGroup(down, orderGroups(ranked, down), 'a', 'b')
+    const up = placeGroup(down, orderGroups(ranked, down), 'a', 'b')
     expect(up.groupOrder).toEqual(['a', 'b', 'c'])
   })
 
@@ -636,7 +636,7 @@ describe('project group order', () => {
 
   it('keeps hidden keys at the end, and resets to the ranked order', () => {
     const stored: ViewConfig = { ...DEFAULT_VIEW_CONFIG, groupOrder: ['c', 'gone', 'b'] }
-    const moved = moveGroup(stored, [g('c'), g('b')], 'b', 'c')
+    const moved = placeGroup(stored, [g('c'), g('b')], 'b', 'c')
     expect(moved.groupOrder).toEqual(['b', 'c', 'gone'])
     expect(resetGroupOrder(moved)).not.toHaveProperty('groupOrder')
     expect(resetGroupOrder(DEFAULT_VIEW_CONFIG)).toBe(DEFAULT_VIEW_CONFIG)

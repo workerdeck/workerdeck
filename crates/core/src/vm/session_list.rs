@@ -834,17 +834,14 @@ pub fn order_groups(groups: &[SessionGroup], config: &ViewConfig) -> Vec<Session
     out.into_iter().cloned().chain(groups.iter().filter(|g| g.earlier == Some(true)).cloned()).collect()
 }
 
-// `drawn` is the list as `order_groups` returned it: a drop further down lands after the target, further up before it.
-pub fn move_group(config: &ViewConfig, drawn: &[SessionGroup], key: &str, onto: &str) -> ViewConfig {
-    if key == onto {
+// Puts `key` before `before` (or last) in the drawn order; keys of groups a filter hides keep their place at the end.
+pub fn place_group(config: &ViewConfig, drawn: &[SessionGroup], key: &str, before: Option<&str>) -> ViewConfig {
+    let keys: Vec<&str> = drawn.iter().filter(|g| g.earlier != Some(true)).map(|g| g.key.as_str()).collect();
+    if !keys.contains(&key) {
         return config.clone();
     }
-    let keys: Vec<&str> = drawn.iter().filter(|g| g.earlier != Some(true)).map(|g| g.key.as_str()).collect();
-    let (Some(from), Some(to)) = (keys.iter().position(|k| *k == key), keys.iter().position(|k| *k == onto)) else {
-        return config.clone();
-    };
     let mut order: Vec<String> = keys.iter().filter(|k| **k != key).map(|k| (*k).to_owned()).collect();
-    let at = order.iter().position(|k| k == onto).unwrap_or(0) + usize::from(from < to);
+    let at = before.and_then(|before| order.iter().position(|k| k == before)).unwrap_or(order.len());
     order.insert(at, key.to_owned());
     let hidden = config.group_order.iter().flatten().filter(|k| !keys.contains(&k.as_str())).cloned();
     order.extend(hidden);

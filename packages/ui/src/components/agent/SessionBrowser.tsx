@@ -23,6 +23,7 @@ import {
   isWorktreesOpen,
   toggleWorktreesOpen,
   toggleStepsExpanded,
+  placeGroup,
 } from '@workerdeck/protocol'
 import type {
   FoldableStepKind,
@@ -46,7 +47,7 @@ import { FoldButton, GroupHeading, HeadingAction, ProjectGroupHeader } from './S
 import { useListDrag, type DragCue, type DragItem } from './use-list-drag.tsx'
 import { crossOwnerDrop, joinDrop, memberDrop, type TeamMove } from '../../lib/team-drop.ts'
 import { teamMovePatches, useHeldEdits } from '../../lib/held-edits.ts'
-import { groupSlot, placeGroup, sameSlot, sessionTarget, type DragTarget, type Slot } from '../../lib/row-drag.ts'
+import { groupSlot, sameSlot, sessionTarget, type DragTarget, type Slot } from '../../lib/row-drag.ts'
 import { cn } from '../../lib/utils.ts'
 
 export { SessionStatusIcon } from './SessionStatusIcon.tsx'

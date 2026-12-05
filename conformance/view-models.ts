@@ -641,13 +641,14 @@ const SESSION_LIST: VmCase[] = [
   },
   {
     module: 'session-list',
-    name: 'move-group',
-    fn: 'moveGroup',
+    name: 'place-group',
+    fn: 'placeGroup',
     calls: [
       [config(), GROUPS, 'mac:/work/api', 'mac:/work/web'],
       [config(), GROUPS, 'box:C:/work/api', 'mac:/work/docs'],
-      [config(), GROUPS, 'mac:/work/web', 'mac:/work/web'],
+      [config(), GROUPS, 'mac:/work/web', undefined],
       [config(), GROUPS, 'mac:/work/web', 'earlier'],
+      [config(), GROUPS, 'earlier', 'mac:/work/web'],
       [config({ groupOrder: ['hidden-a', 'mac:/work/docs'] }), GROUPS, 'mac:/work/docs', 'box:C:/work/api'],
     ],
   },
@@ -1628,12 +1629,6 @@ const LIST_DRAG: VmCase[] = [
     calls: DRAG_CONTEXTS.flatMap((ctx) =>
       [5, 175, 400].map((y) => [DRAG_ROWS, y, { slot: { lane: 'a', before: 'solo' }, leave: true }, ctx]),
     ),
-  },
-  {
-    module: 'list-drag',
-    name: 'group-slot',
-    fn: 'groupSlot',
-    calls: DRAG_YS.map((y) => [DRAG_ROWS.map((drag) => ({ ...drag, lane: 'groups' })), y, { lane: 'groups' }, 'lead']),
   },
   { module: 'list-drag', name: 'origin-slot', fn: 'originSlot', calls: [[DRAG_ROWS, 'm1'], [DRAG_ROWS, 'm3'], [DRAG_ROWS, 'plain'], [DRAG_ROWS, 'gone']] },
   {

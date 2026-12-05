@@ -1,6 +1,6 @@
 {
   "input": {
-    "fn": "moveGroup",
+    "fn": "placeGroup",
     "calls": [
       [
         {
@@ -123,7 +123,7 @@
           }
         ],
         "mac:/work/web",
-        "mac:/work/web"
+        null
       ],
       [
         {
@@ -165,6 +165,47 @@
         ],
         "mac:/work/web",
         "earlier"
+      ],
+      [
+        {
+          "search": "",
+          "gateways": [],
+          "adapters": [],
+          "states": [],
+          "projects": [],
+          "scoped": true,
+          "sortBy": "recent"
+        },
+        [
+          {
+            "key": "mac:/work/api",
+            "label": "api",
+            "rows": []
+          },
+          {
+            "key": "mac:/work/docs",
+            "label": "docs",
+            "rows": []
+          },
+          {
+            "key": "mac:/work/web",
+            "label": "web",
+            "rows": []
+          },
+          {
+            "key": "box:C:/work/api",
+            "label": "api",
+            "rows": []
+          },
+          {
+            "key": "earlier",
+            "label": "Earlier",
+            "rows": [],
+            "earlier": true
+          }
+        ],
+        "earlier",
+        "mac:/work/web"
       ],
       [
         {
@@ -224,8 +265,8 @@
       "sortBy": "recent",
       "groupOrder": [
         "mac:/work/docs",
-        "mac:/work/web",
         "mac:/work/api",
+        "mac:/work/web",
         "box:C:/work/api"
       ]
     },
@@ -251,7 +292,28 @@
       "states": [],
       "projects": [],
       "scoped": true,
-      "sortBy": "recent"
+      "sortBy": "recent",
+      "groupOrder": [
+        "mac:/work/api",
+        "mac:/work/docs",
+        "box:C:/work/api",
+        "mac:/work/web"
+      ]
+    },
+    {
+      "search": "",
+      "gateways": [],
+      "adapters": [],
+      "states": [],
+      "projects": [],
+      "scoped": true,
+      "sortBy": "recent",
+      "groupOrder": [
+        "mac:/work/api",
+        "mac:/work/docs",
+        "box:C:/work/api",
+        "mac:/work/web"
+      ]
     },
     {
       "search": "",
@@ -273,8 +335,8 @@
       "groupOrder": [
         "mac:/work/api",
         "mac:/work/web",
-        "box:C:/work/api",
         "mac:/work/docs",
+        "box:C:/work/api",
         "hidden-a"
       ]
     }

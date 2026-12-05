@@ -155,7 +155,7 @@ fn session_list(fn_name: &str, a: &Args) -> Value {
                 .collect::<Vec<_>>())
         }
         "orderGroups" => out(sl::order_groups(&a.get::<Vec<sl::SessionGroup>>(0), &a.get(1))),
-        "moveGroup" => out(sl::move_group(&a.get(0), &a.get::<Vec<sl::SessionGroup>>(1), &a.str(2).unwrap(), &a.str(3).unwrap())),
+        "placeGroup" => out(sl::place_group(&a.get(0), &a.get::<Vec<sl::SessionGroup>>(1), &a.str(2).unwrap(), a.str(3).as_deref())),
         "resetGroupOrder" => out(sl::reset_group_order(&a.get(0))),
         "toggleGroupCollapsed" => out(sl::toggle_group_collapsed(&a.get(0), a.raw(1)["key"].as_str().unwrap())),
         "isGroupCollapsed" => out(sl::is_group_collapsed(&a.get(0), a.raw(1)["key"].as_str().unwrap())),
@@ -497,7 +497,6 @@ fn list_drag_fn(fn_name: &str, a: &Args) -> Value {
     use wd_native::vm::list_drag as ld;
     match fn_name {
         "sessionTargetOf" => out(ld::session_target(&a.get::<Vec<ld::DragRow>>(0), a.get(1), &a.get(2), &a.get(3))),
-        "groupSlot" => out(ld::group_slot(&a.get::<Vec<ld::DragRow>>(0), a.get(1), &a.get(2), &a.str(3).unwrap())),
         "originSlot" => out(ld::origin_slot(&a.get::<Vec<ld::DragRow>>(0), &a.str(1).unwrap())),
         "placeMemberOf" => out(ld::place_member(&a.get::<Vec<Option<f64>>>(0), a.get(1))),
         _ => panic!("list-drag.{fn_name} has no Rust binding"),

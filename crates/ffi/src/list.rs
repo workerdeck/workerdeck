@@ -869,7 +869,15 @@ impl SessionList {
         let mut state = self.state();
         let rows = state.rows();
         let drawn = state.drawn(&rows);
-        state.config = vm::move_group(&state.config, &drawn, &key, &onto);
+        let keys: Vec<&str> = drawn.iter().filter(|g| g.earlier != Some(true)).map(|g| g.key.as_str()).collect();
+        let (Some(from), Some(to)) = (keys.iter().position(|k| *k == key), keys.iter().position(|k| *k == onto)) else {
+            return;
+        };
+        if from == to {
+            return;
+        }
+        let before = if from < to { keys.get(to + 1).copied() } else { Some(onto.as_str()) };
+        state.config = vm::place_group(&state.config, &drawn, &key, before);
     }
 
     // Back to the default project order.

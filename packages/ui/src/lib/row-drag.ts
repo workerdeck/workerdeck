@@ -1,4 +1,3 @@
-import type { SessionGroup, ViewConfig } from '@workerdeck/protocol'
 import { dropZone } from './team-drop.ts'
 
 // `pinned` is a row nothing may land after (Earlier).
@@ -129,17 +128,4 @@ export function sessionTarget(rows: readonly DragRow[], y: number, current: Drag
 export function groupSlot(rows: readonly DragRow[], y: number, current: Slot, dragged: string): Slot {
   const hit = hitAt(rows, y, dragged)
   return hit ? halves(rows, hit, y, dragged) : current
-}
-
-// Puts `key` before `before` (or last) in the drawn order; keys of groups a filter hides keep their place at the end.
-export function placeGroup(config: ViewConfig, drawn: readonly SessionGroup[], key: string, before: string | undefined): ViewConfig {
-  const keys = drawn.filter((group) => !group.earlier).map((group) => group.key)
-  if (!keys.includes(key)) {
-    return config
-  }
-  const rest = keys.filter((k) => k !== key)
-  const at = before === undefined ? -1 : rest.indexOf(before)
-  const order = at < 0 ? [...rest, key] : [...rest.slice(0, at), key, ...rest.slice(at)]
-  const hidden = (config.groupOrder ?? []).filter((k) => !keys.includes(k))
-  return { ...config, groupOrder: [...order, ...hidden] }
 }

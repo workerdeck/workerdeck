@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { SessionGroup, ViewConfig } from '@workerdeck/protocol'
-import { groupSlot, originSlot, placeGroup, sessionTarget, type DragRow, type SessionDragContext } from '../src/lib/row-drag.ts'
+import { groupSlot, originSlot, sessionTarget, type DragRow, type SessionDragContext } from '../src/lib/row-drag.ts'
 
 function rows(lane: string, keys: string[], from = 0, height = 40): DragRow[] {
   return keys.map((key, i) => ({ key, lane, kind: 'row', top: from + i * height, height }))
@@ -87,15 +86,5 @@ describe('groupSlot', () => {
     expect(groupSlot(list, 25, { lane: 'groups', before: 'g2' }, 'g1')).toEqual({ lane: 'groups', before: 'g2' })
     expect(groupSlot(list, 55, { lane: 'groups', before: 'g2' }, 'g1')).toEqual({ lane: 'groups', before: 'earlier' })
     expect(groupSlot(list, 75, { lane: 'groups', before: 'g2' }, 'g1')).toEqual({ lane: 'groups', before: 'earlier' })
-  })
-})
-
-describe('placeGroup', () => {
-  const drawn = ['a', 'b', 'c'].map((key) => ({ key, rows: [] })) as SessionGroup[]
-  const config = { groupOrder: ['a', 'b', 'c', 'gone'] } as unknown as ViewConfig
-
-  it('puts the group before another, or last, keeping hidden keys at the end', () => {
-    expect(placeGroup(config, drawn, 'c', 'a').groupOrder).toEqual(['c', 'a', 'b', 'gone'])
-    expect(placeGroup(config, drawn, 'a', undefined).groupOrder).toEqual(['b', 'c', 'a', 'gone'])
   })
 })

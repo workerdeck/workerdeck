@@ -611,19 +611,15 @@ export function orderGroups(groups: readonly SessionGroup[], config: ViewConfig)
 
 // `drawn` is the list as `orderGroups` returned it. Dropping on a group further down lands after it, further up
 // before it, so every slot is reachable. Keys of groups a filter hides keep their place at the end.
-export function moveGroup(config: ViewConfig, drawn: readonly SessionGroup[], key: string, onto: string): ViewConfig {
-  if (key === onto) {
-    return config
-  }
+// Puts `key` before `before` (or last) in the drawn order; keys of groups a filter hides keep their place at the end.
+export function placeGroup(config: ViewConfig, drawn: readonly SessionGroup[], key: string, before: string | undefined): ViewConfig {
   const keys = drawn.filter((group) => !group.earlier).map((group) => group.key)
-  const from = keys.indexOf(key)
-  const to = keys.indexOf(onto)
-  if (from < 0 || to < 0) {
+  if (!keys.includes(key)) {
     return config
   }
   const rest = keys.filter((k) => k !== key)
-  const at = rest.indexOf(onto) + (from < to ? 1 : 0)
-  const order = [...rest.slice(0, at), key, ...rest.slice(at)]
+  const at = before === undefined ? -1 : rest.indexOf(before)
+  const order = at < 0 ? [...rest, key] : [...rest.slice(0, at), key, ...rest.slice(at)]
   const hidden = (config.groupOrder ?? []).filter((k) => !keys.includes(k))
   return { ...config, groupOrder: [...order, ...hidden] }
 }

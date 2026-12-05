@@ -343,6 +343,8 @@ fn headings_reorder_by_drop_and_reset() {
     list.move_group(before[0].clone(), before[1].clone());
     assert_eq!(keys(&list), vec![before[1].clone(), before[0].clone()]);
     assert!(list.group_order_customized());
+    list.move_group(before[0].clone(), before[1].clone());
+    assert_eq!(keys(&list), before);
     list.reset_group_order();
     assert_eq!(keys(&list), before);
 }
