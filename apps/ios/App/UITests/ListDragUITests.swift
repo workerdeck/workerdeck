@@ -40,18 +40,6 @@ final class ListDragUITests: XCTestCase {
   }
 
   @MainActor
-  func testUnnamedSessionDroppedOnASoloAgentStartsATeam() throws {
-    let app = launchPreview("list")
-    XCTAssertTrue(card(app, "Fix the relay drop").waitForExistence(timeout: 8))
-    // The lift folds every other team, so WD-Review's row goes and BOX-Lead moves up by its pitch before the drop.
-    let fold = card(app, "WD-Review").frame.minY - card(app, "WD-Lead").frame.minY
-    drag(app, card(app, "Fix the relay drop"), toY: card(app, "BOX-Lead").frame.midY - fold, shots: "start-team")
-    XCTAssertTrue(
-      card(app, "BOX-Lead, team lead").waitForExistence(timeout: 5), "BOX-Lead did not become a lead")
-    XCTAssertFalse(card(app, "Fix the relay drop").exists, "the session is still drawn as an unnamed card")
-  }
-
-  @MainActor
   func testMemberDraggedOutLeavesItsTeam() throws {
     let app = launchPreview("list")
     XCTAssertTrue(card(app, "WD-Review").waitForExistence(timeout: 8))

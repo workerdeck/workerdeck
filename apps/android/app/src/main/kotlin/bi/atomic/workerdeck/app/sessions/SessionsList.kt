@@ -132,7 +132,7 @@ private fun Chromed(row: ListRow, team: String?, shape: Shape, tones: ListTones,
 }
 
 // The web `FacetGroupHeader`: fold chevron, project icon, label (capitals for a facet), gateway badge, count, the
-// folded summary, and `+` for a new session in a project. A reorderable heading drags onto another.
+// folded summary, and `+` for a new agent in a project. A reorderable heading drags onto another.
 @Composable
 private fun GroupHeading(group: ListGroup, label: String, tones: ListTones, icons: Map<String, ImageBitmap>, drag: ListDrag, events: ListEvents, modifier: Modifier) {
     val lifted = drag.lifted && (drag.item as? DragItem.Heading)?.key == group.key
