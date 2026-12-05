@@ -589,22 +589,13 @@ fn unit_state(row: &SessionRow) -> SessionState {
     row.team_state.unwrap_or_else(|| list_state(row))
 }
 
-fn facet_label(row: &SessionRow, facet: Facet, multi_gateway: bool) -> String {
-    match facet {
-        Facet::Project if multi_gateway => format!("{} {}", row.host_name, project_label(&row.info)),
-        Facet::Project => project_label(&row.info),
-        Facet::Gateway => row.host_name.clone(),
-        Facet::Adapter => row.adapter.clone(),
-        Facet::State => unit_state(row).label().to_owned(),
-    }
+fn project_group_label(row: &SessionRow, multi_gateway: bool) -> String {
+    if multi_gateway { format!("{} {}", row.host_name, project_label(&row.info)) } else { project_label(&row.info) }
 }
 
-fn facet_rank(row: &SessionRow, facet: Facet, multi_gateway: bool) -> String {
-    match facet {
-        Facet::State => unit_state(row).rank().to_string(),
-        Facet::Project if multi_gateway => format!("{}\u{0}{}", row.host_name.to_lowercase(), project_label(&row.info).to_lowercase()),
-        _ => facet_label(row, facet, false).to_lowercase(),
-    }
+fn project_group_rank(row: &SessionRow, multi_gateway: bool) -> String {
+    let label = project_label(&row.info).to_lowercase();
+    if multi_gateway { format!("{}\u{0}{label}", row.host_name.to_lowercase()) } else { label }
 }
 
 fn recency(row: &SessionRow) -> f64 {
@@ -619,18 +610,11 @@ fn sign(delta: f64) -> Ordering {
     delta.partial_cmp(&0.0).unwrap_or(Ordering::Equal)
 }
 
-fn sort_facet(sort_by: SortBy) -> Option<Facet> {
-    match sort_by {
-        SortBy::State => Some(Facet::State),
-        SortBy::Recent | SortBy::Name => None,
-    }
-}
-
 fn compare(a: &SessionRow, b: &SessionRow, sort_by: SortBy) -> Ordering {
-    match (sort_by, sort_facet(sort_by)) {
-        (SortBy::Name, _) => locale_compare_base(&session_label(&a.info), &session_label(&b.info)).then_with(|| by_recency(a, b)),
-        (_, Some(facet)) => locale_compare(&facet_rank(a, facet, false), &facet_rank(b, facet, false)).then_with(|| by_recency(a, b)),
-        _ => by_recency(a, b),
+    match sort_by {
+        SortBy::Recent => by_recency(a, b),
+        SortBy::Name => locale_compare_base(&session_label(&a.info), &session_label(&b.info)).then_with(|| by_recency(a, b)),
+        SortBy::State => unit_state(a).rank().cmp(&unit_state(b).rank()).then_with(|| by_recency(a, b)),
     }
 }
 
@@ -672,9 +656,9 @@ pub fn group_rows(rows: &[SessionRow], config: &ViewConfig, options: &GroupOptio
             group.rows.push(row);
             continue;
         }
-        let rank = facet_rank(&row, Facet::Project, multi_gateway);
+        let rank = project_group_rank(&row, multi_gateway);
         let mut group =
-            SessionGroup { key: key.clone(), label: Some(facet_label(&row, Facet::Project, multi_gateway)), ..SessionGroup::default() };
+            SessionGroup { key: key.clone(), label: Some(project_group_label(&row, multi_gateway)), ..SessionGroup::default() };
         project_target(&row, &mut group);
         if multi_gateway {
             group.gateway = Some(row.host_name.clone());

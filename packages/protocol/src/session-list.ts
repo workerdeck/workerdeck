@@ -361,21 +361,13 @@ function unitState(row: SessionRow): SessionState {
   return row.teamState ?? listState(row)
 }
 
-function facetLabel(row: SessionRow, facet: Facet, multiGateway = false): string {
-  if (facet === 'project') {
-    return multiGateway ? `${row.hostName} ${projectLabel(row)}` : projectLabel(row)
-  }
-  return facet === 'gateway' ? row.hostName : facet === 'adapter' ? row.adapter : STATE_LABELS[unitState(row)]
+function projectGroupLabel(row: SessionRow, multiGateway: boolean): string {
+  return multiGateway ? `${row.hostName} ${projectLabel(row)}` : projectLabel(row)
 }
 
-function facetRank(row: SessionRow, facet: Facet, multiGateway = false): string {
-  if (facet === 'state') {
-    return String(STATE_ORDER.indexOf(unitState(row)))
-  }
-  if (facet === 'project' && multiGateway) {
-    return `${row.hostName.toLowerCase()}\u0000${projectLabel(row).toLowerCase()}`
-  }
-  return facetLabel(row, facet).toLowerCase()
+function projectGroupRank(row: SessionRow, multiGateway: boolean): string {
+  const label = projectLabel(row).toLowerCase()
+  return multiGateway ? `${row.hostName.toLowerCase()}\u0000${label}` : label
 }
 
 function byRecency(a: SessionRow, b: SessionRow) {
@@ -393,7 +385,7 @@ function compare(a: SessionRow, b: SessionRow, sortBy: SortBy): number {
       }) || byRecency(a, b)
     )
   }
-  return facetRank(a, sortBy).localeCompare(facetRank(b, sortBy)) || byRecency(a, b)
+  return STATE_ORDER.indexOf(unitState(a)) - STATE_ORDER.indexOf(unitState(b)) || byRecency(a, b)
 }
 
 // `gatewayCount` defaults to the gateways among `rows`; a host passing filtered rows passes the unfiltered count, so a
@@ -412,10 +404,10 @@ export function groupRows(rows: readonly SessionRow[], config: ViewConfig, optio
     if (group) {
       group.rows.push(row)
     } else {
-      ranks.set(key, facetRank(row, 'project', multiGateway))
+      ranks.set(key, projectGroupRank(row, multiGateway))
       groups.set(key, {
         key,
-        label: facetLabel(row, 'project', multiGateway),
+        label: projectGroupLabel(row, multiGateway),
         rows: [row],
         ...projectTarget(row),
         ...(multiGateway ? { gateway: row.hostName, project: projectLabel(row) } : {}),
