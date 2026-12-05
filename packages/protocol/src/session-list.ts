@@ -1,5 +1,5 @@
 import { goalCardText } from './goal.ts'
-import { SHELL_LINGER_MS, SHELL_PROMOTE_MS } from './index.ts'
+import { SHELL_PROMOTE_MS } from './index.ts'
 import type { GatewayRelayMeta, SessionInfo, ShellInfo, SubagentInfo } from './index.ts'
 
 export type SessionState = 'attention' | 'working' | 'idle' | 'ended'
@@ -288,21 +288,6 @@ export function projectSubpath(row: Pick<SessionRow, 'info'>): string | undefine
 
 export function isJobRun(info: SessionInfo): boolean {
   return typeof info.meta?.jobId === 'string'
-}
-
-export function promotedShells(info: SessionInfo, now: number): ShellInfo[] {
-  return (info.shells ?? []).filter((shell) => {
-    if (shell.status === 'running') {
-      return now - shell.startedAt >= SHELL_PROMOTE_MS
-    }
-    // A *reported* non-zero exit, not merely "no zero": a killed shell and one reconciled from a restart carry no
-    // exitCode at all, and `!== 0` kept both on the card for a minute drawn as failures. The linger exists for the
-    // dev server that died on its own, which is the only case the operator has not already been told about.
-    if (shell.endedAt === undefined || typeof shell.exitCode !== 'number' || shell.exitCode === 0) {
-      return false
-    }
-    return shell.endedAt - shell.startedAt >= SHELL_PROMOTE_MS && now - shell.endedAt < SHELL_LINGER_MS
-  })
 }
 
 export function visibleShells(info: SessionInfo, now: number): ShellInfo[] {

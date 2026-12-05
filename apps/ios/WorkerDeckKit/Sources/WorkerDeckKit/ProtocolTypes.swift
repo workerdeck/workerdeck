@@ -21,10 +21,6 @@ public enum WorkerProtocol {
   public static let shellRows = 40
   /// Mirror of SHELL_INLINE_LINES - how much of a shell's output the row carries.
   public static let shellInlineLines = 8
-  /// Mirror of SHELL_PROMOTE_MS.
-  public static let shellPromoteMs: Double = 3_000
-  /// Mirror of SHELL_LINGER_MS.
-  public static let shellLingerMs: Double = 60_000
 }
 
 // MARK: - Session lifecycle

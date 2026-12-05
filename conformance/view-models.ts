@@ -386,13 +386,6 @@ const SESSION_LIST: VmCase[] = [
       [row('mac', info('w5', { cwd: '/elsewhere/src', project: { name: 'X', root: '/elsewhere' }, worktree: LINKED }))],
     ],
   },
-  { module: 'session-list', name: 'job-runs', fn: 'isJobRun', calls: [...ROWS.map((r) => [r.info]), [info('j', { meta: { jobId: 7 } })]] },
-  {
-    module: 'session-list',
-    name: 'promoted-shells',
-    fn: 'promotedShells',
-    calls: [10_000, 12_000, 64_000, 66_000].map((at) => [BY_ID.get('s-shells-09')!.info, T0 + at]),
-  },
   {
     module: 'session-list',
     name: 'visible-shells',

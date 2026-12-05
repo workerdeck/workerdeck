@@ -10,7 +10,6 @@ use std::cmp::Ordering;
 use std::collections::HashSet;
 
 pub const SHELL_PROMOTE_MS: f64 = 3000.0;
-pub const SHELL_LINGER_MS: f64 = 60_000.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -517,26 +516,6 @@ pub fn project_subpath(info: &SessionInfo) -> Option<String> {
     if rest.is_empty() { None } else { Some(rest.to_owned()) }
 }
 
-pub fn is_job_run(info: &SessionInfo) -> bool {
-    info.meta.as_ref().and_then(|meta| meta.get("jobId")).is_some_and(Value::is_string)
-}
-
-pub fn promoted_shells(info: &SessionInfo, now: f64) -> Vec<ShellInfo> {
-    shells_of(info)
-        .iter()
-        .filter(|shell| {
-            if shell.status == ShellStatus::Running {
-                return now - shell.started_at >= SHELL_PROMOTE_MS;
-            }
-            match (shell.ended_at, shell.exit_code) {
-                (Some(ended), Some(code)) if code != 0 => ended - shell.started_at >= SHELL_PROMOTE_MS && now - ended < SHELL_LINGER_MS,
-                _ => false,
-            }
-        })
-        .cloned()
-        .collect()
-}
-
 pub fn visible_shells(info: &SessionInfo, now: f64) -> Vec<ShellInfo> {
     shells_of(info)
         .iter()
@@ -828,14 +807,6 @@ fn attention_first(rows: Vec<SessionRow>) -> Vec<SessionRow> {
     let (mut first, rest): (Vec<_>, Vec<_>) = rows.into_iter().partition(|row| list_state(row) == SessionState::Attention);
     first.extend(rest);
     first
-}
-
-pub fn is_worktrees_open(config: &ViewConfig, group_key: &str) -> bool {
-    config.open_worktrees.as_deref().unwrap_or_default().iter().any(|k| k == group_key)
-}
-
-pub fn toggle_worktrees_open(config: &ViewConfig, group_key: &str) -> ViewConfig {
-    ViewConfig { open_worktrees: Some(toggled(config.open_worktrees.as_ref(), group_key)), ..config.clone() }
 }
 
 pub fn is_group_collapsed(config: &ViewConfig, group_key: &str) -> bool {

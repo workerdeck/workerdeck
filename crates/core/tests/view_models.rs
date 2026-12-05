@@ -124,8 +124,6 @@ fn session_list(fn_name: &str, a: &Args) -> Value {
         "projectLabel" => out(sl::project_label(&a.info(0))),
         "projectName" => out(sl::project_name(&a.info(0))),
         "projectSubpath" => out(sl::project_subpath(&a.info(0))),
-        "isJobRun" => out(sl::is_job_run(&a.info(0))),
-        "promotedShells" => out(sl::promoted_shells(&a.info(0), a.get(1))),
         "visibleShells" => out(sl::visible_shells(&a.info(0), a.get(1))),
         "inScope" => out(sl::in_scope(&a.get(0), &a.get(1))),
         "scopeActive" => out(sl::scope_active(&a.get(0), a.opt::<sl::WorkspaceScope>(1).as_ref())),
