@@ -738,19 +738,6 @@ export class AgentService {
       }
       next.sharing = patch.sharing
     }
-    if (patch.archived !== undefined) {
-      if (typeof patch.archived !== 'boolean') {
-        return { status: 400, error: 'archived must be a boolean' }
-      }
-      if (patch.archived && (agent.lead !== undefined || (patch.lead !== undefined && patch.lead !== null))) {
-        return { status: 409, error: `${agent.name} is a team member; archive its lead instead` }
-      }
-      if (patch.archived) {
-        next.archivedAt = agent.archivedAt ?? Date.now()
-      } else {
-        delete next.archivedAt
-      }
-    }
     if (patch.config !== undefined) {
       if (!isRecord(patch.config)) {
         return { status: 400, error: 'config must be an object' }
@@ -790,7 +777,6 @@ export class AgentService {
         next.lead = joined.lead
         next.remoteLead = joined.remoteLead
         delete next.pendingJoin
-        delete next.archivedAt
       } else {
         const refused = this.leadRefusal(next, leadId, patch.crossOwner === true)
         if (refused) {
@@ -798,7 +784,6 @@ export class AgentService {
         }
         next.lead = leadId
         delete next.remoteLead
-        delete next.archivedAt
       }
     }
     if (patch.order !== undefined) {

@@ -16,7 +16,13 @@ import {
   type AgentResponse,
   type SessionInfo,
 } from '@workerdeck/protocol'
-import { createFileAgentStore, createFileSessionRecordStore, createWorkerServer, type WorkerServerOptions } from '../src/index.ts'
+import {
+  createFileAgentStore,
+  createFileProjectArchiveStore,
+  createFileSessionRecordStore,
+  createWorkerServer,
+  type WorkerServerOptions,
+} from '../src/index.ts'
 import { createMemoryAgentStore } from '../src/services/agent-store.ts'
 import { AgentService } from '../src/services/agents.ts'
 import { eventually, fakeHarness, fileRuntimeStore, gatewayFixture, listenOn } from './helpers.ts'
@@ -69,6 +75,7 @@ async function startGateway(dir?: string, { ownQuery, ...extra }: Pick<WorkerSer
           sessions: { store: createFileSessionRecordStore({ dir: join(dir, 'sessions') }) },
           parking: { parkDelayMs: 10 },
           agentStore: createFileAgentStore(join(dir, 'agents.json')),
+          projectArchiveStore: createFileProjectArchiveStore(join(dir, 'archived-projects.json')),
         }
       : {}),
     buildRunnerConfig: (req) => ({ ...req, queryFn }),
@@ -272,32 +279,32 @@ describe('agents', () => {
     expect(after.find((s) => s.agent?.name === 'Atlas')?.agent).not.toHaveProperty('leads')
   })
 
-  it('archives a top-level agent, keeps it across a restart, and refuses a member', async () => {
+  it('archives a project for every session in it, keeps it across a restart, and restores it', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'wd-archive-'))
     const first = await startGateway(dir)
-    const make = async (name: string) =>
-      (await call<AgentResponse>(first.base, '/agents', 'POST', { name, config: { cwd: '/tmp/project' } })).body
-    const atlas = await make('Atlas')
-    const pip = await make('Pip')
+    const make = async (name: string, cwd: string) => (await call<AgentResponse>(first.base, '/agents', 'POST', { name, config: { cwd } })).body
+    const atlas = await make('Atlas', '/tmp/project')
+    const pip = await make('Pip', '/tmp/project')
+    await make('Other', '/tmp/other')
     expect((await call(first.base, `/agents/${pip.agent.id}`, 'PATCH', { lead: atlas.agent.id })).status).toBe(200)
+    const archivedOf = (sessions: SessionInfo[]) =>
+      Object.fromEntries(sessions.map((s) => [s.agent?.name, s.projectArchived ?? false]))
 
-    const refused = await call<{ error: string }>(first.base, `/agents/${pip.agent.id}`, 'PATCH', { archived: true })
-    expect(refused).toEqual({ status: 409, body: { error: 'Pip is a team member; archive its lead instead' } })
-    expect((await call(first.base, `/agents/${atlas.agent.id}`, 'PATCH', { archived: 'yes' })).status).toBe(400)
-
-    const archived = await call<{ session: SessionInfo }>(first.base, `/sessions/${atlas.agent.id}`, 'PATCH', { agent: { archived: true } })
-    expect(archived.status).toBe(200)
+    expect((await call(first.base, '/projects/archive', 'PUT', { root: 'project', archived: true })).status).toBe(400)
+    expect((await call(first.base, '/projects/archive', 'PUT', { root: '/tmp/project', archived: 'yes' })).status).toBe(400)
+    expect((await call(first.base, '/projects/archive', 'POST', { root: '/tmp/project', archived: true })).status).toBe(405)
+    const archived = await call(first.base, '/projects/archive', 'PUT', { root: '/tmp/project/', archived: true })
+    expect(archived).toEqual({ status: 200, body: { root: '/tmp/project', archived: true } })
     const listed = (await call<{ sessions: SessionInfo[] }>(first.base, '/sessions')).body.sessions
-    expect(listed.find((s) => s.agent?.name === 'Atlas')?.agent).toMatchObject({ archived: true, leads: true })
-    expect(listed.find((s) => s.agent?.name === 'Pip')?.agent).not.toHaveProperty('archived')
+    expect(archivedOf(listed)).toEqual({ Atlas: true, Pip: true, Other: false })
     await first.server.close()
 
     const second = await startGateway(dir)
     const again = (await call<{ sessions: SessionInfo[] }>(second.base, '/sessions')).body.sessions
-    expect(again.find((s) => s.agent?.name === 'Atlas')?.agent).toMatchObject({ archived: true })
-    expect((await call(second.base, `/agents/${atlas.agent.id}`, 'PATCH', { archived: false })).status).toBe(200)
+    expect(archivedOf(again)).toEqual({ Atlas: true, Pip: true, Other: false })
+    expect((await call(second.base, '/projects/archive', 'PUT', { root: '/tmp/project', archived: false })).status).toBe(200)
     const restored = (await call<{ sessions: SessionInfo[] }>(second.base, '/sessions')).body.sessions
-    expect(restored.find((s) => s.agent?.name === 'Atlas')?.agent).not.toHaveProperty('archived')
+    expect(archivedOf(restored)).toEqual({ Atlas: false, Pip: false, Other: false })
     rmSync(dir, { recursive: true, force: true })
   })
 

@@ -213,7 +213,7 @@ export type SidebarToHost =
       title: string
     }
   | { kind: 'wd-rename-agent'; hostId: string; sessionId: string; name: string }
-  | { kind: 'wd-archive-agent'; hostId: string; sessionId: string; archived: boolean }
+  | { kind: 'wd-archive-project'; hostId: string; root: string; archived: boolean }
   | {
       kind: 'wd-team-move'
       hostId: string

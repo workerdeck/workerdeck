@@ -22,6 +22,7 @@ import {
   isSharing,
   mergePricing,
   modelMatches,
+  projectArchiveKey,
   type CreateSessionRequest,
   type ProfileEngine,
   type SessionInfo,
@@ -63,6 +64,7 @@ import { SpendLedger } from './services/spend-ledger.ts'
 import { createRelayLink } from './services/peer-relay.ts'
 import { TeamLinks } from './services/team-links.ts'
 import { createPeerService } from './services/peers.ts'
+import { ProjectArchive } from './services/project-archive.ts'
 import { linkedWorktreeRoot, ProjectInfoService } from './services/project-info.ts'
 import { SessionRegistry } from './services/registry.ts'
 import { OwnerService } from './services/owners.ts'
@@ -201,12 +203,14 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     const name = id === undefined ? undefined : models.find((m) => m.value !== 'default' && modelMatches(m, id))?.displayName
     return name === undefined || name === info.modelName ? info : { ...info, modelName: name }
   }
+  const projectArchive = new ProjectArchive(options.projectArchiveStore)
   const projects = new ProjectInfoService({
     decorate: (info) => {
       const named = withModelName(withConversation(info))
       const decorated = agents.decorate(shells ? shells.decorate(named) : named)
       const owner = decorated.owner ?? owners.ownerFor(decorated.profile)
-      return owner === undefined || owner === decorated.owner ? decorated : { ...decorated, owner }
+      const owned = owner === undefined || owner === decorated.owner ? decorated : { ...decorated, owner }
+      return projectArchive.has(projectArchiveKey(owned)) ? { ...owned, projectArchived: true } : owned
     },
   })
 
@@ -535,6 +539,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     bridge,
     promptAcks: new PromptAcks(),
     projects,
+    projectArchive,
     queue,
     attachmentStore,
     producedFiles,

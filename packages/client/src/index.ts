@@ -63,6 +63,7 @@ import type {
   UnconfirmedInputRefusal,
   EraseConversationResponse,
   ProjectIdentity,
+  ProjectArchiveRequest,
   ProjectIdentityRequest,
   SessionSettingsPatch,
   UpdateSessionResponse,
@@ -70,6 +71,7 @@ import type {
 import {
   GENERATION_HEADER,
   INPUT_CHANGED_CODE,
+  PROJECT_ARCHIVE_ROUTE,
   PROJECT_IDENTITY_ROUTE,
   projectIdentityQuery,
   UNCONFIRMED_INPUT_CODE,
@@ -410,6 +412,11 @@ export class WorkerDeckClient {
   // Refused with 409 when `dir` already holds a project file; the gateway never overwrites one.
   async writeProjectIdentity(request: ProjectIdentityRequest): Promise<ProjectIdentity> {
     return await this.#call('PUT', PROJECT_IDENTITY_ROUTE, request)
+  }
+
+  // `root` is `projectArchiveKey(info)`: a project's root, or a project-less session's cwd.
+  async archiveProject(request: ProjectArchiveRequest): Promise<ProjectArchiveRequest> {
+    return await this.#call('PUT', PROJECT_ARCHIVE_ROUTE, request)
   }
 
   async worktrees(project: string): Promise<WorktreeInventory> {

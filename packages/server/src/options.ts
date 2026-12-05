@@ -21,6 +21,7 @@ import type { RelayLinkOptions } from './services/peer-relay.ts'
 import type { PeerServiceOptions } from './services/peers.ts'
 import type { ProfileStore } from './services/profile-store.ts'
 import type { AgentStore } from './services/agent-store.ts'
+import type { ProjectArchiveStore } from './services/project-archive.ts'
 import type { SessionRegistry } from './services/registry.ts'
 import type { SessionRecords, SessionRecordStore } from './services/session-records.ts'
 import type { ConversationCuts } from './services/conversation-cuts.ts'
@@ -72,6 +73,7 @@ export type WorkerServerOptions = {
   profiles?: ProfileInfo[]
   profileStore?: ProfileStore
   agentStore?: AgentStore
+  projectArchiveStore?: ProjectArchiveStore
   allowedConfigDirRoots?: string[]
   // Connecting a Claude account to a managed profile through the official `claude setup-token`.
   accounts?: AccountOptions

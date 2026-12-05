@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, Layers, Plug } from 'lucide-react'
+import { Archive, Layers, Plug } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { WorkerDeckClient } from '@workerdeck/client'
 import { DEFAULT_VIEW_CONFIG, splitArchived, type SessionRow } from '@workerdeck/protocol'
@@ -24,7 +24,7 @@ type RowMessage = Extract<SidebarToHost, { hostId: string; sessionId: string }>
 
 type RowExtra<K extends RowMessage['kind']> = Omit<Extract<RowMessage, { kind: K }>, 'kind' | 'hostId' | 'sessionId'>
 
-// Stamped on #root by the host: the Archived Agents view runs this same app over the archived rows.
+// Stamped on #root by the host: the Archived Projects view runs this same app over the archived rows.
 const ARCHIVED = typeof document !== 'undefined' && document.getElementById('root')?.dataset.mode === 'archived'
 
 const ARCHIVED_CONFIG: ViewConfig = { ...DEFAULT_VIEW_CONFIG, scoped: false }
@@ -199,15 +199,7 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
             activeSubagentId={selected?.subagentToolUseId}
             activeShellId={selected?.shellId}
             rowActions={(row) => (
-              <>
-                <CardActions inEditor={state?.open?.[`${row.hostId}:${row.info.id}`] === 'editor'} />
-                {ARCHIVED && row.info.agent && row.info.agent.lead === undefined ? (
-                  <RestoreButton
-                    team={Boolean(row.info.agent.leads)}
-                    onRestore={() => postRow('wd-archive-agent', row, { archived: false })}
-                  />
-                ) : null}
-              </>
+              <CardActions inEditor={state?.open?.[`${row.hostId}:${row.info.id}`] === 'editor'} />
             )}
             rowAttributes={(row) => ({
               'data-vscode-context': sessionMenuContext(row.info, row.hostId, {
@@ -237,13 +229,16 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
                     })
             }
             onCreateInGroup={ARCHIVED ? undefined : (target) => bridge.post({ kind: 'wd-new-agent', hostId: target.hostId, cwd: target.cwd })}
+            onArchiveGroup={(target, archived) =>
+              target.cwd ? bridge.post({ kind: 'wd-archive-project', hostId: target.hostId, root: target.cwd, archived }) : undefined
+            }
             worktreeSource={ARCHIVED ? undefined : worktreeClients}
             emptyState={
               ARCHIVED ? (
                 <Empty
                   icon={<Archive />}
-                  title="No archived agents"
-                  description="Right-click an agent and choose Move to Archived to put it aside."
+                  title="No archived projects"
+                  description="Archive a project from its heading in Agents to put it aside here."
                 />
               ) : (
                 <Empty
@@ -262,25 +257,6 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
       </div>
       <AvatarDialog client={avatarClient} agent={avatarAgent} onClose={() => setAvatarFor(undefined)} />
     </div>
-  )
-}
-
-function RestoreButton({ team, onRestore }: { team: boolean; onRestore: () => void }) {
-  const label = team ? 'Restore team' : 'Restore agent'
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      className="flex size-5 shrink-0 items-center justify-center rounded-[4px] text-fg-3 opacity-0 transition-opacity group-hover/session:opacity-100 hover:bg-row-hover hover:text-fg-1 focus-visible:opacity-100"
-      onClick={(e) => {
-        e.stopPropagation()
-        onRestore()
-      }}
-      onDoubleClick={(e) => e.stopPropagation()}
-    >
-      <ArchiveRestore className="size-3.5" />
-    </button>
   )
 }
 

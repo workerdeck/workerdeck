@@ -215,7 +215,7 @@ export class WorktreeService {
       known ||= ctx.projects.rootFor(cwd) === wanted
       const title = last?.title
       homes.push({
-        state: agent.archivedAt === undefined ? 'dormant' : 'archived',
+        state: 'dormant',
         sessionId: agent.id,
         agent: agentRef(agent),
         ...(title ? { title } : {}),

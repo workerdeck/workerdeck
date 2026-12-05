@@ -851,6 +851,14 @@ place answers 409 and is never followed or merged; image icons are not written. 
 drops the whole project-resolution cache (it is small), so live sessions regroup on their next info,
 symlinked aliases of the folder included.
 
+**Project archive** is the operator-only `PUT /v1/projects/archive { root, archived }` (`PROJECT_ARCHIVE_ROUTE`,
+client `archiveProject`). The key is `projectArchiveKey(info)`: the project's root, else the cwd of a project-less
+session, so a folder group archives the same way. The route checks no roots and no folder (a deleted project must
+still restore); the gateway keeps the sorted list in `archived-projects.json` in the state dir (memory without one,
+`projectArchiveStore` in the options) and stamps `SessionInfo.projectArchived: true` in the `withProject` funnel.
+There is no broadcast: clients refresh after the call. Protocol's `splitArchived` keys on that flag alone, so a team
+member in another project stays where its own project is.
+
 **Worktrees** use the operator-only `GET /v1/worktrees?project=<root>` inventory,
 `GET /v1/worktrees/archive?project=<root>&path=<worktree>` preflight and
 `POST /v1/worktrees/archive` removal routes (under the gateway base path). `project` is the

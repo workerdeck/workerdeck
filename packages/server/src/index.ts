@@ -45,6 +45,11 @@ export {
 export type { FileSessionRecordStoreOptions, SessionRecord, SessionRecordMerge, SessionRecordStore } from './services/session-records.ts'
 export { createFileProfileStore, createMemoryProfileStore, type ProfileStore } from './services/profile-store.ts'
 export {
+  createFileProjectArchiveStore,
+  createMemoryProjectArchiveStore,
+  type ProjectArchiveStore,
+} from './services/project-archive.ts'
+export {
   createFileAgentStore,
   createMemoryAgentStore,
   type AgentStore,

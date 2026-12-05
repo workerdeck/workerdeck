@@ -1,6 +1,6 @@
 import { Fragment, useMemo } from 'react'
 import type { HTMLAttributes, ReactNode } from 'react'
-import { ChevronDown, ChevronRight, FolderOpen, GitBranch, Layers, Plus, Search, SearchX, X } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronDown, ChevronRight, FolderOpen, GitBranch, Layers, Plus, Search, SearchX, X } from 'lucide-react'
 import {
   clearFilters,
   filterRows,
@@ -96,6 +96,8 @@ export interface SessionBrowserProps {
   keepAwake?: Readonly<Record<string, boolean | 'always' | undefined>>
   // Draws a `+` on each project heading: start an agent on that gateway, in that project's root.
   onCreateInGroup?: (target: GroupTarget) => void
+  // Draws an archive (or, on an archived project, a restore) button on each project heading.
+  onArchiveGroup?: (target: GroupTarget, archived: boolean) => void
   // Draws a branch on a project heading that holds a git worktree: rolls its worktrees out under the heading.
   worktreeSource?: (hostId: string) => WorktreeSource | undefined
   emptyState?: ReactNode
@@ -159,6 +161,7 @@ export function SessionBrowser({
   relays,
   keepAwake,
   onCreateInGroup,
+  onArchiveGroup,
   worktreeSource,
   emptyState,
   showControls = true,
@@ -347,6 +350,7 @@ export function SessionBrowser({
     const label = group.project ?? group.label ?? ''
     const worktrees = worktreeSource && group.hostId && worktreeProject(group) ? worktreeSource(group.hostId) : undefined
     const rolledOut = isWorktreesOpen(config, group)
+    const archived = group.rows[0]?.info.projectArchived === true
     return (
       <ProjectGroupHeader
         group={group}
@@ -369,6 +373,14 @@ export function SessionBrowser({
             {target && onCreateInGroup ? (
               <HeadingAction label={`New agent in ${label}`} onClick={() => onCreateInGroup(target)}>
                 <Plus className="size-3" />
+              </HeadingAction>
+            ) : null}
+            {target?.cwd && onArchiveGroup ? (
+              <HeadingAction
+                label={archived ? `Restore ${label}` : `Archive ${label}`}
+                onClick={() => onArchiveGroup(target, !archived)}
+              >
+                {archived ? <ArchiveRestore className="size-3" /> : <Archive className="size-3" />}
               </HeadingAction>
             ) : null}
           </>

@@ -8,7 +8,7 @@ export type SessionWorktree = {
   branch?: string
 }
 
-export type WorktreeHome = { state: 'live' | 'dormant' | 'archived'; sessionId?: string; agent?: AgentRef; title?: string }
+export type WorktreeHome = { state: 'live' | 'dormant'; sessionId?: string; agent?: AgentRef; title?: string }
 
 export type WorktreeShell = { id: string; sessionId: string; label: string; cwd: string }
 

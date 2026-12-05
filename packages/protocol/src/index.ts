@@ -922,6 +922,15 @@ export function isProjectGlyph(name: string): boolean {
   return name.length <= PROJECT_GLYPH_MAX && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(name)
 }
 
+export const PROJECT_ARCHIVE_ROUTE = '/projects/archive'
+
+// `root` is a project's root, or the cwd of a project-less session; the folder need not exist.
+export type ProjectArchiveRequest = { root: string; archived: boolean }
+
+export function projectArchiveKey(info: Pick<SessionInfo, 'project' | 'cwd'>): string {
+  return (info.project?.root ?? info.cwd).replace(/\\/g, '/').replace(/\/+$/, '')
+}
+
 export function projectIdentityQuery(dir: string): string {
   return `?dir=${encodeURIComponent(dir)}`
 }
@@ -1003,6 +1012,8 @@ export type SessionInfo = {
   scope?: Record<string, string>
   project?: ProjectInfo
   worktree?: SessionWorktree
+  // The operator archived its project (keyed by `project.root`, else `cwd`): clients list it under Archived.
+  projectArchived?: true
   shells?: ShellInfo[]
   // Present when the agent holds the shell write tools, so a client offers the operator's grant only where it can bite.
   shellAgentWrite?: 'gated' | 'allow'

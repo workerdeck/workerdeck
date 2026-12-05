@@ -212,15 +212,11 @@ export function relayHostsOf(relays: HostRelays): Record<string, string> {
   return hosts
 }
 
-// An archived agent leaves the main list with its team: a member follows its lead on the same gateway.
-export function splitArchived<T extends Pick<SessionRow, 'hostId' | 'info'>>(rows: readonly T[]): { active: T[]; archived: T[] } {
-  const leads = new Set(rows.filter((row) => row.info.agent?.archived).map((row) => `${row.hostId}:${row.info.agent!.id}`))
+export function splitArchived<T extends Pick<SessionRow, 'info'>>(rows: readonly T[]): { active: T[]; archived: T[] } {
   const active: T[] = []
   const archived: T[] = []
   for (const row of rows) {
-    const agent = row.info.agent
-    const lead = agent?.lead !== undefined && agent.leadGateway === undefined ? `${row.hostId}:${agent.lead}` : undefined
-    ;(agent?.archived || (lead !== undefined && leads.has(lead)) ? archived : active).push(row)
+    ;(row.info.projectArchived ? archived : active).push(row)
   }
   return { active, archived }
 }

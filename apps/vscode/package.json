@@ -92,10 +92,10 @@
           "icon": "media/sidebar.svg"
         },
         {
-          "id": "workerdeck.archivedAgents",
+          "id": "workerdeck.archivedProjects",
           "type": "webview",
-          "name": "Archived Agents",
-          "contextualTitle": "Archived Agents",
+          "name": "Archived Projects",
+          "contextualTitle": "Archived Projects",
           "icon": "media/sidebar.svg",
           "visibility": "collapsed"
         },
@@ -608,18 +608,6 @@
         "icon": "$(trash)"
       },
       {
-        "command": "workerdeck.session.archive",
-        "title": "Move to Archived",
-        "category": "WorkerDeck",
-        "icon": "$(archive)"
-      },
-      {
-        "command": "workerdeck.session.restore",
-        "title": "Restore",
-        "category": "WorkerDeck",
-        "icon": "$(discard)"
-      },
-      {
         "command": "workerdeck.session.deleteAgent",
         "title": "Delete Agent...",
         "category": "WorkerDeck",
@@ -843,7 +831,7 @@
         },
         {
           "command": "workerdeck.pastAgents",
-          "when": "view == workerdeck.archivedAgents",
+          "when": "view == workerdeck.archivedProjects",
           "group": "navigation@1"
         },
         {
@@ -1094,14 +1082,6 @@
           "when": "false"
         },
         {
-          "command": "workerdeck.session.archive",
-          "when": "false"
-        },
-        {
-          "command": "workerdeck.session.restore",
-          "when": "false"
-        },
-        {
           "command": "workerdeck.session.makePrivate",
           "when": "false"
         },
@@ -1323,11 +1303,6 @@
           "group": "4_agent@4"
         },
         {
-          "command": "workerdeck.session.archive",
-          "when": "webviewId == 'workerdeck.sessions' && webviewSection == 'session' && wd_archive",
-          "group": "4_agent@6"
-        },
-        {
           "command": "workerdeck.session.share",
           "when": "webviewId == 'workerdeck.sessions' && webviewSection == 'session' && wd_share",
           "group": "4_agent@5"
@@ -1368,28 +1343,23 @@
           "group": "9_delete@1"
         },
         {
-          "command": "workerdeck.session.restore",
-          "when": "webviewId == 'workerdeck.archivedAgents' && webviewSection == 'session' && wd_restore",
-          "group": "1_archive@1"
-        },
-        {
           "command": "workerdeck.session.openInEditor",
-          "when": "webviewId == 'workerdeck.archivedAgents' && webviewSection == 'session' && wd_openInEditor",
+          "when": "webviewId == 'workerdeck.archivedProjects' && webviewSection == 'session' && wd_openInEditor",
           "group": "2_open@1"
         },
         {
           "command": "workerdeck.session.conversations",
-          "when": "webviewId == 'workerdeck.archivedAgents' && webviewSection == 'session' && wd_conversations",
+          "when": "webviewId == 'workerdeck.archivedProjects' && webviewSection == 'session' && wd_conversations",
           "group": "2_open@2"
         },
         {
           "command": "workerdeck.session.more",
-          "when": "webviewId == 'workerdeck.archivedAgents' && webviewSection == 'session'",
+          "when": "webviewId == 'workerdeck.archivedProjects' && webviewSection == 'session'",
           "group": "8_more@1"
         },
         {
           "command": "workerdeck.session.deleteAgent",
-          "when": "webviewId == 'workerdeck.archivedAgents' && webviewSection == 'session' && wd_deleteAgent",
+          "when": "webviewId == 'workerdeck.archivedProjects' && webviewSection == 'session' && wd_deleteAgent",
           "group": "9_delete@1"
         },
         {

@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
+  PROJECT_ARCHIVE_ROUTE,
   PROJECT_IDENTITY_ROUTE,
   PROTOCOL_VERSION,
   WORKTREES_ARCHIVE_ROUTE,
@@ -19,7 +20,7 @@ import { handleHostFiles } from './fs.ts'
 import { handleJobs } from './jobs.ts'
 import { handleOwnerRename } from './owners.ts'
 import { handleProfiles } from './profiles.ts'
-import { handleProjectIdentity } from './projects.ts'
+import { handleProjectArchive, handleProjectIdentity } from './projects.ts'
 import { handleSdkSessions } from './sdk-sessions.ts'
 import { handleSessions } from './sessions.ts'
 import { handleWorktrees } from './worktrees.ts'
@@ -93,6 +94,11 @@ export function httpRoutes(ctx: ServerContext): HttpRoute[] {
       match: pathWhere((pathname) => pathname === base + PROJECT_IDENTITY_ROUTE),
       auth: 'operator',
       handler: (req, res) => handleProjectIdentity(ctx, req, res),
+    }),
+    route({
+      match: pathWhere((pathname) => pathname === base + PROJECT_ARCHIVE_ROUTE),
+      auth: 'operator',
+      handler: (req, res) => handleProjectArchive(ctx, req, res),
     }),
     route({
       match: pathWhere((pathname) => pathname === base + '/owners/rename'),

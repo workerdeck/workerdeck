@@ -21,13 +21,13 @@ describe('worktree text', () => {
       worktreeHomesText(
         [
           { state: 'live', agent: { id: '1', name: 'Work' } },
-          { state: 'archived', agent: { id: '2', name: 'Neon' } },
+          { state: 'dormant', agent: { id: '2', name: 'Neon' } },
           { state: 'live', sessionId: 's', title: 'job run' },
           { state: 'live', sessionId: 't' },
         ],
         2,
       ),
-    ).toBe('Work, Neon (archived), job run, unnamed session · 2 shells')
+    ).toBe('Work, Neon (dormant), job run, unnamed session · 2 shells')
     expect(worktreeHomesText([], 0)).toBeUndefined()
   })
 

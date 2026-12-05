@@ -9,6 +9,7 @@ import {
   canSleep as canSleepRule,
   errorMessage,
   newConversationGate,
+  projectArchiveKey,
   splitArchived,
   type SessionInfo,
   type StatusLabelInput,
@@ -90,11 +91,11 @@ async function openAgentFile(hostId: string, agentId: string, name: string, file
 
 export type SidebarMode = 'agents' | 'archived'
 
-// One class draws both lists: the Agents view, and the Archived Agents view below it (`mode: 'archived'`). The Agents
+// One class draws both lists: the Agents view, and the Archived Projects view below it (`mode: 'archived'`). The Agents
 // instance owns the title bar state (search, filters, unread) and the row commands, which serve both views.
 export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSidebar> implements vscode.Disposable {
   static readonly viewId = 'workerdeck.sessions'
-  static readonly archivedViewId = 'workerdeck.archivedAgents'
+  static readonly archivedViewId = 'workerdeck.archivedProjects'
 
   readonly viewId: string
   readonly #mode: SidebarMode
@@ -188,8 +189,8 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
       return
     }
     const rows = splitArchived(buildRows(this.#model.sidebarState())).archived
-    const count = rows.filter((row) => row.info.agent?.lead === undefined).length
-    this.view.badge = count > 0 ? { value: count, tooltip: `${count} archived agent${count === 1 ? '' : 's'}` } : undefined
+    const count = new Set(rows.map((row) => `${row.hostId}:${projectArchiveKey(row.info)}`)).size
+    this.view.badge = count > 0 ? { value: count, tooltip: `${count} archived project${count === 1 ? '' : 's'}` } : undefined
   }
 
   #syncFiltered(): void {
@@ -300,9 +301,9 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
       case 'wd-team-move': {
         return this.#teamMove(msg)
       }
-      case 'wd-archive-agent': {
-        const info = this.#model.sessionsOf(msg.hostId).find((s) => s.id === msg.sessionId)
-        return info ? this.#archive(msg.hostId, info, msg.archived) : undefined
+      case 'wd-archive-project': {
+        const failure = msg.archived ? 'could not archive the project' : 'could not restore the project'
+        return this.#agentCall(msg.hostId, failure, (client) => client.archiveProject({ root: msg.root, archived: msg.archived }))
       }
       case 'wd-delete-session': {
         return this.#deleteSession(msg.hostId, msg.sessionId)
@@ -466,22 +467,6 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
             }),
         }
       }
-      case 'archive': {
-        return {
-          label: '$(archive) Move to Archived',
-          detail: agent?.leads
-            ? 'Put the team aside in Archived Agents; restore it from there'
-            : 'Put the agent aside in Archived Agents; restore it from there',
-          run: () => this.#archive(hostId, info, true),
-        }
-      }
-      case 'restore': {
-        return {
-          label: '$(discard) Restore',
-          detail: agent?.leads ? 'Bring the team back to Agents' : 'Bring the agent back to Agents',
-          run: () => this.#archive(hostId, info, false),
-        }
-      }
       case 'makePrivate':
       case 'share': {
         return this.#sharingItem(hostId, agent!.id, action === 'makePrivate')
@@ -538,16 +523,6 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
         }
       }
     }
-  }
-
-  #archive(hostId: string, info: SessionInfo, archived: boolean): Promise<void> {
-    const agentId = info.agent?.id
-    if (!agentId) {
-      return Promise.resolve()
-    }
-    return this.#agentCall(hostId, archived ? 'could not archive the agent' : 'could not restore the agent', (client) =>
-      client.updateAgent(agentId, { archived }),
-    )
   }
 
   async agentSaved(saved: { hostId: string; agentId: string; name: string; file: AgentFile }): Promise<void> {

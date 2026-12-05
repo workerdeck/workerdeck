@@ -708,25 +708,14 @@ describe('leadFleet', () => {
 })
 
 describe('splitArchived', () => {
-  const agentRow = (id: string, agent: Record<string, unknown>, hostId = 'mac') =>
-    row({ hostId, info: info({ id, agent: { id, name: id.toUpperCase(), ...agent } as SessionInfo['agent'] }) })
-
-  it('moves an archived lead and its members on the same gateway, and nothing else', () => {
+  it('moves every row its gateway marks as in an archived project, and nothing else', () => {
     const rows = [
-      agentRow('lead', { archived: true, leads: true }),
-      agentRow('member', { lead: 'lead', team: 'LEAD' }),
-      agentRow('remote', { lead: 'lead', leadGateway: 'box', team: 'LEAD' }),
-      agentRow('other', {}, 'pi'),
-      agentRow('solo', {}),
-      row({ info: info({ id: 'plain' }) }),
+      row({ info: info({ id: 'a', projectArchived: true }) }),
+      row({ info: info({ id: 'b' }) }),
+      row({ info: info({ id: 'c', projectArchived: true }) }),
     ]
     const { active, archived } = splitArchived(rows)
-    expect(archived.map((r) => r.info.id)).toEqual(['lead', 'member'])
-    expect(active.map((r) => r.info.id)).toEqual(['remote', 'other', 'solo', 'plain'])
-  })
-
-  it('does not follow a lead of the same id on another gateway', () => {
-    const rows = [agentRow('lead', { archived: true }), agentRow('member', { lead: 'lead' }, 'pi')]
-    expect(splitArchived(rows).active.map((r) => r.info.id)).toEqual(['member'])
+    expect(archived.map((r) => r.info.id)).toEqual(['a', 'c'])
+    expect(active.map((r) => r.info.id)).toEqual(['b'])
   })
 })

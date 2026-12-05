@@ -441,7 +441,7 @@ start/stop/restart/gateways/log QuickPick - a `StatusBarItem` has one command an
 and that QuickPick is `workerdeck.host.actions`'s **only** entry point (`"when": false` keeps it
 out of the palette), which is why the gateway list the badge counts had to be added to it.
 
-### The Agents, Archived Agents and Gateways views
+### The Agents, Archived Projects and Gateways views
 
 The Agents view (`workerdeck.sessions`) lists every gateway's sessions at once - gateway
 is a facet (filter/sort) beside adapter and state, not the frame; the list is grouped by project. The title bar carries
@@ -450,7 +450,7 @@ owns that boolean, since the key lives where commands do, and closing the bar cl
 so no hidden text keeps filtering the list) and a **filter button** that opens the shared
 `SessionFilters` as a popover the webview draws in its top-right corner (`wd-filters-toggle`;
 a press before the view has booted is held until `onReady`). The button is `$(filter-filled)`
-whenever a facet is set (`workerdeck.sessionsFiltered`, from protocol's `facetFilterCount`). Worktrees: a card in a linked worktree carries `WorktreeChip`; a project heading whose project lies inside a session's main worktree gets a branch action that rolls `WorktreeRollout` out under the heading (`worktreeSource`, one cached client per gateway; open headings live in `ViewConfig.openWorktrees`); the web dashboard does the same through `clientFor`. **Archived Agents** (`workerdeck.archivedAgents`, collapsed by default) is the same `SidebarProvider` and webview in `mode: 'archived'` (`data-mode` on `#root`): it draws the rows protocol's `splitArchived` puts aside (an agent with `AgentRef.archived` and its team) with a hover Restore, the count as the view badge, and Deleted Agents (`workerdeck.pastAgents`) in its title bar. A top-level agent's row menu carries Move to Archived (`PATCH /agents/:id { archived }`); the Agents instance owns the row commands for both views. **Gateways are their own collapsible view**, not a screen: a
+whenever a facet is set (`workerdeck.sessionsFiltered`, from protocol's `facetFilterCount`). Worktrees: a card in a linked worktree carries `WorktreeChip`; a project heading whose project lies inside a session's main worktree gets a branch action that rolls `WorktreeRollout` out under the heading (`worktreeSource`, one cached client per gateway; open headings live in `ViewConfig.openWorktrees`); the web dashboard does the same through `clientFor`. **Archived Projects** (`workerdeck.archivedProjects`, collapsed by default) is the same `SidebarProvider` and webview in `mode: 'archived'` (`data-mode` on `#root`): it draws the rows protocol's `splitArchived` puts aside (`SessionInfo.projectArchived`), the archived project count as the view badge, and Deleted Agents (`workerdeck.pastAgents`) in its title bar. Every project heading in both views carries an archive or restore action (`SessionBrowser` `onArchiveGroup`, `PUT /v1/projects/archive`); the Agents instance owns the row commands for both views. The web dashboard does not wire it yet. **Gateways are their own collapsible view**, not a screen: a
 gateway is a mode every session belongs to, so managing them sits beside the list
 permanently, with the connected count in the view header's description. There is **no
 implicit localhost gateway**.

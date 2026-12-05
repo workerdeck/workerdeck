@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import {
   createFileAgentStore,
+  createFileProjectArchiveStore,
   createFileProfileStore,
   createFileSessionRecordStore,
   createFileSpendStore,
@@ -225,7 +226,7 @@ export async function startInstance(config: ResolvedConfig, options: StartOption
 
   const fallback = createFallback(auth, webRoot, hostAllowed, apns?.handleRequest ?? createApnsRoute(null, authenticatePush))
 
-  const { agentStore, profileStore, sessions: sessionRecords, shell, spend } = stateDirDefaults(config)
+  const { agentStore, profileStore, projectArchiveStore, sessions: sessionRecords, shell, spend } = stateDirDefaults(config)
 
   let wake: WakeLock | undefined
   const server = createWorkerServer({
@@ -233,6 +234,7 @@ export async function startInstance(config: ResolvedConfig, options: StartOption
     keepsAwake: () => (wake?.available === true ? config.keepAwake : false),
     ...(profileStore ? { profileStore } : {}),
     agentStore,
+    ...(projectArchiveStore ? { projectArchiveStore } : {}),
     // On by default here, off in the library: a mispointed config dir should say so at startup.
     checkCredentials: config.options.checkCredentials ?? true,
     probeModels: config.options.probeModels ?? true,
@@ -370,7 +372,10 @@ export async function startInstance(config: ResolvedConfig, options: StartOption
   }
 }
 
-type StateDirDefaults = Pick<WorkerServerOptions, 'agentStore' | 'profileStore' | 'sessions' | 'shell' | 'spend'>
+type StateDirDefaults = Pick<
+  WorkerServerOptions,
+  'agentStore' | 'profileStore' | 'projectArchiveStore' | 'sessions' | 'shell' | 'spend'
+>
 
 // Everything the state dir backs by default. A config file's own store wins; with no state dir everything stays in memory,
 // and profile management stays refused rather than silently forgetting every profile on restart.
@@ -399,7 +404,8 @@ export function stateDirDefaults(config: ResolvedConfig): StateDirDefaults {
   })
   const profileStore = config.profileStore ? createFileProfileStore(join(stateDir, 'profiles.json')) : undefined
   const agentStore = config.options.agentStore ?? createFileAgentStore(join(stateDir, 'agents.json'))
-  return { sessions, shell, spend, agentStore, ...(profileStore ? { profileStore } : {}) }
+  const projectArchiveStore = config.options.projectArchiveStore ?? createFileProjectArchiveStore(join(stateDir, 'archived-projects.json'))
+  return { sessions, shell, spend, agentStore, projectArchiveStore, ...(profileStore ? { profileStore } : {}) }
 }
 
 function remoteLine(route: RouteState | undefined): string {

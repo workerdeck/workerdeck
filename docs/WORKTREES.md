@@ -42,8 +42,8 @@ The inventory includes every worktree Git lists, regardless of its creator or br
 - Path, primary or linked, branch or detached HEAD, lock reason and prunable state.
 - Dirty and untracked state, plus ahead/behind counts when an upstream exists.
 - Whether HEAD is contained in the primary worktree's current HEAD, labelled **in primary**.
-- Home sessions and agents, including live sessions without an agent name, dormant agents and
-  archived agents, and running shells whose cwd is inside the worktree.
+- Home sessions and agents, including live sessions without an agent name, dormant agents,
+  and running shells whose cwd is inside the worktree.
 
 A stored agent's home comes from its session record's cwd, falling back to its configured
 cwd only when no record exists.
