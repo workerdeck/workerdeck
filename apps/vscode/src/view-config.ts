@@ -2,31 +2,6 @@ import { sessionState } from '@workerdeck/protocol'
 import type { SessionRow } from '@workerdeck/protocol'
 import type { SidebarState } from './bridge-protocol.ts'
 
-export {
-  DEFAULT_VIEW_CONFIG,
-  STATE_LABELS,
-  STATE_ORDER,
-  adaptersOf,
-  clearFilters,
-  facetFilterCount,
-  filterRows,
-  groupRows,
-  hasFacetFilter,
-  inScope,
-  normalizeViewConfig,
-  projectKey,
-  projectLabel,
-  projectSubpath,
-  projectsOf,
-  runningSubagents,
-  scopeActive,
-  sessionLabel,
-  sessionState,
-  subagentLabel,
-  subsetSummary,
-} from '@workerdeck/protocol'
-export type { Facet, SessionGroup, SessionRow, SessionState, SortBy, SubsetSummary, ViewConfig } from '@workerdeck/protocol'
-
 export function buildRows(state: SidebarState | undefined): SessionRow[] {
   if (!state) {
     return []

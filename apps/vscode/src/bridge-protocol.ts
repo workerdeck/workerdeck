@@ -12,7 +12,7 @@ import type {
   SessionRow,
   WorkspaceScope,
 } from '@workerdeck/protocol'
-import type { ViewConfig } from './view-config.ts'
+import type { ViewConfig } from '@workerdeck/protocol'
 import type { SessionSurfacePanel, SessionVitals } from '@workerdeck/ui'
 
 export type WireHost = {

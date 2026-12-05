@@ -16,7 +16,8 @@ import { Empty, Key } from '../ui/Empty.tsx'
 import { CardActions } from './CardActions.tsx'
 import { SubsetLine } from './SubsetLine.tsx'
 import { sessionMenuContext, teamLeadsFor } from '../../src/session-menu.ts'
-import { buildRows, clearFilters, filterRows, normalizeViewConfig, subsetSummary, type ViewConfig } from '../../src/view-config.ts'
+import { clearFilters, filterRows, normalizeViewConfig, subsetSummary, type ViewConfig } from '@workerdeck/protocol'
+import { buildRows } from '../../src/view-config.ts'
 
 type Persisted = { config?: ViewConfig }
 

@@ -1,4 +1,4 @@
-import type { SubsetSummary } from '../../src/view-config.ts'
+import type { SubsetSummary } from '@workerdeck/protocol'
 
 export function SubsetLine({ subset, onClear }: { subset: SubsetSummary; onClear: () => void }) {
   return (

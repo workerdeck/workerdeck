@@ -38,7 +38,8 @@ import { agentDefaultsCached, relayOfCached } from './machine.ts'
 import type { SessionsModel } from './sessions-model.ts'
 import { WebviewTransportHost } from './webview-transports.ts'
 import type { HostToSidebar, SidebarToHost, SurfaceTarget } from './bridge-protocol.ts'
-import { buildRows, facetFilterCount, filterRows, normalizeViewConfig, runningSubagents, type ViewConfig } from './view-config.ts'
+import { facetFilterCount, filterRows, normalizeViewConfig, runningSubagents, type ViewConfig } from '@workerdeck/protocol'
+import { buildRows } from './view-config.ts'
 import { WebviewViewHost } from './webview-host.ts'
 import {
   SESSION_ACTIONS,
