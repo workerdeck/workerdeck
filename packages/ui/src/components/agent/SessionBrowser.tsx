@@ -60,7 +60,6 @@ export interface SessionBrowserProps {
   activeId?: string
   activeSubagentId?: string
   activeShellId?: string
-  now?: number
   showTime?: boolean
   rowAttributes?: (row: SessionRow) => Record<`data-${string}`, string>
   // Overrides `activeId`, for a host whose session ids are unique only per gateway.
@@ -73,12 +72,9 @@ export interface SessionBrowserProps {
   gatewayCount?: number
   showSubset?: boolean
   onSelect?: (row: SessionRow, modifiers: SelectModifiers) => void
-  onDelete?: (row: SessionRow) => void
   onRename?: (row: SessionRow, title: string) => void
   // An agent card's name is the agent's, not the session title; without this, agent cards are not renamable.
   onRenameAgent?: (row: SessionRow, name: string) => void
-  onNewConversation?: (row: SessionRow) => void
-  onSleep?: (row: SessionRow) => void
   onSelectSubagent?: (row: SessionRow, toolUseId: string) => void
   onSelectTask?: (row: SessionRow, task: SessionTask) => void
   onStopTask?: (row: SessionRow, toolUseId: string) => void
@@ -137,7 +133,6 @@ export function SessionBrowser({
   activeId,
   activeSubagentId,
   activeShellId,
-  now,
   showTime = true,
   rowAttributes,
   isActive = (row) => row.info.id === activeId,
@@ -146,11 +141,8 @@ export function SessionBrowser({
   gatewayCount,
   showSubset = true,
   onSelect,
-  onDelete,
   onRename: renameSession,
   onRenameAgent: renameAgent,
-  onNewConversation,
-  onSleep,
   onSelectSubagent,
   onSelectTask,
   onStopTask,
@@ -475,16 +467,12 @@ export function SessionBrowser({
                   activeSubagentId={activeSubagentId}
                   activeShellId={activeShellId}
                   actions={rowActions?.(member)}
-                  now={now}
                   showTime={showTime}
                   rootAttributes={rowAttributes?.(member)}
                   expandedSteps={expandedStepsOf(config, member)}
                   onToggleSteps={(kind) => onConfigChange(toggleStepsExpanded(config, member, kind))}
                   onSelect={onSelect}
-                  onDelete={onDelete}
                   onRename={member.info.agent ? onRenameAgent : onRename}
-                  onNewConversation={onNewConversation}
-                  onSleep={onSleep}
                   onSelectSubagent={onSelectSubagent}
                   onSelectTask={onSelectTask}
                   onStopTask={onStopTask}
@@ -610,16 +598,12 @@ interface SessionRowItemProps {
   actions?: ReactNode
   activeSubagentId?: string
   activeShellId?: string
-  now?: number
   showTime?: boolean
   rootAttributes?: Record<`data-${string}`, string>
   expandedSteps?: readonly FoldableStepKind[]
   onToggleSteps?: (kind: FoldableStepKind) => void
   onSelect?: (row: SessionRow, modifiers: SelectModifiers) => void
-  onDelete?: (row: SessionRow) => void
   onRename?: (row: SessionRow, title: string) => void
-  onNewConversation?: (row: SessionRow) => void
-  onSleep?: (row: SessionRow) => void
   onSelectSubagent?: (row: SessionRow, toolUseId: string) => void
   onSelectTask?: (row: SessionRow, task: SessionTask) => void
   onStopTask?: (row: SessionRow, toolUseId: string) => void
@@ -643,7 +627,6 @@ function SessionRowItem({
   actions,
   activeSubagentId,
   activeShellId,
-  now,
   showTime,
   rootAttributes,
   expandedSteps,
@@ -670,7 +653,6 @@ function SessionRowItem({
       className={className}
       active={active === true}
       activeStepKey={active ? (activeShellId ?? activeSubagentId) : undefined}
-      now={now}
       showTime={showTime}
       rootAttributes={rootAttributes}
       showGateway={showGateway}

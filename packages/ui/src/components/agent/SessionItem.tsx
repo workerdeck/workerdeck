@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CircleX, Globe, Hand, Pin, ShieldAlert, Users } from 'lucide-react'
+import { CircleX, Globe, Hand, Pin, ShieldAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
 import {
   ATTENTION_LABELS,
@@ -13,7 +13,7 @@ import {
   projectSubpath,
   sessionLabel,
 } from '@workerdeck/protocol'
-import type { FoldableStepKind, SessionInfo, SessionRow, SessionState, SessionTask } from '@workerdeck/protocol'
+import type { FoldableStepKind, SessionInfo, SessionRow, SessionTask } from '@workerdeck/protocol'
 import { AgentAvatar } from './AgentAvatar.tsx'
 import { ModelBadge } from './EngineIcon.tsx'
 import { StepChips, StepRow, sessionSteps } from './SessionSteps.tsx'
@@ -47,16 +47,9 @@ export interface SessionItemProps {
   showTime?: boolean
   rootAttributes?: Record<`data-${string}`, string>
   onRename?: (title: string) => void
-  renameOn?: 'doubleClick' | 'external'
-  editing?: boolean
-  onEditingChange?: (editing: boolean) => void
   actions?: ReactNode
   // `member` is the one-row card a team draws under its lead.
   variant?: 'card' | 'member'
-  // The state the avatar badge draws, for a folded lead standing in for its team.
-  badgeState?: SessionState
-  // Unread summed over a folded team's members, drawn with the team glyph beside the lead's own.
-  teamUnseen?: number
   // A folded lead's members, drawn on its first line before the context ring.
   teamTray?: ReactNode
   // A member's pin keeps it drawn while its team is in Auto. The button shows on hover, stays when pinned, and gives way
@@ -88,30 +81,20 @@ export function SessionItem({
   showTime = true,
   rootAttributes,
   onRename,
-  renameOn = 'doubleClick',
-  editing,
-  onEditingChange,
   actions,
   variant = 'card',
-  badgeState,
-  teamUnseen = 0,
   teamTray,
   pinned = false,
   onTogglePin,
   className,
 }: SessionItemProps) {
   const { info } = row
-  const [ownEditing, setOwnEditing] = useState(false)
+  const [isEditing, setEditing] = useState(false)
   const [ownExpanded, setOwnExpanded] = useState<FoldableStepKind[]>([])
   const expanded = onToggleSteps ? (expandedSteps ?? []) : ownExpanded
   const toggleSteps =
     onToggleSteps ??
     ((kind: FoldableStepKind) => setOwnExpanded((held) => (held.includes(kind) ? held.filter((k) => k !== kind) : [...held, kind])))
-  const isEditing = editing ?? ownEditing
-  const setEditing = (next: boolean) => {
-    setOwnEditing(next)
-    onEditingChange?.(next)
-  }
 
   const engine = info.engine ?? 'claude'
   const project = showProject ? projectLabel(row) : projectSubpath(row)
@@ -132,7 +115,7 @@ export function SessionItem({
       </span>
     ) : null
   // Nothing here for a person right now: the face greys out so the cards that do want attention stand out.
-  const shownState = badgeState ?? row.teamState ?? row.state
+  const shownState = row.teamState ?? row.state
   const quiet = !active && !needsYou && row.unseen === 0 && (shownState === 'idle' || shownState === 'ended')
   const quietAvatar = quiet && 'opacity-50 grayscale'
   const steps = sessionSteps(
@@ -177,7 +160,7 @@ export function SessionItem({
     ) : (
       <span
         onDoubleClick={
-          onRename && renameOn === 'doubleClick'
+          onRename
             ? (e) => {
                 e.stopPropagation()
                 setEditing(true)
@@ -233,7 +216,6 @@ export function SessionItem({
           row={row}
           size={28}
           context
-          {...(variant === 'member' ? {} : { state: badgeState })}
           className={cn(quietAvatar)}
         />
         <div className={cn('flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden', info.engineAsleep && 'opacity-60')}>
@@ -258,15 +240,6 @@ export function SessionItem({
           {chips}
           {attentionOf(info).reasons.length > 0 ? reasons : unreadCount}
           {onTogglePin && attentionOf(info).reasons.length === 0 ? <PinButton name={label} pinned={pinned} onToggle={onTogglePin} /> : null}
-          {teamUnseen > 0 ? (
-            <span
-              title={`${teamUnseen} new message${teamUnseen === 1 ? '' : 's'} in the team`}
-              className="flex h-4 shrink-0 items-center gap-0.5 rounded-full bg-accent px-1.5 text-[0.75rem] leading-none text-accent-fg tabular-nums"
-            >
-              <Users className="size-3" />
-              {teamUnseen}
-            </span>
-          ) : null}
           {teamTray}
           {actions}
         </div>

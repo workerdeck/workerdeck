@@ -78,8 +78,6 @@ function Browser({
       onSelect={(row) => setActiveId(row.info.id)}
       onSelectSubagent={() => {}}
       onRename={() => {}}
-      onNewConversation={() => {}}
-      onDelete={() => {}}
       rowMenu={(row) => (
         <>
           <MenuItem>{row.info.agent ? 'Rename agent' : 'Rename session'}</MenuItem>
