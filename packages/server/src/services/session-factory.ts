@@ -61,6 +61,7 @@ export type SessionFactoryDeps = {
   handingOff?: (id: string) => Promise<unknown>
   started?: (runner: Runner) => void
   agentBrief?: (sessionId: string | undefined) => string | undefined
+  agentName?: (sessionId: string | undefined) => string | undefined
   agentInstructionScope?: (sessionId: string | undefined) => InstructionScope | undefined
   isAgent?: (sessionId: string | undefined) => boolean
   avatar?: { directory: AvatarDirectory }
@@ -69,6 +70,7 @@ export type SessionFactoryDeps = {
 // `agent` marks a named create whose index row is written in `beforeStart`: after the record, before the first event.
 export type BuildOptions = {
   brief?: string
+  name?: string
   instructionScope?: InstructionScope
   agent?: boolean
   id?: string
@@ -334,9 +336,12 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
     const brief = options?.brief ?? deps.agentBrief?.(id ?? restore?.id)
     // Not over a host's own system prompt: the Claude runner refuses `instructions` beside `extraOptions.systemPrompt`.
     const ownPrompt = (config.extraOptions as { systemPrompt?: unknown } | undefined)?.systemPrompt !== undefined
-    const guidance = agent && capabilities.systemInstructions !== false && !ownPrompt ? SET_STATUS_GUIDANCE : undefined
-    if (brief || guidance) {
-      config.instructions = composeInstructions(config.instructions, guidance, brief)
+    const guided = agent && capabilities.systemInstructions !== false && !ownPrompt
+    const agentName = guided ? (options?.name ?? deps.agentName?.(id ?? restore?.id)) : undefined
+    const identity = agentName ? agentIdentity(agentName) : undefined
+    const guidance = guided ? SET_STATUS_GUIDANCE : undefined
+    if (brief || guidance || identity) {
+      config.instructions = composeInstructions(config.instructions, identity, guidance, brief)
     }
     const instructionScope = options?.instructionScope ?? deps.agentInstructionScope?.(id ?? restore?.id)
     if (instructionScope === 'cwd') {
@@ -478,4 +483,8 @@ function withEngineHome(
       return config
     }
   }
+}
+
+export function agentIdentity(name: string): string {
+  return `You are the WorkerDeck agent named ${JSON.stringify(name)}. The human and other agents know you by that name.`
 }

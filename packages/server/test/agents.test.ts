@@ -23,6 +23,7 @@ import {
   createWorkerServer,
   type WorkerServerOptions,
 } from '../src/index.ts'
+import { agentIdentity } from '../src/services/session-factory.ts'
 import { createMemoryAgentStore } from '../src/services/agent-store.ts'
 import { AgentService } from '../src/services/agents.ts'
 import { eventually, fakeHarness, fileRuntimeStore, gatewayFixture, listenOn } from './helpers.ts'
@@ -62,6 +63,8 @@ afterAll(() => {
 })
 
 // `ownQuery` gives every session its own fake query: closing one session then ends only its own stream.
+const WREN = agentIdentity('Wren')
+
 async function startGateway(dir?: string, { ownQuery, ...extra }: Pick<WorkerServerOptions, 'authenticate'> & { ownQuery?: boolean } = {}) {
   const harness = fakeHarness()
   const queryFn: typeof harness.queryFn = ownQuery ? (params) => fakeHarness().queryFn(params) : harness.queryFn
@@ -154,7 +157,7 @@ describe('agents', () => {
     })
     const sessionId = body.session!.id
     first.harness.emit(initMessage)
-    await eventually(() => expect(appended(first.harness)).toBe(`${SET_STATUS_GUIDANCE}\n\nYou own the iOS client.`))
+    await eventually(() => expect(appended(first.harness)).toBe(`${WREN}\n\n${SET_STATUS_GUIDANCE}\n\nYou own the iOS client.`))
     await eventually(async () => expect(await fileRuntimeStore(join(dir, 'sessions')).get(sessionId)).not.toBeNull())
     // The brief rides the pending identity only until the first start is durable.
     await eventually(async () => expect((await first.server.records.get(sessionId))?.identity).toBeUndefined())
@@ -173,16 +176,16 @@ describe('agents', () => {
     ws.close()
     const woken = await second.server.parking.ensureLive(sessionId)
     woken?.sendMessage('wake')
-    await eventually(() => expect(appended(second.harness)).toBe(`${SET_STATUS_GUIDANCE}\n\nYou own the iOS client.`))
+    await eventually(() => expect(appended(second.harness)).toBe(`${WREN}\n\n${SET_STATUS_GUIDANCE}\n\nYou own the iOS client.`))
     expect((await call<{ sessions: SessionInfo[] }>(second.base, '/sessions')).body.sessions[0]?.agent?.name).toBe('Wren')
   })
 
-  it('asks every agent to keep its status current, with or without a brief', async () => {
+  it('tells every agent its name and asks it to keep its status current, with or without a brief', async () => {
     const dir = await stateDir()
     const gateway = await startGateway(dir)
     await call<AgentResponse>(gateway.base, '/agents', 'POST', { name: 'Wren', config: { cwd: '/tmp/project' } })
     gateway.harness.emit(initMessage)
-    await eventually(() => expect(appended(gateway.harness)).toBe(SET_STATUS_GUIDANCE))
+    await eventually(() => expect(appended(gateway.harness)).toBe(`${WREN}\n\n${SET_STATUS_GUIDANCE}`))
   })
 
   it('keeps an agent whose session never ran a turn across a restart, waking it fresh', async () => {

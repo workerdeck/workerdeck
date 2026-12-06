@@ -69,6 +69,7 @@ export async function createNamedSession(
     const runner = await ctx.factory.createRunner(config, {
       id: draft.id,
       brief: draft.config.brief?.trim() || undefined,
+      name: draft.name,
       instructionScope: draft.config.instructionScope,
       agent: true,
       identity: async (built) => {

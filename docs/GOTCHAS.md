@@ -1512,6 +1512,9 @@ emoji that no client draws any more).
   factory prepends `SET_STATUS_GUIDANCE` (core) to every **agent's** instructions, before its brief:
   never for a plain session, an engine without `systemInstructions`, or a host that passes its own
   `extraOptions.systemPrompt` (the Claude runner refuses both at once).
+- **Agents are told their name.** Under the same conditions `agentIdentity(name)` goes first, before the guidance
+  (`BuildOptions.name` on a create, `agentName` from the agent store on a wake). Instructions are fixed per engine
+  start, so a rename reaches the agent on its next start or new conversation.
 - **`waitingOn: 'human'` rides on the label.** The only accepted value (`'lead'` waits for lead triage);
   anything else is refused by `readStatusLabelInput` and the tool schema. A label replaces the whole label, so a new
   status without the flag clears it; reset, cut (`requestedConfig` strips the label) and an empty text clear it; park and
