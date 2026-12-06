@@ -4,7 +4,7 @@ import * as vscode from 'vscode'
 // The same statuses `workerdeck guard` refuses to restart under.
 const BUSY_STATUSES = new Set(['starting', 'running', 'awaiting_approval'])
 
-const MAX_NAMED = 5
+const MAX_NAMED = 10
 
 export type BusySummary = {
   busy: number
@@ -16,13 +16,18 @@ export type BusySummary = {
 
 export function summarizeBusy(sessions: readonly SessionInfo[]): BusySummary {
   const busy = sessions.filter((s) => BUSY_STATUSES.has(s.status) || s.pendingPermissionCount > 0)
-  const shells = sessions.flatMap((s) => (s.shells ?? []).filter((shell) => shell.status === 'running'))
+  const shells = sessions.flatMap((s) =>
+    (s.shells ?? []).filter((shell) => shell.status === 'running').map((shell) => ({ shell, owner: s.agent?.name })),
+  )
   return {
     busy: busy.length,
     awaiting: busy.filter((s) => s.status === 'awaiting_approval' || s.pendingPermissionCount > 0).length,
-    names: busy.slice(0, MAX_NAMED).map((s) => s.title ?? s.id.slice(0, 8)),
+    names: busy.slice(0, MAX_NAMED).map((s) => s.agent?.name ?? s.title ?? s.id.slice(0, 8)),
     shells: shells.length,
-    shellNames: shells.slice(0, MAX_NAMED).map((shell) => shell.label || shell.command.split('\n')[0] || shell.id.slice(0, 8)),
+    shellNames: shells.slice(0, MAX_NAMED).map(({ shell, owner }) => {
+      const name = shell.label || shell.command.split('\n')[0] || shell.id.slice(0, 8)
+      return owner ? `${name} (${owner})` : name
+    }),
   }
 }
 
@@ -52,7 +57,7 @@ function headline(verb: 'Stop' | 'Restart', summary: BusySummary): string {
 function detailOf(summary: BusySummary): string {
   const lines: string[] = []
   if (summary.busy > 0) {
-    lines.push(`${listOf(summary.names, summary.busy)}.`)
+    lines.push(`Still working: ${listOf(summary.names, summary.busy)}.`)
   }
   if (summary.awaiting > 0) {
     lines.push(`${summary.awaiting} of them ${summary.awaiting === 1 ? 'is' : 'are'} waiting for you to answer a permission prompt.`)
