@@ -153,10 +153,7 @@ fun CreateScreen(model: CreateModel, recents: List<String>, onCreated: (Created)
             Heading("Model")
             when {
                 state.hasCatalog -> PickRow("Model", state.modelLabel) { sheet = Sheet.MODEL }
-                state.modelOptions.isEmpty() -> Field(fields.model, "Model id") { v -> edit { it.copy(model = v) } }
-                else -> {
-                    Choice("Model", fields.model, state.modelOptions.map { it to it }) { v -> edit { it.copy(model = v) } }
-                }
+                else -> Field(fields.model, "Model id") { v -> edit { it.copy(model = v) } }
             }
             if (state.effortOptions.isNotEmpty()) {
                 val options = listOf("" to "Default") + state.effortOptions.map { it to it }

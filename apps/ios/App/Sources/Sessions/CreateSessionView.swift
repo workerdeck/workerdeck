@@ -72,18 +72,11 @@ struct CreateSessionView: View {
       Section("Model") {
         if model.state.hasCatalog {
           PickerRow(label: "Model", value: model.state.modelLabel) { sheet = .model }
-        } else if model.state.modelOptions.isEmpty {
-          // No list to offer: an engine that ships no catalog and a profile
-          // that declares no ids. The id still has to be typeable.
+        } else {
+          // No catalog to offer: the id still has to be typeable.
           TextField("Model id", text: $model.fields.model)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
-        } else {
-          Picker("Model", selection: $model.fields.model) {
-            ForEach(model.state.modelOptions, id: \.self) { option in
-              Text(option).tag(option)
-            }
-          }
         }
         // Present exactly when the record (or the chosen catalog row) offers
         // efforts - never a control that silently does nothing.

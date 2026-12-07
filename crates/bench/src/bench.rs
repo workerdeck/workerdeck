@@ -1,7 +1,7 @@
-use crate::engine::Engine;
-use crate::vt::VtScreen;
 use std::collections::BTreeMap;
 use std::time::Instant;
+use wd_native::engine::Engine;
+use wd_native::vt::VtScreen;
 
 pub const STREAM_TAIL: usize = 2000;
 pub const VISIBLE_LINES: usize = 60;
@@ -180,7 +180,7 @@ pub fn dump(session_path: &str) -> String {
     engine.layout();
     let mut out = String::new();
     for row in &engine.rows.rows {
-        for line in crate::planner::plan(row, &engine.metrics) {
+        for line in wd_native::planner::plan(row, &engine.metrics) {
             out.push_str(&line.gutter);
             out.push('|');
             out.push_str(&line.text);
@@ -204,9 +204,9 @@ pub fn dump_vt(shell_path: &str) -> String {
         let mut text = String::new();
         for cell in line.iter().filter(|c| !c.continuation) {
             match &cell.text {
-                crate::vt::CellText::None => text.push(' '),
-                crate::vt::CellText::Char(c) => text.push(*c),
-                crate::vt::CellText::Cluster(s) => text.push_str(s),
+                wd_native::vt::CellText::None => text.push(' '),
+                wd_native::vt::CellText::Char(c) => text.push(*c),
+                wd_native::vt::CellText::Cluster(s) => text.push_str(s),
             }
         }
         out.push_str(text.trim_end_matches(' '));
@@ -221,9 +221,9 @@ const VISIBLE_ROWS: usize = 20;
 // The FFI workload without the FFI: what `LiveSession` itself costs per frame, so a device run can tell binding
 // overhead from core cost.
 pub fn run_live(session_path: &str) -> String {
-    use crate::controller::live::{Effect, LiveSession};
-    use crate::planner::Metrics;
-    use crate::snapshot::{transcript_layout, transcript_lines};
+    use wd_native::controller::live::{Effect, LiveSession};
+    use wd_native::planner::Metrics;
+    use wd_native::snapshot::{transcript_layout, transcript_lines};
     let data = std::fs::read_to_string(session_path).expect("fixture");
     let lines: Vec<&str> = data.lines().filter(|line| !line.is_empty()).collect();
     let (replay, tail) = lines.split_at(lines.len() - STREAM_TAIL);

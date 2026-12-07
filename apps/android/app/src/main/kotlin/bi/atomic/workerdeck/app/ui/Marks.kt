@@ -46,9 +46,6 @@ fun EngineMark(mark: Mark?, tinted: Boolean, modifier: Modifier = Modifier, size
 private fun markDrawable(mark: Mark): Int = when (mark) {
     Mark.CLAUDE -> R.drawable.engine_claude
     Mark.CODEX -> R.drawable.engine_codex
-    Mark.GEMINI -> R.drawable.engine_gemini
-    Mark.DEEPSEEK -> R.drawable.engine_deepseek
-    Mark.MOONSHOT -> R.drawable.engine_moonshot
 }
 
 @Composable

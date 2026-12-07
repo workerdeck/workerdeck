@@ -1,4 +1,3 @@
-pub mod bench;
 pub mod book;
 pub mod cells;
 pub mod controller;

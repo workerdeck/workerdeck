@@ -107,7 +107,11 @@ impl CreateForm {
     pub fn set_profiles(&mut self, body: &str, reseed: impl FnOnce(Option<&str>) -> Option<AgentSeed>) -> bool {
         let Ok(answer) = serde_json::from_str::<Value>(body) else { return false };
         let Some(rows) = answer.get("profiles").and_then(Value::as_array) else { return false };
-        self.profiles = rows.iter().filter_map(|row| serde_json::from_value(row.clone()).ok()).collect();
+        self.profiles = rows
+            .iter()
+            .filter_map(|row| serde_json::from_value::<ProfileInfo>(row.clone()).ok())
+            .filter(|profile| profile.resolved_engine() != ProfileEngine::Provider)
+            .collect();
         if self.fields.profile.is_none() {
             self.fields.profile = self.profiles.first().map(|p| p.name.clone());
         }
@@ -135,11 +139,6 @@ impl CreateForm {
 
     pub fn available_modes(&self) -> Vec<PermissionMode> {
         self.capabilities().permission_modes.into_iter().filter(|m| *m != PermissionMode::Unknown).collect()
-    }
-
-    // A provider profile's declared ids; empty means the model is typed.
-    pub fn model_options(&self) -> Vec<String> {
-        self.selected_profile().and_then(|p| p.provider.as_ref()?.models.clone()).unwrap_or_default()
     }
 
     pub fn catalog(&self) -> &[ModelOption] {
@@ -179,12 +178,8 @@ impl CreateForm {
         self.profiles.len() > 1
     }
 
-    fn host_cwd(&self) -> bool {
-        self.capabilities().host_cwd != Some(false)
-    }
-
     pub fn can_submit(&self) -> bool {
-        !self.fields.agent_name.trim().is_empty() && (!self.host_cwd() || !self.fields.cwd.trim().is_empty())
+        !self.fields.agent_name.trim().is_empty() && !self.fields.cwd.trim().is_empty()
     }
 
     pub fn sharing(&self) -> Sharing {
@@ -216,12 +211,7 @@ impl CreateForm {
             }
             None => {}
         }
-        let options = self.model_options();
-        if !options.is_empty() {
-            if !options.contains(&self.fields.model) {
-                self.fields.model = profile.provider.as_ref().and_then(|p| p.model.clone()).unwrap_or_else(|| options[0].clone());
-            }
-        } else if !self.catalog().is_empty() && self.catalog_row(&self.fields.model).is_none() {
+        if !self.catalog().is_empty() && self.catalog_row(&self.fields.model).is_none() {
             let snapped = profile
                 .default_model
                 .filter(|model| self.catalog_row(model).is_some())
@@ -269,7 +259,7 @@ impl CreateForm {
         NewAgent {
             name: non_empty(&f.agent_name),
             config: Some(AgentConfig {
-                cwd: self.host_cwd().then(|| f.cwd.trim().to_owned()),
+                cwd: Some(f.cwd.trim().to_owned()),
                 profile: if self.profiles_unavailable { None } else { f.profile.clone() },
                 model: non_empty(&f.model).or_else(|| self.default_model().map(str::to_owned)),
                 reasoning_effort: (!effort.is_empty() && self.effort_options().contains(effort)).then(|| effort.clone()),
@@ -300,8 +290,6 @@ mod tests {
                    {"value":"haiku","displayName":"Haiku","primary":false}],
          "defaultModel":"claude-opus-5"},
         {"name":"cx","engine":"codex","models":[{"value":"gpt-5","displayName":"GPT-5"}],"defaultModel":"gpt-5"},
-        {"name":"local","engine":"provider","provider":{"id":"openai","model":"m2","models":["m1","m2"]}},
-        {"name":"bare","engine":"provider","provider":{"id":"openai"}},
         {"name":"auto","engine":"claude","defaults":{"permissionMode":"auto"},"defaultModel":"sonnet"},
         {"name":"cxplan","engine":"codex","defaults":{"permissionMode":"plan"}}
     ]}"#;
@@ -352,8 +340,6 @@ mod tests {
         let codex = ProfileEngine::Codex.capabilities();
         assert!(!codex.permission_modes.contains(&PermissionMode::Plan));
         assert_eq!((codex.fork_session, codex.background_tasks, codex.engine_sleep), (Some(false), None, Some(true)));
-        let provider = ProfileEngine::Provider.capabilities();
-        assert_eq!((provider.host_cwd, provider.engine_sleep, provider.reasoning_efforts), (Some(false), Some(false), None));
         assert_eq!(ProfileEngine::Unknown.capabilities(), claude);
     }
 
@@ -388,18 +374,6 @@ mod tests {
     }
 
     #[test]
-    fn a_mode_the_new_engine_has_survives_the_switch() {
-        let mut form = form();
-        pick(&mut form, "cx");
-        edit(&mut form, |f| f.permission_mode = PermissionMode::AcceptEdits);
-        pick(&mut form, "local");
-        assert_eq!(form.fields().permission_mode, PermissionMode::Default);
-        edit(&mut form, |f| f.permission_mode = PermissionMode::DontAsk);
-        pick(&mut form, "bare");
-        assert_eq!(form.fields().permission_mode, PermissionMode::DontAsk);
-    }
-
-    #[test]
     fn a_profile_default_mode_wins_only_when_the_engine_offers_it() {
         let mut form = form();
         pick(&mut form, "auto");
@@ -425,24 +399,11 @@ mod tests {
     }
 
     #[test]
-    fn a_provider_model_snaps_into_its_declared_ids() {
-        let mut form = form();
-        pick(&mut form, "local");
-        assert_eq!(form.model_options(), ["m1", "m2"]);
-        assert_eq!(form.fields().model, "m2");
-        edit(&mut form, |f| f.model = "m1".into());
-        pick(&mut form, "bare");
-        assert_eq!(form.fields().model, "m1");
-        assert!(form.model_options().is_empty());
-        pick(&mut form, "local");
-        assert_eq!(form.fields().model, "m1");
-    }
-
-    #[test]
-    fn a_provider_without_a_model_snaps_to_its_first_id() {
+    fn a_provider_profile_is_never_offered() {
         let mut form = CreateForm::new("/r".into(), AgentSeed::default(), None);
-        form.set_profiles(r#"{"profiles":[{"name":"p","engine":"provider","provider":{"id":"x","models":["a","b"]}}]}"#, none);
-        assert_eq!(form.fields().model, "a");
+        form.set_profiles(r#"{"profiles":[{"name":"p","engine":"provider","provider":{"id":"x"}},{"name":"c","engine":"claude"}]}"#, none);
+        assert_eq!(form.profiles().iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["c"]);
+        assert_eq!(form.fields().profile.as_deref(), Some("c"));
     }
 
     #[test]
@@ -478,8 +439,6 @@ mod tests {
         assert_eq!(form.effort_options(), ["low", "medium", "high", "xhigh", "max"]);
         edit(&mut form, |f| f.model = "claude-opus-5[1m]".into());
         assert_eq!(form.effort_options(), ["low", "high"]);
-        pick(&mut form, "local");
-        assert!(form.effort_options().is_empty());
     }
 
     #[test]
@@ -512,15 +471,13 @@ mod tests {
         );
         edit(&mut form, |f| f.prompt = "   ".into());
         assert_eq!(body(form.call()).get("prompt"), None);
-        pick(&mut form, "local");
-        assert_eq!(body(form.call())["config"].get("cwd"), None);
         let mut old = CreateForm::new(String::new(), AgentSeed::default(), None);
         old.set_profiles_unavailable();
         assert_eq!(body(old.call())["config"].get("profile"), None);
     }
 
     #[test]
-    fn a_name_is_required_and_a_cwd_only_on_a_host_engine() {
+    fn a_name_and_a_cwd_are_required() {
         let mut form = form();
         assert!(!form.can_submit());
         edit(&mut form, |f| f.agent_name = "  ".into());
@@ -529,8 +486,6 @@ mod tests {
         assert!(form.can_submit());
         edit(&mut form, |f| f.cwd = " ".into());
         assert!(!form.can_submit());
-        pick(&mut form, "local");
-        assert!(form.can_submit());
     }
 
     #[test]

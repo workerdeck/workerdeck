@@ -30,8 +30,7 @@ pub struct FormLead {
     pub name: String,
 }
 
-// Everything the form draws besides its fields. `has_catalog` opens the model sheet; otherwise `model_options` is a
-// plain picker, and with neither the model is typed.
+// Everything the form draws besides its fields. `has_catalog` opens the model sheet; otherwise the model is typed.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CreateFormState {
     pub title: String,
@@ -42,7 +41,6 @@ pub struct CreateFormState {
     pub mode_label: String,
     pub model_label: String,
     pub has_catalog: bool,
-    pub model_options: Vec<String>,
     pub effort_options: Vec<String>,
     pub can_submit: bool,
     pub leads: Vec<FormLead>,
@@ -151,7 +149,6 @@ impl CreateForm {
             mode_label: form.mode_label().to_owned(),
             model_label: form.model_label(),
             has_catalog: !form.catalog().is_empty(),
-            model_options: form.model_options(),
             effort_options: form.effort_options(),
             can_submit: form.can_submit(),
             leads: form.agent().leads.iter().map(|l| FormLead { agent_id: l.agent_id.clone(), name: l.name.clone() }).collect(),

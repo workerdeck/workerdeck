@@ -35,20 +35,6 @@ public enum SessionStatus: String, Codable, Sendable {
   case closed
 }
 
-/// How many bytes a base64 payload decodes to, without decoding it - the
-/// phone's copy of protocol's `base64Bytes`.
-///
-/// The projection itself happens on the **gateway**: a ref minted here would be
-/// an address with no route behind it, since only the gateway holds the stored
-/// log the fetch reads. This exists so the arithmetic the two clients agree on
-/// is written down once on this side too and can be pinned by a test against a
-/// real payload - the same reason `WorkerDeckKit` mirrors rules it does not
-/// drive.
-public func base64DecodedBytes(_ data: String) -> Int {
-  let padding = data.hasSuffix("==") ? 2 : data.hasSuffix("=") ? 1 : 0
-  return max(0, data.count * 3 / 4 - padding)
-}
-
 /// A skill the engine can decide to use - **not** a command.
 ///
 /// The distinction is why this is its own type. A slash command is wire syntax

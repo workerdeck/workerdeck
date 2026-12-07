@@ -14,8 +14,7 @@ import WorkerDeckCore
 /// two text columns have to line up under a shared gutter; a phone row is one
 /// leading-aligned run and an anonymous dot in front of it is a smudge.
 ///
-/// The marks are trademarks of their owners (Anthropic, OpenAI, Google,
-/// DeepSeek, Moonshot), used only to identify which engine a session runs on.
+/// The marks are trademarks of their owners (Anthropic, OpenAI), used only to identify which engine a session runs on.
 struct EngineIconView: View {
   let mark: Mark?
   let tinted: Bool
@@ -40,9 +39,6 @@ extension Mark {
     switch self {
     case .claude: return "EngineClaude"
     case .codex: return "EngineCodex"
-    case .gemini: return "EngineGemini"
-    case .deepseek: return "EngineDeepseek"
-    case .moonshot: return "EngineMoonshot"
     }
   }
 }
@@ -72,9 +68,6 @@ enum VendorPalette {
     switch mark {
     case .claude: return dynamic(dark: 0xCC_7C_5E, light: 0xB3_57_3A)
     case .codex: return dynamic(dark: 0xFF_FF_FF, light: 0x37_37_37)
-    // No token of their own yet - adding one is a case here and two
-    // declarations in `theme.css`, in that order.
-    case .gemini, .deepseek, .moonshot: return .secondary
     }
   }
 
