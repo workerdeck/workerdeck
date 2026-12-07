@@ -6,7 +6,8 @@ import { modelFor, withAccountModels } from '../lib/models.ts'
 import { isOwnerName, isSharing, supportsPermissionMode, type ProfileEngine, type ProfileInfo } from '@workerdeck/protocol'
 import type { EngineAdapter, EngineAvailability } from '@workerdeck/core'
 import type { Refusal } from '../lib/http.ts'
-import { cwdAllowed, engineOf, isProviderProfile, offeredCapabilities } from '../lib/profile-env.ts'
+import { engineOf, isProviderProfile, offeredCapabilities } from '../lib/profile-env.ts'
+import { cwdAllowed } from './cwd-roots.ts'
 import type { ProfileStore } from './profile-store.ts'
 
 export type { Refusal }

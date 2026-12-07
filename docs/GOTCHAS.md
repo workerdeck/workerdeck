@@ -2541,7 +2541,7 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
   `queue/test/queue.test.ts`.
 
 - **`allowedCwdRoots` also admits a linked worktree whose main is inside a root.** Session, job and
-  cut creation and `/sdk-sessions` call `sessionCwdAllowed` (`services/project-info.ts`): a cwd outside
+  cut creation and `/sdk-sessions` call `sessionCwdAllowed` (`services/cwd-roots.ts`): a cwd outside
   every root still passes when some enclosing linked worktree (walking up past nested clones and
   submodules) has its main checkout inside a root, read from the same pointer files as project identity
   with no git process. The pointers must agree both ways (`.git` names an admin dir under the main's

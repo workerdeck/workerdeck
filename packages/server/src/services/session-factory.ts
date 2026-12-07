@@ -26,7 +26,7 @@ import { bypassDisabled, refusePermissionMode, type BypassOption } from '../lib/
 import { modelFor } from '../lib/models.ts'
 import { checkScope, sameScope } from '../lib/scope.ts'
 import { cliConfigDir, codexHomeDir, engineOf, isProviderProfile, offeredCapabilities } from '../lib/profile-env.ts'
-import { sessionCwdAllowed } from './project-info.ts'
+import { sessionCwdAllowed } from './cwd-roots.ts'
 import { accountSessionEnv } from '../accounts/session-env.ts'
 import type { EngineRunnerContext, ShellAgentWriteOption } from '../options.ts'
 import type { BridgeHub } from './bridge.ts'

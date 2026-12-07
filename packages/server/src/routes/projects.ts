@@ -4,8 +4,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { FOLDER_MISSING_CODE, isProjectGlyph, PROJECT_NAME_MAX, projectArchiveKey } from '@workerdeck/protocol'
 import type { CreateProjectResponse, ProjectEntry } from '@workerdeck/protocol'
 import type { ServerContext } from '../context.ts'
-import { absolutePath, fail, json, readJsonBody, requireMethod } from '../lib/http.ts'
-import { CONTROL_RE, PROJECT_FILE, sessionCwdAllowed } from '../services/project-info.ts'
+import { absolutePath, CONTROL_RE, fail, json, readJsonBody, requireMethod } from '../lib/http.ts'
+import { sessionCwdAllowed } from '../services/cwd-roots.ts'
+import { PROJECT_FILE } from '../services/project-info.ts'
 
 const MAX_ROOT_CHARS = 4096
 

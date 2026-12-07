@@ -11,19 +11,13 @@ import {
   type SessionWorktree,
 } from '@workerdeck/protocol'
 import { fail } from '../lib/http.ts'
-import { cwdAllowed } from '../lib/profile-env.ts'
+import { hasDotGit, readWorktree } from './git-worktree.ts'
 import { contained, readContained } from './host-files.ts'
 
 export const PROJECT_FILE = '.workerdeck.json'
 const MAX_PROJECT_FILE_BYTES = 64 * 1024
 export const MAX_PROJECT_ICON_BYTES = 512 * 1024
 const SHORTCODE_RE = /^[A-Z0-9]{2,5}$/
-const MAX_GIT_POINTER_BYTES = 4096
-const GITDIR_RE = /^gitdir:[ \t]*([^\r\n]+?)[ \t]*\r?$/m
-const HEAD_BRANCH_RE = /^ref:[ \t]*refs\/heads\/([^\r\n]+?)[ \t]*\r?$/m
-const MAX_BRANCH_CHARS = 255
-// oxlint-disable-next-line no-control-regex
-export const CONTROL_RE = /[\u0000-\u001f\u007f]/
 
 const DEFAULT_TTL_MS = 30_000
 const SWEEP_ABOVE = 256
@@ -209,110 +203,6 @@ function mapToMain(project: ProjectInfo, markerDir: string, worktree: SessionWor
   }
   const root = join(worktree.main, relative(worktree.root, markerDir))
   return { ...project, root, ...(unnamed ? { name: basename(root) } : {}) }
-}
-
-// A linked worktree whose top contains its own main (a `.git` file planted in a home directory) widens nothing; a
-// nested repository or submodule inside a qualifying worktree still passes through it.
-export function sessionCwdAllowed(cwd: string, roots: string[] | undefined): boolean {
-  return cwdAllowed(cwd, roots) || linkedWorktreeRoot(cwd, (main) => cwdAllowed(main, roots)) !== undefined
-}
-
-// The realpath of the enclosing linked worktree's top whose main `admits` accepts, or undefined.
-export function linkedWorktreeRoot(path: string, admits: (main: string) => boolean): string | undefined {
-  let dir = isAbsolute(path) && !path.includes('\0') ? realpathOrUndefined(path) : undefined
-  while (dir !== undefined) {
-    if (hasDotGit(dir)) {
-      const worktree = readWorktree(dir)
-      if (worktree && !worktree.primary && !contained(worktree.root, worktree.main) && admits(worktree.main)) {
-        return worktree.root
-      }
-    }
-    const parent = dirname(dir)
-    dir = parent === dir ? undefined : parent
-  }
-  return undefined
-}
-
-function hasDotGit(dir: string): boolean {
-  try {
-    lstatSync(join(dir, '.git'))
-    return true
-  } catch {
-    return false
-  }
-}
-
-// A linked worktree maps to its main only when the common dir is that main's own `.git` directory, which rules out
-// bare repositories, submodules and `--separate-git-dir` layouts; the admin dir must sit in that common dir and point
-// back at this `.git`, so a forged `.git` file cannot claim another repository's identity.
-function readWorktree(top: string): SessionWorktree | undefined {
-  const dotGit = join(top, '.git')
-  let stat
-  try {
-    stat = lstatSync(dotGit)
-  } catch {
-    return undefined
-  }
-  if (stat.isDirectory()) {
-    return { root: top, main: top, name: basename(top), primary: true, ...branchOf(dotGit) }
-  }
-  const gitdirLine = GITDIR_RE.exec(readPointer(dotGit) ?? '')?.[1]
-  if (!gitdirLine) {
-    return undefined
-  }
-  const gitdir = resolve(top, gitdirLine)
-  const commondir = readPointer(join(gitdir, 'commondir'))?.trim()
-  if (!commondir) {
-    return undefined
-  }
-  const common = realpathOrUndefined(resolve(gitdir, commondir))
-  if (!common) {
-    return undefined
-  }
-  const main = dirname(common)
-  const adminDir = realpathOrUndefined(gitdir)
-  const backlink = readPointer(join(gitdir, 'gitdir'))?.trim()
-  if (
-    main === top ||
-    !adminDir ||
-    dirname(adminDir) !== join(common, 'worktrees') ||
-    !backlink ||
-    !pointsBack(adminDir, backlink, dotGit) ||
-    realpathOrUndefined(join(main, '.git')) !== common
-  ) {
-    return undefined
-  }
-  return { root: top, main, name: basename(top), primary: false, ...branchOf(gitdir) }
-}
-
-function pointsBack(adminDir: string, backlink: string, dotGit: string): boolean {
-  const target = realpathOrUndefined(resolve(adminDir, backlink))
-  return target !== undefined && target === realpathOrUndefined(dotGit)
-}
-
-function branchOf(gitdir: string): { branch?: string } {
-  const branch = HEAD_BRANCH_RE.exec(readPointer(join(gitdir, 'HEAD')) ?? '')?.[1]
-  return branch && branch.length <= MAX_BRANCH_CHARS && !CONTROL_RE.test(branch) ? { branch } : {}
-}
-
-function readPointer(path: string): string | undefined {
-  try {
-    if (lstatSync(path).size > MAX_GIT_POINTER_BYTES) {
-      return undefined
-    }
-  } catch {
-    return undefined
-  }
-  const read = readContained(path)
-  return read.ok ? read.data.toString('utf8') : undefined
-}
-
-function realpathOrUndefined(path: string): string | undefined {
-  try {
-    return realpathSync(path)
-  } catch {
-    return undefined
-  }
 }
 
 function tryLoad(file: string, root: string): Discovery | undefined {

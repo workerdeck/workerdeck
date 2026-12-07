@@ -2,6 +2,9 @@ import { createHash } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
 
+// oxlint-disable-next-line no-control-regex
+export const CONTROL_RE = /[\u0000-\u001f\u007f]/
+
 const CONTENT_TYPES: Record<string, string> = {
   json: 'application/json; charset=utf-8',
   md: 'text/markdown; charset=utf-8',

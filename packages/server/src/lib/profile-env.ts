@@ -1,7 +1,7 @@
 import type { EngineCapabilities, ProfileConfigSnapshot, ProfileEngine, ProfileInfo } from '@workerdeck/protocol'
-import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, join, resolve as resolvePath, sep } from 'node:path'
+import { join } from 'node:path'
 
 export function isProviderProfile(profile: ProfileInfo): boolean {
   return profile.engine === 'provider'
@@ -41,53 +41,6 @@ export function detectDefaultProfiles(env: Record<string, string | undefined> = 
     detected.push({ name: 'codex', engine: 'codex', codexHome: codex })
   }
   return detected
-}
-
-export function cwdAllowed(cwd: string, roots: string[] | undefined): boolean {
-  if (!roots || roots.length === 0) {
-    return true
-  }
-  const resolved = canonicalPath(cwd)
-  if (resolved === undefined) {
-    return false
-  }
-  return roots.some((root) => {
-    const r = canonicalPath(root)
-    return r !== undefined && (resolved === r || resolved.startsWith(r + sep))
-  })
-}
-
-// Symlinks resolve through the deepest existing ancestor, so a link inside a root that points outside does not pass
-// and a path that does not exist yet is still judged by where it would land. An entry that exists but does not resolve
-// (a dangling link, a loop, no permission) has no landing place and matches no root.
-function canonicalPath(path: string): string | undefined {
-  const absolute = resolvePath(path)
-  const rest: string[] = []
-  let existing = absolute
-  for (;;) {
-    try {
-      return join(realpathSync(existing), ...rest)
-    } catch {
-      if (entryExists(existing)) {
-        return undefined
-      }
-      const parent = dirname(existing)
-      if (parent === existing) {
-        return absolute
-      }
-      rest.unshift(basename(existing))
-      existing = parent
-    }
-  }
-}
-
-function entryExists(path: string): boolean {
-  try {
-    lstatSync(path)
-    return true
-  } catch {
-    return false
-  }
 }
 
 function listDirs(path: string): string[] {
