@@ -58,6 +58,8 @@ gateway and protocol it talks to.
   read-only list. *Profiles* (`workerdeck.manageProfiles`) is now *Open Profiles in Dashboard*
   (`workerdeck.profiles.openDashboard`), also in the view's title and on each row; `workerdeck.addProfile`
   is removed.
+- **The npx launch path.** `workerdeck.host.useNpx` and `workerdeck.host.npxSpec` are gone: Host Mode
+  needs an installed `workerdeck` (`npm install -g workerdeck`) or `workerdeck.host.binaryPath`.
 
 ### Fixed
 

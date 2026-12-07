@@ -1568,26 +1568,7 @@
             "default": "",
             "scope": "machine",
             "order": 2,
-            "markdownDescription": "Path to the `workerdeck` executable. Empty means: use the one on PATH, and fall back to `npx` if there is none (`#workerdeck.host.useNpx#`)."
-          },
-          "workerdeck.host.useNpx": {
-            "type": "boolean",
-            "default": true,
-            "scope": "machine",
-            "order": 3,
-            "markdownDescription": "When `workerdeck` is not on PATH and `#workerdeck.host.binaryPath#` is empty, run it with `npx` instead of asking you to install it. The first such start downloads the package and its engine binaries, which is minutes rather than seconds; every later start is fast. What it runs is `#workerdeck.host.npxSpec#`.",
-            "tags": [
-              "usesOnlineServices"
-            ]
-          },
-          "workerdeck.host.npxSpec": {
-            "type": "string",
-            "default": "",
-            "scope": "machine",
-            "order": 4,
-            "markdownDescription": "What to hand `npx` (`#workerdeck.host.useNpx#`). Empty means `workerdeck@<this extension's version>`, which is what keeps the server and the extension on the same protocol. Set `workerdeck@latest`, a tag, or a tarball path to override.",
-            "pattern": "^\\S*$",
-            "patternErrorMessage": "One package spec with no spaces, such as workerdeck@latest."
+            "markdownDescription": "Path to the `workerdeck` executable. Empty means: use the one on PATH. Host Mode needs one of the two (`npm install -g workerdeck`)."
           }
         }
       },

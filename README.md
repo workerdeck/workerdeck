@@ -342,7 +342,7 @@ pooling or rate-limit circumvention. The OAuth itself stays 100% provider-owned 
   before 4.0.0 starts on it. 3.x and 4.0 cannot be mixed on one relay; upgrade the relay and every
   gateway on it together.
 - **The VS Code extension can run the server for you.** Turn on `workerdeck.host.enabled` and it
-  supervises a `workerdeck` process on your machine - via `npx` if you have not installed it - with
+  supervises a `workerdeck` process on your machine (an installed `workerdeck`) with
   start/stop/restart in the palette and the dashboard on the same port. One server per machine, not
   per window.
 - **The VS Code extension has a Files view.** It shows the open session's folder in the

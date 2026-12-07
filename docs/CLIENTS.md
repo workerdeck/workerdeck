@@ -256,12 +256,10 @@ environment, resolved by the official SDK/CLI in a child spawned from VS Code's 
 bundling was measured, not guessed: `@openai/codex` is **275 MB** and the Agent SDK's platform
 package **190 MB**, per platform - a `.vsix` cannot carry that.
 
-So the binary is resolved, in order: `workerdeck.host.binaryPath` → `workerdeck` on PATH →
-`npx --yes workerdeck@<the extension's own version>`. The npx fallback is what makes "install the
-extension, hit Start" true with nothing else installed, and pinning it to the extension's version
-is what keeps the two on one `PROTOCOL_VERSION` - they release in lockstep. Its first run fetches
-those hundreds of megabytes, so that path gets a **10-minute** ready timeout and a progress
-notification where the PATH path gets 30 seconds.
+So the binary is resolved, in order: `workerdeck.host.binaryPath` → `workerdeck` on PATH. There is
+no npx fallback: Host Mode needs an installed `workerdeck` (`npm install -g workerdeck`), and its
+absence offers to install it in a terminal pinned to the extension's version, which is what keeps
+the two on one `PROTOCOL_VERSION`. The ready timeout is 30 seconds.
 
 **The port is the lock; there is no leader election across windows.** Every window probes the
 configured port on activation and on any `workerdeck.host.*` change, and adopts whatever already
@@ -277,8 +275,7 @@ Stopping and restarting confirm against the same reading `workerdeck guard` uses
 `running`, `awaiting_approval`, plus any pending permission - in a modal that names the sessions
 and says which are blocked on a human. `SIGTERM` is a *drain* in the CLI (turns in flight
 finish), so Stop sends one, waits 30s, sends a second (the CLI's own "stop now"), then `SIGKILL`;
-the `SIGTERM`s go to the **process group** (`-pid`) only on the npx path, where the server is a
-grandchild, and to the server pid otherwise; `SIGKILL` always takes the group. Parked sessions survive all of it, which is what makes the prompt tolerable at all.
+the `SIGTERM`s go to the server pid; `SIGKILL` takes the group. Parked sessions survive all of it, which is what makes the prompt tolerable at all.
 
 **A settings change that reaches the argv offers a restart, never performs one.** `needsRestart`
 (`host/settings.ts`) lists the keys; port and state dir are left out because `sync` already follows
@@ -329,8 +326,7 @@ apply changed settings. **Keep This Computer Available** confirms, sets `workerd
 to `always`, stops Host Mode's own child through the same busy confirmation, makes sure
 `<state-dir>/auth-key` exists and runs `service install -- <gateway argv>`; the service child gets
 no `WORKERDECK_AUTH_KEY`, so the gateway reads that file: remote mode and a public bind always do, and
-a loopback `requireAuthKey` passes `--require-auth-key` for it. An npx launch refuses (install needs a
-stable executable). **Stop Keeping This Computer Available** runs `service uninstall --force`, puts
+a loopback `requireAuthKey` passes `--require-auth-key` for it. **Stop Keeping This Computer Available** runs `service uninstall --force`, puts
 `keepAwake` back to `work` and lets Host Mode launch its own child again. The `workerdeck.host.service`
 context key picks which of the two the palette shows.
 

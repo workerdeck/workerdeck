@@ -30,8 +30,6 @@ function settings(overrides: Partial<HostSettings> = {}): HostSettings {
     stateDir: '/tmp/wd-svc-vsc',
     configPath: undefined,
     binaryPath: undefined,
-    useNpx: true,
-    npxSpec: undefined,
     dashboard: true,
     shell: false,
     shellAgentWrite: 'read-only',

@@ -59,7 +59,6 @@ export class HostSupervisor implements vscode.Disposable {
   // Set while a command changes a setting and restarts by itself, so the generic offer stays quiet.
   #switchingSettings = false
   #child: ChildProcess | undefined
-  #childViaNpx = false
   #busy: Promise<void> = Promise.resolve()
 
   constructor(context: vscode.ExtensionContext, store: HostStore, deps: SupervisorDeps) {
@@ -189,15 +188,11 @@ export class HostSupervisor implements vscode.Disposable {
   // Runs the same CLI the server is launched with, so the remote and pairing logic exists once, in `workerdeck`.
   async runCli(args: string[]): Promise<CliResult> {
     const settings = readHostSettings()
-    const launch = resolveLaunch({
-      binaryPath: settings.binaryPath,
-      npxSpec: settings.npxSpec ?? `workerdeck@${this.#version}`,
-      allowNpx: settings.useNpx,
-    })
+    const launch = resolveLaunch({ binaryPath: settings.binaryPath })
     if ('error' in launch) {
       return { code: 127, stdout: '', stderr: launch.error }
     }
-    const full = [...launch.args, ...args, '--port', String(settings.port), '--state-dir', settings.stateDir]
+    const full = [...args, '--port', String(settings.port), '--state-dir', settings.stateDir]
     return await new Promise((resolve) => {
       execFile(launch.command, full, { timeout: launch.readyTimeoutMs + 60_000 }, (error, stdout, stderr) => {
         const code = error ? (typeof error.code === 'number' ? error.code : 1) : 0
@@ -333,19 +328,9 @@ export class HostSupervisor implements vscode.Disposable {
       void vscode.window.showErrorMessage(`WorkerDeck: ${problem}`)
       return true
     }
-    const launch = resolveLaunch({
-      binaryPath: settings.binaryPath,
-      npxSpec: settings.npxSpec ?? `workerdeck@${this.#version}`,
-      allowNpx: settings.useNpx,
-    })
+    const launch = resolveLaunch({ binaryPath: settings.binaryPath })
     if ('error' in launch) {
       void this.#offerInstall(launch.error)
-      return true
-    }
-    if (launch.viaNpx) {
-      void this.#offerInstall(
-        'a login item needs an installed workerdeck, not one npx fetches: run `npm install -g workerdeck` or set `workerdeck.host.binaryPath`',
-      )
       return true
     }
     return false
@@ -510,11 +495,7 @@ export class HostSupervisor implements vscode.Disposable {
   }
 
   async #launch(settings: HostSettings): Promise<void> {
-    const launch = resolveLaunch({
-      binaryPath: settings.binaryPath,
-      npxSpec: settings.npxSpec ?? `workerdeck@${this.#version}`,
-      allowNpx: settings.useNpx,
-    })
+    const launch = resolveLaunch({ binaryPath: settings.binaryPath })
     if ('error' in launch) {
       this.#set({ kind: 'error', message: launch.error })
       void this.#offerInstall(launch.error)
@@ -527,13 +508,12 @@ export class HostSupervisor implements vscode.Disposable {
     let authKey: string | undefined
     try {
       authKey = await this.#resolveAuthKey(settings)
-      const args = [...launch.args, ...gatewayArgv(settings)]
+      const args = gatewayArgv(settings)
       await mkdir(settings.stateDir, { recursive: true })
       const log = await open(logPath(settings.stateDir), 'a')
       try {
         // The log file, not a pipe: the server must outlive this window, and a child writing to the
         // closed pipe of a dead extension host dies with EPIPE.
-        this.#childViaNpx = launch.viaNpx
         this.#child = spawn(launch.command, args, {
           detached: true,
           stdio: ['ignore', log.fd, log.fd],
@@ -548,13 +528,6 @@ export class HostSupervisor implements vscode.Disposable {
     }
 
     const child = this.#child
-    if (launch.viaNpx) {
-      await vscode.window.withProgress(
-        { location: vscode.ProgressLocation.Notification, title: 'WorkerDeck: fetching and starting the server…', cancellable: false },
-        () => this.#awaitReady(settings, url, child, launch, authKey !== undefined),
-      )
-      return
-    }
     await this.#awaitReady(settings, url, child, launch, authKey !== undefined)
   }
 
@@ -579,7 +552,6 @@ export class HostSupervisor implements vscode.Disposable {
         if (this.#child === child) {
           await writeLock(settings.stateDir, {
             pid: child.pid ?? 0,
-            group: launch.viaNpx,
             port: settings.port,
             bindAddress: settings.bindAddress,
             url,
@@ -617,7 +589,6 @@ export class HostSupervisor implements vscode.Disposable {
     }
     const lock = await ownedLock(settings.stateDir)
     const pid = this.#child?.pid ?? (lock?.port === settings.port ? lock.pid : undefined)
-    const group = this.#child ? this.#childViaNpx : lock?.group === true
     if (pid === undefined) {
       if (this.#state.kind === 'running') {
         void vscode.window.showWarningMessage(
@@ -636,11 +607,11 @@ export class HostSupervisor implements vscode.Disposable {
     this.#set({ kind: 'stopping' })
     await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: 'WorkerDeck: stopping the server…' }, async () => {
       // SIGTERM drains: the CLI lets turns in flight finish, and a second SIGTERM is its "stop now".
-      this.#signal(pid, 'SIGTERM', group)
+      this.#signal(pid, 'SIGTERM', false)
       if (await this.#waitForExit(pid, DRAIN_GRACE_MS)) {
         return
       }
-      this.#signal(pid, 'SIGTERM', group)
+      this.#signal(pid, 'SIGTERM', false)
       if (await this.#waitForExit(pid, HARD_GRACE_MS)) {
         return
       }
@@ -656,9 +627,8 @@ export class HostSupervisor implements vscode.Disposable {
     return true
   }
 
-  // `npx` is a launcher: the server is its grandchild, so its whole detached process group is the target. Any other
-  // launch is the server itself, and a group signal would kill its engine children mid-drain, before the server
-  // closes them itself. SIGKILL always takes the group, so a hard stop orphans nothing.
+  // SIGTERM goes to the server alone: a group signal would kill its engine children mid-drain, before the server
+  // closes them itself. SIGKILL takes the group, so a hard stop orphans nothing.
   #signal(pid: number, signal: NodeJS.Signals, group: boolean): void {
     if (process.platform === 'win32') {
       spawn('taskkill', ['/pid', String(pid), '/T', ...(signal === 'SIGKILL' ? ['/F'] : [])], { stdio: 'ignore' }).on('error', () => {})

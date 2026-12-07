@@ -45,9 +45,8 @@ is off until you ask for it, so the first run offers an **Enable Host Mode** but
 and the server comes up. That is all the setup there is.
 
 Behind that button, the extension supervises the published `workerdeck` CLI as a background
-process: it uses the binary on your `PATH` if there is one, otherwise it runs it through `npx`.
-The first `npx` run downloads a few hundred megabytes and can take several minutes, so it shows
-a progress notification.
+process: it uses the binary on your `PATH` (or `workerdeck.host.binaryPath`), and offers to
+install it with `npm install -g workerdeck` when there is none.
 
 Already running a gateway somewhere, or want to point at one on another machine? Skip this step
 and use the **Gateways** view instead (the plug icon above the Sessions list) to add it by URL

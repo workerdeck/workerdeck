@@ -14,8 +14,6 @@ export type HostSettings = {
   stateDir: string
   configPath: string | undefined
   binaryPath: string | undefined
-  useNpx: boolean
-  npxSpec: string | undefined
   dashboard: boolean
   shell: boolean
   shellAgentWrite: ShellAgentWrite
@@ -84,8 +82,6 @@ export function readHostSettings(): HostSettings {
     stateDir: stateDir || join(homedir(), '.workerdeck'),
     configPath: configPath || undefined,
     binaryPath: binaryPath || undefined,
-    useNpx: config.get<boolean>('useNpx', true),
-    npxSpec: config.get<string>('npxSpec', '').trim() || undefined,
     dashboard: config.get<boolean>('dashboard', true),
     shell: config.get<boolean>('shell', false),
     shellAgentWrite: shellAgentWrite(config.get<string>('shellAgentWrite', 'read-only')),
@@ -114,8 +110,6 @@ const RESTART_KEYS = [
   'shell',
   'shellAgentWrite',
   'binaryPath',
-  'useNpx',
-  'npxSpec',
   'engineSleepAfterMinutes',
   'agentSleepAfterMinutes',
   'effortDefaults',
