@@ -254,7 +254,7 @@ A lost key is `enroll <name> --rotate`, never a second name: the name is the rou
   `online` and a session count.
 - In a session on one gateway, ask the agent to call `peers_list`: the other gateway's sessions
   appear as `gateway:session`. `peers_peek` one and `peers_send` it a line; the reply comes back
-  the same way. A parked session on the other gateway peeks as `live: false` with no recent lines
+  the same way. A sleeping session on the other gateway peeks as `live: false` with no recent lines
   until something wakes it.
 
 A gateway picks up a newly created config file with a `relay` block on its next start: restart it

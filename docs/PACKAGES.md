@@ -72,14 +72,14 @@ monotonic across the reset, because it is an unread cursor, not an item count.
 coalescer: which events a *store* may drop without any client being able to tell. A
 `RunnerSnapshot` embeds the whole event log and a log is mostly stream deltas - a four-character
 token rides a ~180-byte envelope, sitting on disk beside the `assistant_message` that respells
-it - which was affordable written once at a park and is not written after every turn. So
+it - which is not affordable written after every turn. So
 everything is retained except `stream_delta`, safe because a delta is superseded by construction
 (both stream exits flush, the error path included) and because `transcriptActivity` scores it 0,
 so the `activityCount` a restore recomputes is bit-identical and no unread cursor moves. That
 last property is why this is *not* a cap on the log, which would have moved it. **Provider engine
 only**: a Claude log's thinking blocks arrive empty and are backfilled from the delta stream, so
 the same rule there would erase every thought - unreachable today (only that engine snapshots)
-but an obligation any engine inherits with `park()`. Proof in
+but an obligation any engine inherits with `snapshot()`. Proof in
 `packages/react/test/snapshot-retain.test.ts`, the same fold-equality property as the coalescer.
 `logCoalesceKey(event)` is the store-side claim pointed at the **live log** rather than at a
 snapshot, and it is a declared subset of `replayCoalesceKey`: for the events it keys, `EventLog`
@@ -213,7 +213,7 @@ sends no level changes nothing. The spawner name is **not** the rule
 (`Task` and `Agent` are both observed, and a third spelling is caught by `task_started`, the
 receipt, or the nested-event fallback); and it is **bounded** - every running record plus the newest
 `SUBAGENT_HISTORY` settled, evicted by settle order and not insertion order, because this rides
-every row of a 1.2s poll and lands in park snapshots (the attachment-bytes rule again). Absent
+every row of a 1.2s poll and lands in live snapshots (the attachment-bytes rule again). Absent
 and empty mean the same thing. `sessionState` grows **no** fifth bucket for it - a new state
 would split `working` for every client that has not shipped this, and sub-agents are an
 *annotation* on a working row, the call the scrubber makes about errors - but it does **count**
@@ -239,7 +239,7 @@ different places: this function says what an event claims the reading *is*, and 
 `conversation_reset` is the runner's half** - a reset says nothing about the window, it retires
 the conversation the window described. Purely additive, so **no `PROTOCOL_VERSION` bump**: an
 older client ignores the field and a newer one already has to treat absent as "no reading", which
-is a real state (a promptless session, a parked record from before the field existed) and is
+is a real state (a promptless session, a stored record from before the field existed) and is
 never zero. Bumping for an additive field would raise a mismatch banner on every client that had
 done nothing wrong.
 `EngineCapabilities.backgroundTasks` and the `background_task` command are the same argument applied
@@ -328,7 +328,7 @@ canonical directory holding the file - is the **grouping key**, never `name`: tw
 called "api", and renaming one must not empty a saved filter (which is also why
 `ViewConfig.projects` holds `projectKey` output, and why it is the one *optional* facet array -
 a stored config predating it must keep filtering). The icon is the attachment-bytes rule
-arriving where it always does: `SessionInfo` rides every row of a 1.2s poll and lands in park
+arriving where it always does: `SessionInfo` rides every row of a 1.2s poll and lands in live
 snapshots, so a base64 icon there would be thirty copies a second of something that never
 changes. The wire carries a **content hash** (`{type:'image', mediaType, hash}`) and the bytes
 come from a route, fetched once and cached by that hash across every session in the project;
@@ -611,8 +611,8 @@ the instruction exists solely in the spawning call's `prompt`. Hence `taskBrief`
 theme's synthetic brief row, spliced in **only when the stream carries none** (`packages/ui`'s
 `BriefRow`, `TerminalRows.build(frameTask:)` on iOS): a takeover you can watch without seeing what
 the agent was told is half a transcript, and two spellings of one instruction is worse than one. No transport. Tool execution rides the
-`ToolExecutor` seam (`QuickJsExecutor` in-process,
-`DeferredExecutor` for work outliving the runner); `createToolContext` builds the
+`ToolExecutor` seam (`QuickJsExecutor` in-process, or a host's own backend whose `dispatch`
+resolves with the settled result); `createToolContext` builds the
 capability-scoped tool set with the `sandboxed`/`authoritative` trust split, and
 `createEngineSession({ tools })` is where a *host's* own tool joins it **at a stated trust** -
 the only way to express a sandboxed host tool, since `mcpTools` is
@@ -622,11 +622,10 @@ over as a **connection**, not a tool set (`connectMcpTools` → `McpConnection.s
 `required: true` to reject a failed connect instead of degrading): a profile declaring a server
 that did not connect refuses to build, and `AiSdkRunner.mcpServers()` answers `/sessions/:id/mcp`
 with what the host actually assembled - an empty list, never a 501, which is why
-`ENGINE_CAPABILITIES.provider.mcpStatus` is now `true`. `park()` →
-`RunnerSnapshot` + `restore` are the two halves of rehydration; `snapshot()` is `park()`'s value
-without its teardown (one shared private builder - the gate refuses a turn in flight and pending
-*in-process* calls, and allows the idle case `park()` exists to refuse), which is what lets a
-provider session survive a restart at all, having no engine-side store to resume from.
+`ENGINE_CAPABILITIES.provider.mcpStatus` is now `true`. `snapshot()` →
+`RunnerSnapshot` + `restore` are the two halves of rehydration (the gate refuses a turn in flight
+and any outstanding tool call), which is what lets a provider session survive a restart at all,
+having no engine-side store to resume from.
 **Anthropic prompt caching is on by default** (`prompt-cache.ts`, `AiSdkRunnerConfig.promptCache`, forwarded by
 `createProviderRunner`'s `promptCache`): every call the runner makes to a model whose `provider` id has an
 `anthropic` segment (`anthropic.messages`, Vertex's Anthropic) goes through a `transformParams` middleware that sets
@@ -640,10 +639,9 @@ must stay byte-stable: anything time- or id-dependent in them makes every prefix
 interrupted turn leaves the history ending on the *user* - the catch path flushes a partial
 `assistant_message` for the transcript but never pushes the model's response messages - so a
 scheduled turn would pass `#runTurn`'s "already answered" guard and re-run the very turn the
-user killed, unprompted, on first attach. Unreachable while `park()` was the only snapshot
-source; reachable the moment `snapshot()` existed. And `seedVfs`/`id` are the two
+user killed, unprompted, on first attach. And `seedVfs`/`id` are the two
 options that make the *other* rehydration rules unmissable - `seedVfs` is ignored on a restore
-(seeding over a parked turn's files destroys exactly what was preserved) and `id` is what a
+(seeding over a restored session's files destroys exactly what was preserved) and `id` is what a
 session comes back as itself under. `SubscriberSet` (`src/lib/subscribers.ts`) is the other half and arrived with the seventh
 rule: three runners had a byte-identical `subscribe` body *and* a byte-identical fan-out loop,
 and a bare `Set<listener>` has nowhere to keep what each subscriber **asked for** - which stops
@@ -657,12 +655,12 @@ the "never drop the highest-seq event" invariant - and it owns the fourth filter
 `truncateResults` hands an oversized `tool_result` block over as its head plus the markers that
 say so. Per **block**, so a message answering three calls keeps the small results whole; it
 returns the *same object* when nothing is over budget, because an attach is mostly small events;
-and it never mutates the stored log, which the live path, the parking snapshot and
+and it never mutates the stored log, which the live path, the live snapshot and
 `Runner.eventAt` (the optional read side behind `/events/:seq/result`) all read. `subscribe(listener, afterSeq, { coalesceReplay })` is the
 third filter on a replay and the only opt-in one, because it is only sound for a consumer whose
 handling of those events is last-write-wins: the WS attach is the single caller, while
 `parking.ts` - which subscribes from seq 0 - *branches* on `status_changed`, so coalescing for
-everyone would silently skip a park. `src/lib/replay.ts` is the backwards scan behind it.
+everyone would silently skip a record write. `src/lib/replay.ts` is the backwards scan behind it.
 
 `src/lib/peers.ts` is the engine-agnostic half of peer messaging: the `PeerDirectory` contract
 (caller id first on every method, since one directory serves every session), the four tool
@@ -727,8 +725,7 @@ the one `turn_result` shape codex and the provider report (`emitTurnResult`). Th
 extend `EngineRunner` (`src/lib/engine-runner.ts`), which holds the core, the config and the
 `LocalCommandQueue` as protected members and implements everything that was a one-line forward to
 them: `status`, `lastSeq`, `pendingApprovals`, `subscribe`, `eventAt`, `resolvePermission`,
-`carryCost`/`costState`, `carryContext`/`contextState`, `fail`, `setTitle`, `queueLocalCommand` (behind `assertAccepting`, which
-the provider overrides to refuse a parked session first), the `user_message` echo, the approval
+`carryCost`/`costState`, `carryContext`/`contextState`, `fail`, `setTitle`, `queueLocalCommand` (behind `assertAccepting`), the `user_message` echo, the approval
 deadline and the common `info()` fields (`baseInfo`). An engine overrides behaviour only;
 `coreHooks()` is how it hands `RunnerCore` its hooks, and it runs from the base constructor, so a
 hook may close over the engine's own fields but never read them there. A runner raises an approval
@@ -802,7 +799,7 @@ this - which is exactly how it was found.
 
 `JobQueue` + `QueueAdapter` (in-memory bundled; `claimNext` must stay atomic
 and skip future `nextRunAt`). Concurrency, token budgets, webhooks, retries, watchdog, retention.
-Jobs are one-shot, but a run that parks frees its slot and stops its duration clock. The pump,
+Jobs are one-shot. The pump,
 wake timers, `pause()`/`resume()`, cancel-during-start and the `onError(error, { jobId, phase })`
 report are described under `docs/ARCHITECTURE.md` §Job lifecycle; an adapter may implement the
 optional `nextRunAt()` so an idle pump need not `list()` to find its next wake-up. `#start`
@@ -916,8 +913,8 @@ session's index row; nothing re-resolves a stamped owner. A relay-defaulted owne
 never stamped (`forProfile`, `stampOwner`). `routes/owners.ts` is the operator-only
 `POST /owners/rename`, over `AgentService.renameOwner`, `SessionParkManager.renameOwner` and
 `withOwnerRenamed` on each session record under its lifecycle lock with parking wakes fenced (live runner,
-parked config and index row move in the same step), then parking's pass (a rename, so past
-conversations' frozen owner and cached ended executions follow; a `to` that already names someone merges the two).
+stored config and index row move in the same step), then parking's pass (a rename, so past
+conversations' frozen owner follows; a `to` that already names someone merges the two).
 The record is the owner authority: a startup stamp on the index lands on the record too
 (`adoptIndexOwners`), and a record that already has one puts it back on the index.
 
@@ -999,7 +996,7 @@ principal's `allowedProfiles` names it explicitly; `bypassPermissions`, `dontAsk
 `allowDangerouslySkipPermissions`; any `settingSources` (they load hooks from the host); any
 `mcpServers` entry that is not `http`/`sse` (stdio runs a command); and `resume`/`forkSession` of an
 SDK session id that no live session the caller can see carries. Resume ownership is checked against
-the live registry only, so a non-operator cannot resume a parked session's SDK id by create; it
+the live registry only, so a non-operator cannot resume a stored session's SDK id by create; it
 wakes that one by attaching. The reference embedding (`apps/embedded`) is unaffected: it runs a
 provider profile with `allowedProfiles: ['wiki-agent']`. A tenant client with the operator key
 (`packages/cli`, the extension, iOS) is unscoped and untouched.
@@ -1013,7 +1010,7 @@ wrapper, so a `routes/table.ts` handler or a route parser can throw one). The ro
 mapping for every refusal: `lib/http.ts`'s `fail(status, error)` throws an `HttpError` and
 `requireMethod(req, ...methods)` is the 405, both answering the same `{ error }` body a direct
 `json(...)` would. A throw inside a handler's own `try` is caught by that `try`, so a guard never
-sits inside one that answers differently. `routes/session-lookup.ts` resolves the runner-or-parked record once
+sits inside one that answers differently. `routes/session-lookup.ts` resolves the runner-or-stored record once
 (`resolveSession`, the uniform 404) and `requireLive` is the 409 for an arm that needs a live
 runner; `routes/sessions.ts` dispatches item routes through a table keyed by the parsed route's
 `kind`, and `routes/fs.ts` does the same for `/fs/*`. Refusals in the create ladder are one
@@ -1040,7 +1037,7 @@ message attachments (`attachments.ts` - bytes held per session so the event log 
 `MessageAttachment` refs; **never** inline base64 into an event),
 `/sessions/:id/events/:seq/result?toolUseId=` (`tool-results.ts` - the other half of a truncating
 replay, and **no new store**: the bytes are already in the log, so it reads a live runner's
-`eventAt` or a *parked* snapshot's own events, and a dormant record, holding no log, 404s like
+`eventAt` or a *live* snapshot's own events, and a dormant record, holding no log, 404s like
 `/files` does. `toolUseId` is required and verified against the block, because a woken dormant
 session has fresh seqs and a cached one can name a different call),
 `/sessions/:id/project/icon` (`project-icon.ts` + `services/project-info.ts` - the bytes behind
@@ -1080,11 +1077,11 @@ what a door must build from and what the jobs door stores; the invariant and the
 argument are in `docs/GOTCHAS.md` §Server, profiles & auth),
 `SessionNotifier` (`notifications.ts`) - server-wide session webhooks for the four
 human-attention moments, subscribed through `SessionRegistry`'s `onRegister` so a rebuilt
-parked session is covered too; transport-agnostic on purpose (no push credentials here).
+stored session is covered too; transport-agnostic on purpose (no push credentials here).
 `onRegister` fires per runner **object**, not per `register` call, and every watcher that
 subscribes in it depends on exactly that: re-registering the same runner (`prepare()` lists it,
 then the caller registers what it returned) does not re-fire, while a *different* object under a
-known id - the rebuild of a parked or dormant session - is a new runner and does, so a rebuilt
+known id - the rebuild of a live or dormant session - is a new runner and does, so a rebuilt
 session is covered once and only once. `registry.observe()` is the same hook for a caller that
 only has the built server (the CLI's keep-awake, an embedding host), and differs in one way that
 is the point: it **replays what is already registered**, so a listener attached after `listen()`
@@ -1099,7 +1096,7 @@ the principal), the default rule is "every key the principal pins must match" wi
 principal scope unrestricted (`allowedProfiles`' precedent, so the operator's dashboard is
 untouched), and a miss is **404, never 403**. Enforced at the `/sessions/:id/*` gate, the list,
 the WS attach *before* the wake (waking rebuilds a runner and reconnects MCP - not for someone
-about to get a 404), `POST /executions/:id/result`, and the job routes via `JobInfo.scope`; the
+about to get a 404), and the job routes via `JobInfo.scope`; the
 The
 operator surfaces (`/fs/*`, `/queue`, `/queue/ws`) are refused outright to a
 scoped principal, because they answer about the *gateway* and there is nothing to filter.
@@ -1109,7 +1106,7 @@ paths are its own (`lib/machine-id.ts`, hashed so the answer carries no hostname
 directory; `docs/CLIENTS.md` has the reason it exists). It is gated with `/fs/*` on purpose -
 the only client that acts on the answer also means to read that machine's files. Two
 guards keep it honest: `buildRunnerConfig` re-stamps the scope over the host hook's output, and
-`buildRunner` - the one chokepoint for create, dormant rebuild and parked rebuild - asserts the
+`buildRunner` - the one chokepoint for create, dormant rebuild and live rebuild - asserts the
 runner echoes it, because a runner that dropped it would be invisible to every check and
 therefore visible to everyone. **Visibility is full control**, not a read level: an attach can
 send `user_message`, `permission_decision`, `interrupt` and `close`. `sandboxedProviderProfile()`
@@ -1153,15 +1150,13 @@ clientId and retain each outcome, so a stale resend is answered ran (plain ack),
 write, write token, lock order, validation order, discard-and-cut, quiet stop, the engine store,
 recovery) is in `docs/GOTCHAS.md` § Conversation cut; named sessions in § Named sessions. The record's
 `counters` (lifetime activity and prose at the start of the current conversation) feed the runner's
-`counterBase`, so `SessionInfo.activityCount`/`proseCount` never fall back across a cut. **Parking** is deferred execution's other half and needs `Runner.park()` - which only
-the provider engine has, because claude and codex run behind a binary that owns its process
-state. **Dormancy** is the restart story for those two: a `DormantSessionRecord` holds no
+`counterBase`, so `SessionInfo.activityCount`/`proseCount` never fall back across a cut. **Dormancy** is the restart story for claude and codex: a `DormantSessionRecord` holds no
 transcript at all, just the id, the `sdkSessionId` to resume from and the config to rebuild
 with, written continuously (off `system_init` + status changes, never a shutdown hook - a
 `kill -9` doesn't run one) and woken **lazily on first attach**, because respawning every
 session at boot is a fork bomb. **Write-through** (`parking.persistLive`, off by default - a
-library must not start writing transcripts to disk because someone upgraded) is the third, and
-the restart story for the engine dormancy cannot cover: a provider session has no engine store
+library must not start writing transcripts to disk because someone upgraded) is the restart
+story for the engine dormancy cannot cover: a provider session has no engine store
 to resume from, so its record carries the state itself, taken with `snapshot()` on
 `turn_result`/`model_changed`/`permission_mode_changed` and rebuilt lazily on first attach like
 a dormant one. Between them every engine survives a restart. Four things
@@ -1171,12 +1166,8 @@ has (or every live session lists twice), the `session_closed` discard is skipped
 graceful shutdown would forget exactly what it was preserving), waking one feeds its config
 back through `buildRunnerConfig` rather than using it as-is - `env` is never persisted, so the
 profile's `CLAUDE_CONFIG_DIR` pin has to be re-derived, and `instructions` is not persisted either,
-so the host re-derives it from the `meta` the record does keep, under the id the record keeps too - and a **`live` record is refreshed in
-place on wake, never consumed** the way a park's is. That last one is a `kind` on the shared
-`ParkedSessionRecord` rather than a new type (every other branch - rebuild, serve `vfs`, arm
-`executions`, subscribe past `snapshot.seq` - is already right for both, and an older server
-parses it down the parked arm, so a downgrade degrades instead of losing the file), and it is a
-correctness difference: consuming it opens a window from the attach to the next turn in which
+so the host re-derives it from the `meta` the record does keep, under the id the record keeps too - and a **`live` record (`LiveSessionRecord`) is refreshed in
+place on wake, never consumed**. That last one is a correctness difference: consuming it opens a window from the attach to the next turn in which
 the session exists nowhere durable, so someone who opens a session, reads it and types nothing
 loses it to a redeploy with no error and no trace. The write is also deliberately **not**
 synchronous in the listener - `turn_result` is emitted before the turn's `finally` clears the
@@ -1199,9 +1190,9 @@ invisible in the hook's types and fail only at runtime. Its `executor` is **requ
 (a `ToolExecutor`, or a **per-call function** `(call) => ToolExecutor`):
 defaulting it would make `@jitl/quickjs-*` a server dependency and would silently answer an
 architectural question the embedder should be asked. The per-call form lets one session route
-`eval_script` to the in-process sandbox while a custom tool is deferred.
+`eval_script` to the in-process sandbox while a custom tool runs on the host's own backend.
 `shouldApprove` gates tool dispatch behind user approval: the runner emits
-`permission_requested`, parks, and waits for `resolvePermission`. Bypass modes skip it.
+`permission_requested` and waits for `resolvePermission`. Bypass modes skip it.
 
 **`onDiagnostic(error, where)`** receives the errors the gateway swallows because nobody is waiting on
 them: a stale-usage refresh, a `/queue/ws` stats frame, the shell flush at close, a credential probe
@@ -1248,7 +1239,7 @@ resets (watched through `onRegister`). `reset` (`peers_reset`) checks `peerOps(.
 keep-for-human refusals, then schedules on `ContextResetService.requestMember` (the `resets` dep)
 and hands the prompt over as a peer message once the cut ran. On by default; `peers: { enabled: false }` removes the tools
 from every session. `createSessionFactory` stamps `peers` into the config in `buildRunner`, the
-one chokepoint, so parked and dormant rebuilds get it too, and `session-store.ts` strips it from
+one chokepoint, so live and dormant rebuilds get it too, and `session-store.ts` strips it from
 records. Invariants in `docs/GOTCHAS.md` §Peer messaging.
 
 `services/shell-directory.ts` (re-exported from `shells.ts`) builds the server's `ShellDirectory` (`createShellDirectory(registry, {
@@ -1372,8 +1363,8 @@ confirmation on one gateway. `teamMoveMessage` is the sentence both hosts show.
 **Queued messages.** A `user_message` echo with `queued: true` (sent behind a running turn) draws a user item with
 `queued: true` until an `input_consumed { uuids }` names its uuid; `queuedMessages(state)` lists the held ones. Both
 events replay unchanged (no coalesce key), so an attach mid-hold rebuilds the same state. Only the provider engine
-marks sends so far: it queues a send while a turn streams or tool calls are parked, names them when the next turn's
-request is built, keeps them across park and restore (`queuedInput`) and drops them on a clear. Claude and Codex echo
+marks sends so far: it queues a send while a turn streams or tool calls are outstanding, names them when the next turn's
+request is built, keeps them across snapshot and restore (`queuedInput`) and drops them on a clear. Claude and Codex echo
 plain sends; the native core ignores both fields.
 
 headless: `useClaudeSession`, the pure transcript reducer
@@ -1390,11 +1381,9 @@ next turn's message and glued onto by the next turn's deltas, and a leftover
 `streaming:<id>` would be adopted by the next `Task` reusing that id. The stable id carries the
 agent because two agents finalizing on one `turn_result` would otherwise collide - upsert keys by
 id. The third is the **tool-call status machine**. `status` runs `running` (the model called it,
-nothing reported) → `pending` or `deferred` on `execution_dispatched` (dispatched to an executor -
-run in the gateway or queued - versus parked beyond this turn, possibly outliving the
-session's liveness) → `settled` on `execution_result` or a non-error `tool_result`, and `failed`
+nothing reported) → `pending` on `execution_dispatched` (dispatched to an executor) → `settled` on `execution_result` or a non-error `tool_result`, and `failed`
 on `execution_failed` or an error one. Surfaces derive their UI from `status`, never from `result`
-being present: a pending or deferred call has no result yet and is not the same thing as a running
+being present: a pending call has no result yet and is not the same thing as a running
 one. The execution events are keyed by `executionId`, which **equals the `tool_use` id for calls
 the model made**, and an event for an unknown id is ignored rather than fabricating an item - the
 `tool_use` that explains it may simply not have arrived, or may belong to another session. Native
@@ -2588,7 +2577,7 @@ marked `keepAwake`. **Not** an approval wait, unlike `guard`'s busy set: no mode
 while a session waits on a person, so a sleep suspends it without costing the turn, and three
 finished agents plus one on an approval card let the machine sleep. It is **recomputed from the registry, never
 refcounted**: a count has to be decremented on every exit a session can take - closed, failed,
-parked, evicted, drained - and one missed path pins the machine awake until the gateway stops.
+evicted, drained - and one missed path pins the machine awake until the gateway stops.
 A 20s sweep is insurance on that recompute, not the mechanism. `--keep-awake always` (`keepAwake: 'always'`)
 skips the observer and the sweep and takes the lock once at startup, for an always-on box; `/meta` adds
 `alwaysAwake: true` and the coffee line reads "always on". Per-platform it is one child
@@ -2599,13 +2588,9 @@ releases within seconds instead of pinning the machine until reboot**. A missing
 an error: the gateway starts and runs normally on a box with neither. Also
 hosts `workerdeck guard` - *policy*, not a server route, and the enumeration of what a restart
 costs: an in-flight turn dies with the process (the CLI subprocess and the provider request both
-go), a pending permission request dies with it, and a running job is left claimed. Two more
-depend on configuration rather than state, so each has an opt-out flag by which the operator
-**asserts durability**: `--allow-parked` (parked sessions survive only under a durable
-`SessionStore`, not the in-memory default - and it covers the *session*, while a parked job's
-queue-side record lives in the `QueueAdapter`, so with the bundled in-memory adapter the woken
-session completes with no job attached to finish) and `--allow-queued` (queued jobs survive only
-in a durable `QueueAdapter`). Exit codes are 0 safe, 1 busy, 2 could not tell (bad URL, auth, an
+go), a pending permission request dies with it, and a running job is left claimed. One more
+depends on configuration rather than state, so it has an opt-out flag by which the operator
+**asserts durability**: `--allow-queued` (queued jobs survive only in a durable `QueueAdapter`). Exit codes are 0 safe, 1 busy, 2 could not tell (bad URL, auth, an
 unexpected response) - 2 is **never** treated as safe.
 
 ## `crates/` (Rust, native clients only)

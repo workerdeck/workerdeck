@@ -1,6 +1,6 @@
 // pnpm smoke:live [provider] [model-id]   - spends tokens, never part of `pnpm test`.
 //
-// The park → host-execute → message-state-replay loop against a real provider: what the fake-model unit tests cannot
+// The pending tool call → host-execute → message-state-replay loop against a real provider: what the fake-model unit tests cannot
 // validate is real tool-call payload shapes and provider event drift.
 import { tool } from 'ai'
 import { z } from 'zod'
@@ -128,5 +128,5 @@ if (executions === 0) {
   console.error('\n⚠️  The model answered WITHOUT calling the tool - the loop was never exercised.\n')
   process.exit(1)
 }
-console.log('\n✅ Live loop exercised: park → sandbox execute → message-state replay → completion.\n')
+console.log('\n✅ Live loop exercised: pending tool call → sandbox execute → message-state replay → completion.\n')
 runner.close('server')

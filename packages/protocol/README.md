@@ -68,11 +68,10 @@ unmodeled SDK messages), `session_error`, `session_closed`.
 
 **REST shapes** - `CreateSessionRequest` / `SessionInfo` and their response wrappers,
 `ResolvePermissionRequest` (the REST counterpart of `permission_decision`),
-`ProfileInfo` for what a session may run as, `ListSessionFilesResponse` for a session's
-deliverables, and `SubmitExecutionResultRequest` for delivering a deferred execution's result.
+`ProfileInfo` for what a session may run as, and `ListSessionFilesResponse` for a session's
+deliverables.
 
-**Job queue** - `CreateJobRequest` / `JobInfo` / `JobEvent` (including `job_parked` /
-`job_resumed`) / `QueueStats` and the `QueueServerFrame` union for the one-way queue WebSocket,
+**Job queue** - `CreateJobRequest` / `JobInfo` / `JobEvent` / `QueueStats` and the `QueueServerFrame` union for the one-way queue WebSocket,
 used when the server mounts the
 [`@workerdeck/queue`](https://www.npmjs.com/package/@workerdeck/queue) routes.
 

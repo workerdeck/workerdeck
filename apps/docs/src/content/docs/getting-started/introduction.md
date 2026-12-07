@@ -76,10 +76,6 @@ unchanged either way. One worker can serve all three.
   doesn't cover becomes a pending approval, and the tool blocks until a client decides.
 - [**Job queue**](/workerdeck/docs/guides/job-queue/) - unattended one-shot runs with bounded
   concurrency, token budgets, retries, a watchdog, and webhooks.
-- **Deferred execution** - a session can *park* on work nothing here is doing (a batch job, a
-  human approving on Monday) and resume days later, mid-turn, as itself. See
-  [job queue](/workerdeck/docs/guides/job-queue/#deferred-execution) and
-  [deployment](/workerdeck/docs/guides/deployment/#restarts-parked-sessions-and-the-deploy-guard).
 
 ## The stack at a glance
 
@@ -87,7 +83,7 @@ Ten libraries, one instance, one dependency rule:
 
 | Package | What it is |
 | --- | --- |
-| `workerdeck` | The turnkey instance: gateway + dashboard on one port, shared-secret auth, durable parking, restart guard. |
+| `workerdeck` | The turnkey instance: gateway + dashboard on one port, shared-secret auth, durable session records, restart guard. |
 | `@workerdeck/protocol` | The wire protocol: session events, commands, REST shapes. Dependency-free, browser-safe. The product boundary. |
 | `@workerdeck/core` | The engines, as adapters - `SessionRunner` (Agent SDK), `CodexRunner` (the codex binary over JSON-RPC) and `AiSdkRunner` (any provider) behind one `Runner` interface. No transport. |
 | `@workerdeck/sandbox` | The untrusted-code boundary: a QuickJS-NG WASM guest with interpreter-enforced limits. Runs server-side or in a tab. |
@@ -106,9 +102,9 @@ The browser side never imports the server side; the protocol is the only bridge.
 - **Hosting: no serverless.** A CLI engine is a long-running subprocess with filesystem state. Edge/serverless functions cannot host this. Realistic targets: a VM, a
   container with min-instances, any Node ≥22 host with a real filesystem.
 - **Sessions are single-host.** Transcripts live on the server's local disk (the engine's own
-  default); resume works across process restarts on the same host. Parked sessions survive a
-  restart with the bundled file store, and live *provider* sessions do too with
-  `parking.persistLive` - but one directory serves one process.
+  default); resume works across process restarts on the same host. Live *provider* sessions
+  survive a restart with the bundled file store and `parking.persistLive` - but one directory
+  serves one process.
 - **The server trusts its host app.** For CLI engines `CreateSessionRequest` accepts `mcpServers`
   and tool policy; gate session creation behind your own auth and use `allowedCwdRoots` +
   `buildRunnerConfig` to clamp what clients may request. Provider sessions are tighter by

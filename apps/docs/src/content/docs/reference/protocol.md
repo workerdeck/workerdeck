@@ -61,7 +61,7 @@ ws.onmessage = ({ data }) => {
 | Event | Meaning |
 | --- | --- |
 | `system_init` | SDK init handshake: `sdkSessionId`, `model`, `cwd`, `apiKeySource`, tools, skills, slash commands, `permissionMode`, CLI version, MCP servers. |
-| `status_changed` | `SessionStatus` transition (`starting`, `running`, `awaiting_approval`, `idle`, `parked`, `failed`, `closed`) with optional detail. `parked` means the session is waiting on a deferred execution - non-terminal, and the host's cue to snapshot it. |
+| `status_changed` | `SessionStatus` transition (`starting`, `running`, `awaiting_approval`, `idle`, `failed`, `closed`) with optional detail. |
 | `capabilities` | Models (`ModelOption[]`) and slash commands (`SlashCommandInfo[]`) available to the session, fetched from the CLI after init, plus `defaultModel` - the wire id this session's default resolves to, which is how a client can name the running model before the first turn. The model list is shaped server-side: the CLI's own `default` row is dropped (it is a choice, not a model), each row is named from its resolved id, and `primary` marks the newest of each family so a picker can file the rest under "more models". |
 | `model_changed` | Model switched via `set_model`; `model` undefined = back to default. |
 | `effort_changed` | `effort: string \| null` - the reasoning effort the engine sends on its next request, after the engine's own clamping and defaults; `null` means the current model takes none. Mirrors `SessionInfo.effort` (absent there = not known yet). Emitted at start, on `set_effort`, and when a model switch moves it. Coalesced to the latest on replay. |
@@ -74,7 +74,7 @@ ws.onmessage = ({ data }) => {
 | `stream_delta` | Raw Anthropic streaming event; emitted only with `includePartialMessages`. |
 | `turn_result` | End of a turn: subtype, `isError`, `durationMs`, `numTurns`, `totalCostUsd` (both session-cumulative), `result` text, per-turn `usage`. |
 | `permission_requested` / `permission_resolved` | The pending-approval flow - see [Permissions](/workerdeck/docs/guides/permissions/). |
-| `execution_dispatched` / `execution_result` / `execution_failed` | Tool-execution lifecycle, correlated by `executionId`. `deferred: true` on dispatch means the execution may outlive the runner (the session parks); `expiresAt` is when the host's watchdog fires. A failure is fed back as tool output, not a session error. |
+| `execution_dispatched` / `execution_result` / `execution_failed` | Tool-execution lifecycle, correlated by `executionId`; `backend` on dispatch says where the call runs. A failure is fed back as tool output, not a session error. |
 | `skills` | The skills this session can reach (`SkillInfo[]`), listed after init. Drives the `/` composer completion and the skills panel. |
 | `tool_titles` | Human-readable labels for tool calls, keyed by wire name: what the host declared and what each MCP server calls its own tools. Built-in capability names resolve client-side; a tool with no title anywhere keeps its wire name. |
 | `file_delivered` | The agent handed over a file from its scratch filesystem (`deliver_file`); download it under `GET /sessions/:id/files/<path>`. |
@@ -236,9 +236,6 @@ request filter: a create request naming something the record forswears is a 400.
 static model catalog and its credential-availability verdict from the first request - a real
 model picker with no warm-up session needed.
 - `ResolvePermissionRequest` - the REST counterpart of the `permission_decision` command.
-- `SubmitExecutionResultRequest` / `SubmitExecutionResultResponse` - a deferred executor delivering
-  its outcome (`{ status: 'ok', output } | { status: 'failed', reason, error }`). Applied
-  idempotently by `executionId`; the response's `applied: false` means it was already settled.
 - `ListSessionFilesResponse` / `SessionFileInfo` - the session's deliverables.
 - Response wrappers: `ListSessionsResponse`, `CreateSessionResponse`, `GetSessionResponse`,
   `ResolvePermissionResponse`, `ErrorResponse`.
@@ -279,8 +276,8 @@ The dashboard, the VS Code extension and the iOS app all render from these; the 
 
 Used when the server mounts the [`@workerdeck/queue`](https://www.npmjs.com/package/@workerdeck/queue)
 routes: `CreateJobRequest` / `JobInfo` (with `JobStatus`, `JobUsage`, `JobResult`) /
-`JobEvent` (`job_submitted`, `job_started`, `job_progress` + `JobProgress`, `job_parked`,
-`job_resumed`, `job_retrying`, `job_completed`) / `QueueStats`, and the `QueueServerFrame` union for the one-way queue
+`JobEvent` (`job_submitted`, `job_started`, `job_progress` + `JobProgress`, `job_retrying`,
+`job_completed`) / `QueueStats`, and the `QueueServerFrame` union for the one-way queue
 WebSocket (`queue_attached`, `job_event`, `queue_stats`). Details in
 [Job queue](/workerdeck/docs/guides/job-queue/).
 

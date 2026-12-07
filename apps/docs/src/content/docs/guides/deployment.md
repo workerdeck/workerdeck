@@ -31,12 +31,12 @@ Multi-host session storage is still on the roadmap: the bundled `SessionRecordSt
 are both single-process (see below). If you need the queue to span hosts, the `QueueAdapter` seam
 is the supported path - see [Job queue](/workerdeck/docs/guides/job-queue/).
 
-## Restarts, parked sessions, and the deploy guard
+## Restarts, session records, and the deploy guard
 
-A session parked on a deferred execution lives in the session's record, kept by a `SessionRecordStore`. The default one is in-memory:
-the park survives a client disconnect, not a restart. Since a park can legitimately last days,
-a deploy that restarts the process is how parked work actually gets lost - so point it at the
-bundled file store:
+Every session's record (its conversations, settings, and what it needs to wake: the engine's
+resume id for a dormant session, or a provider session's snapshot under `parking.persistLive`) is
+kept by a `SessionRecordStore`. The default one is in-memory, so a restart drops them all; point it
+at the bundled file store:
 
 ```ts
 import { createFileSessionRecordStore, createWorkerServer } from '@workerdeck/server'
@@ -44,20 +44,14 @@ import { createFileSessionRecordStore, createWorkerServer } from '@workerdeck/se
 createWorkerServer({
   authenticate,
   sessions: { store: createFileSessionRecordStore({ dir: '/var/lib/workerdeck/sessions' }) },
-  parking: {
-    // Boot grace for a deadline that lapsed while the process was down (default 60s):
-    // the watchdog must not fail every parked execution at t=0.
-    expiredGraceMs: 60_000,
-  },
 })
 ```
 
 `listen()` first runs `preflight()`, which reads every record and refuses the start on state it
 cannot read (another format number, a JSON file that is not a record; a file that is not valid JSON or an incomplete record is reported to `onError` and
-skipped), then re-indexes the records and re-arms their watchdogs before the server
-accepts a request. Three things to know:
+skipped), then re-indexes the records before the server accepts a request. Three things to know:
 
-- **The directory holds plaintext transcripts.** Each record is one parked session's whole event
+- **The directory holds plaintext transcripts.** A provider session's record carries its whole event
   log and tool I/O. Protect it like the SDK's own `~/.claude/projects`.
 - **Credentials never reach it.** The stored config keeps the wire request only: `env`,
   `extraOptions`, and injected functions are dropped, and a rebuilt provider session resolves
@@ -73,17 +67,15 @@ checkout and doesn't care what started the worker:
 ```bash
 # 0 = safe to restart, 1 = still busy, 2 = could not tell (bad URL, auth, unexpected response)
 npx workerdeck guard --url https://worker.internal/v1 --token "$TOKEN" \
-  --wait 300 --allow-parked && systemctl restart workerdeck
+  --wait 300 && systemctl restart workerdeck
 ```
 
 `--token` is sent as `Authorization: Bearer`; for a host whose `authenticate` hook reads something
 else, use `--header name=value` (repeatable).
 
-It blocks on any session that is `starting`, `running`, or `awaiting_approval`, on any running
-job, on parked sessions unless `--allow-parked` says a durable `SessionRecordStore` is configured, and
-on queued jobs unless `--allow-queued` says the same of the `QueueAdapter`. The two are separate
-decisions: a durable session store under the bundled in-memory adapter still wakes a parked
-session that no job is left waiting on, so the guard says so rather than pretending otherwise.
+It blocks on any session that is `starting`, `running`, or `awaiting_approval`, on a running shell
+or background task, on any running job, and on queued jobs unless `--allow-queued` says a durable
+`QueueAdapter` is configured.
 
 ## The auth hook is mandatory
 

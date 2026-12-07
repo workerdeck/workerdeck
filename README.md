@@ -136,9 +136,6 @@ stay in step, because there is one ordered, seq-numbered stream and everything r
 - **Unattended runs.** A job queue with bounded concurrency, token budgets, retries, a wall-clock
   watchdog, and webhooks. A job is an ordinary registry session, so the dashboard watches it
   stream live.
-- **Work that outlives the turn.** A session can park on something nothing here is doing - a batch
-  job, a human approving on Monday - and wake days later, mid-turn, as itself. A parked run frees
-  its concurrency slot and stops its wall-clock budget.
 - **Long commands you can see and step around.** A running tool row shows how long it has run and
   the tail of its output, so "still going or stuck?" needs no agent. On claude, move it to the
   background (or send a message with ⌥↵) and the agent answers while the command keeps running.
@@ -272,12 +269,12 @@ Each package has its own README, with the code for using it.
 
 | Package | What it is |
 | --- | --- |
-| [`workerdeck`](packages/cli) | The turnkey instance: gateway + dashboard on one port, shared-secret auth, durable parking, restart guard. |
+| [`workerdeck`](packages/cli) | The turnkey instance: gateway + dashboard on one port, shared-secret auth, durable session records, restart guard. |
 | [`@workerdeck/protocol`](packages/protocol) | The wire protocol - events, commands, REST shapes, and the few rules every client must agree on. Dependency-free, browser-safe. **The product boundary**, versioned from day one. |
-| [`@workerdeck/core`](packages/core) | The engines, as adapters - each with a capability record, a shipped model catalog and a credential probe - behind one `Runner` interface, plus tool execution on a swappable seam and park/restore. No transport. |
+| [`@workerdeck/core`](packages/core) | The engines, as adapters - each with a capability record, a shipped model catalog and a credential probe - behind one `Runner` interface, plus tool execution on a swappable seam and snapshot/restore. No transport. |
 | [`@workerdeck/sandbox`](packages/sandbox) | The untrusted-code boundary: QuickJS-NG WASM guest, in-memory scratch VFS, by-value host bridge, interpreter-enforced memory and time limits. Runs server-side or in a tab. |
 | [`@workerdeck/queue`](packages/queue) | The job queue: concurrency, token budgets, retries, watchdog, retention, webhooks. Pluggable adapter (in-memory bundled). |
-| [`@workerdeck/server`](packages/server) | The gateway: HTTP + WebSocket, session registry, auth hook, profiles, job routes, session notifications, parked-session storage, opt-in host-file routes. |
+| [`@workerdeck/server`](packages/server) | The gateway: HTTP + WebSocket, session registry, auth hook, profiles, job routes, session notifications, session-record storage, opt-in host-file routes. |
 | [`@workerdeck/client`](packages/client) | Typed client for browsers and Node: REST + WS attach with auto-reconnect and replay-from-last-seq. Zero runtime deps. |
 | [`@workerdeck/react`](packages/react) | Headless React: the session hook, attachment and host-file hooks, and pure reducers for the transcript and the sessions list. No styling opinion. |
 | [`@workerdeck/ui`](packages/ui) | Styled agent-control components: the session panel (transcript, tool-call cards, permission prompts, composer with attachments and `@file` / `/command` / `#session` completion), the sessions browser, and the workspace around them. Tailwind v4 + Base UI. |
@@ -335,7 +332,7 @@ pooling or rate-limit circumvention. The OAuth itself stays 100% provider-owned 
 - **The server trusts its host app.** For CLI engines a create request accepts MCP servers and
   tool policy - gate creation behind your own auth and clamp it server-side. (Provider sessions
   are tighter by construction: MCP is declared on the profile, never by the caller.)
-- **Parking is single-host either way.** The file store survives a restart, but two servers over
+- **Session records are single-host either way.** The file store survives a restart, but two servers over
   one directory would race to rebuild the same sessions.
 - **4.0.0 changed the stored state and the relay wire.** A gateway on 4.0.0 refuses state written
   by an earlier release, with an error naming the file: migrate an install from before 4.0.0 once
@@ -375,7 +372,7 @@ Dev never builds: apps and tests resolve packages straight to TS source via the
 ## Status
 
 **4.3.0**. Three engines, the protocol, server, client, headless React layer, styled UI,
-dashboard, VS Code extension, relay, job queue, sandbox and deferred execution are all in and
+dashboard, VS Code extension, relay, job queue and sandbox are all in and
 tested, with [`apps/embedded`](apps/embedded) as the reference embedding. 4.0.0 made an agent a
 session with a name: one record per session id, conversations under it, past conversations read
 from the engine's own store, and a generation token on every mutation. 4.1.0 drew agents as

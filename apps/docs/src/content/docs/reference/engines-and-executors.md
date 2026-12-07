@@ -15,7 +15,7 @@ choice at all.
 | Runs | the Claude Code CLI, via the Agent SDK | the `@openai/codex` binary | any AI SDK model, in-process |
 | Host filesystem | yes - a real `cwd` | yes - a real `cwd` | **none**; an in-memory scratch VFS |
 | Interactive approvals | yes | yes (escalation after a sandbox refusal) | **no** |
-| Survives a restart | dormancy: rebuilt lazily on first attach | dormancy | parking: full state snapshot |
+| Survives a restart | dormancy: rebuilt lazily on first attach | dormancy | `parking.persistLive`: full state snapshot |
 | Credentials | the operator's `claude login` / API key | the operator's `codex login` | your provider key, resolved by your hook |
 | Extra process | a CLI subprocess per session | one child per session | none |
 | Best for | working on a real repo, close to real Claude Code | the same, on OpenAI's stack | an agent **inside your product** |
@@ -91,20 +91,13 @@ Only for the provider engine, and only for tools typed `sandboxed` (`eval_script
 tool you declare that way). Authoritative tools - MCP, and anything holding your credentials -
 always run in the gateway and may never be routed elsewhere.
 
-| | `QuickJsExecutor` | `DeferredExecutor` |
-|---|---|---|
-| Runs in | this Node process, WASM guest | wherever you dispatch it |
-| Latency | in-process | unbounded - the session parks |
-| Result trust | untrusted (it is a sandbox) | depends on the backend |
+`QuickJsExecutor` runs a call in this Node process, in a WASM guest, and its results are untrusted
+(it is a sandbox). Any other backend is a class implementing `ToolExecutor`: `dispatch(call)`
+resolves with the call's result (`{ executionId, status: 'settled', result }`), and the turn waits
+for it.
 
-Ask where the work lives:
-
-- **In your database or on your disk, or anything quick** → in-process.
-- **Somewhere that answers in minutes or hours** - a queue, a build, a human → deferred, and let
-  the session park.
-
-The choice is per *call*, not per session - a routing executor can keep `eval_script` in-process
-and defer a long-running tool, and only the deferred one parks the session.
+The choice is per *call*, not per session: a `selectExecutor` that takes the call routes each one,
+so a session can keep `eval_script` in-process and send another tool to your own backend.
 
 ### Setting up the in-process guest
 

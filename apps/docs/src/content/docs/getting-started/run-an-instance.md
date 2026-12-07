@@ -11,7 +11,7 @@ npx workerdeck
 ```
 
 That serves `http://127.0.0.1:8787` - the dashboard at the root, the API under `/v1` - and
-persists parked sessions under `~/.workerdeck` so a restart doesn't drop them. Anthropic
+persists session records under `~/.workerdeck` so a restart doesn't drop them. Anthropic
 credentials come from your environment, exactly as they would for `claude` in a terminal; see
 [Auth & the providers' terms](/workerdeck/docs/guides/auth/).
 
@@ -54,7 +54,7 @@ invalidates every outstanding login for free.
 
 Mind where that lands. The state dir defaults to `~/.workerdeck`, but *beside the config
 file* whenever there is one - so a `workerdeck.config.mjs` checked into a repo puts the key,
-and the plaintext parked transcripts next to it, inside that repo. Add `.workerdeck/` to its
+and the plaintext session transcripts next to it, inside that repo. Add `.workerdeck/` to its
 `.gitignore`, or point `--state-dir` somewhere outside the working tree.
 
 One explicit opt-out serves without auth: `--insecure-host <name>` (repeatable; config:
@@ -131,7 +131,7 @@ Only an **operator** - a caller holding the auth key, with no session scope - is
 an embedded end-user session is not, and neither is a sandboxed provider session, which has no host
 working directory to run in. There is no default time limit; the captured output is capped on disk
 rather than in the running process, and every shell is killed with its process group when the
-session closes or parks.
+session closes.
 
 The agent sees these shells too. With `--shell` it gets `shell_list` and `shell_read` (the text
 tail, or the current screen of a program that redraws, with an optional wait for a line to
@@ -186,7 +186,7 @@ write flag, and only an operator can create a session that has it or press Run o
 | `--agent-sharing <private\|shared\|never>` | - | `private` - whether a new agent is shared with other owners' shared agents; `never` shares nothing (config: `agentSharing`) |
 | `--effort-default <model>=<effort>` (repeatable) | - | the engine's own default per model (config: `effortDefaults`) |
 | `--agent-context-reset <on\|off\|never>` | - | `off` - sessions get the `context_reset` tool only when their request or profile asks (config: `agentContextReset`) |
-| `--no-parking-store` | - | durable parking on |
+| `--no-parking-store` | - | durable session records on |
 | `--no-keep-awake` | - | machine held awake while a session waits (config: `keepAwake`) |
 | `--keep-awake <always\|work\|off>` | - | `work`: held while work runs; `always` holds it for the gateway's life (config: `keepAwake`) |
 | `--no-web` | - | dashboard served (config: `web`) |
@@ -237,7 +237,7 @@ A laptop that idles to sleep while a turn is running drops the socket and burns 
 CLI holds the machine awake while work runs on it: a turn in flight, or a shell marked keep-awake
 (an agent's `shell_run` build it waits on, or one of your `$` shells you switched on with its coffee
 icon; a dev server stays off). It releases the moment nothing is: a session waiting on an approval,
-idle, parked and closed sessions hold nothing, so a gateway left running overnight will not pin
+idle and closed sessions hold nothing, so a gateway left running overnight will not pin
 the machine. The dashboard and VS Code show a coffee line under the list while it holds.
 
 Only idle sleep is blocked; the display is never kept on, and closing the lid still sleeps.
@@ -284,14 +284,13 @@ busy. **Stop Keeping This Computer Available** removes the agent and hands the s
 ## Restarting safely
 
 ```bash
-npx workerdeck guard --wait 300 --allow-parked && systemctl restart workerdeck
+npx workerdeck guard --wait 300 && systemctl restart workerdeck
 ```
 
 Exits `0` when a restart is safe, `1` while a session is mid-turn, awaiting an approval, holds a
-running shell or background task, or is parked
-without durability behind it, and `2` when it couldn't tell - never treating "couldn't tell" as
+running shell or background task, and `2` when it couldn't tell - never treating "couldn't tell" as
 safe. Details, including `--allow-queued` and authenticating against a custom `authenticate` hook,
-are in [Deployment](/workerdeck/docs/guides/deployment/#restarts-parked-sessions-and-the-deploy-guard).
+are in [Deployment](/workerdeck/docs/guides/deployment/#restarts-session-records-and-the-deploy-guard).
 
 ## Where to go next
 

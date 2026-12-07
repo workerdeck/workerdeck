@@ -275,7 +275,7 @@ Stopping and restarting confirm against the same reading `workerdeck guard` uses
 `running`, `awaiting_approval`, plus any pending permission - in a modal that names the sessions
 and says which are blocked on a human. `SIGTERM` is a *drain* in the CLI (turns in flight
 finish), so Stop sends one, waits 30s, sends a second (the CLI's own "stop now"), then `SIGKILL`;
-the `SIGTERM`s go to the server pid; `SIGKILL` takes the group. Parked sessions survive all of it, which is what makes the prompt tolerable at all.
+the `SIGTERM`s go to the server pid; `SIGKILL` takes the group. Stored sessions survive all of it, which is what makes the prompt tolerable at all.
 
 **A settings change that reaches the argv offers a restart, never performs one.** `needsRestart`
 (`host/settings.ts`) lists the keys; port and state dir are left out because `sync` already follows
@@ -1140,9 +1140,7 @@ The **context ring reads off the ring ramp**, not the bar ramp: the web draws tw
 percentage and they turn in different places, so `ringTint` (80/95, neutral below, the core's
 `meterSeverity` rule) is the app's, and `usageTint` (70/90, accent below) stays what a
 *bar* fills with. A ring that was accent-blue from 1% to 79% had spent the accent saying nothing.
-The **working spinner is tinted** (`text-info`) rather than left at the system's grey, and
-**parked is neutral** rather than purple - the dashboard spends no hue on a state that wants
-nothing. And a **running step draws a spinner**, the marker its own card already uses for the same
+The **working spinner is tinted** (`text-info`) rather than left at the system's grey. And a **running step draws a spinner**, the marker its own card already uses for the same
 fact, where it drew a static `circle.dotted`.
 The **`···` is drawn, and drawn persistently** - which is a divergence from the dashboard and *not*
 one from the frame. The web reveals the same actions on hover; a phone has no hover, so the

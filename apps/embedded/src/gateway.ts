@@ -169,7 +169,7 @@ export async function createEmbeddedGateway(deps: GatewayDeps): Promise<Embedded
         capabilities: { webFetch: {} },
         // The connection, not just its tools: that is what lets the profile's `wiki` declaration be enforced.
         mcp,
-        // Ignored on a rehydration, so a parked turn's files survive.
+        // Ignored on a rehydration, so a restored session's files survive.
         seedVfs: { '/notes/README.md': SCRATCH_README },
         executionLimits: { timeoutMs: 5_000 },
         onClose: async () => {

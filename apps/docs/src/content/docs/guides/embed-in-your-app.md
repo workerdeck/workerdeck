@@ -98,8 +98,8 @@ enforces them; **you** decide what they mean. "user" is one app's vocabulary; th
 
 The default rule is: every key the principal pins must match. So `scope: { user: 'alice' }` sees
 alice's sessions and nothing else - enforced at the session routes, the list, the WebSocket attach
-(*before* the wake, so nobody rebuilds a runner for a caller about to get a 404), deferred-execution
-results, and the job routes.
+(*before* the wake, so nobody rebuilds a runner for a caller about to get a 404), and the job
+routes.
 
 Which means your client does **no ownership filtering at all**:
 
@@ -210,7 +210,7 @@ Four rules here, each of which cost the reference app real time:
 3. **A stateless MCP server must answer `GET` with 405.** The client opens the SSE stream with a
    `GET` before it sends anything; under a framework's default 404 the whole connect fails with an
    error naming neither the method nor the route.
-4. **Dispose in `onClose`** - which also runs when a session *parks*. A token that outlives its
+4. **Dispose in `onClose`.** A token that outlives its
    session is a credential nobody is tracking.
 
 **Checkpoint:** `GET /v1/sessions/:id/mcp` lists your server as `connected`, with its tools.
@@ -283,10 +283,9 @@ should *not* solve for you.
   parking: { persistLive: true },
   ```
 
-  A durable store alone is not enough, and this is the trap: `park()` only fires for a session
-  *resting on deferred executions*, so an ordinary conversation never parks and a store on its own
-  saves nothing. `persistLive` is what covers the ordinary case - the runner's snapshot is written
-  through after every turn, and a restart rebuilds from it lazily, on first attach. It is off by
+  A durable store alone is not enough, and this is the trap: a provider session writes nothing to
+  it until `persistLive` is on. With it, the runner's snapshot is written through after every turn,
+  and a restart rebuilds from it lazily, on first attach. It is off by
   default because it writes the session's whole transcript to that store, in plaintext.
 
   This is the *provider* engine's mechanism specifically. Claude and codex have engine-side session

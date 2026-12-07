@@ -15,7 +15,7 @@ doc for whatever you are about to touch:
 - `docs/CLIENTS.md` - the VS Code extension, `apps/embedded` (the reference embedding) and the
   iOS app; same shape, one `##` section each.
 - `docs/WORKTREES.md` - project identity, worktree inventory, setup, sharing and safe archive.
-- `docs/ARCHITECTURE.md` - package map, dependency rule, session/job/parking lifecycles.
+- `docs/ARCHITECTURE.md` - package map, dependency rule, session/job/dormancy lifecycles.
 - `docs/DEVELOPMENT.md` - tooling (pnpm/turbo/tsgo/oxlint/oxfmt, the `@workerdeck/source`
   condition), and what each package's tests actually cover.
 - `docs/CODE-STYLE.md` - the code style rules and what enforces each (oxfmt, oxlint, convention).

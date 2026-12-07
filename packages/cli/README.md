@@ -7,8 +7,8 @@ session gateway **and** the full dashboard, on one port, with nothing to clone.
 npx workerdeck
 ```
 
-That serves `http://127.0.0.1:8787` - dashboard at the root, API under `/v1` - and persists parked
-sessions under `~/.workerdeck` so a restart doesn't drop them.
+That serves `http://127.0.0.1:8787` - dashboard at the root, API under `/v1` - and persists session
+records under `~/.workerdeck` so a restart doesn't drop them.
 
 The `@workerdeck/*` packages are the libraries you embed in your own app. This one is the
 service you run.
@@ -53,7 +53,7 @@ port. `--insecure-host <name>` declares one bind host that may run open anyway.
 | `--fs-write` | - | off (browse and read only) |
 | `--profile <name=dir>` (repeatable) | - | auto-detected from `~/.claude` |
 | `--state-dir <path>` | `WORKERDECK_STATE_DIR` | beside the config file, else `~/.workerdeck` |
-| `--no-parking-store` | - | durable parking on |
+| `--no-parking-store` | - | durable session records on |
 | `--config <path>` | - | `./workerdeck.config.mjs` |
 | `--open`, `--help`, `--version` | | |
 
@@ -83,14 +83,12 @@ finding a credential the browser can actually present. There's a fuller example 
 ## Restart guard
 
 ```bash
-npx workerdeck guard --wait 300 --allow-parked && systemctl restart workerdeck
+npx workerdeck guard --wait 300 && systemctl restart workerdeck
 ```
 
 Exits `0` when a restart is safe, `1` while a session is mid-turn, awaiting an approval, holds a
-running shell or background task, or is parked
-without durability behind it, and `2` when it couldn't tell - never treating "couldn't tell" as
-safe. `--allow-parked` and `--allow-queued` are you asserting that the `SessionStore` and the
-`QueueAdapter` respectively are durable; they're separate decisions. Point `--url` at any instance
+running shell or background task, and `2` when it couldn't tell - never treating "couldn't tell"
+as safe. `--allow-queued` is you asserting that the `QueueAdapter` is durable. Point `--url` at any instance
 and authenticate with `--token` or `--header name=value`.
 
 ## Owner rename

@@ -3,7 +3,7 @@
 The WorkerDeck gateway: HTTP + WebSocket session server over
 [`@workerdeck/core`](https://www.npmjs.com/package/@workerdeck/core). Session registry
 (create/list/attach/interrupt/kill), pluggable auth hook, replay-from-seq attach, profiles,
-parked-session storage, optional job-queue routes. Runs anywhere Node runs - needs a real
+session-record storage, optional job-queue routes. Runs anywhere Node runs - needs a real
 filesystem (no serverless).
 
 Want the whole thing running rather than embedded? [`workerdeck`](https://www.npmjs.com/package/workerdeck)
@@ -68,7 +68,6 @@ Routes (default `basePath: '/v1'`):
 | `GET /v1/fs/find?path=&q=` | Recursive fuzzy file search under one directory - what backs `@file` completion |
 | `PUT /v1/fs/write` | Save a host file - needs `hostFiles.write`, and always carries the hash it replaces |
 | `POST /v1/fs/mkdir`, `/fs/delete`, `/fs/rename` | Create a folder, delete an entry, rename or move one - needs `hostFiles.write`; acts on a symlink itself, never its target |
-| `POST /v1/executions/:executionId/result` | Deliver a deferred execution's result, waking a parked session |
 | `GET /v1/profiles`, `GET /v1/profiles/:name` | What sessions may run as (+ a view-only config snapshot) |
 | `GET/POST /v1/jobs`, `GET/DELETE /v1/jobs/:id` | Job queue (when `queue` is configured) |
 | `GET /v1/queue`, `WS /v1/queue/ws` | Queue stats / one-way live stream of job events + stats |
@@ -111,25 +110,24 @@ several people and account pooling. `SessionInfo.engine` and `supportsPermission
 affordances the provider engine doesn't have; asking for one anyway is a 400 rather than a silent
 coercion.
 
-## Parked sessions
+## Session records
 
-A session whose tool call can't answer in the next few seconds **parks**: the runner is torn down,
-its snapshot goes to the session's record in a `SessionRecordStore`, and `POST /executions/:id/result` rebuilds it - same id,
-same event log, same seq numbering, mid-turn. Results are idempotent by `executionId`. The default
-store is in-memory (a park survives a client disconnect, not a restart); the bundled file store
-survives both, on one host:
+Every session has a record in a `SessionRecordStore`: its conversations, its settings, and what it
+needs to wake (the engine's resume id for a dormant session, or a provider session's snapshot under
+`parking.persistLive`). The default store is in-memory (a record survives a client disconnect, not
+a restart); the bundled file store survives both, on one host:
 
 ```ts
 import { createFileSessionRecordStore, createWorkerServer } from '@workerdeck/server'
 
 createWorkerServer({
   authenticate,
-  // Adopted by hydrate() inside listen(): executions re-indexed, watchdogs re-armed.
+  // Read by preflight() inside listen().
   sessions: { store: createFileSessionRecordStore({ dir: '/var/lib/workerdeck/sessions' }) },
 })
 ```
 
-That directory holds each parked session's whole transcript in plaintext - protect it like the
+That directory holds each provider session's whole transcript in plaintext - protect it like the
 SDK's own `~/.claude/projects`. Credentials never reach it. One process per directory.
 
 ## Job queue
@@ -175,7 +173,7 @@ const worker = createWorkerServer({
 `permission_requested`, `turn_completed`, `session_error`, `session_closed` - delivered as a
 `SessionNotification`, ordered per session, retried with exponential backoff. Server-wide, unlike
 the queue's per-job `webhook`: the point is hearing about sessions you neither created nor are
-attached to, and every registry session qualifies (job runs and rebuilt parked sessions included).
+attached to, and every registry session qualifies (job runs and rebuilt sessions included).
 
 `permission_requested` carries the whole `PermissionRequest`, so a consumer can answer it with
 `POST /sessions/:id/permissions/:requestId` - the mechanism behind an Approve button in a chat
@@ -221,9 +219,9 @@ OAuth, never reads or forwards tokens - see the repo README's
   does nothing and says nothing. It is off by default: a library must not start writing sessions'
   transcripts to disk because someone upgraded, and the record holds the whole transcript in
   plaintext.
-- **A restored session is refreshed in place, not consumed.** A park's record *is* the session and
-  is deleted on wake; a live or dormant one is a way back the session still needs next time. If you
-  implement a `SessionRecordStore`, do not "tidy up" a record on read.
+- **A restored session is refreshed in place, not consumed.** A live or dormant record is a way
+  back the session still needs next time. If you implement a `SessionRecordStore`, do not "tidy up"
+  a record on read.
 - **One origin is not a convenience.** A browser cannot put an `Authorization` header on a
   WebSocket upgrade, so a cookie is the only credential a tab can present on an attach, and a
   cookie is per-origin. That is what `fallback` is for - an app served from the gateway's own port.

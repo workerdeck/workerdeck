@@ -73,10 +73,6 @@ const features = [
     body: 'Schedule one-shot runs with bounded concurrency, token budgets, retries, a wall-clock watchdog, and ordered webhook delivery.',
   },
   {
-    title: 'Work that outlives the turn',
-    body: 'A session can park on work nothing here is doing - a batch job, a human approving on Monday - and wake days later, mid-turn, as itself.',
-  },
-  {
     title: 'Sandboxed, scoped embedding',
     body: 'Run the provider engine with nothing granted - no shell, no host filesystem, no egress - and tag each session with opaque scope tags the gateway enforces at every route, attach and job. Your policy decides what the tags mean.',
   },
@@ -193,7 +189,7 @@ const packages = [
           </div>
           <p class="mt-2 max-w-3xl text-sm leading-relaxed text-fg-3">
             Owns the sessions, the approvals and the event stream. Runs the engines, enforces the
-            permission mode, keeps the job queue, parks work that outlives a turn, and serves the
+            permission mode, keeps the job queue and the session records, and serves the
             dashboard from the same port. Everything above is a view onto the sessions it holds -
             and so is anything you build, at whatever level of control you want.
           </p>

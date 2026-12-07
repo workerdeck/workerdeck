@@ -120,53 +120,30 @@ Three seams matter here:
   a sandboxed tool that quietly ran in-process would defeat the only thing sandboxing it was for.
 - **`ToolExecutor` decides where code runs**, and that is a real architectural choice - see below.
 
-### Which executor?
+### Choosing an executor
 
-| | `QuickJsExecutor` (in-process) | `DeferredExecutor` |
-|---|---|---|
-| Runs where | this Node process, WASM guest | wherever you send it |
-| Trust | you own both sides | depends |
-| Latency | in-process | unbounded (the session parks) |
+`QuickJsExecutor` runs a call in this Node process, in a WASM guest. Any other backend is a class
+implementing `ToolExecutor`: `dispatch(call)` resolves with the call's result, and the turn waits
+for it. An executor is chosen per *call*, not per session: `selectExecutor` with one parameter
+routes each call, so one session can keep `eval_script` in-process and send another tool elsewhere.
 
-The question to ask is **where the work lives**: in your database or on your disk, or quick →
-in-process; somewhere that answers in minutes or hours (a queue, a human, a build) → deferred, and
-let the session park.
+## Snapshots
 
-An executor is chosen per *call*, not per session (`selectExecutor` runs at assembly, but a routing
-executor may keep `eval_script` in-process and defer a long-running tool), which is what lets one
-session mix both.
-
-## Work that outlives the runner
-
-`DeferredExecutor` dispatches a call and doesn't wait. The runner then **parks**: `park()` returns
-a `RunnerSnapshot`, the process can tear the runner down, and passing that snapshot back as
-`restore` rebuilds the session as itself - same id, same event log, same seq numbering, mid-turn,
-scratch filesystem included.
-
-```ts
-selectExecutor: () => new DeferredExecutor({
-  timeoutMs: 86_400_000,                             // watchdog; a timeout reaches the agent as tool output
-  onDispatch: (call) => enqueueForYourWorkers(call), // call.executionId is the callback address
-})
-```
-
-[`@workerdeck/server`](https://www.npmjs.com/package/@workerdeck/server) drives both halves
-for you - a `SessionStore` plus `POST /executions/:id/result` - but the mechanism is here, and works
-with no server at all.
-
-`snapshot()` is the same value **without** the teardown: the runner stays live, attached and warm.
-That separation is what makes a provider session survive a process restart, since it has no
-engine-side store to resume from the way claude and codex do - the host writes the snapshot through
-after each turn and rebuilds from the last one. The gate differs from `park()`'s in one direction
-only: it refuses a turn in flight and pending *in-process* executions (whose results die with the
-process), and allows the idle case `park()` exists to refuse.
+`snapshot()` returns a `RunnerSnapshot` while the runner stays live, attached and warm, and passing
+it back as `restore` rebuilds the session as itself: same id, same event log, same seq numbering,
+scratch filesystem included. That is what makes a provider session survive a process restart,
+since it has no engine-side store to resume from the way claude and codex do: the host writes the
+snapshot through after each turn and rebuilds from the last one.
+[`@workerdeck/server`](https://www.npmjs.com/package/@workerdeck/server) does that for you under
+`parking.persistLive`. `snapshot()` refuses a turn in flight and any outstanding tool call, whose
+result would die with the process.
 
 ## Rules you cannot infer from the types
 
 Things the compiler will not tell you, each of which has cost someone real time:
 
 - **Truncation happens on the replay path, never at emit.** `subscribe(..., { truncateResults })`
-  hands out a copy; `#events` keeps the whole result, because the live path, the parking snapshot
+  hands out a copy; `#events` keeps the whole result, because the live path, the snapshot
   and `Runner.eventAt` (which serves `GET /sessions/:id/events/:seq/result`) all read it. Refuse
   the temptation to truncate into a snapshot: it would break the fetch for exactly the sessions
   most likely to be read late.
@@ -191,12 +168,10 @@ Things the compiler will not tell you, each of which has cost someone real time:
   with an error that names neither the method nor the route.
 - **Never seed the VFS by hand on a restore.** Use `seedVfs`, which is ignored when
   `config.restore` is set. Building `config.vfs` yourself still works and still wins - and then
-  overwriting the files the parked turn wrote is yours to avoid.
+  overwriting the files the restored session wrote is yours to avoid.
 - **Forward the host's `id`.** `createEngineSession({ id })` is how a session comes back as
   *itself* across a gateway restart. Dropping it strands every client's route and unread mark, and
   the rebuild is refused.
-- **`onClose` runs on park as well as close.** Parking releases the same resources; a disposer that
-  assumes the session is over will close an MCP connection the woken session still needs to rebuild.
 - **`withMcpTools` marks everything authoritative by construction.** A host tool that rides the executor seam is declared `sandboxed` in `tools`, and its results are untrusted input.
 - **Never make a tool's operation depend on a field being absent.** "Create when `id` is missing,
   overwrite when it is present" is the shape that breaks: models send `""` - and, observed live,

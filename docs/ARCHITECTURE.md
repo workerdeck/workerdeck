@@ -67,18 +67,13 @@ boundary: anything a client needs must be expressible as protocol events and com
   durable state is a `ModelMessage[]` history, and because that loop *terminates* (never
   suspends) on a tool without a local `execute`, continuation is message-state replay -
   `resolveToolCall()` appends the result and re-invokes. Tool execution goes through the
-  `ToolExecutor` seam, whose dispatch either settles inline or returns `pending` keyed by
-  `executionId`, so a deferred or remote backend drops in without touching the runner or the
-  protocol. `QuickJsExecutor` is the in-process backend over `packages/sandbox`;
-  `DeferredExecutor` hands work to something
-  that will answer long after this process stopped waiting. Each executor `describe()`s a call
-  before dispatch (backend, deferredness, deadline), so a routing executor can keep one tool
-  in-process and defer another. Once a turn comes to rest on nothing but deferred calls - and
-  only once every one of them has been handed over - the runner announces `status_changed:
-  'parked'`. `park()` then returns a `RunnerSnapshot` (id, event log, seq, VFS, plus the engine's
-  own continuation state, opaque to everyone else) and the instance goes inert *without* emitting
-  `session_closed`. Feeding that snapshot back as `restore` rebuilds the session as itself: same
-  id, same seq numbering, mid-turn. `createToolContext` builds a session's
+  `ToolExecutor` seam, whose dispatch resolves with the call's settled result keyed by
+  `executionId`, so a remote backend drops in without touching the runner or the protocol.
+  `QuickJsExecutor` is the in-process backend over `packages/sandbox`. Each executor `describe()`s
+  a call before dispatch (its backend), so a routing executor can keep one tool in-process and
+  send another elsewhere. `snapshot()` returns a `RunnerSnapshot` (id, event log, seq, VFS, plus
+  the engine's own continuation state, opaque to everyone else) of an idle runner; feeding it back
+  as `restore` rebuilds the session as itself: same id, same seq numbering. `createToolContext` builds a session's
   capability-scoped tools - the agent's authority is exactly what is granted, there are no
   built-in fs/shell tools, and `fs_*` operate on an in-memory scratch VFS rather than the host
   disk. Each tool carries a trust level: `sandboxed` (no ambient authority, safe to execute
@@ -126,12 +121,7 @@ boundary: anything a client needs must be expressible as protocol events and com
   terminal-job retention pruning. The `QueueAdapter` contract is the seam for shared backends
   (redis/bullmq): `claimNext` must be atomic and must skip jobs whose `nextRunAt` is in the
   future; daily token counters are adapter-held. Only the in-memory adapter is bundled.
-  One-shot means "first `turn_result` completes it", not "one process residency": a run that
-  parks on a deferred execution goes `parked` at the same single finalize chokepoint -
-  surrendering its concurrency slot, stopping its wall-clock budget, emitting `job_parked` - and
-  resumes against the rebuilt runner (`onSessionParking` / `onSessionResumed`, called by whoever
-  owns the parking; `canParkSession` is the side-effect-free veto asked before the runner parks). Parked runs are bounded by `maxParkedDurationMs` rather than
-  `maxJobDurationMs`: waiting is not being stuck.
+  One-shot means "first `turn_result` completes it".
 - **`packages/server`** - the gateway: `node:http` + `ws`. `server.ts` is assembly only: it builds
   the services in dependency order (registry, bridge, parking, peers, then the session factory, which
   receives all three directly; the registry's `onRegister` and parking's `rebuild` reach the factory
@@ -156,7 +146,7 @@ boundary: anything a client needs must be expressible as protocol events and com
   moments a person acts on (`permission_requested`, `turn_completed`, `session_error`,
   `session_closed`, `session_blocked`) POSTed to a server-wide webhook and/or a local observer, ordered per session
   and retried with backoff. It subscribes through `SessionRegistry`'s `onRegister` hook - the one
-  chokepoint every path funnels into, the rebuild of a parked session included - and stays
+  chokepoint every path funnels into, the rebuild of a stored session included - and stays
   transport-agnostic, so the gateway holds no push credentials.
   Profiles (`profiles` option) bind names to Claude Code config dirs: creation resolves the
   request's profile (required when several are declared, implicit with one, auto-detected from
@@ -185,18 +175,15 @@ boundary: anything a client needs must be expressible as protocol events and com
   servers of its own - MCP tools are authoritative, so a client-named one would be an
   authoritative tool pointed wherever the caller liked.
   `AttachedClients` (always on, exposed as `server.attached`) counts the sockets attached to each
-  session, which the park and engine-sleep timers read. `SessionParkManager` (`server.parking`) owns the other end of the timescale: when an
-  unwatched session parks it snapshots, evicts the runner from the registry, and persists to a
-  `SessionStore`, an adapter (`SessionRecords.runtimeStore()`) that keeps the parking record as the `runtime`
-  field of the session's one `SessionRecord` (`session-records.ts`: memory by default,
-  `createFileSessionRecordStore()` for one JSON file per session under a directory `hydrate()` adopts on `listen()`; the record holds the whole
-  transcript, so a shared backend is the operator's call). Parked sessions still list, read, and
-  serve their files - from the snapshot, with no runner. `POST /executions/:executionId/result` rebuilds the session under the
-  same id and folds the result into its loop, idempotently by `executionId`; an execution
-  watchdog does the same with a `timeout` failure when no result ever comes, which the agent
-  adapts to like any other tool failure. A session someone is watching stays live and parks
-  shortly after the last client leaves; attaching to a parked one wakes it, so a reconnect after
-  a network blip finds its session rather than a 404.
+  session, which the engine-sleep timers read. `SessionParkManager` (`server.parking`) owns the
+  other end of the timescale: it persists what a session needs to come back - a dormant record
+  (config plus the engine's resume id) or, under `persistLive`, a provider session's live snapshot -
+  to a `SessionStore`, an adapter (`SessionRecords.runtimeStore()`) that keeps that record as the
+  `runtime` field of the session's one `SessionRecord` (`session-records.ts`: memory by default,
+  `createFileSessionRecordStore()` for one JSON file per session under a directory `listen()`
+  reads; a live record holds the whole transcript, so a shared backend is the operator's call).
+  Stored sessions still list, read, and (from a live snapshot) serve their files with no runner;
+  attaching to one wakes it, so a reconnect after a restart finds its session rather than a 404.
   The gateway also serves the **host filesystem** - `GET /fs/roots`, `/fs/list`, `/fs/find`,
   `/fs/read` and (behind the `hostFiles.write` flag) `PUT /fs/write` - so a remote client can
   browse and edit the operator's real project tree instead of only a session's in-memory VFS.
@@ -214,7 +201,7 @@ boundary: anything a client needs must be expressible as protocol events and com
   the upload is a plain raw-body request (no multipart, so a phone and a browser both manage it in
   one call), the bytes live in a per-session in-memory `AttachmentStore`, and the `user_message`
   command names them by id - which is what keeps base64 out of the replayed event log and out of
-  parking snapshots. **MCP** (`GET /sessions/:id/mcp`, `POST /sessions/:id/mcp/:name`) reports the
+  live snapshots. **MCP** (`GET /sessions/:id/mcp`, `POST /sessions/:id/mcp/:name`) reports the
   session's servers and their tools straight from the engine and performs the CLI's own three
   actions on one (reconnect, enable, disable); `mcpStatusInfo` in `core` strips each server's
   `env` and `headers` on the way out, so reading it is never a way to read the operator's tokens.
@@ -295,10 +282,6 @@ boundary: anything a client needs must be expressible as protocol events and com
 - `running` - a turn is in progress
 - `awaiting_approval` - blocked on at least one pending permission request
 - `idle` - between turns; accepting user messages
-- `parked` - waiting on a deferred tool execution. The live runner has been torn down and the
-  session's state persisted; delivering the execution's result
-  (`POST {basePath}/executions/:executionId/result`) rehydrates it under the same id and the run
-  continues. **Not terminal** - the one that reads like it should be.
 - `failed` - the underlying query errored; terminal
 - `closed` - closed by a client or the host; terminal
 
@@ -332,8 +315,8 @@ boundary: anything a client needs must be expressible as protocol events and com
    (`POST /v1/sessions/:id/sleep`, the WS `sleep` command, or `engineSleepAfterMs` for unwatched
    sessions). `SessionInfo.engineAsleep` and the `engine_sleep` event say so; the status stays
    `idle`. The next message resumes the engine's conversation in a new child and the session goes
-   `starting` → `running` as usual. Unlike parking (runner evicted, snapshot persisted, woken by a
-   result) and dormancy (runner gone after a restart, woken by an attach into a fresh log), the log
+   `starting` → `running` as usual. Unlike dormancy (runner gone after a restart, woken by an attach
+   into a fresh log), the log
    and its seqs continue unbroken. Invariants in `docs/GOTCHAS.md` §Engine sleep.
 
 ### The record and its conversations
@@ -346,7 +329,7 @@ runner registers:
 - `requested`, what the next conversation starts from (Edit settings, `PATCH /sessions/:id
   { config }`, writes here), and `running`, what the current one runs with;
 - `conversation`, the current conversation number n, from 1, never reused;
-- `runtime`, the parking or dormancy record (`SessionParkManager` writes it through an adapter);
+- `runtime`, the dormant or live record (`SessionParkManager` writes it through an adapter);
 - `conversations[]`, one history entry per ended conversation: engine, profile, engine home, cwd,
   engine conversation id (or a provider snapshot), title, cost, times, and the `auth` (owner,
   scope) frozen at its end;
@@ -387,8 +370,8 @@ means "no declaration", which grants whatever the host wired. `EngineCapabilitie
 `allowedCwdRoots` is not the boundary here and must not be mistaken for one.
 
 **Who can reach a session** is `CreateSessionRequest.scope`: opaque string tags, assigned at
-create, immutable afterwards, echoed on `SessionInfo`, and carried through parking and dormancy
-(both records embed `info` and `config`, so a restart cannot un-scope anything). WorkerDeck never
+create, immutable afterwards, echoed on `SessionInfo`, and carried through dormant and live records
+(both embed `info` and `config`, so a restart cannot un-scope anything). WorkerDeck never
 interprets a key - one embedder writes `{space, user}`, the next writes `{tenant}`. What the tags
 *mean* is the host's `authorizeSession(principal, session)` predicate: synchronous by design,
 because it runs per route and per row of every list, so an expensive lookup belongs in
@@ -399,7 +382,7 @@ pins must match, and an unset principal scope is unrestricted - the "unset means
 Enforcement is at every door, not just the list: the `/sessions/:id/*` gate (which covers GET,
 PATCH, DELETE, files, produced, attachments, mcp, and the permission decision), the WS attach
 (checked *before* the wake, so a refused caller cannot spend a session's resources rebuilding it),
-`POST /executions/:id/result`, and the job routes via `JobInfo.scope`. Every miss answers **404**,
+and the job routes via `JobInfo.scope`. Every miss answers **404**,
 byte-identical to an unknown id. The operator-privileged surfaces - `/fs/*`,
 `/queue`, `/queue/ws` - are refused outright to anyone who is not the operator: they answer about
 the gateway rather than about one session, so there is nothing to filter. "Operator" is
@@ -419,7 +402,6 @@ enforces).
 
 - `queued` - accepted, waiting for a concurrency slot (or the daily token budget)
 - `running` - a session is executing the prompt
-- `parked` - waiting on a deferred execution. **Not terminal**, and it holds no concurrency slot
 - `succeeded` / `failed` - terminal; `result` (and `error` on failure) are set
 - `canceled` - terminal; canceled by a client before or during the run
 
@@ -441,46 +423,21 @@ optional `nextRunAt()`, or a `list()` scan). A cancel that lands while the runne
 created marks the job `canceled` at once and closes the runner the moment it resolves.
 `pause()`/`resume()` hold and release dispatch without touching running jobs; `server.drain()`
 pauses the queue and answers `POST /jobs` with 503, since a queue that keeps starting runs is a
-drain that never converges. Every fire-and-forget step (event handling, dispatch, start, finalize,
-park, resume) routes through one catch that reports to `onError(error, { jobId, phase })`, a
+drain that never converges. Every fire-and-forget step (event handling, dispatch, start, finalize)
+routes through one catch that reports to `onError(error, { jobId, phase })`, a
 console warning by default, rather than an unhandled rejection. Token
 accounting sums per-turn `usage` (input + output + cache_creation + cache_read);
 `total_cost_usd`/`num_turns` are cumulative for the engine process and rolled up last-seen, never
 summed; `CostLedger` carries the total across a rebuild or a context clear, and prices it through
 `protocol/src/pricing.ts` when the engine reports no cost of its own.
 
-## Deferred execution
+## Restarts
 
-A tool call whose backend can't answer within the turn - a remote worker, a batch window, a
-human - parks the session instead of blocking it:
-
-1. The runner dispatches every deferred call, then announces `status_changed: 'parked'`. Waiting
-   for the whole batch is what stops a park from stranding a call still being dispatched.
-2. `SessionParkManager` asks the queue whether the run may park (`onParking`, a veto only),
-   snapshots the session, evicts the runner (releasing its model client, MCP connections, and
-   memory), and persists the record. Only once the runner has returned a snapshot does the job
-   surrender its concurrency slot and stop its wall-clock budget (`onParked`) → `job_parked`.
-3. `POST /v1/executions/:executionId/result` (or `parking.submitResult` in-process, or the
-   watchdog's `timeout` failure) rebuilds the session under its own id from the snapshot,
-   re-subscribes the queue past the replayed log, and hands the result to the agent loop →
-   `job_resumed`. The turn continues as if it had never stopped; its `durationMs` excludes the
-   parked stretch. A resume takes its concurrency slot back **immediately**, so a burst of resumes
-   can transiently exceed `maxConcurrency` - the alternative is holding a result the agent loop has
-   already been handed.
-
-Results are applied idempotently by `executionId`: a duplicate, or one racing the watchdog,
-answers `applied: false` rather than applying twice. Because the park is only a persistence
-boundary, `parked` is not terminal anywhere - `claimNext` never claims one, retention never
-prunes one, and `DELETE /v1/sessions/:id` is what actually ends one.
-
-With `createFileSessionRecordStore()` the boundary survives the process too: `hydrate()` runs inside
-`listen()`, re-indexes every stored record's executions, and re-arms their watchdogs - with a
-floor (`parking.expiredGraceMs`, default 60s) under any deadline that passed during the outage,
-since nothing could have been delivered while the process was down. What durability does *not*
-cover is a turn in flight at the moment of the restart; `workerdeck guard` (`packages/cli`) is
-the other half, refusing the restart while any session is mid-turn, awaiting an approval, holds a
-running shell or background task, or
-(unless `--allow-parked`) parked without a durable store behind it.
+With `createFileSessionRecordStore()` stored sessions survive the process: `listen()` reads every
+record before it accepts a request, and a session wakes from its record on first attach. What
+durability does *not* cover is a turn in flight at the moment of the restart; `workerdeck guard`
+(`packages/cli`) is the other half, refusing the restart while any session is mid-turn, awaiting
+an approval, or holds a running shell or background task.
 
 ## Session self-report (`session_info`)
 
@@ -545,7 +502,7 @@ each other and never accept inbound connections for this.
 On the gateway, `createRelayLink` (`server/src/services/peer-relay.ts`) wraps the local peer
 service in a composed `PeerDirectory`: bare ids stay local, `gateway:session` ids go over the
 relay, `list` appends the relay's rows. `relay-client` publishes by **diffing a full snapshot every
-2 s** rather than listening for session events, so a session gone by any path (close, park expiry,
+2 s** rather than listening for session events, so a session gone by any path (close, eviction,
 delete) disappears on the next tick; `seq` gaps and a 30 s digest trigger a resync. A dropped
 connection clears that gateway's rows at the relay at once, and every reconnect opens with a
 snapshot.

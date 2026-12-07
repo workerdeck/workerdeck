@@ -31,7 +31,7 @@ createEngineSession({
 
 Both contradictions are refused at assembly rather than at runtime: a `sandboxed` tool carrying
 `execute` would run in-process with full authority - precisely what sandboxing it was for - and an
-`authoritative` tool without one would park the turn on a call nothing answers.
+`authoritative` tool without one would leave the turn waiting on a call nothing answers.
 
 `withMcpTools` marks everything authoritative by construction, which is why a host tool you want
 sandboxed cannot be expressed as MCP.

@@ -41,7 +41,7 @@ pnpm smoke:sandbox 'require("fs")'              # watch it fail
 
 The unit tests drive a fake model, so they cannot validate real tool-call payload shapes or
 provider event drift. This closes that gap: the model is asked a question it can only answer by
-running code over a file in the sandbox VFS, exercising **park → sandbox execute → message-state
+running code over a file in the sandbox VFS, exercising **pending tool call → sandbox execute → message-state
 replay → completion**.
 
 ```bash

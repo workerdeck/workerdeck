@@ -47,7 +47,7 @@ software, so it is not a vulnerability by itself. What *is* in scope:
   or process; escaping the interpreter's memory or time limits; an `eval_script`
   execution reaching an *authoritative* tool.
 - **Credential exposure** - a credential appearing in a protocol event, a REST response, a
-  `ProfileInfo`, a log line, or a parked-session record; the gateway's own key
+  `ProfileInfo`, a log line, or a stored session record; the gateway's own key
   (`WORKERDECK_AUTH_KEY`) reaching the environment of an engine, a shell, or anything else the
   gateway spawns.
 - **Server-side request forgery** - `web_fetch` or a sandbox's granted `fetchText` reaching a
@@ -56,8 +56,6 @@ software, so it is not a vulnerability by itself. What *is* in scope:
   through a DNS answer that changes between check and connect.
 - **Host resource exhaustion from the sandbox** - untrusted guest code growing host-side memory (the
   VFS, console output, a single host call) past the documented caps.
-- **Deferred-execution abuse** - delivering a result for an `executionId` you shouldn't be able
-  to, or replaying one to apply twice.
 
 Out of scope, because they are documented properties rather than defects:
 
@@ -66,7 +64,7 @@ Out of scope, because they are documented properties rather than defects:
   Origin check stops browsers, not programs already running as you.
 - A session doing damage **within** the roots and permission mode it was granted - including
   anything under `bypassPermissions` or `dontAsk`.
-- The **parked-session directory** and the SDK's own transcript store holding plaintext
+- The **session-record directory** and the SDK's own transcript store holding plaintext
   transcripts. Protect them like `~/.claude/projects`.
 - **Shared-secret auth not establishing identity.** `--auth-key` is a door key; put an
   identity-aware proxy in front if you need to know who is on the other end.

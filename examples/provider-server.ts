@@ -111,7 +111,7 @@ const { listen } = createWorkerServer({
           'set a model on the profile (or pass one when creating the session).',
       )
     }
-    // On a rehydrated session the snapshot's filesystem wins - seeding here would undo what the parked turn wrote.
+    // On a rehydrated session the snapshot's filesystem wins - seeding here would undo what the restored session wrote.
     const vfs = restore
       ? undefined
       : createVfs({

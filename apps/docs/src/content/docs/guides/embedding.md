@@ -35,7 +35,7 @@ const { port } = await worker.listen(8787)
   `{ sessionId, cwd, profile }`, so an instruction can name the session it is running in. It
   reaches claude as an append to the Claude Code preset, codex as `developerInstructions` and a
   provider session as the agent's instructions, and it survives `/clear`, compaction and a resume.
-  It is deliberately **not** persisted with a parked session: put the durable part in `meta` and
+  It is deliberately **not** persisted with a stored session record: put the durable part in `meta` and
   derive the text from it, so a dormant wake rebuilds the same instruction under the same id.
 
 The full options reference lives at [Server](/workerdeck/docs/reference/server/).
