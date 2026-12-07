@@ -554,12 +554,6 @@
         "icon": "$(settings-gear)"
       },
       {
-        "command": "workerdeck.session.editBrief",
-        "title": "Edit Brief",
-        "category": "WorkerDeck",
-        "icon": "$(note)"
-      },
-      {
         "command": "workerdeck.session.share",
         "title": "Share with Other Owners",
         "category": "WorkerDeck",
@@ -1068,10 +1062,6 @@
           "when": "false"
         },
         {
-          "command": "workerdeck.session.editBrief",
-          "when": "false"
-        },
-        {
           "command": "workerdeck.session.share",
           "when": "false"
         },
@@ -1290,11 +1280,6 @@
           "command": "workerdeck.session.editSettings",
           "when": "webviewId == 'workerdeck.sessions' && webviewSection == 'session' && wd_editSettings",
           "group": "4_agent@3"
-        },
-        {
-          "command": "workerdeck.session.editBrief",
-          "when": "webviewId == 'workerdeck.sessions' && webviewSection == 'session' && wd_editBrief",
-          "group": "4_agent@4"
         },
         {
           "command": "workerdeck.session.share",

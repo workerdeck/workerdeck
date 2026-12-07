@@ -69,7 +69,6 @@ export async function createNamedSession(
   try {
     const runner = await ctx.factory.createRunner(config, {
       id: draft.id,
-      brief: draft.config.brief?.trim() || undefined,
       name: draft.name,
       instructionScope: draft.config.instructionScope,
       agent: true,
@@ -111,7 +110,7 @@ export function requestFromConfig(config: AgentConfig, prompt: string | undefine
 export function identityOf(agent: SessionAgentRequest): IdentityInput {
   return {
     name: agent.name,
-    config: stripUndefined({ brief: agent.brief, instructionScope: agent.instructionScope, sleepAfterMs: agent.sleepAfterMs }),
+    config: stripUndefined({ instructionScope: agent.instructionScope, sleepAfterMs: agent.sleepAfterMs }),
     lead: agent.lead,
     ...(agent.owner === undefined ? {} : { owner: agent.owner }),
     sharing: agent.sharing,
@@ -121,8 +120,8 @@ export function identityOf(agent: SessionAgentRequest): IdentityInput {
 
 // The caller holds the session's lifecycle lock.
 export async function updateIdentity(ctx: ServerContext, info: SessionInfo, input: SessionAgentRequest): Promise<StoredAgent> {
-  const { brief, instructionScope, sleepAfterMs, ...identity } = input
-  const config = stripUndefined({ brief, instructionScope, sleepAfterMs })
+  const { instructionScope, sleepAfterMs, ...identity } = input
+  const config = stripUndefined({ instructionScope, sleepAfterMs })
   return settled(await updateAgentLocked(ctx, info.id, { ...identity, ...(Object.keys(config).length > 0 ? { config } : {}) }))
 }
 

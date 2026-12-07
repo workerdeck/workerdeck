@@ -29,7 +29,6 @@ export type AgentConfig = {
   model?: string
   reasoningEffort?: string
   permissionMode?: PermissionMode
-  brief?: string
   instructionScope?: InstructionScope
   agentContextReset?: boolean
   sleepAfterMs?: number
@@ -87,7 +86,6 @@ export type AgentInfo = {
 // The identity a create or a PATCH names a session with; the session's own request carries cwd, profile and model.
 export type SessionAgentRequest = {
   name?: string
-  brief?: string
   instructionScope?: InstructionScope
   sleepAfterMs?: number
   lead?: string

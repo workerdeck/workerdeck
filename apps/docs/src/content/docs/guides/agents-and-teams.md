@@ -1,12 +1,11 @@
 ---
 title: Agents and teams
-description: Long-lived, named agents with an avatar and a standing brief, grouped into one-level teams.
+description: Long-lived, named agents with an avatar, grouped into one-level teams.
 order: 14
 ---
 
 An **agent** is a session with a name. Every session keeps one id for its whole life; an agent
-adds an identity to that session: a name, an avatar, a standing brief, its team and its
-sharing, kept by the gateway in `<state-dir>/agents.json`. An agent's id is its session's id.
+adds an identity to that session: a name, an avatar, its team and its sharing, kept by the gateway in `<state-dir>/agents.json`. An agent's id is its session's id.
 The clients create agents only, and an agent keeps its name until it is deleted; plain unnamed
 sessions come from the API, embedded hosts and job runs.
 
@@ -16,23 +15,24 @@ keep it; *New conversation* starts a fresh one under the same id, identity and t
 
 ## Create one
 
-- **VS Code:** *New Project* in the Agents title starts a project's first agent; a project heading's
-  `+` adds an agent to that project.
+- **VS Code:** *New Project* (the `+` in the Agents title) creates a project only: gateway, folder, and a
+  name when the folder holds no project yet. Its heading shows at once, with no agents; the heading's `+`
+  adds an agent, and an empty heading's remove button takes it off the list (the folder is untouched).
 - **Dashboard:** the folder-plus button opens New project (gateway, folder, a project name (empty
-  uses the folder name) and icon, then the agent: name, model, brief, an optional first prompt); a project heading's `+`
+  uses the folder name) and icon, then the agent: name, model, an optional first prompt); a project heading's `+`
   opens the same dialog as New agent with the folder fixed. The agent name is required; the avatar is
   rolled for you. A project name or icon is written to the folder's `.workerdeck.json`, and only when
   the folder has none.
-- **Change one later:** in VS Code, *Edit settings* and *Edit brief* in the card's `⋯` menu open
-  the agent's settings as JSON (with completion) and its brief as markdown; saving applies them.
+- **Change one later:** in VS Code, *Edit settings* in the card's `⋯` menu opens the agent's
+  settings as JSON (with completion); saving applies them.
   Over REST, `PATCH /v1/agents/:id` with `{ "config": { ... } }` merges keys, and `null` clears one.
-- **REST:** `POST /v1/agents` with `{ name, brief, config: { cwd, model, ... }, prompt }`, or
-  `POST /v1/sessions` with an `agent: { name, brief }` block. An existing unnamed session cannot
+- **REST:** `POST /v1/agents` with `{ name, config: { cwd, model, ... }, prompt }`, or
+  `POST /v1/sessions` with an `agent: { name }` block. An existing unnamed session cannot
   become an agent, and an agent keeps its name until it is deleted. The `/agents` routes are
   operator-only.
 
-The brief reaches the model as host instructions on every session the agent runs; it is not part
-of the session data clients receive.
+Every agent's host instructions open with its name, so it knows who it is in every session it runs.
+Standing guidance belongs in the project's `AGENTS.md` / `CLAUDE.md` (see the instruction scope below).
 
 ## Conversations
 
@@ -92,7 +92,7 @@ and its sessions load only the files in its own folder and below: no `AGENTS.md`
 above. Your own `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md` still load. The default,
 `"ancestors"`, is the engines' own behaviour. A recommended layout: the lead persona in the root
 `AGENTS.md`, one persona per member folder, and anything every member needs in each member's
-file or brief. The change applies from the agent's next session start or wake. Claude Code does
+file. The change applies from the agent's next session start or wake. Claude Code does
 not follow an `@`-import that points outside the session's folder (for example
 `@../../docs/CONVENTIONS.md`) unless you approve it, with or without this setting, and Codex
 does not follow imports at all, so keep shared text inside each member's folder.

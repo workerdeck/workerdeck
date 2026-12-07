@@ -591,7 +591,7 @@ the sender's gateway and only a remote session's id and title travel into the en
 ## Agents and teams
 
 An **agent** is a named session: the session's record plus an identity row (`AgentInfo`: name,
-avatar, a standing brief, sharing, team) in the agent index (`agents.json`) under the **same id**.
+avatar, sharing, team) in the agent index (`agents.json`) under the **same id**.
 The record owns everything about conversations, so naming changes none of it: an agent cuts, wakes
 and sleeps like any session, and `SessionInfo.agent` (`AgentRef`) is decoration. An unnamed session
 is a plain card with no avatar. `POST /agents` and `POST /sessions { agent }` create a named session

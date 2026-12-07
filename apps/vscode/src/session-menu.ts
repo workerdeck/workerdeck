@@ -18,7 +18,6 @@ export const SESSION_ACTIONS = [
   'share',
   'changeAvatar',
   'editSettings',
-  'editBrief',
   'conversations',
   'deleteAgent',
   'delete',
@@ -77,7 +76,7 @@ export function sessionActions(info: SessionInfo, at: { surface?: 'editor' | 'pa
     actions.push('changeAvatar')
   }
   if (agent) {
-    actions.push('editSettings', 'editBrief')
+    actions.push('editSettings')
   }
   actions.push('conversations')
   actions.push(agent ? 'deleteAgent' : 'delete')

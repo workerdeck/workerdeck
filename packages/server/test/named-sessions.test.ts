@@ -137,10 +137,10 @@ describe('a named session', () => {
     }
     const started = await gateway(dir, { agentStore: watching })
     server = started.server
-    const session = await createNamed(started.base, 'Atlas', { brief: 'Keep it short.' })
+    const session = await createNamed(started.base, 'Atlas')
     expect(seen).toEqual([{ id: session.id, record: true }])
     expect(session.agent).toMatchObject({ id: session.id, name: 'Atlas' })
-    expect(started.built[0]!.config.instructions).toContain('Keep it short.')
+    expect(started.built[0]!.config.instructions).toContain('Atlas')
     const agents = (await call(started.base, '/agents')).body.agents as AgentInfo[]
     expect(agents).toEqual([expect.objectContaining({ id: session.id, config: expect.objectContaining({ cwd: '/tmp' }) })])
   })
@@ -487,9 +487,9 @@ describe('review probes', () => {
     throwOnce = true
     expect((await call(base, `/agents/${id}`, 'PATCH', { config: { model: 'new' } })).status).toBe(500)
     expect((await server.records.get(id))?.requested?.model).toBe('new')
-    expect((await call(base, `/agents/${id}`, 'PATCH', { config: { brief: 'Be brief.' } })).status).toBe(200)
+    expect((await call(base, `/agents/${id}`, 'PATCH', { config: { reasoningEffort: 'high' } })).status).toBe(200)
     expect((await server.records.get(id))?.requested?.model).toBe('new')
-    expect((await call(base, `/agents/${id}`)).body.agent.config).toMatchObject({ model: 'new', brief: 'Be brief.' })
+    expect((await call(base, `/agents/${id}`)).body.agent.config).toMatchObject({ model: 'new', reasoningEffort: 'high' })
     expect((JSON.parse(await readFile(join(dir, 'agents.json'), 'utf8')) as StoredAgent[]).find((row) => row.id === id)?.config.model).toBe('new')
   })
 

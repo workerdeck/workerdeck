@@ -175,14 +175,6 @@ extension CreateSessionView {
     } footer: {
       Text("An agent keeps its name, avatar and team across conversations.")
     }
-    Section {
-      TextField("Who this agent is and what it works on", text: $model.fields.brief, axis: .vertical)
-        .lineLimit(3...8)
-    } header: {
-      Text("Brief")
-    } footer: {
-      Text("Optional. Given to the agent as standing instructions in every conversation.")
-    }
   }
 }
 

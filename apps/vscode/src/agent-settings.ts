@@ -5,10 +5,7 @@ import type { AgentConfig, AgentConfigPatch, AgentInfo } from '@workerdeck/proto
 import type { HostStore } from './hosts.ts'
 import { clientFor } from './gateway.ts'
 
-export type AgentFile = 'settings' | 'brief'
-
 const SETTINGS_SUFFIX = '.agent.json'
-const BRIEF_SUFFIX = '.brief.md'
 const SETTINGS_KEYS = [
   'cwd',
   'profile',
@@ -22,24 +19,24 @@ const SETTINGS_KEYS = [
 
 type SettingsKey = (typeof SETTINGS_KEYS)[number]
 
-export type AgentSaved = (saved: { hostId: string; agentId: string; name: string; file: AgentFile }) => void
+export type AgentSaved = (saved: { hostId: string; agentId: string; name: string }) => void
 
 // The name only labels the tab; the agent id in the path is what is read and written.
-export function agentFileUri(hostId: string, agentId: string, name: string, file: AgentFile): vscode.Uri {
+export function agentFileUri(hostId: string, agentId: string, name: string): vscode.Uri {
   const label = name.replace(/[/\\]/g, '-') || 'agent'
   return vscode.Uri.from({
     scheme: AgentSettingsFileSystem.scheme,
     authority: hostId,
-    path: `/${encodeURIComponent(agentId)}/${label}${file === 'settings' ? SETTINGS_SUFFIX : BRIEF_SUFFIX}`,
+    path: `/${encodeURIComponent(agentId)}/${label}${SETTINGS_SUFFIX}`,
   })
 }
 
-function parseUri(uri: vscode.Uri): { agentId: string; file: AgentFile } {
+function parseUri(uri: vscode.Uri): { agentId: string } {
   const [, agentId, leaf] = uri.path.split('/')
-  if (!agentId || !leaf || !(leaf.endsWith(SETTINGS_SUFFIX) || leaf.endsWith(BRIEF_SUFFIX))) {
+  if (!agentId || !leaf?.endsWith(SETTINGS_SUFFIX)) {
     throw vscode.FileSystemError.FileNotFound(uri)
   }
-  return { agentId: decodeURIComponent(agentId), file: leaf.endsWith(SETTINGS_SUFFIX) ? 'settings' : 'brief' }
+  return { agentId: decodeURIComponent(agentId) }
 }
 
 export function settingsText(config: AgentConfig): string {
@@ -64,9 +61,6 @@ export function settingsPatch(current: AgentConfig, text: string): AgentConfigPa
     throw new Error('the settings must be a JSON object')
   }
   const edited = parsed as Record<string, unknown>
-  if ('brief' in edited) {
-    throw new Error('the brief is edited on its own: use Edit brief in the agent menu')
-  }
   const unknown = Object.keys(edited).filter((key) => !(SETTINGS_KEYS as readonly string[]).includes(key))
   if (unknown.length > 0) {
     throw new Error(`unknown setting${unknown.length === 1 ? '' : 's'} ${unknown.join(', ')} (known: ${SETTINGS_KEYS.join(', ')})`)
@@ -129,19 +123,19 @@ export class AgentSettingsFileSystem implements vscode.FileSystemProvider, vscod
   }
 
   async readFile(uri: vscode.Uri): Promise<Uint8Array> {
-    const { agentId, file } = parseUri(uri)
+    const { agentId } = parseUri(uri)
     const agent = await this.#agent(uri, await this.#client(uri), agentId)
-    return new TextEncoder().encode(file === 'settings' ? settingsText(agent.config) : (agent.config.brief ?? ''))
+    return new TextEncoder().encode(settingsText(agent.config))
   }
 
   async writeFile(uri: vscode.Uri, content: Uint8Array): Promise<void> {
-    const { agentId, file } = parseUri(uri)
+    const { agentId } = parseUri(uri)
     const client = await this.#client(uri)
     const text = new TextDecoder().decode(content)
     const agent = await this.#agent(uri, client, agentId)
     let config: AgentConfigPatch
     try {
-      config = file === 'settings' ? settingsPatch(agent.config, text) : { brief: text.trim() || null }
+      config = settingsPatch(agent.config, text)
     } catch (err) {
       throw vscode.FileSystemError.NoPermissions(`${agent.name}: ${err instanceof Error ? err.message : String(err)}`)
     }
@@ -152,7 +146,7 @@ export class AgentSettingsFileSystem implements vscode.FileSystemProvider, vscod
     }
     this.#mtimes.set(uri.toString(), Date.now())
     this.#emitter.fire([{ type: vscode.FileChangeType.Changed, uri }])
-    this.#onSaved({ hostId: uri.authority, agentId, name: agent.name, file })
+    this.#onSaved({ hostId: uri.authority, agentId, name: agent.name })
   }
 
   readDirectory(): [string, vscode.FileType][] {

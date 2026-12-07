@@ -171,7 +171,7 @@ history socket is read-only.
 - `UpdateSessionRequest` - the `PATCH /sessions/:id` body. `title` is **three-state**: a string
   sets `meta.title`, an explicit `null` clears it so the derived title (the first prompt) comes
   back, and omitting it leaves the name alone. A rename never reaches the model. `statusLabel`
-  sets or clears the one-line status. `agent` (`SessionAgentRequest`: name, brief, lead, owner,
+  sets or clears the one-line status. `agent` (`SessionAgentRequest`: name, lead, owner,
   sharing, ...) updates an agent's identity (operator only; 409 on an unnamed session, 400 for
   `agent: null`). `config` (`SessionSettingsPatch`:
   `cwd`, `profile`, `model`, `reasoningEffort`, `permissionMode`, `agentContextReset`) sets what the

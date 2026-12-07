@@ -13,7 +13,6 @@ pub struct CreateFormFields {
     pub prompt: String,
     pub reasoning_effort: String,
     pub agent_name: String,
-    pub brief: String,
     pub lead: Option<String>,
     pub sharing: Option<Sharing>,
 }
@@ -72,7 +71,6 @@ impl From<&Fields> for CreateFormFields {
             prompt: f.prompt.clone(),
             reasoning_effort: f.reasoning_effort.clone(),
             agent_name: f.agent_name.clone(),
-            brief: f.brief.clone(),
             lead: f.lead.clone(),
             sharing: f.sharing.map(sharing_out),
         }
@@ -89,7 +87,6 @@ impl From<CreateFormFields> for Fields {
             prompt: f.prompt,
             reasoning_effort: f.reasoning_effort,
             agent_name: f.agent_name,
-            brief: f.brief,
             lead: f.lead,
             sharing: f.sharing.map(sharing_in),
         }

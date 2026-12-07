@@ -60,7 +60,6 @@ export type SessionFactoryDeps = {
   // The first message is about to reach the engine (`sending`), and the start has been handed over.
   handingOff?: (id: string) => Promise<unknown>
   started?: (runner: Runner) => void
-  agentBrief?: (sessionId: string | undefined) => string | undefined
   agentName?: (sessionId: string | undefined) => string | undefined
   agentInstructionScope?: (sessionId: string | undefined) => InstructionScope | undefined
   isAgent?: (sessionId: string | undefined) => boolean
@@ -69,7 +68,6 @@ export type SessionFactoryDeps = {
 
 // `agent` marks a named create whose index row is written in `beforeStart`: after the record, before the first event.
 export type BuildOptions = {
-  brief?: string
   name?: string
   instructionScope?: InstructionScope
   agent?: boolean
@@ -333,15 +331,14 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
     if (deps.avatar && agent) {
       config.avatar = deps.avatar.directory
     }
-    const brief = options?.brief ?? deps.agentBrief?.(id ?? restore?.id)
     // Not over a host's own system prompt: the Claude runner refuses `instructions` beside `extraOptions.systemPrompt`.
     const ownPrompt = (config.extraOptions as { systemPrompt?: unknown } | undefined)?.systemPrompt !== undefined
     const guided = agent && capabilities.systemInstructions !== false && !ownPrompt
     const agentName = guided ? (options?.name ?? deps.agentName?.(id ?? restore?.id)) : undefined
     const identity = agentName ? agentIdentity(agentName) : undefined
     const guidance = guided ? SET_STATUS_GUIDANCE : undefined
-    if (brief || guidance || identity) {
-      config.instructions = composeInstructions(config.instructions, identity, guidance, brief)
+    if (guidance || identity) {
+      config.instructions = composeInstructions(config.instructions, identity, guidance)
     }
     const instructionScope = options?.instructionScope ?? deps.agentInstructionScope?.(id ?? restore?.id)
     if (instructionScope === 'cwd') {

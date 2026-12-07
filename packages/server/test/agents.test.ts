@@ -148,21 +148,15 @@ describe('agents', () => {
     expect(res.status).toBe(403)
   })
 
-  it('delivers the brief as instructions and re-derives it after a restart, never persisting it in the session record', async () => {
+  it('re-derives the agent instructions after a restart', async () => {
     const dir = await stateDir()
     const first = await startGateway(dir)
-    const { body } = await call<AgentResponse>(first.base, '/agents', 'POST', {
-      name: 'Wren',
-      config: { cwd: '/tmp/project', brief: 'You own the iOS client.' },
-    })
+    const { body } = await call<AgentResponse>(first.base, '/agents', 'POST', { name: 'Wren', config: { cwd: '/tmp/project' } })
     const sessionId = body.session!.id
     first.harness.emit(initMessage)
-    await eventually(() => expect(appended(first.harness)).toBe(`${WREN}\n\n${SET_STATUS_GUIDANCE}\n\nYou own the iOS client.`))
+    await eventually(() => expect(appended(first.harness)).toBe(`${WREN}\n\n${SET_STATUS_GUIDANCE}`))
     await eventually(async () => expect(await fileRuntimeStore(join(dir, 'sessions')).get(sessionId)).not.toBeNull())
-    // The brief rides the pending identity only until the first start is durable.
     await eventually(async () => expect((await first.server.records.get(sessionId))?.identity).toBeUndefined())
-    const raw = await readFile(join(dir, 'sessions', `${encodeURIComponent(sessionId)}.json`), 'utf8')
-    expect(raw).not.toContain('You own the iOS client.')
 
     await first.server.close()
     servers.splice(servers.indexOf(first.server), 1)
@@ -176,11 +170,11 @@ describe('agents', () => {
     ws.close()
     const woken = await second.server.parking.ensureLive(sessionId)
     woken?.sendMessage('wake')
-    await eventually(() => expect(appended(second.harness)).toBe(`${WREN}\n\n${SET_STATUS_GUIDANCE}\n\nYou own the iOS client.`))
+    await eventually(() => expect(appended(second.harness)).toBe(`${WREN}\n\n${SET_STATUS_GUIDANCE}`))
     expect((await call<{ sessions: SessionInfo[] }>(second.base, '/sessions')).body.sessions[0]?.agent?.name).toBe('Wren')
   })
 
-  it('tells every agent its name and asks it to keep its status current, with or without a brief', async () => {
+  it('tells every agent its name and asks it to keep its status current', async () => {
     const dir = await stateDir()
     const gateway = await startGateway(dir)
     await call<AgentResponse>(gateway.base, '/agents', 'POST', { name: 'Wren', config: { cwd: '/tmp/project' } })

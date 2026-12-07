@@ -17,7 +17,7 @@ import {
   type StatusLabelInput,
 } from '@workerdeck/protocol'
 import * as vscode from 'vscode'
-import { agentFileUri, type AgentFile } from './agent-settings.ts'
+import { agentFileUri } from './agent-settings.ts'
 import type { HostStore } from './hosts.ts'
 import {
   runTeamMove,
@@ -87,8 +87,8 @@ export function canSleep(info: SessionInfo): boolean {
 
 const NEW_CONVERSATION_NOW = 'New conversation now'
 
-async function openAgentFile(hostId: string, agentId: string, name: string, file: AgentFile): Promise<void> {
-  const document = await vscode.workspace.openTextDocument(agentFileUri(hostId, agentId, name, file))
+async function openAgentFile(hostId: string, agentId: string, name: string): Promise<void> {
+  const document = await vscode.workspace.openTextDocument(agentFileUri(hostId, agentId, name))
   await vscode.window.showTextDocument(document, { preview: false })
 }
 
@@ -490,14 +490,7 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
         return {
           label: '$(settings-gear) Edit settings',
           detail: 'Project, profile, model, permission mode, instruction scope, sleep; saved on save',
-          run: () => openAgentFile(hostId, agent!.id, agent!.name, 'settings'),
-        }
-      }
-      case 'editBrief': {
-        return {
-          label: '$(note) Edit brief',
-          detail: 'The standing brief, as markdown; saved on save',
-          run: () => openAgentFile(hostId, agent!.id, agent!.name, 'brief'),
+          run: () => openAgentFile(hostId, agent!.id, agent!.name),
         }
       }
       case 'conversations': {
@@ -533,9 +526,8 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
     }
   }
 
-  async agentSaved(saved: { hostId: string; agentId: string; name: string; file: AgentFile }): Promise<void> {
-    const what = saved.file === 'settings' ? 'settings' : 'brief'
-    const message = `WorkerDeck: saved ${saved.name}'s ${what}. They apply when it next starts or wakes.`
+  async agentSaved(saved: { hostId: string; agentId: string; name: string }): Promise<void> {
+    const message = `WorkerDeck: saved ${saved.name}'s settings. They apply when it next starts or wakes.`
     const info = this.#model.sessionsOf(saved.hostId).find((s) => s.agent?.id === saved.agentId)
     if (!info || !newConversationGate(info).enabled) {
       void vscode.window.showInformationMessage(message)

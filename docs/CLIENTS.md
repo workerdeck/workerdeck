@@ -626,15 +626,15 @@ misalignment.
 
 ### Overflow menu, rename & theme colours
 
-**Agents.** `workerdeck.newProject` (New Project in the Agents title) is the top-level create: adapter,
-folder, a project name (asked only when the folder resolves to no project; "Use the folder name" or a typed name,
-and either way the folder's `.workerdeck.json` is written through `PUT /v1/projects/identity`; no glyph step; Back
-from the model step returns to the folder when the name step never prompted; a typed folder that does not exist
-reports so and returns to the folder step; a gateway without the route, or any 404 without the `folder-missing` code,
-skips the marker with a status-bar note that project names are unavailable there), model, then a required agent
-name and an optional brief (`createProject` in `new-agent.ts`). A project heading's `+` posts
-`wd-new-agent` with its folder and runs the same flow as New Agent, without the folder and project
-steps (`createAgent`). New project exists on the web and VS Code only; the native apps park it, like the worktree UI.
+**Agents.** `workerdeck.newProject` (New Project, the `+` in the Agents title) creates a project and no agent
+(`createProject` in `new-agent.ts`): gateway (only with several connected), folder, and a name asked only when the
+folder resolves to no project ("Use the folder name" or a typed name; no glyph step; a typed folder that does not exist
+reports so and returns to the folder step), then `POST /v1/projects`. A folder inside an existing project registers
+that project and says so. The heading comes from the snapshot's `projects` (`listSessionsAndProjects`, one poll with
+the sessions; `buildProjects` in `view-config.ts`), drawn by `SessionBrowser` through `filterProjects` and
+`groupRows`' `projects` option; an empty heading's remove button posts `wd-remove-project` (`DELETE /v1/projects`),
+and the Archived Projects badge counts archived empty projects too. A project heading's `+` posts `wd-new-agent`
+with its folder and runs New Agent (`createAgent`: adapter, model, a required name) without the folder step. New project exists on the web and VS Code only; the native apps park it, like the worktree UI.
 There is no New Session and no Resume. Team verbs live in the
 card's `⋯` QuickPick (`#teamItems` in `sidebar.ts`): Add to team, Leave team,
 Dissolve team, Conversations, Delete agent. Faces ride the session list (`AgentRef.face`), so the
@@ -643,14 +643,13 @@ native: a menu cannot draw faces, so it posts `wd-avatar-picker` and the sidebar
 `packages/ui`'s `AvatarDialog` (the dashboard's editor) over a `WorkerDeckClient` on the bridge
 transports; a request before the view has booted waits for its `wd-ready`. Each session surface
 also gets `wd-peer-rows` (session id to row, for its own gateway, posted only when the map changes)
-for the faces on the composer's `#` rows. **Edit settings / Edit
-brief** open the agent's config as documents on a second file system provider,
-`workerdeck-agent://<host>/<agent id>/<name>.agent.json` and `.brief.md` (`agent-settings.ts`): read is
-`GET /agents/:id`, save is `PATCH /agents/:id` with the config minus the brief (a key the edit
+for the faces on the composer's `#` rows. **Edit settings** opens the agent's config as a document on a second file system provider,
+`workerdeck-agent://<host>/<agent id>/<name>.agent.json` (`agent-settings.ts`): read is
+`GET /agents/:id`, save is `PATCH /agents/:id` with the config (a key the edit
 removed is sent as `null`, which the gateway clears to its default), so the file in the state dir is
 never touched and a remote gateway works the same. `jsonValidation` binds
-`media/agent-settings.schema.json` to `*.agent.json` for completion and hovers; unknown keys and a
-`brief` key are refused on save with the reason. After a save, an idle agent is offered *New
+`media/agent-settings.schema.json` to `*.agent.json` for completion and hovers; unknown keys are
+refused on save with the reason. After a save, an idle agent is offered *New
 conversation now*, since the config (the record's `requested`) applies at the next conversation. Drag to join posts
 `wd-team-move` (session ids; `runTeamMove` refuses a plain session, then patches `order` for the mover and its siblings).
 Drag and Add to team share `#moveIntoTeam`: a join between two owners asks in a modal first, and
@@ -1501,7 +1500,7 @@ press and swipes (leading rename and new conversation). A project heading has no
 agent (only when the gateway runs agents). The docked approval or question (`CorePromptCard`) draws in the terminal vocabulary of the web's
 `TerminalPermissionPrompt` / `TerminalQuestionPrompt`: numbered `❯ 1.` choice rows, a tab strip with a Submit tab and
 a review step for questions (`UIPREVIEW=core UIPREVIEW_CORE=question|permission`). The `+` is New agent only
-(a required name, team, sharing, brief); there is no New session, no Resume tab and no Make agent, and an unnamed
+(a required name, team, sharing); there is no New session, no Resume tab and no Make agent, and an unnamed
 row never joins a team. Team moves are **same-gateway only** on the phone;
 cross-gateway invitations stay on the web and VS Code. `UIPREVIEW=teams`
 draws every state from canned rows.

@@ -30,7 +30,6 @@ pub struct Fields {
     pub prompt: String,
     pub reasoning_effort: String,
     pub agent_name: String,
-    pub brief: String,
     pub lead: Option<String>,
     pub sharing: Option<Sharing>,
 }
@@ -45,7 +44,6 @@ impl Fields {
             prompt: String::new(),
             reasoning_effort: String::new(),
             agent_name: String::new(),
-            brief: String::new(),
             lead,
             sharing: None,
         }
@@ -276,7 +274,6 @@ impl CreateForm {
                 model: non_empty(&f.model).or_else(|| self.default_model().map(str::to_owned)),
                 reasoning_effort: (!effort.is_empty() && self.effort_options().contains(effort)).then(|| effort.clone()),
                 permission_mode: Some(f.permission_mode),
-                brief: non_empty(&f.brief),
                 ..Default::default()
             }),
             prompt: non_empty(&f.prompt),
@@ -561,7 +558,6 @@ mod tests {
         form.set_profiles(PROFILES, none);
         edit(&mut form, |f| {
             f.agent_name = "  Ada ".into();
-            f.brief = " standing ".into();
             f.prompt = "go".into();
         });
         assert_eq!(form.sharing(), Sharing::Shared);
@@ -569,7 +565,7 @@ mod tests {
             body(form.call()),
             json!({
                 "name": "Ada",
-                "config": { "cwd": "/repo", "profile": "main", "model": "claude-opus-5", "permissionMode": "plan", "brief": "standing" },
+                "config": { "cwd": "/repo", "profile": "main", "model": "claude-opus-5", "permissionMode": "plan" },
                 "prompt": "go"
             })
         );

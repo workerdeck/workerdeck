@@ -99,14 +99,12 @@ const NAMES = [
   'Zephyr',
 ]
 const MAX_NAME = 64
-const MAX_BRIEF = 16_000
 const CONFIG_KEYS: readonly (keyof AgentConfig)[] = [
   'cwd',
   'profile',
   'model',
   'reasoningEffort',
   'permissionMode',
-  'brief',
   'instructionScope',
   'agentContextReset',
   'sleepAfterMs',
@@ -310,11 +308,6 @@ export class AgentService {
         (member) => member.agent === ref.id && (member.owner === undefined || owner === undefined || member.owner === owner),
       )
     )
-  }
-
-  briefFor(sessionId: string | undefined): string | undefined {
-    const brief = sessionId === undefined ? undefined : this.#agents.get(sessionId)?.config.brief?.trim()
-    return brief || undefined
   }
 
   instructionScopeFor(sessionId: string | undefined): InstructionScope | undefined {
@@ -930,7 +923,7 @@ function readConfig(value: unknown): AgentConfig | AgentRefusal {
       config[key] = value[key]
     }
   }
-  for (const key of ['cwd', 'profile', 'model', 'reasoningEffort', 'permissionMode', 'brief'] as const) {
+  for (const key of ['cwd', 'profile', 'model', 'reasoningEffort', 'permissionMode'] as const) {
     if (config[key] !== undefined && typeof config[key] !== 'string') {
       return { status: 400, error: `config.${key} must be a string` }
     }
@@ -944,9 +937,6 @@ function readConfig(value: unknown): AgentConfig | AgentRefusal {
   const sleep = config.sleepAfterMs
   if (sleep !== undefined && (typeof sleep !== 'number' || !Number.isFinite(sleep) || sleep < 0)) {
     return { status: 400, error: 'config.sleepAfterMs must be a non-negative number' }
-  }
-  if (typeof config.brief === 'string' && config.brief.length > MAX_BRIEF) {
-    return { status: 400, error: `config.brief is longer than ${MAX_BRIEF} characters` }
   }
   return config as AgentConfig
 }

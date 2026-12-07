@@ -924,7 +924,7 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
   Codex has no `@`-imports at all.
 - **It merges, never replaces.** Host `extraOptions.settings` keeps its own `claudeMdExcludes`;
   a settings *file path* there cannot be merged and the runner throws rather than drop one side.
-- **Host-only and transient, like `brief`.** It is on `AgentConfig` (durable in `agents.json`) and
+- **Host-only and transient, like the agent's name in its instructions.** It is on `AgentConfig` (durable in `agents.json`) and
   `EngineRunnerConfig`, never on `CreateSessionRequest`; the factory re-reads it from the agent on
   every build (`agentInstructionScope`), so a wake or restart carries it and a PATCH lands on the
   next build. Verified live 2026-10-20: Claude CLI 0.3.293 and codex 0.162.1 app-server, root
@@ -1435,7 +1435,7 @@ emoji that no client draws any more).
   `session_info`, and goes through the normal permission path. `Runner.setStatusLabel` is optional
   so test fakes need not grow it; the route answers 501 without it.
 - **Agents are told to use it.** The tool description alone left it mostly unused, so the session
-  factory prepends `SET_STATUS_GUIDANCE` (core) to every **agent's** instructions, before its brief:
+  factory prepends `SET_STATUS_GUIDANCE` (core) to every **agent's** instructions:
   never for a plain session, an engine without `systemInstructions`, or a host that passes its own
   `extraOptions.systemPrompt` (the Claude runner refuses both at once).
 - **Agents are told their name.** Under the same conditions `agentIdentity(name)` goes first, before the guidance
@@ -1837,7 +1837,7 @@ session, named or not, cuts the same way (§ Conversation cut).
 
 - **Field authority.** The record owns `conversation`, `owner`/`scope`, `requested` (what the next
   conversation starts from), `running`, `runtime` and the history. The index owns name, avatar,
-  brief, sharing, lead, order, remote team state and roster. `PATCH /agents/:id` takes the
+  sharing, lead, order, remote team state and roster. `PATCH /agents/:id` takes the
   lifecycle lock, validates the whole patch (`previewUpdate` plus the settings' create ladder)
   before any write, writes the record (`requested`, `owner` and the runtime's copy) first, then the
   index. Engine settings are always merged from the record's `requested`, never from the index,
@@ -1858,7 +1858,7 @@ session, named or not, cuts the same way (§ Conversation cut).
   prompt, never a resend of a `sending` one (it surfaces as `ConversationsResponse.pendingPrompt`
   with state `uncertain`).
   A failed start is Retry start. A named create's intent also carries its identity (the index row
-  it is about to write, avatar recipe and brief included, held only until the start is durable),
+  it is about to write, avatar recipe included, held only until the start is durable),
   and its first start never runs without the row: recovery writes a missing row from that copy
   under the same validation, under a free variant of the name (`Atlas 2`) when another agent took
   it since. A join to another gateway that did not finish leaves `startFailed` with the reason and
@@ -1933,12 +1933,12 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
   `createWorkerServer`.
 - **`#` mentions match the agent name first** (`resolvePeerMentions`, `peerSessionOption`), then
   the title and id. A new agent's session has no title, so a title-only lookup offers it by short id.
-- **The brief never rides the wire.** It is an agent field that becomes `instructions` (host
+- **An agent's instructions are derived, never stored.** Its name becomes `instructions` (host
   authority, §Host instructions) inside `buildRunner`, looked up by session id, so a dormant wake or
-  a parked rebuild re-derives it. A create passes it explicitly (`createRunner(config, { brief })`)
-  because the index row is written only after the runner is built.
-- **`/agents` is operator-only** (route auth `operator`, the same 404 as a missing route): the brief
-  is model-visible text.
+  a parked rebuild re-derives them. A create passes the name explicitly (`createRunner(config, { name })`)
+  because the index row is written only after the runner is built. There is no per-agent brief
+  (removed 2026-12-07): standing guidance lives in the project's instruction files.
+- **`/agents` is operator-only** (route auth `operator`, the same 404 as a missing route).
 - **Every agent write is one serial transition** (`AgentService`: `create`, `patch`,
   `update`, `retire`, `drop`, `reserveJoin`). Validation, reservation and the write run together against
   the record as it is at write time, so two concurrent moves cannot form a cycle and a write

@@ -16,7 +16,7 @@ import { workspaceScope } from './workspace-scope.ts'
 import { BACK, CANCEL, showPick, type Answer } from './quick-input.ts'
 import { pickModel } from './model-pick.ts'
 
-type NewAgentAnswers = { name: string; brief?: string; sharing?: Sharing }
+type NewAgentAnswers = { name: string; sharing?: Sharing }
 
 type AdapterChoice = {
   host: WireHost
@@ -546,7 +546,7 @@ async function pickModelAndCreate(deps: FlowDeps, adapter: AdapterChoice, cwd: s
   return undefined
 }
 
-// The name is required, the brief optional. Sharing is asked only where another owner could see the agent at all: a
+// The name is required. Sharing is asked only where another owner could see the agent at all: a
 // gateway that allows sharing and either dials a relay or hosts several owners itself.
 async function askAgent(deps: FlowDeps, adapter: AdapterChoice): Promise<NewAgentAnswers | typeof CANCEL> {
   const name = await vscode.window.showInputBox({
@@ -558,15 +558,7 @@ async function askAgent(deps: FlowDeps, adapter: AdapterChoice): Promise<NewAgen
   if (name === undefined) {
     return CANCEL
   }
-  const brief = await vscode.window.showInputBox({
-    title: `${deps.noun}: brief`,
-    prompt: 'Standing instructions the agent keeps across conversations (optional)',
-    ignoreFocusOut: true,
-  })
-  if (brief === undefined) {
-    return CANCEL
-  }
-  const answers = { name: name.trim(), brief: brief.trim() || undefined }
+  const answers = { name: name.trim() }
   const host = deps.store.get(adapter.host.id)
   const defaults = host ? agentDefaultsCached(host) : undefined
   if (!host || !(relayOfCached(host) || defaults?.multiOwner) || defaults?.allowShared === false) {
@@ -644,7 +636,6 @@ async function create(deps: NewAgentDeps, adapter: AdapterChoice, body: CreateBo
             profile: adapter.explicit ? adapter.profile.name : undefined,
             model: body.model,
             permissionMode: body.permissionMode,
-            brief: body.agent.brief,
           },
           ...(body.agent.sharing ? { sharing: body.agent.sharing } : {}),
         })

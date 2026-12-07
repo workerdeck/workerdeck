@@ -538,9 +538,9 @@ mod tests {
     fn a_new_agent_carries_its_config_and_team() {
         let member = NewAgent { lead: Some("a2".into()), cross_owner: Some(true), ..Default::default() };
         assert_eq!(create_agent(&member), call("POST", "/agents", Some(r#"{"lead":"a2","crossOwner":true}"#)));
-        let config = AgentConfig { cwd: Some("/w".into()), brief: Some("b".into()), ..Default::default() };
+        let config = AgentConfig { cwd: Some("/w".into()), ..Default::default() };
         let named = NewAgent { name: Some("Ada".into()), config: Some(config), sharing: Some(Sharing::Shared), ..Default::default() };
-        assert_eq!(create_agent(&named).body.as_deref(), Some(r#"{"name":"Ada","config":{"cwd":"/w","brief":"b"},"sharing":"shared"}"#));
+        assert_eq!(create_agent(&named).body.as_deref(), Some(r#"{"name":"Ada","config":{"cwd":"/w"},"sharing":"shared"}"#));
     }
 
     #[test]

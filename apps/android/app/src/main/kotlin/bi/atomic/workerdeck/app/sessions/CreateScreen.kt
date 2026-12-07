@@ -114,9 +114,6 @@ fun CreateScreen(model: CreateModel, recents: List<String>, onCreated: (Created)
                 Choice("Sharing", options.first { it.first == state.sharing }.second, options) { v -> edit { it.copy(sharing = v) } }
             }
             Footer("An agent keeps its name, avatar and team across conversations.")
-            Heading("Brief")
-            Field(fields.brief, "Who this agent is and what it works on", lines = 3) { v -> edit { it.copy(brief = v) } }
-            Footer("Optional. Given to the agent as standing instructions in every conversation.")
 
             Heading("Working directory")
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -92,7 +92,7 @@ export function NewAgentDialog({
           description={
             newProject
               ? 'Pick a folder on a gateway, optionally name the project, and start its first agent.'
-              : 'A named, long-lived session with an avatar and a standing brief that survives every new conversation.'
+              : 'A named, long-lived session with an avatar that keeps its settings across every new conversation.'
           }
         />
         <DialogBody>
@@ -141,7 +141,6 @@ function NewAgentForm({
   const [projectName, setProjectName] = useState('')
   const [glyph, setGlyph] = useState(NO_GLYPH)
   const [name, setName] = useState('')
-  const [brief, setBrief] = useState('')
   const [contextReset, setContextReset] = useState(true)
   const [sleeps, setSleeps] = useState(true)
   const [cwdOnly, setCwdOnly] = useState(false)
@@ -187,7 +186,6 @@ function NewAgentForm({
           model: fields.model,
           reasoningEffort: fields.reasoningEffort,
           permissionMode: fields.permissionMode,
-          brief: brief.trim() || undefined,
           instructionScope: cwdOnly ? 'cwd' : undefined,
           agentContextReset: contextReset ? undefined : false,
           sleepAfterMs: sleeps ? undefined : 0,
@@ -248,15 +246,6 @@ function NewAgentForm({
         </label>
         <EffortField form={form} />
       </div>
-      <label className="flex flex-col gap-1">
-        <span className="text-label font-medium text-fg-3">Standing brief (optional, survives every new conversation)</span>
-        <Textarea
-          value={brief}
-          onChange={(e) => setBrief(e.target.value)}
-          rows={3}
-          placeholder="e.g. You own the iOS client. Keep it in parity with protocol."
-        />
-      </label>
       <label className="flex flex-col gap-1">
         <span className="text-label font-medium text-fg-3">First prompt (optional)</span>
         <Textarea value={form.prompt} onChange={(e) => form.setPrompt(e.target.value)} rows={2} placeholder="Leave empty to start idle" />

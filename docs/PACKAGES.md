@@ -2553,7 +2553,7 @@ without the `folder-missing` code) gets a dim "Project names are unavailable on 
 and keeps Create disabled, as it is while the folder's identity loads), the menu holds
 New project and Past agents. A project heading's `+` opens the same dialog as **New agent**, its
 gateway and folder fixed. Both carry the agent fields (a required name, profile, permission mode,
-model, effort, brief, first prompt, the context-reset and sleep toggles, join a team, Private or
+model, effort, first prompt, the context-reset and sleep toggles, join a team, Private or
 Shared). The
 sharing select defaults the way the gateway would (`newAgentSharing`: profile `defaults.sharing`,
 then `GatewayMeta.agents.sharing`) and is greyed when the gateway disallows sharing or a team is

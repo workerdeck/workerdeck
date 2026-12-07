@@ -3,7 +3,7 @@
 // `packages/server/test/agents.test.ts` and the peers matrix prove the team rule against scripted runners. What they
 // cannot prove is what a real model sees: that each engine's `peers_list` shows its team and hides what the rule
 // hides, that a send across the rule reads as an unknown id, that a lead reaches its members and a member answers its
-// lead, and that the brief reaches the model as instructions. One private in-process gateway, never a running one.
+// lead, and that an agent knows its own name. One private in-process gateway, never a running one.
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,7 +17,6 @@ const CODEX_MODEL = process.env.WD_SMOKE_CODEX_MODEL ?? 'gpt-5.6-luna'
 const NONCE = Math.random().toString(36).slice(2, 8).toUpperCase()
 const PING = `PING-${NONCE}`
 const PONG = `PONG-${NONCE}`
-const CODENAME = `KESTREL-${NONCE}`
 const PROBE = `PROBE-${NONCE}`
 
 delete process.env.WORKERDECK_AUTH_KEY
@@ -173,7 +172,7 @@ async function main(): Promise<void> {
   const claudeConfig = { profile: 'claude', model: CLAUDE_MODEL }
   const lead = await createAgent(server, base, 'lead', {
     name: 'Atlas',
-    config: { ...claudeConfig, brief: `Your codename is ${CODENAME}. Say it whenever you are asked for your codename.` },
+    config: claudeConfig,
   })
   const scout = await createAgent(server, base, 'scout', { name: 'Scout', lead: lead.agentId, config: claudeConfig })
   const bolt = await createAgent(server, base, 'bolt', {
@@ -216,13 +215,13 @@ async function main(): Promise<void> {
     check(!peerMessages(bolt.events).some((t) => t.includes(PROBE)), 'the member never received the probe')
   }
 
-  step('lead (claude): brief, team listing, ping a member')
+  step('lead (claude): own name, team listing, ping a member')
   lead.runner.sendMessage(
     'You are in an automated test of team messaging. Do exactly this and nothing else:\n' +
       '1. Call peers_list once.\n' +
       `2. Call peers_send to the session named "Bolt" with exactly: "${PING}: call peers_list once, then reply to me ` +
       `with peers_send containing exactly ${PONG} and nothing else."\n` +
-      '3. Reply with your codename, then stop. When a reply arrives later, just say "received".',
+      '3. Reply with your own agent name, then stop. When a reply arrives later, just say "received".',
   )
   if (await waitFor(() => turnsDone(lead, 1), 180_000, 'the lead turn')) {
     const text = resultText(lead.events, 'peers_list')
@@ -237,7 +236,7 @@ async function main(): Promise<void> {
       [],
     )
     check(/"role":\s*"member"|role: member|\bmember\b/.test(text), 'lead peers_list marks members by role', text.slice(0, 200))
-    check(prose(lead.events).includes(CODENAME), 'the brief reached the model as instructions', CODENAME)
+    check(prose(lead.events).includes('Atlas'), 'the lead knows its own name from its instructions', 'Atlas')
   }
 
   step('member (codex): receives, lists its team, answers the lead')
