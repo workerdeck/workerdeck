@@ -1,7 +1,7 @@
 // The prompt tokens `@file`, `/command`, `$skill` and `#session`, and the suggestion list that completes them. Offsets
 // are UTF-16 units, what both platforms' text views count in.
 use crate::rest::calls::{self, HttpCall};
-use crate::rest::error::{Answer, RestErrorKind};
+use crate::rest::error::Answer;
 use crate::rest::files::HostMatches;
 use crate::vm::composer_lists::{Skill, SlashCommand};
 use crate::vm::peer_mentions::{PEER_MENTION_SIGIL, PROMPT_SENTENCE_TAIL, is_peer_mention_body, peer_mention_key, peer_mention_slug};
@@ -332,7 +332,6 @@ pub struct Completion {
     pub cwd: Option<String>,
     suggestions: Vec<Suggestion>,
     active: bool,
-    files_unsupported: bool,
     last_query: Option<String>,
     generation: u64,
 }
@@ -356,7 +355,6 @@ impl Completion {
     pub fn set_cwd(&mut self, cwd: Option<String>) {
         if cwd != self.cwd {
             self.cwd = cwd;
-            self.files_unsupported = false;
             self.cancel();
         }
     }
@@ -407,7 +405,7 @@ impl Completion {
     }
 
     fn search(&mut self, query: &str) -> CompletionStep {
-        let Some(cwd) = self.cwd.clone().filter(|_| !self.files_unsupported) else {
+        let Some(cwd) = self.cwd.clone() else {
             return self.closed();
         };
         if self.last_query.as_deref() == Some(query) {
@@ -440,10 +438,6 @@ impl Completion {
                     .take(FILE_LIMIT as usize)
                     .map(|m| Suggestion::File(FileMatch { path: m.path, relative: m.relative }))
                     .collect();
-            }
-            Err(error) if error.kind == RestErrorKind::NotFound => {
-                self.files_unsupported = true;
-                self.cancel();
             }
             Err(_) => self.suggestions.clear(),
         }
@@ -641,7 +635,7 @@ mod tests {
     }
 
     #[test]
-    fn file_search_is_debounced_single_flight_and_switches_off_on_404() {
+    fn file_search_is_debounced_single_flight() {
         let mut c = Completion::default();
         assert_eq!(c.update("@a", 2), CompletionStep::Unchanged);
         c.set_cwd(Some("/w".into()));
@@ -656,8 +650,7 @@ mod tests {
         assert_eq!(c.accept(0, "@ab", 3).unwrap().text, "@ab.ts ");
         let CompletionStep::Search { generation, .. } = c.update("@x", 2) else { panic!() };
         c.files_answered(generation, Answer::new(404, Some("application/json"), r#"{"error":"nope"}"#));
-        assert_eq!(c.update("@y", 2), CompletionStep::Unchanged);
-        assert!(!c.is_open());
+        assert!(matches!(c.update("@y", 2), CompletionStep::Search { .. }));
     }
 
     #[test]

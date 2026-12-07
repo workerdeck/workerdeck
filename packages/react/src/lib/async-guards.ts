@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState, type DependencyList, type Dispatch, type RefObject, type SetStateAction } from 'react'
-import { WorkerDeckError } from '@workerdeck/client'
 
 export type UseAsyncOptions = {
   enabled?: boolean
@@ -24,10 +23,6 @@ export function useAliveRef(): RefObject<boolean> {
     }
   }, [])
   return alive
-}
-
-export function isRouteUnsupported(e: unknown): boolean {
-  return e instanceof WorkerDeckError && e.status === 404
 }
 
 // A change of `deps` drops the previous answer; `enabled` flipping on, a poll and `reload` keep it until the next one lands.

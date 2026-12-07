@@ -153,7 +153,7 @@ export class WorkerDeckClient {
     return await this.#pick('GET', '/sessions', 'sessions')
   }
 
-  // The same list with the registered projects beside it (an operator's only; absent from an older gateway): one
+  // The same list with the registered projects beside it (an operator's only): one
   // snapshot, so a heading never flickers between two polls.
   async listSessionsAndProjects(): Promise<{ sessions: SessionInfo[]; projects: ProjectEntry[] }> {
     const body = await this.#call<ListSessionsResponse>('GET', '/sessions')

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { WorkerDeckClient } from '@workerdeck/client'
-import { isRouteUnsupported, useAliveRef } from '../lib/async-guards.ts'
+import { useAliveRef } from '../lib/async-guards.ts'
 import { profileUsageCacheKey, readProfileUsageCache, writeProfileUsageCache } from '../lib/profile-usage-cache.ts'
 import type { ProfileSpend, ProfileUsage } from '@workerdeck/protocol'
 
@@ -24,7 +24,6 @@ export function useProfileUsage(
   const cacheKey = profile ? profileUsageCacheKey(client, profile) : undefined
   const [usage, setUsage] = useState<ProfileUsage | undefined>(() => (cacheKey ? readProfileUsageCache(cacheKey) : undefined))
   const [spend, setSpend] = useState<ProfileSpend | undefined>(undefined)
-  const [unsupported, setUnsupported] = useState(false)
   const [nonce, setNonce] = useState(0)
   const refresh = useCallback(() => setNonce((n) => n + 1), [])
 
@@ -39,7 +38,7 @@ export function useProfileUsage(
   const alive = useAliveRef()
 
   useEffect(() => {
-    if (!profile || !enabled || unsupported) {
+    if (!profile || !enabled) {
       return
     }
     let cancelled = false
@@ -62,14 +61,7 @@ export function useProfileUsage(
           setUsage(next)
           setSpend(found?.spend)
         })
-        .catch((e: unknown) => {
-          if (cancelled || !alive.current) {
-            return
-          }
-          if (isRouteUnsupported(e)) {
-            setUnsupported(true)
-          }
-        })
+        .catch(() => {})
     }
     load()
     const timer = setInterval(load, intervalMs)
@@ -77,7 +69,7 @@ export function useProfileUsage(
       cancelled = true
       clearInterval(timer)
     }
-  }, [client, profile, enabled, unsupported, intervalMs, nonce, cacheKey])
+  }, [client, profile, enabled, intervalMs, nonce, cacheKey])
 
   return { usage, spend, refresh }
 }

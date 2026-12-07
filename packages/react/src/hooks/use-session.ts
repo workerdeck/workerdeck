@@ -94,7 +94,7 @@ export type UseClaudeSessionResult = {
   connection: ConnectionState
   replaying: boolean
   protocolMismatch?: number
-  // The gateway offers `$` shell mode to this principal on this session. Absent from an older gateway, so falsy by default.
+  // The gateway offers `$` shell mode to this principal on this session. Falsy until the gateway says so.
   shell: boolean
   // The gateway's rate table, its own overrides merged over the bundled one, for every figure this client prices itself.
   pricing: PricingTable

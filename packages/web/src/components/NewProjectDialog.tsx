@@ -112,11 +112,7 @@ function NewProjectForm({
       }
       onCreated()
     } catch (e) {
-      toast.error(
-        projectRouteFailure(e) === 'unsupported'
-          ? 'This gateway cannot create projects; update it.'
-          : errorMessage(e, 'Could not create the project'),
-      )
+      toast.error(errorMessage(e, 'Could not create the project'))
     } finally {
       setCreating(false)
     }
@@ -146,7 +142,6 @@ type IdentityState =
   | { status: 'ready'; dir: string; identity: ProjectIdentity }
   | { status: 'missing'; dir: string }
   | { status: 'unavailable'; dir: string }
-  | { status: 'unsupported'; dir: string }
 
 function normalizeDir(dir: string): string {
   return dir.length > 1 ? dir.replace(/\/+$/, '') || '/' : dir
@@ -224,9 +219,6 @@ function ProjectFields({
 }) {
   if (identity.status === 'missing') {
     return <p className="text-body-sm text-fg-3">This folder does not exist. Create it first, then pick it here.</p>
-  }
-  if (identity.status === 'unsupported') {
-    return <p className="text-body-sm text-fg-4">Project names are unavailable on this gateway.</p>
   }
   if (identity.status !== 'ready') {
     return null

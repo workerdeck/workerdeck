@@ -889,11 +889,9 @@ export type ProjectInfo = {
 // The `code` of the 404 the identity route answers for a folder that does not exist; any other 404 is not that.
 export const FOLDER_MISSING_CODE = 'folder-missing'
 
-// A bare 404 from a project route is a gateway without the route or a non-operator caller (operator-only routes
-// answer the same 404).
-export function projectRouteFailure(error: unknown): 'missing' | 'unsupported' | 'unavailable' {
-  const { code, status } = (error ?? {}) as { code?: string; status?: number }
-  return code === FOLDER_MISSING_CODE ? 'missing' : status === 404 ? 'unsupported' : 'unavailable'
+export function projectRouteFailure(error: unknown): 'missing' | 'unavailable' {
+  const { code } = (error ?? {}) as { code?: string }
+  return code === FOLDER_MISSING_CODE ? 'missing' : 'unavailable'
 }
 export const PROJECT_NAME_MAX = 80
 export const PROJECT_GLYPH_MAX = 64

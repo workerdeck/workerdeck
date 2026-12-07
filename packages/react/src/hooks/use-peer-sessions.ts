@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { WorkerDeckClient } from '@workerdeck/client'
 import { peerMentionKey, peerMentionSlug, type PeerSessionSummary, type SessionInfo } from '@workerdeck/protocol'
-import { isRouteUnsupported, useAliveRef } from '../lib/async-guards.ts'
+import { useAliveRef } from '../lib/async-guards.ts'
 
 export type PeerSessionOption = {
   id: string
@@ -49,12 +49,11 @@ const IDLE_MS = 20_000
 // worse than a mention that stays plain text.
 export function usePeerSessions(client: WorkerDeckClient, sessionId: string | undefined, enabled = true): UsePeerSessionsResult {
   const [rows, setRows] = useState<PeerSessionSummary[] | undefined>(undefined)
-  const [unsupported, setUnsupported] = useState(false)
   const alive = useAliveRef()
 
   useEffect(() => {
     setRows(undefined)
-    if (!enabled || unsupported || !sessionId) {
+    if (!enabled || !sessionId) {
       return
     }
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -66,11 +65,7 @@ export function usePeerSessions(client: WorkerDeckClient, sessionId: string | un
             setRows(peers)
           }
         })
-        .catch((e: unknown) => {
-          if (alive.current && isRouteUnsupported(e)) {
-            setUnsupported(true)
-          }
-        })
+        .catch(() => {})
         .finally(() => {
           if (alive.current) {
             timer = setTimeout(tick, IDLE_MS)
@@ -83,13 +78,13 @@ export function usePeerSessions(client: WorkerDeckClient, sessionId: string | un
         clearTimeout(timer)
       }
     }
-  }, [client, enabled, sessionId, unsupported])
+  }, [client, enabled, sessionId])
 
   return useMemo(() => {
-    if (!enabled || unsupported || !rows) {
+    if (!enabled || !rows) {
       return EMPTY
     }
     const peers = rows.map(peerSessionOption)
     return { available: peers.length > 0, peers, names: peers.map((peer) => peerMentionKey(peer.slug)) }
-  }, [enabled, rows, unsupported])
+  }, [enabled, rows])
 }

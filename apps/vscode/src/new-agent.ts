@@ -117,11 +117,7 @@ async function registerProject(deps: FlowDeps, host: WireHost, dir: string, name
       void vscode.window.showInformationMessage(`WorkerDeck: ${dir} belongs to the project ${project.name}, which is now listed.`)
     }
   } catch (error) {
-    void vscode.window.showErrorMessage(
-      projectRouteFailure(error) === 'unsupported'
-        ? `WorkerDeck: ${host.name} cannot create projects; update its gateway.`
-        : `WorkerDeck: could not create the project - ${errorMessage(error)}`,
-    )
+    void vscode.window.showErrorMessage(`WorkerDeck: could not create the project - ${errorMessage(error)}`)
   }
   await deps.refresh()
 }
@@ -471,11 +467,7 @@ async function askProjectName(deps: FlowDeps, host: WireHost, cwd: string, step:
   const client = await clientFor(deps.store, host)
   let missing = false
   const identity = await client?.projectIdentity(cwd).catch((error: unknown) => {
-    const failure = projectRouteFailure(error)
-    missing = failure === 'missing'
-    if (failure === 'unsupported') {
-      vscode.window.setStatusBarMessage('WorkerDeck: project names are unavailable on this gateway', 8000)
-    }
+    missing = projectRouteFailure(error) === 'missing'
     return undefined
   })
   if (missing) {

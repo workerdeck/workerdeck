@@ -2492,9 +2492,7 @@ uses hash history, so only `index.html` is ever requested.
 button is a split button: the main half (a folder-plus) opens `NewProjectDialog` (a gateway select when there
 are several, a required folder, then, for a folder that resolves to no project, a project name (empty uses the
 folder name) and glyph), which posts `POST /v1/projects` and creates no agent. A folder already in a project shows
-that project's name and the button lists it; one whose project file cannot be read says so; a gateway without the
-identity route (any 404 without the `folder-missing` code) gets a dim "Project names are unavailable on this
-gateway"; a folder that does not exist says so and keeps Create disabled, as it is while the folder's identity
+that project's name and the button lists it; one whose project file cannot be read says so; a folder that does not exist says so and keeps Create disabled, as it is while the folder's identity
 loads. The menu holds New project and Past agents. `useSessions` reads `listSessionsAndProjects`, and the sidebar
 passes the projects to `SessionBrowser`, so an empty project gets a heading with a remove X (`DELETE
 /v1/projects`). A project heading's `+` opens `NewAgentDialog`, its gateway and folder fixed (a required name,
