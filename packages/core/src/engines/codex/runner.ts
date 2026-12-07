@@ -18,10 +18,10 @@ import {
   errorMessage,
 } from '@workerdeck/protocol'
 import { attachmentKind, normalizeMediaType, type AttachmentInput } from '../../lib/attachments.ts'
-import type { ClearContextOptions, EngineRunnerConfig, Runner, SendMessageOptions, SleepResult } from '../../runner-interface.ts'
+import type { ClearContextOptions, EngineRunnerConfig, Runner, SendMessageOptions } from '../../runner-interface.ts'
 import { agentResetFields } from '../../lib/context-reset.ts'
 import { checklistFromPlan, sameChecklist } from '../../lib/checklist.ts'
-import { EngineRunner, type SessionReportFacts } from '../../lib/engine-runner.ts'
+import { SleepingEngineRunner, type SessionReportFacts } from '../../lib/engine-runner.ts'
 import { type CloseReason, type RunnerCoreHooks } from '../../lib/runner-core.ts'
 import { resolveInstructions } from '../../lib/instructions.ts'
 import { assertEffort, effortDefaultFor, modelEfforts } from '../../lib/effort.ts'
@@ -243,7 +243,7 @@ type ActiveTurn = ItemScope & {
   reject: (error: Error) => void
 }
 
-export class CodexRunner extends EngineRunner<CodexRunnerConfig> implements Runner {
+export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> implements Runner {
   readonly #cwd: string
   readonly #instructions: string | undefined
   #sdkSessionId: string | undefined
@@ -258,18 +258,13 @@ export class CodexRunner extends EngineRunner<CodexRunnerConfig> implements Runn
   #resolvedEffort: string | undefined
   #queue: QueuedTurn[] = []
   #steering = 0
-  #turnChain: Promise<void> = Promise.resolve()
-  #backfill: Promise<void> | undefined
   #activeTurn: ActiveTurn | undefined
   #connection: AppServerConnection | undefined
   #workspaceWrite: CodexWorkspaceWrite | undefined
   #threadLoaded = false
-  #asleep = false
   #threadMaterialized: boolean
   #numTurns = 0
-  #started = false
   #imageDir: string | undefined
-  #backfillPending = false
   #resumedHistory: ResumedHistory | undefined
   #replayingHistory = false
   #skillsFingerprint: string | undefined
@@ -367,65 +362,34 @@ export class CodexRunner extends EngineRunner<CodexRunnerConfig> implements Runn
       totalCostUsd: this.core.cost.reportedCostUsd,
       numTurns: this.#numTurns || undefined,
       subagents: this.#agents.list(),
-      ...(this.#asleep ? { engineAsleep: true as const } : {}),
+      ...(this.engineAsleep ? { engineAsleep: true as const } : {}),
     }
-  }
-
-  get engineAsleep(): boolean {
-    return this.#asleep
   }
 
   // The next turn reconnects and `thread/resume`s through `#ensureThread`, the same path a crashed child takes. An
   // active goal is paused first: a resume would restart it.
-  async sleep(): Promise<SleepResult> {
-    const refused = this.#sleepRefusal()
-    if (refused) {
-      return { ok: false, reason: refused }
-    }
-    if (this.#asleep) {
-      return { ok: true }
-    }
-    if (goalActive(this.goal)) {
-      try {
-        await this.#pauseActiveGoal()
-      } catch (error) {
-        return { ok: false, reason: `could not pause the goal: ${errorMessage(error)}` }
-      }
-      const again = this.#sleepRefusal()
-      if (again) {
-        return { ok: false, reason: again }
-      }
-    }
-    this.#sleepNow()
-    return { ok: true }
+  protected override beforeSleep(): Promise<string | undefined> | undefined {
+    return goalActive(this.goal) ? this.#pauseGoalForSleep() : undefined
   }
 
-  #sleepNow(): void {
-    if (this.#asleep) {
-      return
+  async #pauseGoalForSleep(): Promise<string | undefined> {
+    try {
+      await this.#pauseActiveGoal()
+    } catch (error) {
+      return `could not pause the goal: ${errorMessage(error)}`
     }
+    return this.sleepRefusal()
+  }
+
+  protected stopEngine(): void {
     const connection = this.#connection
-    this.#asleep = true
     this.#connection = undefined
     this.#threadLoaded = false
     connection?.close()
-    this.core.emit({ type: 'engine_sleep', asleep: true })
   }
 
-  #sleepRefusal(): string | undefined {
-    if (this.core.closed) {
-      return 'session is closed'
-    }
-    if (this.#asleep) {
-      return undefined
-    }
-    if (this.core.status !== 'idle') {
-      return `session is ${this.core.status}`
-    }
-    if (this.core.pendingCount > 0) {
-      return 'a permission request is pending'
-    }
-    if (this.#activeTurn || this.#queue.length > 0 || this.#clearsPending > 0 || this.#backfillPending) {
+  protected engineBusy(): string | undefined {
+    if (this.#activeTurn || this.#queue.length > 0 || this.#clearsPending > 0 || this.backfillPending) {
       return 'a turn is on its way'
     }
     if (this.#goalBusy > 0) {
@@ -437,46 +401,16 @@ export class CodexRunner extends EngineRunner<CodexRunnerConfig> implements Runn
     return undefined
   }
 
-  #wake(): void {
-    if (!this.#asleep) {
-      return
-    }
-    this.#asleep = false
-    this.core.emit({ type: 'engine_sleep', asleep: false })
-  }
-
-  backfilled(): Promise<void> {
-    return this.#backfill ?? Promise.resolve()
-  }
-
   start(): Promise<void> {
-    if (this.#started) {
-      return this.#turnChain
-    }
-    this.#started = true
-    this.#warnUntrustedProject()
-    if (this.config.resume && this.config.backfillHistory !== false) {
-      this.#backfillPending = true
-      this.#backfill = this.#turnChain.then(() => this.#backfillHistory())
-      this.#turnChain = this.#backfill
-    } else {
-      this.core.setStatus('idle')
-    }
-    // A passive attach: never the goal pause an explicit sleep makes.
-    if (this.config.startAsleep && !this.config.prompt) {
-      this.#turnChain = this.#turnChain.then(() => {
-        if (!this.#sleepRefusal()) {
-          this.#sleepNow()
+    return this.startOnTurnChain({
+      first: () => this.#warnUntrustedProject(),
+      backfill: () => this.#backfillHistory(),
+      last: () => {
+        if (!this.config.prompt && !this.config.resume) {
+          void this.#probeSkills()
         }
-      })
-    }
-    if (this.config.prompt) {
-      this.sendMessage(this.config.prompt)
-    }
-    if (!this.config.prompt && !this.config.resume) {
-      void this.#probeSkills()
-    }
-    return this.#turnChain
+      },
+    })
   }
 
   #warnUntrustedProject(): void {
@@ -535,12 +469,12 @@ export class CodexRunner extends EngineRunner<CodexRunnerConfig> implements Runn
       return
     }
     const input = this.#buildInput(withPeerContext(text, options), attachments ?? [])
-    this.#wake()
+    this.wake()
     const echo = (): void => {
       this.echoUser(text, attachments, options)
     }
-    if (this.#backfillPending) {
-      this.#turnChain = this.#turnChain.then(echo)
+    if (this.backfillPending) {
+      this.turnChain = this.turnChain.then(echo)
     } else {
       echo()
     }
@@ -669,7 +603,7 @@ export class CodexRunner extends EngineRunner<CodexRunnerConfig> implements Runn
       }
       await active?.finished
       await this.#engineTurnsFinished()
-      await this.#turnChain
+      await this.turnChain
     } finally {
       this.#stopping--
     }
@@ -797,9 +731,9 @@ export class CodexRunner extends EngineRunner<CodexRunnerConfig> implements Runn
     if (this.#connection && this.#threadLoaded && this.#sdkSessionId && this.#clearsPending === 0) {
       return
     }
-    this.#wake()
-    const link = this.#turnChain.then(() => this.#ensureThread())
-    this.#turnChain = link.then(
+    this.wake()
+    const link = this.turnChain.then(() => this.#ensureThread())
+    this.turnChain = link.then(
       () => undefined,
       () => undefined,
     )
@@ -824,7 +758,7 @@ export class CodexRunner extends EngineRunner<CodexRunnerConfig> implements Runn
     if (!threadId) {
       return undefined
     }
-    if (this.#connection && !this.#asleep) {
+    if (this.#connection && !this.engineAsleep) {
       return { connection: this.#connection, threadId }
     }
     const scratch = await this.#openScratchConnection()
@@ -987,12 +921,12 @@ export class CodexRunner extends EngineRunner<CodexRunnerConfig> implements Runn
       throw new Error('session is closed')
     }
     this.#clearsPending += 1
-    const run = this.#turnChain
+    const run = this.turnChain
       .then(() => this.#clearNow(options))
       .finally(() => {
         this.#clearsPending -= 1
       })
-    this.#turnChain = run.then(
+    this.turnChain = run.then(
       () => undefined,
       () => undefined,
     )
@@ -1129,7 +1063,7 @@ export class CodexRunner extends EngineRunner<CodexRunnerConfig> implements Runn
   }
 
   #scheduleTurn(): void {
-    this.#turnChain = this.#turnChain.then(() => this.#runTurn())
+    this.turnChain = this.turnChain.then(() => this.#runTurn())
   }
 
   async #ensureThread(): Promise<AppServerConnection> {
@@ -1231,7 +1165,7 @@ export class CodexRunner extends EngineRunner<CodexRunnerConfig> implements Runn
       this.#reasoningEffort = effortDefaultFor(this.config.effortDefaults, CODEX_CATALOG.models, this.#resolvedModel)
     }
     this.#reportEffort()
-    if (resuming !== undefined && lostThread === undefined && this.#backfillPending && !this.#resumedHistory) {
+    if (resuming !== undefined && lostThread === undefined && this.backfillPending && !this.#resumedHistory) {
       this.#resumedHistory = {
         turns: Array.isArray(result?.thread?.turns) ? result.thread.turns : [],
         partial: typeof result?.turnsBackwardsCursor === 'string',
@@ -1369,7 +1303,7 @@ export class CodexRunner extends EngineRunner<CodexRunnerConfig> implements Runn
       }
     } catch {
     } finally {
-      this.#backfillPending = false
+      this.backfillPending = false
       this.core.setStatus('idle')
     }
   }

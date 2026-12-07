@@ -54,9 +54,8 @@ import type {
   PermissionDecision,
   Runner,
   SendMessageOptions,
-  SleepResult,
 } from '../../runner-interface.ts'
-import { EngineRunner, type SessionReportFacts } from '../../lib/engine-runner.ts'
+import { SleepingEngineRunner, type SessionReportFacts } from '../../lib/engine-runner.ts'
 import { QUESTIONS_DISABLED_MESSAGE, approvalResolution, type CloseReason, type RunnerCoreHooks } from '../../lib/runner-core.ts'
 import { hostTitle } from '../../lib/title.ts'
 import { resolveInstructions } from '../../lib/instructions.ts'
@@ -134,7 +133,7 @@ export type SessionRunnerConfig = EngineRunnerConfig & {
   goalStatusFn?: GoalStatusFn
 }
 
-export class SessionRunner extends EngineRunner<SessionRunnerConfig> implements Runner {
+export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> implements Runner {
   readonly #cwd: string
   readonly #instructions: string | undefined
   #tasks = new TaskChecklist()
@@ -167,7 +166,6 @@ export class SessionRunner extends EngineRunner<SessionRunnerConfig> implements 
   #agentResetReason: string | undefined
   #idleWhileCompacting = false
   #query: Query | undefined
-  #asleep = false
   #capabilitiesEmitted = false
   #models: ModelOption[] | undefined
   #defaultModel: string | undefined
@@ -181,7 +179,6 @@ export class SessionRunner extends EngineRunner<SessionRunnerConfig> implements 
   #mcpReloadPending = false
   #started = false
   #runPromise: Promise<void> | undefined
-  #backfill: Promise<void> | undefined
   // Host `/goal` commands sent and not answered yet, oldest first.
   #goalCommands: GoalCommand[] = []
   #hideGoalResult = false
@@ -246,7 +243,7 @@ export class SessionRunner extends EngineRunner<SessionRunnerConfig> implements 
       subagents: this.#subagents.list(),
       totalCostUsd: this.core.cost.reportedCostUsd,
       numTurns: this.#numTurns,
-      ...(this.#asleep ? { engineAsleep: true as const } : {}),
+      ...(this.engineAsleep ? { engineAsleep: true as const } : {}),
     }
   }
 
@@ -296,63 +293,39 @@ export class SessionRunner extends EngineRunner<SessionRunnerConfig> implements 
       session_id: this.#sdkSessionId,
       uuid,
     })
-    if (this.#asleep) {
-      this.#wake()
-    } else if (!command) {
+    if (!this.wake() && !command) {
       void this.#healMcpServers()
     }
     this.echoUser(text, attachments, options)
   }
 
-  async sleep(): Promise<SleepResult> {
-    const refused = this.#sleepRefusal()
-    if (refused) {
-      return { ok: false, reason: refused }
-    }
-    if (this.#asleep) {
-      return { ok: true }
-    }
-    this.#asleep = true
-    this.#stopEngine()
-    this.core.emit({ type: 'engine_sleep', asleep: true })
-    return { ok: true }
-  }
-
-  #stopEngine(): void {
+  // A session that starts asleep has opened no query: nothing to stop, and no process whose cost to carry.
+  protected stopEngine(): void {
     const query = this.#query
+    if (!query) {
+      return
+    }
     const input = this.#input
     this.#query = undefined
     this.#input = new InputQueue()
     this.#mcpReloadPending = false
     this.#lastMcpHeal = 0
     input.end()
-    query?.close()
+    query.close()
     this.#outputTails.clear()
     this.core.cost.restartProcess()
   }
 
   // The CLI reads MCP settings once per process, so a reload is a restart on the same conversation, never seen as a sleep.
   #reloadEngine(): void {
-    if (!this.#mcpReloadPending || this.#asleep || this.core.status !== 'idle' || this.#sleepRefusal() !== undefined) {
+    if (!this.#mcpReloadPending || this.engineAsleep || this.core.status !== 'idle' || this.sleepRefusal() !== undefined) {
       return
     }
-    this.#stopEngine()
+    this.stopEngine()
     void this.#runAwake()
   }
 
-  #sleepRefusal(): string | undefined {
-    if (this.core.closed) {
-      return 'session is closed'
-    }
-    if (this.#asleep) {
-      return undefined
-    }
-    if (this.core.status !== 'idle') {
-      return `session is ${this.core.status}`
-    }
-    if (this.core.pendingCount > 0) {
-      return 'a permission request is pending'
-    }
+  protected engineBusy(): string | undefined {
     if (this.#compactionId !== undefined) {
       return 'the context is being compacted'
     }
@@ -373,9 +346,7 @@ export class SessionRunner extends EngineRunner<SessionRunnerConfig> implements 
     return undefined
   }
 
-  #wake(): void {
-    this.#asleep = false
-    this.core.emit({ type: 'engine_sleep', asleep: false })
+  protected override wakeEngine(): void {
     this.core.setStatus('starting')
     void this.#runAwake()
   }
@@ -393,10 +364,6 @@ export class SessionRunner extends EngineRunner<SessionRunnerConfig> implements 
     } catch (error) {
       this.fail(errorMessage(error))
     }
-  }
-
-  get engineAsleep(): boolean {
-    return this.#asleep
   }
 
   async mcpServers(): Promise<McpServerStatusInfo[] | undefined> {
@@ -462,7 +429,7 @@ export class SessionRunner extends EngineRunner<SessionRunnerConfig> implements 
   }
 
   #awakeQuery(): Query | undefined {
-    if (this.#asleep) {
+    if (this.engineAsleep) {
       throw new Error('the session is asleep: its MCP servers start again with the next message')
     }
     return this.#query
@@ -575,9 +542,7 @@ export class SessionRunner extends EngineRunner<SessionRunnerConfig> implements 
       return
     }
     this.#input.push(message)
-    if (this.#asleep) {
-      this.#wake()
-    }
+    this.wake()
   }
 
   #rejectGoalCommands(message: string): void {
@@ -781,18 +746,14 @@ export class SessionRunner extends EngineRunner<SessionRunnerConfig> implements 
     })
   }
 
-  backfilled(): Promise<void> {
-    return this.#backfill ?? Promise.resolve()
-  }
-
   async #run(): Promise<void> {
     try {
       // Only a record that knows a goal (or its clear) waits for the transcript; one that never saw a goal adopts what
       // the CLI restores whenever the read lands.
-      this.#backfill = this.#backfillHistory().then(() =>
+      this.backfill = this.#backfillHistory().then(() =>
         this.config.goal === undefined ? void this.#reconcileGoal() : this.#reconcileGoal(),
       )
-      await this.#backfill
+      await this.backfill
       if (this.core.closed) {
         return
       }
@@ -800,8 +761,7 @@ export class SessionRunner extends EngineRunner<SessionRunnerConfig> implements 
         void this.#fetchEngineTitle()
       }
       if (this.#startsAsleep()) {
-        this.#asleep = true
-        this.core.emit({ type: 'engine_sleep', asleep: true })
+        this.sleepNow()
         this.core.setStatus('idle')
         return
       }

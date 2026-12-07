@@ -539,9 +539,15 @@ effective level as `info().effort` and `effort_changed`, and resolve per-model d
 `EngineRunnerConfig.effortDefaults` through `lib/effort.ts` (`effortDefaultFor`). The provider
 engine has none. Rules in `docs/GOTCHAS.md` §Reasoning effort.
 
-`Runner.sleep?()` is implemented by `SessionRunner` and `CodexRunner` only, matching
-`EngineCapabilities.engineSleep`; the provider engine has no child to stop. Both expose
-`engineAsleep` on `info()` and emit `engine_sleep` on each edge. See `docs/GOTCHAS.md` §Engine sleep.
+`Runner.sleep?()` lives on `SleepingEngineRunner` (`src/lib/engine-runner.ts`), which
+`SessionRunner`, `CodexRunner` and `AcpRunner` extend, matching `EngineCapabilities.engineSleep`;
+`AiSdkRunner` extends plain `EngineRunner` because the provider engine has no child to stop, and the
+gateway answers 501 for a runner without `sleep`. The base owns `engineAsleep`, `backfilled()`, the
+`engine_sleep` edges and the common refusal head (closed, not idle, a pending approval); an engine
+supplies `engineBusy()` (its own refusals), `stopEngine()`, optionally `wakeEngine()` (claude opens
+its query again) and `beforeSleep()` (codex pauses an active goal, then checks again). Codex and
+ACP share `startOnTurnChain` (the resume backfill, a passive attach's sleep, the first prompt);
+claude's start is its own. See `docs/GOTCHAS.md` §Engine sleep.
 
 **Context reset**: `lib/context-reset.ts` defines the `context_reset` tool and its
 `ContextResetDirectory` (a late-bound handle plus a `Symbol.for` slot, like peers). The tool is

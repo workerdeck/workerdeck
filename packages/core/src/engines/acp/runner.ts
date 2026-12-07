@@ -15,7 +15,7 @@ import { attachmentKind, normalizeMediaType, type AttachmentInput } from '../../
 import { sameChecklist } from '../../lib/checklist.ts'
 import { agentResetFields } from '../../lib/context-reset.ts'
 import { assertEffort, effortDefaultFor, modelEfforts } from '../../lib/effort.ts'
-import { EngineRunner, type SessionReportFacts } from '../../lib/engine-runner.ts'
+import { SleepingEngineRunner, type SessionReportFacts } from '../../lib/engine-runner.ts'
 import { resolveInstructions } from '../../lib/instructions.ts'
 import { JsonRpcError } from '../../lib/jsonrpc-stdio.ts'
 import { withPeerContext } from '../../lib/peers.ts'
@@ -23,7 +23,7 @@ import { approvalResolution, type CloseReason, type RunnerCoreHooks } from '../.
 import { runSessionTool, sessionToolSpecs } from '../../lib/session-tools.ts'
 import { isShellToolName, shellToolNeedsCard, shellWriteDeniedText } from '../../lib/shells.ts'
 import { liveContextFromReading } from '../../lib/session-report.ts'
-import type { ClearContextOptions, EngineRunnerConfig, Runner, SendMessageOptions, SleepResult } from '../../runner-interface.ts'
+import type { ClearContextOptions, EngineRunnerConfig, Runner, SendMessageOptions } from '../../runner-interface.ts'
 import type { ModelCatalog } from '../adapter.ts'
 import { asReplay } from '../codex/history.ts'
 import { SHELL_WRITE_GATE_MODES } from '../codex/policy.ts'
@@ -119,7 +119,7 @@ function select(optionId: string | undefined): AcpPermissionOutcome {
   return optionId ? { outcome: { outcome: 'selected', optionId } } : { outcome: { outcome: 'cancelled' } }
 }
 
-export class AcpRunner extends EngineRunner<AcpRunnerConfig> implements Runner {
+export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements Runner {
   readonly #cwd: string
   readonly #dialect: AcpDialect
   readonly #instructions: string | undefined
@@ -135,13 +135,8 @@ export class AcpRunner extends EngineRunner<AcpRunnerConfig> implements Runner {
   #permissionMode: PermissionMode
   #applied: Record<string, string | undefined> = {}
   #queue: QueuedPrompt[] = []
-  #turnChain: Promise<void> = Promise.resolve()
-  #backfill: Promise<void> | undefined
-  #backfillPending = false
   #activeTurn: ActiveTurn | undefined
   #clearsPending = 0
-  #started = false
-  #asleep = false
   #replaying = false
   #numTurns = 0
   #commands: AcpCommand[] = []
@@ -197,10 +192,6 @@ export class AcpRunner extends EngineRunner<AcpRunnerConfig> implements Runner {
     return this.#materialized ? this.#sessionId : undefined
   }
 
-  get engineAsleep(): boolean {
-    return this.#asleep
-  }
-
   info(): SessionInfo {
     return {
       ...this.baseInfo(this.#engineTitle),
@@ -215,38 +206,12 @@ export class AcpRunner extends EngineRunner<AcpRunnerConfig> implements Runner {
       engineVersion: this.#engineVersion,
       totalCostUsd: this.core.cost.reportedCostUsd,
       numTurns: this.#numTurns || undefined,
-      ...(this.#asleep ? { engineAsleep: true as const } : {}),
+      ...(this.engineAsleep ? { engineAsleep: true as const } : {}),
     }
-  }
-
-  backfilled(): Promise<void> {
-    return this.#backfill ?? Promise.resolve()
   }
 
   start(): Promise<void> {
-    if (this.#started) {
-      return this.#turnChain
-    }
-    this.#started = true
-    if (this.config.resume && this.config.backfillHistory !== false) {
-      this.#backfillPending = true
-      this.#backfill = this.#turnChain.then(() => this.#backfillHistory())
-      this.#turnChain = this.#backfill
-    } else {
-      this.core.setStatus('idle')
-    }
-    if (this.config.startAsleep && !this.config.prompt) {
-      this.#turnChain = this.#turnChain.then(() => {
-        if (!this.#sleepRefusal()) {
-          this.#sleepNow()
-        }
-      })
-    }
-    this.#emitCapabilities()
-    if (this.config.prompt) {
-      this.sendMessage(this.config.prompt)
-    }
-    return this.#turnChain
+    return this.startOnTurnChain({ backfill: () => this.#backfillHistory(), beforePrompt: () => this.#emitCapabilities() })
   }
 
   sendMessage(text: string, attachments?: readonly AttachmentInput[], options?: SendMessageOptions): void {
@@ -258,12 +223,12 @@ export class AcpRunner extends EngineRunner<AcpRunnerConfig> implements Runner {
       return
     }
     const prompt = this.#buildPrompt(withPeerContext(text, options), attachments ?? [])
-    this.#wake()
+    this.wake()
     const echo = (): void => {
       this.echoUser(text, attachments, options)
     }
-    if (this.#backfillPending) {
-      this.#turnChain = this.#turnChain.then(echo)
+    if (this.backfillPending) {
+      this.turnChain = this.turnChain.then(echo)
     } else {
       echo()
     }
@@ -273,7 +238,7 @@ export class AcpRunner extends EngineRunner<AcpRunnerConfig> implements Runner {
       return
     }
     this.#queue.push({ prompt })
-    this.#turnChain = this.#turnChain.then(() => this.#runTurn())
+    this.turnChain = this.turnChain.then(() => this.#runTurn())
   }
 
   pendingInput(): number {
@@ -290,31 +255,22 @@ export class AcpRunner extends EngineRunner<AcpRunnerConfig> implements Runner {
       }
       await active.finished
     }
-    await this.#turnChain
+    await this.turnChain
   }
 
   async clearContext(options?: ClearContextOptions): Promise<void> {
     this.assertAccepting()
     this.#clearsPending += 1
-    const run = this.#turnChain
+    const run = this.turnChain
       .then(() => this.#clearNow(options))
       .finally(() => {
         this.#clearsPending -= 1
       })
-    this.#turnChain = run.then(
+    this.turnChain = run.then(
       () => undefined,
       () => undefined,
     )
     await run
-  }
-
-  async sleep(): Promise<SleepResult> {
-    const refused = this.#sleepRefusal()
-    if (refused) {
-      return { ok: false, reason: refused }
-    }
-    this.#sleepNow()
-    return { ok: true }
   }
 
   async setPermissionMode(mode: PermissionMode): Promise<void> {
@@ -420,7 +376,7 @@ export class AcpRunner extends EngineRunner<AcpRunnerConfig> implements Runner {
     const sessionId = this.#sessionId
     if (!connection || !sessionId) {
       this.#queue.push({ prompt })
-      this.#turnChain = this.#turnChain.then(() => this.#runTurn())
+      this.turnChain = this.turnChain.then(() => this.#runTurn())
       return
     }
     active.steers += 1
@@ -740,7 +696,7 @@ export class AcpRunner extends EngineRunner<AcpRunnerConfig> implements Runner {
         this.core.emit({ type: 'session_error', message: `could not load this session's history: ${errorMessage(error)}` })
       }
     } finally {
-      this.#backfillPending = false
+      this.backfillPending = false
       if (!this.core.closed) {
         this.core.setStatus('idle')
       }
@@ -768,46 +724,21 @@ export class AcpRunner extends EngineRunner<AcpRunnerConfig> implements Runner {
     this.core.emit({ type: 'conversation_reset', sdkSessionId: this.sdkSessionId, ...agentResetFields(options) })
   }
 
-  #sleepRefusal(): string | undefined {
-    if (this.core.closed) {
-      return 'session is closed'
-    }
-    if (this.#asleep) {
-      return undefined
-    }
-    if (this.core.status !== 'idle') {
-      return `session is ${this.core.status}`
-    }
-    if (this.core.pendingCount > 0) {
-      return 'a permission request is pending'
-    }
-    if (this.#activeTurn || this.#queue.length > 0 || this.#clearsPending > 0 || this.#backfillPending) {
+  protected engineBusy(): string | undefined {
+    if (this.#activeTurn || this.#queue.length > 0 || this.#clearsPending > 0 || this.backfillPending) {
       return 'a turn is on its way'
     }
     return undefined
   }
 
-  #sleepNow(): void {
-    if (this.#asleep) {
-      return
-    }
+  protected stopEngine(): void {
     const connection = this.#connection
-    this.#asleep = true
     this.#connection = undefined
     this.#sessionOpen = false
     if (connection && this.#sessionId) {
       void connection.request('session/close', { sessionId: this.#sessionId }).catch(() => undefined)
     }
     connection?.close()
-    this.core.emit({ type: 'engine_sleep', asleep: true })
-  }
-
-  #wake(): void {
-    if (!this.#asleep) {
-      return
-    }
-    this.#asleep = false
-    this.core.emit({ type: 'engine_sleep', asleep: false })
   }
 
   #handleNotification(method: string, params: unknown): void {

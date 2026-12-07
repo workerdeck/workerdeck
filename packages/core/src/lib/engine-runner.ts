@@ -10,7 +10,7 @@ import type {
   StatusLabel,
   StatusLabelInput,
 } from '@workerdeck/protocol'
-import type { EngineRunnerConfig, PermissionDecision, SendMessageOptions, SessionEventListener } from '../runner-interface.ts'
+import type { EngineRunnerConfig, PermissionDecision, SendMessageOptions, SessionEventListener, SleepResult } from '../runner-interface.ts'
 import { resolveApprovalTimeoutMs } from './approval-timeout.ts'
 import { SHELL_PROPOSE_TOOL, shellProposalVerdict, type ShellProposalGate } from './shells.ts'
 import { attachmentRef, type AttachmentInput } from './attachments.ts'
@@ -250,5 +250,123 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
       usageByModel: this.core.cost.byModel,
       lastActivityAt: log.lastActivityAt,
     }
+  }
+}
+
+export type TurnChainStart = {
+  backfill: () => Promise<void>
+  first?: () => void
+  beforePrompt?: () => void
+  last?: () => void
+}
+
+// The engines with a child to stop: `engineBusy` and `stopEngine` are the engine's share of a sleep, `wakeEngine` of a wake.
+export abstract class SleepingEngineRunner<C extends EngineRunnerConfig & { backfillHistory?: boolean }> extends EngineRunner<C> {
+  #asleep = false
+  #started = false
+  protected backfill: Promise<void> | undefined
+  protected backfillPending = false
+  protected turnChain: Promise<void> = Promise.resolve()
+
+  abstract sendMessage(text: string, attachments?: readonly AttachmentInput[], options?: SendMessageOptions): void
+
+  protected abstract engineBusy(): string | undefined
+
+  protected abstract stopEngine(): void
+
+  protected wakeEngine(): void {}
+
+  // Awaited only when it returns a promise, so an engine without one sleeps in the same tick as the checks.
+  protected beforeSleep(): Promise<string | undefined> | undefined {
+    return undefined
+  }
+
+  get engineAsleep(): boolean {
+    return this.#asleep
+  }
+
+  backfilled(): Promise<void> {
+    return this.backfill ?? Promise.resolve()
+  }
+
+  async sleep(): Promise<SleepResult> {
+    const refused = this.sleepRefusal()
+    if (refused) {
+      return { ok: false, reason: refused }
+    }
+    if (this.#asleep) {
+      return { ok: true }
+    }
+    const preparing = this.beforeSleep()
+    const late = preparing && (await preparing)
+    if (late) {
+      return { ok: false, reason: late }
+    }
+    this.sleepNow()
+    return { ok: true }
+  }
+
+  protected sleepRefusal(): string | undefined {
+    if (this.core.closed) {
+      return 'session is closed'
+    }
+    if (this.#asleep) {
+      return undefined
+    }
+    if (this.core.status !== 'idle') {
+      return `session is ${this.core.status}`
+    }
+    if (this.core.pendingCount > 0) {
+      return 'a permission request is pending'
+    }
+    return this.engineBusy()
+  }
+
+  protected sleepNow(): void {
+    if (this.#asleep) {
+      return
+    }
+    this.#asleep = true
+    this.stopEngine()
+    this.core.emit({ type: 'engine_sleep', asleep: true })
+  }
+
+  protected wake(): boolean {
+    if (!this.#asleep) {
+      return false
+    }
+    this.#asleep = false
+    this.core.emit({ type: 'engine_sleep', asleep: false })
+    this.wakeEngine()
+    return true
+  }
+
+  // A passive attach (`startAsleep`) sleeps once the backfill lands, never with the goal pause an explicit sleep makes.
+  protected startOnTurnChain(steps: TurnChainStart): Promise<void> {
+    if (this.#started) {
+      return this.turnChain
+    }
+    this.#started = true
+    steps.first?.()
+    if (this.config.resume && this.config.backfillHistory !== false) {
+      this.backfillPending = true
+      this.backfill = this.turnChain.then(steps.backfill)
+      this.turnChain = this.backfill
+    } else {
+      this.core.setStatus('idle')
+    }
+    if (this.config.startAsleep && !this.config.prompt) {
+      this.turnChain = this.turnChain.then(() => {
+        if (!this.sleepRefusal()) {
+          this.sleepNow()
+        }
+      })
+    }
+    steps.beforePrompt?.()
+    if (this.config.prompt) {
+      this.sendMessage(this.config.prompt)
+    }
+    steps.last?.()
+    return this.turnChain
   }
 }
