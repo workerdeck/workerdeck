@@ -1378,6 +1378,13 @@ The answer is the original input rewritten with an `answers` object, exactly as
 `QuestionPromptView.submit` does it - which is why the input has to travel with the card at all: no
 REST route lists pending approvals.
 
+**Rules the releases taught.** A per-event write to observed state on a replay path costs a render
+per event: replay went from 1,692 ms to 126 ms once the replay hold's state became
+`@ObservationIgnored` (0.17.0), and a drag must not rebuild the rail per touch event. Apple cannot
+decode an SVG from bytes, so a project icon the phone must show is a PNG, and the gateway's icon route
+must not gain a rasteriser (the cwd is agent-writable). SF Symbol names are validated at build time and
+again at runtime, because a wrong name renders nothing.
+
 **When you change the app, push it to the phone**: `apps/ios/scripts/deploy.sh` (build +
 install + launch, over Wi-Fi, no cable) - the point is that Tobias can follow along on the real
 device rather than read about a simulator screenshot. Add `--no-launch` and it works on a

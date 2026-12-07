@@ -568,6 +568,10 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
   on 0.151.0: `hookPrompt`, `functionCallOutput`, `plan`, `dynamicToolCall`, `sleep`,
   `enteredReviewMode`, `exitedReviewMode`. Mapping every variant isn't the goal; knowing about each
   one is - the KNOWN set carries a note per deliberately-unmapped variant.
+- **The codex model catalog is re-extracted from the binary, never written by hand** (1.4.0, 3.2.0,
+  3.15.0, 4.3.0). A model the binary marks hidden is dropped, not demoted; the operator's
+  `~/.codex/models_cache.json` is the cross-check. On a codex bump, diff `generate-ts` of both binaries
+  for the protocol delta (3.2.0: `thread/rollback` removed, `account/gatewayOAuth/*` never to be called).
 - **A generated image is a host path, never bytes.** `imageGeneration.savedPath` is absolute on the
   host, by default under `$CODEX_HOME/generated_images/`, or in the workspace when the model was
   told the asset belongs to the project. The runner puts it in the tool card's input (a field, not

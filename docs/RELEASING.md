@@ -199,9 +199,9 @@ The wrapup checklist and the release ledger. Dispatched from `AGENTS.md`.
 ## Rules learned from releases
 
 Every rule here came out of a release or an incident, and names it. The ledger table below it is
-the history; this list is what to remember. Some entries are product invariants that also live in
-`docs/GOTCHAS.md` or `docs/PACKAGES.md`; they are kept here because the release that taught them
-is the evidence.
+the history; this list is what to remember when cutting a release. Product invariants that releases
+taught (engines, shells, the host, clients, wire rules) live in `docs/GOTCHAS.md`, `docs/PACKAGES.md`
+and `docs/CLIENTS.md`, with the release that taught them as evidence.
 
 ### Tags, numbers and the release record
 
@@ -264,27 +264,6 @@ is the evidence.
   minor for a nine-day-old toggle nobody outside the repo wired; 3.1.0, 3.3.0, 3.4.0 and 4.1.0 took
   breaking items as minors because there are no outside consumers before launch. Do not read
   the exceptions as softening the 1.0.0 rule.
-- **Every mutation names its conversation** (4.0.0): a stale client must not act on a newer one.
-  Client-local state (read marks, view config) resets on upgrade by decision, with no stored-value
-  upgrades; 4.8.0 removed legacy migrations and pre-4.0 guards (no users before launch).
-- **A host-only field is host-only by construction** (2.13.0 `instructions`): absent from
-  `CreateSessionRequest`, refused by both create doors. `routes/create-vet.ts` is the one ladder for
-  `POST /sessions` and the `session` block of `POST /jobs`; it projects the untrusted body through
-  protocol's `pickCreateSessionRequest` allowlist before anything reads it (`extraOptions` was
-  spread after the vetted `permissionMode`, so an unseen key could bring bypass back). The
-  allowlist is a `Record<keyof CreateSessionRequest, true>` so a new field fails typecheck.
-- **Tool titles are untrusted display text** (1.3.0): flatten to one line, strip control characters,
-  clamp by code point, drop when it restates the name. Resolve at render time, not onto the item
-  (iOS resolves in the reducer because its plan cache keys on the row value); `tool_titles` stays out
-  of `replayCoalesceKey`; an engine's own tool names (`Bash`, `Read`, `Task`) stay untitled.
-- **`context_compacted` appends, it does not reset** (1.2.0): no reset seq, `contextUsage` untouched,
-  scores 0 in `transcriptActivity` and `transcriptProse`. Behind a gateway a `/clear` is a cut
-  (4.6.0: `smoke:restart codex clear` asserted the engine's reset and failed until it asserted the cut).
-- **Unread counts what another party wrote** (2.9.0): a human's own `user_message` scores zero. The
-  badge colour answers "is this waiting for me": grey while producing, accent once stopped or asking.
-- **The emit must follow the subscriber fan-out** (2.0.0): appending seq n+1 from inside
-  `SubagentTracker.observe` delivers it before seq n, and every reducer's `seq <= lastSeq` dedupe
-  then drops the message that carried the tool call. A core test pins the order.
 
 ### Verification before a bump
 
@@ -316,9 +295,6 @@ is the evidence.
   and pass alone** (3.2.0, 3.4.0); rerun with `turbo run test --concurrency=1`. CI reruns them.
 - **A green typecheck can be misleading about a WASM boundary** (2.7.1, 4.5.0): re-test the QuickJS
   pin with `pnpm smoke:sandbox`, never the unit tests alone.
-- **Design hand-offs: derive the unit from the source image's pixel size and check built pixels**
-  (2.2.0: Figma frames over a 1170x2532 screenshot placed at 585 units, so one unit is two thirds of
-  a point and measurements shipped 1.5x too large).
 - **CI's `android` job was red from before 4.4.0 to 4.5.0** and is not in the Publish gate; CI also
   caught a `cargo fmt` drift (4.3.0).
 
@@ -346,142 +322,6 @@ is the evidence.
   together. It does not cover `.gitignore` or `.vscodeignore`.
 - **A pure-logic seam beats a hook render test** (0.18.0 `planAttach`/`shouldWriteParting`): no
   jsdom in a headless package. 3.0.0's open `ui` hook tests need the playground.
-- **Bun hosts** (2.9.0, 3.10.0): node-pty never execs under Bun, so `loadPty` uses `Bun.spawn({
-  terminal })`; `close()` is bounded by `CLOSE_DEADLINE_MS`; `registerHooks` is not imported by
-  name. No engine launcher needs Node.
-
-### Engines
-
-- **Codex `turn/start`'s object-form sandbox policy is serde-defaulted field by field** (0.19.0): a
-  bare `{type: 'workspaceWrite'}` reset `networkAccess` and `writableRoots` every turn. The runner
-  reads `config/read { cwd }` once per child and echoes the block back; a free canary pins its four
-  fields. Any field added to that object inherits the trap. Network policy stays the operator's.
-- **Unsupported `turn/steer` is `-32600` with ``unknown variant `turn/steer` ``**, not `-32601`
-  (2.8.0). Every rejection falls back to the queue path; the steer path feature-detects, so core's
-  optional peer floor stays `~0.149.0`. Raise the peer ceiling with each codex pin.
-- **Codex sub-agent signals** (0.18.0, 2.0.0, 2.8.0, 2.11.0, 2.12.0): a child thread's `turn/completed`
-  ended the root's turn early; `turn/plan/updated` was missing from `THREAD_SCOPED_NOTIFICATIONS`;
-  `SubAgentActivityKind` gained `completed` and nothing followed; agents that outlive the root turn
-  need their own `ItemScope`; a nameless codex thread is an agent, so `SubagentInfo.isAgent` is the
-  engine's word.
-- **Codex catalog: re-extract from the binary, never by hand; hidden means dropped, not demoted**
-  (1.4.0, 3.2.0, 3.15.0, 4.3.0). The operator's `~/.codex/models_cache.json` is the cross-check. Re-run
-  the free canary on every bump: 1.1.0 found a new `functionCallOutput` variant, left unmapped on
-  purpose (knowing about each variant is the goal, not mapping it). Diff `generate-ts` of both
-  binaries for the delta (3.2.0: `thread/rollback` removed, `account/gatewayOAuth/*` never to be called).
-- **Claude catalog is re-read live from `supportedModels()`** (1.1.0, 2.15.0, 3.2.0, 4.5.0): the wire
-  id is not guessable from the display name and a wrong one fails as a silently unselectable row.
-  Match through `resolvedModel`, never `value`. A row with no levels means no effort unless it says
-  `supportsEffort: true`. A direct-API id (`claude-fable-5-1`, `claude-opus-5-5`) is unverified until
-  run against a live key through the provider engine.
-- **A new model needs a rate row on both platforms** (`protocol/src/pricing.ts` and the kit's
-  `Pricing.swift`), `PRICING_AS_OF` moved on both, and `pricing.test.ts` walks both catalogs so an
-  unpriceable model fails a test (3.2.0). Keep a dropped model's price row for old sessions.
-- **`ANTHROPIC_API_KEY` in a gateway's environment silently kills claude turns** (0.18.0 verification):
-  the CLI leaves the subscription, `plan_info` stops, and the turn never completes. Codex emits no
-  `system_init`, so its first dormant record lands only on the post-turn status change. A swept engine
-  store does not 404: the attach succeeds, the transcript is empty and the next turn is never answered.
-- **`truncateResults` is replay-only** (0.18.0): a live row's marker is the renderer's display clip
-  and pressing it touches no network; a reloaded row's is the wire truncation.
-- **Clearing a codex session whose child is dead deletes its dormant record** (0.20.0), so it does not
-  survive a restart. `EngineCapabilities.clearContext` is gated per engine; iOS had no Clear control.
-- **Codex per-session MCP servers and tool filters** (3.12.0): the gateway refuses what an engine
-  cannot honour (`toolFilters: 'all' | 'mcp' | 'none'`) instead of ignoring `allowedTools`. With
-  `features.mcp_2026_07_28` codex opens with `server/discover`; a fake MCP server must answer unknown
-  methods with `-32601` (4.5.0 `smoke:mcp-reconnect`).
-- **Codex project config needs a trusted project** (0.19.0): a `default` (read-only) session leaves it
-  untrusted and codex silently ignores `.codex/config.toml`; the transcript now says so.
-- **`SessionInfo`-level facts follow the engine's own answer**: a woken codex session reports no
-  checklist until its next plan update (2.0.0); a provider approval's `updatedInput` must also rewrite
-  the history's `tool-call` part (2.3.0); an interrupted provider run denies its pending approvals
-  (2.4.0); a policy-settled request is never offered to a client (3.8.2, byPolicy).
-- **The profile guard reads the directory the engine actually uses** (2.6.0: a codex profile has
-  `codexHome`, no `configDir`). Detection seeds the store on first launch rather than declaring
-  (declared means immutable); a profile named `default` is implicit.
-- **Account brokers are sanctioned exactly once each** (3.9.1 `claude setup-token`, 3.10.0 `codex
-  login --device-auth`); `requireApiKey` refuses a token session (`apiKeySource: 'none'`).
-
-### Server, shells and the host
-
-- **Shell `!` mode and the `$` terminal have their own gate** (2.2.0, 2.14.0): a `!` command goes
-  through no permission flow, so it does not ride on `hostFiles` or `allowedCwdRoots`. Refusals share
-  one string so the surface is not an existence oracle. The shell REST read routes needed an operator
-  gate of their own. The agent's shell tools are gated on the runner config, not the tool.
-- **`process.kill(-pid)` reaches only the leader's group** (2.14.0): a `setsid` supervisor escapes it.
-  `killProcessTrees` scans, SIGSTOPs, rescans to convergence, then SIGKILLs. `endReason: 'killed'`
-  means signalled, not verified dead.
-- **macOS discards a finished shell's unread pty output** about 600 ms after exit unless a process in
-  the session has opened `/dev/tty` (2.14.0, only under zsh). Every `$` is spawned through
-  `/bin/sh -c 'true <>/dev/tty ...; exec "$0" -c "$1"'`, which keeps the pid. Linux has a separate
-  node-pty exit race (3.0.0, 3.0.1: the `artifact` block runs with `retry: 2`, a stopgap, not a fix;
-  4.1.0 `drainingPty`).
-- **PTY frames are ephemeral** (2.14.0): they never reach the event log, the reducer, the transcript
-  cache or a parking snapshot; backpressure detaches at 4 MiB of `bufferedAmount`. `EventLog` keeps one
-  event per `logCoalesceKey`, a strict subset of the replay rule.
-- **Host Mode supervises the published CLI as a detached child** (2.5.0): `detached`, `unref`, log to a
-  file not a pipe (a piped child dies with `EPIPE`); the port is the lock; Stop refuses a server VS Code
-  did not start; every `workerdeck.host.*` key is `scope: "machine"`; the auth key travels in
-  `WORKERDECK_AUTH_KEY`, never argv. Decode tailed logs through `StringDecoder`.
-- **`Extension.extensionKind` is not "am I where the files are"** (2.5.0): use
-  `env.remoteName !== undefined && extensionKind === UI`.
-- **The extension spawns the CLI it finds** (2.6.0): `binaryPath`, then PATH, then npx, so reinstalling
-  the `.vsix` moves the client and not the server. Point `workerdeck.host.binaryPath` at
-  `packages/cli/build/cli.mjs` to test unreleased server code.
-- **Local is a question about machines, not URLs** (2.14.0): `GET /meta` returns a `machineId` (opaque
-  hash of hostname, platform, arch, home), operator-gated and optional.
-  `apps/vscode/src/machine.ts` recomputes `server/src/lib/machine-id.ts` byte for byte; drift shows only
-  as local files not opening natively. Never derive it by probing paths.
-- **Dormant wake renumbers a session's seqs** (2.2.1, known defect): a notification that outlives a
-  wake deep-links into a log that no longer exists. `TranscriptSeqIndex.note` wipes landmarks on any
-  item-count shrink. Both shipped knowingly.
-- **Replay holds are not completeness** (2.2.1): `ReplayHold` lifts on a 1.5 s stall, so `!replaying` can
-  mean "shown early". A deep link places by `lastSeq >= session.lastSeq` and a jump into an incomplete
-  transcript never pins.
-- **Dev mode can differ from `pnpm start`** (0.18.0): `apps/embedded`'s `vite.config.ts` proxied `/v1`
-  and `/api` but not `/trpc`, so Vite answered `index.html` with a 200 and every query parsed HTML.
-- **No migrations or fallbacks before launch** (4.0.0, 4.1.0, 4.8.0): installs re-pair, reroll or
-  convert once with an uncommitted tool kept in `_docs/`.
-
-### Clients
-
-- **Hosts must not infer what a panel reports** (0.21.0): `onSubagentChange` reports the framed
-  sub-agent. Selection matches on gateway and session, never `sessionId` alone. Build metadata runs
-  from present parts. A fixture must use the key the reader reads (`agentType`, not `name`). Lists own
-  the inset, never the card (`w-full` plus `mx-1` overflowed).
-- **A per-event write to observed state on a replay path costs a render per event** (0.17.0 iOS):
-  1,692 ms to 126 ms once the replay hold's state became `@ObservationIgnored`. A drag must not rebuild
-  the rail per touch event.
-- **Typed keys beat strings** (0.17.0): a block's row key and its expansion key coincide for only two of
-  five block shapes (`ExpansionKey`); `blockCalls` is the one walk of a block; `drawsResult` is false for
-  a Task's own result. Regions paint under points, structurally.
-- **Apple cannot decode an SVG from bytes** (0.17.0): a project icon the phone must show is a PNG. The
-  gateway's icon route parses nothing, serves with `nosniff` and an attachment disposition, and must not
-  gain a rasteriser (the cwd is agent-writable). SF Symbol names are validated at build time and again
-  at runtime, because a wrong name renders nothing.
-- **A SwiftUI navigation push cancels the covered view's `.task`** (0.18.0), so the takeover's attach
-  lives on a claim count. `allowableMovement` cannot catch a stationary finger over a moving
-  transcript (tap versus scroll, fixed in `TerminalRowCell`).
-- **Refuse the shell `!` in `shouldChangeTextIn`** (2.2.0), because `textViewDidChangeSelection` fires
-  before `textViewDidChange` and a cleared character is written straight back.
-- **`SessionPanel.approvalPrompts` is a registry above the theme split** (2.3.0), with no fallback
-  sentinel (`null`, `false` and `''` all render nothing). Its props carry the built-ins' callbacks
-  (`interrupt?` included); `approval-prompts.test.ts` holds the assignability.
-- **iOS has its own VT emulator** (2.14.0, `VTScreen`): the parser resumes across `feed` calls and wrap
-  is deferred; redraws coalesce to 30 Hz.
-- **A VS Code submenu's commands set the state they show** (2.12.0): commands written for a cycling
-  button set the next state and were backwards as menu items. A submenu icon is static, so `when` is the
-  only way the trigger follows state.
-- **Chromium draws a frame per vsync while any animation runs** (4.1.1): looping animations pause under
-  `data-motion-clock` and one interval advances them at about 12 fps (`ui`'s `motion-clock.ts`).
-- **The terminal theme's user band declares its own `user-select` and `cursor`** (2.2.1); in the VS
-  Code webview it was not selectable at all.
-- **A composer must not decorate while typing** (1.0.0): the "rich-text paste" bug was input-event
-  decoration; the composer is plain text (`markdown={false}`). IME Enter must not submit (2.3.0
-  `isComposing`).
-- **Delete a client's feature for symmetry only if it shares code** (0.16.0): iOS kept its own `lines`
-  until the Swift terminal renderer existed.
-- **`docs/GOTCHAS.md` headings are referenced by name** (2.9.0): trim claim by claim and leave headings
-  unchanged. `docs/ROADMAP.md` was deleted (1.2.0) after its non-goals moved to `CONTRIBUTING.md`.
 
 ## Release ledger
 
