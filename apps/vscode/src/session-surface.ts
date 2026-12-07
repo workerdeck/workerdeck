@@ -14,7 +14,6 @@ import {
   terminalActionLabels,
   terminalAffordances,
   terminalMetrics,
-  transcriptVariant,
 } from './webview-html.ts'
 import { WebviewHost, type WebviewSurface } from './webview-host.ts'
 import type { HostToPanel, PanelToHost } from './bridge-protocol.ts'
@@ -109,7 +108,6 @@ export abstract class SessionSurface<V extends WebviewSurface> extends WebviewHo
   protected override rootAttrs(): Record<string, string> {
     const cell = terminalMetrics()
     return {
-      'data-variant': transcriptVariant(),
       'data-panel-font-size': String(panelFontSize()),
       'data-font-size': String(cell.fontSize),
       'data-line-height': String(cell.lineHeight),

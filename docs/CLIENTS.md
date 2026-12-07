@@ -34,9 +34,9 @@ users who cannot see the failure in review. `^` is wrong here for a subtle reaso
 spells the VS Code version in its *minor*, so `^1.106.0` happily resolves to 1.134 and silently
 buys the whole newer surface. Raise the two together or not at all.
 
-### The panel: terminal variant at the editor's cell
+### The panel: the terminal at the editor's cell
 
-It runs the panel with `transcriptVariant: 'terminal'`, `focusComposerOnClick` (dead-space
+It runs the panel with `focusComposerOnClick` (dead-space
 clicks land in the input; controls and drag-selections keep their meaning) and **at the
 editor's own cell**: `terminalMetrics` is resolved host-side from `editor.fontSize` /
 `editor.lineHeight` (the same three readings VS Code makes of the latter - 0 automatic, <8 a

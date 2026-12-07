@@ -26,9 +26,6 @@
    * `terminal.css`), so this is what makes "the agent panel is in my editor
    * font" true - and it is not a preference there: a proportional face would
    * not be a different look, it would be a broken character grid.
-   *
-   * `workerdeck.fontFamily` still exists and still governs the `cards` variant,
-   * where the sans slot is what the transcript reads in.
    */
   --cw-font-mono: var(--vscode-editor-font-family, ui-monospace, 'SF Mono', Menlo, Consolas, monospace);
 }
@@ -109,8 +106,7 @@ html[data-font='editor'] {
 }
 /* The composer's docked treatment - flush to the panel edges, `>` in the gutter,
  * an accent rule along the top - is the terminal theme's own (`Composer.tsx`),
- * shared with every other host that draws it. A panel switched to `cards` gets
- * the card, gutter and all.
+ * shared with every other host that draws it.
  *
  * The one thing this host takes back is the composer's BOTTOM rule. The theme
  * brackets the prompt with two rules because in a surface that continues below

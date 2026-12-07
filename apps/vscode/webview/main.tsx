@@ -14,7 +14,6 @@ if (!root) {
   throw new Error('Root element #root not found')
 }
 
-const variant = root.dataset.variant === 'cards' ? 'cards' : 'terminal'
 const terminalMetrics = {
   fontSize: Number(root.dataset.fontSize) || undefined,
   lineHeight: Number(root.dataset.lineHeight) || undefined,
@@ -28,7 +27,6 @@ createRoot(root).render(
   <StrictMode>
     <App
       bridge={bridge}
-      variant={variant}
       catchUp={catchUp}
       hideThinking={hideThinking}
       terminalMetrics={terminalMetrics}

@@ -60,6 +60,8 @@ gateway and protocol it talks to.
   is removed.
 - **The npx launch path.** `workerdeck.host.useNpx` and `workerdeck.host.npxSpec` are gone: Host Mode
   needs an installed `workerdeck` (`npm install -g workerdeck`) or `workerdeck.host.binaryPath`.
+- **`workerdeck.transcriptVariant`.** The terminal is the only way the agent panel draws; the Cards
+  style and its setting are gone.
 
 ### Fixed
 

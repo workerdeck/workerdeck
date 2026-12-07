@@ -4,10 +4,6 @@ export function fontMode(): 'editor' | 'sans' {
   return vscode.workspace.getConfiguration('workerdeck').get<'editor' | 'sans'>('fontFamily') === 'sans' ? 'sans' : 'editor'
 }
 
-export function transcriptVariant(): 'terminal' | 'cards' {
-  return vscode.workspace.getConfiguration('workerdeck').get<'terminal' | 'cards'>('transcriptVariant') === 'cards' ? 'cards' : 'terminal'
-}
-
 export function showThinking(): boolean {
   return vscode.workspace.getConfiguration('workerdeck').get<boolean>('showThinking') !== false
 }

@@ -97,7 +97,7 @@ as anything that occupies space.
 
 ## Where it is already on
 
-The VS Code extension's dock defaults to it (`workerdeck.transcriptVariant`), the dashboard offers
+The VS Code extension's dock runs it, the dashboard offers
 it as **Agent view style → Terminal** in Settings, and the reference embedding
 (`apps/embedded`) runs it in a 26rem rail - the densest thing there is.
 

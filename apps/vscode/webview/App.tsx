@@ -10,7 +10,6 @@ import {
   type SessionControls,
   type TerminalAffordances,
   type TerminalMetrics,
-  type TranscriptVariant,
 } from '@workerdeck/ui'
 import type { SurfaceState } from '../src/bridge-protocol.ts'
 import type { Bridge } from './bridge.ts'
@@ -28,7 +27,6 @@ type Shown = {
 
 export function App({
   bridge,
-  variant,
   catchUp,
   hideThinking: initialHideThinking,
   terminalMetrics,
@@ -36,7 +34,6 @@ export function App({
   fontSize,
 }: {
   bridge: Bridge
-  variant: TranscriptVariant
   catchUp: boolean
   hideThinking: boolean
   terminalMetrics: TerminalMetrics
@@ -171,7 +168,6 @@ export function App({
         sessionId={shown.sessionId}
         conversation={shown.conversation}
         className="h-full"
-        transcriptVariant={variant}
         terminalMetrics={terminalMetrics}
         affordances={affordances}
         fontSize={fontSize}

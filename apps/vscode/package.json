@@ -1131,28 +1131,10 @@
             ],
             "default": "editor",
             "order": 1,
-            "markdownDescription": "Typeface for the agent panel's Cards style (`#workerdeck.transcriptVariant#`). The Terminal style always draws in the editor's monospace font: a proportional face there would break its character grid. The sidebar and the session views always follow VS Code's UI font.",
+            "markdownDescription": "Typeface for the agent panel's chrome. The transcript itself always draws in the editor's monospace font: a proportional face there would break its character grid. The sidebar and the session views always follow VS Code's UI font.",
             "enumItemLabels": [
               "Editor font",
               "UI font"
-            ]
-          },
-          "workerdeck.transcriptVariant": {
-            "type": "string",
-            "enum": [
-              "terminal",
-              "cards"
-            ],
-            "enumDescriptions": [
-              "The CLI's own form: every row on a character cell, no boxes, diffs as full-width bands.",
-              "The chat form: your messages in bubbles, each tool call in a bordered card."
-            ],
-            "default": "terminal",
-            "description": "How the WorkerDeck agent panel draws each event.",
-            "order": 2,
-            "enumItemLabels": [
-              "Terminal",
-              "Cards"
             ]
           },
           "workerdeck.catchUpMode": {
