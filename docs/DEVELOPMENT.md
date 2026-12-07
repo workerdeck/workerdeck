@@ -136,7 +136,7 @@ pnpm dev:isolated stop [--name SLUG]
 It opens a VS Code with its own `--user-data-dir` and `--extensions-dir` under `${TMPDIR}/wd-dev-<slug>`, the
 extension loaded from this checkout (`--extensionDevelopmentPath`), and user settings that point Host Mode at
 this checkout (`binaryPath` = `scripts/workerdeck-dev`), its own `stateDir` (seeded with a copy of
-`~/.workerdeck/profiles.json`), an empty config (no APNs, no relay), `keepAwake: off` and shells on. Host Mode
+`~/.workerdeck/profiles.json`), an empty config (no relay), `keepAwake: off` and shells on. Host Mode
 is the only launcher, so **Restart Server** in that window is the restart loop. The slug defaults to the
 checkout's folder name and the port to one derived from it (8800 to 8899), so two worktrees do not collide.
 `--build` rebuilds the web dashboard (otherwise only when missing); the extension is rebuilt on every start, which takes about a second.
