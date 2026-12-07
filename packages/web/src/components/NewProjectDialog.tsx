@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { errorMessage, FOLDER_MISSING_CODE, PROJECT_NAME_MAX, type ProjectIdentity, type SessionInfo } from '@workerdeck/protocol'
+import { errorMessage, PROJECT_NAME_MAX, projectRouteFailure, type ProjectIdentity, type SessionInfo } from '@workerdeck/protocol'
 import {
   Button,
   Dialog,
@@ -112,9 +112,8 @@ function NewProjectForm({
       }
       onCreated()
     } catch (e) {
-      const { code, status } = e as { code?: string; status?: number }
       toast.error(
-        status === 404 && code !== FOLDER_MISSING_CODE
+        projectRouteFailure(e) === 'unsupported'
           ? 'This gateway cannot create projects; update it.'
           : errorMessage(e, 'Could not create the project'),
       )
@@ -149,12 +148,6 @@ type IdentityState =
   | { status: 'unavailable'; dir: string }
   | { status: 'unsupported'; dir: string }
 
-// A bare 404 is a gateway without the route or a non-operator caller (operator-only routes answer the same 404).
-function identityFailure(error: unknown): 'missing' | 'unsupported' | 'unavailable' {
-  const { code, status } = error as { code?: string; status?: number }
-  return code === FOLDER_MISSING_CODE ? 'missing' : status === 404 ? 'unsupported' : 'unavailable'
-}
-
 function normalizeDir(dir: string): string {
   return dir.length > 1 ? dir.replace(/\/+$/, '') || '/' : dir
 }
@@ -180,7 +173,7 @@ function useProjectIdentity(gateway: WorkerDeckClient | undefined, dir: string):
         // the route, a non-operator 404) leaves creating the agent to report it.
         .catch((error: unknown) => {
           if (live) {
-            setState({ status: identityFailure(error), dir })
+            setState({ status: projectRouteFailure(error), dir })
           }
         })
     }, IDENTITY_DEBOUNCE_MS)

@@ -2,10 +2,10 @@ import * as vscode from 'vscode'
 import {
   ENGINE_CAPABILITIES,
   errorMessage,
-  FOLDER_MISSING_CODE,
   modelMatches,
   newAgentSharing,
   PROJECT_NAME_MAX,
+  projectRouteFailure,
 } from '@workerdeck/protocol'
 import type { HostFileRoot, PermissionMode, ProfileInfo, SessionInfo, Sharing } from '@workerdeck/protocol'
 import { clientFor } from './gateway.ts'
@@ -117,9 +117,8 @@ async function registerProject(deps: FlowDeps, host: WireHost, dir: string, name
       void vscode.window.showInformationMessage(`WorkerDeck: ${dir} belongs to the project ${project.name}, which is now listed.`)
     }
   } catch (error) {
-    const status = (error as { status?: number }).status
     void vscode.window.showErrorMessage(
-      status === 404 && (error as { code?: string }).code !== FOLDER_MISSING_CODE
+      projectRouteFailure(error) === 'unsupported'
         ? `WorkerDeck: ${host.name} cannot create projects; update its gateway.`
         : `WorkerDeck: could not create the project - ${errorMessage(error)}`,
     )
@@ -472,9 +471,9 @@ async function askProjectName(deps: FlowDeps, host: WireHost, cwd: string, step:
   const client = await clientFor(deps.store, host)
   let missing = false
   const identity = await client?.projectIdentity(cwd).catch((error: unknown) => {
-    const { code, status } = error as { code?: string; status?: number }
-    missing = code === FOLDER_MISSING_CODE
-    if (!missing && status === 404) {
+    const failure = projectRouteFailure(error)
+    missing = failure === 'missing'
+    if (failure === 'unsupported') {
       vscode.window.setStatusBarMessage('WorkerDeck: project names are unavailable on this gateway', 8000)
     }
     return undefined
