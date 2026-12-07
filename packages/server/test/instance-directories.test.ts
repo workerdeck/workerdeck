@@ -3,7 +3,7 @@ import type { PeerDirectory, SessionRunnerConfig } from '@workerdeck/core'
 import type { ProfileInfo, SessionInfo } from '@workerdeck/protocol'
 import { createWorkerServer, type WorkerServer } from '../src/index.ts'
 import { listenOn } from './helpers.ts'
-import { ParkableRunner } from './parkable-runner.ts'
+import { SnapshotRunner } from './snapshot-runner.ts'
 
 const profile: ProfileInfo = { name: 'kimi', engine: 'provider', provider: { id: 'moonshotai', model: 'kimi-k3' } }
 
@@ -19,7 +19,7 @@ async function gateway(prefix: string) {
     profiles: [profile],
     createEngineRunner: ({ config }) => {
       configs.push(config)
-      return new ParkableRunner(`${prefix}-${configs.length}`, config)
+      return new SnapshotRunner(`${prefix}-${configs.length}`, config)
     },
   })
   servers.push(server)

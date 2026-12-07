@@ -69,7 +69,6 @@ fun BadgeGlyph(badge: StatusBadge, size: Dp, modifier: Modifier = Modifier) {
         StatusBadge.ATTENTION -> return Icon(Icons.Filled.Notifications, contentDescription = "Needs you", tint = colors.orange, modifier = modifier.size(size))
         StatusBadge.FAILED -> R.drawable.badge_failed to colors.red
         StatusBadge.CLOSED -> R.drawable.badge_closed to colors.tertiary
-        StatusBadge.PARKED -> R.drawable.badge_parked to colors.secondary
         StatusBadge.ASLEEP -> R.drawable.badge_moon to colors.secondary
     }
     Icon(painterResource(icon), contentDescription = badge.name.lowercase(), tint = tint, modifier = modifier.size(size))
@@ -89,7 +88,6 @@ fun statusTint(status: String, colors: WdColors): Color = when (status) {
     "starting", "running" -> colors.blue
     "awaiting_approval" -> colors.orange
     "idle" -> colors.green
-    "parked" -> colors.purple
     "failed" -> colors.red
     else -> colors.secondary
 }

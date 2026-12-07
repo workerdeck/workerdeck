@@ -803,7 +803,6 @@ pub fn tool_tone(call: &ToolCall) -> Tone {
     }
     match call.status {
         ToolCallStatus::Running | ToolCallStatus::Pending => Tone::Blue,
-        ToolCallStatus::Deferred => Tone::Yellow,
         ToolCallStatus::Settled => Tone::Dim,
         ToolCallStatus::Failed => Tone::Red,
     }

@@ -627,7 +627,6 @@ describe('the gateway stamps the directory only where a shell of that session co
     const gateway = (agentWrite: 'read-only' | 'gated' | 'allow'): Partial<WorkerServerOptions> => ({
       engines: { claude },
       sessions: { store: createFileSessionRecordStore({ dir: stateDir }) },
-      parking: { parkDelayMs: 10 },
       shell: { enabled: true, artifactDir: fixture.tempDir(), agentWrite },
     })
     const harness = fakeHarness()

@@ -114,7 +114,7 @@ export class RunnerCore {
     return this.#approvals.size
   }
 
-  // A rebuilt runner resumes at the status it was parked with, and that is not an event.
+  // A rebuilt runner resumes at the status it was saved with, and that is not an event.
   restoreStatus(status: SessionStatus): void {
     this.#status = status
   }
@@ -145,10 +145,6 @@ export class RunnerCore {
 
   subscribe(listener: SessionEventListener, afterSeq = 0, options?: SubscribeOptions): () => void {
     return this.#subscribers.subscribe(this.log.events, listener, afterSeq, options, this.log.resetSeq)
-  }
-
-  clearSubscribers(): void {
-    this.#subscribers.clear()
   }
 
   eventAt(seq: number): SessionEvent | undefined {

@@ -112,7 +112,7 @@ export const codexAdapter: EngineAdapter<CodexAdapterConfig> = {
   refuseRequest: (request) => refuseCodexMcpServers(request.mcpServers),
   createRunner({ config, profile, restore, id }) {
     if (restore) {
-      throw new Error('the codex engine cannot rebuild a parked session')
+      throw new Error('the codex engine cannot rebuild a session from a snapshot')
     }
     const executable = config.codexPathOverride ?? resolveBundledCodexExecutable()
     if (!executable) {

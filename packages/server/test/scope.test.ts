@@ -4,9 +4,8 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import WebSocket from 'ws'
 import type { CreateSessionRequest, JobInfo, ProfileInfo, SessionInfo } from '@workerdeck/protocol'
-import { ParkableRunner } from './parkable-runner.ts'
 import { createWorkerServer, type EngineRunnerContext, sandboxedProviderProfile, type WorkerServer } from '../src/index.ts'
-import { eventually, fakeRunner, fileRuntimeStore, idleQuery, runtimeStore } from './helpers.ts'
+import { fakeRunner, fileRuntimeStore, idleQuery } from './helpers.ts'
 
 let running: WorkerServer | undefined
 const tempDirs: string[] = []
@@ -426,86 +425,6 @@ describe('session scope', () => {
     const list = await fetch(`${base}/sessions`, as('alice-a'))
     expect(list.status).toBe(200)
     expect(((await list.json()) as { sessions: SessionInfo[] }).sessions).toHaveLength(1)
-  })
-
-  it('refuses an execution result from another scope', async () => {
-    // Needs a real parked execution, not just an unknown id: the claim is that the result never reaches the loop.
-    const parkable: ParkableRunner[] = []
-    running = createWorkerServer({
-      authenticate: (req) => PRINCIPALS[(req.headers.authorization ?? '').replace(/^Bearer /, '')] ?? null,
-      profiles: [sandboxed()],
-      parking: { parkDelayMs: 10 },
-      createEngineRunner: ({ config, restore }) => {
-        const runner = new ParkableRunner(restore?.id ?? `p${parkable.length + 1}`, config, restore)
-        parkable.push(runner)
-        return runner
-      },
-    })
-    const { port } = await running.listen(0, '127.0.0.1')
-    const base = `http://127.0.0.1:${port}/v1`
-
-    const id = await sessionIdOf(await createSession(base, 'alice-a'))
-    parkable[0]!.defer('exec-1')
-    await eventually(async () => expect(await running!.parking.get(id)).not.toBeNull())
-
-    const post = (token: string, executionId: string): Promise<Response> =>
-      fetch(`${base}/executions/${executionId}/result`, {
-        method: 'POST',
-        ...as(token),
-        body: JSON.stringify({ status: 'ok', output: { value: 'forged' } }),
-      })
-
-    const refused = await post('carol-b', 'exec-1')
-    expect(refused.status).toBe(404)
-    expect(await refused.text()).toBe(await (await post('carol-b', 'no-such-exec')).text())
-    expect(parkable.some((r) => r.settled.length > 0)).toBe(false)
-
-    expect((await post('alice-a', 'exec-1')).status).toBe(200)
-    expect(parkable.at(-1)!.settled.map((s) => s.executionId)).toEqual(['exec-1'])
-  })
-
-  it('404s an orphaned execution byte-identically, never disclosing its owner', async () => {
-    // The exposed state: parking still maps the execution to its owner while the session is in neither registry nor store (record lost).
-    // The first refused submit settles the id; the second must not answer 200 with the sessionId.
-    const store = runtimeStore()
-    const parkable: ParkableRunner[] = []
-    running = createWorkerServer({
-      authenticate: (req) => PRINCIPALS[(req.headers.authorization ?? '').replace(/^Bearer /, '')] ?? null,
-      profiles: [sandboxed()],
-      sessions: { store: store.records },
-      parking: { parkDelayMs: 10 },
-      createEngineRunner: ({ config, restore }) => {
-        const runner = new ParkableRunner(restore?.id ?? `q${parkable.length + 1}`, config, restore)
-        parkable.push(runner)
-        return runner
-      },
-    })
-    const { port } = await running.listen(0, '127.0.0.1')
-    const base = `http://127.0.0.1:${port}/v1`
-
-    const id = await sessionIdOf(await createSession(base, 'alice-a'))
-    parkable[0]!.defer('exec-9')
-    await eventually(async () => expect(await store.get(id)).not.toBeNull())
-    await store.delete(id)
-
-    const post = (token: string, executionId: string): Promise<Response> =>
-      fetch(`${base}/executions/${executionId}/result`, {
-        method: 'POST',
-        ...as(token),
-        body: JSON.stringify({ status: 'ok', output: { value: 'forged' } }),
-      })
-
-    const expected = await (await post('carol-b', 'no-such-exec')).text()
-    const first = await post('carol-b', 'exec-9')
-    const second = await post('carol-b', 'exec-9')
-    const secondText = await second.text()
-    expect(secondText).not.toContain(id)
-    expect(second.status).toBe(404)
-    expect(secondText).toBe(expected)
-    expect(first.status).toBe(404)
-    expect(await first.text()).toBe(expected)
-    expect((await post('alice-a', 'exec-9')).status).toBe(404)
-    expect(parkable.some((r) => r.settled.length > 0)).toBe(false)
   })
 
   it('refuses a runner that does not echo its scope', async () => {

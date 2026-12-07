@@ -150,7 +150,7 @@ describe('peer service: send', () => {
   it('wakes a dormant target through parking when one is wired', async () => {
     const registry = new SessionRegistry()
     const dormant = new PeerRunner('d')
-    const info: SessionInfo = { ...dormant.info(), status: 'parked' }
+    const info: SessionInfo = { ...dormant.info(), status: 'idle' }
     const refs: LateBoundRefs = {
       registry,
       parking: {

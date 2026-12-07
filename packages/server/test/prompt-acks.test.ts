@@ -3,7 +3,7 @@ import WebSocket from 'ws'
 import type { ProfileInfo, SessionInfo } from '@workerdeck/protocol'
 import { createWorkerServer, type WorkerServer } from '../src/index.ts'
 import { PromptAcks } from '../src/services/prompt-acks.ts'
-import { ParkableRunner } from './parkable-runner.ts'
+import { SnapshotRunner } from './snapshot-runner.ts'
 import { eventually, frameCollector, listenOn } from './helpers.ts'
 
 function providerProfile(): ProfileInfo {
@@ -18,13 +18,13 @@ afterEach(async () => {
 })
 
 async function start() {
-  const runners: ParkableRunner[] = []
+  const runners: SnapshotRunner[] = []
   running = createWorkerServer({
     allowUnauthenticated: true,
     allowedCwdRoots: ['/tmp'],
     profiles: [providerProfile()],
     createEngineRunner: ({ config, restore }) => {
-      const runner = new ParkableRunner(`session-${runners.length + 1}`, config, restore)
+      const runner = new SnapshotRunner(`session-${runners.length + 1}`, config, restore)
       runners.push(runner)
       return runner
     },

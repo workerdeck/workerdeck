@@ -2,7 +2,7 @@ import { SessionRunner, type Runner, type SessionRunnerConfig } from '@workerdec
 import type { SessionInfo } from '@workerdeck/protocol'
 
 export type SessionRegistryOptions = {
-  // A returned function is a detach: run when the runner leaves this registry (closed, parked, evicted, replaced).
+  // A returned function is a detach: run when the runner leaves this registry (closed, evicted, replaced).
   // Typed `unknown` rather than `void | (() => void)` on purpose: TypeScript only forgives a
   // non-void return against a bare `void`, so the narrower union would break every embedder whose hook is a
   // one-expression arrow (`(r) => seen.push(r)`). The function check is at the retaining end instead.

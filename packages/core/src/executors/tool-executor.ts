@@ -15,14 +15,10 @@ export type ToolExecutionCall = {
   signal?: AbortSignal
 }
 
-export type ToolExecutionDispatch =
-  | { executionId: string; status: 'settled'; result: ToolExecutionResult }
-  | { executionId: string; status: 'pending' }
+export type ToolExecutionDispatch = { executionId: string; status: 'settled'; result: ToolExecutionResult }
 
 export type ToolExecutionProfile = {
   backend?: ToolExecutionBackend
-  deferred?: boolean
-  timeoutMs?: number
 }
 
 export interface ToolExecutor {

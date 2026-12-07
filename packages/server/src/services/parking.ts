@@ -1,39 +1,24 @@
-import type { ParkedExecution, Runner, SessionRunnerConfig, ToolExecutionResult } from '@workerdeck/core'
+import type { Runner, SessionRunnerConfig } from '@workerdeck/core'
 import { ENGINE_CAPABILITIES, isJobRun, type SessionFailure, type SessionGoal, type SessionInfo, type StatusLabelInput } from '@workerdeck/protocol'
 import { engineOf } from '../lib/profile-env.ts'
 import type { SessionRegistry } from './registry.ts'
 import {
   isDormant,
-  isLiveRecord,
   type SessionCapture,
   type DormantSessionRecord,
-  type ParkedSessionRecord,
+  type LiveSessionRecord,
   type SessionStore,
   type StoredSessionRecord,
 } from './session-store.ts'
 
 // The context handed to parking's onError: which session, and which lifecycle step failed.
-export class SessionFenced extends Error {
-  constructor(readonly sessionId: string) {
-    super(`session ${sessionId} is being handed over`)
-  }
-}
-
-export type ParkErrorContext = { sessionId: string; phase: 'park' | 'remember' | 'resume' | 'discard' }
-
-const SETTLED_MAX = 4096
+export type ParkErrorContext = { sessionId: string; phase: 'remember' | 'resume' | 'discard' }
 
 export type SessionParkOptions = {
   registry: SessionRegistry
   store: SessionStore
   rebuild: (record: StoredSessionRecord) => Promise<Runner>
-  attachedCount: (sessionId: string) => number
-  parkDelayMs?: number
   persistLive?: boolean
-  expiredGraceMs?: number
-  onParking?: (sessionId: string, executionId: string) => boolean
-  onParked?: (sessionId: string, executionId: string) => void
-  onResumed?: (sessionId: string, runner: Runner) => void
   onError?: (error: unknown, context: ParkErrorContext) => void
   // The write token: the conversation a record is taken for, refused by the store once a cut has moved past it.
   conversationOf?: (sessionId: string) => number | undefined
@@ -41,11 +26,7 @@ export type SessionParkOptions = {
 
 export class SessionParkManager {
   #options: SessionParkOptions
-  #owners = new Map<string, string>()
-  #settled = new Map<string, string>()
-  #timers = new Map<string, { timer: ReturnType<typeof setTimeout>; at: number }>()
   #resuming = new Map<string, Promise<Runner | undefined>>()
-  #detachTimers = new Map<string, ReturnType<typeof setTimeout>>()
   #configs = new Map<string, SessionRunnerConfig>()
   #storeOps = new Map<string, Promise<void>>()
   #watches = new Map<string, () => void>()
@@ -70,52 +51,14 @@ export class SessionParkManager {
     void this.#persistLive(runner)
   }
 
-  async hydrate(): Promise<void> {
-    const floor = Date.now() + (this.#options.expiredGraceMs ?? 60_000)
-    for (const record of await this.#options.store.list()) {
-      if (isDormant(record)) {
-        continue
-      }
-      for (const execution of record.executions) {
-        this.#track(record.id, execution, floor)
-      }
-    }
-  }
-
-  // The unsubscribe is retained, not merely returned. Every caller drops it, and `#track` has neither the `#closed`
-  // guard the writers have nor an ownership check: a deferred dispatch reaching a closed manager still arms a
-  // watchdog, and when that fires it rebuilds the session through the registry and factory of a server that is
-  // over. A re-watch (a rebuild) takes the earlier listener off first.
+  // The unsubscribe is retained, not merely returned: every caller drops it. A re-watch (a rebuild) takes the earlier
+  // listener off first.
   watch(runner: Runner, afterSeq = 0): () => void {
     this.#watches.get(runner.id)?.()
     const unsubscribe = runner.subscribe((event) => {
       switch (event.type) {
-        case 'execution_dispatched': {
-          if (!event.deferred) {
-            return
-          }
-          this.#track(runner.id, {
-            executionId: event.executionId,
-            toolName: event.toolName,
-            expiresAt: event.expiresAt,
-          })
-          return
-        }
-        case 'execution_result':
-        case 'execution_failed': {
-          this.#forget(event.executionId)
-          // One call of a multi-call park settling leaves the session parked on the rest, and no new status_changed will say so.
-          if (runner.info().status === 'parked') {
-            this.#parkQuietly(runner)
-          }
-          return
-        }
         case 'status_changed': {
-          if (event.status === 'parked') {
-            this.#parkQuietly(runner)
-          } else {
-            void this.#rememberDormant(runner)
-          }
+          void this.#rememberDormant(runner)
           return
         }
         case 'turn_result': {
@@ -191,27 +134,6 @@ export class SessionParkManager {
     await this.#storeOps.get(sessionId)
   }
 
-  onDetach(sessionId: string): void {
-    if (this.#closed) {
-      return
-    }
-    const runner = this.#options.registry.get(sessionId)
-    if (!runner || runner.info().status !== 'parked') {
-      return
-    }
-    clearTimeout(this.#detachTimers.get(sessionId))
-    const timer = setTimeout(() => {
-      this.#detachTimers.delete(sessionId)
-      this.#parkQuietly(runner)
-    }, this.#options.parkDelayMs ?? 2000)
-    timer.unref?.()
-    this.#detachTimers.set(sessionId, timer)
-  }
-
-  sessionFor(executionId: string): string | undefined {
-    return this.#owners.get(executionId) ?? this.#settled.get(executionId)
-  }
-
   get(id: string): Promise<StoredSessionRecord | null> {
     return this.#queue(id, () => this.#options.store.get(id))
   }
@@ -284,15 +206,15 @@ export class SessionParkManager {
     return [...renamed]
   }
 
-  // Dormant records only: a parked one replays its own log on wake, whose last label would win over the record's.
-  relabel(id: string, input: StatusLabelInput | null): Promise<SessionInfo | undefined | 'parked'> {
+  // Dormant records only: a live one replays its own log on wake, whose last label would win over the record's.
+  relabel(id: string, input: StatusLabelInput | null): Promise<SessionInfo | undefined | 'live'> {
     return this.#queue(id, async () => {
       const record = await this.#options.store.get(id)
       if (!record || this.#options.registry.get(id)) {
         return undefined
       }
       if (!isDormant(record)) {
-        return 'parked' as const
+        return 'live' as const
       }
       const statusLabel = input ? { ...input, setAt: Date.now() } : undefined
       const info: SessionInfo = { ...record.info, statusLabel }
@@ -317,69 +239,18 @@ export class SessionParkManager {
     return this.#resume(id)
   }
 
-  async submitResult(executionId: string, result: ToolExecutionResult): Promise<{ applied: boolean; sessionId: string } | undefined> {
-    const sessionId = this.#owners.get(executionId)
-    if (sessionId === undefined) {
-      const settled = this.#settled.get(executionId)
-      return settled === undefined ? undefined : { applied: false, sessionId: settled }
-    }
-    const runner = await this.ensureLive(sessionId)
-    if (this.#fencedIds.has(sessionId)) {
-      throw new SessionFenced(sessionId)
-    }
-    if (!runner) {
-      this.#forget(executionId)
-      return undefined
-    }
-    // Clear the watchdog first: settling re-enters the agent loop, and a timeout firing behind it would fail a call that no longer exists.
-    this.#clearTimer(executionId)
-    const applied = runner.settleExecution?.(executionId, result) ?? false
-    if (applied) {
-      this.#forget(executionId)
-    }
-    return { applied, sessionId }
-  }
-
   // `failure`: the session ended on an error, and the record keeps why until a runner for it runs again.
   async discard(sessionId: string, failure?: SessionFailure): Promise<void> {
     // Dropped rather than run: `discard` is reached from the `session_closed` arm of the very subscription this
     // handle unsubscribes, and the runner drops its subscribers on close anyway.
     this.#forgetSession(sessionId)
-    for (const [executionId, owner] of this.#owners) {
-      if (owner === sessionId) {
-        this.#forget(executionId)
-      }
-    }
-    for (const [executionId, owner] of this.#settled) {
-      if (owner === sessionId) {
-        this.#settled.delete(executionId)
-      }
-    }
     const conversation = this.#conversation(sessionId)
     const failed = failure && conversation !== undefined ? { ...failure, conversation } : failure
-    await this.#queue(sessionId, () => this.#options.store.delete(sessionId, conversation, 'ended', failed))
-  }
-
-  executionsOf(sessionId: string): string[] {
-    return [...this.#owners, ...this.#settled].filter(([, owner]) => owner === sessionId).map(([executionId]) => executionId)
+    await this.#queue(sessionId, () => this.#options.store.delete(sessionId, conversation, failed))
   }
 
   configOf(sessionId: string): SessionRunnerConfig | undefined {
     return this.#configs.get(sessionId)
-  }
-
-  dropExecutions(sessionId: string): void {
-    for (const [executionId, owner] of this.#owners) {
-      if (owner === sessionId) {
-        this.#clearTimer(executionId)
-        this.#owners.delete(executionId)
-      }
-    }
-    for (const [executionId, owner] of this.#settled) {
-      if (owner === sessionId) {
-        this.#settled.delete(executionId)
-      }
-    }
   }
 
   // Blocks every later write and wake for the session, then waits out the writes and the wake already under way.
@@ -433,14 +304,6 @@ export class SessionParkManager {
 
   close(): void {
     this.#closed = true
-    for (const { timer } of this.#timers.values()) {
-      clearTimeout(timer)
-    }
-    for (const timer of this.#detachTimers.values()) {
-      clearTimeout(timer)
-    }
-    this.#timers.clear()
-    this.#detachTimers.clear()
   }
 
   #conversation(sessionId: string): number | undefined {
@@ -472,7 +335,6 @@ export class SessionParkManager {
       return false
     }
     void this.#rememberDormant(runner, turned ? undefined : this.#stampedFailure(runner))
-    this.dropExecutions(runner.id)
     this.#forgetSession(runner.id)
     this.#options.registry.evict(runner.id)
     return true
@@ -510,8 +372,6 @@ export class SessionParkManager {
     this.#turned.delete(sessionId)
     this.#resumed.delete(sessionId)
     this.#watches.delete(sessionId)
-    clearTimeout(this.#detachTimers.get(sessionId))
-    this.#detachTimers.delete(sessionId)
     this.#configs.delete(sessionId)
   }
 
@@ -556,7 +416,7 @@ export class SessionParkManager {
     }
     try {
       await this.#queue(runner.id, async () => {
-        // Re-checked inside the queue: a park's record must not be overwritten by the live copy queued behind it.
+        // Re-checked inside the queue: a runner that left the registry meanwhile has no record to write.
         if (this.#closed || this.#options.registry.get(runner.id) !== runner) {
           return
         }
@@ -564,63 +424,16 @@ export class SessionParkManager {
         if (!snapshot) {
           return
         }
-        const record: ParkedSessionRecord = {
+        const record: LiveSessionRecord = {
           kind: 'live',
           ...this.#idleRecordBase(runner, config),
           snapshot,
-          executions: snapshot.parked,
           parkedAt: Date.now(),
         }
         await this.#options.store.save(record)
       })
     } catch (error) {
       this.#options.onError?.(error, { sessionId: runner.id, phase: 'remember' })
-    }
-  }
-
-  #parkQuietly(runner: Runner): void {
-    this.#park(runner).catch((error: unknown) => this.#options.onError?.(error, { sessionId: runner.id, phase: 'park' }))
-  }
-
-  async #park(runner: Runner): Promise<void> {
-    const config = this.#ownedConfig(runner)
-    const id = runner.id
-    if (!config || !runner.park || runner.info().status !== 'parked' || this.#options.attachedCount(id) > 0) {
-      return
-    }
-    const executions = [...this.#owners].filter(([, owner]) => owner === id).map(([e]) => e)
-    if (executions.length === 0) {
-      return
-    }
-    if (this.#options.onParking && !this.#options.onParking(id, executions[0]!)) {
-      return
-    }
-    const cost = runner.costState?.()
-    const snapshot = runner.park()
-    if (!snapshot) {
-      return
-    }
-    this.#options.onParked?.(id, executions[0]!)
-    const info = this.#stamped({ ...runner.info(), status: 'parked' as const })
-    this.#options.registry.evict(id)
-    const record: ParkedSessionRecord = {
-      kind: 'parked',
-      id,
-      info,
-      profile: info.profile,
-      config,
-      snapshot,
-      executions: snapshot.parked,
-      cost,
-      parkedAt: Date.now(),
-    }
-    for (const execution of snapshot.parked) {
-      this.#track(id, execution)
-    }
-    try {
-      await this.#queue(id, () => this.#options.store.save(record))
-    } catch (error) {
-      this.#options.onError?.(error, { sessionId: id, phase: 'park' })
     }
   }
 
@@ -672,7 +485,7 @@ export class SessionParkManager {
       throw error
     }
     runner.carryCost?.(record.cost ?? { byModel: record.info.usageByModel, reportedCostUsd: record.info.totalCostUsd })
-    if (record.kind !== 'parked' && record.context) {
+    if (record.context) {
       runner.carryContext?.(record.context)
     }
     this.#options.registry.register(runner)
@@ -680,13 +493,8 @@ export class SessionParkManager {
     // The config the runner was actually built with, not the one on the record: a dormant wake
     // bumps the epoch, and the next park must carry the new one rather than resurrect the old.
     this.remember(id, { ...record.config, epoch: runner.info().epoch })
-    // A park must not re-arm watchdogs from its own replayed events; a dormant session starts a fresh log, so it has no prior seq to skip.
+    // A restored log's replayed events are not news; a dormant session starts a fresh log, so it has no prior seq to skip.
     this.watch(runner, isDormant(record) ? 0 : record.snapshot.seq)
-    this.#options.onResumed?.(id, runner)
-    if (!isDormant(record) && !isLiveRecord(record)) {
-      const conversation = this.#conversation(id)
-      await this.#queue(id, () => this.#options.store.delete(id, conversation, 'resumed'))
-    }
     void runner.start()
     return runner
   }
@@ -706,55 +514,6 @@ export class SessionParkManager {
     })
     return result
   }
-
-  #track(sessionId: string, execution: ParkedExecution, notBefore = 0): void {
-    this.#owners.set(execution.executionId, sessionId)
-    if (execution.expiresAt === undefined || this.#timers.has(execution.executionId)) {
-      return
-    }
-    const expiresAt = Math.max(execution.expiresAt, notBefore)
-    const timer = setTimeout(
-      () => {
-        this.#timers.delete(execution.executionId)
-        void this.submitResult(execution.executionId, {
-          status: 'failed',
-          reason: 'timeout',
-          error: `deferred execution '${execution.toolName}' produced no result before its deadline`,
-        }).catch((error: unknown) => {
-          this.#options.onError?.(error, { sessionId, phase: 'resume' })
-        })
-      },
-      Math.max(0, expiresAt - Date.now()),
-    )
-    timer.unref?.()
-    this.#timers.set(execution.executionId, { timer, at: expiresAt })
-  }
-
-  // When the watchdog of a parked execution will fail it, while one is armed.
-  deadlineOf(executionId: string): number | undefined {
-    return this.#timers.get(executionId)?.at
-  }
-
-  #forget(executionId: string): void {
-    this.#clearTimer(executionId)
-    const owner = this.#owners.get(executionId)
-    if (owner !== undefined) {
-      this.#settled.set(executionId, owner)
-      if (this.#settled.size > SETTLED_MAX) {
-        this.#settled.delete(this.#settled.keys().next().value!)
-      }
-    }
-    this.#owners.delete(executionId)
-  }
-
-  #clearTimer(executionId: string): void {
-    const armed = this.#timers.get(executionId)
-    if (armed === undefined) {
-      return
-    }
-    clearTimeout(armed.timer)
-    this.#timers.delete(executionId)
-  }
 }
 
 // What a dormant and a live record share: the session as it would list while nothing runs it, and the config it was
@@ -762,7 +521,7 @@ export class SessionParkManager {
 function idleRecordBase(
   runner: Runner,
   config: SessionRunnerConfig,
-): Pick<ParkedSessionRecord, 'id' | 'info' | 'profile' | 'config' | 'cost' | 'context'> {
+): Pick<LiveSessionRecord, 'id' | 'info' | 'profile' | 'config' | 'cost' | 'context'> {
   const { engineAsleep: _engineAsleep, failure: _failure, ...info } = runner.info()
   return {
     id: runner.id,

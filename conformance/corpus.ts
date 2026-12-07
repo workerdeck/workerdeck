@@ -374,7 +374,7 @@ export const CORPUS: Case[] = [
       event({ type: 'execution_dispatched', executionId: 'ex-1', toolName: 'eval_script', backend: 'managed' }),
       event({ type: 'execution_result', executionId: 'ex-1', output: { type: 'json', value: { n: 2 } }, logs: ['[log] hi'] }),
       assistant('ex-a2', [{ type: 'tool_use', id: 'ex-2', name: 'eval_script', input: { script: 'wait()' } }]),
-      event({ type: 'execution_dispatched', executionId: 'ex-2', toolName: 'eval_script', backend: 'remote', deferred: true }),
+      event({ type: 'execution_dispatched', executionId: 'ex-2', toolName: 'eval_script', backend: 'remote' }),
       assistant('ex-a3', [{ type: 'tool_use', id: 'ex-3', name: 'eval_script', input: { script: 'loop()' } }]),
       event({ type: 'execution_dispatched', executionId: 'ex-3', toolName: 'eval_script', backend: 'managed' }),
       event({ type: 'execution_failed', executionId: 'ex-3', reason: 'timeout', error: 'guest exceeded its deadline' }),

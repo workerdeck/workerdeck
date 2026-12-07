@@ -11,7 +11,6 @@ export type { ClaudeAuthProbe, ClaudeAuthStatus } from './engines/claude/auth.ts
 export { probeClaudeModels, type ClaudeModelsProbe } from './engines/claude/supported-models.ts'
 export type {
   EngineRunnerConfig,
-  ParkedExecution,
   PermissionDecision,
   Runner,
   RunnerSnapshot,
@@ -26,8 +25,6 @@ export { CostLedger, type CostFigures, type CostLedgerState } from './lib/cost-l
 export type { ToolExecutionCall, ToolExecutionDispatch, ToolExecutionResult, ToolExecutor } from './executors/tool-executor.ts'
 export { QuickJsExecutor, isHostAllowed } from './executors/quickjs-executor.ts'
 export type { HostFetch, QuickJsExecutorOptions } from './executors/quickjs-executor.ts'
-export { DeferredExecutor } from './executors/deferred-executor.ts'
-export type { DeferredDispatch, DeferredExecutorOptions } from './executors/deferred-executor.ts'
 export { connectMcpTools, createEngineSession } from './engines/provider/session.ts'
 export type { EngineSessionOptions, McpConnection } from './engines/provider/session.ts'
 export type { PromptCacheOption } from './engines/provider/prompt-cache.ts'

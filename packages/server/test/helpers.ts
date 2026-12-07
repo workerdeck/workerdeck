@@ -1,5 +1,5 @@
 // Shared fakes for the gateway suites. Every one of these existed in two to four copies
-// before; `parkable-runner.ts` next door is the same idea for the parking suites.
+// before; `snapshot-runner.ts` next door is the same idea for the parking suites.
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,7 +17,6 @@ import {
   type StoredSessionRecord,
   type WorkerServer,
 } from '../src/index.ts'
-import type { RuntimeClear } from '../src/services/session-store.ts'
 
 // A hang watchdog, kept under vitest's 5 s test timeout so the message below is what a stuck wait reports.
 const WATCHDOG_MS = 4_000
@@ -372,7 +371,7 @@ export function runtimeStore(records: SessionRecordStore = new MemorySessionReco
   const runtime = sessions.runtimeStore()
   return Object.assign(runtime, {
     save: (record: StoredSessionRecord) => sessions.bootstrapRuntime(record),
-    delete: (id: string, conversation?: number, reason?: RuntimeClear) => sessions.clearRuntime(id, conversation ?? 1, reason),
+    delete: (id: string, conversation?: number) => sessions.clearRuntime(id, conversation ?? 1),
     records,
   })
 }

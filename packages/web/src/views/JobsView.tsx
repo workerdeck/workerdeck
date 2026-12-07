@@ -37,11 +37,6 @@ export function QueueStatsStrip({ stats }: { stats: QueueStats }) {
       <span>
         Queued <span className="font-mono text-fg-1">{stats.queued}</span>
       </span>
-      {stats.parked > 0 ? (
-        <span>
-          Parked <span className="font-mono text-fg-1">{stats.parked}</span>
-        </span>
-      ) : null}
       <span className="inline-flex items-center gap-1.5">
         {dailyPct !== undefined ? (
           <ProgressRing value={dailyPct} className={dailyPct >= 95 ? 'text-danger' : dailyPct >= 80 ? 'text-warning' : 'text-fg-3'} />

@@ -273,7 +273,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
   // Built first because everything else holds it. The watchers it attaches read the later-built services only when
   // a runner registers, which no code path does before this function returns.
   const registry = new SessionRegistry({
-    // Every watcher here hands back its detach, and the registry runs them when the runner leaves (park, evict,
+    // Every watcher here hands back its detach, and the registry runs them when the runner leaves (evict,
     // replace on wake), so a runner that leaves stops delivering webhooks and pushes.
     onRegister: (runner) => {
       const detachers = [
@@ -300,16 +300,10 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
   const parking = new SessionParkManager({
     registry,
     store: records.runtimeStore(),
-    parkDelayMs: options.parking?.parkDelayMs,
-    expiredGraceMs: options.parking?.expiredGraceMs,
     persistLive: options.parking?.persistLive,
     onError: options.parking?.onError,
     rebuild: (record) => rebuildRunner(factory, record),
     conversationOf: (sessionId) => records.conversationOf(sessionId),
-    attachedCount: (sessionId) => attached.count(sessionId),
-    onParking: (sessionId) => queue?.canParkSession(sessionId) ?? true,
-    onParked: (sessionId, executionId) => void queue?.onSessionParking(sessionId, executionId),
-    onResumed: (sessionId, runner) => queue?.onSessionResumed(sessionId, runner),
   })
 
   const peers =
@@ -477,7 +471,6 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
         },
         createRunner: (config) => factory.createRunner(config),
         buildRunnerConfig: factory.buildRunnerConfig,
-        discardSession: (sessionId) => parking.discard(sessionId),
       })
     : undefined
 
@@ -617,7 +610,6 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
       await agents.hydrate()
       await stampOwners()
       teamLinks?.start()
-      await parking.hydrate()
       await reconcileIdentity(ctx, (error) => diagnose(error, 'agent-index'), options.sessions?.store !== undefined)
       await cuts.recover((error) => diagnose(error, 'conversation-cut'))
       await shells?.hydrate()
@@ -703,7 +695,7 @@ function shellRegistryFor(shell: NonNullable<WorkerServerOptions['shell']>, gene
 }
 
 // A dormant record holds only the config and the SDK id to resume from, so it goes back through the host's hook; a
-// parked one carries its own snapshot.
+// live one carries its own snapshot.
 function rebuildRunner(factory: SessionFactory, record: StoredSessionRecord): Promise<Runner> {
   if (!isDormant(record)) {
     return factory.buildRunner(record.config, record.snapshot)

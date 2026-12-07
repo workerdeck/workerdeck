@@ -47,8 +47,7 @@ mkdirSync(workDir, { recursive: true })
 writeFileSync(
   configPath,
   `export default {\n  profiles: [\n    { name: 'claude', configDir: ${JSON.stringify(claudeHome)} },\n` +
-    `    { name: 'codex', engine: 'codex' },\n  ],\n  allowedCwdRoots: [${JSON.stringify(root)}],\n` +
-    `  parking: { parkDelayMs: 600_000 },\n}\n`,
+    `    { name: 'codex', engine: 'codex' },\n  ],\n  allowedCwdRoots: [${JSON.stringify(root)}],\n}\n`,
 )
 
 function sleep(ms: number): Promise<void> {

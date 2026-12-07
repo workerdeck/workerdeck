@@ -20,7 +20,6 @@ import { type AttachmentInput, normalizeMediaType } from '../../lib/attachments.
 import type {
   ClearContextOptions,
   EngineRunnerConfig,
-  ParkedExecution,
   PermissionDecision,
   Runner,
   RunnerSnapshot,
@@ -68,8 +67,6 @@ export type PendingToolCall = {
   toolCallId: string
   toolName: string
   input: unknown
-  parkable?: boolean
-  expiresAt?: number
 }
 
 export type AiSdkSessionState = {
@@ -104,7 +101,6 @@ export class AiSdkRunner extends EngineRunner<AiSdkRunnerConfig> implements Runn
   #numTurns = 0
   #contextTokens: number | undefined
   #started = false
-  #parked = false
   #modelAlias: string | undefined
 
   constructor(config: AiSdkRunnerConfig, id: string = randomUUID()) {
@@ -143,7 +139,7 @@ export class AiSdkRunner extends EngineRunner<AiSdkRunnerConfig> implements Runn
       this.#turnAccum.startedAt += Date.now() - state.parkedAt
     }
     this.#permissionMode = state.permissionMode
-    this.core.restoreStatus(this.#pendingToolCalls.size > 0 ? 'parked' : 'idle')
+    this.core.restoreStatus('idle')
     if (state.model !== undefined && state.model !== this.#modelAlias && this.config.resolveModel) {
       this.#modelAlias = state.model
       this.#model = this.config.resolveModel(state.model)
@@ -198,38 +194,10 @@ export class AiSdkRunner extends EngineRunner<AiSdkRunnerConfig> implements Runn
     return this.#turnChain
   }
 
-  park(): RunnerSnapshot | undefined {
-    if (this.core.closed || this.#parked) {
-      return undefined
-    }
-    if (this.#abort || !this.#restingOnDeferred()) {
-      return undefined
-    }
-    this.core.setStatus('parked')
-    const snapshot = this.#buildSnapshot()
-    this.#parked = true
-    this.core.clearSubscribers()
-    this.localCommands.clear()
-    this.#runOnClose()
-    return snapshot
-  }
-
   snapshot(): RunnerSnapshot | undefined {
-    if (this.core.closed || this.#parked || this.#abort) {
+    if (this.core.closed || this.#abort || this.#pendingToolCalls.size > 0) {
       return undefined
     }
-    if (this.#pendingToolCalls.size > 0 && !this.#restingOnDeferred()) {
-      return undefined
-    }
-    return this.#buildSnapshot()
-  }
-
-  #buildSnapshot(): RunnerSnapshot {
-    const parked: ParkedExecution[] = [...this.#pendingToolCalls.values()].map((call) => ({
-      executionId: call.toolCallId,
-      toolName: call.toolName,
-      expiresAt: call.expiresAt,
-    }))
     const pendingLocalCommands = this.localCommands.materialize()
     const state: AiSdkSessionState = {
       messages: this.#messages,
@@ -252,7 +220,6 @@ export class AiSdkRunner extends EngineRunner<AiSdkRunnerConfig> implements Runn
       seq: this.core.log.seq,
       events: this.core.log.events.filter((event) => snapshotRetains(event)),
       vfs: this.config.vfs?.snapshot(),
-      parked,
       state,
     }
   }
@@ -290,13 +257,6 @@ export class AiSdkRunner extends EngineRunner<AiSdkRunnerConfig> implements Runn
     return this.#unsent
   }
 
-  protected override assertAccepting(): void {
-    if (this.#parked) {
-      throw new Error('session is parked')
-    }
-    super.assertAccepting()
-  }
-
   resolveToolCall(toolCallId: string, output: ToolCallOutput, options?: { isError?: boolean }): boolean {
     if (!this.#settlePendingCall(toolCallId, output, options?.isError === true)) {
       return false
@@ -309,7 +269,7 @@ export class AiSdkRunner extends EngineRunner<AiSdkRunnerConfig> implements Runn
 
   #settlePendingCall(toolCallId: string, output: ToolCallOutput, isError: boolean): boolean {
     const pending = this.#pendingToolCalls.get(toolCallId)
-    if (!pending || this.core.closed || this.#parked) {
+    if (!pending || this.core.closed) {
       return false
     }
     this.#pendingToolCalls.delete(toolCallId)
@@ -360,7 +320,7 @@ export class AiSdkRunner extends EngineRunner<AiSdkRunnerConfig> implements Runn
   }
 
   emitFileDelivered(file: { path: string; bytes: number; description?: string }): void {
-    if (this.core.closed || this.#parked) {
+    if (this.core.closed) {
       return
     }
     this.core.emit({ type: 'file_delivered', ...file })
@@ -386,8 +346,8 @@ export class AiSdkRunner extends EngineRunner<AiSdkRunnerConfig> implements Runn
       if (this.core.closed) {
         throw new Error('session is closed')
       }
-      // Waiting cannot resolve parked external work - a bridged result is owed by a client that
-      // may answer in two days, and the messages it splices into are what a clear would drop.
+      // Waiting cannot resolve external work: a bridged result is owed by a client that may answer
+      // much later, and the messages it splices into are what a clear would drop.
       if (this.#pendingToolCalls.size > 0) {
         throw new Error('cannot clear context while tool calls are outstanding')
       }
@@ -437,9 +397,6 @@ export class AiSdkRunner extends EngineRunner<AiSdkRunnerConfig> implements Runn
   }
 
   close(reason: CloseReason = 'client'): void {
-    if (this.#parked) {
-      return
-    }
     const closed = this.core.close(reason, () => {
       this.#abort?.abort()
       this.localCommands.clear()
@@ -461,17 +418,6 @@ export class AiSdkRunner extends EngineRunner<AiSdkRunnerConfig> implements Runn
     this.#turnChain = this.#turnChain.then(() => this.#runTurn())
   }
 
-  settleExecution(executionId: string, result: ToolExecutionResult): boolean {
-    if (this.core.closed || this.#parked) {
-      return false
-    }
-    if (!this.#pendingToolCalls.has(executionId)) {
-      return false
-    }
-    this.#applyExecutionResult(executionId, result)
-    return true
-  }
-
   #dispatchPending(): void {
     const executor = this.config.executor
     if (!executor) {
@@ -479,8 +425,6 @@ export class AiSdkRunner extends EngineRunner<AiSdkRunnerConfig> implements Runn
     }
     const executable = this.config.executableTools
     const needsApproval = this.#permissionMode === 'default' && this.config.shouldApprove
-    const inFlight: Array<Promise<unknown>> = []
-    let anyDeferred = false
     let anyAwaiting = false
     for (const call of Array.from(this.#pendingToolCalls.values())) {
       if (executable && !executable.includes(call.toolName)) {
@@ -499,15 +443,10 @@ export class AiSdkRunner extends EngineRunner<AiSdkRunnerConfig> implements Runn
         continue
       }
       this.#dispatched.add(call.toolCallId)
-      const dispatched = this.#dispatchCall(executor, call)
-      anyDeferred ||= dispatched.deferred
-      inFlight.push(dispatched.promise)
+      this.#dispatchCall(executor, call)
     }
     if (anyAwaiting) {
       this.core.setStatus('awaiting_approval')
-    }
-    if (anyDeferred) {
-      void Promise.allSettled(inFlight).then(() => this.#announceParked())
     }
   }
 
@@ -542,10 +481,7 @@ export class AiSdkRunner extends EngineRunner<AiSdkRunnerConfig> implements Runn
       this.#amendToolInput(call, updatedInput)
     }
     this.#dispatched.add(toolCallId)
-    const dispatched = this.#dispatchCall(executor, call)
-    if (dispatched.deferred) {
-      void dispatched.promise.then(() => this.#announceParked())
-    }
+    this.#dispatchCall(executor, call)
   }
 
   // The next leg must see the call the way it ran, not the way the model wrote it.
@@ -566,7 +502,7 @@ export class AiSdkRunner extends EngineRunner<AiSdkRunnerConfig> implements Runn
     }
   }
 
-  #dispatchCall(executor: ToolExecutor, call: PendingToolCall): { deferred: boolean; promise: Promise<void> } {
+  #dispatchCall(executor: ToolExecutor, call: PendingToolCall): void {
     const toolCall: ToolExecutionCall = {
       executionId: call.toolCallId,
       sessionId: this.id,
@@ -577,23 +513,16 @@ export class AiSdkRunner extends EngineRunner<AiSdkRunnerConfig> implements Runn
       signal: this.#abort?.signal,
     }
     const profile = executor.describe?.(toolCall) ?? {}
-    call.parkable = profile.deferred === true ? true : undefined
-    call.expiresAt = profile.timeoutMs === undefined ? undefined : Date.now() + profile.timeoutMs
     this.core.emit({
       type: 'execution_dispatched',
       executionId: call.toolCallId,
       toolName: call.toolName,
       backend: profile.backend ?? this.config.executionBackend ?? 'server',
-      deferred: call.parkable,
-      expiresAt: call.expiresAt,
     })
-    const promise = executor
+    void executor
       .dispatch(toolCall)
       .then((dispatch) => {
-        // 'pending' means the result arrives later, through settleExecution().
-        if (dispatch.status === 'settled') {
-          this.#applyExecutionResult(call.toolCallId, dispatch.result)
-        }
+        this.#applyExecutionResult(call.toolCallId, dispatch.result)
       })
       .catch((error: unknown) => {
         this.#applyExecutionResult(call.toolCallId, {
@@ -602,34 +531,10 @@ export class AiSdkRunner extends EngineRunner<AiSdkRunnerConfig> implements Runn
           error: errorMessage(error),
         })
       })
-    return { deferred: call.parkable === true, promise }
-  }
-
-  #announceParked(): void {
-    if (this.core.closed || this.#parked || this.#abort) {
-      return
-    }
-    if (this.#restingOnDeferred()) {
-      this.core.setStatus('parked')
-    }
-  }
-
-  #restingOnDeferred(): boolean {
-    if (this.#pendingToolCalls.size === 0) {
-      return false
-    }
-    for (const call of this.#pendingToolCalls.values()) {
-      if (call.parkable !== true) {
-        return false
-      }
-    }
-    return true
   }
 
   #applyExecutionResult(executionId: string, result: ToolExecutionResult): void {
-    // A parked instance is not the session any more: its rehydrated successor owns the pending
-    // call, and applying here would write into a discarded history.
-    if (this.core.closed || this.#parked) {
+    if (this.core.closed) {
       return
     }
     this.#dispatched.delete(executionId)
@@ -654,7 +559,7 @@ export class AiSdkRunner extends EngineRunner<AiSdkRunnerConfig> implements Runn
   }
 
   async #runTurn(): Promise<void> {
-    if (this.core.closed || this.#parked || this.#pendingToolCalls.size > 0) {
+    if (this.core.closed || this.#pendingToolCalls.size > 0) {
       return
     }
     if (this.#messages.at(-1)?.role === 'assistant') {

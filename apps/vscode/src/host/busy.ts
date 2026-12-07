@@ -65,7 +65,7 @@ function detailOf(summary: BusySummary): string {
   if (summary.shells > 0) {
     lines.push(`Shells that will be killed: ${listOf(summary.shellNames, summary.shells)}.`)
   }
-  lines.push('Parked sessions are restored on the next start; a turn in flight is not.')
+  lines.push('Idle sessions are restored on the next start; a turn in flight is not.')
   return lines.join('\n\n')
 }
 

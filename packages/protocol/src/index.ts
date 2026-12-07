@@ -8,7 +8,7 @@ export const PROTOCOL_VERSION = 2
 
 export const CONVERSATION_ENDED_CLOSE_CODE = 4011
 
-export type SessionStatus = 'starting' | 'running' | 'awaiting_approval' | 'idle' | 'parked' | 'failed' | 'closed'
+export type SessionStatus = 'starting' | 'running' | 'awaiting_approval' | 'idle' | 'failed' | 'closed'
 
 export type PermissionMode = 'default' | 'acceptEdits' | 'bypassPermissions' | 'plan' | 'dontAsk' | 'auto'
 
@@ -200,7 +200,7 @@ export type RateLimitInfo = {
   isUsingOverage?: boolean
 }
 
-export type ToolExecutionStatus = 'pending' | 'deferred' | 'settled' | 'failed'
+export type ToolExecutionStatus = 'pending' | 'settled' | 'failed'
 
 export type ToolExecutionBackend = 'server' | 'managed' | 'remote'
 
@@ -324,8 +324,6 @@ export type SessionEventBody =
       executionId: string
       toolName: string
       backend: ToolExecutionBackend
-      deferred?: boolean
-      expiresAt?: number
     }
   | {
       type: 'execution_result'
@@ -1235,14 +1233,6 @@ export type ResolvePermissionRequest =
   | { behavior: 'deny'; message?: string; interrupt?: boolean }
 export type ResolvePermissionResponse = { resolved: true }
 
-export type SubmitExecutionResultRequest =
-  | { status: 'ok'; output: ToolExecutionOutput; logs?: string[] }
-  | { status: 'failed'; reason: string; error: string; logs?: string[] }
-export type SubmitExecutionResultResponse = {
-  applied: boolean
-  sessionId: string
-}
-
 export type ListProfilesResponse = {
   profiles: ProfileInfo[]
   canManage?: boolean
@@ -1382,7 +1372,7 @@ export type SessionWebhookConfig = {
   events?: SessionNotificationType[]
 }
 
-export type JobStatus = 'queued' | 'running' | 'parked' | 'succeeded' | 'failed' | 'canceled'
+export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled'
 
 export type WebhookConfig = {
   url: string
@@ -1429,8 +1419,6 @@ export type JobInfo = {
   attempt?: number
   maxAttempts?: number
   nextRunAt?: number
-  parkedAt?: number
-  parkedExecutionId?: string
   usage: JobUsage
   result?: JobResult
   error?: string
@@ -1448,8 +1436,6 @@ export type JobEvent =
   | { type: 'job_submitted'; job: JobInfo; ts: number }
   | { type: 'job_started'; job: JobInfo; ts: number }
   | { type: 'job_progress'; job: JobInfo; progress: JobProgress; ts: number }
-  | { type: 'job_parked'; job: JobInfo; executionId: string; ts: number }
-  | { type: 'job_resumed'; job: JobInfo; executionId: string; ts: number }
   | { type: 'job_retrying'; job: JobInfo; ts: number }
   | { type: 'job_completed'; job: JobInfo; ts: number }
 
@@ -1457,7 +1443,6 @@ export type QueueStats = {
   maxConcurrency: number
   running: number
   queued: number
-  parked: number
   sessionTokenLimit?: number
   dailyTokenLimit?: number
   dailyTokensUsed: number

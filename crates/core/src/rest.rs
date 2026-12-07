@@ -129,7 +129,6 @@ pub enum SessionStatus {
     Running,
     AwaitingApproval,
     Idle,
-    Parked,
     Failed,
     Closed,
     #[serde(other)]

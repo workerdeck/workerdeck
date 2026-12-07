@@ -63,8 +63,7 @@ function writeConfig(profiles: string[]): void {
   writeFileSync(
     configPath,
     `export default {\n  profiles: [\n    ${decls},\n  ],\n` +
-      `  allowedCwdRoots: [${JSON.stringify(root)}],\n` +
-      `  parking: { parkDelayMs: 60_000 },\n}\n`,
+      `  allowedCwdRoots: [${JSON.stringify(root)}],\n}\n`,
   )
 }
 

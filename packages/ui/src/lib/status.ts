@@ -19,7 +19,6 @@ const STATUS_META: Record<SessionStatus, StatusPresentation> = {
   running: { icon: 'loading~spin', label: 'Running', severity: 'none' },
   awaiting_approval: { icon: 'warning', label: 'Needs approval', severity: 'warning' },
   idle: { icon: 'check', label: 'Idle', severity: 'none' },
-  parked: { icon: 'debug-pause', label: 'Parked', severity: 'none' },
   failed: { icon: 'error', label: 'Failed', severity: 'error' },
   closed: { icon: 'circle-slash', label: 'Closed', severity: 'none' },
 }

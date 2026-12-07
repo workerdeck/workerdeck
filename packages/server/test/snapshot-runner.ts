@@ -1,28 +1,18 @@
-import type {
-  ParkedExecution,
-  Runner,
-  RunnerSnapshot,
-  SendMessageOptions,
-  SessionRunnerConfig,
-  ToolExecutionResult,
-} from '@workerdeck/core'
+import type { Runner, RunnerSnapshot, SendMessageOptions, SessionRunnerConfig } from '@workerdeck/core'
 import type { SessionEvent, SessionEventBody, SessionInfo } from '@workerdeck/protocol'
 
-// Parks the way the provider engine does, without the model SDK this package must never depend on.
-export class ParkableRunner implements Runner {
+// Snapshots the way the provider engine does, without the model SDK this package must never depend on.
+export class SnapshotRunner implements Runner {
   readonly id: string
   readonly createdAt = Date.now()
   readonly pendingApprovals = []
-  settled: Array<{ executionId: string; result: ToolExecutionResult }> = []
   vfs: { list: () => string[]; read: (p: string) => string | undefined; write: () => void; snapshot: () => Record<string, string> }
   #config: SessionRunnerConfig
   #status: SessionInfo['status'] = 'idle'
   #events: SessionEvent[] = []
   #listeners = new Set<(event: SessionEvent) => void>()
   #seq = 0
-  #pending = new Map<string, ParkedExecution>()
   #files: Record<string, string>
-  #parked = false
   #busy = false
   #messages: string[] = []
 
@@ -40,38 +30,13 @@ export class ParkableRunner implements Runner {
     if (restore) {
       this.#seq = restore.seq
       this.#events = [...restore.events]
-      for (const execution of restore.parked) {
-        this.#pending.set(execution.executionId, execution)
-      }
-      // Derived as the real runner derives it: a snapshot with nothing pending is an idle write-through, not a park.
-      this.#status = this.#pending.size > 0 ? 'parked' : 'idle'
     }
-  }
-
-  defer(executionId: string, toolName = 'remote_task', expiresAt?: number): void {
-    this.#pending.set(executionId, { executionId, toolName, expiresAt })
-    this.#emit({ type: 'execution_dispatched', executionId, toolName, backend: 'remote', deferred: true, expiresAt })
-    this.#status = 'parked'
-    this.#emit({ type: 'status_changed', status: 'parked' })
-  }
-
-  park(): RunnerSnapshot | undefined {
-    if (this.#parked || this.#pending.size === 0) {
-      return undefined
-    }
-    this.#parked = true
-    this.#listeners.clear()
-    return this.#buildSnapshot()
   }
 
   snapshot(): RunnerSnapshot | undefined {
-    if (this.#parked || this.#busy) {
+    if (this.#busy) {
       return undefined
     }
-    return this.#buildSnapshot()
-  }
-
-  #buildSnapshot(): RunnerSnapshot {
     return {
       engine: 'provider',
       id: this.id,
@@ -79,7 +44,6 @@ export class ParkableRunner implements Runner {
       seq: this.#seq,
       events: [...this.#events],
       vfs: { ...this.#files },
-      parked: [...this.#pending.values()],
       state: { messages: [...this.#messages] },
     }
   }
@@ -90,24 +54,6 @@ export class ParkableRunner implements Runner {
 
   writeFile(path: string, content: string): void {
     this.#files[path] = content
-  }
-
-  settleExecution(executionId: string, result: ToolExecutionResult): boolean {
-    if (this.#parked || !this.#pending.has(executionId)) {
-      return false
-    }
-    this.#pending.delete(executionId)
-    this.settled.push({ executionId, result })
-    this.#emit(
-      result.status === 'ok'
-        ? { type: 'execution_result', executionId, output: { type: 'json', value: result.output } }
-        : { type: 'execution_failed', executionId, reason: result.reason, error: result.error },
-    )
-    if (this.#pending.size === 0) {
-      this.#status = 'running'
-      this.#emit({ type: 'status_changed', status: 'running' })
-    }
-    return true
   }
 
   turn(prompt: string, answer: string): void {
@@ -231,9 +177,6 @@ export class ParkableRunner implements Runner {
   async setModel(): Promise<void> {}
   fail(): void {}
   close(): void {
-    if (this.#parked) {
-      return
-    }
     this.#emit({ type: 'session_closed', reason: 'server' })
   }
 

@@ -22,7 +22,7 @@ export async function handleShells(
   }
   // Reading a shell is reading host output: the command, the cwd and every byte it printed. `canSee` on the session is
   // not enough, because a scoped principal can see a session an operator ran `$` in. The `hostCwd` leg of
-  // `shellPermitted` is about whether a `$` may *run* and needs a live runner, which a parked session has not got, so
+  // `shellPermitted` is about whether a `$` may *run* and needs a live runner, which a sleeping session has not got, so
   // reads gate on the operator leg alone and the write arms below keep the full check.
   if (!operator) {
     fail(403, SHELL_REFUSAL)

@@ -124,7 +124,7 @@ pub struct NewConversationGate {
 
 pub fn new_conversation_gate(info: Option<&SessionInfo>) -> NewConversationGate {
     let reason = info.and_then(|info| match info.status {
-        SessionStatus::Running | SessionStatus::Starting | SessionStatus::Parked => Some(TURN_REASON),
+        SessionStatus::Running | SessionStatus::Starting => Some(TURN_REASON),
         SessionStatus::AwaitingApproval => Some(REQUEST_REASON),
         SessionStatus::Idle if info.sdk_session_id.is_none() && info.num_turns.unwrap_or(0) == 0 => Some(NEW_REASON),
         _ => None,

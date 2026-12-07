@@ -149,7 +149,6 @@ pub enum SessionStatus {
     Running,
     AwaitingApproval,
     Idle,
-    Parked,
     Failed,
     Closed,
 }
@@ -161,7 +160,6 @@ impl SessionStatus {
             "running" => Self::Running,
             "awaiting_approval" => Self::AwaitingApproval,
             "idle" => Self::Idle,
-            "parked" => Self::Parked,
             "failed" => Self::Failed,
             "closed" => Self::Closed,
             _ => return None,
@@ -174,7 +172,6 @@ impl SessionStatus {
             Self::Running => "running",
             Self::AwaitingApproval => "awaiting_approval",
             Self::Idle => "idle",
-            Self::Parked => "parked",
             Self::Failed => "failed",
             Self::Closed => "closed",
         }
@@ -317,7 +314,7 @@ pub enum Body {
     PermissionRequested(Arc<Value>),
     PermissionResolved(String),
     ToolOutput { tool_use_id: String, tail: String },
-    ExecutionDispatched { execution_id: String, deferred: bool, backend: Option<String> },
+    ExecutionDispatched { execution_id: String, backend: Option<String> },
     ExecutionResult { execution_id: String, text: String, logs: Option<Vec<String>> },
     ExecutionFailed { execution_id: String, text: String, logs: Option<Vec<String>> },
     FileDelivered { path: String, bytes: f64, description: Option<String> },
@@ -813,7 +810,6 @@ fn decode_cold(ty: &str, e: &Value) -> Option<Body> {
         "tool_output" => Body::ToolOutput { tool_use_id: text(e, "toolUseId")?, tail: text(e, "tail")? },
         "execution_dispatched" => Body::ExecutionDispatched {
             execution_id: text(e, "executionId")?,
-            deferred: e.get("deferred").and_then(Value::as_bool) == Some(true),
             backend: text(e, "backend"),
         },
         "execution_result" => {

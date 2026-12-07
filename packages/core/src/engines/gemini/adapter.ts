@@ -36,7 +36,7 @@ export const geminiAdapter: EngineAdapter<GeminiAdapterConfig> = {
   checkAvailability: (profile, env) => checkGeminiAvailability(profile, env),
   createRunner({ config, profile, restore, id }) {
     if (restore) {
-      throw new Error('the Gemini engine cannot rebuild a parked session')
+      throw new Error('the Gemini engine cannot rebuild a session from a snapshot')
     }
     const base = config.env ?? process.env
     const executable = resolveAgyExecutable(base, config.agyPathOverride)

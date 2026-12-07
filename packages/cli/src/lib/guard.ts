@@ -4,7 +4,7 @@ const BUSY_STATUSES = new Set(['starting', 'running', 'awaiting_approval'])
 
 const HELP = `usage: workerdeck guard [--url URL] [--token TOKEN] [--header name=value]
                            [--wait SECONDS] [--interval SECONDS]
-                           [--allow-parked] [--allow-queued] [--json]
+                           [--allow-queued] [--json]
 
 exit 0 = safe to restart, 1 = busy, 2 = could not tell
 `
@@ -16,11 +16,9 @@ type GetResult =
 
 type Verdict = {
   reasons: string[]
-  notes: string[]
   unreachable?: boolean
   error?: string
   sessions?: number
-  parked?: number
 }
 
 type GuardSession = {
@@ -39,7 +37,6 @@ export async function runGuard(argv: string[]): Promise<number> {
     header: string[]
     wait: string
     interval: string
-    'allow-parked': boolean
     'allow-queued': boolean
     json: boolean
     help: boolean
@@ -56,7 +53,6 @@ export async function runGuard(argv: string[]): Promise<number> {
         header: { type: 'string', multiple: true, default: [] },
         wait: { type: 'string', default: '0' },
         interval: { type: 'string', default: '5' },
-        'allow-parked': { type: 'boolean', default: false },
         'allow-queued': { type: 'boolean', default: false },
         json: { type: 'boolean', default: false },
         help: { type: 'boolean', default: false },
@@ -128,20 +124,18 @@ export async function runGuard(argv: string[]): Promise<number> {
   const inspect = async (): Promise<Verdict> => {
     const sessions = await get('/sessions')
     if (!sessions.ok && 'status' in sessions) {
-      return { unreachable: true, reasons: [], notes: [] }
+      return { unreachable: true, reasons: [] }
     }
     if (!sessions.ok) {
-      return { error: `GET ${base}/sessions → ${sessions.detail}`, reasons: [], notes: [] }
+      return { error: `GET ${base}/sessions → ${sessions.detail}`, reasons: [] }
     }
     const listed = sessions.body.sessions
     if (!Array.isArray(listed)) {
-      return { error: `GET ${base}/sessions returned no session list`, reasons: [], notes: [] }
+      return { error: `GET ${base}/sessions returned no session list`, reasons: [] }
     }
     const all = listed as GuardSession[]
 
     const reasons: string[] = []
-    // Worth printing, but never worth blocking a deploy over.
-    const notes: string[] = []
     for (const session of all) {
       if (BUSY_STATUSES.has(session.status)) {
         reasons.push(`session ${session.id} is ${session.status}`)
@@ -156,20 +150,12 @@ export async function runGuard(argv: string[]): Promise<number> {
         reasons.push(`session ${session.id} has ${tasks.length} background task(s) running`)
       }
     }
-    const parked = all.filter((s) => s.status === 'parked')
-    if (parked.length > 0 && !values['allow-parked']) {
-      reasons.push(
-        `${parked.length} parked session(s) - pass --allow-parked once the server ` +
-          'runs a durable SessionStore, or they are lost on restart',
-      )
-    }
-
     // A queue is optional, so a 404 here means this server declares none.
     const queue = await get('/queue')
     if (!queue.ok && !('status' in queue) && queue.code !== 404) {
-      return { error: `GET ${base}/queue → ${queue.detail}`, reasons: [], notes: [] }
+      return { error: `GET ${base}/queue → ${queue.detail}`, reasons: [] }
     }
-    const stats = queue.ok ? (queue.body.stats as { running?: number; queued?: number; parked?: number } | undefined) : undefined
+    const stats = queue.ok ? (queue.body.stats as { running?: number; queued?: number } | undefined) : undefined
     if ((stats?.running ?? 0) > 0) {
       reasons.push(`${stats!.running} job(s) running`)
     }
@@ -179,13 +165,7 @@ export async function runGuard(argv: string[]): Promise<number> {
           'durable QueueAdapter, or they are lost on restart',
       )
     }
-    if ((stats?.parked ?? 0) > 0 && values['allow-parked']) {
-      notes.push(
-        `${stats!.parked} parked job(s): their queue-side records are the QueueAdapter's, ` +
-          "not the SessionStore's - with the in-memory adapter they never finish",
-      )
-    }
-    return { reasons, notes, sessions: all.length, parked: parked.length }
+    return { reasons, sessions: all.length }
   }
 
   const report = (verdict: string, detail: Verdict): void => {
@@ -193,7 +173,7 @@ export async function runGuard(argv: string[]): Promise<number> {
       process.stdout.write(`${JSON.stringify({ verdict, ...detail })}\n`)
       return
     }
-    const lines = [...detail.reasons.map((reason) => `  - ${reason}`), ...detail.notes.map((note) => `  note: ${note}`)].join('\n')
+    const lines = detail.reasons.map((reason) => `  - ${reason}`).join('\n')
     process.stdout.write(`guard: ${verdict}${lines ? `\n${lines}` : ''}\n`)
   }
 

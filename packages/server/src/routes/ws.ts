@@ -40,7 +40,7 @@ export const SESSION_SOCKET_BACKPRESSURE_CODE = 1013
 export const CONVERSATION_KEPT_CODE = 1012
 
 export function attachClient(ctx: ServerContext, ws: WebSocket, runner: Runner, req: IncomingMessage, access: AttachAccess): void {
-  const { attached, parking } = ctx
+  const { attached } = ctx
   const url = new URL(req.url ?? '/', 'http://internal')
   const afterSeq = Number(url.searchParams.get('afterSeq') ?? '0') || 0
   const truncateResults = url.searchParams.get('truncateResults') === '1'
@@ -164,12 +164,11 @@ export function attachClient(ctx: ServerContext, ws: WebSocket, runner: Runner, 
     })
   })
   ws.on('close', () => {
-    // Detach only. The registry's watch(runner) owns the close and park kills; a socket going away must not end a shell.
+    // Detach only. The registry's watch(runner) owns the close kills; a socket going away must not end a shell.
     detachShells(client)
     unsubscribe()
     detachClient()
     leaveCut()
-    parking.onDetach(runner.id)
     ctx.engineSleep.onDetach(runner.id)
   })
 }

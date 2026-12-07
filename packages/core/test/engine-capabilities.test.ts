@@ -72,16 +72,16 @@ describe('adapter conformance', () => {
     expect(() =>
       claudeAdapter.createRunner({
         config: { cwd: '/tmp' },
-        restore: { engine: 'claude', id: 'x', createdAt: 0, seq: 0, events: [], parked: [], state: {} },
+        restore: { engine: 'claude', id: 'x', createdAt: 0, seq: 0, events: [], state: {} },
       }),
-    ).toThrow(/cannot rebuild a parked session/)
+    ).toThrow(/cannot rebuild a session from a snapshot/)
     await expect(
       (async () =>
         codexAdapter.createRunner({
           config: { cwd: '/tmp' },
-          restore: { engine: 'codex', id: 'x', createdAt: 0, seq: 0, events: [], parked: [], state: {} },
+          restore: { engine: 'codex', id: 'x', createdAt: 0, seq: 0, events: [], state: {} },
         }))(),
-    ).rejects.toThrow(/cannot rebuild a parked session/)
+    ).rejects.toThrow(/cannot rebuild a session from a snapshot/)
   })
 })
 

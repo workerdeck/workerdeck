@@ -459,7 +459,6 @@ pub enum StatusBadge {
     Working,
     Failed,
     Closed,
-    Parked,
     Asleep,
 }
 
@@ -473,7 +472,6 @@ pub fn status_badge(state: SessionState, info: &SessionInfo) -> Option<StatusBad
         _ => Some(match info.status {
             SessionStatus::Failed => StatusBadge::Failed,
             SessionStatus::Closed => StatusBadge::Closed,
-            SessionStatus::Parked => StatusBadge::Parked,
             _ => StatusBadge::Asleep,
         }),
     }
@@ -1148,6 +1146,5 @@ mod tests {
         assert_eq!(status_badge(SessionState::Attention, &info("awaiting_approval", false)), Some(StatusBadge::Attention));
         assert_eq!(status_badge(SessionState::Ended, &info("failed", false)), Some(StatusBadge::Failed));
         assert_eq!(status_badge(SessionState::Ended, &info("closed", false)), Some(StatusBadge::Closed));
-        assert_eq!(status_badge(SessionState::Ended, &info("parked", false)), Some(StatusBadge::Parked));
     }
 }

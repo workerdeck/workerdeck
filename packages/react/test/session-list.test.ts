@@ -83,7 +83,6 @@ describe('sessionState', () => {
     expect(sessionState(info({ status: 'starting' }))).toBe('working')
     expect(sessionState(info({ status: 'running' }))).toBe('working')
     expect(sessionState(info({ status: 'idle' }))).toBe('idle')
-    expect(sessionState(info({ status: 'parked' }))).toBe('idle')
     expect(sessionState(info({ status: 'failed' }))).toBe('ended')
     expect(sessionState(info({ status: 'closed' }))).toBe('ended')
   })

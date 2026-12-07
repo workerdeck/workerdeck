@@ -45,7 +45,6 @@ pub fn status_label(status: SessionStatus) -> &'static str {
         SessionStatus::Running => "Running",
         SessionStatus::AwaitingApproval => "Needs approval",
         SessionStatus::Idle => "Idle",
-        SessionStatus::Parked => "Parked",
         SessionStatus::Failed => "Failed",
         SessionStatus::Closed => "Closed",
     }
@@ -160,7 +159,6 @@ mod tests {
             (SessionStatus::Running, "running", "Running", true),
             (SessionStatus::AwaitingApproval, "awaiting_approval", "Needs approval", true),
             (SessionStatus::Idle, "idle", "Idle", false),
-            (SessionStatus::Parked, "parked", "Parked", false),
             (SessionStatus::Failed, "failed", "Failed", false),
             (SessionStatus::Closed, "closed", "Closed", false),
         ];

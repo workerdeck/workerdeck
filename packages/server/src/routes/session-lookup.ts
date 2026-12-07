@@ -7,7 +7,7 @@ import { absentStatus, recordInfo } from '../services/record-info.ts'
 import type { SessionRecord } from '../services/session-records.ts'
 import type { StoredSessionRecord } from '../services/session-store.ts'
 
-export type ResolvedSession = { runner: Runner | undefined; parked: StoredSessionRecord | null; info: SessionInfo }
+export type ResolvedSession = { runner: Runner | undefined; stored: StoredSessionRecord | null; info: SessionInfo }
 
 export async function sessionInfoOf(ctx: ServerContext, id: string): Promise<SessionInfo | undefined> {
   const live = ctx.registry.get(id)?.info()
@@ -40,12 +40,12 @@ function withRecordFailure(ctx: ServerContext, info: SessionInfo, record: Sessio
 // Missing and not-visible answer the same 404: whether a session exists outside the caller's scope is not its business.
 export async function resolveSession(ctx: ServerContext, id: string, auth: AuthContext): Promise<ResolvedSession> {
   const runner = ctx.registry.get(id)
-  const parked = runner ? null : await ctx.parking.get(id)
-  const info = runner?.info() ?? parked?.info ?? (await endedInfo(ctx, id))
+  const stored = runner ? null : await ctx.parking.get(id)
+  const info = runner?.info() ?? stored?.info ?? (await endedInfo(ctx, id))
   if (!info || !ctx.auth.canSee(auth, info) || ctx.agents.tombstone(id)) {
     fail(404, 'session not found')
   }
-  return { runner, parked, info }
+  return { runner, stored, info }
 }
 
 // A record without a runtime is listed by `absentStatus`. Closed records only on request.
@@ -83,7 +83,7 @@ async function endedInfo(ctx: ServerContext, id: string): Promise<SessionInfo | 
 
 export function requireLive(runner: Runner | undefined, why: string): Runner {
   if (!runner) {
-    fail(409, `session is parked (${why})`)
+    fail(409, `session is not running (${why})`)
   }
   return runner
 }

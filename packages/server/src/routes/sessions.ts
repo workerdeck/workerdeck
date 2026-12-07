@@ -62,8 +62,8 @@ const ITEM_HANDLERS: ItemHandlers = {
   'stop-task': handleStopTask,
   'background-task': handleBackgroundTask,
   'project-icon': ({ ctx, req, res, info }) => handleProjectIcon(ctx.projects, req, res, info.cwd),
-  'tool-result': ({ req, res, route, runner, parked }) => {
-    const snapshot = parked && !isDormant(parked) ? parked.snapshot?.events : undefined
+  'tool-result': ({ req, res, route, runner, stored }) => {
+    const snapshot = stored && !isDormant(stored) ? stored.snapshot?.events : undefined
     handleToolResult(
       req,
       res,
@@ -193,7 +193,7 @@ async function handleCollection(ctx: ServerContext, req: IncomingMessage, res: S
   json(res, 201, { session: projects.withProject(runner.info()) })
 }
 
-async function handleSession({ ctx, req, res, auth, route, runner, parked, info }: SessionCall<'session' | 'ws'>): Promise<void> {
+async function handleSession({ ctx, req, res, auth, route, runner, stored, info }: SessionCall<'session' | 'ws'>): Promise<void> {
   const { parking, projects } = ctx
   requireMethod(req, 'GET', 'PATCH', 'DELETE')
   if (req.method === 'GET') {
@@ -228,15 +228,15 @@ async function handleSession({ ctx, req, res, auth, route, runner, parked, info 
       reply(ctx.registry.get(route.id)?.info() ?? info)
       return
     }
-    if (!runner && parked) {
-      let renamed: SessionInfo | undefined = parked.info
+    if (!runner && stored) {
+      let renamed: SessionInfo | undefined = stored.info
       if (body?.title !== undefined) {
         renamed = await parking.retitle(route.id, title)
       }
       if (label !== undefined && renamed) {
         const relabeled = await parking.relabel(route.id, label)
-        if (relabeled === 'parked') {
-          fail(409, 'session is parked mid-turn; set its status once it wakes')
+        if (relabeled === 'live') {
+          fail(409, 'session is saved with its own log; set its status once it wakes')
         }
         renamed = relabeled
       }
@@ -258,7 +258,7 @@ async function handleSession({ ctx, req, res, auth, route, runner, parked, info 
     return
   }
   await endSession(ctx, route.id)
-  json(res, 200, { session: projects.withProject(runner?.info() ?? { ...(parked?.info ?? info), status: 'closed' as const }) })
+  json(res, 200, { session: projects.withProject(runner?.info() ?? { ...(stored?.info ?? info), status: 'closed' as const }) })
 }
 
 // An agent's identity edits here; a name is given at create (`POST /agents`) and kept until the agent is deleted.
@@ -313,9 +313,9 @@ async function handlePeers({ ctx, req, res, route }: SessionCall<'peers'>): Prom
   json(res, 200, { peers })
 }
 
-function handleFiles({ req, res, route, runner, parked }: SessionCall<'files'>): void {
+function handleFiles({ req, res, route, runner, stored }: SessionCall<'files'>): void {
   requireMethod(req, 'GET')
-  const snapshotFiles = parked && !isDormant(parked) ? parked.snapshot?.vfs : undefined
+  const snapshotFiles = stored && !isDormant(stored) ? stored.snapshot?.vfs : undefined
   const vfs =
     runner?.vfs ??
     (snapshotFiles && {

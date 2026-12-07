@@ -1,10 +1,10 @@
 import type { Runner, SessionRunnerConfig } from '@workerdeck/core'
 import { describe, expect, it, vi } from 'vitest'
 import { SessionRegistry } from '../src/services/registry.ts'
-import { ParkableRunner } from './parkable-runner.ts'
+import { SnapshotRunner } from './snapshot-runner.ts'
 
 function runner(id: string): Runner {
-  return new ParkableRunner(id, { cwd: '/tmp' } as SessionRunnerConfig)
+  return new SnapshotRunner(id, { cwd: '/tmp' } as SessionRunnerConfig)
 }
 
 describe('SessionRegistry.observe', () => {

@@ -40,7 +40,6 @@ impl ItemKind {
 pub enum ToolCallStatus {
     Pending,
     Running,
-    Deferred,
     Settled,
     Failed,
 }
@@ -816,9 +815,9 @@ pub fn apply_event(state: &mut TranscriptState, event: Event) {
                 Arc::make_mut(call).live_tail = Some(Str::from(tail));
             }
         }
-        Body::ExecutionDispatched { execution_id, deferred, backend } => {
+        Body::ExecutionDispatched { execution_id, backend } => {
             update_call(&mut state.items, &execution_id, |call| {
-                call.status = if deferred { ToolCallStatus::Deferred } else { ToolCallStatus::Pending };
+                call.status = ToolCallStatus::Pending;
                 call.execution_id = Some(Str::from(execution_id.as_str()));
                 call.backend = backend.as_deref().map(Str::from);
             });

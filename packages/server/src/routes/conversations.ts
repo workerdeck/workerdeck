@@ -179,7 +179,7 @@ export async function handleConversations(
 }
 
 // Only the gateway's copy goes: the engine's own store is never read or touched, so `claude --resume` and the CLI's
-// stats keep working. The entry keeps n, its times, its executions and its frozen auth.
+// stats keep working. The entry keeps n, its times and its frozen auth.
 function eraseConversation(ctx: ServerContext, id: string, n: number): Promise<EraseConversationResponse> {
   return ctx.locks.run([id], async () => {
     const record = await ctx.records.get(id)
@@ -191,7 +191,7 @@ function eraseConversation(ctx: ServerContext, id: string, n: number): Promise<E
       fail(409, 'the current conversation cannot be erased; start a new conversation first')
     }
     // cwd and profile stay: with owner and scope they are what a custom authorizeSession sees for this conversation.
-    const { engine, profile, cwd, startedAt, endedAt, executions, auth } = entry
+    const { engine, profile, cwd, startedAt, endedAt, auth } = entry
     const erased: ConversationEntry = {
       n,
       engine,
@@ -199,7 +199,6 @@ function eraseConversation(ctx: ServerContext, id: string, n: number): Promise<E
       cwd,
       startedAt,
       endedAt,
-      executions,
       auth,
       transcript: 'unavailable',
     }
@@ -207,7 +206,6 @@ function eraseConversation(ctx: ServerContext, id: string, n: number): Promise<E
       ...latest!,
       conversations: latest!.conversations.map((candidate) => (candidate.n === n ? erased : candidate)),
     }))
-    ctx.cuts.refreshEntry(id, erased)
     return { erased: entrySummary(erased) }
   })
 }

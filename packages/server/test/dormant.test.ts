@@ -205,7 +205,6 @@ async function startGateway(store: RuntimeStore): Promise<Gateway> {
     allowedCwdRoots: ['/tmp'],
     profiles: [profile('resumable'), profile('plain'), profile('slow')],
     sessions: { store: store.records },
-    parking: { parkDelayMs: 10 },
     createEngineRunner: ({ config, profile: p, id }) => {
       const runnerId = id ?? `session-${built.length + 1}`
       const runner =

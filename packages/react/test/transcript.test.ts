@@ -937,15 +937,6 @@ describe('transcript reducer', () => {
       })
     })
 
-    it('marks a deferred dispatch distinctly from a pending one', () => {
-      seq = 0
-      const state = run(initialTranscriptState, [
-        toolUse('t1'),
-        { type: 'execution_dispatched', executionId: 't1', toolName: 'eval_script', backend: 'remote', deferred: true },
-      ])
-      expect(call(state)).toMatchObject({ status: 'deferred', backend: 'remote' })
-    })
-
     it('renders an execution failure as a failed call carrying the reason', () => {
       seq = 0
       const state = run(initialTranscriptState, [

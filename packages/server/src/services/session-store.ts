@@ -1,23 +1,18 @@
-import type { CostLedgerState, ParkedExecution, RunnerSnapshot, SessionRunnerConfig } from '@workerdeck/core'
+import type { CostLedgerState, RunnerSnapshot, SessionRunnerConfig } from '@workerdeck/core'
 import { ENGINE_CAPABILITIES, pickCreateSessionRequest, type ContextUsage, type SessionFailure, type SessionInfo } from '@workerdeck/protocol'
 import { DURABLE_HOST_KEYS } from '../lib/host-only-keys.ts'
 import { engineOf } from '../lib/profile-env.ts'
 
-export type ParkedSessionRecord = {
-  kind: 'parked' | 'live'
+export type LiveSessionRecord = {
+  kind: 'live'
   id: string
   info: SessionInfo
   profile?: string
   config: SessionRunnerConfig
   snapshot: RunnerSnapshot
-  executions: ParkedExecution[]
   cost?: CostLedgerState
   context?: ContextUsage
   parkedAt: number
-}
-
-export function isLiveRecord(record: StoredSessionRecord): boolean {
-  return record.kind === 'live'
 }
 
 export type DormantSessionRecord = {
@@ -46,7 +41,7 @@ export type SessionCapture = {
   snapshot?: RunnerSnapshot
 }
 
-export type RunnableSessionRecord = ParkedSessionRecord | DormantSessionRecord
+export type RunnableSessionRecord = LiveSessionRecord | DormantSessionRecord
 
 export type StoredSessionRecord = RunnableSessionRecord
 
@@ -59,10 +54,8 @@ export interface SessionStore {
   save(record: StoredSessionRecord, failure?: SessionFailure): Promise<void>
   get(id: string): Promise<StoredSessionRecord | null>
   list(): Promise<StoredSessionRecord[]>
-  delete(id: string, conversation?: number, reason?: RuntimeClear, failure?: SessionFailure): Promise<boolean>
+  delete(id: string, conversation?: number, failure?: SessionFailure): Promise<boolean>
 }
-
-export type RuntimeClear = 'ended' | 'resumed'
 
 export function durableConfig(config: SessionRunnerConfig): SessionRunnerConfig {
   const source = config as Record<string, unknown>
@@ -90,7 +83,7 @@ export function parseStoredRecord(value: unknown): StoredSessionRecord | null {
   if (!record.info || !record.config) {
     return null
   }
-  if (record.kind !== 'parked' && record.kind !== 'live' && record.kind !== 'dormant') {
+  if (record.kind !== 'live' && record.kind !== 'dormant') {
     return null
   }
   record.info = withCurrentCapabilities(record.info)
@@ -101,14 +94,11 @@ export function parseStoredRecord(value: unknown): StoredSessionRecord | null {
     }
     return dormant as DormantSessionRecord
   }
-  const parked = record as Partial<ParkedSessionRecord>
-  if (typeof parked.parkedAt !== 'number' || !parked.snapshot) {
+  const live = record as Partial<LiveSessionRecord>
+  if (typeof live.parkedAt !== 'number' || !live.snapshot) {
     return null
   }
-  if (!Array.isArray(parked.executions)) {
-    return null
-  }
-  return parked as ParkedSessionRecord
+  return live as LiveSessionRecord
 }
 
 // A record stored before a capability key was added lacks it; the engine's defaults fill it, so a client never reads a

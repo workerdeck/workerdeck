@@ -9,7 +9,6 @@ import {
   parseStoredRecord,
   toDurableRecord,
   type EngineHome,
-  type RuntimeClear,
   type SessionStore,
   type StoredSessionRecord,
 } from './session-store.ts'
@@ -29,7 +28,6 @@ export type ConversationEntry = {
   costUsd?: number
   startedAt: number
   endedAt: number
-  executions: string[]
   auth: FrozenAuth
   transcript?: 'unavailable'
 }
@@ -65,7 +63,7 @@ export type SessionRecord = {
   startFailed?: StartFailure
   failure?: SessionFailure
   identity?: PendingIdentity
-  // The lifetime counts when the current conversation began. Kept here, not in a runtime, so no park, sleep, wake or
+  // The lifetime counts when the current conversation began. Kept here, not in a runtime, so no sleep, wake or
   // restart drops it: every runtime read hands it to the config a runner is rebuilt from.
   counters?: CounterBase
   closedAt?: number
@@ -238,9 +236,8 @@ export class SessionRecords {
     })
   }
 
-  // `resumed`: the runtime moved into a live runner and the session goes on. `ended`: the session is over, and a
-  // record with nothing beyond its first conversation goes with it.
-  async clearRuntime(id: string, conversation: number | undefined, reason: RuntimeClear = 'ended', failure?: SessionFailure): Promise<boolean> {
+  // The session is over, and a record with nothing beyond its first conversation goes with it.
+  async clearRuntime(id: string, conversation: number | undefined, failure?: SessionFailure): Promise<boolean> {
     let cleared = false
     await this.transact(id, (current) => {
       if (!current) {
@@ -252,7 +249,7 @@ export class SessionRecords {
         const { runtime: _runtime, ...rest } = current
         return { ...rest, failure }
       }
-      if (reason === 'ended' && disposable(current)) {
+      if (disposable(current)) {
         return null
       }
       if (!cleared) {
@@ -284,7 +281,7 @@ export class SessionRecords {
       save: (record, failure) => this.saveRuntime(record, conversationOf(record), failure),
       get: async (id) => runtimeOf(await this.get(id)),
       list: async () => (await this.list()).flatMap((record) => runtimeOf(record) ?? []),
-      delete: (id, conversation, reason, failure) => this.clearRuntime(id, conversation, reason, failure),
+      delete: (id, conversation, failure) => this.clearRuntime(id, conversation, failure),
     }
   }
 

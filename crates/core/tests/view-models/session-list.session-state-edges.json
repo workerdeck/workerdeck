@@ -32,16 +32,6 @@
       ],
       [
         {
-          "id": "c",
-          "status": "parked",
-          "cwd": "/work/alpha",
-          "createdAt": 1760000000000,
-          "lastSeq": 0,
-          "pendingPermissionCount": 0
-        }
-      ],
-      [
-        {
           "id": "d",
           "status": "idle",
           "cwd": "/work/alpha",
@@ -81,7 +71,6 @@
   "output": [
     "ended",
     "attention",
-    "idle",
     "idle",
     "attention"
   ]

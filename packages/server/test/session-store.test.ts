@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionRunnerConfig } from '@workerdeck/core'
 import { ENGINE_CAPABILITIES, type EngineCapabilities } from '@workerdeck/protocol'
-import { createFileSessionRecordStore, type ParkedSessionRecord, toDurableRecord } from '../src/index.ts'
+import { createFileSessionRecordStore, type LiveSessionRecord, toDurableRecord } from '../src/index.ts'
 import { fileRuntimeStore, runtimeStore } from './helpers.ts'
 
 let dir: string
@@ -15,13 +15,13 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-function record(id: string, config: Partial<SessionRunnerConfig> = {}): ParkedSessionRecord {
+function record(id: string, config: Partial<SessionRunnerConfig> = {}): LiveSessionRecord {
   return {
-    kind: 'parked',
+    kind: 'live',
     id,
     info: {
       id,
-      status: 'parked',
+      status: 'idle',
       cwd: '/tmp/project',
       profile: 'kimi',
       engine: 'provider',
@@ -36,12 +36,10 @@ function record(id: string, config: Partial<SessionRunnerConfig> = {}): ParkedSe
       id,
       createdAt: 1,
       seq: 7,
-      events: [{ type: 'status_changed', status: 'parked', seq: 7, ts: 2 }],
+      events: [{ type: 'status_changed', status: 'idle', seq: 7, ts: 2 }],
       vfs: { '/out/report.md': '# draft' },
-      parked: [{ executionId: 'exec-1', toolName: 'remote_task', expiresAt: 99 }],
       state: { messages: [{ role: 'assistant' }] },
     },
-    executions: [{ executionId: 'exec-1', toolName: 'remote_task', expiresAt: 99 }],
     parkedAt: 3,
   }
 }
@@ -54,7 +52,7 @@ describe('the runtime view over the file record store', () => {
     const read = await store.get('s1')
     expect(read).toEqual(record('s1'))
     expect(await store.list()).toEqual([record('s1')])
-    expect((read as ParkedSessionRecord).snapshot.state).toEqual({ messages: [{ role: 'assistant' }] })
+    expect((read as LiveSessionRecord).snapshot.state).toEqual({ messages: [{ role: 'assistant' }] })
 
     expect(await store.delete('s1')).toBe(true)
     expect(await store.get('s1')).toBeNull()
@@ -77,7 +75,7 @@ describe('the runtime view over the file record store', () => {
     await store.save(record('s1'))
     await store.save({ ...record('s1'), parkedAt: 44 })
     expect(await readdir(dir)).toEqual(['s1.json'])
-    expect(((await store.get('s1')) as ParkedSessionRecord).parkedAt).toBe(44)
+    expect(((await store.get('s1')) as LiveSessionRecord).parkedAt).toBe(44)
   })
 
   it('never writes credentials, functions, or SDK options to disk', async () => {

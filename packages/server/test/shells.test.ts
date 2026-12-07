@@ -186,7 +186,7 @@ describe('scripted kills', () => {
     expect(signals).toEqual([{ pid: -child.pid, name: 'SIGKILL' }])
   })
 
-  it("kills a session's shells when it closes or parks", async () => {
+  it("kills a session's shells when it closes", async () => {
     const shells = makeScripted()
     let listener: ((event: SessionEvent) => void) | undefined
     let seq = 0
@@ -204,11 +204,6 @@ describe('scripted kills', () => {
     emit({ type: 'session_closed', reason: 'client' })
     expect(closed.source.info()).toMatchObject({ status: 'exited', endReason: 'killed' })
     expect(signals).toEqual([{ pid: -closed.child.pid, name: 'SIGKILL' }])
-
-    const parked = await scripted(shells, watched, 'sleep 30')
-    emit({ type: 'status_changed', status: 'parked' })
-    expect(parked.source.info()).toMatchObject({ status: 'exited', endReason: 'killed' })
-    expect(signals.at(-1)).toEqual({ pid: -parked.child.pid, name: 'SIGKILL' })
   })
 
   it('killAll settles every running shell as server_stopped and flush lands the index', async () => {

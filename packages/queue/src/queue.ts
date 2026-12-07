@@ -21,11 +21,9 @@ export type JobQueueOptions = {
   sessionTokenLimit?: number
   dailyTokenLimit?: number
   maxJobDurationMs?: number
-  maxParkedDurationMs?: number
   killGraceMs?: number
   retention?: { maxAgeMs: number; sweepIntervalMs?: number }
   buildRunnerConfig?: (req: CreateSessionRequest) => SessionRunnerConfig
-  discardSession?: (sessionId: string) => void | Promise<void>
   fetchImpl?: typeof fetch
   webhookAttempts?: number
   webhookRetryDelayMs?: number
@@ -33,7 +31,7 @@ export type JobQueueOptions = {
   onError?: (error: unknown, context: JobQueueErrorContext) => void
 }
 
-export type JobQueueErrorPhase = 'pump' | 'start' | 'event' | 'finalize' | 'park' | 'resume'
+export type JobQueueErrorPhase = 'pump' | 'start' | 'event' | 'finalize'
 
 export type JobQueueErrorContext = { jobId?: string; phase: JobQueueErrorPhase }
 
@@ -43,7 +41,6 @@ type RunningJob = {
   record: JobRecord
   runner: Runner
   unsubscribe: () => void
-  lastSeq: number
   estimatedTokens: number
   killReason?: string
   canceled: boolean
@@ -51,12 +48,6 @@ type RunningJob = {
   deliveries: Promise<void>
   durationTimer?: ReturnType<typeof setTimeout>
   forceTimer?: ReturnType<typeof setTimeout>
-  runningMs: number
-  legStartedAt: number
-  parkedAt?: number
-  parkedExecutionId?: string
-  parkTimer?: ReturnType<typeof setTimeout>
-  parkedMs: number
 }
 
 const MAX_TIMER_MS = 2 ** 31 - 1
@@ -122,7 +113,6 @@ export class JobQueue {
   #options: JobQueueOptions
   #adapter: QueueAdapter
   #running = new Map<string, RunningJob>()
-  #parked = new Map<string, RunningJob>()
   #starting = new Map<string, StartingJob>()
   #pumping = false
   #pumpRequested = false
@@ -193,85 +183,13 @@ export class JobQueue {
     return (await this.#adapter.list()).map((j) => j.info)
   }
 
-  canParkSession(sessionId: string): boolean {
-    const job = this.#bySession(this.#running, sessionId)
-    return !job || (!job.finalized && !job.killReason)
-  }
-
-  onSessionParking(sessionId: string, executionId: string): boolean {
-    const job = this.#bySession(this.#running, sessionId)
-    if (!job) {
-      return true
-    }
-    if (job.finalized || job.killReason) {
-      return false
-    }
-    const now = Date.now()
-    job.unsubscribe()
-    job.runningMs += now - job.legStartedAt
-    clearTimeout(job.durationTimer)
-    job.durationTimer = undefined
-    job.parkedAt = now
-    job.parkedExecutionId = executionId
-    this.#running.delete(job.record.info.id)
-    this.#parked.set(job.record.info.id, job)
-    this.#armLimit(job, 'parkTimer', this.#options.maxParkedDurationMs, job.parkedMs, 'max parked duration')
-    const patch: Partial<JobInfo> = { status: 'parked', parkedAt: job.parkedAt, parkedExecutionId: executionId }
-    this.#spawn('park', job.record.info.id, async () => {
-      await this.#recordTransition(job, patch, (info) => ({ type: 'job_parked', job: info, executionId, ts: Date.now() }))
-      this.#pump()
-    })
-    return true
-  }
-
-  onSessionResumed(sessionId: string, runner: Runner): void {
-    const job = this.#bySession(this.#parked, sessionId)
-    if (!job || job.finalized) {
-      return
-    }
-    const now = Date.now()
-    const executionId = job.parkedExecutionId ?? ''
-    clearTimeout(job.parkTimer)
-    job.parkTimer = undefined
-    job.parkedMs += now - (job.parkedAt ?? now)
-    job.parkedAt = undefined
-    job.parkedExecutionId = undefined
-    job.legStartedAt = now
-    job.runner = runner
-    this.#parked.delete(job.record.info.id)
-    this.#running.set(job.record.info.id, job)
-    this.#armLimit(job, 'durationTimer', this.#effectiveDurationLimit(job.record.request), job.runningMs, 'max duration')
-    job.unsubscribe = this.#subscribe(job, job.lastSeq)
-    const patch: Partial<JobInfo> = { status: 'running', parkedAt: undefined, parkedExecutionId: undefined }
-    this.#spawn('resume', job.record.info.id, () =>
-      this.#recordTransition(job, patch, (info) => ({ type: 'job_resumed', job: info, executionId, ts: Date.now() })),
-    )
-  }
-
-  async #recordTransition(job: RunningJob, patch: Partial<JobInfo>, event: (info: JobInfo) => JobEvent): Promise<void> {
-    const updated = await this.#adapter.update(job.record.info.id, patch)
-    if (updated) {
-      job.record = updated
-    }
-    this.#emit(job.record, event(job.record.info), job)
-  }
-
-  #armLimit(job: RunningJob, key: 'durationTimer' | 'parkTimer', limit: number | undefined, spentMs: number, label: string): void {
+  #armLimit(job: RunningJob, limit: number | undefined): void {
     if (limit === undefined) {
       return
     }
-    const timer = setTimeout(() => this.#kill(job, `job exceeded ${label} (${limit}ms)`), Math.max(0, limit - spentMs))
+    const timer = setTimeout(() => this.#kill(job, `job exceeded max duration (${limit}ms)`), limit)
     timer.unref?.()
-    job[key] = timer
-  }
-
-  #bySession(jobs: Map<string, RunningJob>, sessionId: string): RunningJob | undefined {
-    for (const job of jobs.values()) {
-      if (job.record.info.sessionId === sessionId) {
-        return job
-      }
-    }
-    return undefined
+    job.durationTimer = timer
   }
 
   async cancel(id: string): Promise<JobInfo | null> {
@@ -279,7 +197,7 @@ export class JobQueue {
     if (!record) {
       return null
     }
-    const running = this.#running.get(id) ?? this.#parked.get(id)
+    const running = this.#running.get(id)
     if (running) {
       running.canceled = true
       running.killReason = 'canceled'
@@ -335,7 +253,6 @@ export class JobQueue {
     return {
       maxConcurrency: this.#options.maxConcurrency ?? 1,
       running: this.#running.size + this.#starting.size,
-      parked: this.#parked.size,
       queued: jobs.filter((j) => j.info.status === 'queued').length,
       sessionTokenLimit: this.#options.sessionTokenLimit,
       dailyTokenLimit,
@@ -478,14 +395,10 @@ export class JobQueue {
       record,
       runner,
       unsubscribe: () => {},
-      lastSeq: 0,
       estimatedTokens: 0,
       canceled: false,
       finalized: false,
       deliveries: Promise.resolve(),
-      runningMs: 0,
-      legStartedAt: Date.now(),
-      parkedMs: 0,
     }
     this.#running.set(id, job)
     const updated = await this.#adapter.update(id, { startedAt: Date.now(), sessionId: runner.id }).catch((error: unknown) => {
@@ -496,12 +409,12 @@ export class JobQueue {
       job.record = updated
     }
     this.#emit(job.record, { type: 'job_started', job: job.record.info, ts: Date.now() })
-    this.#armLimit(job, 'durationTimer', this.#effectiveDurationLimit(record.request), 0, 'max duration')
+    this.#armLimit(job, this.#effectiveDurationLimit(record.request))
     job.unsubscribe = this.#subscribe(job)
   }
 
-  #subscribe(job: RunningJob, afterSeq?: number): () => void {
-    return job.runner.subscribe((event) => this.#spawn('event', job.record.info.id, () => this.#handleEvent(job, event)), afterSeq)
+  #subscribe(job: RunningJob): () => void {
+    return job.runner.subscribe((event) => this.#spawn('event', job.record.info.id, () => this.#handleEvent(job, event)))
   }
 
   #spawn(phase: JobQueueErrorPhase, jobId: string | undefined, run: () => Promise<void>): void {
@@ -536,10 +449,6 @@ export class JobQueue {
     }
     job.killReason = reason
     const id = job.record.info.id
-    if (job.parkedAt !== undefined) {
-      this.#spawn('finalize', id, () => this.#finalize(job, this.#abortPatch(job, reason)))
-      return
-    }
     void job.runner.interrupt().catch(() => {})
     job.forceTimer = setTimeout(() => {
       this.#spawn('finalize', id, () => this.#finalize(job, this.#abortPatch(job, reason)))
@@ -551,7 +460,6 @@ export class JobQueue {
     if (job.finalized) {
       return
     }
-    job.lastSeq = Math.max(job.lastSeq, event.seq)
     switch (event.type) {
       case 'system_init': {
         await this.#adapter.update(job.record.info.id, { sdkSessionId: event.sdkSessionId })
@@ -646,15 +554,8 @@ export class JobQueue {
     job.unsubscribe()
     clearTimeout(job.durationTimer)
     clearTimeout(job.forceTimer)
-    clearTimeout(job.parkTimer)
     this.#running.delete(job.record.info.id)
-    const wasParked = this.#parked.delete(job.record.info.id)
     job.runner.close('server')
-    if (wasParked && job.record.info.sessionId) {
-      try {
-        void Promise.resolve(this.#options.discardSession?.(job.record.info.sessionId)).catch(() => {})
-      } catch {}
-    }
     const attemptUsage = patch.usage ?? { tokens: 0, totalCostUsd: 0, numTurns: 0 }
     if (attemptUsage.tokens > 0) {
       await this.#adapter.addDailyTokens(dayKey(Date.now()), attemptUsage.tokens)

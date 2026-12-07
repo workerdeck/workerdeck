@@ -131,7 +131,6 @@ async function gateway(dir: string, hooks: Hooks = {}) {
     profiles: PROFILES,
     engines: { claude: adapter('claude'), codex: adapter('codex') },
     sessions: { store: createFileSessionRecordStore({ dir: join(dir, 'sessions') }) },
-    parking: { parkDelayMs: 10 },
     historyReader: { read: async () => ({ kind: 'missing' }) },
     goalConfirmWaitMs: 2000,
     ...hooks.options,

@@ -95,10 +95,6 @@ while (!completed && Date.now() < deadline) {
       vfs,
       limits: { timeoutMs: 5000 },
     })
-    if (dispatch.status !== 'settled') {
-      console.log('   dispatch is pending (deferred backend) - not expected for QuickJS')
-      continue
-    }
     const result = dispatch.result
     if (result.status === 'ok') {
       console.log(`   ✅ sandbox returned: ${JSON.stringify(result.output)}`)

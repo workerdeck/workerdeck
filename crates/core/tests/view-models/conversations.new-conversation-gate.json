@@ -45,16 +45,6 @@
       [
         {
           "id": "a",
-          "status": "parked",
-          "cwd": "/work/alpha",
-          "createdAt": 1760000000000,
-          "lastSeq": 0,
-          "pendingPermissionCount": 0
-        }
-      ],
-      [
-        {
-          "id": "a",
           "status": "idle",
           "cwd": "/work/alpha",
           "createdAt": 1760000000000,
@@ -92,10 +82,6 @@
     {
       "enabled": false,
       "reason": "Answer the pending request first"
-    },
-    {
-      "enabled": false,
-      "reason": "Finish or stop the current turn first"
     },
     {
       "enabled": true

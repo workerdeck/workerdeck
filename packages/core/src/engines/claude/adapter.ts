@@ -28,7 +28,7 @@ export const claudeAdapter: EngineAdapter<SessionRunnerConfig> = {
   },
   createRunner({ config, profile, restore, id }) {
     if (restore) {
-      throw new Error('the Claude engine cannot rebuild a parked session')
+      throw new Error('the Claude engine cannot rebuild a session from a snapshot')
     }
     return new SessionRunner({ ...config, instructions: composeInstructions(profile?.session?.instructions, config.instructions) }, id)
   },

@@ -25,7 +25,6 @@ import type { SessionInstructions } from './lib/instructions.ts'
 import type { LocalCommandResult, LocalShellSource } from './lib/local-command.ts'
 import type { PeerDirectory, PeerMention } from './lib/peers.ts'
 import type { ShellAgentWrite, ShellDirectory } from './lib/shells.ts'
-import type { ToolExecutionResult } from './executors/tool-executor.ts'
 import type { GoalDirectory } from './lib/goal-tool.ts'
 
 export type SessionEventListener = (event: SessionEvent) => void
@@ -76,12 +75,6 @@ export type EngineRunnerConfig = CreateSessionRequest & {
 
 export type CounterBase = { activity: number; prose: number }
 
-export type ParkedExecution = {
-  executionId: string
-  toolName: string
-  expiresAt?: number
-}
-
 export type RunnerSnapshot = {
   engine: ProfileEngine
   id: string
@@ -89,7 +82,6 @@ export type RunnerSnapshot = {
   seq: number
   events: SessionEvent[]
   vfs?: Record<string, string>
-  parked: ParkedExecution[]
   state: unknown
 }
 
@@ -168,8 +160,6 @@ export interface Runner {
   // What a confirmed discard-and-cut binds: `revision` moves on every input this runner takes and is never reused
   // by another runner; `peer` when a peer's message may be among the pending.
   inputSnapshot?(): InputSnapshot
-  settleExecution?(executionId: string, result: ToolExecutionResult): boolean
-  park?(): RunnerSnapshot | undefined
   snapshot?(): RunnerSnapshot | undefined
   // A rebuilt engine process may count spend from zero or restore its own running total, and which one it did is
   // only knowable from the first reading it produces. `costState()` is what a park persists so the rebuild can tell

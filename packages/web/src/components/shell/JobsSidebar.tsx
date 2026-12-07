@@ -13,13 +13,12 @@ import { useJobs } from '@/hooks/useJobs.ts'
 export const JOB_STATUS_META: Record<JobStatus, { label: string; variant: BadgeProps['variant']; busy?: boolean }> = {
   queued: { label: 'Queued', variant: 'neutral' },
   running: { label: 'Running', variant: 'info', busy: true },
-  parked: { label: 'Parked', variant: 'accent' },
   succeeded: { label: 'Succeeded', variant: 'success' },
   failed: { label: 'Failed', variant: 'danger' },
   canceled: { label: 'Canceled', variant: 'warning' },
 }
 
-const ACTIVE_JOB_STATUSES: JobStatus[] = ['queued', 'running', 'parked']
+const ACTIVE_JOB_STATUSES: JobStatus[] = ['queued', 'running']
 
 export function JobsSidebar() {
   const navigate = useNavigate()
@@ -157,7 +156,7 @@ export function JobsSidebar() {
 function JobRow({ job, active, onOpen, onChanged }: { job: JobInfo; active: boolean; onOpen: () => void; onChanged: () => void }) {
   const meta = JOB_STATUS_META[job.status]
   // Parked jobs are live too, and cancelling one is how you abandon a wait.
-  const cancellable = job.status === 'queued' || job.status === 'running' || job.status === 'parked'
+  const cancellable = job.status === 'queued' || job.status === 'running'
   const details = [
     formatRelativeTime(job.finishedAt ?? job.startedAt ?? job.createdAt),
     job.cwd.split('/').filter(Boolean).pop() ?? job.cwd,

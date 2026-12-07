@@ -1,4 +1,4 @@
-import { BellRing, CircleAlert, CircleSlash, Moon, PauseCircle } from 'lucide-react'
+import { BellRing, CircleAlert, CircleSlash, Moon } from 'lucide-react'
 import type { SessionRow } from '@workerdeck/protocol'
 import { Spinner } from '../ui/Spinner.tsx'
 import { cn } from '../../lib/utils.ts'
@@ -20,9 +20,6 @@ export function SessionStatusIcon({ row, className }: { row: SessionRow; classNa
     }
     case 'closed': {
       return <CircleSlash className={cn(size, 'text-fg-4')} />
-    }
-    case 'parked': {
-      return <PauseCircle className={cn(size, 'text-fg-3')} />
     }
     default: {
       return <Moon className={cn(size, 'text-fg-4')} />

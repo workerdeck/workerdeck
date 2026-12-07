@@ -126,8 +126,6 @@ export type WorkerServerOptions = {
     store?: SessionRecordStore
   }
   parking?: {
-    parkDelayMs?: number
-    expiredGraceMs?: number
     persistLive?: boolean
     onError?: (error: unknown, context: ParkErrorContext) => void
   }

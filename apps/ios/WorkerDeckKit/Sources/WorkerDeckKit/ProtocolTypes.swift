@@ -30,7 +30,6 @@ public enum SessionStatus: String, Codable, Sendable {
   case running
   case awaitingApproval = "awaiting_approval"
   case idle
-  case parked
   case failed
   case closed
 }

@@ -12,7 +12,6 @@ extension SessionStatus {
     case .running: return "Running"
     case .awaitingApproval: return "Needs approval"
     case .idle: return "Idle"
-    case .parked: return "Parked"
     case .failed: return "Failed"
     case .closed: return "Closed"
     }
@@ -23,7 +22,6 @@ extension SessionStatus {
     case .starting, .running: return .blue
     case .awaitingApproval: return .orange
     case .idle: return .green
-    case .parked: return .purple
     case .failed: return .red
     case .closed: return .secondary
     }
@@ -33,7 +31,7 @@ extension SessionStatus {
   var isBusy: Bool {
     switch self {
     case .starting, .running, .awaitingApproval: return true
-    case .idle, .parked, .failed, .closed: return false
+    case .idle, .failed, .closed: return false
     }
   }
 }

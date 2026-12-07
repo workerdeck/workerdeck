@@ -30,10 +30,6 @@ export class SubscriberSet {
     }
   }
 
-  clear(): void {
-    this.#listeners.clear()
-  }
-
   emit(event: SessionEvent): void {
     for (const [listener, asked] of this.#listeners) {
       try {

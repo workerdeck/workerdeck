@@ -43,7 +43,6 @@ pub enum StatusBadge {
     Working,
     Failed,
     Closed,
-    Parked,
     Asleep,
 }
 
@@ -54,7 +53,6 @@ impl From<vm::StatusBadge> for StatusBadge {
             vm::StatusBadge::Working => StatusBadge::Working,
             vm::StatusBadge::Failed => StatusBadge::Failed,
             vm::StatusBadge::Closed => StatusBadge::Closed,
-            vm::StatusBadge::Parked => StatusBadge::Parked,
             vm::StatusBadge::Asleep => StatusBadge::Asleep,
         }
     }

@@ -363,8 +363,8 @@ export function bannerLines({ url, config, generated, authEnabled, route }: Bann
   }
   lines.push(
     config.stateDir
-      ? `  parked sessions persist in ${join(config.stateDir, 'sessions')}`
-      : '  parked sessions are in memory only - a restart drops them',
+      ? `  session records persist in ${join(config.stateDir, 'sessions')}`
+      : '  session records are in memory only - a restart drops them',
   )
   if (config.configPath) {
     lines.push(`  config ${config.configPath}`)

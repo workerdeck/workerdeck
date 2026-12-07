@@ -4,7 +4,7 @@
 {"type":"event","event":{"type":"execution_dispatched","executionId":"ex-1","toolName":"eval_script","backend":"managed","seq":4,"ts":1760000000000}}
 {"type":"event","event":{"type":"execution_result","executionId":"ex-1","output":{"type":"json","value":{"n":2}},"logs":["[log] hi"],"seq":5,"ts":1760000000000}}
 {"type":"event","event":{"type":"assistant_message","message":{"role":"assistant","content":[{"type":"tool_use","id":"ex-2","name":"eval_script","input":{"script":"wait()"}}]},"parentToolUseId":null,"uuid":"ex-a2","seq":6,"ts":1760000000000}}
-{"type":"event","event":{"type":"execution_dispatched","executionId":"ex-2","toolName":"eval_script","backend":"remote","deferred":true,"seq":7,"ts":1760000000000}}
+{"type":"event","event":{"type":"execution_dispatched","executionId":"ex-2","toolName":"eval_script","backend":"remote","seq":7,"ts":1760000000000}}
 {"type":"event","event":{"type":"assistant_message","message":{"role":"assistant","content":[{"type":"tool_use","id":"ex-3","name":"eval_script","input":{"script":"loop()"}}]},"parentToolUseId":null,"uuid":"ex-a3","seq":8,"ts":1760000000000}}
 {"type":"event","event":{"type":"execution_dispatched","executionId":"ex-3","toolName":"eval_script","backend":"managed","seq":9,"ts":1760000000000}}
 {"type":"event","event":{"type":"execution_failed","executionId":"ex-3","reason":"timeout","error":"guest exceeded its deadline","seq":10,"ts":1760000000000}}

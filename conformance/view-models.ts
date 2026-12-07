@@ -333,7 +333,6 @@ const SESSION_LIST: VmCase[] = [
     calls: [
       [info('a', { status: 'closed', subagents: [sub('x')] })],
       [info('b', { status: 'failed', pendingPermissionCount: 2 })],
-      [info('c', { status: 'parked' })],
       [info('d', { status: 'idle', subagents: [sub('x', { status: 'done' })] })],
       [info('e', { status: 'running', subagents: [sub('x')], pendingPermissionCount: 1 })],
     ],
@@ -1329,7 +1328,6 @@ const CONVERSATIONS: VmCase[] = [
       [info('a', { status: 'running' })],
       [info('a', { status: 'starting' })],
       [info('a', { status: 'awaiting_approval' })],
-      [info('a', { status: 'parked' })],
       [info('a', { status: 'idle', sdkSessionId: 'sdk' })],
       [info('a', { status: 'idle', numTurns: 2 })],
     ],

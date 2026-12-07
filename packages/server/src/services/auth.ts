@@ -63,7 +63,7 @@ export function createAuthService(deps: {
     }
     return canSee(auth, {
       id: job.sessionId ?? job.id,
-      status: job.status === 'running' ? 'running' : job.status === 'parked' ? 'parked' : job.status === 'queued' ? 'starting' : 'closed',
+      status: job.status === 'running' ? 'running' : job.status === 'queued' ? 'starting' : 'closed',
       cwd: job.cwd,
       profile: job.profile,
       createdAt: job.createdAt,

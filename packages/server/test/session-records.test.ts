@@ -36,7 +36,7 @@ function dormant(id: string, config: Partial<SessionRunnerConfig> = {}): Dormant
 }
 
 function historyEntry(n: number, endedAt: number): ConversationEntry {
-  return { n, engine: 'claude', cwd: '/tmp/project', startedAt: 0, endedAt, executions: [], auth: {} }
+  return { n, engine: 'claude', cwd: '/tmp/project', startedAt: 0, endedAt, auth: {} }
 }
 
 function ledger(id: string, conversation = 1): SessionRecord {
@@ -54,11 +54,11 @@ describe('SessionRecords', () => {
     expect(saved?.runtime?.kind).toBe('dormant')
     expect(saved?.running).toEqual({ cwd: '/tmp/project', model: 'opus' })
 
-    expect(await records.clearRuntime('s1', 1, 'resumed')).toBe(true)
+    expect(await records.clearRuntime('s1', 1)).toBe(true)
     const cleared = await records.get('s1')
     expect(cleared?.runtime).toBeUndefined()
     expect(cleared).toMatchObject({ owner: 'tobias', conversations: [{ n: 1, endedAt: 5 }] })
-    expect(await records.clearRuntime('s1', 1, 'resumed')).toBe(false)
+    expect(await records.clearRuntime('s1', 1)).toBe(false)
   })
 
   it('hands the record lifetime counts to every runtime it reads, never storing them in the runtime itself', async () => {
@@ -74,7 +74,7 @@ describe('SessionRecords', () => {
     expect((await runtimes.get('s1'))?.config.counterBase).toEqual({ activity: 40, prose: 9 })
     expect((await runtimes.list())[0]?.config.counterBase).toEqual({ activity: 40, prose: 9 })
 
-    expect(await runtimes.delete('s1', 2, 'resumed')).toBe(true)
+    expect(await runtimes.delete('s1', 2)).toBe(true)
     expect((await records.get('s1'))?.counters).toEqual({ activity: 40, prose: 9 })
   })
 

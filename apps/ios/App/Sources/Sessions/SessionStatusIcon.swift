@@ -48,13 +48,10 @@ struct SessionStatusIcon: View {
     switch status {
     case .failed: return "exclamationmark.circle.fill"
     case .closed: return "slash.circle"
-    case .parked: return "pause.circle.fill"
     default: return "moon.fill"
     }
   }
 
-  // Parked is neutral, not purple: the dashboard spends no hue on it, and a
-  // colour here says a parked session wants something when it wants nothing.
   private var tint: Color {
     switch status {
     case .failed: return .red

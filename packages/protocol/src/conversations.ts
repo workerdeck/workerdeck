@@ -74,8 +74,7 @@ export function newConversationGate(info: Pick<SessionInfo, 'status' | 'sdkSessi
   }
   switch (info.status) {
     case 'running':
-    case 'starting':
-    case 'parked': {
+    case 'starting': {
       return { enabled: false, reason: 'Finish or stop the current turn first' }
     }
     case 'awaiting_approval': {

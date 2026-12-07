@@ -11,7 +11,6 @@ import { parseSessionRoute } from '../lib/parse-route.ts'
 import type { AuthContext } from '../services/auth.ts'
 import { WorktreeService } from '../services/worktrees.ts'
 import { handleAgents } from './agents.ts'
-import { handleExecutionResult } from './executions.ts'
 import { handleHostFiles } from './fs.ts'
 import { handleJobs } from './jobs.ts'
 import { handleOwnerRename } from './owners.ts'
@@ -104,11 +103,6 @@ export function httpRoutes(ctx: ServerContext): HttpRoute[] {
       match: pathWhere((pathname) => pathname === base + '/owners/rename'),
       auth: 'operator',
       handler: (req, res) => handleOwnerRename(ctx, req, res),
-    }),
-    route({
-      match: pathWhere((pathname) => pathname.startsWith(base + '/executions/')),
-      auth: 'any',
-      handler: (req, res, pathname, auth) => handleExecutionResult(ctx, req, res, pathname, auth),
     }),
     route({
       match: pathWhere((pathname) => pathname === base + '/meta'),

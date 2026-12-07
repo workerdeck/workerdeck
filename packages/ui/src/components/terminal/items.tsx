@@ -192,7 +192,6 @@ export function ThinkingRow({ item }: { item: Extract<TranscriptItem, { kind: 't
 const TOOL_TONE: Record<string, Tone> = {
   running: 'blue',
   pending: 'blue',
-  deferred: 'yellow',
   settled: 'dim',
   failed: 'red',
 }

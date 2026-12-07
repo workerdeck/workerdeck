@@ -102,7 +102,6 @@ async function gateway(dir: string, hooks: Hooks = {}) {
     profiles: PROFILES,
     engines: { claude: adapter('claude'), codex: adapter('codex') },
     sessions: { store: hooks.store ?? createFileSessionRecordStore({ dir: join(dir, 'sessions') }) },
-    parking: { parkDelayMs: 10 },
     historyReader: {
       read: async (target) => ({ kind: 'ok', events: [{ type: 'user_message', text: `from ${target.engineSessionId}` }] as never }),
     },
@@ -348,19 +347,6 @@ describe('conversation cut under a stable id', () => {
     expect((await call(base, `/sessions/${id}/conversations`)).body.conversation).toBe(2)
   })
 
-  it('refuses a late execution result for an ended conversation with its own error', async () => {
-    const dir = await fixture.stateDir()
-    const { server, base, built } = await gateway(dir)
-    const id = await create(base)
-    await settled(server, id)
-    built[0]!.emit({ type: 'execution_dispatched', executionId: 'x1', toolName: 'tool', backend: 'server', deferred: true })
-    built[0]!.emit({ type: 'execution_failed', executionId: 'x1', reason: 'timeout', error: 'late' })
-    await call(base, `/sessions/${id}/conversations`, 'POST', { expectedGeneration: 1 })
-    const late = await call(base, '/executions/x1/result', 'POST', { status: 'ok', output: { value: 1 } })
-    expect(late.status).toBe(409)
-    expect(late.body.error).toContain('conversation 1')
-  })
-
   it('authorizes history by its frozen projection across a scope change', async () => {
     const dir = await fixture.stateDir()
     const { server, base } = await gateway(dir, { scoped: true })
@@ -489,7 +475,7 @@ describe('conversation cut on the one session record', () => {
     const runtime = (await first.server.records.get(id))?.runtime as DormantSessionRecord
     expect(runtime).toMatchObject({ kind: 'dormant', info: { conversation: 2, epoch: 1 } })
     expect(runtime.sdkSessionId).toBeUndefined()
-    expect(await first.server.records.runtimeStore().delete(id, 2, 'resumed')).toBe(true)
+    expect(await first.server.records.runtimeStore().delete(id, 2)).toBe(true)
   })
 
   it('turns a crash while sending the pending prompt into uncertain, then sends or dismisses it on request', async () => {

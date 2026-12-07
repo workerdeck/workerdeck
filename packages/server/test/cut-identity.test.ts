@@ -115,7 +115,6 @@ async function gateway(dir: string, hooks: Hooks = {}) {
     engines: { claude: adapter('claude'), codex: adapter('codex') },
     sessions: { store: createFileSessionRecordStore({ dir: join(dir, 'sessions') }) },
     agentStore: createFileAgentStore(join(dir, 'agents.json')),
-    parking: { parkDelayMs: 10 },
     historyReader: {
       read: async (target) => ({ kind: 'ok', events: [{ type: 'user_message', text: `from ${target.engineSessionId}` }] as never }),
     },
@@ -444,7 +443,7 @@ describe('history under its frozen auth across an owner move', () => {
   it('erases a past conversation for an operator: n kept as unavailable, the engine store never read again, n never reused', async () => {
     const dir = await fixture.stateDir()
     const reads: string[] = []
-    const { server, base, built } = await gateway(dir, {
+    const { server, base } = await gateway(dir, {
       options: {
         historyReader: {
           read: async (target) => {
@@ -456,7 +455,6 @@ describe('history under its frozen auth across an owner move', () => {
     })
     const id = await createPlain(base)
     await settled(server, id)
-    built[0]!.emit({ type: 'execution_dispatched', executionId: 'erase-x', toolName: 'tool', backend: 'server', deferred: true })
     expect((await cut(base, id, 1)).status).toBe(200)
     await settled(server, id)
     expect((await call(base, `/sessions/${id}/conversations/1`)).body.events).toHaveLength(1)
@@ -484,8 +482,6 @@ describe('history under its frozen auth across an owner move', () => {
     for (const key of ['engineSessionId', 'engineHome', 'snapshot', 'running', 'title', 'costUsd']) {
       expect(entry).not.toHaveProperty(key)
     }
-    expect(before.executions).toEqual(['erase-x'])
-    expect(server.cuts.endedExecution('erase-x')?.entry).toEqual(entry)
     const read = await call(base, `/sessions/${id}/conversations/1`)
     expect(read).toMatchObject({ status: 200, body: { events: [], info: { conversation: 1, transcript: 'unavailable' } } })
     expect(reads).toHaveLength(1)
@@ -837,8 +833,8 @@ describe('owner authority on the record', () => {
   })
 })
 
-describe('owner rename against a cut and ended executions', () => {
-  it('waits for a cut whose successor is still starting, then renames its live runner and parked config too', async () => {
+describe('owner rename against a cut', () => {
+  it('waits for a cut whose successor is still starting, then renames its live runner and stored config too', async () => {
     const dir = await fixture.stateDir()
     const held = deferred()
     let target = ''
@@ -869,21 +865,6 @@ describe('owner rename against a cut and ended executions', () => {
     await server.parking.flush()
     expect(JSON.stringify(await server.records.get(target))).not.toContain('"alice"')
     expect((await call(base, `/sessions/${target}`, 'GET', undefined, { token: 'bob' })).status).toBe(200)
-  })
-
-  it('authorizes a late result of an ended conversation by the renamed owner at once', async () => {
-    const dir = await fixture.stateDir()
-    const { server, base, built } = await gateway(dir, { owners: true })
-    const id = (await createNamed(base, 'Atlas', { owner: 'alice' }, {}, 'operator')).id
-    await settled(server, id)
-    built[0]!.emit({ type: 'execution_dispatched', executionId: 'x-r', toolName: 'tool', backend: 'server', deferred: true } as never)
-    expect((await cut(base, id, 1, {}, 'operator')).status).toBe(200)
-    await settled(server, id)
-    const result = { status: 'ok', output: { value: 1 } }
-    expect((await call(base, '/executions/x-r/result', 'POST', result, { token: 'alice' })).status).toBe(409)
-    expect((await call(base, '/owners/rename', 'POST', { from: 'alice', to: 'bob' }, { token: 'operator' })).status).toBe(200)
-    expect((await call(base, '/executions/x-r/result', 'POST', result, { token: 'bob' })).status).toBe(409)
-    expect((await call(base, '/executions/x-r/result', 'POST', result, { token: 'alice' })).status).toBe(404)
   })
 })
 

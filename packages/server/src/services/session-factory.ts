@@ -228,7 +228,7 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
   const withScope = (config: SessionRunnerConfig, scope: Record<string, string> | undefined): SessionRunnerConfig =>
     scope === undefined ? config : { ...config, scope }
 
-  // The gateway's default reaches every engine through the config, so a runner rebuilt from a parked
+  // The gateway's default reaches every engine through the config, so a runner rebuilt from a stored
   // record gets the same deadline policy as the one it replaces.
   const withApprovalDefault = (config: SessionRunnerConfig): SessionRunnerConfig =>
     deps.approvalTimeoutMs === undefined ? config : { ...config, defaultApprovalTimeoutMs: deps.approvalTimeoutMs }
@@ -281,7 +281,7 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
       throw new Error(`unknown profile: ${name}`)
     }
     const capabilities = profile?.capabilities ?? (profile ? offeredCapabilities(profile, adapterFor(profile.engine).capabilities) : adapterFor(undefined).capabilities)
-    // Applied here rather than in buildRunnerConfig so a parked record, which stores its config, gets it too. The shell
+    // Applied here rather than in buildRunnerConfig so a stored record, which keeps its config, gets it too. The shell
     // tools are offered only where a shell of this session's could exist at all: enabled on the gateway, host cwd
     // engine. The write tools need, on top, the gateway's say-so and a session an operator created; both are read
     // afresh on every build, so a record never carries a stale grant.
@@ -298,7 +298,7 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
     delete config.shellPropose
     delete config.effortDefaults
     if (profile) {
-      // Read on every build and never stored: `env` is transient, so a parked record cannot carry the token to disk.
+      // Read on every build and never stored: `env` is transient, so a stored record cannot carry the token to disk.
       const env = config.env ?? process.env
       const withAccount = accountSessionEnv(profile, env, { requireApiKey: deps.requireApiKey })
       if (withAccount !== env) {
@@ -346,7 +346,7 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
       profile && isProviderProfile(profile)
         ? // Non-null: startup refuses a provider profile when no factory was wired.
           await deps.createEngineRunner!({ config, profile, restore, id })
-        : // The in-repo adapters refuse `restore` themselves - neither binary can rebuild a parked session.
+        : // The in-repo adapters refuse `restore` themselves - neither binary can rebuild a session from a snapshot.
           await adapterFor(profile?.engine).createRunner({ config, profile, restore, id })
     const reported = runner.info().scope
     if (!sameScope(reported, config.scope)) {

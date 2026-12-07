@@ -40,7 +40,6 @@ async function startGateway(dir: string) {
     allowUnauthenticated: true,
     allowedCwdRoots: ['/tmp'],
     sessions: { store: createFileSessionRecordStore({ dir }) },
-    parking: { parkDelayMs: 10 },
     buildRunnerConfig: (req) => ({ ...req, queryFn: harness.queryFn, instructions: builderInstructions(req.meta) }),
   })
   servers.push(server)

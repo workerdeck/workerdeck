@@ -94,8 +94,7 @@ export function JobView() {
 
 function JobHeader({ job, onChanged, actions }: { job: JobInfo; onChanged: () => void; actions?: ReactNode }) {
   const meta = JOB_STATUS_META[job.status]
-  // Parked jobs are live too, and cancelling one is how you abandon a wait.
-  const cancellable = job.status === 'queued' || job.status === 'running' || job.status === 'parked'
+  const cancellable = job.status === 'queued' || job.status === 'running'
   const cancel = async () => {
     try {
       await client()!.cancelJob(job.id)

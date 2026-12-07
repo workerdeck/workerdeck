@@ -159,7 +159,6 @@ async function gateway(dir: string, hooks: Hooks = {}) {
     profiles: PROFILES,
     engines: { claude: adapter },
     sessions: { store: hooks.store ?? createFileSessionRecordStore({ dir: join(dir, 'sessions') }) },
-    parking: { parkDelayMs: 10 },
     historyReader: { read: async () => ({ kind: 'missing' }) },
     ...hooks.options,
   })
@@ -856,51 +855,6 @@ describe('a door that asked n while another door cut', () => {
     expect(await server.cuts.clearOnIdle(next, 'context_reset')).toBeUndefined()
     next.settle()
     await eventually(async () => expect((await server.records.get(id))?.conversation).toBe(3))
-  })
-})
-
-describe('execution results across the cut', () => {
-  function dispatch(runner: Engine, executionId: string): void {
-    runner.emit({ type: 'execution_dispatched', executionId, toolName: 'tool', backend: 'server', deferred: true })
-    runner.emit({ type: 'execution_failed', executionId, reason: 'timeout', error: 'late' })
-  }
-
-  it('refuses a result while the cut is under way, then refuses it for the ended conversation with its own error', async () => {
-    const dir = await fixture.stateDir()
-    const { store, reached, release } = holdingStore(dir, (record) => record.cut?.phase === 'committed' && record.cut.from > 0)
-    const { server, base, built } = await gateway(dir, { store })
-    const id = await create(base)
-    await settled(server, id)
-    built[0]!.emit({ type: 'execution_dispatched', executionId: 'x-1', toolName: 'tool', backend: 'server', deferred: true })
-    const pending = cut(base, id, 1)
-    await reached
-    const during = await call(base, '/executions/x-1/result', 'POST', { status: 'ok', output: { value: 1 } })
-    expect(during).toMatchObject({ status: 409, body: { error: CUT_IN_PROGRESS } })
-    release()
-    expect((await pending).status).toBe(200)
-    await settled(server, id)
-    const late = await call(base, '/executions/x-1/result', 'POST', { status: 'failed', reason: 'timeout', error: 'late' })
-    expect(late).toMatchObject({ status: 409, body: { error: 'execution belongs to conversation 1, which has ended' } })
-    const unknown = await call(base, '/executions/x-unknown/result', 'POST', { status: 'ok', output: { value: 1 } })
-    expect(unknown.status).toBe(404)
-    expect(built[1]!.calls).toEqual([])
-  })
-
-  it('answers a scoped caller who could see the ended conversation with 409, and anyone else with 404', async () => {
-    const dir = await fixture.stateDir()
-    const { server, base, built } = await gateway(dir, { scoped: true })
-    const id = await create(base, {}, 'tenant-a')
-    await settled(server, id)
-    dispatch(built[0]!, 'x-2')
-    expect((await cut(base, id, 1, 'tenant-a')).status).toBe(200)
-    await settled(server, id)
-    const result = { status: 'ok', output: { value: 1 } }
-    const owner = await call(base, '/executions/x-2/result', 'POST', result, bearer('tenant-a'))
-    expect(owner).toMatchObject({ status: 409, body: { error: expect.stringContaining('conversation 1') } })
-    const operator = await call(base, '/executions/x-2/result', 'POST', result, bearer('operator'))
-    expect(operator.status).toBe(409)
-    const stranger = await call(base, '/executions/x-2/result', 'POST', result, bearer('tenant-b'))
-    expect(stranger).toMatchObject({ status: 404, body: { error: 'execution not found' } })
   })
 })
 

@@ -3,24 +3,24 @@ import type { Runner, SessionRunnerConfig } from '@workerdeck/core'
 import { SessionParkManager, type StoredSessionRecord } from '../src/index.ts'
 import { drained, runtimeStore, until } from './helpers.ts'
 import { SessionRegistry } from '../src/services/registry.ts'
-import { ParkableRunner } from './parkable-runner.ts'
+import { SnapshotRunner } from './snapshot-runner.ts'
 
 const config: SessionRunnerConfig = { cwd: '/tmp/project', profile: 'kimi', owner: 'ruli' }
 
 function rig(rebuild: (record: StoredSessionRecord) => Promise<Runner> = async (record) => restored(record)) {
   const store = runtimeStore()
   const registry = new SessionRegistry()
-  const parking = new SessionParkManager({ registry, store, rebuild, attachedCount: () => 0, persistLive: true })
+  const parking = new SessionParkManager({ registry, store, rebuild, persistLive: true })
   return { store, registry, parking }
 }
 
-function restored(record: StoredSessionRecord): ParkableRunner {
-  return new ParkableRunner(record.id, record.config, 'snapshot' in record ? record.snapshot : undefined)
+function restored(record: StoredSessionRecord): SnapshotRunner {
+  return new SnapshotRunner(record.id, record.config, 'snapshot' in record ? record.snapshot : undefined)
 }
 
 async function liveRecord(): Promise<StoredSessionRecord> {
   const { store, registry, parking } = rig()
-  const runner = new ParkableRunner('s1', config)
+  const runner = new SnapshotRunner('s1', config)
   registry.register(runner)
   parking.remember(runner.id, config)
   parking.touch(runner)
@@ -35,7 +35,7 @@ function owners(record: StoredSessionRecord | null) {
 describe('owner rename against parking', () => {
   it("rewrites a live session's stored record, even with a write-through queued ahead of it", async () => {
     const { store, registry, parking } = rig()
-    const runner = new ParkableRunner('s1', config)
+    const runner = new SnapshotRunner('s1', config)
     registry.register(runner)
     parking.remember(runner.id, config)
     parking.touch(runner)
@@ -70,10 +70,9 @@ describe('owner rename against parking', () => {
       registry,
       store,
       rebuild: async (r) => restored(r),
-      attachedCount: () => 0,
       persistLive: true,
     })
-    const runner = new ParkableRunner('s1', config)
+    const runner = new SnapshotRunner('s1', config)
     registry.register(runner)
     parking.remember(runner.id, config)
     parking.touch(runner)

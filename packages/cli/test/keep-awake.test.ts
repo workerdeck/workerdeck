@@ -17,7 +17,7 @@ describe('sessionsNeedTheMachine', () => {
   })
 
   it('releases for a session waiting on an approval, and every state with no turn in flight', () => {
-    for (const status of ['awaiting_approval', 'idle', 'parked', 'failed', 'closed'] as const) {
+    for (const status of ['awaiting_approval', 'idle', 'failed', 'closed'] as const) {
       expect(sessionsNeedTheMachine([session(status)])).toBe(false)
     }
     expect(sessionsNeedTheMachine([])).toBe(false)

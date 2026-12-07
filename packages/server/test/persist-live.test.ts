@@ -3,7 +3,7 @@ import WebSocket from 'ws'
 import type { ProfileInfo, SessionEvent, SessionInfo } from '@workerdeck/protocol'
 import { createWorkerServer, type WorkerServer } from '../src/index.ts'
 import { eventually, fileRuntimeStore, gatewayFixture, type RuntimeStore } from './helpers.ts'
-import { ParkableRunner } from './parkable-runner.ts'
+import { SnapshotRunner } from './snapshot-runner.ts'
 
 function profile(name: string): ProfileInfo {
   return {
@@ -16,22 +16,22 @@ function profile(name: string): ProfileInfo {
 type Gateway = {
   server: WorkerServer
   base: string
-  built: ParkableRunner[]
+  built: SnapshotRunner[]
 }
 
 const { servers, stateDir, cleanup } = gatewayFixture('wd-live-')
 afterEach(cleanup)
 
 async function startGateway(store: RuntimeStore, persistLive = true): Promise<Gateway> {
-  const built: ParkableRunner[] = []
+  const built: SnapshotRunner[] = []
   const server = createWorkerServer({
     allowUnauthenticated: true,
     allowedCwdRoots: ['/tmp'],
     profiles: [profile('agent')],
     sessions: { store: store.records },
-    parking: { parkDelayMs: 10, persistLive },
+    parking: { persistLive },
     createEngineRunner: ({ config, id, restore }) => {
-      const runner = new ParkableRunner(id ?? `session-${built.length + 1}`, config, restore)
+      const runner = new SnapshotRunner(id ?? `session-${built.length + 1}`, config, restore)
       built.push(runner)
       return runner
     },
@@ -52,22 +52,6 @@ async function create(base: string, scope?: Record<string, string>, prompt?: str
 
 async function list(base: string): Promise<SessionInfo[]> {
   return ((await (await fetch(`${base}/sessions`)).json()) as { sessions: SessionInfo[] }).sessions
-}
-
-async function openSocket(base: string, id: string): Promise<{ socket: WebSocket; events: SessionEvent[] }> {
-  const socket = new WebSocket(`${base.replace('http', 'ws')}/sessions/${id}/ws`)
-  const events: SessionEvent[] = []
-  socket.on('message', (raw) => {
-    const frame = JSON.parse(String(raw)) as { type: string; event?: SessionEvent }
-    if (frame.type === 'event' && frame.event) {
-      events.push(frame.event)
-    }
-  })
-  await new Promise<void>((resolve, reject) => {
-    socket.on('open', () => resolve())
-    socket.on('error', reject)
-  })
-  return { socket, events }
 }
 
 async function attach(base: string, id: string): Promise<SessionEvent[]> {
@@ -136,20 +120,6 @@ describe('live sessions that survive a restart', () => {
     })
   })
 
-  it('keeps a session whose first turn parks before it ends', async () => {
-    const store = await stateDir().then((dir) => fileRuntimeStore(dir))
-    const gateway = await startGateway(store)
-    const session = await create(gateway.base, undefined, 'hello')
-    gateway.built[0]!.defer('exec-1')
-
-    await eventually(async () => {
-      const record = await store.records.get(session.id)
-      expect(record?.runtime?.kind).toBe('parked')
-      expect(record?.cut).toBeUndefined()
-      expect(record?.startFailed).toBeUndefined()
-    })
-  })
-
   it('writes nothing at all when the option is off', async () => {
     const store = await stateDir().then((dir) => fileRuntimeStore(dir))
     const gateway = await startGateway(store, false)
@@ -158,28 +128,6 @@ describe('live sessions that survive a restart', () => {
 
     await gateway.server.parking.flush()
     expect(await store.get(session.id)).toBeNull()
-  })
-
-  it('records the session as idle whatever it was doing at the time', async () => {
-    const store = await stateDir().then((dir) => fileRuntimeStore(dir))
-    const gateway = await startGateway(store)
-    const session = await create(gateway.base)
-    const runner = gateway.built[0]!
-    runner.turn('hello', 'hi')
-    // The attached client is the premise: without one, `#park` wins the `status_changed` and this is a park, not a live record.
-    const client = await openSocket(gateway.base, session.id)
-    runner.defer('exec-1')
-    expect(runner.info().status).toBe('parked')
-    runner.changeModel('other-model')
-
-    await eventually(async () => {
-      const record = await store.get(session.id)
-      // The end of the turn already wrote a live idle record: only the one with the deferred execution is this one.
-      expect(record && 'executions' in record ? record.executions : []).toHaveLength(1)
-      expect(record?.kind).toBe('live')
-      expect(record?.info.status).toBe('idle')
-    })
-    client.socket.close()
   })
 
   it('brings the whole session back after a restart: transcript, history, files, scope', async () => {

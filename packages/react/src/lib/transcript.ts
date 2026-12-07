@@ -57,7 +57,7 @@ export type TranscriptItem =
       parentToolUseId: string | null
       // The event's own `ts`, never a receive time - replay-stable, stamped at creation only; absent reads as "no elapsed", never as the epoch.
       ts?: number
-      status: 'running' | 'pending' | 'deferred' | 'settled' | 'failed'
+      status: 'running' | 'pending' | 'settled' | 'failed'
       result?: {
         text: string
         isError: boolean
@@ -755,7 +755,7 @@ export function applyEvent(state: TranscriptState, event: SessionEvent): Transcr
           item.kind === 'tool_call' && item.id === event.executionId
             ? {
                 ...item,
-                status: event.deferred ? 'deferred' : 'pending',
+                status: 'pending',
                 executionId: event.executionId,
                 backend: event.backend,
               }

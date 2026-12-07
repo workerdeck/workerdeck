@@ -59,9 +59,6 @@ async function renameSession(ctx: ServerContext, id: string, from: string, to: s
   if (!renamed) {
     return false
   }
-  for (const entry of renamed.conversations) {
-    ctx.cuts.refreshEntry(id, entry)
-  }
   const live = ctx.registry.get(id)
   if (live?.info().owner === from) {
     live.setOwner?.(to)

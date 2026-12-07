@@ -43,8 +43,6 @@ export type CutSocket = {
   drop: () => void
 }
 
-export type EndedExecution = { id: string; entry: ConversationEntry }
-
 export type CutGuard = (record: SessionRecord | null) => Promise<void> | void
 
 export type CutFault = 'commit' | 'start' | 'after-stop' | 'after-commit'
@@ -76,8 +74,6 @@ export class ConversationCuts {
   #sockets = new Map<string, Set<CutSocket>>()
   // Inside a cut's gate an announcement waits for the ungate: a client acting on it must not meet CUT_IN_PROGRESS.
   #announcing = new Map<string, { conversation: number; epoch: number } | null>()
-  #ended = new Map<string, EndedExecution>()
-  #leaving = new Map<string, string>()
   #queued = new Map<string, { runner: Runner; leave: (why?: string) => void }>()
   #waiting = new Map<string, CutOutcome[]>()
   #failedStarts = new Set<string>()
@@ -122,21 +118,6 @@ export class ConversationCuts {
     return () => {
       set.delete(socket)
     }
-  }
-
-  // A rewritten entry replaces the cached one its executions authorize against: an erase (its 409 kept, nothing of the
-  // erased payload behind it) or an owner rename.
-  refreshEntry(id: string, entry: ConversationEntry): void {
-    this.#remember(id, entry)
-  }
-
-  endedExecution(executionId: string): EndedExecution | undefined {
-    return this.#ended.get(executionId)
-  }
-
-  // The session of an execution whose conversation is being cut: parking forgot it at the stop, the history has not got it yet.
-  leavingExecution(executionId: string): string | undefined {
-    return this.#leaving.get(executionId)
   }
 
   // `guard` runs inside the lifecycle lock on the record as it is then: the caller's own check of the current
@@ -356,7 +337,7 @@ export class ConversationCuts {
       fail(409, message, UNCONFIRMED_INPUT_CODE, unconfirmedDetails(live, conversation))
     }
     if (stored && !isDormant(stored)) {
-      fail(409, 'the session is parked mid-turn')
+      fail(409, 'the session is asleep; open it before starting a new conversation')
     }
     const target = this.#target(record?.requested ?? record?.running ?? stored?.config ?? ctx.parking.configOf(id), request.target)
 
@@ -368,10 +349,7 @@ export class ConversationCuts {
       if (ctx.registry.get(id) !== live) {
         fail(409, WOKE_DURING_CUT)
       }
-      const entry = orphan ? orphanEntry(orphan, info, ctx.parking.executionsOf(id)) : await this.#capture(id, record, conversation)
-      for (const executionId of entry.executions) {
-        this.#leaving.set(executionId, id)
-      }
+      const entry = orphan ? orphanEntry(orphan, info) : await this.#capture(id, record, conversation)
       const cut: SessionCut = {
         from: conversation,
         to: conversation + 1,
@@ -403,15 +381,9 @@ export class ConversationCuts {
         this.#drop(id)
         throw error
       }
-      this.#remember(id, entry)
       this.#fault('after-commit')
       return await this.#startCommitted(committed)
     } finally {
-      for (const [executionId, owner] of this.#leaving) {
-        if (owner === id) {
-          this.#leaving.delete(executionId)
-        }
-      }
       ctx.locks.ungate(id)
       if (!this.#failedStarts.has(id)) {
         ctx.parking.unfence(id)
@@ -428,9 +400,6 @@ export class ConversationCuts {
   async recover(onError: (error: unknown) => void): Promise<void> {
     const ctx = this.#ctx
     for (const record of await ctx.records.list()) {
-      for (const entry of record.conversations) {
-        this.#remember(record.id, entry)
-      }
       try {
         await ctx.locks.run([record.id], async () => {
           const current = await ctx.records.get(record.id)
@@ -525,9 +494,6 @@ export class ConversationCuts {
         } = current ?? freshRecord(id)
         return { ...rest, conversations: entry ? [...rest.conversations, entry] : rest.conversations, closedAt: Date.now() }
       })
-      if (entry) {
-        this.#remember(id, entry)
-      }
       closed = true
     } finally {
       if (closed || !options.holdOnFailure) {
@@ -608,7 +574,6 @@ export class ConversationCuts {
       ...(info.totalCostUsd === undefined ? {} : { costUsd: info.totalCostUsd }),
       startedAt: record?.conversations.at(-1)?.endedAt ?? record?.createdAt ?? info.createdAt,
       endedAt: Date.now(),
-      executions: ctx.parking.executionsOf(id),
       auth: { ...(info.owner ? { owner: info.owner } : {}), ...(info.scope ? { scope: info.scope } : {}) },
     }
   }
@@ -628,7 +593,6 @@ export class ConversationCuts {
       }
       live.close('server')
     }
-    ctx.parking.dropExecutions(id)
   }
 
   // The intent stays until the successor is durable: a runtime for n+1 that names its engine conversation (or a live
@@ -747,7 +711,7 @@ export class ConversationCuts {
       return false
     }
     if (!resumable) {
-      return runtime.kind === 'live' || runtime.kind === 'parked'
+      return runtime.kind === 'live'
     }
     const named = runner.info().sdkSessionId
     if (named === undefined) {
@@ -890,12 +854,6 @@ export class ConversationCuts {
     return model === undefined ? next : { ...next, model }
   }
 
-  #remember(id: string, entry: ConversationEntry): void {
-    for (const executionId of entry.executions) {
-      this.#ended.set(executionId, { id, entry: withoutSnapshot(entry) })
-    }
-  }
-
   // A closed generation never starts an engine: its intent stays for the next generation's recovery.
   #refuseClosed(): void {
     if (this.#closed) {
@@ -933,11 +891,6 @@ const NOT_OWNED = new Error("the intent is no longer this generation's")
 
 function generationEnded(error: unknown): boolean {
   return error instanceof HttpError && error.message === GENERATION_ENDED
-}
-
-function withoutSnapshot(entry: ConversationEntry): ConversationEntry {
-  const { snapshot: _snapshot, ...rest } = entry
-  return rest
 }
 
 function withoutPendingPrompt(record: SessionRecord): SessionRecord {
@@ -995,7 +948,7 @@ function unconfirmedDetails(runner: Runner, conversation: number): Omit<Unconfir
 // The runner's counts already include the base it was built with; the max keeps a stored row that predates it from
 // walking the lifetime back.
 // The conversation's engine id went with its runtime: the entry names nothing to read back.
-function orphanEntry(record: SessionRecord, info: SessionInfo, executions: string[]): ConversationEntry {
+function orphanEntry(record: SessionRecord, info: SessionInfo): ConversationEntry {
   const running = record.running!
   return {
     n: record.conversation,
@@ -1007,7 +960,6 @@ function orphanEntry(record: SessionRecord, info: SessionInfo, executions: strin
     ...(info.title ? { title: info.title } : {}),
     startedAt: record.conversations.at(-1)?.endedAt ?? record.createdAt,
     endedAt: Date.now(),
-    executions,
     auth: { ...(info.owner ? { owner: info.owner } : {}), ...(info.scope ? { scope: info.scope } : {}) },
     transcript: 'unavailable',
   }
@@ -1059,7 +1011,7 @@ function startupOf(ctx: ServerContext, runner: Runner, wantsIdentity: boolean): 
         reason = event.message
       }
       check()
-      // An engine lifts its turn, or parks, only after the event that ends it: looked at again once that is done.
+      // An engine lifts its turn only after the event that ends it: looked at again once that is done.
       if (!done) {
         queueMicrotask(check)
       }
@@ -1072,13 +1024,12 @@ function startupOf(ctx: ServerContext, runner: Runner, wantsIdentity: boolean): 
 }
 
 // A live-persisting engine without resume is durable only through a snapshot, which it cannot take while a turn runs:
-// a start with a prompt is not ready to be checked until the prompt's turn ends or parks.
+// a start with a prompt is not ready to be checked until the prompt's turn ends.
 function snapshotTakeable(ctx: ServerContext, runner: Runner, resumable: boolean): boolean {
   if (resumable || !ctx.parking.persistsLive(runner)) {
     return true
   }
-  const status = runner.info().status
-  return status === 'parked' || (status !== 'running' && runner.snapshot?.() !== undefined)
+  return runner.info().status !== 'running' && runner.snapshot?.() !== undefined
 }
 
 async function within<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {

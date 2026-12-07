@@ -28,7 +28,7 @@ export { AttachedClients } from './services/attached-clients.ts'
 export { SessionParkManager } from './services/parking.ts'
 export type { SessionParkOptions } from './services/parking.ts'
 export { isDormant, toDurableRecord } from './services/session-store.ts'
-export type { ParkedSessionRecord, SessionStore, StoredSessionRecord } from './services/session-store.ts'
+export type { LiveSessionRecord, SessionStore, StoredSessionRecord } from './services/session-store.ts'
 export {
   createFileSessionRecordStore,
   MemorySessionRecordStore,

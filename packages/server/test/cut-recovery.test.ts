@@ -91,7 +91,6 @@ function build(dir: string, hooks: Hooks = {}) {
     profiles: [{ name: 'claude-r', engine: 'claude', configDir }],
     engines: { claude: adapter },
     sessions: { store: hooks.store ? hooks.store(inner) : inner },
-    parking: { parkDelayMs: 10 },
     onDiagnostic: (error, where) => diagnostics.push({ error, where }),
     ...hooks.options,
   })
@@ -548,8 +547,7 @@ describe('the write token across a cut and a restart', () => {
     const stale: DormantSessionRecord = { ...(before.runtime as DormantSessionRecord), sdkSessionId: old.engineName }
     const runtime = second.server.records.runtimeStore()
     await expect(runtime.save({ ...stale, info: { ...stale.info, conversation: 1 } })).rejects.toBeInstanceOf(StaleConversationError)
-    await expect(runtime.delete(id, 1, 'ended')).rejects.toBeInstanceOf(StaleConversationError)
-    await expect(runtime.delete(id, 1, 'resumed')).rejects.toBeInstanceOf(StaleConversationError)
+    await expect(runtime.delete(id, 1)).rejects.toBeInstanceOf(StaleConversationError)
     const after = await onDisk(dir, id)
     expect(after).toEqual(before)
     expect(after.runtime).toMatchObject({ sdkSessionId: second.built[0]!.engineName, info: { conversation: 2 } })

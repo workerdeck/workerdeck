@@ -76,7 +76,6 @@ async function startGateway(dir?: string, { ownQuery, ...extra }: Pick<WorkerSer
     ...(dir
       ? {
           sessions: { store: createFileSessionRecordStore({ dir: join(dir, 'sessions') }) },
-          parking: { parkDelayMs: 10 },
           agentStore: createFileAgentStore(join(dir, 'agents.json')),
           projectArchiveStore: createFileProjectRootsStore(join(dir, 'archived-projects.json')),
         }

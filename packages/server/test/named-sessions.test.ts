@@ -89,7 +89,6 @@ async function gateway(dir: string, hooks: Hooks = {}) {
     engines: { claude: adapter },
     sessions: { store: createFileSessionRecordStore({ dir: join(dir, 'sessions') }) },
     agentStore: hooks.agentStore ?? createFileAgentStore(join(dir, 'agents.json')),
-    parking: { parkDelayMs: 10 },
     historyReader: { read: async () => ({ kind: 'missing' }) },
     onDiagnostic: (error) => hooks.diagnostics?.push(error),
     ...hooks.options,

@@ -188,7 +188,6 @@ fn status(status: ToolCallStatus) -> &'static str {
     match status {
         ToolCallStatus::Pending => "pending",
         ToolCallStatus::Running => "running",
-        ToolCallStatus::Deferred => "deferred",
         ToolCallStatus::Settled => "settled",
         ToolCallStatus::Failed => "failed",
     }

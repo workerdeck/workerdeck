@@ -392,7 +392,7 @@ export function createShellRegistry(options: ShellRegistryOptions): ShellRegistr
     decorate: (info) => decorateSession(info, sessions.get(info.id)),
     watch: (runner) =>
       runner.subscribe((event) => {
-        if (event.type === 'session_closed' || (event.type === 'status_changed' && event.status === 'parked')) {
+        if (event.type === 'session_closed') {
           const state = sessions.get(runner.id)
           if (state) {
             killEntries(

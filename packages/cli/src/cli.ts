@@ -120,9 +120,9 @@ Options
                             never a peek (config: agentSharing.default). A
                             request or profile defaults.sharing wins; 'never'
                             shares nothing. Default 'private'.
-      --state-dir <path>    where parked sessions are persisted
+      --state-dir <path>    where session records are persisted
                             (default: beside the config file, else ~/.workerdeck)
-      --no-parking-store    keep parked sessions in memory only; a restart drops them
+      --no-parking-store    keep session records in memory only; a restart drops them
   -c, --config <path>       config file (default: ./workerdeck.config.mjs)
       --cors-origin <o>     browser origin allowed to call /v1 cross-origin, for a
                             dashboard served elsewhere (repeatable, exact origin, no
