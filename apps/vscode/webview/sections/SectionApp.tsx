@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
-import { WorkerDeckClient } from '@workerdeck/client'
+import { useEffect, useState } from 'react'
 import { ENGINE_CAPABILITIES, type SessionInfo } from '@workerdeck/protocol'
 import { rateLimitWindows } from '@workerdeck/react'
 import { ContextPanel, UsageMeters, type SessionVitals } from '@workerdeck/ui'
 import type { SidebarState } from '../../src/bridge-protocol.ts'
 import type { AppHostMessage, Bridge } from '../bridge.ts'
+import { useGatewayClients } from '../gateway-clients.ts'
 import { InfoSection, McpSection } from './content.tsx'
 
 export type SectionKind = 'info' | 'context' | 'usage' | 'mcp'
@@ -30,17 +30,8 @@ export function SectionApp({ bridge, kind }: { bridge: Bridge; kind: SectionKind
   const info: SessionInfo | undefined = selected ? state?.sessions[selected.hostId]?.find((s) => s.id === selected.sessionId) : undefined
   const host = selected ? state?.hosts.find((h) => h.id === selected.hostId) : undefined
 
-  const client = useMemo(
-    () =>
-      host
-        ? new WorkerDeckClient({
-            baseUrl: host.baseUrl,
-            fetchImpl: bridge.fetch,
-            WebSocketImpl: bridge.WebSocketImpl,
-          })
-        : undefined,
-    [bridge, host?.baseUrl],
-  )
+  const clientFor = useGatewayClients(bridge)
+  const client = clientFor(host?.baseUrl)
   // This client never attaches, so the session list is its only word on the conversation a call must name.
   if (client && info?.conversation !== undefined) {
     client.noteConversation(info.id, info.conversation)

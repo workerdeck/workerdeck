@@ -1,9 +1,9 @@
 import { Archive, Layers, Plug } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { WorkerDeckClient } from '@workerdeck/client'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DEFAULT_VIEW_CONFIG, splitArchived, splitArchivedProjects, type SessionRow } from '@workerdeck/protocol'
 import type { SidebarState, SidebarToHost, SurfaceTarget } from '../../src/bridge-protocol.ts'
 import type { AppHostMessage, Bridge } from '../bridge.ts'
+import { useGatewayClients } from '../gateway-clients.ts'
 import {
   AvatarDialog,
   SessionBrowser,
@@ -119,27 +119,11 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
   const avatarInfo = avatarFor ? state?.sessions[avatarFor.hostId]?.find((s) => s.id === avatarFor.sessionId) : undefined
   const avatarAgent = avatarInfo?.agent && { ...avatarInfo.agent, project: faceProjectOf(avatarInfo) }
   const avatarBaseUrl = avatarFor ? hosts.find((h) => h.id === avatarFor.hostId)?.baseUrl : undefined
-  const avatarClient = useMemo(
-    () =>
-      avatarBaseUrl
-        ? new WorkerDeckClient({ baseUrl: avatarBaseUrl, fetchImpl: bridge.fetch, WebSocketImpl: bridge.WebSocketImpl })
-        : undefined,
-    [bridge, avatarBaseUrl],
-  )
+  const clientFor = useGatewayClients(bridge)
+  const avatarClient = clientFor(avatarBaseUrl)
   const hostsRef = useRef(hosts)
   hostsRef.current = hosts
-  const worktreeClients = useMemo(() => {
-    const clients = new Map<string, WorkerDeckClient>()
-    return (hostId: string) => {
-      const baseUrl = hostsRef.current.find((h) => h.id === hostId)?.baseUrl
-      if (!baseUrl) {
-        return undefined
-      }
-      const held = clients.get(baseUrl) ?? new WorkerDeckClient({ baseUrl, fetchImpl: bridge.fetch, WebSocketImpl: bridge.WebSocketImpl })
-      clients.set(baseUrl, held)
-      return held
-    }
-  }, [bridge])
+  const worktreeClients = useCallback((hostId: string) => clientFor(hostsRef.current.find((h) => h.id === hostId)?.baseUrl), [clientFor])
   const postRow = <K extends RowMessage['kind']>(kind: K, row: SessionRow, extra: RowExtra<K>) =>
     bridge.post({ kind, hostId: row.hostId, sessionId: row.info.id, ...extra } as RowMessage)
 

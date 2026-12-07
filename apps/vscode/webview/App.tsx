@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { WorkerDeckClient } from '@workerdeck/client'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useBookmarks } from '@workerdeck/react'
 import type { CatchUpFrom, SessionRow } from '@workerdeck/protocol'
 import {
@@ -15,6 +14,7 @@ import {
 } from '@workerdeck/ui'
 import type { SurfaceState } from '../src/bridge-protocol.ts'
 import type { Bridge } from './bridge.ts'
+import { useGatewayClients } from './gateway-clients.ts'
 
 type Shown = {
   baseUrl: string
@@ -124,17 +124,8 @@ export function App({
     }
   }, [bridge])
 
-  const client = useMemo(
-    () =>
-      shown
-        ? new WorkerDeckClient({
-            baseUrl: shown.baseUrl,
-            fetchImpl: bridge.fetch,
-            WebSocketImpl: bridge.WebSocketImpl,
-          })
-        : undefined,
-    [bridge, shown?.baseUrl],
-  )
+  const clientFor = useGatewayClients(bridge)
+  const client = clientFor(shown?.baseUrl)
 
   const page = useRef<HTMLDivElement>(null)
   const openUrl = useCallback(
