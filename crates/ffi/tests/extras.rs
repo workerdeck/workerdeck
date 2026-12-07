@@ -11,30 +11,7 @@ fn refused(status: u16) -> HttpAnswer {
 #[test]
 fn r3_calls_name_their_routes() {
     let get = |path: &str| HttpCall { method: "GET".into(), path: path.into(), body: None, generation: None };
-    assert_eq!(upload_attachment_call("s".into(), "a.png".into(), 1).path, "/sessions/s/attachments?name=a.png");
-    assert_eq!(attachment_call("s".into(), "at".into()), get("/sessions/s/attachments/at"));
-    assert_eq!(mcp_action_call("s".into(), "x".into(), McpAction::Enable, 1).body.as_deref(), Some(r#"{"action":"enable"}"#));
-    assert_eq!(list_shells_call("s".into()), get("/sessions/s/shells"));
-    assert_eq!(get_shell_call("s".into(), "x".into()), get("/sessions/s/shells/x"));
-    assert_eq!(
-        shell_output_call("s".into(), "x".into(), ShellOutputView::Text, Some(10)),
-        get("/sessions/s/shells/x/output?view=text&tail=10")
-    );
-    assert_eq!(find_host_files_call("/r".into(), "q".into(), Some(8)), get("/fs/find?path=%2Fr&q=q&limit=8"));
-    assert_eq!(produced_file_call("s".into(), "f".into()), get("/sessions/s/produced/f"));
     assert_eq!(project_icon_call("s".into()), get("/sessions/s/project/icon"));
-    assert_eq!(tool_result_call("s".into(), 3, "t".into(), true), get("/sessions/s/events/3/result?toolUseId=t&imageRefs=1"));
-    assert_eq!(tool_result_image_call("s".into(), 3, "t".into(), 1), get("/sessions/s/events/3/result?toolUseId=t&part=1"));
-}
-
-#[test]
-fn bodies_decode_or_say_none() {
-    assert_eq!(uploaded_attachment_id(r#"{"attachment":{"id":"at1","name":"a.png"}}"#.into()).as_deref(), Some("at1"));
-    assert_eq!(
-        host_file_matches(r#"{"base":"/r","matches":[{"path":"/r/a","relative":"a"}],"truncated":false}"#.into()).map(|m| m.len()),
-        Some(1)
-    );
-    assert_eq!(uploaded_attachment_id("<html>".into()), None);
 }
 
 #[test]

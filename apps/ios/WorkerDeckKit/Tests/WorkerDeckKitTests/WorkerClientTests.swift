@@ -219,34 +219,6 @@ struct WorkerClientTests {
     #expect(request.url?.path == "/v1/fs/write")
   }
 
-  @Test func percentEncodesTheHostQuery() async throws {
-    StubStore.shared.install { _ in
-      StubResponse(body: Data(#"{"base":"/repo","truncated":false,"matches":[{"path":"/repo/a.ts","relative":"a.ts"}]}"#.utf8))
-    }
-    let client = makeStubClient()
-
-    let body = try await client.perform(findHostFilesCall(directory: "/repo", query: "a t", limit: 8))
-
-    #expect(hostFileMatches(body: String(decoding: body, as: UTF8.self))?.first?.relative == "a.ts")
-    let request = try #require(StubStore.shared.requests.first)
-    #expect(request.url?.absoluteString == "http://127.0.0.1:8787/v1/fs/find?path=%2Frepo&q=a%20t&limit=8")
-  }
-
-  @Test func uploadsRawBytesUnderTheirMediaType() async throws {
-    StubStore.shared.install { _ in StubResponse(body: Data(#"{"attachment":{"id":"att_1","name":"a b.png"}}"#.utf8)) }
-    let client = makeStubClient()
-
-    let answer = await client.upload(
-      uploadAttachmentCall(sessionId: "s", name: "a b.png", generation: 2), mediaType: "image/png", data: Data([1, 2, 3]))
-
-    #expect(answer.status == 200)
-    #expect(uploadedAttachmentId(body: answer.body) == "att_1")
-    let request = try #require(StubStore.shared.requests.first)
-    #expect(request.httpMethod == "POST")
-    #expect(request.value(forHTTPHeaderField: "content-type") == "image/png")
-    #expect(request.url?.absoluteString == "http://127.0.0.1:8787/v1/sessions/s/attachments?name=a%20b.png")
-  }
-
   @Test func renamePatchesTheSessionRoute() async throws {
     StubStore.shared.install { _ in StubResponse(body: Data(sessionJSON.utf8)) }
     let client = makeStubClient()
@@ -278,34 +250,6 @@ struct WorkerClientTests {
 
     await #expect(throws: WorkerClientError(message: "session is running", statusCode: 409)) {
       try await client.perform(sleepSessionCall(id: "sess_1", generation: 2))
-    }
-  }
-
-  @Test func backgroundTaskPostsTheTaskRouteOrTheBareOne() async throws {
-    StubStore.shared.install { _ in StubResponse(body: Data(#"{"ok":true}"#.utf8)) }
-    let client = makeStubClient()
-
-    try await client.perform(backgroundTaskCall(sessionId: "sess_1", toolUseId: "tu_1", generation: 2))
-    try await client.perform(backgroundTaskCall(sessionId: "sess_1", generation: 2))
-
-    let paths = StubStore.shared.requests.map { "\($0.httpMethod ?? "") \($0.url?.path ?? "")" }
-    #expect(
-      paths == [
-        "POST /v1/sessions/sess_1/tasks/tu_1/background", "POST /v1/sessions/sess_1/tasks/background",
-      ])
-  }
-
-  @Test func surfacesANothingToBackground() async throws {
-    StubStore.shared.install { _ in
-      StubResponse(status: 404, body: Data(#"{"error":"no foreground task to move to the background"}"#.utf8))
-    }
-    let client = makeStubClient()
-
-    await #expect(
-      throws: WorkerClientError(
-        message: "no foreground task to move to the background", statusCode: 404)
-    ) {
-      try await client.perform(backgroundTaskCall(sessionId: "sess_1", generation: 2))
     }
   }
 }

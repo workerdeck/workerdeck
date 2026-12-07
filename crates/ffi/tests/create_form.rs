@@ -65,8 +65,3 @@ fn a_host_without_agents_meta_still_builds_an_agent() {
     assert!(form.state().leads.is_empty() && !form.state().shows_sharing);
     assert_eq!(form.call().path, "/agents");
 }
-
-#[test]
-fn r2_calls_name_their_routes() {
-    assert_eq!(get_profile_call("a/b".into()).path, "/profiles/a%2Fb");
-}

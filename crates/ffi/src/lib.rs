@@ -319,13 +319,6 @@ impl From<wd_native::vm::composer_lists::Skill> for Skill {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum ComposerTrigger {
-    Enter,
-    Leave,
-    Pass,
-}
-
 // The sub-agent takeover's line above its frame. `text` is `None` when the transcript has no such task: the frame then
 // says so rather than guess, and never closes itself.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -465,10 +458,6 @@ impl Session {
         self.act(|live| live.set_recap(boundary.map(|b| b as usize), conversation, since_ms))
     }
 
-    pub fn expand_everything(&self) -> Vec<Effect> {
-        self.act(|live| live.expand_everything())
-    }
-
     pub fn press_line(&self, row: u32, line: u32) -> Vec<Effect> {
         self.act(|live| live.press_line(row as usize, line as usize))
     }
@@ -518,10 +507,6 @@ impl Session {
         self.act(|live| live.interrupt())
     }
 
-    pub fn clear_context(&self) -> Vec<Effect> {
-        self.act(|live| live.clear_context())
-    }
-
     pub fn sleep(&self) -> Vec<Effect> {
         self.act(|live| live.sleep())
     }
@@ -544,10 +529,6 @@ impl Session {
 
     pub fn set_effort(&self, effort: Option<String>) -> Vec<Effect> {
         self.act(|live| live.set_effort(effort))
-    }
-
-    pub fn close_session(&self) -> Vec<Effect> {
-        self.act(|live| live.close_session())
     }
 
     pub fn reconnect_now(&self) -> Vec<Effect> {
@@ -621,10 +602,6 @@ impl Session {
         self.live().take_protocol_error()
     }
 
-    pub fn init_model(&self) -> Option<String> {
-        self.live().init_model().map(str::to_owned)
-    }
-
     pub fn item_for_seq(&self, seq: i64) -> Option<u32> {
         self.live().item_for_seq(seq).map(|i| i as u32)
     }
@@ -669,10 +646,6 @@ impl Session {
 
     pub fn row_for_item(&self, item: u32) -> u32 {
         self.live().view().row_index_for_item(item as usize) as u32
-    }
-
-    pub fn is_finished(&self) -> bool {
-        self.live().is_finished()
     }
 
     pub fn queued(&self) -> u32 {
@@ -776,16 +749,8 @@ impl Session {
         self.act(|live| live.frame_press_line(&task_id, row as usize, line as usize))
     }
 
-    pub fn frame_expand_everything(&self, task_id: String) -> Vec<Effect> {
-        self.act(|live| live.frame_expand_everything(&task_id))
-    }
-
     pub fn frame_layout(&self, task_id: String) -> Option<Vec<u8>> {
         self.live().frame(&task_id).map(snapshot::transcript_layout)
-    }
-
-    pub fn frame_lines(&self, task_id: String, start: u32, end: u32) -> Option<Vec<u8>> {
-        self.live().frame(&task_id).map(|frame| snapshot::transcript_lines(frame, start as usize, end as usize))
     }
 
     pub fn open_shell(&self, shell_id: String, shell_json: Option<String>, cols: u32, rows: u32) -> Vec<Effect> {
@@ -849,11 +814,6 @@ pub fn band_names() -> Vec<String> {
 #[uniffi::export]
 pub fn snapshot_version() -> u8 {
     snapshot::VERSION
-}
-
-#[uniffi::export]
-pub fn normalize_base_url(raw: String) -> String {
-    wd_native::vm::gateway::normalize_base_url(&raw)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -937,23 +897,8 @@ pub fn cleartext_refusal(base_url: String) -> Option<String> {
 }
 
 #[uniffi::export]
-pub fn friendly_model(id: Option<String>) -> Option<String> {
-    wd_native::vm::model_name::friendly_model(id.as_deref())
-}
-
-#[uniffi::export]
 pub fn ago(epoch_ms: f64, now_ms: f64) -> String {
     wd_native::vm::fmt::ago(epoch_ms, now_ms)
-}
-
-#[uniffi::export]
-pub fn composer_trigger(character: String, is_shell_mode: bool, can_run_shell: bool) -> ComposerTrigger {
-    use wd_native::controller::shell::{self, ComposerTrigger as Core};
-    match shell::composer_trigger(&character, is_shell_mode, can_run_shell) {
-        Core::Enter => ComposerTrigger::Enter,
-        Core::Leave => ComposerTrigger::Leave,
-        Core::Pass => ComposerTrigger::Pass,
-    }
 }
 
 #[uniffi::export]
@@ -966,9 +911,4 @@ pub fn ime_edit(old: String, new: String) -> ImeEdit {
 pub struct ImeEdit {
     pub backspaces: u32,
     pub text: String,
-}
-
-#[uniffi::export]
-pub fn exit_draft(draft: String) -> String {
-    wd_native::controller::shell::exit_draft(&draft)
 }

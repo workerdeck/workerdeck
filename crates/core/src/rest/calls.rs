@@ -136,10 +136,6 @@ pub fn remove_project(root: &str) -> HttpCall {
     HttpCall { method: "DELETE", path: format!("/projects?root={}", encode_component(root)), body: None, generation: None }
 }
 
-pub fn get_profile(name: &str) -> HttpCall {
-    HttpCall::get(format!("/profiles/{}", encode_component(name)))
-}
-
 pub fn list_sessions() -> HttpCall {
     HttpCall::get("/sessions".to_owned())
 }
@@ -184,15 +180,6 @@ pub fn delete_session(id: &str, generation: i64) -> HttpCall {
 
 pub fn stop_task(session_id: &str, tool_use_id: &str, generation: i64) -> HttpCall {
     HttpCall::post(format!("{}/tasks/{}/stop", session(session_id), encode_component(tool_use_id))).for_conversation(generation)
-}
-
-// No id moves every running foreground call.
-pub fn background_task(session_id: &str, tool_use_id: Option<&str>, generation: i64) -> HttpCall {
-    match tool_use_id {
-        Some(id) => HttpCall::post(format!("{}/tasks/{}/background", session(session_id), encode_component(id))),
-        None => HttpCall::post(format!("{}/tasks/background", session(session_id))),
-    }
-    .for_conversation(generation)
 }
 
 pub fn kill_shell(session_id: &str, shell_id: &str, generation: i64) -> HttpCall {
@@ -253,10 +240,6 @@ pub fn resolve_permission(session_id: &str, request_id: &str, decision: &Permiss
     }
     HttpCall::with("POST", format!("{}/permissions/{}", session(session_id), encode_component(request_id)), Value::Object(body))
         .for_conversation(generation)
-}
-
-pub fn list_agents() -> HttpCall {
-    HttpCall::get("/agents".to_owned())
 }
 
 pub fn update_agent(id: &str, patch: &AgentPatch) -> HttpCall {
@@ -325,13 +308,6 @@ impl McpAction {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ShellOutputView {
-    Text,
-    Raw,
-    Screen,
-}
-
 // `PUT /fs/write` is always conditional: `expected_hash` is the read the edit started from, absent only to create.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostWrite {
@@ -352,10 +328,6 @@ pub fn upload_attachment(session_id: &str, name: &str, generation: i64) -> HttpC
     HttpCall::post(format!("{}/attachments{}", session(session_id), query(&[("name", Some(name.to_owned()))]))).for_conversation(generation)
 }
 
-pub fn attachment(session_id: &str, attachment_id: &str) -> HttpCall {
-    HttpCall::get(format!("{}/attachments/{}", session(session_id), encode_component(attachment_id)))
-}
-
 pub fn mcp_servers(session_id: &str) -> HttpCall {
     HttpCall::get(format!("{}/mcp", session(session_id)))
 }
@@ -363,28 +335,6 @@ pub fn mcp_servers(session_id: &str) -> HttpCall {
 pub fn mcp_action(session_id: &str, server: &str, action: McpAction, generation: i64) -> HttpCall {
     HttpCall::with("POST", format!("{}/mcp/{}", session(session_id), encode_component(server)), json!({ "action": action.name() }))
         .for_conversation(generation)
-}
-
-fn shell(session_id: &str, shell_id: &str) -> String {
-    format!("{}/shells/{}", session(session_id), encode_component(shell_id))
-}
-
-pub fn list_shells(session_id: &str) -> HttpCall {
-    HttpCall::get(format!("{}/shells", session(session_id)))
-}
-
-pub fn get_shell(session_id: &str, shell_id: &str) -> HttpCall {
-    HttpCall::get(shell(session_id, shell_id))
-}
-
-pub fn shell_output(session_id: &str, shell_id: &str, view: ShellOutputView, tail: Option<u32>) -> HttpCall {
-    let view = match view {
-        ShellOutputView::Text => "text",
-        ShellOutputView::Raw => "raw",
-        ShellOutputView::Screen => "screen",
-    };
-    let suffix = query(&[("view", Some(view.to_owned())), ("tail", tail.map(|t| t.to_string()))]);
-    HttpCall::get(format!("{}/output{suffix}", shell(session_id, shell_id)))
 }
 
 pub fn host_roots() -> HttpCall {
@@ -421,12 +371,6 @@ pub fn produced_file(session_id: &str, file_id: &str) -> HttpCall {
 // A 404 is the uniform "no icon"; cache the bytes by the icon's hash, never by session.
 pub fn project_icon(session_id: &str) -> HttpCall {
     HttpCall::get(format!("{}/project/icon", session(session_id)))
-}
-
-// A stale seq 404s rather than serving another call's result: ask again after a fresh attach.
-pub fn tool_result(session_id: &str, seq: i64, tool_use_id: &str, image_refs: bool) -> HttpCall {
-    let suffix = query(&[("toolUseId", Some(tool_use_id.to_owned())), ("imageRefs", image_refs.then(|| "1".to_owned()))]);
-    HttpCall::get(format!("{}/events/{seq}/result{suffix}", session(session_id)))
 }
 
 pub fn tool_result_image(session_id: &str, seq: i64, tool_use_id: &str, part_index: i64) -> HttpCall {
@@ -473,12 +417,6 @@ mod tests {
     }
 
     #[test]
-    fn background_moves_one_call_or_every_call() {
-        assert_eq!(background_task("s", Some("tu 1"), 1), at("POST", "/sessions/s/tasks/tu%201/background", None, 1));
-        assert_eq!(background_task("s", None, 4), at("POST", "/sessions/s/tasks/background", None, 4));
-    }
-
-    #[test]
     fn a_session_patch_keeps_all_three_states() {
         let rename = SessionPatch { title: Some(Edit::Set("Named".into())), ..Default::default() };
         assert_eq!(update_session("s", &rename, 2), at("PATCH", "/sessions/s", Some(r#"{"title":"Named"}"#), 2));
@@ -517,7 +455,6 @@ mod tests {
 
     #[test]
     fn agent_actions_name_the_conversation_they_were_meant_for() {
-        assert_eq!(list_agents(), call("GET", "/agents", None));
         assert_eq!(retire_agent("a/1", None, 1), call("DELETE", "/agents/a%2F1", Some(r#"{"expectedGeneration":1}"#)));
         assert_eq!(
             retire_agent("a", Some(RetireMembers::Release), 3).body.as_deref(),
@@ -564,14 +501,8 @@ mod tests {
     }
 
     #[test]
-    fn profile_detail() {
-        assert_eq!(get_profile("my profile"), call("GET", "/profiles/my%20profile", None));
-    }
-
-    #[test]
     fn session_asset_routes_encode_ids_and_names() {
         assert_eq!(upload_attachment("s", "a+b c.png", 2), at("POST", "/sessions/s/attachments?name=a%2Bb%20c.png", None, 2));
-        assert_eq!(attachment("s", "at/1"), call("GET", "/sessions/s/attachments/at%2F1", None));
         assert_eq!(produced_file("s", "f 1"), call("GET", "/sessions/s/produced/f%201", None));
         assert_eq!(project_icon("s/1"), call("GET", "/sessions/s%2F1/project/icon", None));
     }
@@ -584,13 +515,6 @@ mod tests {
             at("POST", "/sessions/s/mcp/my%20server", Some(r#"{"action":"disable"}"#), 1)
         );
         assert_eq!(mcp_action("s", "x", McpAction::Reconnect, 1).body.as_deref(), Some(r#"{"action":"reconnect"}"#));
-        assert_eq!(list_shells("s"), call("GET", "/sessions/s/shells", None));
-        assert_eq!(get_shell("s", "sh 1"), call("GET", "/sessions/s/shells/sh%201", None));
-        assert_eq!(shell_output("s", "x", ShellOutputView::Text, None), call("GET", "/sessions/s/shells/x/output?view=text", None));
-        assert_eq!(
-            shell_output("s", "x", ShellOutputView::Raw, Some(4096)),
-            call("GET", "/sessions/s/shells/x/output?view=raw&tail=4096", None)
-        );
     }
 
     #[test]
@@ -606,8 +530,6 @@ mod tests {
 
     #[test]
     fn tool_result_routes_verify_the_call_they_name() {
-        assert_eq!(tool_result("s", 12, "tu/1", false), call("GET", "/sessions/s/events/12/result?toolUseId=tu%2F1", None));
-        assert_eq!(tool_result("s", 12, "tu", true).path, "/sessions/s/events/12/result?toolUseId=tu&imageRefs=1");
         assert_eq!(tool_result_image("a b", 12, "toolu/1", 0).path, "/sessions/a%20b/events/12/result?toolUseId=toolu%2F1&part=0");
     }
 

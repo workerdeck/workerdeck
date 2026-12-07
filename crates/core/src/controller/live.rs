@@ -289,7 +289,7 @@ impl LiveSession {
         self.protocol_error.take()
     }
 
-    pub fn init_model(&self) -> Option<&str> {
+    fn init_model(&self) -> Option<&str> {
         self.init_model.as_deref()
     }
 
@@ -330,10 +330,6 @@ impl LiveSession {
 
     fn can_background_tasks(&self) -> bool {
         self.state.capabilities.as_ref().is_some_and(|c| c.background_tasks == Some(true))
-    }
-
-    pub fn is_finished(&self) -> bool {
-        self.finished
     }
 
     // The head of the approval queue: approvals are answered in order, so only the first is ever drawn.
@@ -484,13 +480,6 @@ impl LiveSession {
         let press = self.frames.get(task_id).and_then(|frame| frame.lines(row).get(line)?.press.clone());
         if let Some(press) = press {
             self.frame_press(task_id, &press, row);
-        }
-    }
-
-    pub fn frame_expand_everything(&mut self, task_id: &str) {
-        if let Some(frame) = self.frames.get_mut(task_id) {
-            frame.expand_everything();
-            self.changed.frames = true;
         }
     }
 

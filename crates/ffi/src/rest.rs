@@ -1,6 +1,5 @@
 use wd_native::rest::calls::{self, Edit};
 use wd_native::rest::error::{self, Answer, RestErrorKind as CoreKind};
-use wd_native::rest::files;
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct HttpCall {
@@ -176,11 +175,6 @@ pub fn stop_task_call(session_id: String, tool_use_id: String, generation: i64) 
     calls::stop_task(&session_id, &tool_use_id, generation).into()
 }
 
-#[uniffi::export(default(tool_use_id = None))]
-pub fn background_task_call(session_id: String, tool_use_id: Option<String>, generation: i64) -> HttpCall {
-    calls::background_task(&session_id, tool_use_id.as_deref(), generation).into()
-}
-
 #[uniffi::export]
 pub fn kill_shell_call(session_id: String, shell_id: String, generation: i64) -> HttpCall {
     calls::kill_shell(&session_id, &shell_id, generation).into()
@@ -222,11 +216,6 @@ pub fn retry_conversation_start_call(id: String, expected_generation: i64, failu
 #[uniffi::export]
 pub fn settle_pending_prompt_call(id: String, send: bool, expected_generation: i64) -> HttpCall {
     calls::settle_pending_prompt(&id, send, expected_generation).into()
-}
-
-#[uniffi::export]
-pub fn list_agents_call() -> HttpCall {
-    calls::list_agents().into()
 }
 
 #[uniffi::export]
@@ -273,11 +262,6 @@ pub fn session_request_call(session_id: String, method: String, path: String, sc
     HttpCall { method, path: calls::session_request_path(&session_id, &path, scoped), body: None, generation }
 }
 
-#[uniffi::export]
-pub fn get_profile_call(name: String) -> HttpCall {
-    calls::get_profile(&name).into()
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum McpAction {
     Reconnect,
@@ -305,99 +289,14 @@ impl From<calls::McpAction> for McpAction {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum ShellOutputView {
-    Text,
-    Raw,
-    Screen,
-}
-
-// The platform sends the file's bytes as the body, under its own media type.
-#[uniffi::export]
-pub fn upload_attachment_call(session_id: String, name: String, generation: i64) -> HttpCall {
-    calls::upload_attachment(&session_id, &name, generation).into()
-}
-
-#[uniffi::export]
-pub fn attachment_call(session_id: String, attachment_id: String) -> HttpCall {
-    calls::attachment(&session_id, &attachment_id).into()
-}
-
-#[uniffi::export]
-pub fn mcp_servers_call(session_id: String) -> HttpCall {
-    calls::mcp_servers(&session_id).into()
-}
-
-#[uniffi::export]
-pub fn mcp_action_call(session_id: String, server: String, action: McpAction, generation: i64) -> HttpCall {
-    calls::mcp_action(&session_id, &server, action.into(), generation).into()
-}
-
-#[uniffi::export]
-pub fn list_shells_call(session_id: String) -> HttpCall {
-    calls::list_shells(&session_id).into()
-}
-
-#[uniffi::export]
-pub fn get_shell_call(session_id: String, shell_id: String) -> HttpCall {
-    calls::get_shell(&session_id, &shell_id).into()
-}
-
-#[uniffi::export(default(tail = None))]
-pub fn shell_output_call(session_id: String, shell_id: String, view: ShellOutputView, tail: Option<u32>) -> HttpCall {
-    let view = match view {
-        ShellOutputView::Text => calls::ShellOutputView::Text,
-        ShellOutputView::Raw => calls::ShellOutputView::Raw,
-        ShellOutputView::Screen => calls::ShellOutputView::Screen,
-    };
-    calls::shell_output(&session_id, &shell_id, view, tail).into()
-}
-
-#[uniffi::export(default(limit = None))]
-pub fn find_host_files_call(directory: String, query: String, limit: Option<u32>) -> HttpCall {
-    calls::find_host_files(&directory, &query, limit).into()
-}
-
-#[uniffi::export]
-pub fn produced_file_call(session_id: String, file_id: String) -> HttpCall {
-    calls::produced_file(&session_id, &file_id).into()
-}
-
 #[uniffi::export]
 pub fn project_icon_call(session_id: String) -> HttpCall {
     calls::project_icon(&session_id).into()
 }
 
-#[uniffi::export]
-pub fn tool_result_call(session_id: String, seq: i64, tool_use_id: String, image_refs: bool) -> HttpCall {
-    calls::tool_result(&session_id, seq, &tool_use_id, image_refs).into()
-}
-
-#[uniffi::export]
-pub fn tool_result_image_call(session_id: String, seq: i64, tool_use_id: String, part_index: i64) -> HttpCall {
-    calls::tool_result_image(&session_id, seq, &tool_use_id, part_index).into()
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct HostFileMatch {
-    pub path: String,
-    pub relative: String,
-}
-
 // Decoders for a success body (`perform` already turned a refusal into an error); None is a body of another shape.
 fn read<T: serde::de::DeserializeOwned>(body: &str) -> Option<T> {
     serde_json::from_str(body).ok()
-}
-
-// The upload's answer: the id the message that carries the file names.
-#[uniffi::export]
-pub fn uploaded_attachment_id(body: String) -> Option<String> {
-    Some(read::<files::UploadedAttachment>(&body)?.attachment.id)
-}
-
-#[uniffi::export]
-pub fn host_file_matches(body: String) -> Option<Vec<HostFileMatch>> {
-    Some(read::<files::HostMatches>(&body)?.matches.into_iter().map(|m| HostFileMatch { path: m.path, relative: m.relative }).collect())
 }
 
 // What a create answer leads to: the session to open (none for an agent that has not started one) and its directory.

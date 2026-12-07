@@ -15,9 +15,7 @@ fn every_r1_call_names_its_route_and_its_conversation() {
     assert_eq!(sleep_session_call("s".into(), 2), at("POST", "/sessions/s/sleep", None, 2));
     assert_eq!(delete_session_call("s".into(), 1), at("DELETE", "/sessions/s", None, 1));
     assert_eq!(stop_task_call("s".into(), "tu".into(), 1), at("POST", "/sessions/s/tasks/tu/stop", None, 1));
-    assert_eq!(background_task_call("s".into(), None, 1), at("POST", "/sessions/s/tasks/background", None, 1));
     assert_eq!(kill_shell_call("s".into(), "x".into(), 3), at("POST", "/sessions/s/shells/x/kill", None, 3));
-    assert_eq!(list_agents_call(), call("GET", "/agents", None));
     assert_eq!(
         retire_agent_call("a".into(), Some(RetireMembers::Release), 2),
         call("DELETE", "/agents/a", Some(r#"{"members":"release","expectedGeneration":2}"#))
