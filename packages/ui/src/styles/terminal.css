@@ -634,22 +634,6 @@ button.term-link {
   cursor: pointer;
 }
 
-/* A status-line reading that leads somewhere. Inline and unstyled until hovered
-   - the line is meant to be quiet, and five underlined segments would make it
-   the loudest row on screen. */
-[data-terminal] .term-reading {
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-}
-[data-terminal][data-affordances~='hover'] .term-reading:hover {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
 /* ── Prompts ─────────────────────────────────────────────────────────────────
  *
  * The affordances a form needs, drawn without a single box or border that would

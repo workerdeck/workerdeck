@@ -5,7 +5,7 @@ streaming transcript + tool-call cards + permission prompts + composer with atta
 `@file` / `/command` completion, plus the panels behind it - session info, context, plan usage,
 MCP servers, project files), `SessionWorkspace` (a VS Code-shaped layout *around* that panel -
 file tree, editor tabs, Monaco - at `@workerdeck/ui/workspace`, so Monaco stays out of hosts that
-don't want it), `SessionList`, and the underlying primitives (Button, Badge,
+don't want it), `SessionBrowser`, and the underlying primitives (Button, Badge,
 Card, Select, Dialog, AlertDialog, …). Built on **Tailwind v4 + Base UI + cva**, themed by CSS
 tokens with light/dark via `<html data-theme>`.
 

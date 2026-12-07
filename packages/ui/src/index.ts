@@ -32,9 +32,8 @@ export {
   MenuTrigger,
 } from './components/ui/Menu.tsx'
 export { Popover, PopoverContent, PopoverTrigger } from './components/ui/Popover.tsx'
-export { Dialog, DialogBody, DialogClose, DialogContent, DialogHeader, DialogRow, DialogTrigger } from './components/ui/Dialog.tsx'
+export { Dialog, DialogBody, DialogClose, DialogContent, DialogHeader, DialogRow } from './components/ui/Dialog.tsx'
 export { Tip, TooltipContent, TooltipProvider } from './components/ui/Tooltip.tsx'
-export { HoverCard } from './components/ui/HoverCard.tsx'
 export { Toaster, toast } from './components/ui/Sonner.tsx'
 export { CopyButton, type CopyButtonProps } from './components/ui/CopyButton.tsx'
 export { Spinner } from './components/ui/Spinner.tsx'
@@ -76,7 +75,6 @@ export { ArchivedBanner, type ArchivedBannerProps } from './components/agent/Arc
 export { TerminalTranscript, Transcript, type TerminalTranscriptProps, type TranscriptProps } from './components/agent/Transcript.tsx'
 export { TerminalSurface, type TerminalSurfaceProps } from './components/terminal/surface.tsx'
 export { TerminalItemView } from './components/terminal/TerminalTranscript.tsx'
-export { TerminalStatusLine, type TerminalStatusLineProps } from './components/terminal/StatusLine.tsx'
 export { TerminalPermissionPrompt, type TerminalPermissionPromptProps } from './components/terminal/PermissionPrompt.tsx'
 export { TerminalShellProposalPrompt, type TerminalShellProposalPromptProps } from './components/terminal/ShellProposalPrompt.tsx'
 export { ShellProposalPrompt, type ShellProposalPromptProps } from './components/agent/ShellProposalPrompt.tsx'
@@ -150,8 +148,6 @@ export { StatusBar, type StatusBarProps } from './components/agent/StatusBar.tsx
 export { ContextDialog, ContextPanel, type ContextDialogProps, type ContextPanelProps } from './components/agent/ContextDialog.tsx'
 export { UsageDialog, type UsageDialogProps } from './components/agent/UsageDialog.tsx'
 export { GoalDialog, type GoalDialogProps } from './components/agent/GoalDialog.tsx'
-export { TaskList, type TaskListProps } from './components/agent/TaskList.tsx'
-export { TasksDialog, type TasksDialogProps } from './components/agent/TasksDialog.tsx'
 export { UsageMeters, useMinuteClock } from './components/agent/UsageMeters.tsx'
 export {
   SessionInfoDialog,
@@ -170,7 +166,6 @@ export {
 } from './components/agent/McpDialog.tsx'
 export { SkillsDialog, type SkillsDialogProps } from './components/agent/SkillsDialog.tsx'
 export { HostFilesDialog, type HostFilesDialogProps } from './components/agent/HostFilesDialog.tsx'
-export { SessionList, SessionListItem, type SessionListItemProps, type SessionListProps } from './components/agent/SessionList.tsx'
 export {
   SessionBrowser,
   SessionSearch,
@@ -255,7 +250,6 @@ export { PROJECT_GLYPHS, ProjectIcon } from './components/agent/ProjectIcon.tsx'
 export { SessionEmptyState, type SessionEmptyStateProps } from './components/agent/SessionEmptyState.tsx'
 export { PromptTokenText, SessionNamesProvider, SkillNamesProvider } from './components/agent/PromptTokenText.tsx'
 export { STATUS_META } from './components/agent/status.ts'
-export { ContextRing } from './components/agent/ContextRing.tsx'
 
 export { cn } from './lib/utils.ts'
 export { copyText } from './lib/clipboard.ts'
@@ -266,7 +260,6 @@ export {
   formatCost,
   formatCountdown,
   formatDuration,
-  formatRateLimitWindow,
   formatRateLimitWindowLong,
   formatRelativeTime,
   formatTokens,

@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TranscriptItem, TranscriptState } from '@workerdeck/react'
 import { TerminalPermissionPrompt } from '../src/components/terminal/PermissionPrompt.tsx'
 import { TerminalQuestionPrompt } from '../src/components/terminal/QuestionPrompt.tsx'
-import { TerminalStatusLine } from '../src/components/terminal/StatusLine.tsx'
 import { TerminalSurface } from '../src/components/terminal/surface.tsx'
 import { Composer } from '../src/components/agent/Composer.tsx'
 import { Transcript } from '../src/components/agent/Transcript.tsx'
@@ -547,15 +546,6 @@ export function App() {
                 affordances={affordances}
               />
             </TranscriptVariantProvider>
-            <TerminalSurface fontSize={fontSize} lineHeight={lineHeight} affordances={affordances} bleed="1ch" className="term-transcript">
-              <TerminalStatusLine
-                state={state}
-                connection="live"
-                onOpenStatus={() => setAnswered('open status')}
-                onOpenContext={() => setAnswered('open context')}
-                onOpenUsage={() => setAnswered('open usage')}
-              />
-            </TerminalSurface>
             {prompt === 'none' ? null : (
               <TerminalSurface
                 fontSize={fontSize}

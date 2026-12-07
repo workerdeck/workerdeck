@@ -174,7 +174,6 @@ React in.
 gateway/adapter/state facets, project groups, the "12 of 30" subset line, unread badges and inline
 rename. Use it when you want the dashboard's list without reimplementing the rules - the rules
 being the point, since a client that filtered differently would announce work it is hiding.
-`SessionList` stays beside it for the plain fixed-set case.
 
 `SessionItem` is the **card itself** - one session, two lines, its sub-agents under them - and it
 is exported separately because a host with its own filtering chrome wants the row without the list

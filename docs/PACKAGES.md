@@ -2047,9 +2047,7 @@ into an extension-host bundle; `lib/status.ts` rides that entry too - `statusPre
 (connection outranks a stale status), the 80/95 `meterSeverity` thresholds and `meterColorClass`, its
 one text-colour spelling - the status bar, the context dialog and a sessions-list row all paint
 the same reading, and a per-surface copy of the thresholds is how one of them ends up calling
-81% orange while another calls it grey (`ContextRing` is that reading as a list-sized ring, shared
-so the dashboard's row and the extension's card cannot diverge; **absent draws nothing**, since an
-empty ring claims an empty context where there is simply no answer), `tightestWindow`
+81% orange while another calls it grey, `tightestWindow`
 (the fullest window, for a surface with *one* slot) and `usageWindow(limits, lane)` (the
 `session`/`weekly`/`model` split, for one with three - because "what is closest to blocking
 me" and "how much of this session have I spent" are different questions, and the single slot
@@ -2061,17 +2059,14 @@ and the lenient `[1m]`-stripping `currentModel`/`modelLabel` - typed structurall
 
 `lib/context-note.ts` is **the one place the ~258k surprise is explained**, and it is engine-gated:
 `contextNote(engine)` returns copy only for `'codex'`, and reads an absent engine as `'claude'` the
-way the rest of the tree does. Three surfaces render it and no more - `ContextRing`'s tooltip and
-`StatusBar`'s context `Tip` get the short `summary` + `hint`, `ContextDialog` gets the full
-`detail` + `caveat` - because the goal is that an operator who wonders "why 258k?" can find out,
-not that the sentence appears five times; the terminal `StatusLine` is deliberately not one of
-them (its strings are its heights, and its context reading already opens the dialog). The copy is
+way the rest of the tree does. Two surfaces render it and no more - `StatusBar`'s context `Tip` gets the short `summary` + `hint`,
+`ContextDialog` gets the full `detail` + `caveat` - because the goal is that an operator who wonders "why 258k?"
+can find out, not that the sentence appears five times. The copy is
 the operator-facing spelling of `docs/GOTCHAS.md` §codex - the 272K price tier, the
 `model_context_window` override, the 872000/828400 clamp, the 2x/1.5x billing above 272K, and the
 openai/codex #16068 caveat that pins the phrasing to "raise it and watch for compaction failing".
 Keep the two in sync, and note the red line the copy states out loud: **WorkerDeck never writes
-that setting.** `ContextRing` keeps a plain `title` when there is no note, so the common case does
-not mount a tooltip.
+that setting.**
 
 `SessionItem` is **the session card, and the only drawing of it in the product**. The dashboard's
 `SessionBrowser` and the VS Code sidebar both render it; before it existed they rendered two

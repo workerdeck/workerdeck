@@ -111,17 +111,6 @@ export function formatRelativeTime(epochMs: number | undefined, now = Date.now()
   return `${d}d ago`
 }
 
-export function formatRateLimitWindow(key: string): string {
-  if (key === 'five_hour') {
-    return '5h'
-  }
-  if (key === 'seven_day') {
-    return '7d'
-  }
-  const spaced = key.replaceAll('_', ' ')
-  return key.startsWith('seven_day_') ? `7d ${spaced.slice('seven day '.length)}` : spaced
-}
-
 export function formatRateLimitWindowLong(key: string): string {
   if (key === 'five_hour') {
     return '5-hour session'
