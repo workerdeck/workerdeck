@@ -59,7 +59,12 @@ function CodeUrls({ text }: { text: string }) {
   const parts: ReactNode[] = []
   let at = 0
   for (const { url, start, end } of urls) {
-    parts.push(text.slice(at, start), <Link key={start} href={url}>{url}</Link>)
+    parts.push(
+      text.slice(at, start),
+      <Link key={start} href={url}>
+        {url}
+      </Link>,
+    )
     at = end
   }
   parts.push(text.slice(at))

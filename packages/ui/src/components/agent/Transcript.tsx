@@ -158,7 +158,13 @@ export function Transcript({
         <SessionNamesProvider names={sessionNames}>
           <Conversation className={cn(hidden && 'invisible', className)}>
             <ConversationContent className="gap-0 p-0">
-              <TerminalSurface fontSize={fontSize} lineHeight={lineHeight} affordances={affordances} bleed="1ch" className="term-transcript">
+              <TerminalSurface
+                fontSize={fontSize}
+                lineHeight={lineHeight}
+                affordances={affordances}
+                bleed="1ch"
+                className="term-transcript"
+              >
                 {frame ? (
                   frameTask === undefined && !replaying ? (
                     <div className="term-row text-fg-4">This sub-agent's work is not in this transcript.</div>

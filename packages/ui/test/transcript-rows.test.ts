@@ -3,7 +3,15 @@ import type { TranscriptItem } from '@workerdeck/react'
 import { taskChildItems, terminalBlocks, type TaskBlock, type ToolCallItem } from '../src/components/terminal/blocks.ts'
 import { blockHeight, createHeightEpoch, estimateBlockPx, itemHeight, textLines } from '../src/components/terminal/height.ts'
 import { runSummary, taskSummary } from '../src/components/terminal/tool-run.ts'
-import { gapBefore, positionInRow, rowIndexForItem, rowItem, keepsRowKeys, sameRow, type TranscriptRow } from '../src/components/agent/transcript-rows.ts'
+import {
+  gapBefore,
+  positionInRow,
+  rowIndexForItem,
+  rowItem,
+  keepsRowKeys,
+  sameRow,
+  type TranscriptRow,
+} from '../src/components/agent/transcript-rows.ts'
 
 let seq = 0
 function tool(name: string, parentToolUseId: string | null = null, id = `t${++seq}`): TranscriptItem {

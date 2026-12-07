@@ -123,12 +123,7 @@ function StickyPromptLane({
           {head}
         </div>
       </div>
-      <div
-        ref={sentinelRef}
-        aria-hidden
-        className="absolute left-0 w-px"
-        style={{ top: gapClass ? 'var(--term-line)' : 0, height: 1 }}
-      />
+      <div ref={sentinelRef} aria-hidden className="absolute left-0 w-px" style={{ top: gapClass ? 'var(--term-line)' : 0, height: 1 }} />
       <div ref={measureRef} data-index={index} className={gapClass || undefined}>
         {content}
       </div>
