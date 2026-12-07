@@ -62,11 +62,9 @@ correlated by `executionId`), `file_delivered`, `sdk_event` (forward-compatible 
 unmodeled SDK messages), `session_error`, `session_closed`.
 
 **Commands (client → server)** - `user_message`, `permission_decision`, `interrupt`,
-`set_permission_mode`, `set_model`, `tool_call_result` (answering a bridged execution), `close`.
+`set_permission_mode`, `set_model`, `close`.
 
-**Other server frames** - `attached`, `event`, `tool_call_request` / `tool_call_canceled` (the
-browser tool bridge: the server asks an attached client to run a *sandboxed* tool call), and
-`protocol_error`.
+**Other server frames** - `attached`, `event` and `protocol_error`.
 
 **REST shapes** - `CreateSessionRequest` / `SessionInfo` and their response wrappers,
 `ResolvePermissionRequest` (the REST counterpart of `permission_decision`),

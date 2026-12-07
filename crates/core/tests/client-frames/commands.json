@@ -494,23 +494,6 @@
       ]
     },
     {
-      "call": "sendToolCallError",
-      "args": [
-        "exec_1",
-        "unsupported",
-        "This client cannot execute bridged tool calls: it has no sandbox. Run the tool server-side, or attach a browser client to host it."
-      ],
-      "frames": [
-        {
-          "type": "tool_call_error",
-          "executionId": "exec_1",
-          "reason": "unsupported",
-          "error": "This client cannot execute bridged tool calls: it has no sandbox. Run the tool server-side, or attach a browser client to host it.",
-          "generation": 3
-        }
-      ]
-    },
-    {
       "call": "closeSession",
       "args": [],
       "frames": [

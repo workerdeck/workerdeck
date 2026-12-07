@@ -628,7 +628,6 @@ export class ConversationCuts {
       }
       live.close('server')
     }
-    ctx.bridge.remove(id)
     ctx.parking.dropExecutions(id)
   }
 

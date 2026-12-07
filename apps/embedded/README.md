@@ -91,14 +91,11 @@ runner is disposed, so it cannot outlive its session.
 session*; every SQL statement in `src/wiki/db.ts` carries its own `user_id`. Neither substitutes for the
 other, and an agent that talked its way into the wrong tool arguments still comes up empty.
 
-**5. UI state travels in both directions, and neither one is the tool bridge.** The agent runs on
+**5. UI state travels in both directions, and neither one is a tool the browser runs.** The agent runs on
 the server; "which document am I looking at" is browser state and "open that one" is a browser
 action. So the app owns its UI state *on the server* (`src/app/state.ts`): the tab `PUT`s it on
 change, `wiki__Whoami` reads it, and `wiki__OpenDoc` records an intent that goes back down a
-Server-Sent Events stream the tab subscribes to. WorkerDeck's own tool bridge would have looked
-like the natural home for this and is the wrong one twice over: a bridged tool is by definition
-`sandboxed`, and the bridge asks *the first attached client*, so with two tabs open an arbitrary
-one answers. Keeping the state server-side means every tab of a user agrees, and an agent working
+Server-Sent Events stream the tab subscribes to. Keeping the state server-side means every tab of a user agrees, and an agent working
 while the tab is shut still leaves the user on the right document. `open_doc` returns
 `shown: false` when nothing was listening, so the model can say "I've queued that" rather than
 claim a navigation that never happened.

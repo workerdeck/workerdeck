@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@jitl/quickjs-ng-wasmfile-release-asyncify": "^0.31.0",
     "@workerdeck/core": "workspace:*",
     "@workerdeck/protocol": "workspace:*",
     "@workerdeck/sandbox": "workspace:*",

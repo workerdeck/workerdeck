@@ -3,7 +3,6 @@ use serde::de::{self, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use serde_json::{Map, Value};
-use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
@@ -14,8 +13,6 @@ pub enum Frame {
     Event(Event),
     ShellOutput { shell_id: String, data: String },
     Attached(Box<AttachedFrame>),
-    ToolCallRequest(Box<ToolCallRequestFrame>),
-    ToolCallCanceled { execution_id: String, reason: String },
     ProtocolError(String),
     ShellAttached(Box<ShellAttachedFrame>),
     ShellDetached { shell_id: String, reason: String },
@@ -45,25 +42,6 @@ pub struct AttachedFrame {
     pub shell: Option<bool>,
     #[serde(default)]
     pub pricing_overrides: Option<Value>,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct ToolCallRequestFrame {
-    pub execution_id: String,
-    pub tool_name: String,
-    pub input: Value,
-    pub vfs_seed: Option<BTreeMap<String, String>>,
-    pub limits: Option<ToolCallLimits>,
-    pub expires_at: Option<f64>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ToolCallLimits {
-    #[serde(default)]
-    pub timeout_ms: Option<f64>,
-    #[serde(default)]
-    pub memory_limit_bytes: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -120,19 +98,6 @@ pub enum ClientFrame {
     SetEffort {
         #[serde(skip_serializing_if = "Option::is_none")]
         effort: Option<String>,
-    },
-    ToolCallResult {
-        execution_id: String,
-        output: Value,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        logs: Option<Vec<String>>,
-    },
-    ToolCallError {
-        execution_id: String,
-        reason: String,
-        error: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        logs: Option<Vec<String>>,
     },
     ShellCommand {
         command: String,
@@ -598,28 +563,6 @@ pub fn decode_frame(line: &[u8]) -> Option<Frame> {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct RawToolCallRequest<'a> {
-    execution_id: String,
-    tool_name: String,
-    #[serde(borrow, default)]
-    input: Option<&'a RawValue>,
-    #[serde(default)]
-    vfs_seed: Option<BTreeMap<String, String>>,
-    #[serde(default)]
-    limits: Option<ToolCallLimits>,
-    #[serde(default)]
-    expires_at: Option<f64>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct RawCanceled {
-    execution_id: String,
-    reason: String,
-}
-
-#[derive(Deserialize)]
 struct RawProtocolError {
     message: String,
 }
@@ -638,21 +581,6 @@ fn decode_cold_frame(ty: &str, line: &[u8]) -> Option<Frame> {
             Ok(attached) => Frame::Attached(Box::new(attached)),
             Err(error) => Frame::ProtocolError(format!("unreadable attached frame: {error}")),
         },
-        "tool_call_request" => {
-            let raw: RawToolCallRequest = serde_json::from_slice(line).ok()?;
-            Frame::ToolCallRequest(Box::new(ToolCallRequestFrame {
-                execution_id: raw.execution_id,
-                tool_name: raw.tool_name,
-                input: serde_json::from_str(raw.input?.get()).ok()?,
-                vfs_seed: raw.vfs_seed,
-                limits: raw.limits,
-                expires_at: raw.expires_at,
-            }))
-        }
-        "tool_call_canceled" => {
-            let raw: RawCanceled = serde_json::from_slice(line).ok()?;
-            Frame::ToolCallCanceled { execution_id: raw.execution_id, reason: raw.reason }
-        }
         "protocol_error" => Frame::ProtocolError(serde_json::from_slice::<RawProtocolError>(line).ok()?.message),
         "ack" => Frame::Ack(serde_json::from_slice(line).ok()?),
         "shell_attached" => Frame::ShellAttached(Box::new(serde_json::from_slice(line).ok()?)),

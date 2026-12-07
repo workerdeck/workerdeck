@@ -96,7 +96,7 @@ construct for the guest, and give every capability its own timeout.
   that is the UI thread unless you supply your own `execute` running the same engine in a Worker -
   a time-boxed evaluation still blocks paint while it runs.
 - **Guest results are untrusted input.** Whatever the sandbox returns was produced by the party you
-  sandboxed against, which is the whole reason it may be bridged to a browser at all.
+  sandboxed against.
 
 ## License
 

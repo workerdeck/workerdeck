@@ -131,7 +131,7 @@ session is actually granted, so withholding one is a profile edit rather than a 
   credentials) stay in `createEngineRunner`, and the profile only picks from what the host
   connected. One process-wide connection can serve a mixed fleet this way.
 - **A provider session cannot bring its own MCP servers** (400). MCP tools are *authoritative* -
-  they run server-side with server credentials and are never bridged to a browser - so honoring
+  they run server-side with server credentials - so honoring
   a client-supplied server would let a caller point an authoritative tool anywhere. Claude
   sessions may still pass `mcpServers`: the CLI spawns those itself, under the operator's own
   config directory.

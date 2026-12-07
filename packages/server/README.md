@@ -100,7 +100,7 @@ createWorkerServer({
     },
   ],
   // The one place a model SDK and its credentials are resolved - this package imports neither.
-  createEngineRunner: ({ config, profile, bridge }) => buildProviderRunner({ /* … */ }),
+  createEngineRunner: ({ config, profile }) => buildProviderRunner({ /* … */ }),
 })
 ```
 

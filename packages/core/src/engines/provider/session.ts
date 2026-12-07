@@ -20,7 +20,7 @@ export type EngineSessionOptions = {
   profile?: ProfileInfo
   resolveModel: (profile: ProfileInfo | undefined, config: AiSdkRunnerConfig) => LanguageModel
   selectExecutor: (() => ToolExecutor) | ((call: ToolExecutionCall) => ToolExecutor)
-  backend?: 'server' | 'browser' | 'managed' | 'remote' | ((call: ToolExecutionCall) => 'server' | 'browser' | 'managed' | 'remote')
+  backend?: 'server' | 'managed' | 'remote' | ((call: ToolExecutionCall) => 'server' | 'managed' | 'remote')
   capabilities?: {
     search?: ToolContextOptions['search']
     download?: ToolContextOptions['download']

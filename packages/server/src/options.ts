@@ -12,7 +12,7 @@ import type {
   Sharing,
 } from '@workerdeck/protocol'
 import type { AccountOptions } from './services/accounts.ts'
-import type { BridgeHub, BridgeHubOptions } from './services/bridge.ts'
+import type { AttachedClients } from './services/attached-clients.ts'
 import type { AgentContextResetOptions } from './services/context-resets.ts'
 import type { SessionNotificationOptions } from './services/notifications.ts'
 import type { ParkErrorContext, SessionParkManager } from './services/parking.ts'
@@ -122,7 +122,6 @@ export type WorkerServerOptions = {
   agentStartupTimeoutMs?: number
   // Reasoning effort per model, keyed by catalog value or resolved id; a profile's `defaults.efforts` wins per key.
   effortDefaults?: Record<string, string>
-  bridge?: BridgeHubOptions
   sessions?: {
     store?: SessionRecordStore
   }
@@ -162,13 +161,12 @@ export type DiagnosticSink = (error: unknown, where: string) => void
 export type LateBoundRefs = {
   registry?: SessionRegistry
   parking?: SessionParkManager
-  bridge?: BridgeHub
+  attached?: AttachedClients
 }
 
 export type EngineRunnerContext = {
   config: SessionRunnerConfig
   profile: ProfileInfo
-  bridge: BridgeHub
   restore?: RunnerSnapshot
   id?: string
 }
@@ -210,7 +208,7 @@ export type WorkerServer = {
   server: Server
   registry: SessionRegistry
   queue?: JobQueue
-  bridge: BridgeHub
+  attached: AttachedClients
   parking: SessionParkManager
   records: SessionRecords
   cuts: ConversationCuts

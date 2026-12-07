@@ -29,7 +29,6 @@ import { cliConfigDir, codexHomeDir, engineOf, isProviderProfile, offeredCapabil
 import { sessionCwdAllowed } from './cwd-roots.ts'
 import { accountSessionEnv } from '../accounts/session-env.ts'
 import type { EngineRunnerContext, ShellAgentWriteOption } from '../options.ts'
-import type { BridgeHub } from './bridge.ts'
 import type { SessionParkManager } from './parking.ts'
 import type { OwnerService } from './owners.ts'
 import type { ProfileService } from './profiles.ts'
@@ -54,7 +53,6 @@ export type SessionFactoryDeps = {
   pricing?: PricingTable
   registry: SessionRegistry
   parking: SessionParkManager
-  bridge: BridgeHub
   // Persisted and read back before the runner is registered or started: a session never works without its record.
   openRecord?: (runner: Runner, config: SessionRunnerConfig, identity?: PendingIdentity) => Promise<void>
   // The first message is about to reach the engine (`sending`), and the start has been handed over.
@@ -132,7 +130,7 @@ function withPrincipal(config: SessionRunnerConfig, operator: boolean | undefine
 }
 
 export function createSessionFactory(deps: SessionFactoryDeps) {
-  const { adapterFor, profiles, registry, parking, bridge } = deps
+  const { adapterFor, profiles, registry, parking } = deps
 
   const subscriptionNoticeShown = new Set<string>()
 
@@ -347,7 +345,7 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
     const runner =
       profile && isProviderProfile(profile)
         ? // Non-null: startup refuses a provider profile when no factory was wired.
-          await deps.createEngineRunner!({ config, profile, bridge, restore, id })
+          await deps.createEngineRunner!({ config, profile, restore, id })
         : // The in-repo adapters refuse `restore` themselves - neither binary can rebuild a parked session.
           await adapterFor(profile?.engine).createRunner({ config, profile, restore, id })
     const reported = runner.info().scope

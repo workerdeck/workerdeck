@@ -6,7 +6,6 @@
     "@workerdeck/client": "workspace:*",
     "@workerdeck/core": "workspace:*",
     "@workerdeck/protocol": "workspace:*",
-    "@workerdeck/react": "workspace:*",
     "@workerdeck/relay": "workspace:*",
     "@workerdeck/sandbox": "workspace:*",
     "@workerdeck/server": "workspace:*"

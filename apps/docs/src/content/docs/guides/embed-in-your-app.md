@@ -259,17 +259,13 @@ yours. Check `Sec-Fetch-Site` (falling back to `Origin`) before you resolve the 
 is no key in the tab.
 
 The panel owns the session's **one** attach. Anything else that wants live values reads them
-through `onVitals` and changes them through `onControls`; opening a second attach means the
-server's tool bridge may ask the wrong client. And do not let the panel's position in the tree
+through `onVitals` and changes them through `onControls`; opening a second attach duplicates the
+session's stream. And do not let the panel's position in the tree
 change: a remount drops the attach and the whole transcript.
 
 ## 9. App state and navigation: keep it yours
 
-"Which document am I looking at" and "open that one for me" look like they want the tool bridge.
-They don't, for two reasons:
-
-- a bridged tool is by definition `sandboxed`, and
-- the bridge asks the **first attached client** - with two tabs open, an arbitrary one answers.
+"Which document am I looking at" and "open that one for me" are browser state a tool cannot reach.
 
 Hold that state server-side, per user, and stream intents back down (SSE is plenty). Every tab then
 agrees, and an agent working while the tab is shut still leaves the user in the right place. Report

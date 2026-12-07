@@ -44,7 +44,7 @@ software, so it is not a vulnerability by itself. What *is* in scope:
 - **Permission-system bypass** - a tool call that should have surfaced as an approval executing
   without one, or an approval being resolvable by a party that shouldn't be able to.
 - **Sandbox escape** - untrusted code in the QuickJS guest reaching the host filesystem, network,
-  or process; escaping the interpreter's memory or time limits; a bridged (`eval_script`)
+  or process; escaping the interpreter's memory or time limits; an `eval_script`
   execution reaching an *authoritative* tool.
 - **Credential exposure** - a credential appearing in a protocol event, a REST response, a
   `ProfileInfo`, a log line, or a parked-session record; the gateway's own key

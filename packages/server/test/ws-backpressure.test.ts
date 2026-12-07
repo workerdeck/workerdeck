@@ -58,7 +58,7 @@ function loggingRunner(history: SessionEventBody[]) {
 
 function context(): ServerContext {
   return {
-    bridge: { attach: () => () => {} },
+    attached: { attach: () => () => {} },
     parking: { onDetach: () => {} },
     projects: { withProject: <T>(info: T) => info },
     shells: null,

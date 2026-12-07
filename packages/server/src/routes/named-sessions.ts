@@ -194,7 +194,6 @@ function release(ctx: ServerContext, id: string): void {
 export async function endSession(ctx: ServerContext, id: string): Promise<void> {
   await ctx.cuts.closeLocked(id)
   ctx.registry.remove(id)
-  ctx.bridge.remove(id)
   await ctx.parking.discard(id)
   ctx.attachmentStore.drop(id)
   ctx.producedFiles.drop(id)

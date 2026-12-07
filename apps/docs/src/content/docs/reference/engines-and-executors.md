@@ -91,37 +91,25 @@ Only for the provider engine, and only for tools typed `sandboxed` (`eval_script
 tool you declare that way). Authoritative tools - MCP, and anything holding your credentials -
 always run in the gateway and may never be routed elsewhere.
 
-| | `QuickJsExecutor` | `BrowserBridgeExecutor` | `DeferredExecutor` |
-|---|---|---|---|
-| Runs in | this Node process, WASM guest | the attached browser tab | wherever you dispatch it |
-| Needs a client attached | no | **yes** | no |
-| Latency | in-process | a WebSocket round trip | unbounded - the session parks |
-| Data locality | data must reach the server | client-held data never leaves the tab | n/a |
-| Result trust | untrusted (it is a sandbox) | untrusted, and produced by the sandboxed party | depends on the backend |
+| | `QuickJsExecutor` | `DeferredExecutor` |
+|---|---|---|
+| Runs in | this Node process, WASM guest | wherever you dispatch it |
+| Latency | in-process | unbounded - the session parks |
+| Result trust | untrusted (it is a sandbox) | depends on the backend |
 
-Ask where the data the loop reasons over already lives:
+Ask where the work lives:
 
-- **In your database or on your disk** → in-process. Pushing execution into the tab buys nothing
-  and hands an executor to the party you are sandboxing against.
-- **In the user's browser** - a document they are editing, a file they dropped, something you would
-  rather not receive at all → the bridge. That is the case it exists for.
+- **In your database or on your disk, or anything quick** → in-process.
 - **Somewhere that answers in minutes or hours** - a queue, a build, a human → deferred, and let
   the session park.
-
-Two constraints decide it regardless of preference:
-
-- An **unattended job** has no attached client, so the bridge is unavailable to it. A profile used
-  by both interactive sessions and queued jobs needs an in-process executor as at least a fallback.
-- A **bridged result is produced by the sandboxed party.** Never route anything authoritative
-  there, and treat everything that comes back as input, not as fact.
 
 The choice is per *call*, not per session - a routing executor can keep `eval_script` in-process
 and defer a long-running tool, and only the deferred one parks the session.
 
 ### Setting up the in-process guest
 
-The WASM variant is a peer dependency you install, because the browser build and the server build
-are different artifacts and only the host knows which side it is on. Load it once per process and
+The WASM variant is a peer dependency you install, because only the host knows which build it
+wants. Load it once per process and
 share it across sessions:
 
 ```ts
@@ -137,5 +125,4 @@ const executor = new QuickJsExecutor({
 })
 ```
 
-In a browser host the equivalent is `@jitl/quickjs-singlefile-browser-release-asyncify`, which
-`useToolCallHost` loads lazily by default - a page that never bridges a call never pays for it.
+

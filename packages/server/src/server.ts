@@ -43,7 +43,7 @@ import { AvailabilityTracker } from './services/availability.ts'
 import { EngineSleepTimers } from './services/engine-sleep.ts'
 import { ContextResetService } from './services/context-resets.ts'
 import { GoalService } from './services/goals.ts'
-import { BridgeHub } from './services/bridge.ts'
+import { AttachedClients } from './services/attached-clients.ts'
 import { PromptAcks } from './services/prompt-acks.ts'
 import { createHostFileRoots } from './services/host-files.ts'
 import { SessionNotifier } from './services/notifications.ts'
@@ -80,7 +80,7 @@ export type {
 // Generous: the windows move over hours, and the point is to bound staleness at minutes rather than at days.
 const USAGE_STALE_MS = 5 * 60_000
 
-// Every client frame is a command or a bridged result; images travel over the attachments route, never the socket.
+// Every client frame is a command; images travel over the attachments route, never the socket.
 const WS_MAX_PAYLOAD_BYTES = 4 * 1024 * 1024
 
 export function createWorkerServer(options: WorkerServerOptions = {}): WorkerServer {
@@ -217,7 +217,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
   const engineSleep = new EngineSleepTimers({
     afterMs: options.engineSleepAfterMs ?? 0,
     afterMsFor: (sessionId) => agents.sleepAfterFor(sessionId),
-    attachedCount: (sessionId) => bridge.attachedCount(sessionId),
+    attachedCount: (sessionId) => attached.count(sessionId),
     onError: (error) => diagnose(error, 'engine-sleep'),
   })
   const contextResets =
@@ -296,13 +296,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     },
   })
   const attachmentStore = new AttachmentStore(options.attachments)
-  const bridge = new BridgeHub({
-    ...options.bridge,
-    onResult: (sessionId, executionId, result) => {
-      registry.get(sessionId)?.settleExecution?.(executionId, result)
-      options.bridge?.onResult?.(sessionId, executionId, result)
-    },
-  })
+  const attached = new AttachedClients()
   const parking = new SessionParkManager({
     registry,
     store: records.runtimeStore(),
@@ -312,7 +306,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     onError: options.parking?.onError,
     rebuild: (record) => rebuildRunner(factory, record),
     conversationOf: (sessionId) => records.conversationOf(sessionId),
-    attachedCount: (sessionId) => bridge.attachedCount(sessionId),
+    attachedCount: (sessionId) => attached.count(sessionId),
     onParking: (sessionId) => queue?.canParkSession(sessionId) ?? true,
     onParked: (sessionId, executionId) => void queue?.onSessionParking(sessionId, executionId),
     onResumed: (sessionId, runner) => queue?.onSessionResumed(sessionId, runner),
@@ -419,7 +413,6 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     pricing: pricing.pricing,
     registry,
     parking,
-    bridge,
     openRecord: async (runner, config, identity) => {
       const info = runner.info()
       const requested = requestedConfig(config)
@@ -519,7 +512,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     engineSleep,
     goals,
     peers: peers ? peerDirectoryHandle(() => ownPeers) : undefined,
-    bridge,
+    attached,
     promptAcks: new PromptAcks(),
     projects,
     projectArchive,
@@ -610,7 +603,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     server,
     registry,
     queue,
-    bridge,
+    attached,
     parking,
     records,
     cuts,

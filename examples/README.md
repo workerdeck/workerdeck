@@ -1,8 +1,7 @@
 # Try it in the browser
 
 Manual walkthrough for the model-agnostic engine in the real dashboard: a provider model runs
-on the server, and its `eval_script` tool calls execute **in your browser tab's** QuickJS
-sandbox over the WS bridge. The Claude engine stays available side by side under the `claude`
+on the server, and its `eval_script` tool calls execute in a server-side QuickJS sandbox. The Claude engine stays available side by side under the `claude`
 profile.
 
 ## 1. Provide a key
@@ -47,7 +46,7 @@ On **Sessions**:
   `provider.model`. Under `anthropic` the picker also lists the models that profile declares in `provider.models`.
 - Leave the initial prompt empty (send from the panel instead), then **Create**.
 
-## 5. Watch the bridge work
+## 5. Watch the sandbox work
 
 In the session panel, send:
 
@@ -57,23 +56,17 @@ In the session panel, send:
 What you should see:
 
 - An `eval_script` tool call with the script the model wrote.
-- Its execution state going *pending → settled* - that round-trip went server → **your tab**
-  (the panel hosts bridged calls on its own WS handle) → server → model. The server has no
-  sandbox executor in this example; if the tab weren't attached, the call would fail with
-  `no_client`.
-- DevTools → Network → WS: `tool_call_request` in, `tool_call_result` out. The ~2 MB QuickJS
-  guest loads lazily on the first call.
+- Its execution state settling once the guest returns; the script ran in the gateway's QuickJS guest.
 - The only correct answer is **348** (4173 / 12) - a model that guessed instead of running
   code gets it wrong visibly.
-- `fs_write` runs **server-side** (authoritative tool, never bridged) - the report lands on the
-  server's VFS, not the tab's.
+- `fs_write` runs **server-side** (authoritative tool) - the report lands on the
+  session's VFS.
 
 Also worth trying:
 
 - "Run `while(true){}` with eval_script" - the guest deadline (15 s) fails the call and the
   model adapts; the session survives.
 - Ask it to `vfs.list('/')` - the scratch VFS is all it can see; no host filesystem, no network.
-- Close the tab mid-execution and re-attach - late results are ignored idempotently.
 
 ## 5b. Deliverables, web pages, and MCP
 
@@ -94,7 +87,7 @@ session's own model (those tokens are billed into the turn's usage).
 > What does the wiki for facebook/react say about hooks?
 
 The `deepwiki__ask_question` call is a live remote MCP tool - authoritative, executed
-server-side, never bridged to the tab.
+server-side.
 
 ## 6. Compare with the Claude engine
 

@@ -575,8 +575,7 @@ mobile). When `packages/protocol` changes:
 3. If transcript semantics changed, port the `transcript.ts` diff into the Rust core
    (`crates/core`), whose goldens check it.
 
-Not yet mirrored (later phases): the job-queue REST/WS surface, profile create/update/delete,
-browser-bridge tool hosting (the app answers `tool_call_request` with a polite refusal).
+Not yet mirrored (later phases): the job-queue REST/WS surface, profile create/update/delete.
 
 **Truncated tool results and images.** The core's attach asks for `?truncateResults=1` and
 `?imageRefs=1`, so an oversized `tool_result` arrives as its head (the rest one fetch away, drawn

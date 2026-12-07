@@ -122,30 +122,19 @@ Three seams matter here:
 
 ### Which executor?
 
-| | `QuickJsExecutor` (in-process) | `BrowserBridgeExecutor` (the tab) | `DeferredExecutor` |
-|---|---|---|---|
-| Runs where | this Node process, WASM guest | the attached client | wherever you send it |
-| Needs a client attached | no | **yes** | no |
-| Data locality | data must reach the server | client-held data never leaves the tab | n/a |
-| Trust | you own both sides | results are **untrusted input** - the sandboxed party answers | depends |
-| Latency | in-process | a WS round trip | unbounded (the session parks) |
+| | `QuickJsExecutor` (in-process) | `DeferredExecutor` |
+|---|---|---|
+| Runs where | this Node process, WASM guest | wherever you send it |
+| Trust | you own both sides | depends |
+| Latency | in-process | unbounded (the session parks) |
 
-The question to ask is **where the data the loop reasons over already lives**:
-
-- In your database or on your disk → in-process. Pushing execution into the tab buys nothing and
-  hands an executor to the party you are sandboxing against.
-- In the user's browser - a document they are editing, a file they dropped, something you would
-  rather not receive at all → the bridge. This is the case it exists for.
-- Somewhere that answers in minutes or hours (a queue, a human, a build) → deferred, and let the
-  session park.
-
-Two constraints that decide it for you regardless: an **unattended job** has no attached client, so
-the bridge is not available to it; and a bridged result is by definition produced by the sandboxed
-party, so nothing authoritative may ever be routed there.
+The question to ask is **where the work lives**: in your database or on your disk, or quick →
+in-process; somewhere that answers in minutes or hours (a queue, a human, a build) → deferred, and
+let the session park.
 
 An executor is chosen per *call*, not per session (`selectExecutor` runs at assembly, but a routing
 executor may keep `eval_script` in-process and defer a long-running tool), which is what lets one
-session mix all three.
+session mix both.
 
 ## Work that outlives the runner
 
@@ -208,9 +197,7 @@ Things the compiler will not tell you, each of which has cost someone real time:
   the rebuild is refused.
 - **`onClose` runs on park as well as close.** Parking releases the same resources; a disposer that
   assumes the session is over will close an MCP connection the woken session still needs to rebuild.
-- **Authoritative tools are never bridged.** `withMcpTools` marks everything authoritative by
-  construction. If you want a host tool the tab may run, declare it `sandboxed` in `tools` - and
-  then treat its results as untrusted input, because the tab produced them.
+- **`withMcpTools` marks everything authoritative by construction.** A host tool that rides the executor seam is declared `sandboxed` in `tools`, and its results are untrusted input.
 - **Never make a tool's operation depend on a field being absent.** "Create when `id` is missing,
   overwrite when it is present" is the shape that breaks: models send `""` - and, observed live,
   `" "` - rather than omitting, and some providers mark every property required so the model

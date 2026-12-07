@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 use std::path::Path;
-use wd_native::controller::session::{Effect, SessionConnection, Signal, TOOL_CALL_REFUSAL, backoff_seconds, chunk};
+use wd_native::controller::session::{Effect, SessionConnection, Signal, backoff_seconds, chunk};
 use wd_native::protocol::{ClientFrame, Frame, PROTOCOL_VERSION, SHELL_INPUT_MAX, decode_frame};
 use wd_native::rest::PermissionMode;
 
@@ -249,20 +249,8 @@ fn encodes_set_effort_on_the_wire() {
 }
 
 #[test]
-fn answers_bridged_tool_calls_it_cannot_run() {
+fn ignores_unknown_frames() {
     let mut wire = Wire::connected(0, false);
-    wire.push(r#"{"type":"tool_call_request","executionId":"exec_1","toolName":"Bash","input":{}}"#);
-    let reply = &wire.sent_json()[0];
-    assert_eq!(reply["type"], "tool_call_error");
-    assert_eq!(reply["executionId"], "exec_1");
-    assert_eq!(reply["reason"], "unsupported");
-    assert!(!reply["error"].as_str().unwrap().is_empty());
-}
-
-#[test]
-fn ignores_canceled_and_unknown_frames() {
-    let mut wire = Wire::connected(0, false);
-    wire.push(r#"{"type":"tool_call_canceled","executionId":"exec_1","reason":"timeout"}"#);
     wire.push(r#"{"type":"something_new","payload":{}}"#);
     wire.push("not json at all");
     wire.push(&event_frame(1));
@@ -753,7 +741,7 @@ fn client_frames_match_the_typescript_client() {
     assert_eq!(golden["protocolVersion"], PROTOCOL_VERSION);
     assert_eq!(golden["shellInputMax"], SHELL_INPUT_MAX);
     let calls = golden["calls"].as_array().unwrap();
-    assert_eq!(calls.len(), 34);
+    assert_eq!(calls.len(), 33);
     for entry in calls {
         let call = entry["call"].as_str().unwrap();
         let args = entry["args"].as_array().unwrap().as_slice();
@@ -778,11 +766,6 @@ fn client_frames_match_the_typescript_client() {
             "setPermissionMode" => wire.act(|c| c.set_permission_mode(serde_json::from_value(args[0].clone()).unwrap())),
             "setModel" => wire.act(|c| c.set_model(text(args, 0))),
             "setEffort" => wire.act(|c| c.set_effort(text(args, 0))),
-            "sendToolCallError" => {
-                assert_eq!(text(args, 2).as_deref(), Some(TOOL_CALL_REFUSAL));
-                let request = json!({"type": "tool_call_request", "executionId": id(), "toolName": "Bash", "input": {}});
-                wire.push(&request.to_string());
-            }
             "closeSession" => wire.act(|c| c.close_session()),
             other => panic!("no Rust command for {other}"),
         }

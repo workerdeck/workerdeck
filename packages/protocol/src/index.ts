@@ -202,7 +202,7 @@ export type RateLimitInfo = {
 
 export type ToolExecutionStatus = 'pending' | 'deferred' | 'settled' | 'failed'
 
-export type ToolExecutionBackend = 'server' | 'browser' | 'managed' | 'remote'
+export type ToolExecutionBackend = 'server' | 'managed' | 'remote'
 
 export type ToolExecutionOutput = { type: 'text'; value: string } | { type: 'json'; value: unknown }
 
@@ -409,19 +409,6 @@ export type SessionCommand =
   | { type: 'set_goal'; text: string; tokenBudget?: number | null }
   | { type: 'clear_goal' }
   | { type: 'pause_goal'; paused: boolean }
-  | {
-      type: 'tool_call_result'
-      executionId: string
-      output: ToolExecutionOutput
-      logs?: string[]
-    }
-  | {
-      type: 'tool_call_error'
-      executionId: string
-      reason: string
-      error: string
-      logs?: string[]
-    }
   | { type: 'shell_command'; command: string }
   | { type: 'shell_attach'; shellId: string; cols: number; rows: number }
   | { type: 'shell_input'; shellId: string; data: string }
@@ -510,21 +497,9 @@ export type AttachedFrame = {
   pricingOverrides?: PricingOverrides
 }
 
-export type ToolCallRequestFrame = {
-  type: 'tool_call_request'
-  executionId: string
-  toolName: string
-  input: unknown
-  vfsSeed?: Record<string, string>
-  limits?: { timeoutMs?: number; memoryLimitBytes?: number }
-  expiresAt?: number
-}
-
 export type ServerFrame =
   | AttachedFrame
   | { type: 'event'; event: SessionEvent }
-  | ToolCallRequestFrame
-  | { type: 'tool_call_canceled'; executionId: string; reason: string }
   | { type: 'shell_attached'; shellId: string; shell: ShellInfo; cols: number; rows: number; scrollback: string }
   | { type: 'shell_output'; shellId: string; data: string }
   | { type: 'shell_detached'; shellId: string; reason: string }

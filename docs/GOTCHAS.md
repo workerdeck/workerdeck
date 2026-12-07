@@ -1037,7 +1037,7 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
   lifetime unless the embedder rebuilds the thread itself. Park-at-rest for the provider engine is
   not built.
 
-## Parking & bridged execution
+## Parking & deferred execution
 
 - **`AiSdkRunner.clearContext()` refuses while tool calls are outstanding.** A parked call's result
   is owed by a client that may answer days later, and the messages it would splice into are exactly
@@ -1231,14 +1231,6 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
   subscription.** The CLI takes the key, `plan_info` and `rate_limit` stop arriving, and turns
   silently never complete, indistinguishable from a hang. `smoke/restart.ts` deliberately does not
   pass `--env-file-if-exists=.env`, unlike its neighbours.
-- Bridged tool calls: the server asks the first attached client and fails dispatch fast when none
-  is attached (autonomous jobs never bridge). Results are idempotent by `executionId`: a late
-  answer racing a timeout must not error the client or re-open a settled call. The server feeds
-  every bridged result into the session runner's optional `settleExecution` before the host's
-  `bridge.onResult` observer; operators do not wire that loop themselves. A runner whose id is not
-  known yet at assembly time reaches its bridge executor via a dispatch-time delegate on
-  `call.sessionId` (see `smoke/sdk-client.ts`). The browser guest engine loads on first bridged
-  call, never at import (it is ~2 MB); keep it an optional peer dep.
 - **Every resumable session has a dormant record from its first event, engine id or not.** A record
   without `sdkSessionId` wakes into a fresh engine conversation (`rebuildRunner` in `server.ts` also
   drops `forkSession`), so a session that never ran a turn (a named session created idle, a cut's
@@ -1331,7 +1323,7 @@ dormant wake starts a fresh log.
   had no conversation to persist for it, the same rule codex follows with `#resumableThreadId`.
 - **The idle timer only puts unwatched sessions to sleep.** `EngineSleepTimers` arms on every
   `status_changed` and on every socket detach, and fires only when the session is still `idle`, not
-  already asleep, and `bridge.attachedCount` is 0. A refusal is silent and re-arms on the next
+  already asleep, and `AttachedClients.count` is 0. A refusal is silent and re-arms on the next
   idle. Off (`0`) by default.
 - **What dies with the child:** "allow for this session" grants the CLI held, MCP server state (an
   open browser page, a logged-in session), and the prompt cache. The wake pays a CLI start, a
@@ -3043,7 +3035,7 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
   else; the registry's `watch(runner)` owns the close and park kills. A reader closing a tab must
   not end the dev server the session is running, and this is the single line in `routes/ws.ts` most
   likely to be "tidied" into a kill.
-- **The three drill-in frames are ephemeral**, the `tool_call_request` rule again: `shell_attached`,
+- **The three drill-in frames are ephemeral**, `shell_attached`,
   `shell_output` and `shell_detached` are sent to one socket, in the moment, and are never logged,
   never replayed, never snapshotted. PTY bytes reach no event log, no transcript reducer, no
   transcript cache and no parking snapshot. The bounded row is the only shell output that is

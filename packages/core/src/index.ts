@@ -26,8 +26,6 @@ export { CostLedger, type CostFigures, type CostLedgerState } from './lib/cost-l
 export type { ToolExecutionCall, ToolExecutionDispatch, ToolExecutionResult, ToolExecutor } from './executors/tool-executor.ts'
 export { QuickJsExecutor, isHostAllowed } from './executors/quickjs-executor.ts'
 export type { HostFetch, QuickJsExecutorOptions } from './executors/quickjs-executor.ts'
-export { BrowserBridgeExecutor, toExecutionResult } from './executors/browser-bridge-executor.ts'
-export type { BridgeAnswer, BrowserBridgeExecutorOptions } from './executors/browser-bridge-executor.ts'
 export { DeferredExecutor } from './executors/deferred-executor.ts'
 export type { DeferredDispatch, DeferredExecutorOptions } from './executors/deferred-executor.ts'
 export { connectMcpTools, createEngineSession } from './engines/provider/session.ts'

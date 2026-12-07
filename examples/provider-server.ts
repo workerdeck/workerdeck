@@ -3,8 +3,9 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { LanguageModel } from 'ai'
 import type { ProfileInfo } from '@workerdeck/protocol'
-import { createVfs } from '@workerdeck/sandbox'
-import { connectMcpTools, createEngineSession, type ToolExecutor } from '@workerdeck/core'
+import variant from '@jitl/quickjs-ng-wasmfile-release-asyncify'
+import { createVfs, loadEngine } from '@workerdeck/sandbox'
+import { connectMcpTools, createEngineSession, QuickJsExecutor } from '@workerdeck/core'
 import { createFileProfileStore, createWorkerServer } from '@workerdeck/server'
 
 type ProviderSetup = {
@@ -49,6 +50,7 @@ if (existsSync(claudeConfigDir)) {
 const mcp = await connectMcpTools(process.env.NO_MCP ? {} : { deepwiki: { type: 'http', url: 'https://mcp.deepwiki.com/mcp' } }, {
   onError: (name, error) => console.warn(`[provider-example] MCP '${name}' unavailable: ${String(error)}`),
 })
+const quickjs = new QuickJsExecutor({ engine: await loadEngine(variant), defaultTimeoutMs: 15_000 })
 const mcpToolNames = Object.keys(mcp.tools)
 
 const INSTRUCTIONS =
@@ -69,7 +71,7 @@ for (const [name, setup] of Object.entries(PROVIDERS)) {
     name,
     engine: 'provider',
     provider: { id: name, model: setup.model, models: setup.models, apiKeyEnv: setup.env },
-    description: `Model-agnostic engine (${setup.model}); eval_script runs in your browser tab`,
+    description: `Model-agnostic engine (${setup.model}); eval_script runs in a server-side sandbox`,
     session: {
       capabilities: ['web_fetch', 'deliver_file'],
       mcpServers: ['deepwiki'],
@@ -88,7 +90,7 @@ const { listen } = createWorkerServer({
   profiles,
   profileStore: createFileProfileStore(join(process.cwd(), '.workerdeck', 'profiles.json')),
   allowedConfigDirRoots: [homedir()],
-  createEngineRunner: ({ config, profile, bridge, restore }) => {
+  createEngineRunner: ({ config, profile, restore }) => {
     const providerId = profile.provider!.id
     const factory = factories.get(providerId)
     if (!factory) {
@@ -115,16 +117,11 @@ const { listen } = createWorkerServer({
       : createVfs({
           '/leads/acme.txt': 'company: Acme Corp\nrevenue: 4173\nemployees: 12\n',
         })
-    // The runner's id does not exist yet at assembly time, so the executor resolves the bridge per call instead.
-    const toBrowser: ToolExecutor = {
-      dispatch: (call) => bridge.executorFor(call.sessionId).dispatch(call),
-    }
     return createEngineSession({
       config: { ...config, languageModel: factory(modelId), vfs, restore },
       profile,
       resolveModel: (_profile, c) => factory(c.model ?? modelId),
-      selectExecutor: () => toBrowser,
-      backend: 'browser',
+      selectExecutor: () => quickjs,
       // Backends, not grants: the profile's `session` block above decides which of these a session gets.
       capabilities: { webFetch: {} },
       mcpTools: mcp.tools,

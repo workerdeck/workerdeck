@@ -92,8 +92,7 @@ uploaded ahead of it), `permission_decision` (`requestId`,
 `set_effort` (omit `effort` for the model's default; a level the model does not offer is a
 `protocol_error`; claude and codex only, from the next request on),
 `clear_context`, `sleep` (stop the engine process, keep the session; refused with a
-`protocol_error` unless it is idle, see `POST /v1/sessions/:id/sleep`), `close`, and the two answers to a bridged tool call - `tool_call_result` /
-`tool_call_error`, each carrying the `executionId` it is answering.
+`protocol_error` unless it is idle, see `POST /v1/sessions/:id/sleep`), and `close`.
 
 `clear_context` asks for a new conversation. On a gateway it is the same cut as *New
 conversation*, and so is a `user_message` whose whole text is `/clear` with nothing attached
@@ -127,13 +126,6 @@ you.
 - **`?conversation=n`** on the attach URL opens a **read-only** socket on past conversation n: an
   `attached` frame and that conversation's events, read from the engine's store, and no commands.
   It never falls through to the current conversation.
-
-Two further server frames belong to the browser tool bridge:
-`tool_call_request` (execute this tool in your own sandbox - `toolName`, `input`, an optional
-`vfsSeed` and `limits`, and an `expiresAt` after which the server gives up) and
-`tool_call_canceled` (abandon it; the turn was interrupted, it timed out, or the session closed).
-Only sandbox-benefiting tools are ever bridged - authoritative ones (MCP, secret-bearing APIs)
-execute server-side and never appear on this channel.
 
 An attach to the current conversation is **full control, not a read level**: a client holding
 one can send `user_message`, `permission_decision`, `interrupt` and `close`. Anything that decides

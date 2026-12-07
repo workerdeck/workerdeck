@@ -16,7 +16,7 @@ import type { EngineRunnerContext } from '../options.ts'
 
 export type ProviderRunnerOptions = {
   model: LanguageModel | ((modelId: string | undefined) => LanguageModel)
-  executor: ToolExecutor | 'browser' | ((call: ToolExecutionCall) => ToolExecutor | 'browser')
+  executor: ToolExecutor | ((call: ToolExecutionCall) => ToolExecutor)
   capabilities?: EngineSessionOptions['capabilities']
   tools?: Record<string, HostToolDefinition>
   mcp?: McpConnection
@@ -33,9 +33,9 @@ export type ProviderRunnerOptions = {
 }
 
 export async function createProviderRunner(ctx: EngineRunnerContext, options: ProviderRunnerOptions): Promise<Runner> {
-  const { config, profile, bridge, restore, id } = ctx
+  const { config, profile, restore, id } = ctx
   const languageModel = typeof options.model === 'function' ? options.model(config.model) : options.model
-  const executor = providerExecutor(options.executor, bridge)
+  const executor = providerExecutor(options.executor)
   // Under `gated` the agent's shell write tools must raise a card even when the embedder wired no reviewer of its
   // own; `needsApproval` fires only through `shouldApprove`, so the default is supplied here and defers to the
   // embedder's for every other tool.
@@ -70,20 +70,12 @@ export async function createProviderRunner(ctx: EngineRunnerContext, options: Pr
 }
 
 // One executor, routed once per call, whose profile names the backend the call went to.
-function providerExecutor(executor: ProviderRunnerOptions['executor'], bridge: EngineRunnerContext['bridge']): ToolExecutor {
-  const bridged: ToolExecutor = { dispatch: (call) => bridge.executorFor(call.sessionId).dispatch(call) }
+function providerExecutor(executor: ProviderRunnerOptions['executor']): ToolExecutor {
   if (typeof executor !== 'function') {
-    return executor === 'browser' ? { ...bridged, describe: () => ({ backend: 'browser' }) } : executor
-  }
-  const route = (call: ToolExecutionCall): { target: ToolExecutor; backend: 'browser' | 'server' } => {
-    const raw = executor(call)
-    return raw === 'browser' ? { target: bridged, backend: 'browser' } : { target: raw, backend: 'server' }
+    return executor
   }
   return {
-    describe: (call) => {
-      const { target, backend } = route(call)
-      return { ...target.describe?.(call), backend }
-    },
-    dispatch: (call) => route(call).target.dispatch(call),
+    describe: (call) => ({ ...executor(call).describe?.(call), backend: 'server' }),
+    dispatch: (call) => executor(call).dispatch(call),
   }
 }

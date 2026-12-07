@@ -6,8 +6,6 @@ import type {
   ServerFrame,
   SessionEvent,
   ShellInfo,
-  ToolCallRequestFrame,
-  ToolExecutionOutput,
 } from '@workerdeck/protocol'
 import { chunkShellInput } from '@workerdeck/protocol'
 import { Emitter, reconnectDelay, type Listener } from './lib/emitter.ts'
@@ -28,8 +26,6 @@ export type SessionHandleEvents = {
   protocolError: string
   connectionChange: boolean
   reconnectAttempt: number
-  toolCallRequest: ToolCallRequestFrame
-  toolCallCanceled: { executionId: string; reason: string }
   shellAttached: { shellId: string; shell: ShellInfo; cols: number; rows: number; scrollback: string }
   shellOutput: { shellId: string; data: string }
   shellDetached: { shellId: string; reason: string }
@@ -164,14 +160,6 @@ export class SessionHandle {
     this.#sendFrame({ type: 'pause_goal', paused })
   }
 
-  sendToolCallResult(executionId: string, output: ToolExecutionOutput, logs?: string[]): void {
-    this.#sendFrame({ type: 'tool_call_result', executionId, output, logs })
-  }
-
-  sendToolCallError(executionId: string, reason: string, error: string, logs?: string[]): void {
-    this.#sendFrame({ type: 'tool_call_error', executionId, reason, error, logs })
-  }
-
   closeSession(): void {
     this.#sendFrame({ type: 'close' })
     this.detach()
@@ -275,10 +263,6 @@ export class SessionHandle {
         }
         this.#lastSeq = frame.event.seq
         this.#events.emit('event', frame.event)
-      } else if (frame.type === 'tool_call_request') {
-        this.#events.emit('toolCallRequest', frame)
-      } else if (frame.type === 'tool_call_canceled') {
-        this.#events.emit('toolCallCanceled', { executionId: frame.executionId, reason: frame.reason })
       } else if (frame.type === 'shell_attached') {
         this.#events.emit('shellAttached', {
           shellId: frame.shellId,

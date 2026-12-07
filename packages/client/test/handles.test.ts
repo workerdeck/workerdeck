@@ -284,16 +284,12 @@ describe('SessionHandle framing', () => {
     settle()
     const seen: string[] = []
     handle.on('attached', () => seen.push('attached'))
-    handle.on('toolCallRequest', () => seen.push('toolCallRequest'))
-    handle.on('toolCallCanceled', (payload) => seen.push(`canceled:${payload.executionId}:${payload.reason}`))
     handle.on('protocolError', (message) => seen.push(`error:${message}`))
 
     latest().deliver({ type: 'attached' })
-    latest().deliver({ type: 'tool_call_request' })
-    latest().deliver({ type: 'tool_call_canceled', executionId: 'e1', reason: 'timeout' })
     latest().deliver({ type: 'protocol_error', message: 'bad frame' })
 
-    expect(seen).toEqual(['attached', 'toolCallRequest', 'canceled:e1:timeout', 'error:bad frame'])
+    expect(seen).toEqual(['attached', 'error:bad frame'])
     handle.detach()
   })
 })

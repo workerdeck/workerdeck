@@ -6,8 +6,6 @@ use serde_json::{Map, Value};
 use std::collections::VecDeque;
 use unicode_segmentation::UnicodeSegmentation;
 
-pub const TOOL_CALL_REFUSAL: &str =
-    "This client cannot execute bridged tool calls: it has no sandbox. Run the tool server-side, or attach a browser client to host it.";
 pub const MAX_BACKOFF_SECONDS: f64 = 10.0;
 
 pub fn backoff_seconds(retries: u32) -> f64 {
@@ -258,17 +256,11 @@ impl SessionConnection {
                 self.flush();
             }
             Frame::Ack(ack) => self.acked(ack),
-            Frame::ToolCallRequest(request) => self.enqueue(ClientFrame::ToolCallError {
-                execution_id: request.execution_id,
-                reason: "unsupported".into(),
-                error: TOOL_CALL_REFUSAL.into(),
-                logs: None,
-            }),
             Frame::ProtocolError(message) => self.signals.push(Signal::ProtocolError(message)),
             Frame::ShellAttached(attached) => self.signals.push(Signal::ShellAttached(attached)),
             Frame::ShellOutput { shell_id, data } => self.signals.push(Signal::ShellOutput { shell_id, data }),
             Frame::ShellDetached { shell_id, reason } => self.signals.push(Signal::ShellDetached { shell_id, reason }),
-            Frame::ToolCallCanceled { .. } | Frame::Unknown => {}
+            Frame::Unknown => {}
         }
     }
 

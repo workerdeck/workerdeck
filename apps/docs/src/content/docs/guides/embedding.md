@@ -139,8 +139,7 @@ Five levels, from most batteries-included to most raw:
 
 The panel is one component for every engine - each affordance is gated on the session's
 capability record - and it owns the session's **one** attach. That last part is the rule behind
-most of these props: an embedder that subscribed separately would open a second attach, and the
-tool bridge only ever asks the *first* attached client, so the second sees nothing. Everything
+most of these props: an embedder that subscribed separately would open a second attach and duplicate the stream. Everything
 your chrome needs therefore comes *out* of the panel rather than from a second connection.
 
 Independent seams, each defaulting to the batteries-included behavior:
@@ -156,7 +155,6 @@ Independent seams, each defaulting to the batteries-included behavior:
 | `affordances` | The hover fill and the hover-revealed action buttons (bookmark, copy, enter shell) - the things a real terminal cannot do. `false` for none; each costs no layout, so off is the pure article rather than a degraded mode. `{ labels: true }` draws each button with its name beside the icon. |
 | `hideThinking` | Drops the model's thinking rows. Shown, each is one line until pressed. A thinking block the engine stamped `addressed` (written to the reader) draws as a reply either way. The panel holds no preference; offering it as a setting is your call. |
 | `unseen` | Catch-up mode: pass `{ itemCount, since, conversation }` - the watermark from when the reader last had this session open (`catchUpFrom` in `@workerdeck/protocol`; a mark from another conversation starts the recap at the top) - and the panel marks the boundary, fades what was already read and offers a "N new rows since you were last here - jump / dismiss" bar. Omit it and none of that is drawn. The mark is frozen at mount. Offering it as a setting is your call; the panel holds no preference. |
-| `toolHost` | Options for the panel's own browser tool host, or `false` for none - the escape hatch for a host that wants to run the bridge itself. |
 
 `SessionVitals` carries `connection` precisely so an external bar can obey the panel's own rule: a
 session status held over a dropped socket is a stale reading, and the link state has to win the

@@ -70,7 +70,7 @@ boundary: anything a client needs must be expressible as protocol events and com
   `ToolExecutor` seam, whose dispatch either settles inline or returns `pending` keyed by
   `executionId`, so a deferred or remote backend drops in without touching the runner or the
   protocol. `QuickJsExecutor` is the in-process backend over `packages/sandbox`;
-  `BrowserBridgeExecutor` relays to an attached tab; `DeferredExecutor` hands work to something
+  `DeferredExecutor` hands work to something
   that will answer long after this process stopped waiting. Each executor `describe()`s a call
   before dispatch (backend, deferredness, deadline), so a routing executor can keep one tool
   in-process and defer another. Once a turn comes to rest on nothing but deferred calls - and
@@ -83,8 +83,7 @@ boundary: anything a client needs must be expressible as protocol events and com
   built-in fs/shell tools, and `fs_*` operate on an in-memory scratch VFS rather than the host
   disk. Each tool carries a trust level: `sandboxed` (no ambient authority, safe to execute
   anywhere, results untrusted) or `authoritative` (server-side with server credentials - MCP and
-  secret-bearing APIs, never bridged, since bridging would let a browser forge authoritative
-  results). `createEngineSession` assembles provider model + tools + executor into a session.
+  secret-bearing APIs, always executed in the gateway). `createEngineSession` assembles provider model + tools + executor into a session.
   The three runners share one lifecycle by composition, `RunnerCore` (`src/lib/runner-core.ts`:
   event log and seq, subscribers, status machine, close/fail, pending approvals), and differ only
   through its hooks.
@@ -185,10 +184,8 @@ boundary: anything a client needs must be expressible as protocol events and com
   `instructions`); a request may narrow that set but never widen it, and may not bring MCP
   servers of its own - MCP tools are authoritative, so a client-named one would be an
   authoritative tool pointed wherever the caller liked.
-  `BridgeHub` (always on, exposed as `server.bridge`) routes tool executions
-  between a session and the tabs attached to it: it asks the first attached client and fails
-  dispatch immediately when none is attached, which is what makes autonomous jobs simply never
-  bridge. `SessionParkManager` (`server.parking`) owns the other end of the timescale: when an
+  `AttachedClients` (always on, exposed as `server.attached`) counts the sockets attached to each
+  session, which the park and engine-sleep timers read. `SessionParkManager` (`server.parking`) owns the other end of the timescale: when an
   unwatched session parks it snapshots, evicts the runner from the registry, and persists to a
   `SessionStore`, an adapter (`SessionRecords.runtimeStore()`) that keeps the parking record as the `runtime`
   field of the session's one `SessionRecord` (`session-records.ts`: memory by default,
@@ -238,12 +235,6 @@ boundary: anything a client needs must be expressible as protocol events and com
   calls, approvals, session meta). Rendering logic stays out of it; it is the unit-test surface.
   `src/lib/recap.ts` is the same shape for "what happened while you were away" -
   `summarizeSince`/`recapLine`, counted from the transcript and never written by the model.
-  Also the browser tool host (`createToolCallHost`, wrapped by `useToolCallHost`): it answers
-  server-bridged tool calls by running them in the tab's own QuickJS guest, seeded from the
-  request's VFS snapshot, so client-held documents can be evaluated without reaching the server.
-  The guest engine loads on the first bridged call rather than at import, and the client refuses
-  any tool it wasn't configured for - a server cannot talk a tab into running something it never
-  opted into.
 - **`packages/ui`** - the styled layer: shadcn-style primitives (`src/components/ui`) and agent
   components (`src/components/agent`: SessionPanel, Transcript, Composer, SessionList, SessionItem, SessionBrowser, StatusBar, ModelSelect;
   `SessionItem` is the session **card** and the only drawing of it in the product - the dashboard's
@@ -417,7 +408,7 @@ own principal shape marks its operator principals with `operator: true`, because
 field" as "the operator" is how a locked-down gateway ends up serving its filesystem to end users.
 
 **Visibility is full control.** An attach can send `user_message`, `permission_decision`,
-`interrupt` and `close`, and a bridged client can settle a tool call - so the predicate is one
+`interrupt` and `close` - so the predicate is one
 boolean over "may drive this session", not a read level. A read-only-for-my-team policy is not
 expressible yet, and `readOnly` is not it (that is affordance removal in a client; the gateway
 enforces).

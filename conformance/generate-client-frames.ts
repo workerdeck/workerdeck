@@ -7,9 +7,6 @@ import { PROTOCOL_VERSION, SHELL_INPUT_MAX } from '@workerdeck/protocol'
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'crates', 'core', 'tests', 'client-frames')
 
-const REFUSAL =
-  'This client cannot execute bridged tool calls: it has no sandbox. Run the tool server-side, or attach a browser client to host it.'
-
 type Call = [string, ...unknown[]]
 
 const CALLS: Call[] = [
@@ -45,7 +42,6 @@ const CALLS: Call[] = [
   ['setModel'],
   ['setEffort', 'xhigh'],
   ['setEffort'],
-  ['sendToolCallError', 'exec_1', 'unsupported', REFUSAL],
   ['closeSession'],
 ]
 

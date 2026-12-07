@@ -23,7 +23,7 @@ createEngineSession({
   tools: {
     // Runs here, with your database handle.
     lookup_order: { trust: 'authoritative', tool: tool({ inputSchema, execute: async (i) => … }) },
-    // No `execute` - the executor answers it, and it may be bridged to the tab.
+    // No `execute` - the executor answers it.
     score_rows:   { trust: 'sandboxed',     tool: tool({ inputSchema }) },
   },
 })
@@ -34,7 +34,7 @@ Both contradictions are refused at assembly rather than at runtime: a `sandboxed
 `authoritative` tool without one would park the turn on a call nothing answers.
 
 `withMcpTools` marks everything authoritative by construction, which is why a host tool you want
-bridged cannot be expressed as MCP.
+sandboxed cannot be expressed as MCP.
 
 ## Descriptions are prompt, not documentation
 

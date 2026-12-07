@@ -6,7 +6,6 @@ Things `pnpm test` deliberately cannot check. Run these by hand.
 | --- | --- | --- |
 | Sandbox boundary | `pnpm smoke:sandbox` | No |
 | Live model loop | `<KEY>=... pnpm smoke:live [provider] [model]` | **Yes, real tokens** |
-| Full SDK-client stack | `<KEY>=... pnpm smoke:sdk [provider] [model]` | **Yes, real tokens** |
 | Live MCP | `pnpm smoke:mcp --probe` / `<KEY>=... pnpm smoke:mcp [provider] [model]` | Probe: no. Full: **yes** |
 | MCP reconnect + reload (claude) | `pnpm smoke:mcp-reconnect [reload\|codex]` (local fake MCP server down at engine start: heal on send, `mcp_reconnect` mid-turn, same-turn tool use; a server added to `.mcp.json` mid-session via `mcp_reload`; `codex`: live `mcp_reload` heals a declared server mid-turn and keeps the declared set) | **Yes, a few short haiku turns; codex: two gpt-5.6-luna turns** |
 | Message attachments | `pnpm smoke:media [image\|pdf\|text]` | **Yes, real tokens** |
@@ -60,36 +59,11 @@ mean the loop was never exercised).
 
 Run it against two providers to satisfy the PRD's SM-1 (same workflow, config swap only).
 
-## `smoke:sdk`: the whole stack, the way a consumer runs it
-
-`smoke:live` drives the runner in-process; `bridge-e2e.test.ts` drives the real server and
-client with a stubbed model. This smoke is the combination neither covers:
-
-    real model → AiSdkRunner on createWorkerServer → HTTP/WS → WorkerDeckClient
-    → createToolCallHost executing in a real QuickJS guest
-
-The server has **no QuickJS executor at all** here: every `eval_script` call must travel the
-bridge to the client's sandbox (the run fails if none does), while the authoritative `fs_*`
-tools run server-side, proving the trust split live. Bridged results re-enter the loop through
-the server's own wiring (`BridgeHub.onResult` → `runner.settleExecution`).
-
-```bash
-MOONSHOT_API_KEY=...  pnpm smoke:sdk              # Kimi K3 (default)
-OPENAI_API_KEY=...    pnpm smoke:sdk openai
-ANTHROPIC_API_KEY=... pnpm smoke:sdk anthropic
-```
-
-Hard failures: turn doesn't complete or errors, no bridged client execution, an execution on a
-non-browser backend, wrong answer (348), or empty turn usage. The server-side
-`/out/report.json` written by `fs_write` is reported but only warned on: providers vary in
-following that instruction. Verified against `claude-sonnet-5` and `gpt-5`.
-
 ## `smoke:mcp`: live MCP tools from a real remote server
 
 The unit tests drive `connectMcpTools` against a stub; this connects to **DeepWiki**
 (`https://mcp.deepwiki.com/mcp`, free, no auth) for real: streamable-http transport, tools
-namespaced `deepwiki__*`, granted to a provider session as authoritative (server-side execute,
-never bridged), with a prompt only answerable through them.
+namespaced `deepwiki__*`, granted to a provider session as authoritative (server-side execute), with a prompt only answerable through them.
 
 ```bash
 pnpm smoke:mcp --probe                    # connect + list tools + clean close, FREE

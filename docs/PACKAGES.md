@@ -611,11 +611,11 @@ the instruction exists solely in the spawning call's `prompt`. Hence `taskBrief`
 theme's synthetic brief row, spliced in **only when the stream carries none** (`packages/ui`'s
 `BriefRow`, `TerminalRows.build(frameTask:)` on iOS): a takeover you can watch without seeing what
 the agent was told is half a transcript, and two spellings of one instruction is worse than one. No transport. Tool execution rides the
-`ToolExecutor` seam (`QuickJsExecutor` in-process, `BrowserBridgeExecutor` to a tab,
+`ToolExecutor` seam (`QuickJsExecutor` in-process,
 `DeferredExecutor` for work outliving the runner); `createToolContext` builds the
 capability-scoped tool set with the `sandboxed`/`authoritative` trust split, and
 `createEngineSession({ tools })` is where a *host's* own tool joins it **at a stated trust** -
-the only way to express a sandboxed (therefore bridgeable) host tool, since `mcpTools` is
+the only way to express a sandboxed host tool, since `mcpTools` is
 authoritative by construction; both contradictions (sandboxed-with-`execute`,
 authoritative-without) are refused at assembly rather than discovered at runtime. MCP is handed
 over as a **connection**, not a tool set (`connectMcpTools` → `McpConnection.servers`, with
@@ -774,8 +774,7 @@ node-fs emulation - the tab-side host runs it unpolyfilled), by-value host bridg
 interpreter-enforced limits. Leaf like `protocol`; engine variant injected, so server and
 browser share one guest. The VFS is **per call** - seeded from the task's documents, discarded
 when the call ends, and reachable from the guest only through the by-value bridge (`vfs.read` /
-`write` / `list` over the `__host_vfs_*` host functions). The tab-side tool host builds one per
-bridged call, which is the reason it must stay a plain path→content map: a node-flavored fs
+`write` / `list` over the `__host_vfs_*` host functions). It must stay a plain path→content map: a node-flavored fs
 emulation drags `node:buffer` in with it, and that package must run unpolyfilled. It is also
 **capped**, since the guest's memory limit bounds one string and not the host-side copies:
 `createVfs(seed, limits)` and `runScript`'s `maxHostStringBytes`/`maxLogBytes` (defaults and
@@ -1027,8 +1026,7 @@ Every JSON file the gateway or the CLI owns is written through `lib/atomic-file.
 `chmod`, rename, files `0600` and directories `0700`. The spend ledger and the profile store
 used to write with default modes, and the APNs registries used to write in place; all of them
 now go through the same helper. Client
-frames on the socket are capped at 4 MiB (`maxPayload`): every frame is a command or a bridged
-result, and images reach the gateway through the attachments route instead.
+frames on the socket are capped at 4 MiB (`maxPayload`): every frame is a command, and images reach the gateway through the attachments route instead.
 
 The tool-result image route (`GET …/result?part=N`) serves the bytes a tool produced under the
 media type the tool claimed, so only `image/png`, `image/jpeg`, `image/gif` and `image/webp` keep
@@ -1198,14 +1196,12 @@ reason, and only on a definite `false` - unprobed stays allowed). `createProvide
 opts)` is the 80% case of `createEngineRunner`: it forwards `restore`, adopts `id`, seeds the
 VFS only when not restoring, and disposes via `onClose` - the four obligations that are
 invisible in the hook's types and fail only at runtime. Its `executor` is **required**
-(`ToolExecutor`, `'browser'`, or a **per-call function** `(call) => ToolExecutor | 'browser'`):
+(a `ToolExecutor`, or a **per-call function** `(call) => ToolExecutor`):
 defaulting it would make `@jitl/quickjs-*` a server dependency and would silently answer an
 architectural question the embedder should be asked. The per-call form lets one session route
-`eval_script` to the in-process sandbox while a custom tool goes to the browser.
+`eval_script` to the in-process sandbox while a custom tool is deferred.
 `shouldApprove` gates tool dispatch behind user approval: the runner emits
 `permission_requested`, parks, and waits for `resolvePermission`. Bypass modes skip it.
-`clientTools` on `SessionPanel` (or `toolHost.clientTools`) is the client half of a
-client-registered tool - the server declares the schema, the client handles the call.
 
 **`onDiagnostic(error, where)`** receives the errors the gateway swallows because nobody is waiting on
 them: a stale-usage refresh, a `/queue/ws` stats frame, the shell flush at close, a credential probe
@@ -1395,7 +1391,7 @@ next turn's message and glued onto by the next turn's deltas, and a leftover
 agent because two agents finalizing on one `turn_result` would otherwise collide - upsert keys by
 id. The third is the **tool-call status machine**. `status` runs `running` (the model called it,
 nothing reported) → `pending` or `deferred` on `execution_dispatched` (dispatched to an executor -
-bridged to this client or queued - versus parked beyond this turn, possibly outliving the
+run in the gateway or queued - versus parked beyond this turn, possibly outliving the
 session's liveness) → `settled` on `execution_result` or a non-error `tool_result`, and `failed`
 on `execution_failed` or an error one. Surfaces derive their UI from `status`, never from `result`
 being present: a pending or deferred call has no result yet and is not the same thing as a running
@@ -1464,9 +1460,7 @@ a **poll** because nothing pushes them - a session's own `rate_limit` readings l
 turn's edges, so an idle session's meters age silently and a sibling session's spend never
 reaches them at all), the
 other pure helpers that both clients must agree on (`rateLimitWindows`, `scanPromptTokens` -
-mirrored by the Rust core's `vm::composer_tokens`), and the browser tool host (`tool-host.ts`) running
-server-bridged calls in the tab. Companions must ride the hook's own `handle` - the bridge asks
-the first attached client, so a second handle sees nothing. `TranscriptState.capabilities` is
+mirrored by the Rust core's `vm::composer_tokens`), and `TranscriptState.capabilities` is
 always populated, and is what every surface renders from (see `docs/GOTCHAS.md`).
 
 `useClaudeSession`'s result object changes on every event, but its **actions never do**: `send`,
@@ -1596,8 +1590,7 @@ files) - each gated on the capability record, so one component is correct for ev
 `panelSurface: 'external'` hands that dialog surface to the embedder: no dialogs, no `⋯`
 menu, intents via `onOpenPanel`, live readings via `onVitals` (including `composerCommands`, the
 flattened `/` list a native host renders when it cannot run `mergeComposerRows` itself) (what lets external chrome
-render context/usage without a second attach - the tool bridge asks the first attached
-client). `onVitals` fires only when a field of the record actually changes (a shallow compare
+render context/usage without a second attach). `onVitals` fires only when a field of the record actually changes (a shallow compare
 against the last one sent), so a streamed token, which changes none of them, never reaches the
 host. `statusSurface: 'external'` is the *separate* opt-out for the bar itself, for an
 embedder whose chrome already has a status line (VS Code's window bar); it carries the `⋯`
@@ -1619,10 +1612,7 @@ playground and any hand-composed row, since nothing truncates a replay nobody as
 `SessionPanel` supplies a real one, because it owns the session's one attach.
 `collapsedResult` takes `totalChars` for the reason the module exists at all: computed from the
 head the row would say "+7,600 chars" where the truth is 641,003, and the wrong string is a
-different pixel height. `toolHost` is the
-escape hatch for the panel's own browser tool host - options through to `useToolCallHost`, or
-`false` for none - because the panel owns the session's one attach, so an embedder subscribing
-separately would find this host already refusing anything outside its allow-list.
+different pixel height.
 `readOnly` is the fourth and the bluntest: no composer and no approval prompts, for a
 surface that is *about* a run rather than in it (the dashboard's job detail, where typing
 would be a second operator arriving mid-run). Absent, not disabled - a greyed-out composer
@@ -1633,7 +1623,7 @@ the panel already was a per-tool registry of approval prompts with two private e
 (`AskUserQuestion` → `TerminalQuestionPrompt`, `ExitPlanMode` → the plan arm of `TerminalPermissionPrompt`),
 so `Record<toolName, ComponentType<ApprovalPromptProps>>` makes that mechanism public with the
 built-ins as its defaults instead of bolting a second dispatch beside it - the same shape
-`clientTools` and `tool_titles` already have. It is **not** an `approvalSurface: 'external'`:
+`tool_titles` already has. It is **not** an `approvalSurface: 'external'`:
 the three `*Surface` enums hand a region to chrome the host already has, and this need is
 *in place*, in the slot the default occupies inside `ApprovalPrompts`. Handing all approvals out
 would make a host rebuild placement and re-import the defaults for every tool it does

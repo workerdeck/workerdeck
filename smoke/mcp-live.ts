@@ -2,7 +2,7 @@
 // pnpm smoke:mcp [provider] [model-id]    # the same tools granted to a real session - costs tokens
 //
 // The only place a real streamable-http MCP connection is exercised end to end: tools arrive namespaced, stay
-// authoritative (server-side execute, never bridged), and the turn completes on their output.
+// authoritative (server-side execute), and the turn completes on their output.
 import type { SessionEvent, ToolUseBlock } from '@workerdeck/protocol'
 import { connectMcpTools, createEngineSession, type ToolExecutor } from '@workerdeck/core'
 import { resolveProvider } from './lib/providers.ts'

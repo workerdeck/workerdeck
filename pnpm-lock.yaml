@@ -300,6 +300,9 @@ importers:
 
   examples:
     dependencies:
+      '@jitl/quickjs-ng-wasmfile-release-asyncify':
+        specifier: ^0.31.0
+        version: 0.31.0
       '@workerdeck/core':
         specifier: workspace:*
         version: link:../packages/core
@@ -481,16 +484,7 @@ importers:
       '@workerdeck/protocol':
         specifier: workspace:*
         version: link:../protocol
-      '@workerdeck/sandbox':
-        specifier: workspace:*
-        version: link:../sandbox
     devDependencies:
-      '@jitl/quickjs-ng-wasmfile-release-asyncify':
-        specifier: ^0.31.0
-        version: 0.31.0
-      '@jitl/quickjs-singlefile-browser-release-asyncify':
-        specifier: ^0.31.0
-        version: 0.31.0
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.6
@@ -764,9 +758,6 @@ importers:
       '@fontsource/jetbrains-mono':
         specifier: ^5.3.0
         version: 5.3.0
-      '@jitl/quickjs-singlefile-browser-release-asyncify':
-        specifier: ^0.31.0
-        version: 0.31.0
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -836,9 +827,6 @@ importers:
       '@workerdeck/protocol':
         specifier: workspace:*
         version: link:../packages/protocol
-      '@workerdeck/react':
-        specifier: workspace:*
-        version: link:../packages/react
       '@workerdeck/relay':
         specifier: workspace:*
         version: link:../packages/relay
@@ -1679,9 +1667,6 @@ packages:
 
   '@jitl/quickjs-ng-wasmfile-release-asyncify@0.31.0':
     resolution: {integrity: sha512-g/yFBenancWcbDqMMlJJljZBXzFBoqxQhvDoElwTfLNbfLSn+dYXUzHzs36DkX/OEWRWnnu0lS0KSfQ8/wl+QQ==}
-
-  '@jitl/quickjs-singlefile-browser-release-asyncify@0.31.0':
-    resolution: {integrity: sha512-w0Ov2rmoGSsSrSosLQMEKpzgVfz2TcNSlJcjMDSqns6YuXpBMFYcAEHklQ6p5xwK2o70RbVf+pietG3K/ZAwow==}
 
   '@joshwooding/vite-plugin-react-docgen-typescript@0.7.0':
     resolution: {integrity: sha512-qvsTEwEFefhdirGOPnu9Wp6ChfIwy2dBCRuETU3uE+4cC+PFoxMSiiEhxk4lOluA34eARHA0OxqsEUYDqRMgeQ==}
@@ -6982,10 +6967,6 @@ snapshots:
   '@jitl/quickjs-ffi-types@0.31.0': {}
 
   '@jitl/quickjs-ng-wasmfile-release-asyncify@0.31.0':
-    dependencies:
-      '@jitl/quickjs-ffi-types': 0.31.0
-
-  '@jitl/quickjs-singlefile-browser-release-asyncify@0.31.0':
     dependencies:
       '@jitl/quickjs-ffi-types': 0.31.0
 

@@ -40,7 +40,7 @@ export const SESSION_SOCKET_BACKPRESSURE_CODE = 1013
 export const CONVERSATION_KEPT_CODE = 1012
 
 export function attachClient(ctx: ServerContext, ws: WebSocket, runner: Runner, req: IncomingMessage, access: AttachAccess): void {
-  const { bridge, parking } = ctx
+  const { attached, parking } = ctx
   const url = new URL(req.url ?? '/', 'http://internal')
   const afterSeq = Number(url.searchParams.get('afterSeq') ?? '0') || 0
   const truncateResults = url.searchParams.get('truncateResults') === '1'
@@ -76,14 +76,14 @@ export function attachClient(ctx: ServerContext, ws: WebSocket, runner: Runner, 
     { coalesceReplay: true, truncateResults, imageRefs },
   )
   live = true
-  const detachBridge = bridge.attach(runner.id, send)
+  const detachClient = attached.attach(runner.id)
   // Typed `/clear` prompts whose outcome is still to come; the announce settles them before this socket closes.
   const clears = new Map<string, (outcome: PromptOutcome) => void>()
   const leaveCut = ctx.cuts.socket(runner.id, {
     conversation,
     detach: () => {
       unsubscribe()
-      detachBridge()
+      detachClient()
       detachShells(client)
     },
     announce: (next, epoch) => {
@@ -167,7 +167,7 @@ export function attachClient(ctx: ServerContext, ws: WebSocket, runner: Runner, 
     // Detach only. The registry's watch(runner) owns the close and park kills; a socket going away must not end a shell.
     detachShells(client)
     unsubscribe()
-    detachBridge()
+    detachClient()
     leaveCut()
     parking.onDetach(runner.id)
     ctx.engineSleep.onDetach(runner.id)
@@ -274,7 +274,7 @@ function outcomeAck(clientId: string, outcome: PromptOutcome): ServerFrame {
 }
 
 async function handleCommand(ctx: ServerContext, frame: ClientFrame, bound: Bound, onClear?: CutOutcome): Promise<void> {
-  const { attachmentStore, bridge } = ctx
+  const { attachmentStore } = ctx
   const { runner, access, client } = bound
   if (ctx.registry.get(runner.id) !== runner && !ctx.locks.gated(runner.id)) {
     throw new NotDelivered(CONVERSATION_ENDED)
@@ -386,18 +386,6 @@ async function handleCommand(ctx: ServerContext, frame: ClientFrame, bound: Boun
         }
       })
       await outcome
-      return
-    }
-    case 'tool_call_result': {
-      bridge.resolve(runner.id, frame.executionId, { output: frame.output, logs: frame.logs })
-      return
-    }
-    case 'tool_call_error': {
-      bridge.resolve(runner.id, frame.executionId, {
-        reason: frame.reason,
-        error: frame.error,
-        logs: frame.logs,
-      })
       return
     }
     case 'shell_command': {

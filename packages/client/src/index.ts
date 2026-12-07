@@ -49,8 +49,6 @@ import type {
   ResolvePermissionRequest,
   ShellInfo,
   UpdateSessionRequest,
-  SubmitExecutionResultRequest,
-  SubmitExecutionResultResponse,
   SaveProfileResponse,
   SessionFileInfo,
   SessionInfo,
@@ -336,10 +334,6 @@ export class WorkerDeckClient {
 
   async resolvePermission(sessionId: string, requestId: string, decision: ResolvePermissionRequest): Promise<void> {
     await this.#call('POST', this.#sess(sessionId, `/permissions/${encodeURIComponent(requestId)}`), decision)
-  }
-
-  async submitExecutionResult(executionId: string, result: SubmitExecutionResultRequest): Promise<SubmitExecutionResultResponse> {
-    return await this.#call('POST', `/executions/${encodeURIComponent(executionId)}/result`, result)
   }
 
   async listProfiles(): Promise<ListProfilesResponse> {

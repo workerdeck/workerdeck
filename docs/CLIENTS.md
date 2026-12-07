@@ -844,9 +844,7 @@ every property required leaves the model no way to omit anything. Optional strin
 and blank-checked in `run` (`text()` in `wiki/actions.ts`), as a second layer under the split. **UI state is the app's, not the bridge's**
 (`src/app/state.ts`): "which doc am I looking at" and "open that one for me" travel as a
 server-held per-*user* record the tab `PUT`s on change plus an SSE stream of intents back down
-- `whoami` / `open_doc` are two more MCP tools over the same token. The tool bridge looks like
-the natural home and is wrong twice: a bridged tool is by definition `sandboxed`, and the bridge
-asks the *first attached client*, so two tabs means an arbitrary one answers. `open_doc` reports
+- `whoami` / `open_doc` are two more MCP tools over the same token. `open_doc` reports
 `shown: false` when no tab was listening rather than claiming a navigation. Two gotchas it paid for in blood: the MCP
 client opens the SSE stream with `GET` and the stateless transport must answer **405**, not
 Express's default 404, or the whole connect fails; and a model told to omit an optional `id`

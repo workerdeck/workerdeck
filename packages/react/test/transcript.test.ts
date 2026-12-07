@@ -923,9 +923,9 @@ describe('transcript reducer', () => {
       seq = 0
       const dispatched = run(initialTranscriptState, [
         toolUse('t1'),
-        { type: 'execution_dispatched', executionId: 't1', toolName: 'eval_script', backend: 'browser' },
+        { type: 'execution_dispatched', executionId: 't1', toolName: 'eval_script', backend: 'managed' },
       ])
-      expect(call(dispatched)).toMatchObject({ status: 'pending', backend: 'browser', executionId: 't1' })
+      expect(call(dispatched)).toMatchObject({ status: 'pending', backend: 'managed', executionId: 't1' })
 
       const settled = run(dispatched, [
         { type: 'execution_result', executionId: 't1', output: { type: 'json', value: { n: 2 } }, logs: ['[log] hi'] },
@@ -950,7 +950,7 @@ describe('transcript reducer', () => {
       seq = 0
       const state = run(initialTranscriptState, [
         toolUse('t1'),
-        { type: 'execution_dispatched', executionId: 't1', toolName: 'eval_script', backend: 'browser' },
+        { type: 'execution_dispatched', executionId: 't1', toolName: 'eval_script', backend: 'managed' },
         { type: 'execution_failed', executionId: 't1', reason: 'timeout', error: 'guest exceeded its deadline' },
       ])
       expect(call(state)).toMatchObject({

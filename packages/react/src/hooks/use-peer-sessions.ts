@@ -47,13 +47,13 @@ const IDLE_MS = 20_000
 // directory the gateway resolves a typed name against. Polled slowly on purpose: a name is not a
 // reading, and this list only has to be right when a menu opens, so a stale row costs nothing
 // worse than a mention that stays plain text.
-export function usePeerSessions(client: WorkerDeckClient, sessionId: string | undefined, enabled = true): UsePeerSessionsResult {
+export function usePeerSessions(client: WorkerDeckClient, sessionId: string | undefined): UsePeerSessionsResult {
   const [rows, setRows] = useState<PeerSessionSummary[] | undefined>(undefined)
   const alive = useAliveRef()
 
   useEffect(() => {
     setRows(undefined)
-    if (!enabled || !sessionId) {
+    if (!sessionId) {
       return
     }
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -78,13 +78,13 @@ export function usePeerSessions(client: WorkerDeckClient, sessionId: string | un
         clearTimeout(timer)
       }
     }
-  }, [client, enabled, sessionId])
+  }, [client, sessionId])
 
   return useMemo(() => {
-    if (!enabled || !rows) {
+    if (!rows) {
       return EMPTY
     }
     const peers = rows.map(peerSessionOption)
     return { available: peers.length > 0, peers, names: peers.map((peer) => peerMentionKey(peer.slug)) }
-  }, [enabled, rows])
+  }, [rows])
 }

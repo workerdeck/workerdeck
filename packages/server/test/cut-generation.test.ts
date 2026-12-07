@@ -514,7 +514,6 @@ const WS_COMMANDS: Array<Record<string, unknown>> = [
   { type: 'set_permission_mode', mode: 'default' },
   { type: 'set_effort', effort: 'high' },
   { type: 'background_task', toolUseId: 't-1' },
-  { type: 'tool_call_result', executionId: 'x-1', output: {} },
   { type: 'shell_command', command: 'echo hi' },
   { type: 'shell_input', shellId: 'sh-1', data: 'x' },
   { type: 'shell_resize', shellId: 'sh-1', cols: 10, rows: 10 },

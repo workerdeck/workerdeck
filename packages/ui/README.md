@@ -137,7 +137,7 @@ lose by forgetting a second mount isn't one.
   renders no dialogs and no `⋯` menu - every affordance that would open one calls
   `onOpenPanel(panel)` instead, and `onVitals` streams the live readings (status, context,
   rate limits, capabilities) those external surfaces need, so host chrome never has to
-  attach a second time (the tool bridge asks the first attached client). The VS Code
+  attach a second time. The VS Code
   extension's sidebar sections are the reference consumer.
 - `statusSurface: 'external'` is the separate opt-out for the **status bar itself**, for a host
   whose chrome already has a status line (VS Code's window bar): the panel draws no bar and the
@@ -159,7 +159,7 @@ lose by forgetting a second mount isn't one.
   the workspace keeps the panel's child index across the editor appearing and disappearing.
 - **The panel owns the session's one attach.** External chrome reads live values through
   `onVitals` and changes them through `onControls`; opening a second attach to render a status bar
-  means the tool bridge may ask the wrong client.
+  duplicates the session's stream.
 - **`statusSurface: 'external'` takes the `⋯` menu's only home with it.** Combining it with
   `panelSurface: 'internal'` needs a *function* `header` to receive the menu, or those panels
   become unreachable.

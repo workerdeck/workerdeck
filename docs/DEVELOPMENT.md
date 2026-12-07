@@ -11,13 +11,7 @@ count.
 
 pnpm workspace + turbo (`pnpm typecheck|test|build|lint`); typecheck is `tsgo` (TS 7 preview) and
 covers `smoke/` + `examples/` too via `typecheck:extras` (they are private workspace packages
-with no scripts, so turbo never runs them - one consequence bites the browser packages: `smoke/tsconfig.json` is
-`lib: ["ES2022"]` with no DOM and `smoke/sdk-client.ts` imports `@workerdeck/react`, which the
-`@workerdeck/source` condition resolves to **source**, so a browser package's `src/` may not name
-`document`, `createImageBitmap` or any other DOM global directly - even though its own tsconfig
-has the DOM lib - and reaches them through `globalThis` with a structural type instead
-(`use-attachments.ts`, `use-profile-usage.ts`). Feature-detection is what the runtime needs
-anyway; the type error is what makes it non-optional); lint oxlint (`.oxlintrc.json` - it must keep that exact name or oxlint
+with no scripts, so turbo never runs them); lint oxlint (`.oxlintrc.json` - it must keep that exact name or oxlint
 silently runs on defaults); format oxfmt (`.oxfmtrc.json`, `pnpm format`, format-on-save via the
 `oxc.oxc-vscode` extension - rules and rationale in `docs/CODE-STYLE.md`); `build/` via tsdown
 only on `prepack`/CI. Dev never builds
@@ -241,7 +235,7 @@ Real-SDK smokes cost tokens and never run in `pnpm test`, but permission-path or
 CLI-control-request changes need one - the fake harness can't validate those payloads - and **an
 engine's process contract can't either**: any change to `CodexRunner`'s spawn options,
 handshake, or event mapping needs `pnpm smoke:codex`. Smokes live in `smoke/`: `smoke:sandbox` and
-`smoke:codex --canary` are free; `smoke:live`, `smoke:live-approval`, `smoke:sdk`, `smoke:media`
+`smoke:codex --canary` are free; `smoke:live`, `smoke:live-approval`, `smoke:media`
 (the only check that the CLI accepts image/PDF/text attachment blocks at all) and the full
 `smoke:codex` are not. The shell write path has its own, `smoke:shell-write [claude|codex|all]`
 (paid; `smoke:live` is the provider engine and never reaches it): its own gateway on 8792 with

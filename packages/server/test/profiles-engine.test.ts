@@ -79,7 +79,6 @@ describe('provider profiles and engine selection', () => {
     expect(ctx.profile.name).toBe('kimi')
     expect(ctx.config.model).toBe('kimi-k3')
     expect(ctx.config.env?.CLAUDE_CONFIG_DIR).toBeUndefined()
-    expect(typeof ctx.bridge.executorFor).toBe('function')
   })
 
   it('routes claude profiles to the SDK runner, untouched', async () => {
@@ -105,70 +104,6 @@ describe('provider profiles and engine selection', () => {
     })
     expect(res.status).toBe(201)
     expect(createEngineRunner).not.toHaveBeenCalled()
-  })
-
-  it("feeds bridged execution results back into the runner's settleExecution", async () => {
-    const settled: Array<{ executionId: string; result: ToolExecutionResult }> = []
-    const hostResults: string[] = []
-    running = createWorkerServer({
-      allowUnauthenticated: true,
-      allowedCwdRoots: ['/tmp'],
-      profiles: [providerProfile()],
-      bridge: { onResult: (_s, executionId) => hostResults.push(executionId) },
-      createEngineRunner: ({ config }) => ({
-        ...fakeRunner('engine-1', config),
-        settleExecution: (executionId, result) => {
-          settled.push({ executionId, result })
-          return true
-        },
-      }),
-    })
-    const { port } = await running.listen(0, '127.0.0.1')
-    const res = await fetch(`http://127.0.0.1:${port}/v1/sessions`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ cwd: '/tmp/project', profile: 'kimi' }),
-    })
-    const { session } = (await res.json()) as { session: SessionInfo }
-
-    const ws = new WebSocket(`ws://127.0.0.1:${port}/v1/sessions/${session.id}/ws`)
-    const attached = new Promise<void>((resolve) => {
-      ws.on('message', (data) => {
-        if ((JSON.parse(String(data)) as { type: string }).type === 'attached') {
-          resolve()
-        }
-      })
-    })
-    ws.on('message', (data) => {
-      const frame = JSON.parse(String(data)) as { type: string; executionId?: string }
-      if (frame.type === 'tool_call_request') {
-        ws.send(
-          JSON.stringify({
-            generation: 1,
-            type: 'tool_call_result',
-            executionId: frame.executionId,
-            output: { type: 'json', value: 42 },
-          }),
-        )
-      }
-    })
-    await attached
-
-    const pending = await running.bridge.executorFor(session.id).dispatch({
-      executionId: 'exec-1',
-      sessionId: session.id,
-      tool: 'eval_script',
-      input: { script: '6 * 7' },
-    })
-    expect(pending.status).toBe('pending')
-
-    await eventually(() => expect(settled).toHaveLength(1))
-    expect(settled[0]).toMatchObject({
-      executionId: 'exec-1',
-      result: { status: 'ok', output: 42 },
-    })
-    expect(hostResults).toEqual(['exec-1'])
-    ws.close()
   })
 
   it('serves session files straight from the runner VFS', async () => {

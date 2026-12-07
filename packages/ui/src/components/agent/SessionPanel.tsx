@@ -37,11 +37,8 @@ import {
   useHostFileSearch,
   usePeerSessions,
   useProfileUsage,
-  useToolCallHost,
-  type ClientToolHandler,
   type ConnectionState,
   type TranscriptState,
-  type UseToolCallHostOptions,
 } from '@workerdeck/react'
 import { ChartPie, FolderTree, Gauge, Info, MoreHorizontal, Plug, Sparkles, TriangleAlert, X, type LucideIcon } from 'lucide-react'
 import { cn } from '../../lib/utils.ts'
@@ -111,9 +108,6 @@ export interface SessionPanelProps {
   scrubber?: boolean
   // Bookmarked transcript item ids - the host owns membership and persistence.
   bookmarks?: readonly string[]
-  // `#` mentions of the other sessions on this gateway. On by default; an embedder whose people
-  // should not learn that the other sessions exist turns it off.
-  peerMentions?: boolean
   // The `#` rows' sessions, keyed by session id, for their faces.
   peerRows?: Readonly<Record<string, SessionRow>>
   // A lead's fleet strip names its members that need a person; this opens one. Without it the names are plain text.
@@ -138,11 +132,9 @@ export interface SessionPanelProps {
   unseen?: CatchUpMark
   readOnly?: boolean
   approvalPrompts?: Record<string, ComponentType<ApprovalPromptProps>>
-  toolHost?: UseToolCallHostOptions | false
   cacheTranscript?: boolean
   emptyState?: ReactNode
   onLinkClick?: (href: string) => boolean | void
-  clientTools?: Record<string, ClientToolHandler>
   // "Go to current" on a past conversation's banner; without it the banner offers no way back.
   onGoToCurrent?: (conversation: number) => void
   fontSize?: number
@@ -230,7 +222,6 @@ export function SessionPanel({
   terminalMetrics,
   scrubber = false,
   bookmarks,
-  peerMentions = true,
   peerRows,
   onOpenSession,
   onToggleBookmark,
@@ -249,8 +240,6 @@ export function SessionPanel({
   unseen,
   readOnly: hostReadOnly = false,
   approvalPrompts,
-  toolHost,
-  clientTools,
   cacheTranscript,
   emptyState,
   onLinkClick,
@@ -365,14 +354,6 @@ export function SessionPanel({
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [reconnectNow])
-  useToolCallHost(
-    handle,
-    toolHost === false
-      ? { enabled: false }
-      : clientTools
-        ? { ...toolHost, clientTools: { ...toolHost?.clientTools, ...clientTools } }
-        : toolHost,
-  )
   const leadRow = sessionId === undefined ? undefined : peerRows?.[sessionId]
   const fleet = useMemo(() => (leadRow && peerRows ? leadFleet(leadRow, Object.values(peerRows)) : []), [leadRow, peerRows])
   const retryStart = useCallback(
@@ -511,7 +492,7 @@ export function SessionPanel({
   const hostFiles = useHostFileSearch(client, state.cwd)
   // Read here rather than taken as a prop, the way file search is: every embedding that has a
   // gateway has the sessions list, and a host that has to wire it would be a host that forgets to.
-  const peers = usePeerSessions(client, sessionId, peerMentions)
+  const peers = usePeerSessions(client, sessionId)
   const draft = useDraft(client, sessionId)
   // Stable identity: an inline arrow here would bust the Composer's `triggers`
   // memo on every streaming re-render, and with it every prompt-area callback
