@@ -25,7 +25,7 @@ type Variant = {
 
 function rowsOf(variant: Variant): TranscriptRow[] {
   const { items, recapAt, frameTask } = variant
-  const fold = (from: number, to: number) => terminalBlocks(items.slice(from, to), from, true)
+  const fold = (from: number, to: number) => terminalBlocks(items.slice(from, to), from)
   const brief = frameTask && !items.some((item) => item.kind === 'user') ? taskBrief(frameTask) : undefined
   const lead: TranscriptRow[] = brief ? [{ key: 'brief', text: brief }] : []
   if (recapAt === null) {
