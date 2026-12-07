@@ -906,7 +906,6 @@ export type ProjectInfo = {
   shortcode?: string
 }
 
-export const PROJECT_IDENTITY_ROUTE = '/projects/identity'
 // The `code` of the 404 the identity route answers for a folder that does not exist; any other 404 is not that.
 export const FOLDER_MISSING_CODE = 'folder-missing'
 export const PROJECT_NAME_MAX = 80
@@ -922,9 +921,6 @@ export function isProjectGlyph(name: string): boolean {
   return name.length <= PROJECT_GLYPH_MAX && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(name)
 }
 
-export const PROJECT_ARCHIVE_ROUTE = '/projects/archive'
-export const PROJECTS_ROUTE = '/projects'
-
 // A project the gateway keeps a heading for, agents or not. `missing`: its folder is gone; it can still be removed.
 export type ProjectEntry = {
   root: string
@@ -939,19 +935,11 @@ export type CreateProjectRequest = { dir: string; name?: string; glyph?: string 
 // `created` false: `dir` already belonged to `project` (perhaps as a subfolder), which is now kept as a heading.
 export type CreateProjectResponse = { project: ProjectEntry; created: boolean }
 
-export function projectsQuery(root: string): string {
-  return `?root=${encodeURIComponent(root)}`
-}
-
 // `root` is a project's root, or the cwd of a project-less session; the folder need not exist.
 export type ProjectArchiveRequest = { root: string; archived: boolean }
 
 export function projectArchiveKey(info: Pick<SessionInfo, 'project' | 'cwd'>): string {
   return (info.project?.root ?? info.cwd).replace(/\\/g, '/').replace(/\/+$/, '')
-}
-
-export function projectIdentityQuery(dir: string): string {
-  return `?dir=${encodeURIComponent(dir)}`
 }
 
 // Who wrote a `user_message` when it was not the person at the keyboard. Absent means the human;

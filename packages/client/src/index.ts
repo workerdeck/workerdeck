@@ -75,16 +75,7 @@ import type {
 import {
   GENERATION_HEADER,
   INPUT_CHANGED_CODE,
-  PROJECT_ARCHIVE_ROUTE,
-  PROJECT_IDENTITY_ROUTE,
-  PROJECTS_ROUTE,
-  projectsQuery,
-  projectIdentityQuery,
   UNCONFIRMED_INPUT_CODE,
-  WORKTREES_ARCHIVE_ROUTE,
-  WORKTREES_ROUTE,
-  worktreeArchiveQuery,
-  worktreesQuery,
 } from '@workerdeck/protocol'
 import { SessionHandle, type AttachOptions } from './session-handle.ts'
 import { QueueHandle } from './queue-handle.ts'
@@ -419,41 +410,41 @@ export class WorkerDeckClient {
   }
 
   async projectIdentity(dir: string): Promise<ProjectIdentity> {
-    return await this.#call('GET', `${PROJECT_IDENTITY_ROUTE}${projectIdentityQuery(dir)}`)
+    return await this.#call('GET', `/projects/identity${query({ dir })}`)
   }
 
   // Refused with 409 when `dir` already holds a project file; the gateway never overwrites one.
   async writeProjectIdentity(request: ProjectIdentityRequest): Promise<ProjectIdentity> {
-    return await this.#call('PUT', PROJECT_IDENTITY_ROUTE, request)
+    return await this.#call('PUT', '/projects/identity', request)
   }
 
   // `root` is `projectArchiveKey(info)`: a project's root, or a project-less session's cwd.
   async archiveProject(request: ProjectArchiveRequest): Promise<ProjectArchiveRequest> {
-    return await this.#call('PUT', PROJECT_ARCHIVE_ROUTE, request)
+    return await this.#call('PUT', '/projects/archive', request)
   }
 
   // Writes the folder's project file when it resolves to no project, then keeps its heading.
   async createProject(request: CreateProjectRequest): Promise<CreateProjectResponse> {
-    return await this.#call('POST', PROJECTS_ROUTE, request)
+    return await this.#call('POST', '/projects', request)
   }
 
   async removeProject(root: string): Promise<void> {
-    await this.#call('DELETE', `${PROJECTS_ROUTE}${projectsQuery(root)}`)
+    await this.#call('DELETE', `/projects${query({ root })}`)
   }
 
   async worktrees(project: string): Promise<WorktreeInventory> {
-    return await this.#call('GET', `${WORKTREES_ROUTE}${worktreesQuery(project)}`)
+    return await this.#call('GET', `/worktrees${query({ project })}`)
   }
 
   async worktreeArchivePreflight(project: string, path: string): Promise<WorktreeArchivePreflight> {
-    return await this.#call('GET', `${WORKTREES_ARCHIVE_ROUTE}${worktreeArchiveQuery(project, path)}`)
+    return await this.#call('GET', `/worktrees/archive${query({ project, path })}`)
   }
 
   // Resolves the fresh preflight when the worktree changed since it was checked and the gateway refused.
   async archiveWorktree(project: string, path: string): Promise<WorktreeArchivePreflight | undefined> {
     const body: WorktreeArchiveRequest = { project, path }
     try {
-      await this.#call('POST', WORKTREES_ARCHIVE_ROUTE, body)
+      await this.#call('POST', '/worktrees/archive', body)
       return undefined
     } catch (error) {
       const preflight = error instanceof WorkerDeckError && error.status === 409 ? error.body?.preflight : undefined

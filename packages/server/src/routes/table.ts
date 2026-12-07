@@ -1,11 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
-  PROJECT_ARCHIVE_ROUTE,
-  PROJECT_IDENTITY_ROUTE,
-  PROJECTS_ROUTE,
   PROTOCOL_VERSION,
-  WORKTREES_ARCHIVE_ROUTE,
-  WORKTREES_ROUTE,
   type GatewayAgentDefaults,
   type GatewayMeta,
 } from '@workerdeck/protocol'
@@ -87,22 +82,22 @@ export function httpRoutes(ctx: ServerContext): HttpRoute[] {
       handler: (req, res, pathname, auth) => handleAgents(ctx, req, res, pathname, auth),
     }),
     route({
-      match: pathWhere((pathname) => pathname === base + WORKTREES_ROUTE || pathname === base + WORKTREES_ARCHIVE_ROUTE),
+      match: pathWhere((pathname) => pathname === base + '/worktrees' || pathname === base + '/worktrees/archive'),
       auth: 'operator',
       handler: (req, res, pathname) => handleWorktrees(ctx, worktrees, req, res, pathname),
     }),
     route({
-      match: pathWhere((pathname) => pathname === base + PROJECT_IDENTITY_ROUTE),
+      match: pathWhere((pathname) => pathname === base + '/projects/identity'),
       auth: 'operator',
       handler: (req, res) => handleProjectIdentity(ctx, req, res),
     }),
     route({
-      match: pathWhere((pathname) => pathname === base + PROJECTS_ROUTE),
+      match: pathWhere((pathname) => pathname === base + '/projects'),
       auth: 'operator',
       handler: (req, res) => handleProjects(ctx, req, res),
     }),
     route({
-      match: pathWhere((pathname) => pathname === base + PROJECT_ARCHIVE_ROUTE),
+      match: pathWhere((pathname) => pathname === base + '/projects/archive'),
       auth: 'operator',
       handler: (req, res) => handleProjectArchive(ctx, req, res),
     }),

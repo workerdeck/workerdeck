@@ -55,13 +55,3 @@ export type WorktreeArchivePreflight = {
 
 export type WorktreeArchiveRequest = { project: string; path: string }
 
-export const WORKTREES_ROUTE = '/worktrees'
-export const WORKTREES_ARCHIVE_ROUTE = '/worktrees/archive'
-
-export function worktreesQuery(project: string): string {
-  return `?project=${encodeURIComponent(project)}`
-}
-
-export function worktreeArchiveQuery(project: string, path: string): string {
-  return `?project=${encodeURIComponent(project)}&path=${encodeURIComponent(path)}`
-}

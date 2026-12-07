@@ -12,8 +12,8 @@ message content is modelled structurally (`ApiMessage`) so a client can render a
 the Agent SDK. Dependency-free, browser-safe, depends
 on nothing and everything depends on it.
 
-`worktrees.ts` owns the inventory, archive request/preflight and refusal types, route constants
-and query helpers. `SessionInfo.worktree` is additive (`root`, `main`, `name`, `primary`, optional
+`worktrees.ts` owns the inventory, archive request/preflight and refusal types.
+`SessionInfo.worktree` is additive (`root`, `main`, `name`, `primary`, optional
 `branch`); it does not bump `PROTOCOL_VERSION`. `projectSubpath` reads a linked worktree's cwd
 against that worktree, so a subfolder marker keeps its position.
 
@@ -850,7 +850,7 @@ place answers 409 and is never followed or merged; image icons are not written. 
 drops the whole project-resolution cache (it is small), so live sessions regroup on their next info,
 symlinked aliases of the folder included.
 
-**Project registry** (`PROJECTS_ROUTE`, operator only): `POST /v1/projects { dir, name?, glyph? }` registers the
+**Project registry** (operator only): `POST /v1/projects { dir, name?, glyph? }` registers the
 project `dir` resolves to (200 when it already had a marker, 201 when one was written first, 409 for an unreadable
 marker or a linked worktree whose main has none); `DELETE /v1/projects?root=` drops it. Roots live in `projects.json`
 in the state dir (`projectStore`, the same `ProjectRootsStore` as the archive). `createNamedSession` registers an
@@ -858,8 +858,8 @@ agent's project too. `GET /v1/sessions` carries `projects` (`ProjectEntry`) for 
 resolves elsewhere is dropped, a gone folder is `missing`, and roots outside the allowed cwd roots are filtered.
 Clients turn them into empty headings via `groupRows({ projects })`.
 
-**Project archive** is the operator-only `PUT /v1/projects/archive { root, archived }` (`PROJECT_ARCHIVE_ROUTE`,
-client `archiveProject`). The key is `projectArchiveKey(info)`: the project's root, else the cwd of a project-less
+**Project archive** is the operator-only `PUT /v1/projects/archive { root, archived }` (client
+`archiveProject`). The key is `projectArchiveKey(info)`: the project's root, else the cwd of a project-less
 session, so a folder group archives the same way. The route checks no roots and no folder (a deleted project must
 still restore); the gateway keeps the sorted list in `archived-projects.json` in the state dir (memory without one,
 `projectArchiveStore` in the options) and stamps `SessionInfo.projectArchived: true` in the `withProject` funnel.

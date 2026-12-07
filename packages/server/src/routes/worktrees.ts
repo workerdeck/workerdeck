@@ -1,5 +1,4 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { WORKTREES_ARCHIVE_ROUTE } from '@workerdeck/protocol'
 import type { ServerContext } from '../context.ts'
 import { absolutePath, json, readJsonBody, requireMethod } from '../lib/http.ts'
 import type { WorktreeService } from '../services/worktrees.ts'
@@ -12,7 +11,7 @@ export async function handleWorktrees(
   pathname: string,
 ): Promise<void> {
   const url = new URL(req.url ?? '/', 'http://internal')
-  if (pathname === ctx.basePath + WORKTREES_ARCHIVE_ROUTE) {
+  if (pathname === ctx.basePath + '/worktrees/archive') {
     requireMethod(req, 'GET', 'POST')
     if (req.method === 'GET') {
       json(res, 200, await worktrees.preflight(param(url, 'project'), param(url, 'path')))
