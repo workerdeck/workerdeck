@@ -1,9 +1,15 @@
 import { errorMessage } from '@workerdeck/protocol'
+import { WorkerDeckError } from '@workerdeck/client'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { WorkerDeckClient } from '@workerdeck/client'
 import { useAliveRef } from '../lib/async-guards.ts'
 import type { HostFileMatch } from '@workerdeck/protocol'
 import { ancestorsWithin, flattenHostTree, type HostDirState, type HostTreeRow } from '../lib/host-tree.ts'
+
+// A gateway without host file access answers every /fs route 404; the hooks switch off rather than ask again.
+function hostFilesOff(e: unknown): boolean {
+  return e instanceof WorkerDeckError && e.status === 404
+}
 
 export type UseHostFileSearchResult = {
   available: boolean
@@ -11,22 +17,34 @@ export type UseHostFileSearchResult = {
 }
 
 export function useHostFileSearch(client: WorkerDeckClient, cwd: string | undefined): UseHostFileSearchResult {
+  const [unsupported, setUnsupported] = useState(false)
+  const lastCwd = useRef(cwd)
+  useEffect(() => {
+    if (lastCwd.current !== cwd) {
+      lastCwd.current = cwd
+      setUnsupported(false)
+    }
+  }, [cwd])
+
   const search = useCallback(
     async (query: string, options?: { limit?: number; signal?: AbortSignal }) => {
-      if (!cwd) {
+      if (!cwd || unsupported) {
         return []
       }
       try {
         const response = await client.findHostFiles(cwd, query, options?.limit ?? 8)
         return options?.signal?.aborted ? [] : response.matches
-      } catch {
+      } catch (e) {
+        if (hostFilesOff(e)) {
+          setUnsupported(true)
+        }
         return []
       }
     },
-    [client, cwd],
+    [client, cwd, unsupported],
   )
 
-  return { available: !!cwd, search }
+  return { available: !!cwd && !unsupported, search }
 }
 
 export type UseHostFileRootsResult = {
@@ -74,6 +92,7 @@ export type UseHostFileTreeResult = {
 export function useHostFileTree(client: WorkerDeckClient, cwd: string | undefined): UseHostFileTreeResult {
   const [dirs, setDirs] = useState<Map<string, HostDirState>>(() => new Map())
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
+  const [unsupported, setUnsupported] = useState(false)
   const [error, setError] = useState<string | undefined>()
 
   const lastCwd = useRef(cwd)
@@ -84,6 +103,7 @@ export function useHostFileTree(client: WorkerDeckClient, cwd: string | undefine
     lastCwd.current = cwd
     setDirs(new Map())
     setExpanded(new Set())
+    setUnsupported(false)
     setError(undefined)
   }, [cwd])
 
@@ -93,6 +113,9 @@ export function useHostFileTree(client: WorkerDeckClient, cwd: string | undefine
 
   const list = useCallback(
     (target: string, { force = false } = {}) => {
+      if (unsupported) {
+        return
+      }
       if (!force && requested.current.has(target)) {
         return
       }
@@ -115,10 +138,14 @@ export function useHostFileTree(client: WorkerDeckClient, cwd: string | undefine
             return
           }
           requested.current.delete(target)
+          if (hostFilesOff(e)) {
+            setUnsupported(true)
+            return
+          }
           setError(errorMessage(e, 'Could not read that directory'))
         })
     },
-    [client],
+    [client, unsupported],
   )
 
   useEffect(() => {
@@ -182,10 +209,10 @@ export function useHostFileTree(client: WorkerDeckClient, cwd: string | undefine
   const rows = useMemo(() => (cwd ? flattenHostTree(cwd, dirs, expanded) : []), [cwd, dirs, expanded])
 
   return {
-    available: !!cwd,
+    available: !!cwd && !unsupported,
     root: cwd,
     rows,
-    loading: !!cwd && !dirs.has(cwd) && !error,
+    loading: !!cwd && !unsupported && !dirs.has(cwd) && !error,
     error,
     toggle,
     reveal,
