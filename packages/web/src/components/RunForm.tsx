@@ -188,18 +188,34 @@ export function RunFormFields({
 }
 
 export function CwdField({ form, sessions, label = 'Working directory' }: { form: RunForm; sessions: SessionInfo[]; label?: string }) {
-  const candidates = useCwdCandidates(sessions, form.hostId)
-  const listId = useId()
   if (form.engine.capabilities.hostCwd === false) {
     return null
   }
+  return <FolderField hostId={form.hostId} sessions={sessions} value={form.cwd} onChange={form.setCwd} label={label} />
+}
+
+export function FolderField({
+  hostId,
+  sessions,
+  value,
+  onChange,
+  label,
+}: {
+  hostId: string | undefined
+  sessions: SessionInfo[]
+  value: string
+  onChange: (value: string) => void
+  label: string
+}) {
+  const candidates = useCwdCandidates(sessions, hostId)
+  const listId = useId()
   return (
     <label className="flex flex-col gap-1">
       <span className="text-label font-medium text-fg-3">{label}</span>
       <Input
-        value={form.cwd}
+        value={value}
         list={listId}
-        onChange={(e) => form.setCwd(e.target.value)}
+        onChange={(e) => onChange(e.target.value)}
         placeholder="/path/to/project"
         spellCheck={false}
         className="font-mono"
@@ -211,6 +227,10 @@ export function CwdField({ form, sessions, label = 'Working directory' }: { form
       </datalist>
     </label>
   )
+}
+
+export function rememberFolder(dir: string): void {
+  writePref(CWD_KEY, dir)
 }
 
 export function EffortField({ form }: { form: RunForm }) {

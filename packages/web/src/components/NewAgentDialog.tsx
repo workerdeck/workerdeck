@@ -1,14 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import {
   AGENT_SLEEP_AFTER_MS_DEFAULT,
   errorMessage,
-  FOLDER_MISSING_CODE,
   newAgentOwner,
   newAgentSharing,
-  PROJECT_NAME_MAX,
   type GatewayAgentDefaults,
-  type ProjectIdentity,
-  type SessionInfo,
   type SessionRow,
   type Sharing,
 } from '@workerdeck/protocol'
@@ -20,8 +16,6 @@ import {
   DialogHeader,
   Input,
   PermissionModeSelect,
-  PROJECT_GLYPHS,
-  ProjectIcon,
   Select,
   SelectContent,
   SelectItem,
@@ -32,17 +26,14 @@ import {
   Textarea,
   toast,
 } from '@workerdeck/ui'
-import type { WorkerDeckClient } from '@workerdeck/client'
-import { FolderPlus, UserPlus } from 'lucide-react'
+import { UserPlus } from 'lucide-react'
 import { ModelPicker } from '@/components/ModelPicker.tsx'
 import { ProfileSelect } from '@/components/ProfileSelect.tsx'
-import { CwdField, EffortField, useRunForm, type RunTarget } from '@/components/RunForm.tsx'
+import { EffortField, useRunForm, type RunTarget } from '@/components/RunForm.tsx'
 import { client } from '@/lib/client.ts'
 import { clientFor } from '@/lib/hosts.ts'
 
 const NO_TEAM = 'none'
-const NO_GLYPH = 'none'
-const IDENTITY_DEBOUNCE_MS = 300
 const SLEEP_MINUTES = AGENT_SLEEP_AFTER_MS_DEFAULT / 60_000
 const SHARING_ITEMS = [
   { value: 'private', label: 'Private' },
@@ -52,57 +43,35 @@ const SHARING_ITEMS = [
 export interface NewAgentDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  sessions: SessionInfo[]
   leads: SessionRow[]
   agentDefaults?: GatewayAgentDefaults
   target?: RunTarget
   gatewayName?: string
-  gateways?: GatewayOption[]
-  onGatewayChange?: (hostId: string) => void
   onCreated: (sessionId: string) => void
 }
-
-type GatewayOption = { id: string; name: string }
-
-type GatewayChoice = { id: string; options: GatewayOption[]; onChange: (hostId: string) => void }
 
 export function NewAgentDialog({
   open,
   onOpenChange,
-  sessions,
   leads,
   agentDefaults,
   target = {},
   gatewayName,
-  gateways = [],
-  onGatewayChange,
   onCreated,
 }: NewAgentDialogProps) {
-  const newProject = target.cwd === undefined
-  const gateway =
-    newProject && gateways.length > 1 && onGatewayChange
-      ? { id: target.hostId ?? gateways[0]!.id, options: gateways, onChange: onGatewayChange }
-      : undefined
-  const noun = newProject ? 'New project' : 'New agent'
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="lg">
         <DialogHeader
-          title={gatewayName && !gateway ? `${noun} on ${gatewayName}` : noun}
-          description={
-            newProject
-              ? 'Pick a folder on a gateway, optionally name the project, and start its first agent.'
-              : 'A named, long-lived session with an avatar that keeps its settings across every new conversation.'
-          }
+          title={gatewayName ? `New agent on ${gatewayName}` : 'New agent'}
+          description="A named, long-lived session with an avatar that keeps its settings across every new conversation."
         />
         <DialogBody>
           <NewAgentForm
             key={`${target.hostId ?? ''}:${target.cwd ?? ''}`}
-            sessions={sessions}
             leads={leads}
             agentDefaults={agentDefaults}
             target={target}
-            gateway={gateway}
             onCreated={onCreated}
             onCancel={() => onOpenChange(false)}
           />
@@ -113,33 +82,22 @@ export function NewAgentDialog({
 }
 
 function NewAgentForm({
-  sessions,
   leads,
   agentDefaults,
   target,
-  gateway: gatewayChoice,
   onCreated,
   onCancel,
 }: {
-  sessions: SessionInfo[]
   leads: SessionRow[]
   agentDefaults?: GatewayAgentDefaults
   target: RunTarget
-  gateway?: GatewayChoice
   onCreated: (sessionId: string) => void
   onCancel: () => void
 }) {
   const form = useRunForm('session', target)
   const { engine } = form
-  const newProject = target.cwd === undefined
   const hostCwd = engine.capabilities.hostCwd !== false
   const gateway = target.hostId === undefined ? client() : clientFor(target.hostId)
-  const typedDir = normalizeDir(form.cwd.trim())
-  const identity = useProjectIdentity(newProject && hostCwd ? gateway : undefined, typedDir)
-  const identityBlocks =
-    identity.status === 'loading' || identity.status === 'missing' || (identity.status !== 'none' && identity.dir !== typedDir)
-  const [projectName, setProjectName] = useState('')
-  const [glyph, setGlyph] = useState(NO_GLYPH)
   const [name, setName] = useState('')
   const [contextReset, setContextReset] = useState(true)
   const [sleeps, setSleeps] = useState(true)
@@ -162,8 +120,8 @@ function NewAgentForm({
       return
     }
     const fields = form.sessionFields({ prompt: form.prompt.trim() || undefined })
-    if (hostCwd && !fields.cwd) {
-      toast.error('Project folder is required')
+    if (hostCwd && !target.cwd) {
+      toast.error('Add agents from a project heading')
       return
     }
     if (!gateway) {
@@ -173,10 +131,6 @@ function NewAgentForm({
     try {
       if (fields.cwd) {
         form.rememberCwd(fields.cwd)
-      }
-      const named = { name: projectName.trim() || undefined, glyph: glyph === NO_GLYPH ? undefined : glyph }
-      if (newProject && fields.cwd && needsMarker(identity, normalizeDir(fields.cwd))) {
-        await gateway.writeProjectIdentity({ dir: fields.cwd, ...named })
       }
       const created = await gateway.createAgent({
         name: trimmed,
@@ -212,22 +166,14 @@ function NewAgentForm({
         <span className="text-label font-medium text-fg-3">Name</span>
         <Input value={name} onChange={(e) => setName(e.target.value)} spellCheck={false} />
       </label>
-      {gatewayChoice ? <GatewayField choice={gatewayChoice} /> : null}
-      {newProject ? (
-        <>
-          <CwdField form={form} sessions={sessions} label="Folder" />
-          {hostCwd ? (
-            <ProjectFields identity={identity} name={projectName} onName={setProjectName} glyph={glyph} onGlyph={setGlyph} />
-          ) : null}
-        </>
-      ) : (
+      {target.cwd ? (
         <div className="flex min-w-0 flex-col gap-1">
           <span className="text-label font-medium text-fg-3">Project</span>
           <span className="truncate font-mono text-body-sm text-fg-2" title={target.cwd}>
             {target.cwd}
           </span>
         </div>
-      )}
+      ) : null}
       <div className="flex flex-wrap items-end gap-3">
         <ProfileSelect profiles={form.profiles} value={form.profile} onChange={form.selectProfile} className="min-w-32" />
         <label className="flex min-w-0 flex-col gap-1">
@@ -317,164 +263,11 @@ function NewAgentForm({
         <Button variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-        <Button onClick={() => void create()} disabled={creating || !trimmed || (crossOwner && !acrossOwners) || identityBlocks}>
-          {creating ? (
-            <Spinner className="size-3.5 text-current" />
-          ) : newProject ? (
-            <FolderPlus className="size-4" />
-          ) : (
-            <UserPlus className="size-4" />
-          )}
+        <Button onClick={() => void create()} disabled={creating || !trimmed || (crossOwner && !acrossOwners)}>
+          {creating ? <Spinner className="size-3.5 text-current" /> : <UserPlus className="size-4" />}
           {trimmed ? `Create ${trimmed}` : 'Create agent'}
         </Button>
       </div>
-    </div>
-  )
-}
-
-type IdentityState =
-  | { status: 'none' }
-  | { status: 'loading'; dir: string }
-  | { status: 'ready'; dir: string; identity: ProjectIdentity }
-  | { status: 'missing'; dir: string }
-  | { status: 'unavailable'; dir: string }
-  | { status: 'unsupported'; dir: string }
-
-// A bare 404 is a gateway without the route or a non-operator caller (operator-only routes answer the same 404).
-function identityFailure(error: unknown): 'missing' | 'unsupported' | 'unavailable' {
-  const { code, status } = error as { code?: string; status?: number }
-  return code === FOLDER_MISSING_CODE ? 'missing' : status === 404 ? 'unsupported' : 'unavailable'
-}
-
-function normalizeDir(dir: string): string {
-  return dir.length > 1 ? dir.replace(/\/+$/, '') || '/' : dir
-}
-
-// New project always writes a marker when the folder resolves to no project, named or not; an unreadable one stays.
-function needsMarker(state: IdentityState, dir: string): boolean {
-  return state.status === 'ready' && state.dir === dir && !state.identity.marker && !state.identity.project
-}
-
-function useProjectIdentity(gateway: WorkerDeckClient | undefined, dir: string): IdentityState {
-  const [state, setState] = useState<IdentityState>({ status: 'none' })
-  useEffect(() => {
-    if (!gateway || !dir.startsWith('/')) {
-      setState({ status: 'none' })
-      return
-    }
-    setState({ status: 'loading', dir })
-    let live = true
-    const timer = setTimeout(() => {
-      gateway
-        .projectIdentity(dir)
-        .then((identity) => {
-          if (live) {
-            setState({ status: 'ready', dir, identity })
-          }
-        })
-        // Only the route's own folder-missing refusal blocks Create; any other failure (outside the roots, a gateway without
-        // the route, a non-operator 404) leaves creating the agent to report it.
-        .catch((error: unknown) => {
-          if (live) {
-            setState({ status: identityFailure(error), dir })
-          }
-        })
-    }, IDENTITY_DEBOUNCE_MS)
-    return () => {
-      live = false
-      clearTimeout(timer)
-    }
-  }, [gateway, dir])
-  return state
-}
-
-function GatewayField({ choice }: { choice: GatewayChoice }) {
-  return (
-    <label className="flex flex-col gap-1">
-      <span className="text-label font-medium text-fg-3">Gateway</span>
-      <Select
-        items={choice.options.map((option) => ({ value: option.id, label: option.name }))}
-        value={choice.id}
-        onValueChange={(value) => choice.onChange(String(value))}
-      >
-        <SelectTrigger className="w-fit min-w-44">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {choice.options.map((option) => (
-            <SelectItem key={option.id} value={option.id}>
-              <SelectItemText>{option.name}</SelectItemText>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </label>
-  )
-}
-
-function ProjectFields({
-  identity,
-  name,
-  onName,
-  glyph,
-  onGlyph,
-}: {
-  identity: IdentityState
-  name: string
-  onName: (name: string) => void
-  glyph: string
-  onGlyph: (glyph: string) => void
-}) {
-  if (identity.status === 'missing') {
-    return <p className="text-body-sm text-fg-3">This folder does not exist. Create it first, then pick it here.</p>
-  }
-  if (identity.status === 'unsupported') {
-    return <p className="text-body-sm text-fg-4">Project names are unavailable on this gateway.</p>
-  }
-  if (identity.status !== 'ready') {
-    return null
-  }
-  const { project, marker } = identity.identity
-  if (project) {
-    return (
-      <p className="flex items-center gap-1.5 text-body-sm text-fg-3">
-        <ProjectIcon icon={project.icon} name={project.name} className="size-3.5" />
-        Joins the project <span className="font-medium text-fg-2">{project.name}</span>
-      </p>
-    )
-  }
-  if (marker) {
-    return <p className="text-body-sm text-fg-3">This folder has a project file that cannot be read.</p>
-  }
-  return (
-    <div className="flex flex-wrap items-end gap-3">
-      <label className="flex min-w-48 flex-1 flex-col gap-1">
-        <span className="text-label font-medium text-fg-3">Project name (saved as .workerdeck.json; empty uses the folder name)</span>
-        <Input value={name} onChange={(e) => onName(e.target.value)} maxLength={PROJECT_NAME_MAX} spellCheck={false} />
-      </label>
-      <label className="flex flex-col gap-1">
-        <span className="text-label font-medium text-fg-3">Icon</span>
-        <Select
-          items={[{ value: NO_GLYPH, label: 'None' }, ...PROJECT_GLYPHS.map((value) => ({ value, label: value }))]}
-          value={glyph}
-          onValueChange={(value) => onGlyph(String(value))}
-        >
-          <SelectTrigger className="min-w-36">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={NO_GLYPH}>
-              <SelectItemText>None</SelectItemText>
-            </SelectItem>
-            {PROJECT_GLYPHS.map((value) => (
-              <SelectItem key={value} value={value}>
-                <ProjectIcon icon={{ type: 'glyph', name: value }} className="size-3.5" />
-                <SelectItemText>{value}</SelectItemText>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </label>
     </div>
   )
 }

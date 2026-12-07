@@ -1,5 +1,13 @@
 import { useEffect, useMemo } from 'react'
-import { isJobRun, sessionState, type SessionInfo, type SessionRow, errorMessage } from '@workerdeck/protocol'
+import {
+  isJobRun,
+  sessionState,
+  type HostProject,
+  type ProjectEntry,
+  type SessionInfo,
+  type SessionRow,
+  errorMessage,
+} from '@workerdeck/protocol'
 import { clientFor, currentHosts, isLocal, onHostsChange, type GatewayHost } from '../lib/hosts.ts'
 import { createPolledStore } from '../lib/store.ts'
 import { useUnseen } from './useUnseen.ts'
@@ -13,6 +21,7 @@ const NUDGE_MIN_GAP_MS = 700
 export type HostSnapshot = {
   host: GatewayHost
   sessions: SessionInfo[]
+  projects: ProjectEntry[]
   error?: string
 }
 
@@ -36,13 +45,14 @@ async function loadSessions(): Promise<void> {
     hosts.map(async (host): Promise<HostSnapshot> => {
       const client = clientFor(host.id)
       if (!client) {
-        return { host, sessions: [], error: 'unusable address' }
+        return { host, sessions: [], projects: [], error: 'unusable address' }
       }
       try {
-        return { host, sessions: await client.listSessions() }
+        return { host, ...(await client.listSessionsAndProjects()) }
       } catch (e) {
         // Keep this gateway's last good rows, because one failed poll is a blip.
-        return { host, sessions: previous.get(host.id)?.sessions ?? [], error: errorMessage(e) }
+        const last = previous.get(host.id)
+        return { host, sessions: last?.sessions ?? [], projects: last?.projects ?? [], error: errorMessage(e) }
       }
     }),
   )
@@ -113,5 +123,15 @@ export function useSessionRows(snapshots: HostSnapshot[]): SessionRow[] {
           })),
       ),
     [snapshots, unseenFor],
+  )
+}
+
+export function useHostProjects(snapshots: HostSnapshot[]): HostProject[] {
+  return useMemo(
+    () =>
+      snapshots.flatMap(({ host, projects }) =>
+        projects.map((entry) => ({ hostId: host.id, hostName: host.name, local: isLocal(host), entry })),
+      ),
+    [snapshots],
   )
 }

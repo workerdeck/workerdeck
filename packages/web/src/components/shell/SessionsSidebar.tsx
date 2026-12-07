@@ -58,6 +58,7 @@ import {
 } from '@workerdeck/ui'
 import { Archive, ChevronDown, FolderPlus, Layers, RefreshCw, Search } from 'lucide-react'
 import { NewAgentDialog } from '@/components/NewAgentDialog.tsx'
+import { NewProjectDialog } from '@/components/NewProjectDialog.tsx'
 import { ConversationsDialog, PastAgentsDialog, type ConversationsTarget } from '@/components/ConversationsDialog.tsx'
 import { DeleteAgentDialog, type DeleteAgentTarget } from '@/components/DeleteAgentDialog.tsx'
 import { SessionCardMenu, teamLeads, teamMembers, type CardAction } from './SessionCardMenu.tsx'
@@ -65,7 +66,7 @@ import { SidebarBody, SidebarFrame } from './SidebarFrame.tsx'
 import { clientFor, hostById, primaryHost } from '@/lib/hosts.ts'
 import { getSearchShown, setSearchShown } from '@/lib/sidebar.ts'
 import { useProjectIcons } from '@workerdeck/react'
-import { useSessionRows, useSessions, type HostSnapshot } from '@/hooks/useSessions.ts'
+import { useHostProjects, useSessionRows, useSessions, type HostSnapshot } from '@/hooks/useSessions.ts'
 import { useHostMeta } from '@/hooks/useHostMeta.ts'
 import { useViewConfig } from '@/hooks/useViewConfig.ts'
 
@@ -80,12 +81,15 @@ export function SessionsSidebar() {
   const { snapshots, refresh } = useSessions()
   const { relays, agentDefaults, keepAwake } = useHostMeta()
   const rows = useSessionRows(snapshots)
+  const projects = useHostProjects(snapshots)
   // `clientFor` is module scope and stable, so it is not a dependency that would re-fire the fetch.
   const projectIcons = useProjectIcons(rows, clientFor)
   const failures = snapshots.filter((s) => s.error !== undefined)
   const primary = primaryHost()
   const [config, setConfig] = useViewConfig()
   const [creatingAgent, setCreatingAgent] = useState(false)
+  const [creatingProject, setCreatingProject] = useState(false)
+  const [projectHostId, setProjectHostId] = useState<string>()
   const [renaming, setRenaming] = useState<SessionRow>()
   const [labeling, setLabeling] = useState<SessionRow>()
   const [goalFor, setGoalFor] = useState<SessionRow>()
@@ -102,8 +106,8 @@ export function SessionsSidebar() {
     setCreatingAgent(true)
   }
   const createHostId = target.hostId ?? primary?.id
-  const createSessions = snapshots.find((snap) => snap.host.id === createHostId)?.sessions ?? []
   const createGatewayName = target.hostId && snapshots.length > 1 ? hostById(target.hostId)?.name : undefined
+  const projectHost = projectHostId ?? primary?.id
   const openCreated = (id: string) => {
     if (!createHostId) {
       return
@@ -259,6 +263,13 @@ export function SessionsSidebar() {
     void call(client)
       .then(() => void refresh())
       .catch((e: unknown) => toast.error(errorMessage(e, failure)))
+  }
+
+  const removeProject = ({ hostId, cwd }: GroupTarget & { cwd: string }) => {
+    void clientFor(hostId)
+      ?.removeProject(cwd)
+      .then(() => refresh())
+      .catch((e: unknown) => toast.error(errorMessage(e, 'Could not remove the project')))
   }
 
   const newConversation = (row: SessionRow) => {
@@ -418,7 +429,7 @@ export function SessionsSidebar() {
     })
 
   const newProject = (
-    <Button variant="ghost" size="icon-sm" aria-label="New project" title="New project" onClick={() => startAgent({})}>
+    <Button variant="ghost" size="icon-sm" aria-label="New project" title="New project" onClick={() => setCreatingProject(true)}>
       <FolderPlus className="size-4" />
     </Button>
   )
@@ -434,7 +445,7 @@ export function SessionsSidebar() {
           }
         />
         <MenuContent>
-          <MenuItem onClick={() => startAgent({})}>
+          <MenuItem onClick={() => setCreatingProject(true)}>
             <FolderPlus className="size-3.5 text-fg-3" /> New project…
           </MenuItem>
           <MenuItem onClick={() => setPastAgents(true)}>
@@ -513,6 +524,8 @@ export function SessionsSidebar() {
             onShellAgentWrite={shellAgentWrite}
             onShellKeepAwake={shellKeepAwake}
             onCreateInGroup={startAgent}
+            projects={projects}
+            onRemoveGroup={removeProject}
             worktreeSource={clientFor}
             onRename={rename}
             onRenameAgent={renameAgent}
@@ -529,7 +542,7 @@ export function SessionsSidebar() {
                 onAction={(action) => onCardAction(row, action)}
               />
             )}
-            emptyState={<Empty icon={<Layers />} title="No sessions yet" description={<>Start a project from the button above.</>} />}
+            emptyState={<Empty icon={<Layers />} title="No projects yet" description={<>Start a project from the button above.</>} />}
           />
         </SidebarBody>
       </SidebarFrame>
@@ -537,16 +550,26 @@ export function SessionsSidebar() {
       <NewAgentDialog
         open={creatingAgent}
         onOpenChange={setCreatingAgent}
-        sessions={createSessions}
         leads={teamLeads(rows, createHostId)}
         agentDefaults={createHostId ? agentDefaults[createHostId] : undefined}
         target={target}
         gatewayName={createGatewayName}
-        gateways={createGateways(snapshots, createHostId)}
-        onGatewayChange={(hostId) => setTarget({ hostId })}
         onCreated={(id) => {
           setCreatingAgent(false)
           openCreated(id)
+          void refresh()
+        }}
+      />
+
+      <NewProjectDialog
+        open={creatingProject}
+        onOpenChange={setCreatingProject}
+        hostId={projectHost}
+        sessions={snapshots.find((snap) => snap.host.id === projectHost)?.sessions ?? []}
+        gateways={createGateways(snapshots, projectHost)}
+        onGatewayChange={setProjectHostId}
+        onCreated={() => {
+          setCreatingProject(false)
           void refresh()
         }}
       />
