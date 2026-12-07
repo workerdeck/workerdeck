@@ -12,18 +12,7 @@
           "scoped": true,
           "sortBy": "recent"
         },
-        {
-          "label": "workerdeck",
-          "roots": [
-            {
-              "path": "/work/workerdeck/"
-            },
-            {
-              "hostId": "BOX",
-              "path": "C:\\work\\api"
-            }
-          ]
-        },
+        null,
         5,
         5
       ],
@@ -41,18 +30,7 @@
           "scoped": true,
           "sortBy": "recent"
         },
-        {
-          "label": "workerdeck",
-          "roots": [
-            {
-              "path": "/work/workerdeck/"
-            },
-            {
-              "hostId": "BOX",
-              "path": "C:\\work\\api"
-            }
-          ]
-        },
+        null,
         2,
         9
       ],
@@ -68,18 +46,7 @@
           "scoped": false,
           "sortBy": "recent"
         },
-        {
-          "label": "workerdeck",
-          "roots": [
-            {
-              "path": "/work/workerdeck/"
-            },
-            {
-              "hostId": "BOX",
-              "path": "C:\\work\\api"
-            }
-          ]
-        },
+        null,
         2,
         9
       ],
@@ -121,7 +88,6 @@
       "shown": 2,
       "total": 9,
       "causes": [
-        "workerdeck",
         "2 filters",
         "search"
       ]

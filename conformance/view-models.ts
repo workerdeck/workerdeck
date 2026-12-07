@@ -12,7 +12,6 @@ import type {
   SubagentInfo,
   ViewConfig,
   Watermark,
-  WorkspaceScope,
 } from '@workerdeck/protocol'
 
 export type VmCase = { module: string; name: string; fn: string; calls: unknown[][] }
@@ -223,7 +222,6 @@ function config(over: Partial<ViewConfig> = {}): ViewConfig {
   return { ...DEFAULT_VIEW_CONFIG, ...over }
 }
 
-const SCOPE: WorkspaceScope = { label: 'workerdeck', roots: [{ path: '/work/workerdeck/' }, { hostId: 'BOX', path: 'C:\\work\\api' }] }
 
 function groupCases(): VmCase[] {
   const calls: unknown[][] = []
@@ -290,8 +288,6 @@ const PROJECT_FILTERS: VmCase[] = [
       [PROJECTS, config({ adapters: ['codex'] })],
       [PROJECTS, config({ gateways: ['box'] })],
       [PROJECTS, config({ projects: ['mac:/work/empty'] })],
-      [PROJECTS, config({ scoped: true }), { label: 'w', roots: [{ path: '/work/empty' }, { hostId: 'BOX', path: 'C:/work' }] }],
-      [PROJECTS, config({ scoped: false }), { label: 'w', roots: [{ path: '/nowhere' }] }],
     ],
   },
   { module: 'session-list', name: 'host-project-key', fn: 'hostProjectKey', calls: PROJECTS.map((p) => [p]) },
@@ -444,32 +440,10 @@ const SESSION_LIST: VmCase[] = [
   },
   {
     module: 'session-list',
-    name: 'in-scope',
-    fn: 'inScope',
-    calls: [
-      ...ROWS.map((r) => [r, SCOPE]),
-      [row('mac', info('w', { cwd: '/work/workerdeck-2' })), SCOPE],
-      [row('mac', info('v', { cwd: '/work/workerdeck\\sub' })), SCOPE],
-    ],
-  },
-  {
-    module: 'session-list',
-    name: 'scope-active',
-    fn: 'scopeActive',
-    calls: [
-      [config(), SCOPE],
-      [config(), undefined],
-      [config({ scoped: false }), SCOPE],
-    ],
-  },
-  {
-    module: 'session-list',
     name: 'filter-rows',
     fn: 'filterRows',
     calls: [
       [ROWS, config()],
-      [ROWS, config(), SCOPE],
-      [ROWS, config({ scoped: false }), SCOPE],
       [ROWS, config({ search: '  WD  ' })],
       [ROWS, config({ search: 'build box' })],
       [ROWS, config({ search: 'codex' })],
@@ -716,9 +690,9 @@ const SESSION_LIST: VmCase[] = [
     name: 'subset-summary',
     fn: 'subsetSummary',
     calls: [
-      [config(), SCOPE, 5, 5],
-      [config({ search: 'x', gateways: ['mac'], states: ['idle'] }), SCOPE, 2, 9],
-      [config({ scoped: false, adapters: ['codex'] }), SCOPE, 2, 9],
+      [config(), undefined, 5, 5],
+      [config({ search: 'x', gateways: ['mac'], states: ['idle'] }), undefined, 2, 9],
+      [config({ scoped: false, adapters: ['codex'] }), undefined, 2, 9],
       [config({ projects: ['mac:/work/api'] }), undefined, 1, 9],
       [config({ search: '   ' }), undefined, 1, 9],
     ],

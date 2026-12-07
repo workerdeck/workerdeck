@@ -113,20 +113,6 @@ impl Default for ViewConfig {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ScopeRoot {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub host_id: Option<String>,
-    pub path: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct WorkspaceScope {
-    pub label: String,
-    pub roots: Vec<ScopeRoot>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct SessionRow {
     pub host_id: String,
     pub host_name: String,
@@ -190,27 +176,17 @@ pub fn host_project_key(project: &HostProject) -> String {
 
 // The registered projects that still draw an empty heading under `config`: none while an adapter or state filter asks
 // for sessions. Archived ones are the caller's to split off, as rows are.
-pub fn filter_projects(projects: &[HostProject], config: &ViewConfig, scope: Option<&WorkspaceScope>) -> Vec<HostProject> {
+pub fn filter_projects(projects: &[HostProject], config: &ViewConfig) -> Vec<HostProject> {
     if !config.adapters.is_empty() || !config.states.is_empty() {
         return Vec::new();
     }
     let needle = js_trim(&config.search).to_lowercase();
-    let scoping = if scope_active(config, scope) { scope } else { None };
     let keys = projects_filter(config);
     projects
         .iter()
         .filter(|project| {
             (config.gateways.is_empty() || config.gateways.contains(&project.host_id))
                 && (keys.is_empty() || keys.contains(&host_project_key(project)))
-                && scoping.is_none_or(|scope| {
-                    scope.roots.iter().any(|root| {
-                        let host = match &root.host_id {
-                            Some(host) => host.to_lowercase() == project.host_id.to_lowercase(),
-                            None => project.local,
-                        };
-                        host && is_within(&root.path, &project.entry.root)
-                    })
-                })
                 && (needle.is_empty()
                     || project.entry.name.to_lowercase().contains(&needle)
                     || project.entry.shortcode.as_ref().is_some_and(|s| s.to_lowercase().contains(&needle)))
@@ -590,33 +566,12 @@ fn matches_search(row: &SessionRow, needle: &str) -> bool {
         || info.id.starts_with(needle)
 }
 
-fn is_within(root: &str, path: &str) -> bool {
-    let base = normalize_path(root);
-    let dir = normalize_path(path);
-    dir == base || dir.starts_with(&format!("{base}/"))
-}
-
-pub fn in_scope(row: &SessionRow, scope: &WorkspaceScope) -> bool {
-    scope.roots.iter().any(|root| {
-        let host = match &root.host_id {
-            Some(host) => host.to_lowercase() == row.host_id.to_lowercase(),
-            None => row.local,
-        };
-        host && is_within(&root.path, &row.info.cwd)
-    })
-}
-
-pub fn scope_active(config: &ViewConfig, scope: Option<&WorkspaceScope>) -> bool {
-    config.scoped && scope.is_some()
-}
-
 fn projects_filter(config: &ViewConfig) -> &[String] {
     config.projects.as_deref().unwrap_or_default()
 }
 
-pub fn filter_rows(rows: &[SessionRow], config: &ViewConfig, scope: Option<&WorkspaceScope>) -> Vec<SessionRow> {
+pub fn filter_rows(rows: &[SessionRow], config: &ViewConfig) -> Vec<SessionRow> {
     let needle = js_trim(&config.search).to_lowercase();
-    let scoping = if scope_active(config, scope) { scope } else { None };
     let projects = projects_filter(config);
     rows.iter()
         .filter(|row| {
@@ -624,7 +579,6 @@ pub fn filter_rows(rows: &[SessionRow], config: &ViewConfig, scope: Option<&Work
                 && (config.adapters.is_empty() || config.adapters.contains(&row.adapter))
                 && (config.states.is_empty() || config.states.contains(&list_state(row)))
                 && (projects.is_empty() || projects.contains(&project_key(row)))
-                && scoping.is_none_or(|scope| in_scope(row, scope))
                 && matches_search(row, &needle)
         })
         .cloned()
@@ -1042,14 +996,11 @@ pub fn lead_fleet(lead: &SessionRow, rows: &[SessionRow]) -> Vec<FleetRow> {
         .collect()
 }
 
-pub fn subset_summary(config: &ViewConfig, scope: Option<&WorkspaceScope>, shown: u64, total: u64) -> Option<SubsetSummary> {
+pub fn subset_summary(config: &ViewConfig, shown: u64, total: u64) -> Option<SubsetSummary> {
     if shown >= total {
         return None;
     }
     let mut causes = Vec::new();
-    if let Some(scope) = scope.filter(|s| scope_active(config, Some(s))) {
-        causes.push(scope.label.clone());
-    }
     let facets = facet_filter_count(config);
     if facets > 0 {
         causes.push(format!("{facets} filter{}", if facets == 1 { "" } else { "s" }));

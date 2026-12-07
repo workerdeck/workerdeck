@@ -3,7 +3,6 @@ use crate::vm::text::{collapse_whitespace, js_trim};
 
 pub const TOOL_TITLE_MAX_CHARS: usize = 64;
 
-
 pub const BUILTIN_TOOL_TITLES: [(&str, &str); 31] = [
     ("fs_read", "Reading a file"),
     ("fs_write", "Writing a file"),

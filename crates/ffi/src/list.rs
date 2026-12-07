@@ -552,12 +552,12 @@ impl State {
     }
 
     fn drawn(&self, rows: &[SessionRow]) -> Vec<SessionGroup> {
-        let filtered = filter_rows(rows, &self.config, None);
+        let filtered = filter_rows(rows, &self.config);
         let options = GroupOptions {
             gateway_count: Some(self.hosts.len()),
             all: Some(rows.to_vec()),
             relay_hosts: Some(self.relay_hosts.clone()),
-            projects: Some(filter_projects(&self.host_projects(), &self.config, None)),
+            projects: Some(filter_projects(&self.host_projects(), &self.config)),
         };
         vm::order_groups(&group_rows(&filtered, &self.config, &options), &self.config)
     }
@@ -579,9 +579,6 @@ pub(crate) fn engine_name(engine: ProfileEngine) -> String {
 pub enum Mark {
     Claude,
     Codex,
-    Gemini,
-    Deepseek,
-    Moonshot,
 }
 
 impl From<EngineMark> for Mark {
@@ -589,9 +586,6 @@ impl From<EngineMark> for Mark {
         match mark {
             EngineMark::Claude => Mark::Claude,
             EngineMark::Codex => Mark::Codex,
-            EngineMark::Gemini => Mark::Gemini,
-            EngineMark::Deepseek => Mark::Deepseek,
-            EngineMark::Moonshot => Mark::Moonshot,
         }
     }
 }
@@ -641,7 +635,7 @@ struct RowLook<'a> {
 fn list_row(row: &SessionRow, depth: u8, look: &RowLook, team: Option<&vm::TeamView>, card: CardSteps) -> ListRow {
     let show_gateway = look.show_gateway;
     let info = &row.info;
-    let mark = engine_mark(&row.adapter, info.model.as_deref());
+    let mark = engine_mark(&row.adapter);
     let status = info.status_label.as_ref().map(|label| match &label.emoji {
         Some(emoji) => format!("{emoji} {}", label.text),
         None => label.text.clone(),
@@ -663,7 +657,7 @@ fn list_row(row: &SessionRow, depth: u8, look: &RowLook, team: Option<&vm::TeamV
         show_gateway,
         engine: row.adapter.clone(),
         mark: mark.map(Into::into),
-        mark_tinted: mark.is_some_and(EngineMark::tints_mark),
+        mark_tinted: mark.is_some(),
         name_tinted: mark.is_some_and(EngineMark::tints_name),
         state: state.into(),
         state_label: state.label().to_owned(),
@@ -1062,7 +1056,7 @@ impl SessionList {
     // The icon badge counts what the list draws: a Member's unread once its turn stopped, never a top-level row's.
     pub fn unseen_total(&self) -> u32 {
         let state = self.state();
-        filter_rows(&state.rows(), &state.config, None)
+        filter_rows(&state.rows(), &state.config)
             .iter()
             .filter(|r| r.info.agent.as_ref().is_some_and(|a| a.lead.is_some()) && r.state != SessionState::Working)
             .map(|r| r.unseen as u32)
@@ -1210,8 +1204,8 @@ impl SessionList {
     pub fn subset(&self) -> Option<Subset> {
         let state = self.state();
         let rows = state.rows();
-        let shown = filter_rows(&rows, &state.config, None).len() as u64;
-        vm::subset_summary(&state.config, None, shown, rows.len() as u64).map(|s| Subset {
+        let shown = filter_rows(&rows, &state.config).len() as u64;
+        vm::subset_summary(&state.config, shown, rows.len() as u64).map(|s| Subset {
             shown: s.shown as u32,
             total: s.total as u32,
             causes: s.causes,

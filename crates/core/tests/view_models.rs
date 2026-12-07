@@ -124,15 +124,13 @@ fn session_list(fn_name: &str, a: &Args) -> Value {
         "projectName" => out(sl::project_name(&a.info(0))),
         "projectSubpath" => out(sl::project_subpath(&a.info(0))),
         "visibleShells" => out(sl::visible_shells(&a.info(0), a.get(1))),
-        "inScope" => out(sl::in_scope(&a.get(0), &a.get(1))),
-        "scopeActive" => out(sl::scope_active(&a.get(0), a.opt::<sl::WorkspaceScope>(1).as_ref())),
         "filterRows" => {
             let rows: Vec<SessionRow> = a.get(0);
-            out(sl::filter_rows(&rows, &a.get(1), a.opt::<sl::WorkspaceScope>(2).as_ref()))
+            out(sl::filter_rows(&rows, &a.get(1)))
         }
         "filterProjects" => {
             let projects: Vec<sl::HostProject> = a.get(0);
-            out(sl::filter_projects(&projects, &a.get(1), a.opt::<sl::WorkspaceScope>(2).as_ref()))
+            out(sl::filter_projects(&projects, &a.get(1)))
         }
         "hostProjectKey" => out(sl::host_project_key(&a.get(0))),
         "teamKey" => out(sl::team_key(&a.get(0))),
@@ -169,7 +167,7 @@ fn session_list(fn_name: &str, a: &Args) -> Value {
         "listState" => out(sl::list_state(&a.get(0))),
         "attentionTitle" => out(sl::attention_title(a.get(0), &a.info(1))),
         "leadFleet" => out(sl::lead_fleet(&a.get(0), &a.get::<Vec<SessionRow>>(1))),
-        "subsetSummary" => out(sl::subset_summary(&a.get(0), a.opt::<sl::WorkspaceScope>(1).as_ref(), a.get(2), a.get(3))),
+        "subsetSummary" => out(sl::subset_summary(&a.get(0), a.get(2), a.get(3))),
         "filterEngagement" => {
             let config: ViewConfig = a.get(0);
             json!({
