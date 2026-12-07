@@ -802,40 +802,9 @@ function partyMatrix(): unknown[][] {
 const REF_PAIRS = Object.keys(REFS).flatMap((a) => Object.keys(REFS).map((b) => [REFS[a], REFS[b]]))
 
 const AGENTS: VmCase[] = [
-  {
-    module: 'agents',
-    name: 'agent-ref',
-    fn: 'agentRef',
-    calls: [
-      [agentInfo('ag-1', { sharing: 'shared', order: 4 }), {}],
-      [agentInfo('ag-2', { lead: 'ag-1', sharing: 'shared', order: 0 }), { leadName: 'Lead', leadGateway: 'mini' }],
-      [agentInfo('ag-3', { lead: 'ag-1' }), { leadName: 'Lead' }],
-      [agentInfo('ag-4', { sharing: 'private', owner: 'dan' }), { leads: true, leadName: 'ignored' }],
-      [agentInfo('ag-5', { config: { model: 'opus', permissionMode: 'plan' }, remoteMembers: [{ agent: 'x', state: 'invited', at: T0 }] }), { leads: false }],
-    ],
-  },
-  { module: 'agents', name: 'team-role', fn: 'teamRole', calls: Object.values(REFS).map((r) => [r]) },
   { module: 'agents', name: 'team-reaches', fn: 'teamReaches', calls: REF_PAIRS },
   { module: 'agents', name: 'team-related', fn: 'teamRelated', calls: REF_PAIRS },
   { module: 'agents', name: 'peer-ops', fn: 'peerOps', calls: partyMatrix() },
-  {
-    module: 'agents',
-    name: 'owner-names',
-    fn: 'isOwnerName',
-    calls: [['tobias'], ['ruli-2'], [''], ['Tobias'], ['a'.repeat(32)], ['a'.repeat(33)], ['dan_x'], ['dän']],
-  },
-  {
-    module: 'agents',
-    name: 'qualify',
-    fn: 'qualifyAgent',
-    calls: [[undefined, 'mini'], [REFS.lead, 'mini'], [REFS.member, 'mini'], [{ id: 'box:M', name: 'm', lead: 'box:L', order: 2 }, 'mini']],
-  },
-  {
-    module: 'agents',
-    name: 'project-accent',
-    fn: 'projectAccent',
-    calls: [['mac:/work/workerdeck'], ['box:C:/work/api'], [''], ['group:g-core'], ['ünïcödé 🦀'], ['pi:']],
-  },
   {
     module: 'agents',
     name: 'new-agent-defaults',
@@ -900,19 +869,6 @@ const PRICING: VmCase[] = [
   { module: 'pricing', name: 'cost-of-by-model', fn: 'costOfByModel', calls: [[BY_MODEL], [{}], [{ 'mystery-model': BY_MODEL['mystery-model'] }]] },
   {
     module: 'pricing',
-    name: 'token-usage-from-wire',
-    fn: 'tokenUsageFromWire',
-    calls: [
-      [{ input_tokens: 10, output_tokens: 5, cache_creation_input_tokens: 7, cache_read_input_tokens: 3 }],
-      [{ input_tokens: 10, cache_creation_input_tokens: 7, cache_creation: { ephemeral_5m_input_tokens: 2, ephemeral_1h_input_tokens: 5 } }],
-      [{ input_tokens: -4, output_tokens: 'x', cache_creation: null, cache_creation_input_tokens: 9 }],
-      [null],
-      ['junk'],
-      [{ cache_creation: 0, cache_creation_input_tokens: 4 }],
-    ],
-  },
-  {
-    module: 'pricing',
     name: 'accumulation',
     fn: 'addTokenUsage',
     calls: [
@@ -921,18 +877,8 @@ const PRICING: VmCase[] = [
       [{ ...USAGE, costBasis: 'managed' }, USAGE],
     ],
   },
-  { module: 'pricing', name: 'merge-by-model', fn: 'mergeByModel', calls: [[BY_MODEL, { 'claude-opus-5-5': USAGE, 'new-model': USAGE }], [{}, BY_MODEL]] },
-  { module: 'pricing', name: 'totals', fn: 'byModelTotalTokens', calls: [[BY_MODEL], [{}]] },
   { module: 'pricing', name: 'unknown-basis', fn: 'unknownBasisModels', calls: [[BY_MODEL]] },
-  { module: 'pricing', name: 'unpriced-models', fn: 'unpricedModels', calls: [[BY_MODEL]] },
   { module: 'pricing', name: 'worse-basis', fn: 'worseBasis', calls: [[undefined, 'list'], ['managed', undefined], ['list', 'unknown'], ['unknown', 'managed'], [undefined, undefined]] },
-  { module: 'pricing', name: 'metered', fn: 'meteredCostOf', calls: [[BY_MODEL]] },
-  {
-    module: 'pricing',
-    name: 'subscription',
-    fn: 'subscriptionComparison',
-    calls: [[120, 200], [0, 100], [50, 0], [-1, 100], [10, -5]],
-  },
   {
     module: 'pricing',
     name: 'age',
@@ -992,7 +938,6 @@ const USAGE_CASES: VmCase[] = [
     ],
   },
   { module: 'usage', name: 'order', fn: 'orderUsageWindows', calls: [[PROFILE_USAGE], [undefined], [{}]] },
-  { module: 'usage', name: 'infos', fn: 'usageInfos', calls: [[PROFILE_USAGE], [undefined]] },
 ]
 
 const WATERMARKS: VmCase[] = [
@@ -1081,7 +1026,6 @@ const MENTION_TEXTS = [
 ]
 
 const PEER_MENTIONS: VmCase[] = [
-  { module: 'peer-mentions', name: 'scan', fn: 'scanPeerMentions', calls: MENTION_TEXTS.map((t) => [t]) },
   {
     module: 'peer-mentions',
     name: 'slug',
@@ -1127,22 +1071,6 @@ const CHECKLIST_ITEMS = [
 ]
 
 const CHECKLIST: VmCase[] = [
-  {
-    module: 'checklist',
-    name: 'parse-todo-write',
-    fn: 'parseTodoWriteInput',
-    calls: [
-      [{ todos: [{ content: ' Read ', status: 'completed', activeForm: 'Reading' }, { content: 'Port', status: 'in_progress', activeForm: ' Porting ' }, { content: 'Ship', status: 'pending' }] }],
-      [{ todos: [{ content: 'Port', status: 'in_progress', activeForm: '   ' }] }],
-      [{ todos: [] }],
-      [{ todos: [{ content: 'Port', status: 'blocked' }] }],
-      [{ todos: [{ content: '   ', status: 'pending' }] }],
-      [{ todos: [{ content: 'ok', status: 'pending' }, 'junk'] }],
-      [{ todos: 'nope' }],
-      [null],
-      [{}],
-    ],
-  },
   {
     module: 'checklist',
     name: 'session-tasks',
@@ -1194,7 +1122,6 @@ const TOOL_TITLES: VmCase[] = [
       ['café  au   lait'],
     ],
   },
-  { module: 'tool-titles', name: 'peer-send', fn: 'isPeerSendTool', calls: [['peers_send'], ['mcp__workerdeck__peers_send'], ['peers_list'], ['']] },
 ]
 
 const MODELS: ModelOption[] = [
@@ -1251,35 +1178,6 @@ const MODEL_MENU: VmCase[] = [
     name: 'menu',
     fn: 'modelMenu',
     calls: [[MODELS], [MODELS, 'claude-opus-4-7'], [MODELS, 'claude-sonnet-5-5[1m]'], [MODELS, 'nonexistent'], [MODELS, 'opus'], [[]]],
-  },
-]
-
-const STATUS_LABEL: VmCase[] = [
-  {
-    module: 'status-label',
-    name: 'read-input',
-    fn: 'readStatusLabelInput',
-    calls: [
-      [null],
-      [],
-      ['text'],
-      [[]],
-      [{ text: 5 }],
-      [{ text: 'ok', emoji: 3 }],
-      [{ text: '   ' }],
-      [{ text: '  Porting \n the   list ' }],
-      [{ text: 'x'.repeat(80) }],
-      [{ text: 'x'.repeat(81) }],
-      [{ text: 'Shipping', emoji: ' 🚀 ' }],
-      [{ text: 'Shipping', emoji: '   ' }],
-      [{ text: 'Shipping', emoji: '🦀'.repeat(9) }],
-      [{ text: 'Shipping', emoji: '🦀'.repeat(8) }],
-      [{ text: ' Need a key ', waitingOn: 'human' }],
-      [{ text: 'Need a key', emoji: '🔑', waitingOn: 'human' }],
-      [{ text: 'Need a key', waitingOn: 'lead' }],
-      [{ text: '', waitingOn: 'lead' }],
-      [{ text: '  ', waitingOn: 'human' }],
-    ],
   },
 ]
 
@@ -1637,17 +1535,6 @@ const GOALS: VmCase[] = [
     fn: 'goalBudgetChangeOf',
     calls: [['20000', 20000], ['', 20000], [' 60000 ', null], ['', null], ['60000', 20000]],
   },
-  {
-    module: 'goal',
-    name: 'holds-engine',
-    fn: 'goalHoldsEngine',
-    calls: [
-      [info('h1', { goal: GOAL, capabilities: ENGINE_CAPABILITIES.codex })],
-      [info('h2', { goal: GOAL, capabilities: ENGINE_CAPABILITIES.claude })],
-      [info('h3', { goal: { ...GOAL, state: 'paused' }, capabilities: ENGINE_CAPABILITIES.codex })],
-      [info('h4', { capabilities: ENGINE_CAPABILITIES.codex })],
-    ],
-  },
 ]
 
 const DRAG_ROWS = [
@@ -1708,7 +1595,6 @@ export const VM_CORPUS: VmCase[] = [
   ...CHECKLIST,
   ...TOOL_TITLES,
   ...MODEL_MENU,
-  ...STATUS_LABEL,
   ...TRANSCRIPT,
   ...PROMPT,
   ...CONVERSATIONS,

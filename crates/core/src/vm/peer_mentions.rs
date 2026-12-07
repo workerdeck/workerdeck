@@ -73,38 +73,3 @@ pub fn is_peer_mention_body(body: &str) -> bool {
     };
     utf16_len(body) <= PEER_MENTION_BODY_MAX && is_letter_or_number(first) && chars.all(|c| is_letter_or_number(c) || c == '-' || c == '_')
 }
-
-pub fn scan_peer_mentions(text: &str) -> Vec<PeerMentionToken> {
-    let mut tokens = Vec::new();
-    let mut words: Vec<(usize, usize)> = Vec::new();
-    let mut start: Option<usize> = None;
-    for (index, ch) in text.char_indices() {
-        match (is_js_space(ch), start) {
-            (true, Some(at)) => {
-                words.push((at, index));
-                start = None;
-            }
-            (false, None) => start = Some(index),
-            _ => {}
-        }
-    }
-    if let Some(at) = start {
-        words.push((at, text.len()));
-    }
-    for (from, to) in words {
-        if tokens.len() >= PEER_MENTION_SCAN_MAX {
-            break;
-        }
-        let word = &text[from..to];
-        if !word.starts_with(PEER_MENTION_SIGIL) {
-            continue;
-        }
-        let body = word[1..].trim_end_matches(|c| PROMPT_SENTENCE_TAIL.contains(&c));
-        if !is_peer_mention_body(body) {
-            continue;
-        }
-        let begin = utf16_len(&text[..from]);
-        tokens.push(PeerMentionToken { start: begin as u32, end: (begin + 1 + utf16_len(body)) as u32, body: body.to_owned() });
-    }
-    tokens
-}

@@ -5,9 +5,13 @@ use wd_native::Engine;
 use wd_native::expansion::{ExpansionKey, TermPress, TerminalExpansion, block_calls, expansion_keys, row_expansion_keys};
 use wd_native::planner::{BRIEF_LINES, Metrics, TermLine, glyph, plan, plan_block, plan_with, subagent_strip_line, task_identity};
 use wd_native::rows::{
-    Block, BuildOptions, ItemBlock, Row, TerminalRows, subagent_items, subagent_task, terminal_blocks, tool_call_item_index,
+    Block, BuildOptions, ItemBlock, Row, TerminalRows, subagent_items, subagent_task, terminal_blocks_skipping, tool_call_item_index,
 };
 use wd_native::transcript::{Item, ToolCall, ToolCallResult, ToolCallStatus};
+
+fn terminal_blocks(items: &[Item], offset: usize, fold: bool) -> Vec<Block> {
+    terminal_blocks_skipping(items, offset, fold, |_| false)
+}
 
 const WIDE: Metrics = Metrics { cell: 8.0, line: 18.0, width: 480.0, font_size: 13.0 };
 const NARROW: Metrics = Metrics { cell: 8.0, line: 18.0, width: 400.0, font_size: 13.0 };

@@ -77,23 +77,3 @@ impl TranscriptSeqIndex {
         Some(self.marks[at].item)
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DeepLinkPlacement {
-    Pending,
-    Unplaceable,
-    Item { index: usize, complete: bool },
-}
-
-pub fn deep_link_seq_survives(push_epoch: Option<i64>, session_epoch: Option<i64>) -> bool {
-    push_epoch.unwrap_or(0) == session_epoch.unwrap_or(0)
-}
-
-pub fn deep_link_placement(item: Option<usize>, last_seq: i64, attach_last_seq: i64) -> DeepLinkPlacement {
-    let complete = last_seq >= attach_last_seq;
-    match item {
-        Some(index) => DeepLinkPlacement::Item { index, complete },
-        None if complete => DeepLinkPlacement::Unplaceable,
-        None => DeepLinkPlacement::Pending,
-    }
-}

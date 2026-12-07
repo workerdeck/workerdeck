@@ -1,4 +1,4 @@
-use crate::rest::{AgentInfo, AgentRef, GatewayAgentDefaults, ProfileInfo, Sharing};
+use crate::rest::{AgentRef, GatewayAgentDefaults, ProfileInfo, Sharing};
 use serde::{Deserialize, Serialize};
 
 pub const AGENT_SLEEP_AFTER_MS_DEFAULT: f64 = 15.0 * 60_000.0;
@@ -44,38 +44,6 @@ pub struct PeerOps {
 
 const NO_OPS: PeerOps = PeerOps { list: false, send: false, peek: false, reset: false };
 
-pub fn is_sharing(value: &str) -> bool {
-    value == "private" || value == "shared"
-}
-
-pub fn agent_ref(agent: &AgentInfo, team: &TeamContext) -> AgentRef {
-    let mut out = AgentRef { id: agent.id.clone(), name: agent.name.clone(), ..AgentRef::default() };
-    if agent.lead.is_some() {
-        out.lead = agent.lead.clone();
-        out.lead_gateway = team.lead_gateway.clone();
-        out.team = team.lead_name.clone();
-    }
-    if team.leads == Some(true) {
-        out.leads = Some(true);
-    }
-    if agent.sharing == Some(Sharing::Shared) && agent.lead.is_none() {
-        out.shared = Some(true);
-    }
-    out.order = agent.order;
-    out
-}
-
-pub fn team_role(agent: Option<&AgentRef>) -> Option<TeamRole> {
-    let agent = agent?;
-    if agent.lead.is_some() {
-        Some(TeamRole::Member)
-    } else if agent.leads == Some(true) {
-        Some(TeamRole::Lead)
-    } else {
-        None
-    }
-}
-
 pub fn team_reaches(from: Option<&AgentRef>, to: Option<&AgentRef>) -> bool {
     if let Some(lead) = to.and_then(|to| to.lead.as_ref()) {
         return from.is_some_and(|from| &from.id == lead || from.lead.as_ref() == Some(lead));
@@ -84,10 +52,6 @@ pub fn team_reaches(from: Option<&AgentRef>, to: Option<&AgentRef>) -> bool {
         return to.is_some_and(|to| &to.id == lead);
     }
     true
-}
-
-pub fn is_owner_name(value: &str) -> bool {
-    (1..=32).contains(&value.len()) && value.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
 pub fn team_related(a: Option<&AgentRef>, b: Option<&AgentRef>) -> bool {
@@ -124,24 +88,6 @@ pub fn peer_ops(from: &PeerParty, to: &PeerParty, multi_owner: bool) -> PeerOps 
         return PeerOps { list: true, send: true, peek: false, reset: false };
     }
     NO_OPS
-}
-
-pub fn peer_reaches(from: &PeerParty, to: &PeerParty, multi_owner: bool) -> bool {
-    peer_ops(from, to, multi_owner).list
-}
-
-pub fn qualify_agent(agent: Option<&AgentRef>, gateway: &str) -> Option<AgentRef> {
-    let agent = agent?;
-    let qualify = |id: &str| if id.contains(':') { id.to_owned() } else { format!("{gateway}:{id}") };
-    Some(AgentRef { id: qualify(&agent.id), lead: agent.lead.as_deref().map(qualify), ..agent.clone() })
-}
-
-pub fn project_accent(key: &str) -> String {
-    let mut hash: u32 = 0x811c_9dc5;
-    for unit in key.encode_utf16() {
-        hash = (hash ^ unit as u32).wrapping_mul(0x0100_0193);
-    }
-    PROJECT_ACCENTS[(hash as usize) % PROJECT_ACCENTS.len()].to_owned()
 }
 
 pub fn new_agent_owner(defaults: Option<&GatewayAgentDefaults>, profile: Option<&ProfileInfo>) -> Option<String> {

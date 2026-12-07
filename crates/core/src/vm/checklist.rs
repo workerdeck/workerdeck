@@ -2,7 +2,6 @@ use crate::rest::{ChecklistItem, ChecklistStatus, SubagentInfo, SubagentStatus};
 use crate::vm::session_list::is_agent_record;
 use crate::vm::text::js_trim;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -41,27 +40,6 @@ pub struct TaskSummary {
     pub done: u32,
     pub running: u32,
     pub failed: u32,
-}
-
-fn checklist_entry(value: &Value) -> Option<ChecklistItem> {
-    let raw = value.as_object()?;
-    let status = match raw.get("status").and_then(Value::as_str)? {
-        "pending" => ChecklistStatus::Pending,
-        "in_progress" => ChecklistStatus::InProgress,
-        "completed" => ChecklistStatus::Completed,
-        _ => return None,
-    };
-    let content = raw.get("content").and_then(Value::as_str).map(js_trim).unwrap_or("");
-    if content.is_empty() {
-        return None;
-    }
-    let active = raw.get("activeForm").and_then(Value::as_str).map(js_trim).unwrap_or("");
-    let text = if status == ChecklistStatus::InProgress && !active.is_empty() { active } else { content };
-    Some(ChecklistItem { status, text: text.to_owned() })
-}
-
-pub fn parse_todo_write_input(input: &Value) -> Option<Vec<ChecklistItem>> {
-    input.get("todos")?.as_array()?.iter().map(checklist_entry).collect()
 }
 
 fn checklist_state(status: ChecklistStatus) -> SessionTaskState {
@@ -114,14 +92,6 @@ pub fn task_summary(tasks: &[SessionTask]) -> TaskSummary {
         running: count(SessionTaskState::Running),
         failed: count(SessionTaskState::Failed),
     }
-}
-
-pub fn task_count_label(summary: &TaskSummary) -> Option<String> {
-    (summary.total > 0).then(|| format!("{}/{}", summary.done, summary.total))
-}
-
-pub fn visible_tasks(tasks: &[SessionTask], show_completed: bool) -> Vec<SessionTask> {
-    tasks.iter().filter(|task| show_completed || task.state != SessionTaskState::Done).cloned().collect()
 }
 
 pub fn displayed_tasks(checklist: &[ChecklistItem], subagents: &[SubagentInfo]) -> Vec<SessionTask> {

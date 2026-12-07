@@ -45,10 +45,6 @@ pub fn address_key(address: &SessionAddress) -> String {
     }
 }
 
-pub fn same_address(a: Option<&SessionAddress>, b: Option<&SessionAddress>) -> bool {
-    a.map(|a| &a.id) == b.map(|b| &b.id) && a.and_then(|a| a.conversation) == b.and_then(|b| b.conversation)
-}
-
 // The current conversation's own number reads as the current address, so a row for it never opens a read-only view.
 pub fn address_of(id: &str, conversation: Option<i64>, current: Option<i64>) -> SessionAddress {
     match conversation {

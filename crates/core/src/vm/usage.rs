@@ -65,11 +65,6 @@ pub fn order_usage_windows(usage: Option<&ProfileUsage>) -> Vec<UsageWindowRow> 
     out
 }
 
-pub fn usage_infos(usage: Option<&ProfileUsage>) -> Option<Entries<RateLimitInfo>> {
-    let usage = usage?;
-    Some(Entries(usage.iter().map(|(key, window)| (key.clone(), window.info.clone())).collect()))
-}
-
 // How alarming a reading is: `meterSeverity` in `packages/ui/src/lib/status.ts`. A number or a ring turns at 80/95,
 // later than a bar's fill does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use wd_native::book::HeightBook;
 use wd_native::controller::replay::{CEILING_SECONDS, ReplayHold, STALL_SECONDS, initial_replay_target};
 use wd_native::controller::scroll::TranscriptScrollGeometry;
-use wd_native::controller::seq_index::{DeepLinkPlacement, TranscriptSeqIndex, deep_link_placement, deep_link_seq_survives};
+use wd_native::controller::seq_index::TranscriptSeqIndex;
 use wd_native::controller::sticky::{Pin, resolve};
 use wd_native::planner::Metrics;
 use wd_native::rows::TerminalRows;
@@ -102,19 +102,6 @@ fn seq_index_long_history() {
     assert_eq!(built.item_for_seq(5), Some(1));
     assert_eq!(built.item_for_seq(4), Some(1));
     assert_eq!(built.item_for_seq(997), Some(249));
-}
-
-#[test]
-fn deep_links() {
-    assert!(deep_link_seq_survives(None, None));
-    assert!(deep_link_seq_survives(Some(2), Some(2)));
-    assert!(!deep_link_seq_survives(None, Some(1)));
-    assert!(!deep_link_seq_survives(Some(1), Some(2)));
-    assert_eq!(deep_link_placement(Some(27), 1503, 8472), DeepLinkPlacement::Item { index: 27, complete: false });
-    assert_eq!(deep_link_placement(Some(27), 8472, 8472), DeepLinkPlacement::Item { index: 27, complete: true });
-    assert_eq!(deep_link_placement(Some(27), 8490, 8472), DeepLinkPlacement::Item { index: 27, complete: true });
-    assert_eq!(deep_link_placement(None, 1503, 8472), DeepLinkPlacement::Pending);
-    assert_eq!(deep_link_placement(None, 8472, 8472), DeepLinkPlacement::Unplaceable);
 }
 
 #[test]

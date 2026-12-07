@@ -1,4 +1,4 @@
-use wd_native::vm::conversations::{SessionAddress, address_key, address_of, archived_banner, archived_view, same_address};
+use wd_native::vm::conversations::{SessionAddress, address_key, address_of, archived_banner, archived_view};
 
 #[test]
 fn an_address_names_the_current_conversation_by_id_and_a_past_one_by_n() {
@@ -8,8 +8,6 @@ fn an_address_names_the_current_conversation_by_id_and_a_past_one_by_n() {
     assert_eq!(address_of("s", Some(3), Some(3)), current);
     assert_eq!(address_of("s", Some(2), Some(3)), past);
     assert_eq!(address_of("s", None, Some(3)), current);
-    assert!(same_address(Some(&past), Some(&past.clone())));
-    assert!(!same_address(Some(&past), Some(&current)));
     assert!(past.is_historical() && !current.is_historical());
 }
 

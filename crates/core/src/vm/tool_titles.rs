@@ -3,7 +3,6 @@ use crate::vm::text::{collapse_whitespace, js_trim};
 
 pub const TOOL_TITLE_MAX_CHARS: usize = 64;
 
-pub const PEER_SEND_TOOLS: [&str; 2] = ["peers_send", "mcp__workerdeck__peers_send"];
 
 pub const BUILTIN_TOOL_TITLES: [(&str, &str); 31] = [
     ("fs_read", "Reading a file"),
@@ -62,8 +61,4 @@ pub fn sanitize_tool_title(title: Option<&str>, name: Option<&str>) -> Option<St
         return Some(clamped);
     }
     Some(flat)
-}
-
-pub fn is_peer_send_tool(name: &str) -> bool {
-    PEER_SEND_TOOLS.contains(&name)
 }

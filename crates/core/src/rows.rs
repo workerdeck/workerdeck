@@ -175,10 +175,6 @@ fn push_leaf(out: &mut Vec<Block>, item: &Item, index: usize) {
     out.push(Block::Item(ItemBlock { key: item_key(item), item: item.clone(), index }));
 }
 
-pub fn terminal_blocks(items: &[Item], offset: usize, fold: bool) -> Vec<Block> {
-    terminal_blocks_skipping(items, offset, fold, |_| false)
-}
-
 // `skip` drops an item before grouping, so a run of calls it sat between still folds into one; indices stay the item's own.
 pub fn terminal_blocks_skipping(items: &[Item], offset: usize, fold: bool, skip: impl Fn(&Item) -> bool) -> Vec<Block> {
     if !fold {
@@ -281,10 +277,6 @@ pub fn subagent_task(items: &[Item], id: &str) -> Option<Arc<ToolCall>> {
 
 pub fn tool_call_item_index(items: &[Item], id: &str) -> Option<usize> {
     items.iter().position(|item| matches!(item, Item::ToolCall(call) if &*call.id == id))
-}
-
-pub fn is_hidden_thinking(block: &Block) -> bool {
-    matches!(block, Block::Item(ItemBlock { item, .. }) if is_hidden_thinking_item(item))
 }
 
 pub fn is_hidden_thinking_item(item: &Item) -> bool {

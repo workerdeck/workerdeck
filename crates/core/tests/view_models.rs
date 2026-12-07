@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use wd_native::projection::project;
 use wd_native::protocol::{Frame, decode_frame};
-use wd_native::rest::{AgentInfo, ByModel, ChecklistItem, Entries, ModelOption, SessionInfo, SubagentInfo, TokenUsage};
+use wd_native::rest::{ByModel, ChecklistItem, Entries, ModelOption, SessionInfo, SubagentInfo, TokenUsage};
 use wd_native::rest::{GoalLimit, GoalState, SessionGoal};
 use wd_native::transcript::NoticeLevel;
 use wd_native::transcript::{
@@ -15,7 +15,6 @@ use wd_native::vm::conversations::{self, CurrentConversation, SessionAddress};
 use wd_native::vm::face::{self, FaceOptions, FaceState, FaceTheme};
 use wd_native::vm::goal;
 use wd_native::vm::session_list::{self as sl, SessionRow, ViewConfig};
-use wd_native::vm::status_label::StatusLabelRead;
 use wd_native::vm::watermarks::{Watermark, Watermarks};
 use wd_native::vm::{agents, checklist, model_menu, peer_mentions, pricing, tool_titles, usage, watermarks};
 
@@ -185,14 +184,9 @@ fn session_list(fn_name: &str, a: &Args) -> Value {
 
 fn agents_fn(fn_name: &str, a: &Args) -> Value {
     match fn_name {
-        "agentRef" => out(agents::agent_ref(&a.get::<AgentInfo>(0), &a.get(1))),
-        "teamRole" => out(agents::team_role(a.opt(0).as_ref())),
         "teamReaches" => out(agents::team_reaches(a.opt(0).as_ref(), a.opt(1).as_ref())),
         "teamRelated" => out(agents::team_related(a.opt(0).as_ref(), a.opt(1).as_ref())),
         "peerOps" => out(agents::peer_ops(&a.get(0), &a.get(1), a.get(2))),
-        "isOwnerName" => out(agents::is_owner_name(&a.str(0).unwrap())),
-        "qualifyAgent" => out(agents::qualify_agent(a.opt(0).as_ref(), &a.str(1).unwrap())),
-        "projectAccent" => out(agents::project_accent(&a.str(0).unwrap())),
         "newAgentDefaults" => {
             let (defaults, profile) = (a.opt(0), a.opt(1));
             json!({
@@ -212,15 +206,9 @@ fn pricing_fn(fn_name: &str, a: &Args) -> Value {
         "rateFor" => out(pricing::rate_for(a.str(0).as_deref(), &table)),
         "costOf" => out(pricing::cost_of(&a.get::<TokenUsage>(0), a.str(1).as_deref(), &table)),
         "costOfByModel" => out(pricing::cost_of_by_model(&a.get::<ByModel>(0), &table)),
-        "tokenUsageFromWire" => out(pricing::token_usage_from_wire(a.raw(0))),
         "addTokenUsage" => out(pricing::add_token_usage(&a.get(0), &a.get(1))),
-        "mergeByModel" => out(pricing::merge_by_model(&a.get(0), &a.get(1))),
-        "byModelTotalTokens" => out(pricing::by_model_total_tokens(&a.get(0))),
         "unknownBasisModels" => out(pricing::unknown_basis_models(&a.get(0))),
-        "unpricedModels" => out(pricing::unpriced_models(&a.get(0), &table)),
         "worseBasis" => out(pricing::worse_basis(a.opt(0), a.opt(1))),
-        "meteredCostOf" => out(pricing::metered_cost(&pricing::cost_of_by_model(&a.get(0), &table))),
-        "subscriptionComparison" => out(pricing::subscription_comparison(a.get(0), a.get(1))),
         "pricingAge" => {
             let as_of = a.str(1).unwrap_or_else(|| pricing::PRICING_AS_OF.to_owned());
             json!({
@@ -241,7 +229,6 @@ fn usage_fn(fn_name: &str, a: &Args) -> Value {
             out(usage::usage_is_stale(row["updatedAt"].as_f64(), row["inferredReset"].as_bool() == Some(true), a.get(1)))
         }
         "orderUsageWindows" => out(usage::order_usage_windows(a.opt(0).as_ref())),
-        "usageInfos" => out(usage::usage_infos(a.opt(0).as_ref())),
         _ => panic!("usage.{fn_name} has no Rust binding"),
     }
 }
@@ -277,7 +264,6 @@ fn watermarks_fn(fn_name: &str, a: &Args) -> Value {
 
 fn peer_mentions_fn(fn_name: &str, a: &Args) -> Value {
     match fn_name {
-        "scanPeerMentions" => out(peer_mentions::scan_peer_mentions(&a.str(0).unwrap())),
         "peerMentionSlug" => out(peer_mentions::peer_mention_slug(a.str(0).as_deref(), &a.str(1).unwrap())),
         "peerMentionKey" => out(peer_mentions::peer_mention_key(&a.str(0).unwrap())),
         "isPeerMentionBody" => out(peer_mentions::is_peer_mention_body(&a.str(0).unwrap())),
@@ -287,7 +273,6 @@ fn peer_mentions_fn(fn_name: &str, a: &Args) -> Value {
 
 fn checklist_fn(fn_name: &str, a: &Args) -> Value {
     match fn_name {
-        "parseTodoWriteInput" => out(checklist::parse_todo_write_input(a.raw(0))),
         "sessionTasks" => {
             let (items, subs) = task_sources(a.raw(0));
             out(checklist::session_tasks(&items, &subs))
@@ -300,12 +285,7 @@ fn checklist_fn(fn_name: &str, a: &Args) -> Value {
             let (items, subs) = task_sources(a.raw(0));
             let tasks = checklist::session_tasks(&items, &subs);
             let summary = checklist::task_summary(&tasks);
-            json!({
-                "summary": out(summary),
-                "label": checklist::task_count_label(&summary),
-                "hidden": out(checklist::visible_tasks(&tasks, false)),
-                "shown": out(checklist::visible_tasks(&tasks, true)),
-            })
+            json!({ "summary": out(summary) })
         }
         _ => panic!("checklist.{fn_name} has no Rust binding"),
     }
@@ -315,7 +295,6 @@ fn tool_titles_fn(fn_name: &str, a: &Args) -> Value {
     match fn_name {
         "toolTitle" => out(tool_titles::tool_title(&a.str(0).unwrap(), a.opt::<Entries<String>>(1).as_ref())),
         "sanitizeToolTitle" => out(tool_titles::sanitize_tool_title(a.str(0).as_deref(), a.str(1).as_deref())),
-        "isPeerSendTool" => out(tool_titles::is_peer_send_tool(&a.str(0).unwrap())),
         _ => panic!("tool-titles.{fn_name} has no Rust binding"),
     }
 }
@@ -327,17 +306,6 @@ fn model_menu_fn(fn_name: &str, a: &Args) -> Value {
         "modelMatches" => out(model_menu::model_matches(&a.get(0), &a.str(1).unwrap())),
         "modelMenu" => out(model_menu::model_menu(&a.get::<Vec<ModelOption>>(0), a.str(1).as_deref())),
         _ => panic!("model-menu.{fn_name} has no Rust binding"),
-    }
-}
-
-fn status_label_fn(fn_name: &str, a: &Args) -> Value {
-    match fn_name {
-        "readStatusLabelInput" => match wd_native::vm::status_label::read_status_label_input(a.0.first()) {
-            StatusLabelRead::Clear => Value::Null,
-            StatusLabelRead::Set(input) => out(input),
-            StatusLabelRead::Refused(reason) => Value::String(reason),
-        },
-        _ => panic!("status-label.{fn_name} has no Rust binding"),
     }
 }
 
@@ -493,7 +461,6 @@ fn goal_fn(fn_name: &str, a: &Args) -> Value {
             None => out("untouched"),
             Some(change) => out(change),
         },
-        "goalHoldsEngine" => out(goal::goal_holds_engine(&a.info(0))),
         _ => panic!("goal.{fn_name} has no Rust binding"),
     }
 }
@@ -520,7 +487,6 @@ fn run(module: &str, fn_name: &str, args: &[Value]) -> Value {
         "checklist" => checklist_fn(fn_name, &a),
         "tool-titles" => tool_titles_fn(fn_name, &a),
         "model-menu" => model_menu_fn(fn_name, &a),
-        "status-label" => status_label_fn(fn_name, &a),
         "transcript" => transcript_fn(fn_name, &a),
         "prompt" => prompt_fn(fn_name, &a),
         "conversations" => conversations_fn(fn_name, &a),

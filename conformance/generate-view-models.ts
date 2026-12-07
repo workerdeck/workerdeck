@@ -100,9 +100,6 @@ function taskScript(info: Parameters<typeof protocol.sessionTasks>[0]) {
   const summary = protocol.taskSummary(tasks)
   return {
     summary,
-    label: protocol.taskCountLabel(summary) ?? null,
-    hidden: protocol.visibleTasks(tasks, false),
-    shown: protocol.visibleTasks(tasks, true),
   }
 }
 
@@ -237,7 +234,6 @@ const FNS: Record<string, Fn> = {
     return change === undefined ? 'untouched' : change
   },
   defaultPricing: () => protocol.DEFAULT_PRICING,
-  meteredCostOf: (byModel: protocol.ByModel) => protocol.meteredCost(protocol.costOfByModel(byModel)),
   pricingAge: (now: number, asOf?: string) => ({ days: protocol.pricingAgeDays(now, asOf), note: protocol.pricingAgeNote(now, asOf) ?? null }),
   newAgentDefaults: (defaults?: protocol.GatewayAgentDefaults, profile?: protocol.ProfileInfo) => ({
     owner: protocol.newAgentOwner(defaults, profile) ?? null,

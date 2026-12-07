@@ -9,7 +9,6 @@ pub const PRICING_STALE_DAYS: i64 = 90;
 
 const MTOK: f64 = 1_000_000.0;
 const DAY_MS: f64 = 86_400_000.0;
-const WEEKS_PER_MONTH: f64 = 52.0 / 12.0;
 
 pub fn pricing_note() -> String {
     format!(
@@ -245,10 +244,6 @@ pub fn rate_for(model: Option<&str>, pricing: &PricingTable) -> Option<ModelRate
     model.filter(|m| !m.is_empty()).and_then(|m| pricing.get(&canonical_model(m)).copied())
 }
 
-pub fn empty_token_usage() -> TokenUsage {
-    TokenUsage::default()
-}
-
 pub fn total_tokens(usage: &TokenUsage) -> f64 {
     usage.input + usage.output + usage.cache_write5m + usage.cache_write1h + usage.cache_read
 }
@@ -282,53 +277,6 @@ pub fn add_token_usage(into: &TokenUsage, add: &TokenUsage) -> TokenUsage {
 
 pub fn unknown_basis_models(by_model: &ByModel) -> Vec<String> {
     by_model.iter().filter(|(_, usage)| usage.cost_basis == Some(CostBasis::Unknown)).map(|(model, _)| canonical_model(model)).collect()
-}
-
-pub fn merge_by_model(into: &ByModel, add: &ByModel) -> ByModel {
-    let mut out = into.clone();
-    for (model, usage) in add.iter() {
-        let merged = add_token_usage(out.get(model).unwrap_or(&TokenUsage::default()), usage);
-        out.set(model.clone(), merged);
-    }
-    out
-}
-
-pub fn by_model_total_tokens(by_model: &ByModel) -> f64 {
-    by_model.values().fold(0.0, |total, usage| total + total_tokens(usage))
-}
-
-fn positive(value: Option<&Value>) -> f64 {
-    value.and_then(Value::as_f64).filter(|v| v.is_finite() && *v > 0.0).unwrap_or(0.0)
-}
-
-fn truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|v| v != 0.0 && !v.is_nan()),
-        Value::String(s) => !s.is_empty(),
-        _ => true,
-    }
-}
-
-pub fn token_usage_from_wire(usage: &Value) -> TokenUsage {
-    if !usage.is_object() {
-        return TokenUsage::default();
-    }
-    let split = usage.get("cache_creation").filter(|s| truthy(s));
-    let write1h = positive(split.and_then(|s| s.get("ephemeral_1h_input_tokens")));
-    let write5m = match split {
-        Some(split) => positive(split.get("ephemeral_5m_input_tokens")),
-        None => positive(usage.get("cache_creation_input_tokens")),
-    };
-    TokenUsage {
-        input: positive(usage.get("input_tokens")),
-        output: positive(usage.get("output_tokens")),
-        cache_write5m: write5m,
-        cache_write1h: write1h,
-        cache_read: positive(usage.get("cache_read_input_tokens")),
-        cost_basis: None,
-    }
 }
 
 fn unpriced_breakdown(tokens: f64) -> CostBreakdown {
@@ -372,20 +320,4 @@ pub fn cost_of_by_model(by_model: &ByModel, pricing: &PricingTable) -> CostBreak
     acc.unpriced = !any_priced && !by_model.is_empty();
     acc.unpriced_share = if tokens > 0.0 { acc.unpriced_tokens / tokens } else { 0.0 };
     acc
-}
-
-pub fn unpriced_models(by_model: &ByModel, pricing: &PricingTable) -> Vec<String> {
-    by_model.keys().filter(|model| rate_for(Some(model), pricing).is_none()).cloned().collect()
-}
-
-pub fn metered_cost(cost: &CostBreakdown) -> f64 {
-    cost.input + cost.output + cost.cache_write
-}
-
-pub fn subscription_comparison(weekly_usd: f64, monthly_usd: f64) -> Option<SubscriptionComparison> {
-    if monthly_usd.is_nan() || monthly_usd <= 0.0 || !weekly_usd.is_finite() || weekly_usd < 0.0 {
-        return None;
-    }
-    let weekly_share_usd = monthly_usd / WEEKS_PER_MONTH;
-    Some(SubscriptionComparison { weekly_usd, monthly_usd, weekly_share_usd, ratio: weekly_usd / weekly_share_usd })
 }

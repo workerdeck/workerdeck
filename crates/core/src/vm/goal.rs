@@ -1,4 +1,4 @@
-use crate::rest::{EngineCapabilities, GoalCapabilities, GoalLimit, GoalSetter, GoalState, SessionGoal, SessionInfo};
+use crate::rest::{EngineCapabilities, GoalCapabilities, GoalLimit, GoalSetter, GoalState, SessionGoal};
 use crate::transcript::NoticeLevel;
 use crate::vm::text::{js_trim, utf16_len};
 use serde::{Deserialize, Serialize};
@@ -146,11 +146,6 @@ pub fn goal_notice_row(notice: GoalNotice, goal: Option<&SessionGoal>) -> GoalNo
     }
 }
 
-// A codex goal left active keeps the engine awake: idle sleep is refused until it is paused or cleared.
-pub fn goal_holds_engine(info: &SessionInfo) -> bool {
-    goal_active(info.goal.as_ref()) && goal_capabilities(info.capabilities.as_ref()).is_some_and(|goals| goals.pause)
-}
-
 // What a budget field asks for: outer `None` leaves the budget alone (untouched, so a change made elsewhere meanwhile
 // stands), `Some(None)` removes the one that was shown, a number sets it. Digits only: the field filters the rest.
 pub fn goal_budget_change(field: &str, shown: Option<u64>) -> Option<Option<f64>> {
@@ -235,6 +230,7 @@ pub fn goal_view(goal: &SessionGoal, capabilities: Option<GoalCapabilities>) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rest::SessionInfo;
     use serde_json::json;
 
     fn goal(state: GoalState) -> SessionGoal {

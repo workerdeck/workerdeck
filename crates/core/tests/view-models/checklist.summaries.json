@@ -80,97 +80,7 @@
         "done": 2,
         "running": 3,
         "failed": 1
-      },
-      "label": "2/7",
-      "hidden": [
-        {
-          "key": "checklist:1",
-          "label": "Port the session list",
-          "source": "checklist",
-          "state": "running"
-        },
-        {
-          "key": "checklist:2",
-          "label": "Write goldens",
-          "source": "checklist",
-          "state": "pending"
-        },
-        {
-          "key": "spawn:tu-run",
-          "label": "write tests",
-          "source": "spawn",
-          "state": "running",
-          "detail": "3",
-          "toolUseId": "tu-run",
-          "stoppable": true
-        },
-        {
-          "key": "spawn:tu-fail",
-          "label": "deploy",
-          "source": "spawn",
-          "state": "failed",
-          "detail": "1",
-          "toolUseId": "tu-fail"
-        },
-        {
-          "key": "spawn:tu-nostop",
-          "label": "background",
-          "source": "spawn",
-          "state": "running",
-          "toolUseId": "tu-nostop"
-        }
-      ],
-      "shown": [
-        {
-          "key": "checklist:0",
-          "label": "Read the plan",
-          "source": "checklist",
-          "state": "done"
-        },
-        {
-          "key": "checklist:1",
-          "label": "Port the session list",
-          "source": "checklist",
-          "state": "running"
-        },
-        {
-          "key": "checklist:2",
-          "label": "Write goldens",
-          "source": "checklist",
-          "state": "pending"
-        },
-        {
-          "key": "spawn:tu-run",
-          "label": "write tests",
-          "source": "spawn",
-          "state": "running",
-          "detail": "3",
-          "toolUseId": "tu-run",
-          "stoppable": true
-        },
-        {
-          "key": "spawn:tu-done",
-          "label": "Task",
-          "source": "spawn",
-          "state": "done",
-          "toolUseId": "tu-done"
-        },
-        {
-          "key": "spawn:tu-fail",
-          "label": "deploy",
-          "source": "spawn",
-          "state": "failed",
-          "detail": "1",
-          "toolUseId": "tu-fail"
-        },
-        {
-          "key": "spawn:tu-nostop",
-          "label": "background",
-          "source": "spawn",
-          "state": "running",
-          "toolUseId": "tu-nostop"
-        }
-      ]
+      }
     },
     {
       "summary": {
@@ -178,10 +88,7 @@
         "done": 0,
         "running": 0,
         "failed": 0
-      },
-      "label": null,
-      "hidden": [],
-      "shown": []
+      }
     }
   ]
 }
