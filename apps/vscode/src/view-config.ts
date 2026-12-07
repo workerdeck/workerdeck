@@ -1,5 +1,5 @@
 import { sessionState } from '@workerdeck/protocol'
-import type { SessionRow } from '@workerdeck/protocol'
+import type { HostProject, SessionRow } from '@workerdeck/protocol'
 import type { SidebarState } from './bridge-protocol.ts'
 
 export function buildRows(state: SidebarState | undefined): SessionRow[] {
@@ -21,4 +21,13 @@ export function buildRows(state: SidebarState | undefined): SessionRow[] {
     }
   }
   return rows
+}
+
+export function buildProjects(state: SidebarState | undefined): HostProject[] {
+  if (!state) {
+    return []
+  }
+  return state.hosts.flatMap((host) =>
+    (state.projects?.[host.id] ?? []).map((entry) => ({ hostId: host.id, hostName: host.name, local: host.local, entry })),
+  )
 }

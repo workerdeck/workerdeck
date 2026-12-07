@@ -1,5 +1,5 @@
 import * as vscode from 'vscode'
-import type { SessionInfo } from '@workerdeck/protocol'
+import type { ProjectEntry, SessionInfo } from '@workerdeck/protocol'
 import { wakeHolders, wakeSummary } from '@workerdeck/protocol'
 import type { GatewayHost, HostStore } from './hosts.ts'
 import { apiUrl } from './hosts.ts'
@@ -11,7 +11,7 @@ import type { WorkerDeckClient } from '@workerdeck/client'
 import type { SidebarState, WireHost } from './bridge-protocol.ts'
 import { workspaceScope } from './workspace-scope.ts'
 
-type HostSnapshot = { probe: 'connected'; sessions: SessionInfo[] } | { probe: 'unauthorized' } | { probe: 'unreachable' }
+type HostSnapshot = { probe: 'connected'; sessions: SessionInfo[]; projects: ProjectEntry[] } | { probe: 'unauthorized' } | { probe: 'unreachable' }
 
 const POLL_IDLE_MS = 5000
 const POLL_BUSY_MS = 1200
@@ -162,12 +162,12 @@ export class SessionsModel implements vscode.Disposable {
       return { probe: 'unreachable' }
     }
     try {
-      const sessions = await client.listSessions()
+      const { sessions, projects } = await client.listSessionsAndProjects()
       sessions.sort((a, b) => (b.lastActivityAt ?? b.createdAt) - (a.lastActivityAt ?? a.createdAt))
       // Warms the cache the sidebar reads synchronously; a reachable gateway is the only one
       // that can answer, and a failure just leaves the previous answer standing.
       void refreshLocality(this.#store, host)
-      return { probe: 'connected', sessions }
+      return { probe: 'connected', sessions, projects }
     } catch (err) {
       return { probe: probeFailure(err) }
     }
@@ -210,6 +210,7 @@ export class SessionsModel implements vscode.Disposable {
     const scope = workspaceScope()
     const hosts: WireHost[] = []
     const sessions: SidebarState['sessions'] = {}
+    const projects: NonNullable<SidebarState['projects']> = {}
     for (const host of this.#store.all()) {
       const base = apiUrl(host)
       if (!base) {
@@ -232,9 +233,10 @@ export class SessionsModel implements vscode.Disposable {
       })
       if (snap?.probe === 'connected') {
         sessions[host.id] = snap.sessions
+        projects[host.id] = snap.projects
       }
     }
-    return { hosts, sessions, selected: this.#selected, scope, unseen: this.#unseen?.(sessions), open: this.#open }
+    return { hosts, sessions, projects, selected: this.#selected, scope, unseen: this.#unseen?.(sessions), open: this.#open }
   }
 
   setUnseenProvider(provider: (sessions: SidebarState['sessions']) => Record<string, number>): void {

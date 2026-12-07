@@ -3,8 +3,10 @@ import type { HTMLAttributes, ReactNode } from 'react'
 import { Archive, ArchiveRestore, ChevronDown, ChevronRight, FolderOpen, GitBranch, Layers, Plus, Search, SearchX, X } from 'lucide-react'
 import {
   clearFilters,
+  filterProjects,
   filterRows,
   groupRows,
+  hostProjectKey,
   hasFacetFilter,
   relayHostsOf,
   scopeActive,
@@ -27,7 +29,9 @@ import {
 } from '@workerdeck/protocol'
 import type {
   FoldableStepKind,
+  HostProject,
   HostRelays,
+  ProjectIcon as ProjectIconInfo,
   SessionGroup,
   SessionRow,
   SessionTask,
@@ -95,6 +99,10 @@ export interface SessionBrowserProps {
   onCreateInGroup?: (target: GroupTarget) => void
   // Draws an archive (or, on an archived project, a restore) button on each project heading.
   onArchiveGroup?: (target: GroupTarget, archived: boolean) => void
+  // The registered projects (one archive side only, as `rows`): each one no row draws gets an empty heading.
+  projects?: readonly HostProject[]
+  // Draws a remove button on an empty project heading.
+  onRemoveGroup?: (target: GroupTarget & { cwd: string }) => void
   // Draws a branch on a project heading that holds a git worktree: rolls its worktrees out under the heading.
   worktreeSource?: (hostId: string) => WorktreeSource | undefined
   emptyState?: ReactNode
@@ -155,6 +163,8 @@ export function SessionBrowser({
   keepAwake,
   onCreateInGroup,
   onArchiveGroup,
+  projects,
+  onRemoveGroup,
   worktreeSource,
   emptyState,
   showControls = true,
@@ -182,9 +192,12 @@ export function SessionBrowser({
   const gateways = gatewayCount ?? rowGateways
   const visible = useMemo(() => filterRows(rows, config, scope), [rows, config, scope])
   const relayHosts = useMemo(() => relayHostsOf(relays ?? {}), [relays])
+  const shownProjects = useMemo(() => filterProjects(projects ?? [], config, scope), [projects, config, scope])
+  const entries = useMemo(() => new Map((projects ?? []).map((p) => [hostProjectKey(p), p.entry])), [projects])
   const groups = useMemo(
-    () => orderGroups(groupRows(visible, config, { gatewayCount: gateways, all: rows, relayHosts }), config),
-    [visible, config, gateways, rows, relayHosts],
+    () =>
+      orderGroups(groupRows(visible, config, { gatewayCount: gateways, all: rows, relayHosts, projects: shownProjects }), config),
+    [visible, config, gateways, rows, relayHosts, shownProjects],
   )
   const subset = subsetSummary(config, scope, visible.length, rows.length)
   const views = useMemo(() => {
@@ -343,14 +356,22 @@ export function SessionBrowser({
     const label = group.project ?? group.label ?? ''
     const worktrees = worktreeSource && group.hostId && worktreeProject(group) ? worktreeSource(group.hostId) : undefined
     const rolledOut = isWorktreesOpen(config, group)
-    const archived = group.rows[0]?.info.projectArchived === true
+    const entry = entries.get(group.key)
+    const archived = group.rows[0] ? group.rows[0].info.projectArchived === true : entry?.archived === true
+    const empty = group.rows.length === 0
     return (
       <ProjectGroupHeader
         group={group}
         label={label}
         badge={group.gateway}
         title={group.cwd}
-        icon={<ProjectIcon icon={group.rows[0]?.info.project?.icon} src={iconSrcOf(group.rows[0], projectIcons)} name={label} />}
+        icon={
+          <ProjectIcon
+            icon={group.rows[0]?.info.project?.icon ?? entry?.icon}
+            src={iconSrcOf(group.rows[0]?.info.project?.icon ?? entry?.icon, projectIcons)}
+            name={label}
+          />
+        }
         actions={
           <>
             {worktrees ? (
@@ -374,6 +395,11 @@ export function SessionBrowser({
                 onClick={() => onArchiveGroup(target, !archived)}
               >
                 {archived ? <ArchiveRestore className="size-3" /> : <Archive className="size-3" />}
+              </HeadingAction>
+            ) : null}
+            {empty && target?.cwd && onRemoveGroup ? (
+              <HeadingAction label={`Remove ${label}`} onClick={() => onRemoveGroup({ ...target, cwd: target.cwd! })}>
+                <X className="size-3" />
               </HeadingAction>
             ) : null}
           </>
@@ -409,9 +435,9 @@ export function SessionBrowser({
         </div>
       ) : null}
 
-      {rows.length === 0 ? (
+      {rows.length === 0 && !projects?.length ? (
         (emptyState ?? <Empty icon={<Layers />} title="No sessions yet" />)
-      ) : visible.length === 0 ? (
+      ) : groups.length === 0 ? (
         hasFacetFilter(config) ? (
           <Empty
             icon={<SearchX />}
@@ -577,8 +603,7 @@ function teamLane(lead: string): string {
   return `team:${lead}`
 }
 
-function iconSrcOf(row: SessionRow | undefined, icons: Record<string, string> | undefined): string | undefined {
-  const icon = row?.info.project?.icon
+function iconSrcOf(icon: ProjectIconInfo | undefined, icons: Record<string, string> | undefined): string | undefined {
   return icon?.type === 'image' ? icons?.[icon.hash] : undefined
 }
 

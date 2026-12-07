@@ -1,7 +1,7 @@
 import { Archive, Layers, Plug } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { WorkerDeckClient } from '@workerdeck/client'
-import { DEFAULT_VIEW_CONFIG, splitArchived, type SessionRow } from '@workerdeck/protocol'
+import { DEFAULT_VIEW_CONFIG, splitArchived, splitArchivedProjects, type SessionRow } from '@workerdeck/protocol'
 import type { SidebarState, SidebarToHost, SurfaceTarget } from '../../src/bridge-protocol.ts'
 import type { AppHostMessage, Bridge } from '../bridge.ts'
 import {
@@ -17,7 +17,7 @@ import { CardActions } from './CardActions.tsx'
 import { SubsetLine } from './SubsetLine.tsx'
 import { sessionMenuContext, teamLeadsFor } from '../../src/session-menu.ts'
 import { clearFilters, filterRows, normalizeViewConfig, subsetSummary, type ViewConfig } from '@workerdeck/protocol'
-import { buildRows } from '../../src/view-config.ts'
+import { buildProjects, buildRows } from '../../src/view-config.ts'
 
 type Persisted = { config?: ViewConfig }
 
@@ -104,6 +104,10 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
   const scope = state?.scope
   const rows = useMemo(() => {
     const split = splitArchived(buildRows(state))
+    return ARCHIVED ? split.archived : split.active
+  }, [state])
+  const projects = useMemo(() => {
+    const split = splitArchivedProjects(buildProjects(state))
     return ARCHIVED ? split.archived : split.active
   }, [state])
   const gateways = useMemo(() => hosts.map((host) => ({ id: host.id, name: host.name })), [hosts])
@@ -233,6 +237,8 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
             onArchiveGroup={(target, archived) =>
               target.cwd ? bridge.post({ kind: 'wd-archive-project', hostId: target.hostId, root: target.cwd, archived }) : undefined
             }
+            projects={projects}
+            onRemoveGroup={(target) => bridge.post({ kind: 'wd-remove-project', hostId: target.hostId, root: target.cwd })}
             worktreeSource={ARCHIVED ? undefined : worktreeClients}
             emptyState={
               ARCHIVED ? (

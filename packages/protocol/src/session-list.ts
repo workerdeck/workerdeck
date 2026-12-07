@@ -212,8 +212,12 @@ export function hostProjectKey(project: Pick<HostProject, 'hostId' | 'entry'>): 
   return `${project.hostId}:${normalizePath(project.entry.root)}`
 }
 
-// The registered projects that still draw an empty heading under `config`: archived ones never do, and neither does
-// any while an adapter or state filter asks for sessions.
+export function splitArchivedProjects<T extends Pick<HostProject, 'entry'>>(projects: readonly T[]): { active: T[]; archived: T[] } {
+  return { active: projects.filter((p) => !p.entry.archived), archived: projects.filter((p) => p.entry.archived) }
+}
+
+// The registered projects that still draw an empty heading under `config`: none while an adapter or state filter asks
+// for sessions. Split off the archived ones first (`splitArchivedProjects`), as rows are.
 export function filterProjects(projects: readonly HostProject[], config: ViewConfig, scope?: WorkspaceScope): HostProject[] {
   if (config.adapters.length > 0 || config.states.length > 0) {
     return []
@@ -222,7 +226,6 @@ export function filterProjects(projects: readonly HostProject[], config: ViewCon
   const scoping = scopeActive(config, scope) ? scope : undefined
   return projects.filter(
     (project) =>
-      !project.entry.archived &&
       (config.gateways.length === 0 || config.gateways.includes(project.hostId)) &&
       (!config.projects?.length || config.projects.includes(hostProjectKey(project))) &&
       (!scoping ||

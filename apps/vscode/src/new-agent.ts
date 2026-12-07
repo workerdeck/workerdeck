@@ -24,12 +24,8 @@ type AdapterChoice = {
   explicit: boolean
 }
 
-// Set when the folder resolves to no project: New project then always writes its marker, named or not.
-type ProjectAnswer = { name?: string }
-
 type CreateBody = {
   cwd: string
-  project?: ProjectAnswer
   model?: string
   permissionMode?: PermissionMode
   agent: NewAgentAnswers
@@ -46,16 +42,93 @@ export type NewAgentDeps = {
 // A preset (a project heading's `+`) pins the gateway and, when it has one, the folder, so those steps are skipped.
 export type NewAgentPreset = { hostId: string; cwd?: string }
 
-// Without a fixed folder the flow is New Project: it adds a step that names a folder with no project file yet.
 type FlowDeps = NewAgentDeps & { noun: 'New project' | 'New agent'; steps: number }
 
-export async function createProject(deps: NewAgentDeps): Promise<void> {
-  await createAgent(deps)
+// A project only: gateway (when there are several), folder, and a name when the folder holds no project yet. Agents
+// come later, from the heading's `+`.
+export async function createProject(base: NewAgentDeps): Promise<void> {
+  const hosts = base.state().hosts.filter((h) => h.probe === 'connected')
+  if (hosts.length === 0) {
+    void vscode.window.showInformationMessage('WorkerDeck: no gateway is reachable. Add one in the Gateways view.')
+    return
+  }
+  const offset = hosts.length > 1 ? 1 : 0
+  const deps: FlowDeps = { ...base, noun: 'New project', steps: 2 + offset }
+  let host = offset ? undefined : hosts[0]
+  let cwd: string | undefined
+  let step = offset ? 0 : 1
+  for (;;) {
+    if (step === 0) {
+      const picked = await pickHost(deps, hosts, host)
+      if (picked === CANCEL || picked === BACK) {
+        return
+      }
+      host = picked
+      step = 1
+    } else if (step === 1) {
+      const picked = await pickFolder(deps, host!, cwd, 1 + offset)
+      if (picked === CANCEL || (picked === BACK && !offset)) {
+        return
+      }
+      if (picked === BACK) {
+        step = 0
+        continue
+      }
+      cwd = picked
+      step = 2
+    } else {
+      const named = await askProjectName(deps, host!, cwd!, 2 + offset)
+      if (named === CANCEL) {
+        return
+      }
+      if (named === BACK) {
+        step = 1
+        continue
+      }
+      await registerProject(deps, host!, cwd!, named.name)
+      return
+    }
+  }
+}
+
+async function pickHost(deps: FlowDeps, hosts: readonly WireHost[], current: WireHost | undefined): Promise<Answer<WireHost>> {
+  const items = hosts.map((host) => ({ label: host.name, iconPath: new vscode.ThemeIcon('server'), host }))
+  const picked = await showPick(items, {
+    title: `${deps.noun}: gateway`,
+    placeHolder: 'Which gateway holds the project?',
+    activeItem: items.find((item) => item.host.id === current?.id),
+    step: 1,
+    totalSteps: deps.steps,
+  })
+  return picked === CANCEL || picked === BACK ? picked : picked.host
+}
+
+async function registerProject(deps: FlowDeps, host: WireHost, dir: string, name: string | undefined): Promise<void> {
+  const client = await clientFor(deps.store, host)
+  if (!client) {
+    return
+  }
+  try {
+    const { project, created } = await vscode.window.withProgress(
+      { location: { viewId: 'workerdeck.sessions' }, title: 'Creating project…' },
+      () => client.createProject({ dir, ...(name ? { name } : {}) }),
+    )
+    if (!created) {
+      void vscode.window.showInformationMessage(`WorkerDeck: ${dir} belongs to the project ${project.name}, which is now listed.`)
+    }
+  } catch (error) {
+    const status = (error as { status?: number }).status
+    void vscode.window.showErrorMessage(
+      status === 404 && (error as { code?: string }).code !== FOLDER_MISSING_CODE
+        ? `WorkerDeck: ${host.name} cannot create projects; update its gateway.`
+        : `WorkerDeck: could not create the project - ${errorMessage(error)}`,
+    )
+  }
+  await deps.refresh()
 }
 
 export async function createAgent(base: NewAgentDeps, preset?: NewAgentPreset): Promise<void> {
-  const newProject = !preset?.cwd
-  const deps: FlowDeps = { ...base, noun: newProject ? 'New project' : 'New agent', steps: newProject ? 4 : 3 }
+  const deps: FlowDeps = { ...base, noun: 'New agent', steps: 3 }
   const loaded = await loadAdapters(deps)
   if (loaded === undefined) {
     return
@@ -71,10 +144,8 @@ export async function createAgent(base: NewAgentDeps, preset?: NewAgentPreset): 
   let step = 0
   let adapter: AdapterChoice | undefined
   let cwd: string | undefined = preset?.cwd
-  let project: ProjectAnswer | undefined
-  let namePrompted = false
 
-  while (step < 4) {
+  while (step < 3) {
     if (step === 0) {
       if (adapters.length === 1) {
         adapter = adapters[0]
@@ -95,7 +166,7 @@ export async function createAgent(base: NewAgentDeps, preset?: NewAgentPreset): 
         step = 2
         continue
       }
-      const picked = await pickFolder(deps, adapter!, cwd)
+      const picked = await pickFolder(deps, adapter!.host, cwd, 2)
       if (picked === CANCEL) {
         return
       }
@@ -108,24 +179,8 @@ export async function createAgent(base: NewAgentDeps, preset?: NewAgentPreset): 
       }
       cwd = picked
       step = 2
-    } else if (step === 2) {
-      if (!newProject) {
-        step = 3
-        continue
-      }
-      const named = await askProjectName(deps, adapter!, cwd!)
-      if (named === CANCEL) {
-        return
-      }
-      if (named === BACK) {
-        step = 1
-        continue
-      }
-      project = named.project
-      namePrompted = named.prompted
-      step = 3
     } else {
-      const done = await pickModelAndCreate(deps, adapter!, cwd!, project)
+      const done = await pickModelAndCreate(deps, adapter!, cwd!)
       if (done === BACK) {
         if (preset?.cwd) {
           if (adapters.length === 1) {
@@ -134,7 +189,7 @@ export async function createAgent(base: NewAgentDeps, preset?: NewAgentPreset): 
           step = 0
           continue
         }
-        step = namePrompted ? 2 : 1
+        step = 1
         continue
       }
       return
@@ -228,8 +283,7 @@ async function pickAdapter(
   return picked === CANCEL || picked === BACK ? picked : picked.choice!
 }
 
-async function pickFolder(deps: FlowDeps, adapter: AdapterChoice, current: string | undefined): Promise<Answer<string>> {
-  const host = adapter.host
+async function pickFolder(deps: FlowDeps, host: WireHost, current: string | undefined, step: number): Promise<Answer<string>> {
   const candidates: { path: string; hint: string; verified: boolean }[] = []
   const add = (path: string, hint: string, verified: boolean) => {
     if (path && !candidates.some((c) => c.path === path)) {
@@ -288,7 +342,7 @@ async function pickFolder(deps: FlowDeps, adapter: AdapterChoice, current: strin
     placeHolder: host.local ? 'Pick a folder, or type an absolute path' : `Pick a folder on ${host.name}, or type an absolute path`,
     value: preset,
     activeItem: items.find((i) => i.path === preset),
-    step: 2,
+    step,
     totalSteps: deps.steps,
     freeText: (value) =>
       value.startsWith('/') && !candidates.some((c) => c.path === value)
@@ -307,7 +361,7 @@ async function pickFolder(deps: FlowDeps, adapter: AdapterChoice, current: strin
   if (picked.browse) {
     const chosen = host.local ? await browseLocally(candidates[0]?.path) : await browseGateway(deps, host, roots)
     if (!chosen) {
-      return pickFolder(deps, adapter, current)
+      return pickFolder(deps, host, current, step)
     }
     return chosen
   }
@@ -413,13 +467,9 @@ function lastSessionOf(deps: NewAgentDeps, adapter: AdapterChoice): SessionInfo 
   )
 }
 
-// Asked only when the folder has no project file and resolves to no project above it; an empty answer writes nothing.
-async function askProjectName(
-  deps: FlowDeps,
-  adapter: AdapterChoice,
-  cwd: string,
-): Promise<Answer<{ prompted: boolean; project?: ProjectAnswer }>> {
-  const client = await clientFor(deps.store, adapter.host)
+// Asked only when the folder resolves to no project yet; an empty answer names the project after its folder.
+async function askProjectName(deps: FlowDeps, host: WireHost, cwd: string, step: number): Promise<Answer<{ name?: string }>> {
+  const client = await clientFor(deps.store, host)
   let missing = false
   const identity = await client?.projectIdentity(cwd).catch((error: unknown) => {
     const { code, status } = error as { code?: string; status?: number }
@@ -434,14 +484,14 @@ async function askProjectName(
     return BACK
   }
   if (!identity || identity.marker || identity.project) {
-    return { prompted: false }
+    return {}
   }
   const picked = await showPick<vscode.QuickPickItem & { name?: string }>(
     [{ label: 'Use the folder name', description: cwd.split('/').filter(Boolean).at(-1) ?? '', alwaysShow: true }],
     {
       title: `${deps.noun}: name`,
       placeHolder: `Name the project (saved as .workerdeck.json in ${cwd})`,
-      step: 3,
+      step,
       totalSteps: deps.steps,
       freeText: (value) =>
         value.trim()
@@ -457,15 +507,10 @@ async function askProjectName(
   if (picked === CANCEL || picked === BACK) {
     return picked
   }
-  return { prompted: true, project: picked.name ? { name: picked.name } : {} }
+  return picked.name ? { name: picked.name } : {}
 }
 
-async function pickModelAndCreate(
-  deps: FlowDeps,
-  adapter: AdapterChoice,
-  cwd: string,
-  project: ProjectAnswer | undefined,
-): Promise<Answer<void>> {
+async function pickModelAndCreate(deps: FlowDeps, adapter: AdapterChoice, cwd: string): Promise<Answer<void>> {
   const previous = lastSessionOf(deps, adapter)
   const mode = resolveMode(adapter, previous)
   const models = adapter.profile.models ?? []
@@ -474,7 +519,7 @@ async function pickModelAndCreate(
     if (named === CANCEL) {
       return CANCEL
     }
-    await create(deps, adapter, { cwd, project, permissionMode: mode, agent: named })
+    await create(deps, adapter, { cwd, permissionMode: mode, agent: named })
     return undefined
   }
 
@@ -497,7 +542,7 @@ async function pickModelAndCreate(
   if (named === CANCEL) {
     return CANCEL
   }
-  await create(deps, adapter, { cwd, project, model: picked.model.value, permissionMode: mode, agent: named })
+  await create(deps, adapter, { cwd, model: picked.model.value, permissionMode: mode, agent: named })
   return undefined
 }
 
@@ -592,9 +637,6 @@ async function create(deps: NewAgentDeps, adapter: AdapterChoice, body: CreateBo
         title: `WorkerDeck: creating agent…${modeNote}`,
       },
       async () => {
-        if (body.project) {
-          await client.writeProjectIdentity({ dir: body.cwd, ...body.project })
-        }
         const created = await client.createAgent({
           name: body.agent.name,
           config: {

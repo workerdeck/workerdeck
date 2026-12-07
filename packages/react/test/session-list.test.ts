@@ -38,6 +38,7 @@ import {
   visibleShells,
   splitArchived,
   filterProjects,
+  splitArchivedProjects,
 } from '@workerdeck/protocol'
 import type { HostProject, SessionInfo, SessionRow, ShellInfo, SubagentInfo, ViewConfig, WorkspaceScope } from '@workerdeck/protocol'
 
@@ -237,8 +238,9 @@ describe('filterProjects', () => {
   })
   const all = [entry('/work/atlas', 'Atlas', { shortcode: 'AT' }), entry('/work/old', 'Old', { archived: true }), entry('/srv/web', 'Web', {}, 'box')]
 
-  it('drops archived projects and every project while an adapter or state filter asks for sessions', () => {
-    expect(filterProjects(all, config()).map((p) => p.entry.name)).toEqual(['Atlas', 'Web'])
+  it('splits off archived projects, and drops every project while an adapter or state filter asks for sessions', () => {
+    expect(splitArchivedProjects(all).archived.map((p) => p.entry.name)).toEqual(['Old'])
+    expect(filterProjects(all, config()).map((p) => p.entry.name)).toEqual(['Atlas', 'Old', 'Web'])
     expect(filterProjects(all, config({ adapters: ['claude'] }))).toEqual([])
     expect(filterProjects(all, config({ states: ['working'] }))).toEqual([])
   })
@@ -248,7 +250,7 @@ describe('filterProjects', () => {
     expect(filterProjects(all, config({ projects: ['mac:/work/atlas'] })).map((p) => p.entry.name)).toEqual(['Atlas'])
     expect(filterProjects(all, config({ search: 'at' })).map((p) => p.entry.name)).toEqual(['Atlas'])
     const scope: WorkspaceScope = { label: 'work', roots: [{ path: '/work' }] }
-    expect(filterProjects(all, config({ scoped: true }), scope).map((p) => p.entry.name)).toEqual(['Atlas'])
+    expect(filterProjects(all, config({ scoped: true }), scope).map((p) => p.entry.name)).toEqual(['Atlas', 'Old'])
   })
 })
 

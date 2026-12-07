@@ -8,6 +8,7 @@ import type {
   PermissionMode,
   ReplaceOptions,
   ScopeRoot,
+  ProjectEntry,
   SessionInfo,
   SessionRow,
   WorkspaceScope,
@@ -50,6 +51,8 @@ export type SurfaceTarget = 'editor' | 'editor-beside'
 export type SidebarState = {
   hosts: WireHost[]
   sessions: Record<string, SessionInfo[]>
+  // Each connected gateway's registered projects: a heading with no agents still draws.
+  projects?: Record<string, ProjectEntry[]>
   selected?: { hostId: string; sessionId: string; subagentToolUseId?: string; shellId?: string }
   scope?: WorkspaceScope
   unseen?: Record<string, number>
@@ -214,6 +217,7 @@ export type SidebarToHost =
     }
   | { kind: 'wd-rename-agent'; hostId: string; sessionId: string; name: string }
   | { kind: 'wd-archive-project'; hostId: string; root: string; archived: boolean }
+  | { kind: 'wd-remove-project'; hostId: string; root: string }
   | {
       kind: 'wd-team-move'
       hostId: string

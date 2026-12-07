@@ -9,8 +9,10 @@ import {
   canSleep as canSleepRule,
   errorMessage,
   newConversationGate,
-  projectArchiveKey,
+  hostProjectKey,
+  projectKey,
   splitArchived,
+  splitArchivedProjects,
   type SessionInfo,
   type StatusLabelInput,
 } from '@workerdeck/protocol'
@@ -39,7 +41,7 @@ import type { SessionsModel } from './sessions-model.ts'
 import { WebviewTransportHost } from './webview-transports.ts'
 import type { HostToSidebar, SidebarToHost, SurfaceTarget } from './bridge-protocol.ts'
 import { facetFilterCount, filterRows, normalizeViewConfig, runningSubagents, type ViewConfig } from '@workerdeck/protocol'
-import { buildRows } from './view-config.ts'
+import { buildProjects, buildRows } from './view-config.ts'
 import { WebviewViewHost } from './webview-host.ts'
 import {
   SESSION_ACTIONS,
@@ -189,8 +191,10 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
     if (this.#mode !== 'archived' || !this.view) {
       return
     }
-    const rows = splitArchived(buildRows(this.#model.sidebarState())).archived
-    const count = new Set(rows.map((row) => `${row.hostId}:${projectArchiveKey(row.info)}`)).size
+    const state = this.#model.sidebarState()
+    const rows = splitArchived(buildRows(state)).archived
+    const projects = splitArchivedProjects(buildProjects(state)).archived
+    const count = new Set([...rows.map((row) => projectKey(row)), ...projects.map(hostProjectKey)]).size
     this.view.badge = count > 0 ? { value: count, tooltip: `${count} archived project${count === 1 ? '' : 's'}` } : undefined
   }
 
@@ -305,6 +309,9 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
       case 'wd-archive-project': {
         const failure = msg.archived ? 'could not archive the project' : 'could not restore the project'
         return this.#agentCall(msg.hostId, failure, (client) => client.archiveProject({ root: msg.root, archived: msg.archived }))
+      }
+      case 'wd-remove-project': {
+        return this.#agentCall(msg.hostId, 'could not remove the project', (client) => client.removeProject(msg.root))
       }
       case 'wd-delete-session': {
         return this.#deleteSession(msg.hostId, msg.sessionId)
