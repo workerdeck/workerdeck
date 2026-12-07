@@ -9,6 +9,55 @@ gateway and protocol it talks to.
 
 ### Added
 
+- **Projects stand on their own.** *New Project* (the `+` in the Agents title bar) picks a gateway
+  and a folder and optionally names the project (written to the folder's `.workerdeck.json` when it
+  has none); it creates no agent. The gateway keeps the project in its own registry, so the heading
+  stays with no agents under it, and an empty heading has a remove button. A heading's `+` starts an
+  agent in that project.
+- **Archive a project.** A project heading's archive button moves the whole project, every agent in
+  it, to the *Archived Projects* view below Agents; its restore button brings it back.
+- **Git worktrees under their project.** A session in a linked worktree belongs to its main
+  worktree's project. A heading that holds a git worktree gets a branch button that rolls the
+  project's worktrees out under the heading, with their branch, dirty and ahead/behind state and the
+  agents or shells in each; a worktree nobody uses can be removed after a preflight that lists what
+  would be lost.
+- **The gateway tools reach Gemini sessions** (peers, shells, goals, status) over a loopback MCP
+  server.
+- **The stop and restart warning names the working agents** and the agent each running shell
+  belongs to.
+- **Host Mode runs on the `workerdeck service`** gateway (a macOS LaunchAgent), and its login items
+  use the stored key on loopback (`--require-auth-key`).
+
+### Changed
+
+- **Clients create agents only.** Every create form makes a named agent, and an agent keeps its name.
+- **The list always groups by project.** The Group selector, custom groups and the gateway and
+  adapter sorts are gone; the list sorts by recent, name or state.
+- **A team in Auto shows its working members too**, and members that need you draw first.
+- **The context fill cautions in amber from 30% and turns coral from 50%**, on every avatar
+  including team members'.
+- **The pinned prompt docks to the top edge** and pins only your own prompts.
+- The keep-awake line moved into the Gateways status item's tooltip.
+- Every agent's instructions open with its name.
+- The context meter survives a dormant wake and a restart, and the Codex meter moves
+  during a turn.
+
+### Removed
+
+- **Hot reload.** The *Hot-Reload Server* command, `workerdeck --hot-reload` and `workerdeck reload`
+  are gone; a gateway update needs a restart.
+- **The agent brief.** *Edit Brief* and an agent's standing instructions are gone.
+- **Per-agent archive**, replaced by project archive.
+
+### Fixed
+
+- The scrubber marks every Agent/Task dispatch, with or without streamed rows.
+- A URL inside inline code is a link, so Cmd+click opens it.
+
+## [4.8.0] - 2026-11-27
+
+### Added
+
 - **A team lead can reset a member's context.** `peers_reset` clears one of the lead's own members
   at the end of its current turn and can hand it a first message, which arrives as a message from
   the lead, never as yours. It is refused while the member waits on an approval or on you, or has a
@@ -18,9 +67,6 @@ gateway and protocol it talks to.
 
 ### Changed
 
-- **New Project replaces New Agent in the Agents title bar.** Pick a gateway and a folder, optionally
-  name the project (written to the folder's `.workerdeck.json` when it has none), then set up its
-  first agent. A project heading's `+` still starts another agent in that project.
 - **Requires VS Code 1.146 or newer.**
 - Claude sessions run on Claude Code 2.1.328 (agent SDK 0.3.328), Codex sessions on codex 0.170.
 
