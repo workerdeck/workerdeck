@@ -48,6 +48,11 @@ gateway and protocol it talks to.
   are gone; a gateway update needs a restart.
 - **The agent brief.** *Edit Brief* and an agent's standing instructions are gone.
 - **Per-agent archive**, replaced by project archive.
+- **The Search view.** The Agent Search activity-bar view, its `workerdeck.search.*` commands, the
+  *Find in Folder...* Files menu entry and the Cmd+Shift+F and Cmd+Shift+H keybindings are gone;
+  use VS Code's own Search on a folder you open (a remote gateway's folder can be mounted through the
+  `workerdeck://` file system). The gateway's `POST /v1/fs/search` route and the `hostFiles.ripgrep`
+  option went with it.
 
 ### Fixed
 

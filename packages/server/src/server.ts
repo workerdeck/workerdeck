@@ -45,7 +45,6 @@ import { ContextResetService } from './services/context-resets.ts'
 import { GoalService } from './services/goals.ts'
 import { BridgeHub } from './services/bridge.ts'
 import { PromptAcks } from './services/prompt-acks.ts'
-import { resolveRipgrep } from './services/host-text-search.ts'
 import { createHostFileRoots } from './services/host-files.ts'
 import { SessionNotifier } from './services/notifications.ts'
 import { SessionParkManager } from './services/parking.ts'
@@ -532,7 +531,6 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     hostFilesWritable: options.hostFiles?.write === true,
     maxHostFileBytes: options.hostFiles?.maxFileBytes ?? 1024 * 1024,
     maxHostDirEntries: options.hostFiles?.maxEntries ?? 5000,
-    ripgrep: hostFiles ? resolveRipgrep(options.hostFiles?.ripgrep) : undefined,
     shells,
     generation,
     pricingOverrides: Object.keys(pricing.overrides).length > 0 ? pricing.overrides : undefined,
