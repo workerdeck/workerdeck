@@ -51,7 +51,7 @@ class Engine extends EngineRunner {
     return {
       ...info,
       engine: 'claude',
-      capabilities: { ...ENGINE_CAPABILITIES.claude, resume: true, resumeBackfill: true },
+      capabilities: { ...ENGINE_CAPABILITIES.claude, resume: true },
       ...(info.sdkSessionId === undefined ? {} : { sdkSessionId: this.config.resume ?? this.engineName }),
     }
   }

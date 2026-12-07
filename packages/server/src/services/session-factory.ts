@@ -333,7 +333,7 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
     }
     // Not over a host's own system prompt: the Claude runner refuses `instructions` beside `extraOptions.systemPrompt`.
     const ownPrompt = (config.extraOptions as { systemPrompt?: unknown } | undefined)?.systemPrompt !== undefined
-    const guided = agent && capabilities.systemInstructions !== false && !ownPrompt
+    const guided = agent && !ownPrompt
     const agentName = guided ? (options?.name ?? deps.agentName?.(id ?? restore?.id)) : undefined
     const identity = agentName ? agentIdentity(agentName) : undefined
     const guidance = guided ? SET_STATUS_GUIDANCE : undefined
@@ -343,9 +343,6 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
     const instructionScope = options?.instructionScope ?? deps.agentInstructionScope?.(id ?? restore?.id)
     if (instructionScope === 'cwd') {
       config.instructionScope = instructionScope
-    }
-    if (config.instructions !== undefined && capabilities.systemInstructions === false) {
-      throw new Error(`the ${engineOf(profile)} engine cannot deliver system instructions`)
     }
     const runner =
       profile && isProviderProfile(profile)

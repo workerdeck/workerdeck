@@ -242,7 +242,7 @@ older client ignores the field and a newer one already has to treat absent as "n
 is a real state (a promptless session, a parked record from before the field existed) and is
 never zero. Bumping for an additive field would raise a mismatch banner on every client that had
 done nothing wrong.
-`EngineCapabilities.clearContext` and the `clear_context` command are the same argument applied
+`EngineCapabilities.backgroundTasks` and the `background_task` command are the same argument applied
 one level up, and they are the precedent to copy for the next capability-gated *operation*. A new
 optional capability field plus a new `SessionCommand` variant is additive: an older
 client never sends the command (the field is absent, and absent means false by construction, so

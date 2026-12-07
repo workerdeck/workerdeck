@@ -100,7 +100,7 @@ conversation*, and so is a `user_message` whose whole text is `/clear` with noth
 (anything longer is ordinary text for the engine). Sent while a turn is running it **queues**
 behind that turn rather than cutting it short: a clear is not an interrupt. A gateway offers it on
 every session that is not closed or failed (`clearContextOffered`), whatever the engine;
-`EngineCapabilities.clearContext` describes a runner used without a gateway, which keeps each
+a runner used without a gateway keeps each
 engine's own clear (Claude's `/clear`, a fresh codex thread, the provider engine dropping its message array) and
 answers with `conversation_reset`.
 

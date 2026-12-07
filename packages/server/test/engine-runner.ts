@@ -71,7 +71,7 @@ export class EngineRunner implements Runner {
       cwd: this.config.cwd ?? '',
       profile: this.config.profile,
       engine: 'provider',
-      capabilities: { ...ENGINE_CAPABILITIES.provider, resume: true, resumeBackfill: true },
+      capabilities: { ...ENGINE_CAPABILITIES.provider, resume: true },
       createdAt: this.createdAt,
       lastSeq: this.#seq,
       pendingPermissionCount: 0,

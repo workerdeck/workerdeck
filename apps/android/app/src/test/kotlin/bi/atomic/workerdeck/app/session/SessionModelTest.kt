@@ -648,10 +648,10 @@ class SessionModelTest {
         fun caps(extra: String) =
             "{" + listOf(
                 "\"interactiveApprovals\":false", "\"permissionModes\":[]", "\"defaultPermissionMode\":\"default\"", "\"resume\":false",
-                "\"resumeBackfill\":false", "\"listSessions\":false", "\"contextUsage\":false", "\"mcpStatus\":false",
+                "\"listSessions\":false", "\"contextUsage\":false", "\"mcpStatus\":false",
                 "\"mcpServerActions\":false", "\"sessionMcpServers\":false", "\"toolFilters\":\"none\"", "\"slashCommands\":false",
                 "\"skillsList\":false", "\"settingSources\":false", "\"budgets\":false", "\"attachments\":[]", "\"vfs\":false",
-                "\"streaming\":\"none\"", extra,
+                extra,
             ).joinToString(",") + "}"
 
         const val ATTACHED =

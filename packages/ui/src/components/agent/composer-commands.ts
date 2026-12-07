@@ -174,7 +174,7 @@ export function composerCommandRows(rows: readonly ComposerRow[]): ComposerComma
 export type ClientCommandPanel = 'info' | 'context' | 'usage' | 'mcp' | 'skills'
 
 export type ClientCommandSources = {
-  capabilities: Pick<EngineCapabilities, 'permissionModes' | 'clearContext' | 'mcpStatus' | 'contextUsage' | 'rateLimits' | 'skillsList'>
+  capabilities: Pick<EngineCapabilities, 'permissionModes' | 'mcpStatus' | 'contextUsage' | 'rateLimits' | 'skillsList'>
   hasModels: boolean
   efforts?: readonly string[]
   setModel: (model: string) => void
@@ -248,16 +248,14 @@ export function buildClientCommands({
       },
     })
   }
-  if (capabilities.clearContext) {
-    built.push({
-      name: 'clear',
-      description: 'Clear the conversation - the session keeps running and the old one stays resumable',
-      run: () => {
-        clearContext()
-        return true
-      },
-    })
-  }
+  built.push({
+    name: 'clear',
+    description: 'Clear the conversation - the session keeps running and the old one stays resumable',
+    run: () => {
+      clearContext()
+      return true
+    },
+  })
   if (capabilities.mcpStatus) {
     built.push({ name: 'mcp', description: 'MCP servers and their status', run: () => (openPanel('mcp'), true) })
   }

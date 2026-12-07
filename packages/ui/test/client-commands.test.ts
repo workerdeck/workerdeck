@@ -21,13 +21,12 @@ function named(built: ReturnType<typeof buildClientCommands>, name: string) {
 }
 
 describe('buildClientCommands', () => {
-  it('always offers /status and gates the rest on capabilities', () => {
+  it('always offers /clear and /status and gates the rest on capabilities', () => {
     const none = buildClientCommands(
       sources({
         hasModels: false,
         capabilities: {
           permissionModes: [],
-          clearContext: false,
           mcpStatus: false,
           contextUsage: false,
           rateLimits: false,
@@ -35,7 +34,7 @@ describe('buildClientCommands', () => {
         },
       }),
     )
-    expect(none.map((command) => command.name)).toEqual(['status'])
+    expect(none.map((command) => command.name)).toEqual(['clear', 'status'])
   })
 
   it('routes /model and /permissions, handing back an argument it cannot use', () => {

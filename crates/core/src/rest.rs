@@ -171,17 +171,6 @@ pub enum ToolFilters {
     Unknown,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum StreamingMode {
-    Token,
-    Item,
-    #[default]
-    None,
-    #[serde(other)]
-    Unknown,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AttachmentKind {
@@ -199,7 +188,6 @@ pub struct EngineCapabilities {
     pub permission_modes: Vec<PermissionMode>,
     pub default_permission_mode: PermissionMode,
     pub resume: bool,
-    pub resume_backfill: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fork_session: Option<bool>,
     pub list_sessions: bool,
@@ -210,8 +198,6 @@ pub struct EngineCapabilities {
     pub session_mcp_servers: bool,
     pub tool_filters: ToolFilters,
     pub slash_commands: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub clear_context: Option<bool>,
     pub skills_list: bool,
     pub setting_sources: bool,
     pub budgets: bool,
@@ -222,14 +208,11 @@ pub struct EngineCapabilities {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host_cwd: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub system_instructions: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub engine_sleep: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background_tasks: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub goals: Option<GoalCapabilities>,
-    pub streaming: StreamingMode,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -250,7 +233,6 @@ impl ProfileEngine {
                 permission_modes: modes(&[Default, AcceptEdits, BypassPermissions, Auto]),
                 default_permission_mode: Default,
                 resume: true,
-                resume_backfill: true,
                 fork_session: Some(false),
                 list_sessions: true,
                 context_usage: true,
@@ -260,7 +242,6 @@ impl ProfileEngine {
                 session_mcp_servers: true,
                 tool_filters: ToolFilters::Mcp,
                 slash_commands: false,
-                clear_context: Some(true),
                 skills_list: true,
                 setting_sources: false,
                 budgets: false,
@@ -268,18 +249,15 @@ impl ProfileEngine {
                 reasoning_efforts: efforts(&["minimal", "low", "medium", "high", "xhigh"]),
                 vfs: false,
                 host_cwd: Some(true),
-                system_instructions: Some(true),
                 engine_sleep: Some(true),
                 background_tasks: None,
                 goals: Some(GoalCapabilities { pause: true, budget: true }),
-                streaming: StreamingMode::Token,
             },
             ProfileEngine::Provider => EngineCapabilities {
                 interactive_approvals: false,
                 permission_modes: modes(&[Default, BypassPermissions, DontAsk]),
                 default_permission_mode: Default,
                 resume: false,
-                resume_backfill: false,
                 fork_session: Some(false),
                 list_sessions: false,
                 context_usage: false,
@@ -289,7 +267,6 @@ impl ProfileEngine {
                 session_mcp_servers: false,
                 tool_filters: ToolFilters::None,
                 slash_commands: false,
-                clear_context: Some(true),
                 skills_list: false,
                 setting_sources: false,
                 budgets: false,
@@ -297,18 +274,15 @@ impl ProfileEngine {
                 reasoning_efforts: None,
                 vfs: true,
                 host_cwd: Some(false),
-                system_instructions: Some(true),
                 engine_sleep: Some(false),
                 background_tasks: None,
                 goals: None,
-                streaming: StreamingMode::Token,
             },
             ProfileEngine::Claude | ProfileEngine::Unknown => EngineCapabilities {
                 interactive_approvals: true,
                 permission_modes: modes(&[Default, AcceptEdits, BypassPermissions, Plan, DontAsk, Auto]),
                 default_permission_mode: Default,
                 resume: true,
-                resume_backfill: true,
                 fork_session: Some(true),
                 list_sessions: true,
                 context_usage: true,
@@ -318,7 +292,6 @@ impl ProfileEngine {
                 session_mcp_servers: true,
                 tool_filters: ToolFilters::All,
                 slash_commands: true,
-                clear_context: Some(true),
                 skills_list: false,
                 setting_sources: true,
                 budgets: true,
@@ -326,11 +299,9 @@ impl ProfileEngine {
                 reasoning_efforts: efforts(&["low", "medium", "high", "xhigh", "max"]),
                 vfs: false,
                 host_cwd: Some(true),
-                system_instructions: Some(true),
                 engine_sleep: Some(true),
                 background_tasks: Some(true),
                 goals: Some(GoalCapabilities { pause: false, budget: false }),
-                streaming: StreamingMode::Token,
             },
         }
     }

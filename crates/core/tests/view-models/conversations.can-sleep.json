@@ -22,7 +22,6 @@
             ],
             "defaultPermissionMode": "default",
             "resume": true,
-            "resumeBackfill": true,
             "forkSession": true,
             "listSessions": true,
             "contextUsage": true,
@@ -32,7 +31,6 @@
             "sessionMcpServers": true,
             "toolFilters": "all",
             "slashCommands": true,
-            "clearContext": true,
             "skillsList": false,
             "settingSources": true,
             "budgets": true,
@@ -50,14 +48,12 @@
             ],
             "vfs": false,
             "hostCwd": true,
-            "systemInstructions": true,
             "engineSleep": true,
             "backgroundTasks": true,
             "goals": {
               "pause": false,
               "budget": false
-            },
-            "streaming": "token"
+            }
           },
           "sdkSessionId": "sdk"
         }
@@ -82,7 +78,6 @@
             ],
             "defaultPermissionMode": "default",
             "resume": true,
-            "resumeBackfill": true,
             "forkSession": true,
             "listSessions": true,
             "contextUsage": true,
@@ -92,7 +87,6 @@
             "sessionMcpServers": true,
             "toolFilters": "all",
             "slashCommands": true,
-            "clearContext": true,
             "skillsList": false,
             "settingSources": true,
             "budgets": true,
@@ -110,14 +104,12 @@
             ],
             "vfs": false,
             "hostCwd": true,
-            "systemInstructions": true,
             "engineSleep": true,
             "backgroundTasks": true,
             "goals": {
               "pause": false,
               "budget": false
-            },
-            "streaming": "token"
+            }
           }
         }
       ],
@@ -141,7 +133,6 @@
             ],
             "defaultPermissionMode": "default",
             "resume": true,
-            "resumeBackfill": true,
             "forkSession": true,
             "listSessions": true,
             "contextUsage": true,
@@ -151,7 +142,6 @@
             "sessionMcpServers": true,
             "toolFilters": "all",
             "slashCommands": true,
-            "clearContext": true,
             "skillsList": false,
             "settingSources": true,
             "budgets": true,
@@ -169,14 +159,12 @@
             ],
             "vfs": false,
             "hostCwd": true,
-            "systemInstructions": true,
             "engineSleep": true,
             "backgroundTasks": true,
             "goals": {
               "pause": false,
               "budget": false
-            },
-            "streaming": "token"
+            }
           },
           "sdkSessionId": "sdk",
           "engineAsleep": true
@@ -202,7 +190,6 @@
             ],
             "defaultPermissionMode": "default",
             "resume": true,
-            "resumeBackfill": true,
             "forkSession": true,
             "listSessions": true,
             "contextUsage": true,
@@ -212,7 +199,6 @@
             "sessionMcpServers": true,
             "toolFilters": "all",
             "slashCommands": true,
-            "clearContext": true,
             "skillsList": false,
             "settingSources": true,
             "budgets": true,
@@ -230,14 +216,12 @@
             ],
             "vfs": false,
             "hostCwd": true,
-            "systemInstructions": true,
             "engineSleep": true,
             "backgroundTasks": true,
             "goals": {
               "pause": false,
               "budget": false
-            },
-            "streaming": "token"
+            }
           },
           "sdkSessionId": "sdk"
         }

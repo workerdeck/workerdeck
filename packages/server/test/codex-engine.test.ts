@@ -126,7 +126,6 @@ describe('codex engine over the gateway', () => {
     expect(profiles.profiles[0]!.models?.[0]?.value).toBe('gpt-6.2-sol')
     expect(profiles.profiles[0]!.models?.[0]?.reasoningEfforts).toContain('ultra')
     expect(profiles.profiles[0]!.capabilities?.interactiveApprovals).toBe(true)
-    expect(profiles.profiles[0]!.capabilities?.streaming).toBe('token')
 
     const created = await fetch(`${base}/sessions`, {
       method: 'POST',
@@ -149,7 +148,6 @@ describe('codex engine over the gateway', () => {
     await eventually(() => {
       const attached = frames.find((f) => f.type === 'attached')
       expect(attached).toBeDefined()
-      expect((attached as { session: { capabilities?: { streaming?: string } } }).session.capabilities?.streaming).toBe('token')
       const events = frames.filter((f) => f.type === 'event').map((f) => f.event)
       expect(events.some((e) => e.type === 'turn_result' && e.result === 'hello from codex')).toBe(true)
     })

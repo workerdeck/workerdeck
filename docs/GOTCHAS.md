@@ -323,7 +323,7 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
 - **Item ids are namespaced per turn**: `<nonce>:<itemId>`, a random per-turn nonce (not a counter,
   which would restart with a respawned process). Both transcript reducers upsert by id. Whether
   app-server item ids are unique per thread is unverified.
-- **Streaming is real tokens** (`streaming: 'token'`): `item/agentMessage/delta` and reasoning
+- **Streaming is real tokens**: `item/agentMessage/delta` and reasoning
   deltas arrive token-by-token; `item/completed` supersedes the stream with final text.
   `smoke:codex` asserts deltas agree with the completed message.
 - **A mid-turn message is `turn/steer`, not a queued turn.** `turn/steer {threadId, expectedTurnId,
@@ -877,10 +877,6 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
   durable public input, the instruction is the derived output.** A host that composes from state it
   did not put in `meta` loses it across a restart, and that is the trade, not an oversight - the
   parked record is plain JSON on disk and instructions routinely carry internal URLs.
-- **`EngineCapabilities.systemInstructions` is absent-means-true**, the `hostCwd` precedent.
-  `buildRunner` throws when a config carries instructions and the engine's record says `false`,
-  because an engine that silently dropped them would be indistinguishable from one that delivered
-  them.
 - **codex declares `developerInstructions` for real, verified at 0.155.1, 0.158.0 and 0.162.1.** Acceptance alone proves
   nothing on this app-server, which ignores unknown `thread/start` fields rather than refusing them
   (the same trap as `dynamicTools`), so `pnpm smoke:codex --canary` sends a numeric value as well:
@@ -1429,7 +1425,7 @@ emoji that no client draws any more).
   so test fakes need not grow it; the route answers 501 without it.
 - **Agents are told to use it.** The tool description alone left it mostly unused, so the session
   factory prepends `SET_STATUS_GUIDANCE` (core) to every **agent's** instructions:
-  never for a plain session, an engine without `systemInstructions`, or a host that passes its own
+  never for a plain session or a host that passes its own
   `extraOptions.systemPrompt` (the Claude runner refuses both at once).
 - **Agents are told their name.** Under the same conditions `agentIdentity(name)` goes first, before the guidance
   (`BuildOptions.name` on a create, `agentName` from the agent store on a wake). Instructions are fixed per engine

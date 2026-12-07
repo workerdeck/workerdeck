@@ -3,9 +3,9 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import { ENGINE_CAPABILITIES, type SessionInfo } from '@workerdeck/protocol'
+import type { SessionInfo } from '@workerdeck/protocol'
 import { createFileSessionRecordStore, createWorkerServer } from '../src/index.ts'
-import { eventually, fakeHarness, fakeRunner, fileRuntimeStore, gatewayFixture, listenOn } from './helpers.ts'
+import { eventually, fakeHarness, fileRuntimeStore, gatewayFixture, listenOn } from './helpers.ts'
 
 const initMessage = {
   type: 'system',
@@ -95,32 +95,6 @@ describe('host-supplied instructions', () => {
     woken?.sendMessage('wake')
 
     await eventually(() => expect(appended(second.harness)).toBe(expected))
-  })
-
-  it('refuses to build a session for an engine whose record forswears them', async () => {
-    const server = createWorkerServer({
-      allowUnauthenticated: true,
-      allowedCwdRoots: ['/tmp'],
-      profiles: [
-        {
-          name: 'mute',
-          engine: 'provider',
-          provider: { id: 'test', model: 'test-model' },
-          capabilities: { ...ENGINE_CAPABILITIES.provider, systemInstructions: false },
-        },
-      ],
-      createEngineRunner: ({ config, id }) => fakeRunner(id ?? 'session-1', config),
-      buildRunnerConfig: (req) => ({ ...req, instructions: 'be a builder' }),
-    })
-    servers.push(server)
-    const { base } = await listenOn(server)
-    const res = await fetch(`${base}/sessions`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ cwd: '/tmp/project', profile: 'mute' }),
-    })
-    expect(res.status).toBe(500)
-    expect(((await res.json()) as { error: string }).error).toContain('cannot deliver system instructions')
   })
 
   it('is refused on the wire, so only the host can set it', async () => {

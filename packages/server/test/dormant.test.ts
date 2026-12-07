@@ -75,7 +75,7 @@ class ResumableRunner implements Runner {
       cwd: this.config.cwd ?? '',
       profile: this.config.profile,
       engine: 'provider',
-      capabilities: { ...ENGINE_CAPABILITIES.provider, resume: true, resumeBackfill: true },
+      capabilities: { ...ENGINE_CAPABILITIES.provider, resume: true },
       model: 'test-model',
       createdAt: this.createdAt,
       epoch: this.config.epoch,

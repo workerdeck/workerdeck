@@ -557,7 +557,6 @@ export type EngineCapabilities = {
   permissionModes: readonly PermissionMode[]
   defaultPermissionMode: PermissionMode
   resume: boolean
-  resumeBackfill: boolean
   forkSession?: boolean
   listSessions: boolean
   contextUsage: boolean
@@ -568,7 +567,6 @@ export type EngineCapabilities = {
   // Which `allowedTools`/`disallowedTools` entries the engine honours: every name, only `mcp__` names, or none.
   toolFilters: 'all' | 'mcp' | 'none'
   slashCommands: boolean
-  clearContext?: boolean
   skillsList: boolean
   settingSources: boolean
   budgets: boolean
@@ -576,11 +574,9 @@ export type EngineCapabilities = {
   reasoningEfforts?: readonly string[]
   vfs: boolean
   hostCwd?: boolean
-  systemInstructions?: boolean
   engineSleep?: boolean
   backgroundTasks?: boolean
   goals?: GoalCapabilities
-  streaming: 'token' | 'item' | 'none'
 }
 
 export const ENGINE_CAPABILITIES: Record<ProfileEngine, EngineCapabilities> = {
@@ -589,7 +585,6 @@ export const ENGINE_CAPABILITIES: Record<ProfileEngine, EngineCapabilities> = {
     permissionModes: ['default', 'acceptEdits', 'bypassPermissions', 'plan', 'dontAsk', 'auto'],
     defaultPermissionMode: 'default',
     resume: true,
-    resumeBackfill: true,
     forkSession: true,
     listSessions: true,
     contextUsage: true,
@@ -599,7 +594,6 @@ export const ENGINE_CAPABILITIES: Record<ProfileEngine, EngineCapabilities> = {
     sessionMcpServers: true,
     toolFilters: 'all',
     slashCommands: true,
-    clearContext: true,
     skillsList: false,
     settingSources: true,
     budgets: true,
@@ -607,18 +601,15 @@ export const ENGINE_CAPABILITIES: Record<ProfileEngine, EngineCapabilities> = {
     reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'],
     vfs: false,
     hostCwd: true,
-    systemInstructions: true,
     engineSleep: true,
     backgroundTasks: true,
     goals: { pause: false, budget: false },
-    streaming: 'token',
   },
   codex: {
     interactiveApprovals: true,
     permissionModes: ['default', 'acceptEdits', 'bypassPermissions', 'auto'],
     defaultPermissionMode: 'default',
     resume: true,
-    resumeBackfill: true,
     forkSession: false,
     listSessions: true,
     contextUsage: true,
@@ -628,7 +619,6 @@ export const ENGINE_CAPABILITIES: Record<ProfileEngine, EngineCapabilities> = {
     sessionMcpServers: true,
     toolFilters: 'mcp',
     slashCommands: false,
-    clearContext: true,
     skillsList: true,
     settingSources: false,
     budgets: false,
@@ -636,17 +626,14 @@ export const ENGINE_CAPABILITIES: Record<ProfileEngine, EngineCapabilities> = {
     reasoningEfforts: ['minimal', 'low', 'medium', 'high', 'xhigh'],
     vfs: false,
     hostCwd: true,
-    systemInstructions: true,
     engineSleep: true,
     goals: { pause: true, budget: true },
-    streaming: 'token',
   },
   gemini: {
     interactiveApprovals: true,
     permissionModes: ['default', 'acceptEdits', 'auto', 'bypassPermissions', 'plan'],
     defaultPermissionMode: 'default',
     resume: true,
-    resumeBackfill: true,
     forkSession: false,
     listSessions: true,
     contextUsage: true,
@@ -656,7 +643,6 @@ export const ENGINE_CAPABILITIES: Record<ProfileEngine, EngineCapabilities> = {
     sessionMcpServers: true,
     toolFilters: 'none',
     slashCommands: true,
-    clearContext: true,
     skillsList: false,
     settingSources: false,
     budgets: false,
@@ -664,16 +650,13 @@ export const ENGINE_CAPABILITIES: Record<ProfileEngine, EngineCapabilities> = {
     reasoningEfforts: ['low', 'high'],
     vfs: false,
     hostCwd: true,
-    systemInstructions: true,
     engineSleep: true,
-    streaming: 'token',
   },
   provider: {
     interactiveApprovals: false,
     permissionModes: ['default', 'bypassPermissions', 'dontAsk'],
     defaultPermissionMode: 'default',
     resume: false,
-    resumeBackfill: false,
     forkSession: false,
     listSessions: false,
     contextUsage: false,
@@ -683,16 +666,13 @@ export const ENGINE_CAPABILITIES: Record<ProfileEngine, EngineCapabilities> = {
     sessionMcpServers: false,
     toolFilters: 'none',
     slashCommands: false,
-    clearContext: true,
     skillsList: false,
     settingSources: false,
     budgets: false,
     attachments: ['image', 'pdf', 'text'],
     vfs: true,
     hostCwd: false,
-    systemInstructions: true,
     engineSleep: false,
-    streaming: 'token',
   },
 }
 

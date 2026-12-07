@@ -55,7 +55,7 @@ class Engine extends EngineRunner {
     return {
       ...super.info(),
       engine: this.engine,
-      capabilities: { ...ENGINE_CAPABILITIES[this.engine], resume: true, resumeBackfill: true },
+      capabilities: { ...ENGINE_CAPABILITIES[this.engine], resume: true },
       ...(this.config.model ? { model: this.config.model } : {}),
       ...(this.config.permissionMode ? { permissionMode: this.config.permissionMode } : {}),
       ...(this.#owner ? { owner: this.#owner } : {}),

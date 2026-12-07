@@ -48,7 +48,6 @@ describe('ENGINE_CAPABILITIES invariants', () => {
 
   it('declares approvals for claude and codex, and token streaming for codex', () => {
     expect(ENGINE_CAPABILITIES.claude.interactiveApprovals).toBe(true)
-    expect(ENGINE_CAPABILITIES.codex.streaming).toBe('token')
     expect(ENGINE_CAPABILITIES.codex.interactiveApprovals).toBe(true)
     expect(ENGINE_CAPABILITIES.provider.interactiveApprovals).toBe(false)
   })

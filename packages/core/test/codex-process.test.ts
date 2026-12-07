@@ -102,7 +102,6 @@ describe('CodexRunner: process contract, usage and rate limits', () => {
     await runner.start()
     const info = runner.info()
     expect(info.engine).toBe('codex')
-    expect(info.capabilities?.streaming).toBe('token')
     expect(info.capabilities?.interactiveApprovals).toBe(true)
     expect(info.sdkSessionId).toBe('thread-1')
     expect(info.pendingPermissionCount).toBe(0)

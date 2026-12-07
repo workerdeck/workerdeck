@@ -64,7 +64,7 @@ class Engine extends EngineRunner {
     return {
       ...info,
       engine: this.engine,
-      capabilities: { ...ENGINE_CAPABILITIES[this.engine], resume: true, resumeBackfill: true },
+      capabilities: { ...ENGINE_CAPABILITIES[this.engine], resume: true },
       ...(this.config.scope ? { scope: this.config.scope } : {}),
       ...(this.config.meta ? { meta: this.config.meta } : {}),
     }
