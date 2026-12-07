@@ -285,7 +285,7 @@ describe('session scope', () => {
       hostFiles: { roots: [roots] },
       queue: { maxConcurrency: 1 },
     })
-    for (const path of ['/fs/list?path=' + encodeURIComponent(roots), '/sdk-sessions', '/queue']) {
+    for (const path of ['/fs/list?path=' + encodeURIComponent(roots), '/queue']) {
       expect((await fetch(`${base}${path}`, as('alice-a'))).status).toBe(404)
     }
     expect((await fetch(`${base}/queue`, as('operator'))).status).toBe(200)
@@ -362,7 +362,7 @@ describe('session scope', () => {
     expect((await fetch(`${base}/sessions/${id}`, as('t1'))).status).toBe(200)
 
     for (const token of ['t1', 't2']) {
-      for (const path of ['/fs/list?path=' + encodeURIComponent(roots), '/sdk-sessions', '/queue']) {
+      for (const path of ['/fs/list?path=' + encodeURIComponent(roots), '/queue']) {
         expect(`${token} ${path} → ${(await fetch(`${base}${path}`, as(token))).status}`).toBe(`${token} ${path} → 404`)
       }
     }

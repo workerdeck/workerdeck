@@ -8,7 +8,6 @@ import type {
   ModelRate,
   ProfileEngine,
   ProfileInfo,
-  SdkSessionSummary,
   SessionInfo,
   Sharing,
 } from '@workerdeck/protocol'
@@ -31,7 +30,6 @@ import type { ShellRegistry } from './services/shells.ts'
 export type ShellAgentWriteOption = 'read-only' | 'gated' | 'allow'
 import type { SpendStore } from './services/spend-ledger.ts'
 
-export type SdkSessionLister = (options: { dir?: string; limit?: number; offset?: number }) => Promise<SdkSessionSummary[]>
 
 export type Authenticator = (req: IncomingMessage) => unknown | Promise<unknown>
 
@@ -98,7 +96,6 @@ export type WorkerServerOptions = {
   // Asks each Claude profile's account for its model list at startup and on a profile save, without sending a prompt.
   probeModels?: boolean | { probe?: ClaudeModelsProbe; timeoutMs?: number }
   requireAvailableProfile?: boolean
-  listSdkSessions?: SdkSessionLister
   queue?: QueueServerOptions
   // Session-to-session messaging (`peers_list` / `peers_peek` / `peers_send` on every engine). On by default; an
   // operator who wants sessions unable to see each other turns it off here.

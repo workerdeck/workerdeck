@@ -145,22 +145,6 @@ export type AppServerHistoryTurn = {
   status?: string
 }
 
-export type AppServerThreadSummary = {
-  id: string
-  name?: string | null
-  preview?: string | null
-  createdAt?: number | null
-  updatedAt?: number | null
-  cwd?: string | null
-  ephemeral?: boolean
-  gitInfo?: { branch?: string | null } | null
-}
-
-export type AppServerThreadListResponse = {
-  data?: AppServerThreadSummary[]
-  nextCursor?: string | null
-}
-
 export type AppServerSkillMetadata = {
   name: string
   description?: string

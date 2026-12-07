@@ -224,10 +224,6 @@ export function peerOps(from: PeerParty, to: PeerParty, multiOwner: boolean): Pe
   return NO_OPS
 }
 
-export function peerReaches(from: PeerParty, to: PeerParty, multiOwner: boolean): boolean {
-  return peerOps(from, to, multiOwner).list
-}
-
 // Qualifies an agent ref's ids with its gateway, so local and remote refs compare in `teamReaches`. A qualified id
 // (`gateway:agentId`) is left as it is; local agent ids are UUIDs and never contain a colon.
 export function qualifyAgent(ref: AgentRef | undefined, gateway: string): AgentRef | undefined {

@@ -15,7 +15,6 @@ import {
 import type { ProfileInfo, SessionEvent, SessionEventBody } from '@workerdeck/protocol'
 import {
   createHistoryReader,
-  engineHomeOf,
   type HistoryReaderOptions,
   type HistoryTarget,
   type ReaderChild,
@@ -467,15 +466,5 @@ describe('history reader: the engine home recorded at archive time', () => {
     profile = undefined
     expect((await reader.read(target)).kind).toBe('ok')
     expect(homes).toEqual(['/homes/old', '/homes/old'])
-  })
-
-  it('resolves only the two store dirs, the way a read would, and nothing for the provider engine', () => {
-    const env = { CLAUDE_CONFIG_DIR: '/env/claude', CODEX_HOME: '/env/codex', ANTHROPIC_API_KEY: 'secret' }
-    expect(engineHomeOf({ name: 'p', configDir: '/p/claude' }, 'claude', () => env, env)).toEqual({ claudeConfigDir: '/p/claude' })
-    expect(engineHomeOf({ name: 'p' }, 'claude', () => env, {})).toEqual({ claudeConfigDir: '/env/claude' })
-    expect(engineHomeOf(undefined, 'claude', () => ({}), env)).toEqual({ claudeConfigDir: '/env/claude' })
-    expect(engineHomeOf({ name: 'c', engine: 'codex' }, 'codex', () => env, {})).toEqual({ codexHome: '/env/codex' })
-    expect(engineHomeOf({ name: 'c', engine: 'codex', codexHome: '/c/home' }, 'codex', () => env, env)).toEqual({ codexHome: '/c/home' })
-    expect(engineHomeOf(undefined, 'provider', () => env, env)).toBeUndefined()
   })
 })

@@ -7,7 +7,6 @@ import {
   clearContextOffered,
   isHistorical,
   newConversationGate,
-  sameAddress,
 } from '@workerdeck/protocol'
 import { conversationReadOnly, useArchivedView } from '../src/hooks/use-archived-view.ts'
 import { renderHook } from './hook-runner.ts'
@@ -17,8 +16,6 @@ describe('session address', () => {
   it('keys the current conversation by the bare id and a past one by id and n', () => {
     expect(addressKey({ id: 'a' })).toBe('a')
     expect(addressKey({ id: 'a', conversation: 2 })).toBe('a#2')
-    expect(sameAddress({ id: 'a' }, { id: 'a' })).toBe(true)
-    expect(sameAddress({ id: 'a' }, { id: 'a', conversation: 1 })).toBe(false)
   })
 
   it('reads the current conversation number as the current address', () => {

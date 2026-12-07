@@ -386,11 +386,6 @@ function checkConversation(id: string, current: SessionRecord | null, conversati
 }
 
 // Owner, scope and config are the session's own: they go with it. Anything a cut or a close wrote keeps the record.
-// The first conversation's start, still owed: the cut's committed intent from 0 to 1.
-export function firstStartOwed(record: SessionRecord): boolean {
-  return record.cut?.from === 0
-}
-
 export function disposable(record: SessionRecord): boolean {
   return (
     record.conversation === 1 &&

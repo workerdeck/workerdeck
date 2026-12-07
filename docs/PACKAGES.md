@@ -465,7 +465,7 @@ should reuse for group dots (an agent face's `projectSwatch` is its match, one t
 The address and the cut, as both sides must read them. `SessionAddress = { id, conversation? }` is
 how every client names what it shows: absent `conversation` is the current one, so a bookmark, a
 route or a tab survives every cut. `addressOf(id, n, current)` collapses the current n to the bare
-id, which keeps one conversation from living under two keys (`addressKey`, `sameAddress`,
+id, which keeps one conversation from living under two keys (`addressKey`,
 `isHistorical`). `archivedView(address, info, current)` is the past conversation's banner model
 (`past`, or `deleted` once no current conversation exists, with the current n for Go to current).
 `newConversationGate(info)` is whether a cut may be asked for now (idle, not still new) and why not;
@@ -1013,8 +1013,7 @@ wrapper, so a `routes/table.ts` handler or a route parser can throw one). The ro
 mapping for every refusal: `lib/http.ts`'s `fail(status, error)` throws an `HttpError` and
 `requireMethod(req, ...methods)` is the 405, both answering the same `{ error }` body a direct
 `json(...)` would. A throw inside a handler's own `try` is caught by that `try`, so a guard never
-sits inside one that answers differently (`sdk-sessions.ts` checks its roots before its `try` for
-that reason). `routes/session-lookup.ts` resolves the runner-or-parked record once
+sits inside one that answers differently. `routes/session-lookup.ts` resolves the runner-or-parked record once
 (`resolveSession`, the uniform 404) and `requireLive` is the 409 for an arm that needs a live
 runner; `routes/sessions.ts` dispatches item routes through a table keyed by the parsed route's
 `kind`, and `routes/fs.ts` does the same for `/fs/*`. Refusals in the create ladder are one
@@ -1102,14 +1101,8 @@ principal scope unrestricted (`allowedProfiles`' precedent, so the operator's da
 untouched), and a miss is **404, never 403**. Enforced at the `/sessions/:id/*` gate, the list,
 the WS attach *before* the wake (waking rebuilds a runner and reconnects MCP - not for someone
 about to get a 404), `POST /executions/:id/result`, and the job routes via `JobInfo.scope`; the
-`GET /sdk-sessions` resolves *which* store to list in three steps, and the last is a
-compatibility decision rather than an omission: `?profile=` names it; absent that, the choice is
-implicit only when the server declares exactly one profile **and the principal may use it** (a
-caller scoped away from it falls back rather than being handed a store it cannot create sessions
-in); with several declared, `profile` stays `undefined` and the **claude** engine's global store
-is listed, because old clients cannot answer a new 400. An engine whose adapter has no
-`listSessions` 400s with the profile named. The
-operator surfaces (`/fs/*`, `/sdk-sessions`, `/queue`, `/queue/ws`) are refused outright to a
+The
+operator surfaces (`/fs/*`, `/queue`, `/queue/ws`) are refused outright to a
 scoped principal, because they answer about the *gateway* and there is nothing to filter.
 `GET /meta` is the one that *degrades* instead: everyone authenticated gets `protocolVersion`,
 only an operator also gets `machineId`, the fingerprint that tells a client whether the gateway's

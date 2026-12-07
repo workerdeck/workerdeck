@@ -55,7 +55,6 @@ import type {
   SubmitExecutionResultRequest,
   SubmitExecutionResultResponse,
   SaveProfileResponse,
-  SdkSessionSummary,
   SessionFileInfo,
   SessionInfo,
   UpdateProfileRequest,
@@ -453,11 +452,6 @@ export class WorkerDeckClient {
       }
       throw error
     }
-  }
-
-  async listSdkSessions(params?: { dir?: string; limit?: number; offset?: number; profile?: string }): Promise<SdkSessionSummary[]> {
-    const qs = query({ dir: params?.dir || undefined, limit: params?.limit, offset: params?.offset, profile: params?.profile || undefined })
-    return await this.#pick('GET', `/sdk-sessions${qs}`, 'sdkSessions')
   }
 
   async listHostRoots(): Promise<ListHostRootsResponse> {

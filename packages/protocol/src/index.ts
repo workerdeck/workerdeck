@@ -1253,17 +1253,6 @@ export function snapshotRetains(body: SessionEventBody): boolean {
   return body.type !== 'stream_delta' && body.type !== 'tool_output'
 }
 
-export type SdkSessionSummary = {
-  sessionId: string
-  summary: string
-  lastModified: number
-  createdAt?: number
-  customTitle?: string
-  firstPrompt?: string
-  gitBranch?: string
-  cwd?: string
-}
-
 export type SessionFileInfo = { path: string; bytes: number }
 export type ListSessionFilesResponse = { files: SessionFileInfo[] }
 // `projects` only for an operator: the registered projects, so a heading with no agents still draws.
@@ -1302,7 +1291,6 @@ export type SubmitExecutionResultResponse = {
   sessionId: string
 }
 
-export type ListSdkSessionsResponse = { sdkSessions: SdkSessionSummary[] }
 export type ListProfilesResponse = {
   profiles: ProfileInfo[]
   canManage?: boolean

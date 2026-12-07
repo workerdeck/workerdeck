@@ -70,7 +70,6 @@ browser tool bridge: the server asks an attached client to run a *sandboxed* too
 
 **REST shapes** - `CreateSessionRequest` / `SessionInfo` and their response wrappers,
 `ResolvePermissionRequest` (the REST counterpart of `permission_decision`),
-`SdkSessionSummary` for listing the Agent SDK's on-disk sessions to offer resume,
 `ProfileInfo` for what a session may run as, `ListSessionFilesResponse` for a session's
 deliverables, and `SubmitExecutionResultRequest` for delivering a deferred execution's result.
 

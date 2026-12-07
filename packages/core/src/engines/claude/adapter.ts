@@ -1,4 +1,3 @@
-import { listSessions as sdkListSessions } from '@anthropic-ai/claude-agent-sdk'
 import { ENGINE_CAPABILITIES } from '@workerdeck/protocol'
 import { checkClaudeAuth } from './auth.ts'
 import { SessionRunner, type SessionRunnerConfig } from './runner.ts'
@@ -34,17 +33,4 @@ export const claudeAdapter: EngineAdapter<SessionRunnerConfig> = {
     return new SessionRunner({ ...config, instructions: composeInstructions(profile?.session?.instructions, config.instructions) }, id)
   },
   sessionEnv: claudeSessionEnv,
-  async listSessions({ dir, limit, offset }) {
-    const sessions = await sdkListSessions({ dir, limit, offset })
-    return sessions.map((s) => ({
-      sessionId: s.sessionId,
-      summary: s.summary,
-      lastModified: s.lastModified,
-      createdAt: s.createdAt,
-      customTitle: s.customTitle,
-      firstPrompt: s.firstPrompt,
-      gitBranch: s.gitBranch,
-      cwd: s.cwd,
-    }))
-  },
 }

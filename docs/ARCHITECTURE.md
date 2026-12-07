@@ -412,7 +412,7 @@ Enforcement is at every door, not just the list: the `/sessions/:id/*` gate (whi
 PATCH, DELETE, files, produced, attachments, mcp, and the permission decision), the WS attach
 (checked *before* the wake, so a refused caller cannot spend a session's resources rebuilding it),
 `POST /executions/:id/result`, and the job routes via `JobInfo.scope`. Every miss answers **404**,
-byte-identical to an unknown id. The operator-privileged surfaces - `/fs/*`, `/sdk-sessions`,
+byte-identical to an unknown id. The operator-privileged surfaces - `/fs/*`,
 `/queue`, `/queue/ws` - are refused outright to anyone who is not the operator: they answer about
 the gateway rather than about one session, so there is nothing to filter. "Operator" is
 `scope === undefined` **and** no `authorizeSession` declared; a host that writes a policy over its

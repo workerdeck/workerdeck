@@ -1,16 +1,15 @@
 import { execFile } from 'node:child_process'
-import { existsSync, realpathSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { ENGINE_CAPABILITIES, type ProfileInfo, type SdkSessionSummary } from '@workerdeck/protocol'
+import { ENGINE_CAPABILITIES, type ProfileInfo } from '@workerdeck/protocol'
 import type { EngineAdapter, EngineAvailability } from '../adapter.ts'
 import { CodexRunner, type CodexRunnerConfig } from './runner.ts'
 import { CODEX_CATALOG } from './catalog.ts'
 import { refuseCodexMcpServers } from './mcp-config.ts'
 import { composeInstructions } from '../../lib/instructions.ts'
-import { codexChildEnv, INITIALIZE_PARAMS } from './connect.ts'
+import { codexChildEnv } from './connect.ts'
 import { connectAppServer } from './process.ts'
-import type { AppServerConnectFn, AppServerThreadListResponse, AppServerThreadSummary } from './types.ts'
 
 const NOT_INSTALLED = '@openai/codex is not installed - add it (an optional peer of @workerdeck/core) to run codex profiles'
 
@@ -103,84 +102,6 @@ async function checkCodexAvailability(
   })
 }
 
-const LIST_PAGE_SIZE = 100
-const MAX_LIST_PAGES = 40
-
-function cwdFilter(dir: string): string[] {
-  const forms = new Set([dir])
-  try {
-    forms.add(realpathSync(dir))
-  } catch {}
-  return [...forms]
-}
-
-function secondsToMs(value: number | null | undefined): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value * 1000 : undefined
-}
-
-function summarizeThread(row: AppServerThreadSummary): SdkSessionSummary {
-  const name = typeof row.name === 'string' && row.name.length > 0 ? row.name : undefined
-  const preview = typeof row.preview === 'string' && row.preview.length > 0 ? row.preview : undefined
-  return {
-    // The resume handle is the row's `id`; codex's own `sessionId` field is a different value.
-    sessionId: row.id,
-    summary: name ?? preview ?? row.id,
-    lastModified: secondsToMs(row.updatedAt) ?? secondsToMs(row.createdAt) ?? 0,
-    createdAt: secondsToMs(row.createdAt),
-    customTitle: name,
-    firstPrompt: preview,
-    gitBranch: typeof row.gitInfo?.branch === 'string' && row.gitInfo.branch.length > 0 ? row.gitInfo.branch : undefined,
-    cwd: typeof row.cwd === 'string' ? row.cwd : undefined,
-  }
-}
-
-export async function listCodexSessions(options: {
-  connectFn: AppServerConnectFn
-  profile?: ProfileInfo
-  env: Record<string, string | undefined>
-  dir?: string
-  limit?: number
-  offset?: number
-}): Promise<SdkSessionSummary[]> {
-  const childEnv = codexChildEnv(options.env, options.profile?.codexHome)
-  const connection = options.connectFn({ env: childEnv })
-  const rows: AppServerThreadSummary[] = []
-  try {
-    await connection.request('initialize', INITIALIZE_PARAMS)
-    connection.notify('initialized')
-    const base: Record<string, unknown> = {
-      limit: LIST_PAGE_SIZE,
-      sortKey: 'updated_at',
-      ...(options.dir ? { cwd: cwdFilter(options.dir) } : {}),
-    }
-    const want = options.limit === undefined ? undefined : (options.offset ?? 0) + options.limit
-    let cursor: string | undefined
-    for (let page = 0; page < MAX_LIST_PAGES; page++) {
-      const result = (await connection.request('thread/list', {
-        ...base,
-        ...(cursor ? { cursor } : {}),
-      })) as AppServerThreadListResponse
-      const data = Array.isArray(result?.data) ? result.data : []
-      rows.push(...data)
-      if (want !== undefined && rows.length >= want) {
-        break
-      }
-      if (data.length === 0 || typeof result?.nextCursor !== 'string') {
-        break
-      }
-      cursor = result.nextCursor
-    }
-  } finally {
-    connection.close()
-  }
-  const summaries = rows
-    // An ephemeral thread was never materialized on disk - nothing to resume.
-    .filter((row) => typeof row.id === 'string' && row.id.length > 0 && !row.ephemeral)
-    .map(summarizeThread)
-  const start = options.offset ?? 0
-  return options.limit === undefined ? summaries.slice(start) : summaries.slice(start, start + options.limit)
-}
-
 export type CodexAdapterConfig = Omit<CodexRunnerConfig, 'connectFn'>
 
 export const codexAdapter: EngineAdapter<CodexAdapterConfig> = {
@@ -206,15 +127,5 @@ export const codexAdapter: EngineAdapter<CodexAdapterConfig> = {
       },
       id,
     )
-  },
-  async listSessions(options) {
-    const executable = resolveBundledCodexExecutable()
-    if (!executable) {
-      throw new Error(NOT_INSTALLED)
-    }
-    return listCodexSessions({
-      ...options,
-      connectFn: (connect) => connectAppServer({ executable, ...connect }),
-    })
   },
 }

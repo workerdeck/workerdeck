@@ -53,8 +53,7 @@ handle.detach()                          // disconnect without touching the sess
 after the last seq it saw, so the stream is gapless and duplicates are dropped; commands sent
 while disconnected are buffered and flushed on reopen. REST surface:
 `createSession` / `listSessions` / `getSession` / `deleteSession`, `resolvePermission` (answer a
-pending approval or `AskUserQuestion` over REST), and `listSdkSessions` (on-disk sessions to feed
-`createSession({ resume })`).
+pending approval or `AskUserQuestion` over REST).
 
 ### Job queue
 

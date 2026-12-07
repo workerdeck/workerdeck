@@ -22,9 +22,7 @@ injectable for older runtimes.
 Sessions are single-host in V1. Transcripts live on the server's local disk (the SDK default),
 and resume works across process restarts **on the same host**: pass `resume: sdkSessionId` on
 `CreateSessionRequest`, and the server backfills the prior transcript as `replay: true` events.
-`GET /v1/sdk-sessions?dir=…` lists an engine's on-disk sessions so hosts can offer "resume" after
-a restart - pass `profile=…` to list a specific profile's store (a codex profile lists its
-CODEX_HOME threads; codex resumes replay history the same way).
+Codex resumes replay history the same way.
 `dir` names **one** project directory (and its worktrees), not everything beneath it -
 so a client with no directory in hand should omit it and let the server apply `allowedCwdRoots`. Note the two ids: `SessionInfo.id` is the server-assigned id; `sdkSessionId` is the
 Agent SDK's - the one you feed back as `resume`.
@@ -114,8 +112,7 @@ The server trusts its host app: `CreateSessionRequest` accepts `mcpServers`, too
 and more. Three levers keep that safe:
 
 - **`allowedCwdRoots`** - session `cwd` (and job `session.cwd`) must resolve inside one of these
-  roots. `/sdk-sessions` follows the same policy: a `dir` must be inside the roots, and a listing
-  without one is filtered down to the sessions whose `cwd` is. A cwd inside a linked git worktree
+  roots. A cwd inside a linked git worktree
   also passes when that worktree's main checkout lies inside a root, so central worktrees
   (`~/.workerdeck/worktrees/...`) need no root of their own. Strongly recommended.
 - **`buildRunnerConfig`** - map/patch every incoming `CreateSessionRequest` (client sessions and

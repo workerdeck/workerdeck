@@ -4,7 +4,6 @@ export type {
   DiagnosticSink,
   EngineRunnerContext,
   QueueServerOptions,
-  SdkSessionLister,
   ShellAgentWriteOption,
   WorkerServer,
   WorkerServerOptions,

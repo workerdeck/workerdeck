@@ -77,7 +77,7 @@ is the mistake this app most invites.
 **2. `scope` is the whole ownership model.** `authenticate` resolves the app's cookie and returns
 `{ scope: { user: user.id } }`. That single line is why `GET /v1/sessions` returns only your
 sessions, why another user's session id 404s on every route and on the WS attach, and why
-`/v1/fs/*`, `/v1/queue` and `/v1/sdk-sessions` are closed to everyone here. **The SPA performs no
+`/v1/fs/*` and `/v1/queue` are closed to everyone here. **The SPA performs no
 ownership check** - look at `AgentSidebar.tsx`: it calls `listSessions()` with no filter, because a
 check the client performs is a check the client can skip.
 

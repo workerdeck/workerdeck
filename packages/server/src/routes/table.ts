@@ -17,7 +17,6 @@ import { handleJobs } from './jobs.ts'
 import { handleOwnerRename } from './owners.ts'
 import { handleProfiles } from './profiles.ts'
 import { handleProjectArchive, handleProjectIdentity, handleProjects } from './projects.ts'
-import { handleSdkSessions } from './sdk-sessions.ts'
 import { handleSessions } from './sessions.ts'
 import { handleWorktrees } from './worktrees.ts'
 
@@ -110,11 +109,6 @@ export function httpRoutes(ctx: ServerContext): HttpRoute[] {
       match: pathWhere((pathname) => pathname.startsWith(base + '/executions/')),
       auth: 'any',
       handler: (req, res, pathname, auth) => handleExecutionResult(ctx, req, res, pathname, auth),
-    }),
-    route({
-      match: pathWhere((pathname) => pathname === base + '/sdk-sessions'),
-      auth: 'operator',
-      handler: (req, res, _, auth) => handleSdkSessions(ctx, req, res, auth),
     }),
     route({
       match: pathWhere((pathname) => pathname === base + '/meta'),

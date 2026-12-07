@@ -82,7 +82,7 @@ your hooks verbatim.
 |---|---|
 | `scope` | which sessions this principal can see or touch (§4) |
 | `allowedProfiles` | which profiles it may create sessions on |
-| `operator` | access to gateway-wide surfaces (`/fs/*`, `/queue`, `/sdk-sessions`, `/worktrees`) |
+| `operator` | access to gateway-wide surfaces (`/fs/*`, `/queue`, `/worktrees`) |
 
 Do expensive work here - a database lookup, a token exchange - and hang the result on the
 principal. It runs once per request; the authorization predicate in §4 runs per *row*.

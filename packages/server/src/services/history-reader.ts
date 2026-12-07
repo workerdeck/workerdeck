@@ -19,7 +19,7 @@ import {
   type HistoryFn,
 } from '@workerdeck/core'
 import { errorMessage, type ProfileEngine, type ProfileInfo, type SessionEventBody } from '@workerdeck/protocol'
-import { cliConfigDir, codexHomeDir, engineOf } from '../lib/profile-env.ts'
+import { cliConfigDir, engineOf } from '../lib/profile-env.ts'
 import type { EngineHome } from './session-store.ts'
 
 export type HistoryTarget = {
@@ -242,26 +242,6 @@ export function createHistoryReader(options: HistoryReaderOptions = {}): History
           : (jobSignal) => readClaude(target, engineSessionId, profile, jobSignal)
       return run(job, signal)
     },
-  }
-}
-
-export function engineHomeOf(
-  profile: ProfileInfo | undefined,
-  engine: ProfileEngine,
-  sessionEnvFor: (profile: ProfileInfo) => Record<string, string | undefined>,
-  gatewayEnv: Record<string, string | undefined> = process.env,
-): EngineHome | undefined {
-  const env = (): Record<string, string | undefined> => (profile ? sessionEnvFor(profile) : gatewayEnv)
-  switch (engine) {
-    case 'claude': {
-      return { claudeConfigDir: profile?.configDir ?? cliConfigDir(env()) }
-    }
-    case 'codex': {
-      return { codexHome: profile?.codexHome ?? codexHomeDir(env()) }
-    }
-    default: {
-      return undefined
-    }
   }
 }
 

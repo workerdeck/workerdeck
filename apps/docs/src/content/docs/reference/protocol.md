@@ -35,7 +35,7 @@ session, never a second record. Unnamed sessions come from the API, embedded hos
 
 `SessionAddress` (`{ id, conversation? }`) is where a view points: absent `conversation` is the
 current one, which a cut moves on under the same address; a number is a read-only past
-conversation. `addressKey`, `sameAddress`, `addressOf` and `isHistorical` are the helpers.
+conversation. `addressKey`, `addressOf` and `isHistorical` are the helpers.
 
 ## Versioning and skew detection
 
@@ -248,9 +248,8 @@ model picker with no warm-up session needed.
   its outcome (`{ status: 'ok', output } | { status: 'failed', reason, error }`). Applied
   idempotently by `executionId`; the response's `applied: false` means it was already settled.
 - `ListSessionFilesResponse` / `SessionFileInfo` - the session's deliverables.
-- `SdkSessionSummary` - the Agent SDK's on-disk sessions, listed to offer resume.
 - Response wrappers: `ListSessionsResponse`, `CreateSessionResponse`, `GetSessionResponse`,
-  `ResolvePermissionResponse`, `ListSdkSessionsResponse`, `ErrorResponse`.
+  `ResolvePermissionResponse`, `ErrorResponse`.
 - `SessionNotification` / `SessionNotificationType` / `SessionWebhookConfig` - the out-of-band
   channel for a person who isn't attached (`permission_requested`, `turn_completed`,
   `session_error`, `session_closed`), carrying the `SessionInfo` snapshot, the event's `seq`, a

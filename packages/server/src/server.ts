@@ -73,7 +73,6 @@ export type {
   Authenticator,
   EngineRunnerContext,
   QueueServerOptions,
-  SdkSessionLister,
   WorkerServer,
   WorkerServerOptions,
 } from './options.ts'
@@ -501,7 +500,6 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     basePath,
     maxBodyBytes,
     adapterFor,
-    listSdkSessions: options.listSdkSessions,
     profiles,
     accounts,
     availability,

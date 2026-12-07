@@ -18,10 +18,6 @@ export function addressKey(address: SessionAddress): string {
   return address.conversation === undefined ? address.id : `${address.id}#${address.conversation}`
 }
 
-export function sameAddress(a: SessionAddress | undefined, b: SessionAddress | undefined): boolean {
-  return a?.id === b?.id && a?.conversation === b?.conversation
-}
-
 // The current conversation's own number reads as the current address, so a row for it never opens a read-only view.
 export function addressOf(id: string, conversation?: number, current?: number): SessionAddress {
   return conversation === undefined || conversation === current ? { id } : { id, conversation }

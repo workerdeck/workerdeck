@@ -1,4 +1,4 @@
-import type { CreateSessionRequest, EngineCapabilities, ModelOption, ProfileEngine, ProfileInfo, SdkSessionSummary } from '@workerdeck/protocol'
+import type { CreateSessionRequest, EngineCapabilities, ModelOption, ProfileEngine, ProfileInfo } from '@workerdeck/protocol'
 import type { EngineRunnerConfig, Runner, RunnerSnapshot } from '../runner-interface.ts'
 
 export type EngineAvailability = { available: true } | { available: false; reason: string } | { available: 'unknown' }
@@ -27,13 +27,6 @@ export interface EngineAdapter<C extends EngineRunnerConfig = EngineRunnerConfig
   refuseRequest?(request: CreateSessionRequest): string | null
   // Returns `base` itself when the profile needs nothing pinned, so a caller can leave an unset env unset.
   sessionEnv?(profile: ProfileInfo, base: Record<string, string | undefined>): Record<string, string | undefined>
-  listSessions?(options: {
-    profile?: ProfileInfo
-    env: Record<string, string | undefined>
-    dir?: string
-    limit?: number
-    offset?: number
-  }): Promise<SdkSessionSummary[]>
 }
 
 import { claudeAdapter } from './claude/adapter.ts'

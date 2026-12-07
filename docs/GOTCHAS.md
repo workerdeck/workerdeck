@@ -507,15 +507,6 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
   attach (`startAsleep`) never pauses. A `null` config tombstone hides an engine goal unless it is
   active (real work the engine would run). Codex goal usage ticks ~1/s during a turn: they emit
   `goal_changed` without a notice.
-- **`thread/list` answers `GET /sdk-sessions` for codex**: one short-lived child per request, closed
-  before responding (`adapter.ts`). Page-size param is `limit` (not `pageSize`), `cursor` continues,
-  `sortKey: 'updated_at'` matches `lastModified` ordering, timestamps are epoch seconds (protocol
-  wants ms), and the `cwd` filter is an exact path match accepting an array - pass both the spelled
-  and realpath'd forms, or macOS `/tmp` dirs silently miss `/private/tmp` threads. The resume id is
-  the row's `id`; the row's separate `sessionId` field is NOT what `thread/resume` takes.
-  `ephemeral` rows are dropped (never materialized: nothing to resume). `?profile=` picks whose
-  store to list; absent, exactly-one-profile servers resolve implicitly and multi-profile servers
-  keep the legacy claude-store answer.
 - **A dead child is a failed turn, not a failed session.** Once a turn has reached codex the thread
   lives on disk in `CODEX_HOME`, so the runner drops the connection, fails the in-flight turn with
   the exit + stderr tail, and the next message spawns a fresh child that resumes the same thread id;
@@ -661,8 +652,7 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
   model as an ordinary prompt and get an ordinary answer - no error, which is worse than an error.
   The intercept is narrow (bare word after trimming, no attachments; "explain what /clear does" is a
   prompt). A clear sent while a turn is running queues behind it rather than cutting the turn short.
-- **The cleared thread is not deleted.** It stays in `CODEX_HOME` and stays resumable from `GET
-  /sdk-sessions` - worth saying in any UI copy, since "clear" reads as "gone."
+- **The cleared thread is not deleted.** It stays in `CODEX_HOME` and stays resumable by id - worth saying in any UI copy, since "clear" reads as "gone."
 - **The context reading cannot witness a clear; only asking the model can.** A fresh codex thread
   already reads ~14k tokens before anyone types (system prompt, tool schemas, skill list), so two
   small turns either side of a clear both read near that floor and a smaller number is
@@ -1040,8 +1030,7 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
   the route: one surprising row must not turn a hundred-row list into a page-wide error.
 - **The queue firehose has no per-socket filter.** `/queue/ws` fans every job's events (prompts,
   progress previews, result text) to every socket, so a scoped principal is refused it outright
-  rather than handed other scopes' runs. Same for `/queue`, `/sdk-sessions` (the operator's on-disk
-  engine store) and `/fs/*`.
+  rather than handed other scopes' runs. Same for `/queue` and `/fs/*`.
 - **An idle provider session still does not survive a gateway restart.** Dormancy needs
   `capabilities.resume`, which provider sets `false`, and `park()` refuses unless the loop is
   resting on deferred calls. For an embedded deployment on k8s, conversation lifetime is pod
@@ -2041,7 +2030,7 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
   and every owner the relay ever enrolled it with in this process come to more than one: counting
   config alone forgets a session kept from before a profile edit. There a session or agent that
   resolves to no owner is refused (409), and
-  `peerReaches` matches a missing owner with nobody. Profile and enrollment edits never move an
+  `peerOps` matches a missing owner with nobody. Profile and enrollment edits never move an
   existing agent; `PATCH /agents/:id { owner }` does, and only outside teams (no lead, members,
   invitations or pending join).
 - **Agent names are unique per gateway, ignoring case** (`AgentService.nameRefusal`, 409 on
@@ -2069,8 +2058,7 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
   after draining queued writes (a first save in flight is not listed yet), and no wake overlaps it: it awaits wakes in flight, and a wake asked for meanwhile waits on
   `#renaming`, because a runner factory still building from the old record would register `from`
   after the rewrite (`parking-rename.test.ts`).
-- **One peer rule, local and remote: `peerOps`** (`protocol/agents.ts`; `peerReaches` is its
-  `list`), answered per operation (list, send, peek). The team rule, and sessions of different
+- **One peer rule, local and remote: `peerOps`** (`protocol/agents.ts`), answered per operation (list, send, peek). The team rule, and sessions of different
   owners reach each other only through a team (lead and member, or teammates), or as two
   **shared** top-level agents: a card (no paths, profile, context or checklist) and messages,
   never a peek. Both sides must be shared; members and plain sessions never are. Nothing of
@@ -2541,7 +2529,7 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
   `queue/test/queue.test.ts`.
 
 - **`allowedCwdRoots` also admits a linked worktree whose main is inside a root.** Session, job and
-  cut creation and `/sdk-sessions` call `sessionCwdAllowed` (`services/cwd-roots.ts`): a cwd outside
+  cut creation call `sessionCwdAllowed` (`services/cwd-roots.ts`): a cwd outside
   every root still passes when some enclosing linked worktree (walking up past nested clones and
   submodules) has its main checkout inside a root, read from the same pointer files as project identity
   with no git process. The pointers must agree both ways (`.git` names an admin dir under the main's
@@ -4211,8 +4199,8 @@ Five filters sit on the replay/live path, and compose. Keep them distinct:
   'terminal')`, not `JSON.stringify`; storing it quoted makes `getTranscriptVariant()`'s
   `stored === 'terminal'` fail and the panel silently stays on Cards. A fresh profile also
   defaults to Cards, so screenshot the panel before trusting any transcript measurement.
-- **A heavy transcript for free: resume, don't generate.** `GET /v1/sdk-sessions?cwd=…&profile=…`
-  lists what the engine store holds; creating with `resume: <id>` and no first prompt replays the
+- **A heavy transcript for free: resume, don't generate.** Take a session id from the engine store
+  (`~/.claude/projects/<cwd>/*.jsonl`, or a codex thread id); creating with `resume: <id>` and no first prompt replays the
   whole thread with no turn sent and no tokens spent, useful for a perf sweep needing a real
   ~1000-row transcript.
 - **`@workerdeck/ui/workspace` is a separate entry point so Monaco stays unreachable from the root
