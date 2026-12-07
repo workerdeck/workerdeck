@@ -12,7 +12,6 @@ import {
 import {
   GOAL_TOOL_NAMES,
   getEngineAdapter,
-  installedShellDirectory,
   shellOwnershipRefusal,
   SHELL_REFUSAL,
   type EngineAdapter,
@@ -696,6 +695,5 @@ describe('the gateway stamps the directory only where a shell of that session co
     await createSession(base, 'operator', { cwd: tempDir(), prompt: 'hi' })
     await vi.waitFor(() => expect(toolNames(harness)).toContain('peers_list'))
     expect(toolNames(harness).some((name) => name.startsWith('shell_'))).toBe(false)
-    expect(installedShellDirectory()).toBeUndefined()
   })
 })

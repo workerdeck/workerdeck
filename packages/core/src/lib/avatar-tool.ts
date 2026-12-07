@@ -1,6 +1,6 @@
 import { FACE_KINDS, FACE_SWATCHES, FACE_TONES, type AgentFacePatch } from '@workerdeck/protocol'
 import { z } from 'zod'
-import { defineToolFamily, globalSlot, lateBoundDirectory, type GatewayToolOutput } from './gateway-tools.ts'
+import { defineToolFamily, lateBoundDirectory, type GatewayToolOutput } from './gateway-tools.ts'
 
 export interface AvatarDirectory {
   // Rolls the calling agent a new face (or merges `parts` over its current one) and answers a line for the model; throws
@@ -10,8 +10,6 @@ export interface AvatarDirectory {
 
 export const CHANGE_AVATAR_TOOL = 'change_avatar'
 export const AVATAR_SEED_MAX = 64
-
-const AVATAR_SLOT = globalSlot<AvatarDirectory>('workerdeck.avatar.directory')
 
 const COLOR = z
   .string()
@@ -61,10 +59,6 @@ export function runChangeAvatarTool(directory: AvatarDirectory, from: string, ar
   return CHANGE_AVATAR_TOOLS.run(directory, from, CHANGE_AVATAR_TOOL, args)
 }
 
-export function installAvatarDirectory(directory: AvatarDirectory | undefined): void {
-  AVATAR_SLOT.install(directory)
-}
-
-export function avatarDirectoryHandle(own?: () => AvatarDirectory | undefined): AvatarDirectory {
-  return lateBoundDirectory<AvatarDirectory>(['change'], AVATAR_SLOT, own, 'avatars are not available on this gateway')
+export function avatarDirectoryHandle(own: () => AvatarDirectory | undefined): AvatarDirectory {
+  return lateBoundDirectory<AvatarDirectory>(['change'], own, 'avatars are not available on this gateway')
 }

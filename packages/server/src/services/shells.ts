@@ -38,7 +38,6 @@ import { writeStdinFile } from './shell-stdin.ts'
 import { ShellScreen } from './shell-screen.ts'
 import { indexedSessions, persistIndex, readIndex, runningIn } from './shell-index.ts'
 import type {
-  CarriedShells,
   KillTarget,
   PtyChild,
   PtyModule,
@@ -55,7 +54,6 @@ export { SHELL_REFUSAL }
 export { createShellDirectory, startShell, type ShellDirectoryDeps } from './shell-directory.ts'
 export { clampSize, loadPty, loginShell, shellChildEnv } from './shell-env.ts'
 export type {
-  CarriedShells,
   ShellAttachment,
   ShellErrorContext,
   ShellOutputQuery,
@@ -112,7 +110,6 @@ export function createShellRegistry(options: ShellRegistryOptions): ShellRegistr
   const sweepIntervalMs = options.sweepIntervalMs ?? SWEEP_INTERVAL_MS
   const sessions = new Map<string, SessionShells>()
   const loading = new Map<string, Promise<SessionShells>>()
-  const tempBases = new Set(dir ? [] : [base])
   let sweeper: NodeJS.Timeout | undefined
   let stopped = false
 
@@ -215,49 +212,6 @@ export function createShellRegistry(options: ShellRegistryOptions): ShellRegistr
       clearInterval(sweeper)
       sweeper = undefined
     }
-  }
-
-  const release = (): CarriedShells => {
-    stop()
-    const states = [...sessions.values()].filter((state) => runningIn(state).length > 0)
-    for (const state of states) {
-      sessions.delete(state.sessionId)
-    }
-    const bases = [...tempBases]
-    tempBases.clear()
-    return {
-      bases,
-      states,
-      end: (reason) =>
-        killEntries(
-          states.flatMap((state) => runningIn(state).map((entry) => ({ state, entry }))),
-          reason,
-        ),
-    }
-  }
-
-  const adopt = (carried: CarriedShells, keep: (sessionId: string) => boolean): void => {
-    if (!dir) {
-      for (const carriedBase of carried.bases) {
-        tempBases.add(carriedBase)
-      }
-    }
-    const refused: KillTarget[] = []
-    for (const state of carried.states) {
-      if (sessions.get(state.sessionId) === state) {
-        continue
-      }
-      sessions.set(state.sessionId, state)
-      for (const entry of runningIn(state)) {
-        entry.generation = generation
-        entry.hooks = hooksFor(state, entry)
-        if (!keep(state.sessionId)) {
-          refused.push({ state, entry })
-        }
-      }
-      persist(state)
-    }
-    killEntries(refused, 'killed')
   }
 
   const spawn = async ({
@@ -431,13 +385,11 @@ export function createShellRegistry(options: ShellRegistryOptions): ShellRegistr
       const states = [...sessions.values()]
       await Promise.all(states.flatMap((state) => [...state.entries.values()].map((entry) => entry.artifact.idle())))
       await Promise.all(states.map((state) => state.chain))
-      if (stopped) {
-        await Promise.all([...tempBases].map((path) => rm(path, { recursive: true, force: true }).catch(() => {})))
+      if (stopped && !dir) {
+        await rm(base, { recursive: true, force: true }).catch(() => {})
       }
     },
     decorate: (info) => decorateSession(info, sessions.get(info.id)),
-    release,
-    adopt,
     watch: (runner) =>
       runner.subscribe((event) => {
         if (event.type === 'session_closed' || (event.type === 'status_changed' && event.status === 'parked')) {

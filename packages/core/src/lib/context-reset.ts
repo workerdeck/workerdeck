@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { ClearContextOptions } from '../runner-interface.ts'
-import { defineToolFamily, globalSlot, lateBoundDirectory, type GatewayToolOutput } from './gateway-tools.ts'
+import { defineToolFamily, lateBoundDirectory, type GatewayToolOutput } from './gateway-tools.ts'
 
 export type ContextResetRequest = { prompt: string; reason: string }
 
@@ -11,8 +11,6 @@ export interface ContextResetDirectory {
 export const CONTEXT_RESET_TOOL = 'context_reset'
 export const CONTEXT_RESET_PROMPT_MAX = 16_000
 export const CONTEXT_RESET_REASON_MAX = 200
-
-const CONTEXT_RESET_SLOT = globalSlot<ContextResetDirectory>('workerdeck.contextReset.directory')
 
 const CONTEXT_RESET_TOOL_SHAPES = {
   [CONTEXT_RESET_TOOL]: {
@@ -46,12 +44,8 @@ export function runContextResetTool(directory: ContextResetDirectory, from: stri
   return CONTEXT_RESET_TOOLS.run(directory, from, CONTEXT_RESET_TOOL, args)
 }
 
-export function installContextResetDirectory(directory: ContextResetDirectory | undefined): void {
-  CONTEXT_RESET_SLOT.install(directory)
-}
-
-export function contextResetDirectoryHandle(own?: () => ContextResetDirectory | undefined): ContextResetDirectory {
-  return lateBoundDirectory<ContextResetDirectory>(['request'], CONTEXT_RESET_SLOT, own, 'context reset is not available on this gateway')
+export function contextResetDirectoryHandle(own: () => ContextResetDirectory | undefined): ContextResetDirectory {
+  return lateBoundDirectory<ContextResetDirectory>(['request'], own, 'context reset is not available on this gateway')
 }
 
 export function agentResetFields(options: ClearContextOptions | undefined): { agentReason?: string } {

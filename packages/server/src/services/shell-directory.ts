@@ -88,7 +88,7 @@ export function createShellDirectory(registry: ShellRegistry, deps: ShellDirecto
       await registry.changed(from, shellId, timeoutMs - ms)
     }
   }
-  // The runner is looked up again at exit: a hot reload or a wake from dormancy may have replaced the one that started it.
+  // The runner is looked up again at exit: a wake from dormancy may have replaced the one that started it.
   const wakeOnExit = (from: string, source: LocalShellSource): void => {
     const shellId = source.info().id
     let woken = false

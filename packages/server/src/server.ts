@@ -7,11 +7,6 @@ import {
   contextResetDirectoryHandle,
   goalDirectoryHandle,
   getEngineAdapter,
-  installAvatarDirectory,
-  installContextResetDirectory,
-  installGoalDirectory,
-  installPeerDirectory,
-  installShellDirectory,
   peerDirectoryHandle,
   shellDirectoryHandle,
 } from '@workerdeck/core'
@@ -32,7 +27,6 @@ import { createServerLifecycle } from './lifecycle.ts'
 import { HttpError, fail, httpErrorStatus, json } from './lib/http.ts'
 import { modelFor, withAccountModels } from './lib/models.ts'
 import { detectDefaultProfiles } from './lib/profile-env.ts'
-import { reloadPlan } from './lib/reload-plan.ts'
 import type { DiagnosticSink, WorkerServer, WorkerServerOptions } from './options.ts'
 import { changeFace } from './routes/agents.ts'
 import { createHistoryReader } from './services/history-reader.ts'
@@ -253,7 +247,6 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
           onError: (error) => diagnose(error, 'context-reset'),
         })
   let ownContextResets = contextResets
-  installContextResetDirectory(contextResets)
   const avatarChanges: AvatarDirectory = {
     change: async (sessionId, request) => {
       const agent = agents.get(sessionId)
@@ -272,19 +265,16 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     },
   }
   let ownAvatarChanges: AvatarDirectory | undefined = avatarChanges
-  installAvatarDirectory(avatarChanges)
   const goals = new GoalService(() => ctx, {
     confirmWaitMs: options.goalConfirmWaitMs,
     onError: (error) => diagnose(error, 'goal'),
   })
   let ownGoals: GoalService | undefined = goals
-  installGoalDirectory(goals)
   // Built first because everything else holds it. The watchers it attaches read the later-built services only when
   // a runner registers, which no code path does before this function returns.
   const registry = new SessionRegistry({
-    // Every watcher here hands back its detach, and the registry runs them when the runner leaves. A hot reload is
-    // the case that needs it: the runner outlives this server, and these closures would otherwise keep delivering
-    // webhooks and pushes from a generation that is over, one extra copy per reload.
+    // Every watcher here hands back its detach, and the registry runs them when the runner leaves (park, evict,
+    // replace on wake), so a runner that leaves stops delivering webhooks and pushes.
     onRegister: (runner) => {
       const detachers = [
         notifier.watch(runner),
@@ -358,8 +348,6 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
           options: options.peers,
         })
   const shellDirectory = shells ? createShellDirectory(shells, { runnerFor: (id) => registry.get(id) }) : undefined
-  // Each runner resolves its own server's directory first and the process-wide slot only once that server has
-  // closed, which is the hot-reload handover: a carried runner then reaches whichever generation installed last.
   const relayLog = options.relay?.log ?? ((message: string) => diagnose(new Error(message), 'relay'))
   let teamLinks: TeamLinks | undefined
   const relayOwnersSettled = (): void => {
@@ -403,10 +391,6 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
   }
   let ownPeers: PeerDirectory | undefined = relay?.directory ?? peers
   let ownShells = shellDirectory
-  if (ownPeers) {
-    installPeerDirectory(ownPeers)
-  }
-  installShellDirectory(shellDirectory)
   const sharingDefault = options.agentSharing?.default
   if (sharingDefault !== undefined && !isSharing(sharingDefault)) {
     throw new Error("createWorkerServer: `agentSharing.default` must be 'private' or 'shared'")
@@ -660,31 +644,6 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
         })
       })
     },
-    releaseSession: (id) => {
-      const runner = registry.get(id)
-      if (!runner) {
-        return undefined
-      }
-      const plan = reloadPlan(runner)
-      if (plan !== 'carry') {
-        throw new Error(`session ${id} cannot be carried by identity (${plan})`)
-      }
-      const config = parking.release(id)
-      registry.evict(id)
-      const conversation = records.conversationOf(id)
-      return { runner, config, ...(conversation === undefined ? {} : { conversation }) }
-    },
-    adoptSession: ({ runner, config, conversation }) => {
-      // Re-checked here, not only at release: a runner held across a failed generation may have ended in the
-      // meantime, and adopting a dead one would list a session nothing can answer.
-      if (reloadPlan(runner) !== 'carry') {
-        return false
-      }
-      records.prime(runner.id, conversation ?? 1)
-      parking.adopt(runner, config)
-      return true
-    },
-    releaseRelay: () => relay?.release(),
     drain: lifecycle.drain,
     close: lifecycle.close,
   }

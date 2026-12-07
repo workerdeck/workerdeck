@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { GOAL_TEXT_MAX } from '@workerdeck/protocol'
-import { defineToolFamily, globalSlot, lateBoundDirectory, type GatewayToolOutput } from './gateway-tools.ts'
+import { defineToolFamily, lateBoundDirectory, type GatewayToolOutput } from './gateway-tools.ts'
 
 export type GoalToolTarget = { target?: string }
 
@@ -15,8 +15,6 @@ export interface GoalDirectory {
 }
 
 export const GOAL_TOOL_NAMES = ['goal_get', 'goal_set', 'goal_clear', 'goal_pause'] as const
-
-const GOAL_SLOT = globalSlot<GoalDirectory>('workerdeck.goals.directory')
 
 export type GoalToolName = (typeof GOAL_TOOL_NAMES)[number]
 
@@ -72,10 +70,6 @@ export function runGoalTool(directory: GoalDirectory, from: string, name: GoalTo
   return GOAL_TOOLS.run(directory, from, name, args)
 }
 
-export function installGoalDirectory(directory: GoalDirectory | undefined): void {
-  GOAL_SLOT.install(directory)
-}
-
-export function goalDirectoryHandle(own?: () => GoalDirectory | undefined): GoalDirectory {
-  return lateBoundDirectory<GoalDirectory>(['get', 'set', 'clear', 'pause'], GOAL_SLOT, own, 'goals are not available on this gateway')
+export function goalDirectoryHandle(own: () => GoalDirectory | undefined): GoalDirectory {
+  return lateBoundDirectory<GoalDirectory>(['get', 'set', 'clear', 'pause'], own, 'goals are not available on this gateway')
 }

@@ -84,8 +84,8 @@ export class SessionParkManager {
 
   // The unsubscribe is retained, not merely returned. Every caller drops it, and `#track` has neither the `#closed`
   // guard the writers have nor an ownership check: a deferred dispatch reaching a closed manager still arms a
-  // watchdog, and when that fires it rebuilds the session through the registry and factory of a generation that is
-  // over. `release()` is the only thing that can take the listener off a runner nobody closed.
+  // watchdog, and when that fires it rebuilds the session through the registry and factory of a server that is
+  // over. A re-watch (a rebuild) takes the earlier listener off first.
   watch(runner: Runner, afterSeq = 0): () => void {
     this.#watches.get(runner.id)?.()
     const unsubscribe = runner.subscribe((event) => {
@@ -179,30 +179,6 @@ export class SessionParkManager {
     }
     this.#watches.set(runner.id, detach)
     return detach
-  }
-
-  // Hands a live session to another manager: stops watching it, forgets what this manager knows about it, and
-  // returns the one fact the next manager cannot rederive. A durable record strips `env`, `queryFn`, `historyFn`
-  // and `extraOptions`, and before `system_init` there is no record at all, so `#configs` is not recoverable from
-  // the store. Deliberately leaves the store alone: the record is the point of the handover, not a casualty of it.
-  release(sessionId: string): SessionRunnerConfig | undefined {
-    this.#watches.get(sessionId)?.()
-    const config = this.#configs.get(sessionId)
-    this.#forgetSession(sessionId)
-    return config
-  }
-
-  // The order is what `#rememberDormant`'s ownership guard turns into a silent no-write if reversed: `touch()`
-  // writes nothing for a runner this manager's registry does not hold, so the register comes first. `#rebuild` does
-  // the same four steps for the same reason. `lastSeq`, never 0: replaying a long session's history queues one
-  // dormant re-save per historical `status_changed`, and the single `touch()` is what writes the current record.
-  adopt(runner: Runner, config?: SessionRunnerConfig): void {
-    this.#options.registry.register(runner)
-    if (config) {
-      this.remember(runner.id, config)
-    }
-    this.watch(runner, runner.info().lastSeq)
-    this.touch(runner)
   }
 
   // `touch()` is fire-and-forget for the PATCH route that has no one to report to. A caller that is about to close

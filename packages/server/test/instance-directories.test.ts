@@ -52,14 +52,13 @@ describe('per-instance directories', () => {
     expect(await peerIds(b.configs[0]!.peers, b1.id)).not.toContain(a2.id)
   })
 
-  it('falls back to the last installed directory once its own server has closed, as a hot reload needs', async () => {
+  it("refuses once its own server has closed, never reaching another server's sessions", async () => {
     const a = await gateway('a')
-    await a.create()
+    const a1 = await a.create()
     const b = await gateway('b')
-    const b1 = await b.create()
-    const b2 = await b.create()
+    await b.create()
     await a.server.close()
 
-    expect(await peerIds(a.configs[0]!.peers, b1.id)).toEqual(expect.arrayContaining([b2.id]))
+    await expect(a.configs[0]!.peers!.list(a1.id)).rejects.toThrow('not available')
   })
 })

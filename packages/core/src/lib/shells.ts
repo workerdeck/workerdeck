@@ -13,14 +13,7 @@ import {
   errorMessage,
 } from '@workerdeck/protocol'
 import type { PermissionDecision } from '../runner-interface.ts'
-import {
-  defineToolFamily,
-  globalSlot,
-  invalidArguments,
-  lateBoundDirectory,
-  type GatewayToolOutput,
-  type GatewayToolSpec,
-} from './gateway-tools.ts'
+import { defineToolFamily, invalidArguments, lateBoundDirectory, type GatewayToolOutput, type GatewayToolSpec } from './gateway-tools.ts'
 
 export type ShellSummary = {
   id: string
@@ -113,8 +106,6 @@ export const SHELL_PROPOSE_WAIT_DEFAULT_MS = 60_000
 export const SHELL_PROPOSE_DESCRIPTION_MAX = 1000
 
 export const SHELL_PROPOSE_STDIN_MAX = 65_536
-
-const SHELL_DIRECTORY_SLOT = globalSlot<ShellDirectory>('workerdeck.shells.directory')
 
 const CTRL_LETTERS = 'abcdefghijklmnopqrstuvwxyz'
 
@@ -706,14 +697,6 @@ function shellState(shell: ShellSummary): string {
   return `ended (${shell.endReason ?? 'exit'})`
 }
 
-export function installShellDirectory(directory: ShellDirectory | undefined): void {
-  SHELL_DIRECTORY_SLOT.install(directory)
-}
-
-export function installedShellDirectory(): ShellDirectory | undefined {
-  return SHELL_DIRECTORY_SLOT.installed()
-}
-
-export function shellDirectoryHandle(own?: () => ShellDirectory | undefined): ShellDirectory {
-  return lateBoundDirectory<ShellDirectory>(['list', 'read', 'run', 'write', 'kill', 'grant', 'propose'], SHELL_DIRECTORY_SLOT, own, SHELL_REFUSAL)
+export function shellDirectoryHandle(own: () => ShellDirectory | undefined): ShellDirectory {
+  return lateBoundDirectory<ShellDirectory>(['list', 'read', 'run', 'write', 'kill', 'grant', 'propose'], own, SHELL_REFUSAL)
 }

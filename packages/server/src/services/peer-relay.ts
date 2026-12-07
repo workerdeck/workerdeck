@@ -5,7 +5,6 @@ import { peerOps, qualifyAgent, type AgentRef, type ChecklistItem, type SessionI
 import {
   connectRelay,
   parseRelayPeerId,
-  RELAY_WIRE_VERSION,
   type RelayAgentEntry,
   type RelayConnection,
   type RelayHost,
@@ -69,35 +68,13 @@ export type RelayLink = {
   team(kind: TeamFrameKind, from: string, to: string, op?: string, owner?: string): Promise<TeamResult>
   teamStatus(gateway: string, body: TeamStatusBody): Promise<TeamStatusAnswer>
   nudge(): void
-  // Hands the connection to the next module generation instead of closing it (hot reload).
-  release(): void
   close(): void
 }
-
-type Carried = { identity: string; connection: RelayConnection }
-
-// Keyed through `Symbol.for`, so the generation a hot reload builds finds what the old one released.
-const CARRIED = Symbol.for('workerdeck.relay.carried')
-const slots = globalThis as { [CARRIED]?: Carried }
 
 const UNAVAILABLE = 'Remote gateways are unavailable right now; only sessions on this gateway are listed.'
 
 function expandHome(path: string): string {
   return path === '~' || path.startsWith('~/') ? `${homedir()}${path.slice(1)}` : path
-}
-
-// The wire version leads: a connection a generation on another wire version dialled is never adopted.
-function identityOf(options: RelayLinkOptions): string {
-  return JSON.stringify([
-    RELAY_WIRE_VERSION,
-    options.url,
-    options.gateway,
-    options.keyFile ?? '',
-    options.key ? 'inline' : '',
-    options.caFile ?? '',
-    options.expose?.allow ?? null,
-    options.teams ?? null,
-  ])
 }
 
 // Ids on a relay row are already qualified by the relay.
@@ -183,11 +160,9 @@ export function createRelayLink(
   teams?: () => RelayTeamHandler | undefined,
   hooks: RelayLinkHooks = {},
 ): RelayLink {
-  const identity = identityOf(options)
   const exposed = options.expose?.scope
   let connection: RelayConnection | undefined
   let closed = false
-  let released = false
 
   const teamsAgreed = (): boolean => connection?.features().includes('teams') === true
   const multiOwner = (): boolean => hooks.multiOwner?.() === true
@@ -214,38 +189,25 @@ export function createRelayLink(
     },
   }
 
-  const carried = slots[CARRIED]
-  if (carried) {
-    delete slots[CARRIED]
-    if (carried.identity === identity && carried.connection.state() !== 'stopped') {
-      carried.connection.setHost(host)
-      connection = carried.connection
-    } else {
-      carried.connection.close()
+  void (async () => {
+    const key = await readRelayKey(options)
+    const ca = options.caFile ? await readFile(expandHome(options.caFile)) : undefined
+    if (!closed) {
+      connection = connectRelay(
+        {
+          url: options.url,
+          gateway: options.gateway,
+          key,
+          ca,
+          allow: options.expose?.allow,
+          features: teams ? ['teams'] : [],
+          tickMs: options.tickMs,
+          log,
+        },
+        host,
+      )
     }
-  }
-
-  if (!connection) {
-    void (async () => {
-      const key = await readRelayKey(options)
-      const ca = options.caFile ? await readFile(expandHome(options.caFile)) : undefined
-      if (!closed) {
-        connection = connectRelay(
-          {
-            url: options.url,
-            gateway: options.gateway,
-            key,
-            ca,
-            allow: options.expose?.allow,
-            features: teams ? ['teams'] : [],
-            tickMs: options.tickMs,
-            log,
-          },
-          host,
-        )
-      }
-    })().catch((error: unknown) => log(error instanceof Error ? error.message : String(error)))
-  }
+  })().catch((error: unknown) => log(error instanceof Error ? error.message : String(error)))
 
   const remoteTarget = parseRelayPeerId
 
@@ -360,7 +322,7 @@ export function createRelayLink(
     if (!connection || connection.state() !== 'online') {
       return 'remote gateways are unavailable right now; try again later'
     }
-    return connection.features().includes('teams') ? undefined : 'teams are not enabled on this gateway\'s relay link'
+    return connection.features().includes('teams') ? undefined : "teams are not enabled on this gateway's relay link"
   }
 
   return {
@@ -382,20 +344,11 @@ export function createRelayLink(
     teamsUnavailable,
     team: (kind, from, to, op, owner) =>
       connection ? connection.team(kind, from, to, op, owner) : Promise.reject(new Error(teamsUnavailable())),
-    teamStatus: (gateway, body) =>
-      connection ? connection.teamStatus(gateway, body) : Promise.reject(new Error(teamsUnavailable())),
+    teamStatus: (gateway, body) => (connection ? connection.teamStatus(gateway, body) : Promise.reject(new Error(teamsUnavailable()))),
     nudge: () => connection?.nudge(),
-    release: () => {
-      if (connection && !closed) {
-        released = true
-        slots[CARRIED] = { identity, connection }
-      }
-    },
     close: () => {
       closed = true
-      if (!released) {
-        connection?.close()
-      }
+      connection?.close()
       connection = undefined
     },
   }

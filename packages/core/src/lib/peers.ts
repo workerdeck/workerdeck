@@ -13,7 +13,7 @@ import {
   type PeerSessionSummary,
   type SessionStatus,
 } from '@workerdeck/protocol'
-import { defineToolFamily, globalSlot, lateBoundDirectory, type GatewayToolOutput, type GatewayToolSpec } from './gateway-tools.ts'
+import { defineToolFamily, lateBoundDirectory, type GatewayToolOutput, type GatewayToolSpec } from './gateway-tools.ts'
 
 export type { PeerSessionSummary }
 
@@ -61,8 +61,6 @@ export const PEER_RECENT_DEFAULT = 8
 export const PEER_RECENT_MAX = 40
 const RECENT_LINE_MAX_CHARS = 400
 
-const PEER_DIRECTORY_SLOT = globalSlot<PeerDirectory>('workerdeck.peers.directory')
-
 export const PEER_TOOL_SHAPES = {
   peers_list: {
     description:
@@ -99,7 +97,7 @@ export const PEER_TOOL_SHAPES = {
   },
   peers_reset: {
     description:
-      "Clear the context of one of your own team members (you must be its lead) and start it on a fresh conversation. The " +
+      'Clear the context of one of your own team members (you must be its lead) and start it on a fresh conversation. The ' +
       'reset waits until its current turn ends. It is refused while the member waits on an approval or on the human, or has a ' +
       'running shell. Your prompt, if any, arrives in the fresh conversation as a message from you, so make it self-contained.',
     shape: {
@@ -409,18 +407,9 @@ function clip(text: string): string {
   return flat.length > RECENT_LINE_MAX_CHARS ? `${flat.slice(0, RECENT_LINE_MAX_CHARS)}...` : flat
 }
 
-export function installPeerDirectory(directory: PeerDirectory | undefined): void {
-  PEER_DIRECTORY_SLOT.install(directory)
-}
-
-export function installedPeerDirectory(): PeerDirectory | undefined {
-  return PEER_DIRECTORY_SLOT.installed()
-}
-
-export function peerDirectoryHandle(own?: () => PeerDirectory | undefined): PeerDirectory {
+export function peerDirectoryHandle(own: () => PeerDirectory | undefined): PeerDirectory {
   return lateBoundDirectory<PeerDirectory>(
     ['list', 'peek', 'send', 'reset', 'notice'],
-    PEER_DIRECTORY_SLOT,
     own,
     'peer messaging is not available on this gateway',
   )

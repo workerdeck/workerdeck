@@ -60,7 +60,7 @@ export const NO_LONGER_CONFIRMABLE =
 export const NOTHING_TO_DISCARD = 'this engine has no pending input a discard can bind'
 export const STILL_STARTING = 'the session is still starting; try again once it has started'
 export const JOB_CUT_REFUSAL = 'a job run cannot start a new conversation'
-export const GENERATION_ENDED = 'the gateway is reloading; the next one finishes this new conversation'
+export const GENERATION_ENDED = 'the gateway is stopping; the next start finishes this new conversation'
 export const UNCERTAIN_PROMPT =
   'a message may not have reached the session; choose Send again or Dismiss for it before starting a new conversation'
 export const WOKE_DURING_CUT = 'the session woke while the new conversation was being prepared; try again'
@@ -385,7 +385,7 @@ export class ConversationCuts {
       if (live) {
         await pauseCodexGoal(live)
       }
-      // A hot reload carried the runner away while the intent was being written: it is the next generation's now.
+      // The server closed, or the engine died during the awaits above and parking retired it: nothing to stop.
       if (this.#closed || (live && ctx.registry.get(id) !== live)) {
         await this.#rollback(id)
         fail(503, GENERATION_ENDED)
@@ -654,9 +654,7 @@ export class ConversationCuts {
       return { session: ctx.projects.withProject(record.runtime.info), conversation: cut.to }
     }
     const prompt = !live && intent?.state === 'pending' ? intent.text : undefined
-    // A successor carried across a hot reload was started with the prompt: as delivered as a start this process made.
-    const carried = live !== undefined && intent?.state === 'sending' && ctx.parking.configOf(id)?.prompt === intent.text
-    const uncertain = intent !== undefined && prompt === undefined && !carried
+    const uncertain = intent !== undefined && prompt === undefined
     let runner = live
     if (!runner) {
       this.#refuseClosed()
@@ -681,7 +679,7 @@ export class ConversationCuts {
     }
     const started = runner
     this.#attempts.set(id, started)
-    const owed: Owed = { uncertain, identity: prompt !== undefined || carried }
+    const owed: Owed = { uncertain, identity: prompt !== undefined }
     const startup = startupOf(ctx, started, owed.identity)
     const early = await within(startup, ctx.locks.startupTimeoutMs)
     if (early) {

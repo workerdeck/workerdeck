@@ -73,7 +73,6 @@ export type RelayConnection = {
   // The relay enrolled this gateway without an owner, so `owner()` is its placeholder.
   ownersDefaulted(): boolean
   nudge(): void
-  setHost(host: RelayHost): void
   close(): void
 }
 
@@ -462,9 +461,6 @@ export function connectRelay(options: RelayConnectOptions, initialHost: RelayHos
     owners: () => (state === 'online' ? [...ownOwners] : []),
     ownersDefaulted: () => state === 'online' && ownDefaulted,
     nudge: () => void tick(),
-    setHost: (next) => {
-      host = next
-    },
     close: () => {
       state = 'stopped'
       clearTimeout(reconnectTimer)

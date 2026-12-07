@@ -59,8 +59,7 @@ export type WakeSource = {
 export function driveWakeLock(source: WakeSource, lock: Pick<WakeLock, 'set'>): void {
   const sync = (): void => lock.set(sessionsNeedTheMachine(source.list(), source.shells?.()))
   source.observe((runner) =>
-    // Handed back, not dropped: a runner carried to another generation by a hot reload would otherwise keep
-    // syncing a lock that belongs to a process state this observer no longer describes.
+    // Handed back, not dropped: the registry runs it when the runner leaves (park, evict, replace on wake).
     runner.subscribe((event) => {
       if (WAKE_EVENTS.has(event.type)) {
         sync()

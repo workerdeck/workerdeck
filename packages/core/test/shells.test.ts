@@ -5,7 +5,6 @@ import {
   agentMayWrite,
   encodeShellKey,
   encodeShellKeys,
-  installShellDirectory,
   runShellTool,
   shellDirectoryHandle,
   shellOwnershipRefusal,
@@ -363,15 +362,14 @@ describe('shellTail', () => {
 })
 
 describe('shellDirectoryHandle', () => {
-  it('resolves the installed directory per call and refuses with one string when there is none', async () => {
-    const handle = shellDirectoryHandle()
-    installShellDirectory(undefined)
+  it('resolves its own directory per call and refuses with one string when there is none', async () => {
+    let own: ReturnType<typeof directory> | undefined
+    const handle = shellDirectoryHandle(() => own)
     await expect(handle.list('a')).rejects.toThrow('shell commands are not available on this session')
     await expect(handle.run('a', { command: 'x' })).rejects.toThrow('shell commands are not available on this session')
-    installShellDirectory(directory())
+    own = directory()
     await expect(handle.list('a')).resolves.toHaveLength(1)
     await expect(handle.kill('a', 'sh_a')).resolves.toMatchObject({ killed: true })
-    installShellDirectory(undefined)
   })
 })
 

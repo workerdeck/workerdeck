@@ -2,8 +2,8 @@ import { SessionRunner, type Runner, type SessionRunnerConfig } from '@workerdec
 import type { SessionInfo } from '@workerdeck/protocol'
 
 export type SessionRegistryOptions = {
-  // A returned function is a detach: run when the runner leaves this registry, whether it was closed or handed to
-  // another one. Typed `unknown` rather than `void | (() => void)` on purpose: TypeScript only forgives a
+  // A returned function is a detach: run when the runner leaves this registry (closed, parked, evicted, replaced).
+  // Typed `unknown` rather than `void | (() => void)` on purpose: TypeScript only forgives a
   // non-void return against a bare `void`, so the narrower union would break every embedder whose hook is a
   // one-expression arrow (`(r) => seen.push(r)`). The function check is at the retaining end instead.
   onRegister?: (runner: Runner) => unknown
@@ -13,8 +13,7 @@ export class SessionRegistry {
   #sessions = new Map<string, Runner>()
   #options: SessionRegistryOptions
   #observers = new Set<(runner: Runner) => unknown>()
-  // The watchers a registration attached, kept because the objects that attached them are exactly what a hot
-  // reload discards: nobody else is in a position to take them off a runner that outlives its generation.
+  // The watchers a registration attached, taken off when the runner leaves.
   #detachers = new Map<string, (() => void)[]>()
 
   constructor(options: SessionRegistryOptions = {}) {
@@ -60,8 +59,7 @@ export class SessionRegistry {
     return runner
   }
 
-  // For a watcher attached outside `onRegister` that must still come off when the runner leaves. Without it a
-  // released runner keeps a listener from a discarded generation.
+  // For a watcher attached outside `onRegister` that must still come off when the runner leaves.
   retain(id: string, detach: () => void): void {
     this.#retain(id, detach)
   }

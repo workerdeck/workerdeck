@@ -622,100 +622,7 @@ async function closeOld(server: WorkerServer, beforeDone?: () => void): Promise<
   await closing
 }
 
-describe('a hot reload with a cut in flight', () => {
-  it('prepared: the carried runner keeps conversation n, the intent rolls back, and the next cut works', async () => {
-    const dir = await fixture.stateDir()
-    const gate = blockedSave((record) => record.cut?.phase === 'prepared' && record.cut.from > 0)
-    const first = await gateway(dir, { store: gate.wrap })
-    const id = await create(first.base)
-    await idle(first.server, id)
-    const old = first.built[0]!
-    const pending = cut(first.base, id, 1, 'next').catch(() => undefined)
-    await gate.reached
-
-    const carried = first.server.releaseSession(id)!
-    expect(carried).toMatchObject({ runner: old, conversation: 1 })
-    await closeOld(first.server, gate.release)
-    await pending
-    // The closed generation's own rollback must land first: two writers on one file share its temp path.
-    await eventually(async () => expect((await onDisk(dir, id)).cut).toBeUndefined())
-    await first.server.records.flush()
-
-    const second = build(dir)
-    expect(second.server.adoptSession(carried)).toBe(true)
-    expect(second.server.records.conversationOf(id)).toBe(1)
-    const { base } = await listenOn(second.server)
-    expect(old.info().status).toBe('idle')
-    expect(second.server.registry.get(id)).toBe(old)
-    expect(second.built).toHaveLength(0)
-    const record = await onDisk(dir, id)
-    expect(record).toMatchObject({ conversation: 1, conversations: [] })
-    expect(record.cut).toBeUndefined()
-    expect(record.pendingPrompt).toBeUndefined()
-
-    expect((await cut(base, id, 1, 'again')).status).toBe(200)
-    await idle(second.server, id)
-    expect(old.info().status).toBe('closed')
-    expect(second.built).toHaveLength(1)
-    expect(second.built[0]!.sent).toEqual(['again'])
-    expect(old.sent).toEqual(['work'])
-  })
-
-  it('committed with the successor still starting: it is carried and settled once, never started twice or failed', async () => {
-    const dir = await fixture.stateDir()
-    let release: (() => void) | undefined
-    let builds = 0
-    const first = await gateway(dir, {
-      options: { agentStartupTimeoutMs: 5000 },
-      building: (runner) => {
-        if (++builds === 2) {
-          runner.hold = new Promise((resolve) => {
-            release = resolve
-          })
-        }
-      },
-    })
-    const id = await create(first.base)
-    await idle(first.server, id)
-    const pending = cut(first.base, id, 1, 'next').catch(() => undefined)
-    await eventually(async () => expect((await onDisk(dir, id)).pendingPrompt?.state).toBe('sending'))
-    // The intent is durable before the successor is built: wait for it to be the registered runner.
-    await eventually(() => {
-      expect(first.built[1]).toBeDefined()
-      expect(first.server.registry.get(id)).toBe(first.built[1])
-    })
-    const fresh = first.built[1]!
-    expect(fresh.info().status).toBe('starting')
-
-    const carried = first.server.releaseSession(id)!
-    expect(carried).toMatchObject({ runner: fresh, conversation: 2 })
-    await closeOld(first.server)
-
-    const second = build(dir, { options: { agentStartupTimeoutMs: 5000 } })
-    expect(second.server.adoptSession(carried)).toBe(true)
-    expect(second.server.records.conversationOf(id)).toBe(2)
-    const listening = listenOn(second.server)
-    release!()
-    await listening
-    await pending
-    await idle(second.server, id)
-
-    expect(second.built).toHaveLength(0)
-    expect(first.built).toHaveLength(2)
-    expect(fresh.sent).toEqual(['next'])
-    const record = await onDisk(dir, id)
-    expect(record).toMatchObject({ conversation: 2, runtime: { sdkSessionId: fresh.engineName, info: { conversation: 2 } } })
-    expect(record.conversations).toHaveLength(1)
-    expect(record.cut).toBeUndefined()
-    expect(record.startFailed).toBeUndefined()
-    expect(record.pendingPrompt).toBeUndefined()
-
-    const stale = record.runtime as DormantSessionRecord
-    await expect(second.server.records.runtimeStore().save({ ...stale, info: { ...stale.info, conversation: 1 } })).rejects.toBeInstanceOf(
-      StaleConversationError,
-    )
-  })
-
+describe('a restart with a cut in flight', () => {
   it('committed before the successor was built: the closed generation starts nothing, the next starts n+1 once', async () => {
     const dir = await fixture.stateDir()
     const gate = blockedSave((record) => record.pendingPrompt?.state === 'sending' && record.pendingPrompt.n === 2)
@@ -724,7 +631,6 @@ describe('a hot reload with a cut in flight', () => {
     await idle(first.server, id)
     const pending = cut(first.base, id, 1, 'next').catch(() => undefined)
     await gate.reached
-    expect(first.server.releaseSession(id)).toBeUndefined()
     await closeOld(first.server, gate.release)
     await pending
 
@@ -767,7 +673,6 @@ describe('a hot reload with a cut in flight', () => {
     await idle(first.server, id)
     const pending = cut(first.base, id, 1, 'next').catch(() => undefined)
     await paused
-    expect(first.server.releaseSession(id)).toBeUndefined()
     await closeOld(first.server)
     resume!()
     await pending
@@ -791,64 +696,5 @@ describe('a hot reload with a cut in flight', () => {
     })
     expect(record.cut).toBeUndefined()
     expect(record.startFailed).toBeUndefined()
-  })
-
-  it('a carried successor that goes idle before naming its conversation keeps the intent and the prompt until it names one', async () => {
-    const dir = await fixture.stateDir()
-    let idleNow: (() => void) | undefined
-    let nameNow: (() => void) | undefined
-    let builds = 0
-    const first = await gateway(dir, {
-      options: { agentStartupTimeoutMs: 5000 },
-      building: (runner) => {
-        if (++builds === 2) {
-          runner.idleFirst = new Promise((resolve) => {
-            idleNow = resolve
-          })
-          runner.hold = new Promise((resolve) => {
-            nameNow = resolve
-          })
-        }
-      },
-    })
-    const id = await create(first.base)
-    await idle(first.server, id)
-    const pending = cut(first.base, id, 1, 'next').catch(() => undefined)
-    await eventually(async () => expect((await onDisk(dir, id)).pendingPrompt?.state).toBe('sending'))
-    // The intent is durable before the successor is built: wait for it to be the registered runner.
-    await eventually(() => {
-      expect(first.built[1]).toBeDefined()
-      expect(first.server.registry.get(id)).toBe(first.built[1])
-    })
-    const fresh = first.built[1]!
-    const carried = first.server.releaseSession(id)!
-    await closeOld(first.server)
-
-    const second = build(dir, { options: { agentStartupTimeoutMs: 5000 } })
-    expect(second.server.adoptSession(carried)).toBe(true)
-    const watching = deferred()
-    const subscribe = fresh.subscribe.bind(fresh)
-    vi.spyOn(fresh, 'subscribe').mockImplementation((listener, afterSeq) => {
-      watching.resolve()
-      return subscribe(listener, afterSeq)
-    })
-    const listening = listenOn(second.server)
-    // Recovery waits on the carried successor's startup, which only its engine naming the conversation can end.
-    await watching.promise
-    idleNow!()
-    await until(() => fresh.info().status === 'idle', 'the carried successor to go idle')
-    await second.server.parking.flush()
-    expect(await onDisk(dir, id)).toMatchObject({ cut: { phase: 'committed', to: 2 }, pendingPrompt: { text: 'next', state: 'sending' } })
-
-    nameNow!()
-    await listening
-    await pending
-    await eventually(async () => expect((await onDisk(dir, id)).cut).toBeUndefined())
-    const record = await onDisk(dir, id)
-    expect(record.pendingPrompt).toBeUndefined()
-    expect(record.startFailed).toBeUndefined()
-    expect(record.runtime).toMatchObject({ sdkSessionId: fresh.engineName, info: { conversation: 2 } })
-    expect(fresh.sent).toEqual(['next'])
-    expect(second.built).toHaveLength(0)
   })
 })

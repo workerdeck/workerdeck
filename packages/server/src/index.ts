@@ -1,7 +1,6 @@
 export { createWorkerServer } from './server.ts'
 export type {
   Authenticator,
-  CarriedSession,
   DiagnosticSink,
   EngineRunnerContext,
   QueueServerOptions,
@@ -12,7 +11,6 @@ export type {
 } from './options.ts'
 export { sandboxedProviderProfile } from './lib/sandboxed-profile.ts'
 export { createProviderRunner } from './lib/provider-runner.ts'
-export { reloadPlan, type ReloadPlan } from './lib/reload-plan.ts'
 export { isMissing, readJsonOr, writeFileAtomic, writeJsonAtomic, type JsonWriteOptions } from './lib/atomic-file.ts'
 export type { ProviderRunnerOptions } from './lib/provider-runner.ts'
 export type { AccountOptions } from './services/accounts.ts'
@@ -58,7 +56,6 @@ export {
 } from './services/agent-store.ts'
 export { createShellDirectory, createShellRegistry, shellPermitted, SHELL_REFUSAL } from './services/shells.ts'
 export type {
-  CarriedShells,
   ShellDirectoryDeps,
   ShellRegistry,
   ShellRegistryOptions,

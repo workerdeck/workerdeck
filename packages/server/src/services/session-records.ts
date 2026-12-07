@@ -170,11 +170,6 @@ export class SessionRecords {
     return this.#conversations.get(id)
   }
 
-  // A hot-reload carry: the conversation the previous generation knew, before this one has read the record.
-  prime(id: string, conversation: number): void {
-    this.#observe(id, conversation)
-  }
-
   // `merge` is synchronous on purpose: a transaction must never await parking, a runner, or another queued op.
   // `undefined` leaves the record as it is, `null` removes it.
   transact(id: string, merge: SessionRecordMerge): Promise<SessionRecord | null> {
@@ -304,7 +299,7 @@ export class SessionRecords {
     return record
   }
 
-  // Unserialized reads (`list`, a carry) only ever raise n: one that started before a commit must not undo it.
+  // Unserialized reads (`list`) only ever raise n: one that started before a commit must not undo it.
   #observe(id: string, conversation: number): void {
     if ((this.#conversations.get(id) ?? 0) < conversation) {
       this.#conversations.set(id, conversation)

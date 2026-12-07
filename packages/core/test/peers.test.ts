@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PEER_MENTION_MAX, type SessionEvent, type SessionEventBody } from '@workerdeck/protocol'
 import {
-  installPeerDirectory,
   peerContextPreview,
   peerDirectoryHandle,
   peerMentionsEnvelope,
@@ -262,18 +261,17 @@ describe('recentLines', () => {
 })
 
 describe('peerDirectoryHandle', () => {
-  it('resolves the installed directory per call, so a swap is seen by an existing handle', async () => {
-    const handle = peerDirectoryHandle()
-    installPeerDirectory(undefined)
+  it('resolves its own directory per call, so a swap is seen by an existing handle', async () => {
+    let own: ReturnType<typeof directory> | undefined
+    const handle = peerDirectoryHandle(() => own)
     await expect(handle.list('a')).rejects.toThrow('not available')
     const first = directory()
-    installPeerDirectory(first)
+    own = first
     await handle.list('a')
     const second = directory()
-    installPeerDirectory(second)
+    own = second
     await handle.list('a')
     expect(first.calls).toHaveLength(1)
     expect(second.calls).toHaveLength(1)
-    installPeerDirectory(undefined)
   })
 })

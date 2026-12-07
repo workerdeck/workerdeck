@@ -48,8 +48,6 @@ export {
   PEER_RECENT_DEFAULT,
   PEER_RECENT_MAX,
   PEER_TOOL_NAMES,
-  installPeerDirectory,
-  installedPeerDirectory,
   peerDirectoryHandle,
   peerMentionsEnvelope,
   peerContextPreview,
@@ -72,27 +70,20 @@ export type {
   PeerToolName,
   PeerToolSpec,
 } from './lib/peers.ts'
-export {
-  CONTEXT_RESET_PROMPT_MAX,
-  CONTEXT_RESET_REASON_MAX,
-  CONTEXT_RESET_TOOL,
-  contextResetDirectoryHandle,
-  installContextResetDirectory,
-} from './lib/context-reset.ts'
+export { CONTEXT_RESET_PROMPT_MAX, CONTEXT_RESET_REASON_MAX, CONTEXT_RESET_TOOL, contextResetDirectoryHandle } from './lib/context-reset.ts'
 export type { ContextResetDirectory, ContextResetRequest } from './lib/context-reset.ts'
 export { SESSION_INFO_TOOL, buildSessionReport } from './lib/session-report.ts'
 export { SET_STATUS_GUIDANCE, SET_STATUS_TOOL, type StatusLabelSink } from './lib/status-label.ts'
 export {
   GOAL_TOOL_NAMES,
   goalDirectoryHandle,
-  installGoalDirectory,
   isGoalToolName,
   type GoalDirectory,
   type GoalToolName,
   type GoalToolTarget,
 } from './lib/goal-tool.ts'
 export { MCP_RECONNECT_TOOL, MCP_RELOAD_TOOL, type McpControl } from './lib/mcp-tool.ts'
-export { AVATAR_SEED_MAX, CHANGE_AVATAR_TOOL, avatarDirectoryHandle, installAvatarDirectory } from './lib/avatar-tool.ts'
+export { AVATAR_SEED_MAX, CHANGE_AVATAR_TOOL, avatarDirectoryHandle } from './lib/avatar-tool.ts'
 export type { AvatarDirectory } from './lib/avatar-tool.ts'
 export type { SessionContextReport, SessionRateLimitReport, SessionReport } from './lib/session-report.ts'
 export {
@@ -108,8 +99,6 @@ export {
   clampShellTail,
   encodeShellKey,
   encodeShellKeys,
-  installShellDirectory,
-  installedShellDirectory,
   isShellToolName,
   isShellWriteToolName,
   runShellTool,

@@ -32,7 +32,7 @@ function Sample() {
       <WithActions actions={<BookmarkAction id="u1" />}>
         <div className="term-user">
           <Row glyph=">" glyphTone="dim" tone="fg">
-            Refactor the session registry so parking survives a hot reload.
+            Refactor the session registry so parking survives a restart.
           </Row>
         </div>
       </WithActions>
@@ -46,7 +46,7 @@ function Sample() {
         }
       >
         <Row glyph="●" glyphTone="fg" tone="fg">
-          The registry now keeps parked sessions in a map keyed by id, so the swap carries them across.
+          The registry now keeps parked sessions in a map keyed by id, so a restart brings them back.
         </Row>
       </WithActions>
       <Blank />

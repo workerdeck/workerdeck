@@ -18,8 +18,6 @@ export type GatewayToolFamily<S extends Record<string, GatewayToolShape>, D> = {
   run(directory: D, from: string, name: keyof S & string, args: unknown): Promise<GatewayToolOutput>
 }
 
-export type GlobalSlot<T> = { install(value: T | undefined): void; installed(): T | undefined }
-
 export function defineToolFamily<S extends Record<string, GatewayToolShape>, D>(
   shapes: S,
   handlers: GatewayToolHandlers<S, D>,
@@ -58,27 +56,14 @@ export function invalidArguments(name: string, detail: string): GatewayToolOutpu
   return { text: `invalid arguments for ${name}: ${detail}`, isError: true }
 }
 
-// Keyed through `Symbol.for`, so two module generations in one process (a hot reload) share the one slot.
-export function globalSlot<T>(key: string): GlobalSlot<T> {
-  const slot = Symbol.for(key)
-  const store = globalThis as Record<symbol, unknown>
-  return {
-    install: (value) => {
-      store[slot] = value
-    },
-    installed: () => store[slot] as T | undefined,
-  }
-}
-
-// Resolved per call: the caller's own directory first, the process-wide slot once that one is gone.
+// Resolved per call, so a closed server's directory answers `unavailable` instead of a stale one.
 export function lateBoundDirectory<T extends object>(
   methods: readonly (keyof T & string)[],
-  slot: GlobalSlot<T>,
-  own: (() => T | undefined) | undefined,
+  own: () => T | undefined,
   unavailable: string,
 ): T {
   const resolve = (): T => {
-    const directory = own?.() ?? slot.installed()
+    const directory = own()
     if (!directory) {
       throw new Error(unavailable)
     }

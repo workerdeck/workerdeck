@@ -249,7 +249,7 @@ async function main(argv: string[]): Promise<number> {
     openInBrowser(instance.url)
   }
 
-  installShutdown({ current: () => instance, log: line })
+  installShutdown({ instance, log: line })
 
   // Resolves only on close: until then the process stays up, serving.
   await instance.closed

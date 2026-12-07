@@ -8,8 +8,6 @@ import {
   createFileSessionRecordStore,
   createFileSpendStore,
   createWorkerServer,
-  type CarriedSession,
-  type CarriedShells,
   type WorkerServer,
   type WorkerServerOptions,
 } from '@workerdeck/server'
@@ -33,16 +31,10 @@ const WAKE_SWEEP_MS = 20_000
 
 export type StartOptions = {
   quiet?: boolean
-  // Live sessions handed over from a previous generation of this process. See `docs/DEVELOPMENT.md` §Hot reload.
-  carried?: CarriedSession[]
-  // Live shells handed over with them; a shell whose session was not adopted is killed.
-  carriedShells?: CarriedShells
 }
 
 export type Instance = {
   server: WorkerServer
-  // The carried ids this instance took on. Short of the handed-over list when one of them ended while it was held.
-  adopted: string[]
   url: string
   port: number
   closed: Promise<void>
@@ -295,34 +287,10 @@ export async function startInstance(config: ResolvedConfig, options: StartOption
     stopActivities = driveLiveActivities({ source: server.registry, target: apns.activity })
   }
 
-  // Before `listen`, never after: between the port opening and the adoption, an attach for a carried id reads its
-  // dormant record and resumes a SECOND engine child on the same transcript. Registering first closes the window
-  // outright rather than masking it, and `listInfo` then hides the record for free.
-  const adopted: CarriedSession[] = []
-  for (const carried of options.carried ?? []) {
-    if (server.adoptSession(carried)) {
-      adopted.push(carried)
-    }
-  }
-  if (options.carriedShells) {
-    const kept = new Set(adopted.map((carried) => carried.runner.id))
-    if (server.shells) {
-      server.shells.adopt(options.carriedShells, (id) => kept.has(id))
-    } else {
-      options.carriedShells.end('server_stopped')
-    }
-  }
-
   let port: number
   try {
     ;({ port } = await server.listen(config.port, config.host))
   } catch (error) {
-    // Release before close: `close()` closes every runner the registry holds, which for a carried session is the
-    // engine child this whole path exists to keep. Release first and the registry is empty, so it closes nothing.
-    for (const carried of adopted) {
-      server.releaseSession(carried.runner.id)
-    }
-    server.shells?.release()
     await server.close()
     throw error
   }
@@ -346,7 +314,6 @@ export async function startInstance(config: ResolvedConfig, options: StartOption
 
   return {
     server,
-    adopted: adopted.map((carried) => carried.runner.id),
     url,
     port,
     closed,

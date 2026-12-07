@@ -422,23 +422,6 @@ describe('index', () => {
     await shells.hydrate()
     expect(shells.get('s1', shell.id)).toBeDefined()
   })
-
-  it('hands every temp base on across two reloads, so flushing the middle generation keeps the spilled output', async () => {
-    const owner = runner('s1')
-    const first = makeScripted({ artifactDir: null, spillBytes: 64 })
-    const { source, child } = await scripted(first, owner, 'scripted')
-    child.emit('a'.repeat(200))
-    const second = makeScripted({ artifactDir: null, spillBytes: 64, generation: 'gen-b' })
-    second.adopt(first.release(), () => true)
-    await first.flush()
-    const third = makeScripted({ artifactDir: null, spillBytes: 64, generation: 'gen-c' })
-    third.adopt(second.release(), () => true)
-    await second.flush()
-    child.emit('b'.repeat(200))
-    child.exit(0)
-    await third.flush()
-    await expect(third.output('s1', source.info().id, { view: 'raw' })).resolves.toBe(`${'a'.repeat(200)}${'b'.repeat(200)}`)
-  })
 })
 
 describe('source', () => {
@@ -831,51 +814,5 @@ describe('helpers', () => {
     expect(loginShell({ SHELL: '/bin/zsh' })).toBe('/bin/zsh')
     expect(loginShell({ SHELL: 'zsh' })).toBe('/bin/sh')
     expect(loginShell({})).toBe('/bin/sh')
-  })
-})
-
-describe('carry across a hot reload', () => {
-  it('hands a running shell to the next registry, which streams, persists and settles it', async () => {
-    const dir = tempDir()
-    const first = makeScripted({ artifactDir: dir })
-    const owner = runner('s1')
-    const { shell, child, source } = await scripted(first, owner, 'npm run dev')
-    child.emit('before\r\n')
-    const carried = first.release()
-    first.killAll('server_stopped')
-    await first.flush()
-    expect(signals).toEqual([])
-
-    const second = makeScripted({ artifactDir: dir, generation: 'gen-b' })
-    second.adopt(carried, () => true)
-    await second.hydrate()
-    expect(second.get('s1', shell.id)).toMatchObject({ status: 'running' })
-    const seen: string[] = []
-    await second.attach('s1', shell.id, { write: (data) => seen.push(data), end: () => {} })
-    child.emit('after\r\n')
-    expect(seen).toEqual(['after\r\n'])
-    child.exit(0)
-    await expect(settled(source)).resolves.toMatchObject({ status: 'exited', exitCode: 0, endReason: 'exit' })
-    await expect(second.output('s1', shell.id, { view: 'text' })).resolves.toBe('before\nafter\n')
-    await second.flush()
-    expect(readIndex(dir, 's1').shells).toEqual([expect.objectContaining({ id: shell.id, status: 'exited', generation: 'gen-b' })])
-  })
-
-  it('kills a carried shell whose session the next generation did not adopt', async () => {
-    const first = makeScripted()
-    const { shell } = await scripted(first, runner('s1'), 'sleep 100')
-    const second = makeScripted({ generation: 'gen-b' })
-    second.adopt(first.release(), () => false)
-    expect(second.get('s1', shell.id)).toMatchObject({ status: 'exited', endReason: 'killed' })
-    expect(signals.length).toBeGreaterThan(0)
-  })
-
-  it('lets the releasing registry end what it handed out', async () => {
-    const first = makeScripted()
-    const { shell } = await scripted(first, runner('s1'), 'sleep 100')
-    const carried = first.release()
-    expect(first.running()).toEqual([])
-    expect(carried.end('server_stopped')).toBe(1)
-    expect(carried.states[0]!.entries.get(shell.id)?.info).toMatchObject({ status: 'exited', endReason: 'server_stopped' })
   })
 })
