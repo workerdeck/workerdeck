@@ -66,6 +66,17 @@
             "mac:ag-x"
           ]
         }
+      ],
+      [
+        {
+          "sortBy": "name",
+          "groupBy": "project",
+          "customGroups": [
+            {
+              "id": "g1"
+            }
+          ]
+        }
       ]
     ]
   },
@@ -165,6 +176,15 @@
       "expandedTeams": [
         "mac:ag-x"
       ]
+    },
+    {
+      "search": "",
+      "gateways": [],
+      "adapters": [],
+      "states": [],
+      "projects": [],
+      "scoped": true,
+      "sortBy": "name"
     }
   ]
 }

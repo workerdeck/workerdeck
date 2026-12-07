@@ -267,15 +267,38 @@ export function sessionKey(row: Pick<SessionRow, 'hostId' | 'info'>): string {
 }
 
 // A stored value this reader does not know falls back to the default; unknown keys stay unread.
+const VIEW_CONFIG_KEYS = [
+  'search',
+  'gateways',
+  'adapters',
+  'states',
+  'projects',
+  'scoped',
+  'sortBy',
+  'expandedTeams',
+  'openWorktrees',
+  'collapsedGroups',
+  'pinnedMembers',
+  'expandedSteps',
+  'groupOrder',
+  'earlierOpen',
+] as const satisfies readonly (keyof ViewConfig)[]
+
 export function normalizeViewConfig(stored: Partial<ViewConfig> | undefined): ViewConfig {
-  const config = { ...DEFAULT_VIEW_CONFIG, ...stored }
-  if (!SORT_BY.includes(config.sortBy)) {
-    config.sortBy = DEFAULT_VIEW_CONFIG.sortBy
+  const config: Record<string, unknown> = { ...DEFAULT_VIEW_CONFIG }
+  for (const key of VIEW_CONFIG_KEYS) {
+    if (stored?.[key] !== undefined) {
+      config[key] = stored[key]
+    }
   }
-  if (config.groupOrder !== undefined && !(Array.isArray(config.groupOrder) && config.groupOrder.every((key) => typeof key === 'string'))) {
-    delete config.groupOrder
+  const picked = config as ViewConfig
+  if (!SORT_BY.includes(picked.sortBy)) {
+    picked.sortBy = DEFAULT_VIEW_CONFIG.sortBy
   }
-  return config
+  if (picked.groupOrder !== undefined && !(Array.isArray(picked.groupOrder) && picked.groupOrder.every((key) => typeof key === 'string'))) {
+    delete picked.groupOrder
+  }
+  return picked
 }
 
 export function adaptersOf(rows: readonly SessionRow[]): string[] {

@@ -411,6 +411,7 @@ const SESSION_LIST: VmCase[] = [
       [{ groupOrder: ['mac:/work/api', 7] }],
       [{ collapsedGroups: ['mac:/work/api'], earlierOpen: true }],
       [{ search: 'api', gateways: ['mac'], states: ['working'], scoped: false, expandedTeams: ['mac:ag-x'] }],
+      [{ sortBy: 'name', groupBy: 'project', customGroups: [{ id: 'g1' }] } as Partial<ViewConfig>],
     ],
   },
   { module: 'session-list', name: 'adapters', fn: 'adaptersOf', calls: [[ROWS], [[]]] },
