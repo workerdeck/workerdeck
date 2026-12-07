@@ -5,7 +5,6 @@ import WorkerDeckKit
 struct CoreSessionView: View {
   @Environment(AppSettings.self) private var settings
   @Environment(UnreadModel.self) private var unread
-  @Environment(PushCoordinator.self) private var push
   @Environment(BookmarkModel.self) private var bookmarks
   @State private var viewing: CoreViewedImage?
   @Environment(\.scenePhase) private var scenePhase
@@ -146,13 +145,11 @@ struct CoreSessionView: View {
       if let mark = fixtureRecap ?? (settings.catchUpMode && model.history == nil ? unread.since(host: hostId, sessionId: sessionId) : nil) {
         model.setRecap(mark)
       }
-      if client != nil { push.visibleSessionId = sessionId }
     }
     // Pushing a shell or sub-agent screen hides this one too; only leaving the session closes it.
     .onDisappear {
       guard model.ui.shell == nil && model.ui.frame == nil else { return }
       model.close()
-      if push.visibleSessionId == sessionId { push.visibleSessionId = nil }
       finalizeSeen()
     }
     .onChange(of: model.ui.chrome?.conversation) { _, _ in syncBookmarks() }
@@ -163,7 +160,6 @@ struct CoreSessionView: View {
     .onChange(of: scenePhase) { _, phase in
       guard client != nil else { return }
       if phase == .active { model.reconnect() }
-      push.visibleSessionId = phase == .active ? sessionId : nil
       if phase != .active { finalizeSeen() }
     }
   }

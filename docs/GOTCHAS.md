@@ -3907,141 +3907,16 @@ Five filters sit on the replay/live path, and compose. Keep them distinct:
   menu can only be built inside the panel (capability record, host-file verdict, dialog state), but
   an app with its own top bar wants it there, hence the seam rather than a second menu.
 
-## APNs push (the CLI's forwarder)
+## iOS landing on a row (seq index)
 
-- **`apns.topic` must equal `PRODUCT_BUNDLE_IDENTIFIER` in `apps/ios/project.yml`.** No shared
-  constant, no validation; a wrong topic just gets a rejected push. `keyFile` is a path resolved
-  relative to the config file, never key contents (the `.p8` belongs in a password manager, not
-  gitignore; it downloads once, and a team gets only two active keys). There is deliberately no
-  `environment` config key: environment is a property of each device token, not the server.
-  `examples/dev-server.config.mjs` is the worked example.
-- **The push `category` is a wire contract with the iOS app.** `forwarder.ts`'s `CATEGORY` sends
-  `PERMISSION_REQUEST` / `SESSION_EVENT`; the app registers Approve/Deny under those exact
-  strings (`PushPayload.swift`). Neither side errors on a mismatch, the notification just arrives
-  with no buttons. Renaming one half means shipping both; an older app keeps the old string. Same
-  reason `pnpm smoke:push` builds its payload through `buildPush` rather than by hand: a
-  hand-rolled payload has no `sessionId`, `PushPayload.init?` returns nil, and the tap goes
-  nowhere.
-- **A Live Activity is a different push type AND topic.** `apns-push-type: liveactivity` pairs
-  with `apns-topic: <bundleId>.push-type.liveactivity`; `ApnsRequest.pushType` defaults to
-  `'alert'` so existing callers are unaffected, and `topicFor` is the only place the suffix is
-  added.
-- **Three tokens, two registries.** The alert token and the Live Activity push-to-start token are
-  device-level, in `apns-devices.json`. Per-card update tokens churn every turn and live in
-  `apns-activities.json`, keyed `(deviceToken, sessionId)`. `POST /apns/devices` treats
-  `liveActivityStartToken` and `notify` as three-state: omitted leaves the record alone (so an
-  app built before the field ships doesn't erase it on every launch), `null`/absent-array clears
-  it. **`[]` is a real answer** ("no alerts at all") and must not collapse with "field absent."
-  Absent `notify` falls back to `DEFAULT_NOTIFY` (`devices.ts`): every type but `session_closed`.
-- **`session_blocked` is never a `notify` entry; it rides on `permission_requested`** (`wantsNotification`).
-  The iOS app always sends an explicit list, and a gateway older than the type answers 400 to a list
-  carrying an entry it does not know, so a new app naming it would lose push on every older gateway.
-  `SessionNotifier` sends it on the transition into `statusLabel.waitingOn: 'human'` only, seeded from
-  `info()` at watch time, so a wake of an already blocked session does not push again.
-- **Filtering is per device, in the forwarder, not the emitter.** `SessionNotifier` emits all four
-  types; `deliver` in `forwarder.ts` drops them per `DeviceRecord`. Webhooks have their own
-  `events` list. A device that wants nothing keeps its token registered, so turning notifications
-  back on is one POST, not a re-registration.
-- **Every push collapses per session, per kind.** `buildPush` sets `collapseId:
-  <COLLAPSE_PREFIX>:<hash(sessionId)>` (`p`/`t`/`e`/`c` per type), so a session with five pending
-  tool calls shows one banner, not five; the requests themselves are still pending. **The
-  per-kind prefix is load-bearing**: collapsing on session alone would let an approval silently
-  overwrite a "turn finished" banner for the same session. `thread-id` only groups in
-  Notification Center; it collapses nothing.
-- **`canImport(ActivityKit)` is true on macOS, but `ActivityAttributes` is unavailable there.**
-  `WorkerDeckActivity`'s conformance needs `#if canImport(ActivityKit) && os(iOS)` or `swift test`
-  fails to compile, the only place the payload contract is tested.
-- **`Activity` is not `Sendable`.** Every ActivityKit call from `@MainActor` is a Swift 6 "sending"
-  error. `ActivityCoordinator` keeps stream handling `nonisolated`, passes only Strings to the
-  actor, and the per-card watchers re-look-up the activity by **id** rather than capturing it.
-- **The card's `agents` line is additive, and the first thing `shrink` gives up.** `ActivityAgent`
-  is `{name, state}`, at most 4 running-first entries off `SessionInfo.subagents`; the Swift
-  `ContentState.agents` is optional so an older app and an older gateway both degrade to no line.
-  Answer buttons still go first, then agents, then any of the card's own text.
-- **A running card's hero is the checklist step only when exactly one is `in_progress`.** The first
-  of several would be a confident wrong answer, so two in flight say "Working…" instead.
-- **A Live Activity's content state must carry dates as epoch-millisecond numbers, never `Date`.**
-  ActivityKit decodes a pushed content state with a default `JSONDecoder` (seconds-since-2001
-  strategy); a Unix timestamp in a `Date` field draws a countdown from the wrong century. For the
-  same reason `phase` and `kind` are `String`, not enums: a Codable enum throws on an unknown
-  value and the whole update is dropped, freezing the card instead of degrading it.
-- **A Live Activity button has no `.authenticationRequired`.** The notification's Approve is a
-  `UNNotificationAction` gated behind Face ID; the card's Approve waits for an unlocked phone only
-  via `AppSettings.approveWhileLocked` (default), the only guard between a locked phone and an
-  approved tool call. Deny is always allowed.
-- **The buttons run in the app process, not the widget extension** (`LiveActivityIntent`
-  conformance), so the extension holds no credential. A plain `AppIntent` with `openAppWhenRun =
-  false` has a `perform()` that is silently never called. The handler installs from
-  `AppDelegate.application(_:didFinishLaunchingWithOptions:)`, not a SwiftUI `.task`: a
-  push-to-start wake or intent launches the process with no scene, so `WorkerDeckApp.body` never
-  evaluates.
-- **Sandbox and production are different token namespaces, not different URLs.** Same key, same
-  phone, different token per build type; pushing at the wrong endpoint gets `BadDeviceToken`
-  forever. Environment is a property of each registered device: the app reads `aps-environment`
-  from its embedded provisioning profile and sends it with the token; the forwarder routes each
-  token to its own host. A `#if DEBUG` guess is wrong for a Release build run from Xcode.
-- **The provider JWT needs a raw `r||s` signature, not DER.** `crypto.sign('sha256', …)` produces
-  DER unless given `dsaEncoding: 'ieee-p1363'`; Apple answers a bare 403 with nothing to debug.
-- **Never re-sign the provider token per push.** Apple rejects one older than an hour and
-  rate-limits refreshes (`TooManyProviderTokenUpdates`); the client caches for 40 minutes.
-- **Apple throttles a provider that repeatedly pushes to invalid tokens**: connections start dying
-  with GOAWAY and cancelled streams that look like a network fault. One bogus-token probe is a
-  legitimate credential check (good JWT → `BadDeviceToken`, bad JWT → `InvalidProviderToken`); a
-  loop of them is self-inflicted.
-- **The session's `error` event fires a tick after the stream it kills settles**, so
-  `pool.lastFailure` only carries failures that preceded the stream (a GOAWAY does; `closeSession`
-  destroys pending streams synchronously and emits the session error after teardown). The stream's
-  own killer comes from `error.cause`; a dial failing on every address family
-  (`api.push.apple.com` has A + AAAA) can leave that cause an `AggregateError` with an empty
-  message, producing `The pending stream has been canceled (caused by: ) (0)` in logs.
-- **A push failure retries exactly once, only with proof Apple never processed it**: stream still
-  `pending` (no stream id), `request()` threw before a stream existed, or reset was
-  `REFUSED_STREAM` (RFC-guaranteed unprocessed). Everything else is never retried, since permission
-  pushes carry no collapse id and a duplicate would be a second banner for the same decision. A
-  still-`connecting` session whose stream died pending is destroyed so the retry dials fresh
-  rather than queuing behind a doomed connect.
-- **Node's Happy Eyeballs gives each address 250ms, and Apple does not always answer in it.**
-  `autoSelectFamilyAttemptTimeout` defaults to 250ms; `api.push.apple.com` publishes A and AAAA,
-  so a dial can walk up to six candidates. Measured during one failure burst: 0/5 succeeded on the
-  default vs 5/5 with a 2s timeout, which the client now sets explicitly. `autoSelectFamily:
-  false` measured no better and would strand an IPv6-only host.
-- **An unmounted route is not unclaimed: the dashboard's SPA catch-all answers for it.** With no
-  `apns` config, `/apns/devices` fell through to the static host, which answered a registration
-  POST with 405, not the 404 the app relies on to mean "no push here." The fallback now claims
-  `/apns/devices` whether or not a forwarder exists. General rule: when a surface's contract is
-  "absent means 404," something must answer that 404 or the catch-all answers instead, with 405 or
-  an HTML 200. Only reachable with the dashboard on; `--no-web` still 404s.
-- **A `turn_completed` push replaces a session's notification rather than stacking**, via
-  `collapseId: t:<hash(sessionId)>`: correct in production but hostile to a test loop, since a test
-  push aimed at a live session gets silently taken over by the next real turn notification. Push at
-  an idle session, force-quit first, and confirm the seq that arrived. `smoke/README.md` has the
-  rules.
-- **A dormant wake renumbers a session's seqs**, so a bare `seq` in a push payload can deep-link
-  into a log that no longer exists. `SessionInfo.epoch` dates it: the gateway bumps it on every
-  dormant wake, runners echo `config.epoch` from `info()`, the forwarder puts it beside `seq`, and
+- **A dormant wake renumbers a session's seqs**, so a bare `seq` in a deep link can land
+  in a log that no longer exists. `SessionInfo.epoch` dates it: the gateway bumps it on every
+  dormant wake, runners echo `config.epoch` from `info()`, a route carries it beside `seq`, and
   `deep_link_seq_survives` (Rust core, `controller/seq_index.rs`) refuses a mismatch, landing at the tail instead. Absent epoch on either
   side means "same log" (stays additive, no `PROTOCOL_VERSION` bump needed). The epoch travels
   through the runner's *config*, so `parking.ts` must persist the config the runner was actually
   built with or a later park resurrects the stale one; the epoch dates the seq only, nothing else.
-- **`pnpm smoke:push` 401s for two reasons.** `WD_AUTH_KEY` (`<state-dir>/auth-key`) is required
-  once `--auth-key` is in play, and the host must be spelled the way the gateway was started (the
-  Host-header guard rejects a tailnet IP against a gateway started with `--host <name>`, and
-  answers `unauthorized` rather than anything host-related).
-- `fetch`/undici will not do: APNs is HTTP/2 only, hence `node:http2` directly.
-- **The APNs key's environment and restriction scope cannot be changed after creation** (Apple's
-  portal forces the choice at creation; a team gets only two active keys). WorkerDeck's is
-  "Sandbox & Production" + "Team Scoped" so one key serves both endpoints. (Unverified against the
-  tree: Apple portal behaviour.)
-- **Never implement a UIKit completion-handler delegate requirement in its `async` form when the
-  completion must land on the main thread.** The synthesized `@objc` thunk can call the completion
-  block off the main actor; `UNUserNotificationCenterDelegate`'s `didReceive` completion drives
-  main-thread-asserting work, so every notification tap crashed with
-  `NSInternalInconsistencyException`. Fix: implement the completion-handler form directly, hop to
-  the main actor, call the completion there. A `@MainActor` witness doesn't work (nonisolated
-  requirements, Swift 6 rejects the conformance) and `@preconcurrency` just moves the crash to a
-  dynamic assert UIKit doesn't promise to satisfy. Not unit-testable; the gate is the compiler plus
-  a real device tap.
-- **A tapped notification lands on the row it was about via a landmark table beside the reducer**
+- **A deep link lands on the row it was about via a landmark table beside the reducer**
   (`TranscriptSeqIndex`), not inside `TranscriptState`, because the state is a hand-mirror of the
   React reducer and a field only one client needs would drift. Two rules: the lookup answers with
   the first item appended at or after a seq; `conversation_reset` invalidates every recorded
@@ -4058,29 +3933,13 @@ Five filters sit on the replay/live path, and compose. Keep them distinct:
   reader there, then follow every later replay event to the tail. Fixed by two pure, tested
   pieces in the Rust core: `deep_link_placement` decides completeness by `lastSeq >= session.lastSeq`, never by hold
   state, and `pins_after_jump` (`controller/scroll.rs`) never pins an incomplete jump. A user jump or
-  scrub (`complete: true`) keeps the old rule. Reproduce via the simulator loop in
-  `apps/ios/README.md` § Push deep links on the simulator.
+  scrub (`complete: true`) keeps the old rule.
 - **Closing a container must close what it contains.** iOS holds expansion beside the rows
   (`TerminalExpansion`) because every frame comes from the height book; web holds it in
   component-local `useState`, which dies with an unmounted child for free. `apply(_:subtree:)`
   closes the block's whole key set with a container; the `.call` guard inside it is load-bearing,
   since the subtree passed in is the whole block and a single result closing "its" subtree would
   collapse every sibling in the run.
-- **A Live Activity does not draw while its own app is frontmost.** No lock-screen card, nothing
-  in the Dynamic Island; leave the app to see it, or a working card looks like a dead button.
-- **`ActivityCoordinator.reconcile()` ends any card it cannot attribute to a live session**, and
-  runs from `handle()` for every card the app sees, including one raised a second earlier in the
-  same process. `ActivityDebug`'s `ses_debug` session exists on no gateway, so without
-  `isLocallyRaised` exempting it, the debug affordance killed its own card within a second. The
-  same guard is why a real push-to-start card needs a matching `Host` entry to survive its first
-  foreground.
-- **ActivityKit delivers the same activity twice**: once in `Activity<T>.activities` at launch,
-  again down the `activityUpdates` stream. A "have I seen this card?" guard keyed on session id
-  ends the only card there is. Key on the activity **id** instead; `ActivityClaims` in
-  WorkerDeckKit has the tests.
-- **`try? Activity.request(…)` is never worth it.** It fails silently for Live Activities off for
-  the app, off device-wide, an over-cap payload, or too many active cards, all presenting as a
-  dead button. The debug raiser surfaces the error string instead.
 
 ## VS Code surfaces (the Agent panel and session tabs)
 

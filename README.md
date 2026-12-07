@@ -96,7 +96,7 @@ stay in step, because there is one ordered, seq-numbered stream and everything r
     <td align="center" valign="top" width="25%">
       <a href="apps/ios"><img src="docs/assets/card-ios.png" alt="iOS App - a phone showing the transcript and an Allow / Deny approval prompt" /></a>
       <br /><b><a href="apps/ios">iOS App</a></b>
-      <br /><sub>Native SwiftUI remote for the gateways you run - every session in one list, approve or deny on the spot, APNs push to the lock screen.</sub>
+      <br /><sub>Native SwiftUI remote for the gateways you run - every session in one list, approve or deny on the spot.</sub>
     </td>
     <td align="center" valign="top" width="25%">
       <a href="apps/vscode"><img src="docs/assets/card-vscode.png" alt="VS Code Extension - the editor with the agent session in the bottom panel and sessions in the sidebar" /></a>
@@ -380,9 +380,7 @@ tested, with [`apps/embedded`](apps/embedded) as the reference embedding. 4.0.0 
 session with a name: one record per session id, conversations under it, past conversations read
 from the engine's own store, and a generation token on every mutation. 4.1.0 drew agents as
 animated robot faces on every client and gave every session an exact model id; 4.2.0 redesigned the
-sessions list, and 4.3.0 added MCP self-heal (`mcp_reconnect`, `mcp_reload`) and Agent Search. The iOS app's APNs push is
-confirmed end to end from a live gateway (registration, delivery, a tapped notification opening
-its session); the lock-screen Approve/Deny action is not yet. `PROTOCOL_VERSION` guards breaking
+sessions list, and 4.3.0 added MCP self-heal (`mcp_reconnect`, `mcp_reload`) and Agent Search. `PROTOCOL_VERSION` guards breaking
 changes and is at **2**, so every breaking wire change costs a bump and a mismatch banner.
 
 MIT © Tobias Strebitzer

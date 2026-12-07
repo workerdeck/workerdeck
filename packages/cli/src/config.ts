@@ -4,7 +4,6 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { ProfileInfo } from '@workerdeck/protocol'
 import type { ShellAgentWriteOption, WorkerServerOptions } from '@workerdeck/server'
-import type { ApnsConfig } from './apns/client.ts'
 import type { CliAuthOptions } from './auth/auth.ts'
 
 const CONFIG_BASENAMES = ['workerdeck.config.mjs', 'workerdeck.config.js', 'workerdeck.config.cjs']
@@ -25,7 +24,6 @@ export type WorkerDeckConfig = Omit<WorkerServerOptions, 'allowUnauthenticated'>
   keepAwake?: KeepAwakeMode
   // Refused unless auth is on: CORS on an open gateway lets any allowlisted page drive it with no credential.
   corsOrigins?: string[]
-  apns?: ApnsConfig
   // Published by a proxy on this machine (`tailscale serve` by default): loopback bind, auth forced whatever else is
   // set, `trustProxy` on.
   remote?: boolean
@@ -304,7 +302,6 @@ export type ResolvedConfig = {
   web: boolean
   keepAwake: KeepAwakeMode
   corsOrigins: string[]
-  apns?: ApnsConfig
   open: boolean
   // Runtime profile CRUD over /v1/profiles. The store itself is opened by `startInstance`, which owns the state dir.
   profileStore: boolean
@@ -453,7 +450,6 @@ export function resolveInstanceConfig(
     web: _web,
     keepAwake: _ka,
     corsOrigins: _cors,
-    apns: _ap,
     remote: _remote,
     publicUrl: _publicUrl,
     ...serverOptions
@@ -541,7 +537,6 @@ export function resolveInstanceConfig(
     web,
     keepAwake,
     corsOrigins,
-    apns: resolveApns(loaded),
     open: flags.open ?? false,
     profileStore,
     options,
@@ -559,19 +554,4 @@ function assertRemoteCompatible(host: string, loaded: LoadedConfig): void {
   if (loaded.options.auth?.trustProxy === false) {
     throw new ConfigError('--remote runs behind tailscale serve and needs trustProxy; the config file sets it to false')
   }
-}
-
-// A relative `keyFile` resolves against the config file's directory, never the cwd, so a deployment stays self-contained.
-function resolveApns(loaded: LoadedConfig): ApnsConfig | undefined {
-  const apns = loaded.options.apns
-  if (!apns) {
-    return undefined
-  }
-  for (const field of ['keyFile', 'keyId', 'teamId', 'topic'] as const) {
-    if (typeof apns[field] !== 'string' || apns[field] === '') {
-      throw new ConfigError(`apns.${field} is required when apns is configured`)
-    }
-  }
-  const base = loaded.path ? dirname(loaded.path) : process.cwd()
-  return { ...apns, keyFile: resolve(base, apns.keyFile) }
 }

@@ -34,25 +34,7 @@ struct Host: Codable, Identifiable, Hashable, Sendable {
     return URL(string: text)
   }
 
-  /// Where this gateway takes APNs device-token registrations. Deliberately
-  /// *not* under `/v1`: push is the turnkey CLI's forwarder, not part of the
-  /// protocol the OSS server implements, so it mounts beside the dashboard
-  /// rather than inside the API.
-  var pushRegistrationURL: URL? {
-    apiURL?.deletingLastPathComponent().appendingPathComponent("apns/devices")
-  }
-
-  /// Where this gateway takes Live Activity update tokens. Beside `/apns/devices` and for the same
-  /// reason: both are the CLI forwarder's, not the protocol's.
-  var activityRegistrationURL: URL? {
-    apiURL?.deletingLastPathComponent().appendingPathComponent("apns/activities")
-  }
-
   /// A client for this gateway, or nil when the address does not parse.
-  ///
-  /// Shared by `HostContext` and `PushCoordinator` - the latter needs a client
-  /// for a host that is *not* the selected one, because a push can name any
-  /// gateway the app is registered with.
   func makeClient() -> WorkerClient? {
     guard let url = apiURL else { return nil }
     let key = authKey.trimmingCharacters(in: .whitespacesAndNewlines)

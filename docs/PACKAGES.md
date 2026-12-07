@@ -45,7 +45,7 @@ to read". Purely additive - an optional field an older client ignores - so delib
 **no `PROTOCOL_VERSION` bump**, the 0.18.0 precedent. `SessionInfo.epoch`
 is the third rule of this kind, and the shortest: **a `seq` only means anything in the log it was
 numbered in.** A dormant wake starts the log again from zero, so anything that keeps a seq across
-one - a push on a lock screen, a cached tool-result address - must carry the epoch beside it and
+one - a deep link, a cached tool-result address - must carry the epoch beside it and
 refuse a mismatch; absent on either side means "same log", which is what keeps the field additive.
 `context_compacted` is the fourth: the **same uuid is emitted twice**, once with `pending` while
 the engine summarises and once without it when the boundary lands, and a reader upserts on it
@@ -1024,7 +1024,7 @@ operator-only-mode rule (`refusePermissionMode`) the create door, the bypass pol
 Every JSON file the gateway or the CLI owns is written through `lib/atomic-file.ts`
 (`writeJsonAtomic`/`writeFileAtomic`, exported from the package for `packages/cli`): temp file,
 `chmod`, rename, files `0600` and directories `0700`. The spend ledger and the profile store
-used to write with default modes, and the APNs registries used to write in place; all of them
+used to write with default modes, and a registry used to write in place; all of them
 now go through the same helper. Client
 frames on the socket are capped at 4 MiB (`maxPayload`): every frame is a command, and images reach the gateway through the attachments route instead.
 
@@ -2539,18 +2539,7 @@ user's home, since an operator principal can already start an agent with `bypass
 any cwd - narrowable with a repeatable `--profile-root` and refusable outright with
 `--no-profile-store`, which also unhooks a store a config file supplied rather than leaving one
 wired up under a flag that says off. No state dir means no store: management stays refused rather
-than silently forgetting every profile on the next restart. The APNs forwarder (`src/apns/`) also drives **iOS Live Activities**, and it is the CLI that does
-it rather than the server: `driveLiveActivities` observes `server.registry.observe()` - the seam
-`driveWakeLock` already uses - so `packages/server` learns nothing about push, `SessionNotifier`
-keeps its four-type webhook contract, and **no `PROTOCOL_VERSION` bump and no new `/v1` route** was
-needed. The driver decides *when* (2 s start debounce to swallow the `system_init` flash, immediate
-on an approval, 20 s end grace, renewal at 7 h 45 m against the system's 8 h ceiling, a content
-hash so an event that changes nothing drawable costs no push); the forwarder decides *who* (fan-out
-across devices holding a push-to-start token) and owns `apns-activities.json`. Cards are ended on
-boot - whatever the file holds belongs to a dead process - and again on a graceful close.
-`apns/json-registry.ts` is what the two registries share: `jsonRecordFile` (load as empty on any
-failure, write through the server's atomic helper) and `jsonPushRoute`, the one preamble for both
-`/apns/*` routes (claimed with or without push, 405, 401, 415, 413, 400 on bad JSON, in that order).
+than silently forgetting every profile on the next restart.
 `parseArgs` (`config.ts`) is two lookup tables, switches and valued flags; a new flag is one row, and
 `test/config.test.ts` pins every flag, alias and refusal message. The duration flags
 (`--engine-sleep-after`, `--agent-sleep-after`) map `never` and `0` to `0`, which the server reads as
@@ -2581,10 +2570,8 @@ loopback, so one stale local client cannot lock the operator's others out). The 
 `index.html` and the login page carry a **CSP** (`dashboardCsp` in `static.ts`): scripts from
 `'self'` plus the hash of each inline script actually served, `'wasm-unsafe-eval'` for the tab-side
 QuickJS sandbox, `img-src 'self' data: blob:` plus loopback, `connect-src` open because the
-dashboard talks to other gateways, and `frame-ancestors 'none'`. **Push routes are operator-only**:
-`/apns/devices` and `/apns/activities` run the same `authenticate` `/v1` does (the config file's own
-when it supplies one, awaited), then refuse a non-operator principal, since a registered phone hears
-about every session; they require `application/json` and cap the registry at 64 devices. The web
+dashboard talks to other gateways, and `frame-ancestors 'none'`.
+The web
 dashboard is a real runtime dep on `@workerdeck/web` - `resolveWebRoot()` is just its exported
 `dashboardDir` - so there is one dashboard, versioned in lockstep, not a vendored copy.
 Also **holds the machine awake** while a session is waiting on it (`keep-awake.ts`,
@@ -2616,14 +2603,8 @@ depend on configuration rather than state, so each has an opt-out flag by which 
 queue-side record lives in the `QueueAdapter`, so with the bundled in-memory adapter the woken
 session completes with no job attached to finish) and `--allow-queued` (queued jobs survive only
 in a durable `QueueAdapter`). Exit codes are 0 safe, 1 busy, 2 could not tell (bad URL, auth, an
-unexpected response) - 2 is **never** treated as safe. Also `src/apns/` - the **only push credential in the project**: a
-hand-rolled APNs client (`node:http2` + ES256 JWT, zero deps), a device registry mounted at
-`POST/DELETE /apns/devices` through the same `fallback` seam that serves the dashboard, and a
-forwarder hooked to `notifications.onNotification` in-process. It lives here and not in
-`server` so the OSS gateway stays credential-free; absent an `apns` config the routes 404 and
-the forwarder does not exist. Environment is per device token, never a flag, and so is the
-`notify` event allowlist that decides which notification types the forwarder sends
-that device (`DEFAULT_NOTIFY` = everything but `session_closed`; `session_blocked` follows `permission_requested`) - `docs/GOTCHAS.md` §APNs.
+unexpected response) - 2 is **never** treated as safe.
+
 ## `crates/` (Rust, native clients only)
 
 One Rust core for the native apps: iOS and Android over the same UniFFI bindings, so Kotlin never
@@ -2636,7 +2617,7 @@ the Swift kit cross-compiled: `docs/NATIVE-CORE-SPIKE.md`.
 talking to the OS belongs here, not only the hot path: the transcript and session controllers
 (expansion, presses, replay hold, attach and reconnect as sans-IO state), the view models (session
 list, agents, pricing, usage, unread, watermarks), REST decode and request building. The platform
-keeps networking I/O, key storage, push, Live Activity / ongoing notification, widgets, pickers and
+keeps networking I/O, key storage, pickers and
 all UI. Kotlin never carries logic iOS has in Swift: port it here first and point both apps at it.
 
 A Cargo workspace at the repo root (`Cargo.toml`, `rust-toolchain.toml`, `rustfmt.toml`), outside

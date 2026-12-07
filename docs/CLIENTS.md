@@ -1116,8 +1116,8 @@ landed under the badge and ring. A preview that omits what the list passes is a 
 different composition; the card now has no optional that lets that happen twice.
 Four rules were off and are now ported. The Figma frame
 (`SessionLists`, node `17-1156`) settles the trailing edge outright: **no per-row chevron** -
-line one ends with the ring, and only the sub-items carry an arrow. So the row is a `Button` that appends its route to the stack's path (the push notification
-and create paths already navigate that way), not a `NavigationLink`: a link draws the chevron the
+line one ends with the ring, and only the sub-items carry an arrow. So the row is a `Button` that appends its route to the stack's path (the create path
+already navigates that way), not a `NavigationLink`: a link draws the chevron the
 design has no room for, and `navigationLinkIndicatorVisibility(.hidden)` - annotated iOS 17 via
 `@_alwaysEmitIntoClient` - is a **no-op on the iOS 18 runtime** (measured on the 18.5 simulator;
 only 26 honours it), so the modifier could not carry a 17.0 deployment target. A list-row button
@@ -1343,39 +1343,6 @@ wants both halves. Every section of that dropdown is a submenu that names its va
 unmodelled falls through as prose rather than being lost) - the classifier is **line-local by
 design**, because the parser reruns on every streamed delta and a block that changed shape a
 token after it appeared would be worse than one that never rendered.
-**Live Activities** (iOS 18 floor, which is what sets it - push-to-start needs 17.2). One card per
-**engaged** session (`running` or `awaiting_approval`), keyed by session id, raised by the CLI
-forwarder with a push-to-start, updated by push, ended shortly after the turn settles. An idle
-session gets no card: iOS stops accepting updates at 8 h and force-ends at 12 h, so a card that
-sits through an idle session dies before the moment it exists for. `SessionActivityAttributes` and
-its `ContentState` live in **`WorkerDeckActivity`**, a second SwiftPM target beside `WorkerDeckKit`
-- the app and the widget extension must compile the *same* type, and the extension should not link
-the Rust core. It is deliberately not part of the kit for the same reason
-`DeviceRegistration` is not: this is a contract with the CLI's forwarder, not with
-`packages/protocol`. `packages/cli/test/live-activity.test.ts` writes the payload fixtures that
-`WorkerDeckActivityTests` decodes with the real types (`UPDATE_FIXTURES=1` to regenerate), which is
-the only place the two languages are made to agree.
-The extension (`Widgets/`) **draws and nothing else** - no credential, no network. A card's buttons
-are `LiveActivityIntent`s, which the system performs by launching the *app* in the background, so
-approving reuses the same REST path a notification action takes and no Keychain group is shared
-with a second binary. `ActivityCoordinator` owns the push-to-start token (registered with every
-host, beside the APNs device token) and the per-card update tokens (reported to the one host named
-in the attributes, over `/apns/activities`), and reconciles on every foreground: a card whose
-session is no longer engaged, whose host is gone, or which 404s is ended. Everything is started
-from `AppDelegate`, never the SwiftUI `.task` - see `docs/GOTCHAS.md` §APNs for why, and for the
-five other things about this that bite.
-The card's hero is the checklist's **single** `in_progress` step while the turn runs, and only when
-there is exactly one: with two in flight the card cannot say which it is drawing, so it falls back
-to "Working…". `agents` is the one optional line under the detail (at most 4 entries of
-`{name, state}`, running first then most recent, ~55 wire bytes each), drawn as "2 agents running"
-or "1 agent running · 1 done" and as a bare count in the Dynamic Island's compact and minimal
-slots; absent (an older gateway, or the forwarder shrinking a payload) it draws nothing.
-An `AskUserQuestion` gets real option buttons only when it is one question, single-select and ≤ 4
-options, and the card is still carrying the original tool input; otherwise it says "Answer in app".
-The answer is the original input rewritten with an `answers` object, exactly as
-`QuestionPromptView.submit` does it - which is why the input has to travel with the card at all: no
-REST route lists pending approvals.
-
 **Rules the releases taught.** A per-event write to observed state on a replay path costs a render
 per event: replay went from 1,692 ms to 126 ms once the replay hold's state became
 `@ObservationIgnored` (0.17.0), and a drag must not rebuild the rail per touch event. Apple cannot
@@ -1493,15 +1460,14 @@ still hold is the long-press menu, a sideways move the swipe.
   Dismiss first. Conversations sheet for any session, rows by n; Past agents (filter menu) open every
   conversation read-only. Send again / Dismiss and Retry start bars show on the session screen only.
 - **Every mutating call names its conversation** (chrome / row `conversation`, sent as the generation header):
-  list actions, the session menu, MCP actions, a notification's or Live Activity's Approve and Deny (the payload
-  and the content state carry `conversation`; without one the approval is not sent). A prompt the gateway hands
+  list actions, the session menu, MCP actions, a prompt the gateway hands
   back (`take_undelivered`) lands in an empty composer with a notice; staged files re-upload when the session
   moves on.
 - **Goals** (`Session/Core/CoreGoal.swift`) read only `SessionChrome.goals` / `.goal`: the session menu's goal
   block (after Sleep; live, current conversation only), the Set goal sheet submits through `set_goal_call`, which
   validates like the web dialog and answers `Refused` with the sentence to show, and the info sheet's goal section
   draws the core's `tokens_text` / `time_text`. Notice rows and the card's goal line need nothing in the app.
-- **Bookmarks are per conversation** and notification / Live Activity taps carry n, so an old one opens its
+- **Bookmarks are per conversation** and a route carries n, so an old one opens its
   past conversation (`address_of`). Read marks and bookmarks are read as UserDefaults strings only; a value of
   the older `Data` shape reads as nothing (client state may reset). `CoreArchivedUITests` over
   `UIPREVIEW=corearchived`; fixtures attach with a conversation and a whole capability record, since the core

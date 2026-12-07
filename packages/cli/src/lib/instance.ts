@@ -13,9 +13,6 @@ import {
 } from '@workerdeck/server'
 import type { ShellInfo } from '@workerdeck/protocol'
 import { dashboardDir } from '@workerdeck/web'
-import { createApnsRoute } from '../apns/routes.ts'
-import { createApnsForwarder } from '../apns/forwarder.ts'
-import { driveLiveActivities } from '../apns/live-activities.ts'
 import { materializeAuthKey, type MaterializedAuthKey } from '../auth/auth-key.ts'
 import { createAuthSessionStore } from '../auth/auth-sessions.ts'
 import { createCliAuth, type CliAuth } from '../auth/auth.ts'
@@ -70,27 +67,12 @@ export function createHostGuard(allowedHosts: Set<string> | null): (req: Incomin
   }
 }
 
-// Push is server-wide: a registered phone hears about every session, so only an operator may aim one. Mirrors the
-// server's own `isOperator`, since a declared session policy withdraws the unscoped-means-operator default.
-export function isOperatorPrincipal(principal: unknown, policyDeclared: boolean): boolean {
-  if (principal === null || principal === undefined || principal === false) {
-    return false
-  }
-  const { operator, scope } = (typeof principal === 'object' ? principal : {}) as { operator?: unknown; scope?: unknown }
-  if (typeof operator === 'boolean') {
-    return operator
-  }
-  const scoped = typeof scope === 'object' && scope !== null && Object.keys(scope).length > 0
-  return !scoped && !policyDeclared
-}
-
-// The order here is the contract: auth endpoints first (they are how a browser gets a session at all), then the APNs
-// route, then assets - ungated, being the app's own code - and documents last, the one place the auth decision is made.
+// The order here is the contract: auth endpoints first (they are how a browser gets a session at all), then assets
+// - ungated, being the app's own code - and documents last, the one place the auth decision is made.
 function createFallback(
   auth: CliAuth,
   webRoot: string | undefined,
   hostAllowed: (req: IncomingMessage) => boolean,
-  apnsRoute: (req: IncomingMessage, res: ServerResponse) => Promise<boolean>,
 ): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
   return async (req, res) => {
     if (!hostAllowed(req)) {
@@ -105,11 +87,8 @@ function createFallback(
     if (await auth.handleAuthRequest(req, res)) {
       return
     }
-    if (await apnsRoute(req, res)) {
-      return
-    }
 
-    // Below the auth and APNs routes, because turning the *dashboard* off must not turn off the gateway's own surfaces.
+    // Below the auth routes, because turning the *dashboard* off must not turn off the gateway's own surfaces.
     if (webRoot === undefined) {
       res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
       res.end('the web dashboard is disabled on this gateway\n')
@@ -195,27 +174,9 @@ export async function startInstance(config: ResolvedConfig, options: StartOption
   }
   const hostAllowed = createHostGuard(config.allowedHosts)
 
-  // The same hook `/v1` runs, so a config file's own `authenticate` guards push too rather than the (then open) built-in.
   const authenticateRequest = config.hostAuthenticates ? config.options.authenticate! : auth.authenticate
-  const policyDeclared = config.options.authorizeSession !== undefined
-  const authenticatePush = async (req: IncomingMessage): Promise<unknown> => {
-    if (!hostAllowed(req)) {
-      return null
-    }
-    const principal = await authenticateRequest(req)
-    return isOperatorPrincipal(principal, policyDeclared) ? principal : null
-  }
-  // A bad key path throws before we listen: better a refusal at startup than a phone that never buzzes.
-  const apns =
-    config.apns === undefined
-      ? undefined
-      : await createApnsForwarder({
-          config: config.apns,
-          stateDir: config.stateDir,
-          authenticate: authenticatePush,
-        })
 
-  const fallback = createFallback(auth, webRoot, hostAllowed, apns?.handleRequest ?? createApnsRoute(null, authenticatePush))
+  const fallback = createFallback(auth, webRoot, hostAllowed)
 
   const { agentStore, profileStore, projectArchiveStore, projectStore, sessions: sessionRecords, shell, spend } = stateDirDefaults(config)
 
@@ -233,17 +194,6 @@ export async function startInstance(config: ResolvedConfig, options: StartOption
     sessions: sessionRecords,
     shell,
     spend,
-    // Composed, not replaced: turning push on must not unhook a config file's own observer.
-    notifications:
-      apns === undefined
-        ? config.options.notifications
-        : {
-            ...config.options.notifications,
-            onNotification: (notification) => {
-              config.options.notifications?.onNotification?.(notification)
-              apns.onNotification(notification)
-            },
-          },
     fallback,
     ...(config.corsOrigins.length ? { cors: { origins: config.corsOrigins } } : {}),
     // A config file's own `authenticate` wins outright: mixing two auth schemes on one hook is a bypass nobody meant to
@@ -278,15 +228,6 @@ export async function startInstance(config: ResolvedConfig, options: StartOption
     throw error
   }
 
-  let stopActivities: (() => void) | undefined
-  if (apns) {
-    // Boot reconcile before the driver, and before any session rebuilds: whatever is in the
-    // activities file belongs to a process that is gone, so its cards are lying about a turn that
-    // died with it. A `kill -9` skips this, which is what `stale-date` is for.
-    await apns.activity.endAll('Gateway restarted')
-    stopActivities = driveLiveActivities({ source: server.registry, target: apns.activity })
-  }
-
   let port: number
   try {
     ;({ port } = await server.listen(config.port, config.host))
@@ -303,13 +244,12 @@ export async function startInstance(config: ResolvedConfig, options: StartOption
   })
 
   if (!options.quiet) {
-    const push = apns && { topic: config.apns?.topic, devices: apns.deviceCount(), cards: apns.activity.count() }
     const route = config.publicUrl
       ? ({ published: true, url: config.publicUrl } as const)
       : config.remote
         ? await routeWithin(port, 3_000)
         : undefined
-    process.stdout.write(bannerLines({ url, config, generated, authEnabled: auth.enabled, push, route }).join('\n') + '\n')
+    process.stdout.write(bannerLines({ url, config, generated, authEnabled: auth.enabled, route }).join('\n') + '\n')
   }
 
   return {
@@ -323,17 +263,10 @@ export async function startInstance(config: ResolvedConfig, options: StartOption
         clearInterval(sweep)
       }
       wake?.release()
-      stopActivities?.()
       await server.close()
       // The session table's writes are queued rather than awaited by the request that caused them, so a last-moment
       // login is lost unless the queue drains here.
       await sessions?.flush?.()
-      if (apns) {
-        // A card outlives the gateway that drew it, so a clean shutdown is the one chance to say so.
-        // Capped, because a phone that cannot be reached must not hold the process open.
-        await Promise.race([apns.activity.endAll('Gateway stopped'), new Promise((resolve) => setTimeout(resolve, 3_000))])
-      }
-      apns?.close()
       resolveClosed()
     },
   }
@@ -394,11 +327,10 @@ export type BannerInput = {
   config: ResolvedConfig
   generated: MaterializedAuthKey | null
   authEnabled: boolean
-  push: { topic: string | undefined; devices: number; cards: number } | undefined
   route?: RouteState | undefined
 }
 
-export function bannerLines({ url, config, generated, authEnabled, push, route }: BannerInput): string[] {
+export function bannerLines({ url, config, generated, authEnabled, route }: BannerInput): string[] {
   const lines = ['', `  workerdeck  ${url}`]
   if (config.remote) {
     lines.push(remoteLine(route))
@@ -434,13 +366,6 @@ export function bannerLines({ url, config, generated, authEnabled, push, route }
       ? `  parked sessions persist in ${join(config.stateDir, 'sessions')}`
       : '  parked sessions are in memory only - a restart drops them',
   )
-  if (push) {
-    lines.push(
-      `  push: APNs forwarder on ${push.topic} - ` +
-        `${push.devices === 0 ? 'no devices registered yet' : `${push.devices} device(s)`}` +
-        `${push.cards === 0 ? '' : `, ${push.cards} live card(s)`}`,
-    )
-  }
   if (config.configPath) {
     lines.push(`  config ${config.configPath}`)
   }

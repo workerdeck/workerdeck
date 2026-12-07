@@ -185,8 +185,7 @@ tests and leaves unrelated packages cached. The root `package.json` must never d
 workspace package: turbo folds the root's internal dependencies into the global hash, so one such
 edge invalidates every task on every edit. That is why `smoke/`, `conformance/` and `examples/`
 are private workspace packages holding their own `workspace:*` deps. A test that reads a fixture
-outside its package names it in a package `turbo.json` (`packages/cli/turbo.json` hashes the iOS
-Live Activity fixtures). Check a change to any of this with `pnpm exec turbo run test --dry=json`:
+outside its package names it in a package `turbo.json`. Check a change to any of this with `pnpm exec turbo run test --dry=json`:
 edit one package's source and confirm only it and its dependents change hash. Publish runs
 `turbo run test --force`; CI starts cold anyway.
 **One vitest config.** Every package's `vitest.config.ts` is `workspaceTestConfig()` from the root
@@ -205,7 +204,7 @@ establish readiness; await the event, or use `until`/`eventually` (`server/test/
 uses `ptySuite` (`server/test/shell-helpers.ts`), which fails at load on CI when
 `@lydell/node-pty` is missing instead of skipping. A refused connection dials port 1, never a
 port a closed server just freed (a parallel suite's `listen(0)` takes it); a test that must free
-a port and bind it again picks one below the ephemeral range (`reservedPort` in `apns.test.ts`). CI runs the server suite on its own
+a port and bind it again picks one below the ephemeral range. CI runs the server suite on its own
 runner and the real-PTY shell files again on macOS (the `/dev/tty` wrapper path).
 
 `pnpm test` - core: fake `queryFn` harness (no CLI spawn) + a scripted JSON-RPC peer
@@ -288,10 +287,6 @@ dialog per test. Prefix the test command with `taskpolicy -b` to keep the machin
 Every test launches through `launchPreview` (`App/UITests/UITestSupport.swift`), which sets `UIPREVIEW_STILL` (animations
 off); a test reaches a far row through a jump (the rail, the catch-up bar), never a run of swipes, and takes
 screenshots only under `TEST_RUNNER_WD_UI_SNAPS=1` (a failure records its own).
-**Anything touching the APNs payload, the device route or the app's tap handling needs
-`pnpm smoke:push`** - it costs no tokens, but it is the only way to raise a notification without
-waiting for a session to decide to, and a tap is the only gate the delegate's main-thread contract
-has (`docs/GOTCHAS.md`, §APNs push).
 
 
 ## Measuring and reproducing in VS Code over CDP

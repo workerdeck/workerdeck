@@ -33,11 +33,4 @@ export default {
   // permission flow at all - see docs/GOTCHAS.md § Shell mode before copying this into anything
   // that faces someone else.
   shell: { enabled: true },
-
-  apns: {
-    keyFile: './.workerdeck/AuthKey_DD89249M52.p8',
-    keyId: 'DD89249M52',
-    teamId: 'TT5SR2JM9L',
-    topic: 'bi.atomic.workerdeck.ios',
-  },
 }

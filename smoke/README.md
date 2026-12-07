@@ -11,7 +11,6 @@ Things `pnpm test` deliberately cannot check. Run these by hand.
 | Message attachments | `pnpm smoke:media [image\|pdf\|text]` | **Yes, real tokens** |
 | Codex engine | `pnpm smoke:codex --canary` / `--clear` / `--steer` / `pnpm smoke:codex [model]` | Canary: no. Clear: **two tiny turns**. Steer: **one short turn**. Full: **yes, plan/API usage** |
 | Attach bytes | `pnpm smoke:attach <host> <sessionId> [truncate] [refs]` | No |
-| APNs push | `pnpm smoke:push <host> [sessionId]` | No, but it rings a real phone |
 | Cross-gateway peers (relay) | `pnpm smoke:relay` (models via `WD_SMOKE_CLAUDE_MODEL` / `WD_SMOKE_CODEX_MODEL`, default `haiku` / `gpt-5.6-luna`) | **Yes, a few short turns on each engine** |
 | Agent teams (peers rule, an agent knows its name) | `pnpm smoke:teams` (same model env vars as `smoke:relay`) | **Yes, a few short turns: three claude, one codex** |
 | Agent context reset | `pnpm smoke:context-reset [claude\|codex\|all]` (codex model as an extra `gpt-*` arg) | **Yes, two short turns per engine** |
@@ -187,48 +186,6 @@ pnpm smoke:attach $HOST $ID refs --capture /tmp/after.jsonl
 diff /tmp/before.jsonl /tmp/after.jsonl     # must be empty on a session with no images
 ```
 
-## `smoke:push`: a real notification, on demand
-
-```bash
-WD_APNS_KEY=/path/AuthKey_XXXX.p8 WD_APNS_KEY_ID=XXXX \
-WD_APNS_TEAM_ID=YYYY WD_APNS_TOPIC=com.example.app \
-pnpm smoke:push <host> [sessionId]
-```
-
-Push is the one gateway surface that cannot be tested by asking for it. Everything else answers a
-request; a notification only exists when a session decides to raise one, so "does tapping this open
-the right session" is observable only by accident, and duly went unobserved while every tap aborted
-the iOS app (`docs/GOTCHAS.md`, §APNs push).
-
-It builds the payload with **`buildPush`**, not a hand-written `aps` dictionary, and that is the
-point rather than a convenience. A hand-rolled payload carries no `sessionId`, so `PushPayload.init?`
-returns nil and the tap routes nowhere, which looks exactly like a broken deep link and is not one.
-If you are testing routing, the payload has to be the one the forwarder really sends.
-
-**Three rules, each of which cost an invalid run.** They are about the *test*, not the gateway:
-
-- **Push at an idle session.** Every `turn_completed` carries `collapseId: t:<hash(sessionId)>`
-  (`forwarder.ts`), so APNs **replaces** a session's notification rather than stacking it. A session
-  with an agent attached fires a real push whenever a turn ends, which silently takes the place of
-  the one you sent, a tap then opens a payload you did not write, with a seq near the tail, and the
-  correct landing reads as a bug. Observed: `focusSeq=11277` on a device that had been sent 2790.
-- **Force-quit the app first.** A warm attach has nothing to replay, so a deep link that lands
-  correctly and one that ignores `seq` entirely are indistinguishable.
-- **Re-read `lastSeq` immediately before sending.** A dormant wake starts a fresh log
-  (`parking.ts`: `this.watch(runner, isDormant(record) ? 0 : record.snapshot.seq)`), so a seq minted
-  minutes ago may now exceed `lastSeq`, which is the documented *nil* case and lands at the tail
-  for the right reason.
-
-The payload stays byte-identical to the forwarder's on purpose, collapse id included; a probe that
-diverged from what really ships would not be testing the thing that ships.
-
-Needs an `apns`-configured gateway: one without it answers `/apns/devices` with 404 and keeps no
-registry. Credentials come from the environment and must match that gateway's own `apns` config , 
-this script is deliberately not a second place that knows how to mint one. `WD_STATE_DIR` points at
-the gateway's state directory (default `/tmp/workerdeck-prod`), whose `apns-devices.json` is read so
-the push goes to whatever is actually registered.
-
-
 ## `smoke:restart`: the restart, end to end, against a real engine
 
 `packages/server/test/dormant.test.ts` drives a **fake** engine, so it proves the record survives
@@ -269,12 +226,3 @@ then restarts and asserts the session is not resurrected into what it threw away
 to be **gone** afterwards: for codex the dormant record is the way back, so clearing while the
 child is dead ends the session. That is the designed trade, and this run is what makes it a
 stated one.
-
-## `pnpm smoke:activity <host> start|update|end [sessionId]`
-
-A real Live Activity push. The device half cannot be tested any other way, push-to-start does not
-work in the Simulator, and the gateway's own driver only fires on a real turn. `start` reads
-`apns-devices.json` and pushes to every `liveActivityStartToken`; `update` and `end` read
-`apns-activities.json`, which only has entries once the phone has reported an update token back , 
-so the order is always start, wait a beat, then update. Same env vars and the same two 401s as
-`smoke:push`.

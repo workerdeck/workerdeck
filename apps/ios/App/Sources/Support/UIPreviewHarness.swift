@@ -200,7 +200,6 @@ private struct ListPreview: View {
       .environment(hosts)
       .environment(unread)
       .environment(AppSettings())
-      .environment(PushCoordinator())
       .environment(CoreMediaFixture.bookmarks)
   }
 }
@@ -625,7 +624,6 @@ struct UIPreviewHarness: View {
       }
       .environment(AppSettings())
       .environment(UnreadModel())
-      .environment(PushCoordinator())
       .environment(CoreMediaFixture.bookmarks)
 
     case .corearchived:
@@ -633,7 +631,6 @@ struct UIPreviewHarness: View {
       NavigationStack { CoreSessionView(fixture: CoreReplayFixture.archivedFrames, conversation: 1) }
         .environment(AppSettings())
         .environment(UnreadModel())
-        .environment(PushCoordinator())
         .environment(CoreMediaFixture.bookmarks)
 
     case .coreextras:

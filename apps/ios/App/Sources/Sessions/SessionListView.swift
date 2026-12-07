@@ -10,14 +10,12 @@ import WorkerDeckKit
 /// below, and each route names its gateway explicitly.
 struct SessionListView: View {
   @Environment(HostStore.self) private var hosts
-  @Environment(PushCoordinator.self) private var push
   @Environment(UnreadModel.self) private var unread
   @Environment(AppSettings.self) private var settings
   @Environment(\.scenePhase) private var scenePhase
 
   @State private var model: SessionListModel?
   @State private var path: [SessionRoute] = []
-  @State private var routeAttempt = 0
   @State private var showHostManager = false
   @State private var showSettings = false
   @State private var pendingClose: ListItem?
@@ -103,81 +101,12 @@ struct SessionListView: View {
         if Task.isCancelled { return }
       }
     }
-    .onChange(of: scenePhase) { _, phase in
-      guard phase == .active else { return }
-      // A notification route whose conversations read never answered is tried again.
-      if push.pendingRoute != nil { routeAttempt &+= 1 }
-      // The token can change while the app is away, and a gateway restart forgets
-      // nothing - but a *first* launch after adding a host might have failed.
-      Task { await push.syncRegistrations() }
-    }
-    // Both an appear and a change: a cold launch from a notification sets the
-    // route before this view exists.
-    .task(id: PushAttempt(route: push.pendingRoute, attempt: routeAttempt)) { await consumePushRoute() }
     .sheet(isPresented: $showHostManager) {
       NavigationStack { HostListView() }
     }
     .sheet(isPresented: $showSettings) {
       NavigationStack { SettingsView() }
     }
-  }
-
-  /// Open the session a notification was tapped for. The route names its
-  /// gateway; a payload without one (a hand-crafted `simctl push`) falls back to
-  /// whichever gateway is showing that session, then to the first host.
-  private func consumePushRoute() async {
-    guard let route = push.pendingRoute else { return }
-    let target =
-      route.hostId
-      ?? hosts.hosts.first { model?.row(hostId: $0.id.uuidString, sessionId: route.sessionId) != nil }?.id
-      ?? hosts.hosts.first?.id
-    guard let hostId = target, hosts.hosts.contains(where: { $0.id == hostId }) else {
-      // A route naming a gateway this phone no longer has can never be served.
-      push.clearRoute()
-      return
-    }
-    var conversation: Int64?
-    if let n = route.conversation {
-      // The list may not be loaded yet (a cold launch) or may predate another client's cut, so the notification's n
-      // is weighed against a fresh read of the session's conversations. The route stays pending until that answers;
-      // with no answer after a few tries it stays pending for the next foreground rather than open the wrong one.
-      let current = await currentConversation(hostId: hostId, sessionId: route.sessionId)
-      guard !Task.isCancelled, push.pendingRoute == route, let current else { return }
-      conversation = addressOf(id: route.sessionId, conversation: n, current: current.n).conversation
-    }
-    // Replaces rather than appends, so Back from a pushed-to session lands on
-    // the list however deep the stack happened to be.
-    path = [
-      .session(
-        hostId: hostId, sessionId: route.sessionId, seq: route.seq, epoch: route.epoch, conversation: conversation,
-        requested: conversation == nil ? route.conversation : nil)
-    ]
-    push.clearRoute()
-  }
-
-  private struct Current { let n: Int64? }
-
-  private struct PushAttempt: Equatable {
-    let route: PushRoute?
-    let attempt: Int
-  }
-
-  // The session's current n from its own conversations list (nil n: closed, or out of scope), or nil when no answer
-  // came after a few tries. Waits for the list model on a cold launch.
-  private func currentConversation(hostId: UUID, sessionId: String) async -> Current? {
-    for attempt in 0..<5 {
-      if attempt > 0 { try? await Task.sleep(for: .seconds(2)) }
-      guard !Task.isCancelled else { return nil }
-      guard let client = model?.context(for: hostId)?.client else { continue }
-      let answer = await client.answer(conversationsCall(id: sessionId))
-      guard answer.status == 200 else { continue }
-      let now = Date()
-      let items = sessionConversations(
-        body: answer.body, currentTitle: nil, nowMs: now.timeIntervalSince1970 * 1000,
-        offsetMinutes: SessionListModel.offset(now))
-      return Current(n: items?.first(where: \.current)?.n)
-    }
-    return nil
   }
 
   // MARK: - Destinations
@@ -227,7 +156,7 @@ struct SessionListView: View {
     }
   }
 
-  /// A route can outlive its gateway (deleted mid-navigation, a stale push).
+  /// A route can outlive its gateway (deleted mid-navigation).
   private var missingHost: some View {
     ContentUnavailableView {
       Label("Server removed", systemImage: "server.rack")

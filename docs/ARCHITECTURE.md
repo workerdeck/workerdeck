@@ -616,7 +616,7 @@ The `/v1/` REST prefix and the `v1:` prefix of derived team op ids are names, no
 
 A record file in another format number refuses the start (`UnsupportedStateError`) rather than being skipped,
 so a mismatched install fails loudly instead of looking empty. The check is `WorkerServer.preflight()`: read
-only, first in `listen`, and run by the CLI before its own startup writes (APNs). It covers the built-in stores;
+only, first in `listen`, and run by the CLI before its own startup writes. It covers the built-in stores;
 a host's custom `SessionRecordStore` returns canonical records and validates its own raw data. There is no
 pre-4.0 detection or migration.
 
