@@ -18,11 +18,10 @@ keep it; *New conversation* starts a fresh one under the same id, identity and t
 - **VS Code:** *New Project* (the `+` in the Agents title) creates a project only: gateway, folder, and a
   name when the folder holds no project yet. Its heading shows at once, with no agents; the heading's `+`
   adds an agent, and an empty heading's remove button takes it off the list (the folder is untouched).
-- **Dashboard:** the folder-plus button opens New project (gateway, folder, a project name (empty
-  uses the folder name) and icon, then the agent: name, model, an optional first prompt); a project heading's `+`
-  opens the same dialog as New agent with the folder fixed. The agent name is required; the avatar is
-  rolled for you. A project name or icon is written to the folder's `.workerdeck.json`, and only when
-  the folder has none.
+- **Dashboard:** the same split: the folder-plus button opens New project (gateway, folder, a project name
+  (empty uses the folder name) and icon), and a project heading's `+` opens New agent with the folder fixed
+  (name, model, an optional first prompt). The agent name is required; the avatar is rolled for you. A
+  project name or icon is written to the folder's `.workerdeck.json`, and only when the folder has none.
 - **Change one later:** in VS Code, *Edit settings* in the card's `⋯` menu opens the agent's
   settings as JSON (with completion); saving applies them.
   Over REST, `PATCH /v1/agents/:id` with `{ "config": { ... } }` merges keys, and `null` clears one.

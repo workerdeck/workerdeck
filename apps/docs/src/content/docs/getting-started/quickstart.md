@@ -40,9 +40,10 @@ generates an auth key for you - printed once, reused across restarts.
 
 In the dashboard, the folder-plus button opens New project:
 
-1. Pick the project folder (optionally name the project), then name the agent.
-2. Give it a prompt - plain text or a skill invocation like `/verify-content 42`.
-3. Pick a permission mode, and watch the live transcript.
+1. Pick the project folder (optionally name the project). Its heading shows in the list, with no agents yet.
+2. The heading's `+` opens New agent: name it, pick a permission mode, and give it a prompt - plain text or a
+   skill invocation like `/verify-content 42`.
+3. Watch the live transcript.
 
 Tool calls not covered by the permission mode surface as approve/deny cards; the tool blocks
 until you decide, for as long as that takes (`--approval-timeout` sets a deadline). An agent survives a gateway

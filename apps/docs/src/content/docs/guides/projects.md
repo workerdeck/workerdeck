@@ -21,8 +21,10 @@ Drop that at the root of a repo and every session started anywhere inside it - i
 by it, and it can be filtered by it.
 
 You do not have to write it by hand: **New project** in the dashboard and in VS Code writes the file
-for a folder that has no project yet (`PUT /v1/projects/identity`), with the name you type (and, in the
-dashboard, an icon) or, left empty, named after the folder. It never overwrites an existing file. A
+for a folder that has no project yet (`POST /v1/projects`), with the name you type (and, in the
+dashboard, an icon) or, left empty, named after the folder. It never overwrites an existing file. The
+gateway also keeps the project in its list, so its heading shows before it has any agent; an empty
+heading's remove button takes it off that list and leaves the folder alone. A
 linked worktree without its own file uses the main checkout's, so a file written there and not yet
 committed still covers every worktree.
 

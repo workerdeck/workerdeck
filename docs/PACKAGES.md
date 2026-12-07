@@ -840,8 +840,8 @@ sockets (§Relay in GOTCHAS). State lives in `~/.workerdeck/relay` unless `--sta
 
 ## `packages/server`
 
-**Project identity** is the operator-only `GET`/`PUT /v1/projects/identity` pair behind the clients'
-New project flow. There is no project registry: `PUT` only writes `.workerdeck.json` (`name`,
+**Project identity** is the operator-only `GET`/`PUT /v1/projects/identity` pair; New project itself posts to the
+registry below. `PUT` only writes `.workerdeck.json` (`name`,
 `icon` as a glyph, or `{}` named after the folder) into a folder whose realpath passes the same
 `sessionCwdAllowed` check as a session cwd, linked-worktree rule included; the write goes to that
 same realpath. A folder that does not exist answers 404 with `code: 'folder-missing'` (`FOLDER_MISSING_CODE`) on
@@ -849,6 +849,14 @@ both `GET` and `PUT`; clients key on the code, because an operator-only route an
 place answers 409 and is never followed or merged; image icons are not written. A successful write
 drops the whole project-resolution cache (it is small), so live sessions regroup on their next info,
 symlinked aliases of the folder included.
+
+**Project registry** (`PROJECTS_ROUTE`, operator only): `POST /v1/projects { dir, name?, glyph? }` registers the
+project `dir` resolves to (200 when it already had a marker, 201 when one was written first, 409 for an unreadable
+marker or a linked worktree whose main has none); `DELETE /v1/projects?root=` drops it. Roots live in `projects.json`
+in the state dir (`projectStore`, the same `ProjectRootsStore` as the archive). `createNamedSession` registers an
+agent's project too. `GET /v1/sessions` carries `projects` (`ProjectEntry`) for operators only: a root that now
+resolves elsewhere is dropped, a gone folder is `missing`, and roots outside the allowed cwd roots are filtered.
+Clients turn them into empty headings via `groupRows({ projects })`.
 
 **Project archive** is the operator-only `PUT /v1/projects/archive { root, archived }` (`PROJECT_ARCHIVE_ROUTE`,
 client `archiveProject`). The key is `projectArchiveKey(info)`: the project's root, else the cwd of a project-less
@@ -2544,17 +2552,17 @@ reaches a browser that already has the old one. Routing needs no server support 
 uses hash history, so only `index.html` is ever requested.
 
 **Agents.** The dashboard creates agents only, and every agent starts inside a project. The header
-button is a split button: the main half (a folder-plus) opens `NewAgentDialog` as **New project** (a
-gateway select when there are several, a required folder, then, for a folder that resolves to no
-project, a project name (empty uses the folder name) and glyph, always written through
-`PUT /v1/projects/identity` before the agent is created; a folder already in a project shows that project's name
-instead, one whose project file cannot be read says so and writes nothing, a gateway without the route (any 404
-without the `folder-missing` code) gets a dim "Project names are unavailable on this gateway" and no marker, and a folder that does not exist says so
-and keeps Create disabled, as it is while the folder's identity loads), the menu holds
-New project and Past agents. A project heading's `+` opens the same dialog as **New agent**, its
-gateway and folder fixed. Both carry the agent fields (a required name, profile, permission mode,
-model, effort, first prompt, the context-reset and sleep toggles, join a team, Private or
-Shared). The
+button is a split button: the main half (a folder-plus) opens `NewProjectDialog` (a gateway select when there
+are several, a required folder, then, for a folder that resolves to no project, a project name (empty uses the
+folder name) and glyph), which posts `POST /v1/projects` and creates no agent. A folder already in a project shows
+that project's name and the button lists it; one whose project file cannot be read says so; a gateway without the
+identity route (any 404 without the `folder-missing` code) gets a dim "Project names are unavailable on this
+gateway"; a folder that does not exist says so and keeps Create disabled, as it is while the folder's identity
+loads. The menu holds New project and Past agents. `useSessions` reads `listSessionsAndProjects`, and the sidebar
+passes the projects to `SessionBrowser`, so an empty project gets a heading with a remove X (`DELETE
+/v1/projects`). A project heading's `+` opens `NewAgentDialog`, its gateway and folder fixed (a required name,
+profile, permission mode, model, effort, first prompt, the context-reset and sleep toggles, join a team, Private
+or Shared). The
 sharing select defaults the way the gateway would (`newAgentSharing`: profile `defaults.sharing`,
 then `GatewayMeta.agents.sharing`) and is greyed when the gateway disallows sharing or a team is
 chosen; joining a lead of another owner needs a ticked "Join across owners" (`crossOwner`).
