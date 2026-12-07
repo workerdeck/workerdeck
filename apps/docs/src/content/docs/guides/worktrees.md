@@ -32,7 +32,7 @@ agent from a project header uses the primary checkout.
 Web and VS Code roll the worktree list out under every project heading whose sessions are in a Git
 repository: the heading's branch action toggles slim rows (name, branch, status marks; path, full status and
 homes in a tooltip, a refresh on the primary row), and which headings are open is kept in the view config
-(`openWorktrees`). With only the primary checkout, the rollout says **No other worktrees.** A chip
+(`openWorktrees`). With only the primary checkout, the rollout shows just that row. A chip
 identifies sessions in a linked worktree. iOS and Android share the project grouping but
 have no worktree inventory or archive UI. The project must sit inside the main worktree Git
 lists; a project outside it, like an unknown project, returns 404.

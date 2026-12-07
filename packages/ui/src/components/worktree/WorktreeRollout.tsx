@@ -78,9 +78,6 @@ export function WorktreeRollout({ source, project, className }: WorktreeRolloutP
           onRefresh={() => void load()}
         />
       ) : null}
-      {inventory && inventory.worktrees.every((entry) => entry.primary) ? (
-        <div className="py-1 pl-3.5 text-micro text-fg-4">No other worktrees.</div>
-      ) : null}
     </div>
   )
 }
