@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentResponse, SessionInfo, WorktreeArchivePreflight, WorktreeInventory } from '@workerdeck/protocol'
 import { createWorkerServer } from '../src/index.ts'
-import { parseStatus, parseWorktreeList } from '../src/services/worktrees.ts'
+import { parseStatus, parseWorktreeList } from '../src/services/worktree-parse.ts'
 import { fakeHarness, gatewayFixture, listenOn } from './helpers.ts'
 
 const { servers, stateDir, cleanup } = gatewayFixture('wd-worktrees-')

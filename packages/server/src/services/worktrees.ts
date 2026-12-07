@@ -1,5 +1,3 @@
-import { execFile } from 'node:child_process'
-import { realpathSync } from 'node:fs'
 import { basename } from 'node:path'
 import {
   agentRef,
@@ -14,43 +12,13 @@ import {
 } from '@workerdeck/protocol'
 import type { ServerContext } from '../context.ts'
 import { fail } from '../lib/http.ts'
+import { type ConfigOverrides, filterOverrides, type GitRunner, runGit } from '../lib/safe-git.ts'
+import { realpathOrUndefined } from './git-worktree.ts'
 import { contained } from './host-files.ts'
+import { type ListedWorktree, parseStatus, parseWorktreeList } from './worktree-parse.ts'
 
-const GIT_TIMEOUT_MS = 10_000
 const REMOVE_TIMEOUT_MS = 10 * 60_000
-const GIT_MAX_BUFFER = 8 * 1024 * 1024
 const INVENTORY_TTL_MS = 3_000
-const SAFE_GIT_FLAGS = [
-  '--no-optional-locks',
-  '-c',
-  'core.fsmonitor=false',
-  '-c',
-  'core.hooksPath=/dev/null',
-  '-c',
-  'status.showUntrackedFiles=normal',
-]
-const FILTER_KEYS_RE = '^filter\\..*\\.(clean|smudge|process)$'
-const TRUSTED_CONFIG_SCOPES = new Set(['system', 'global', 'command'])
-const GIT_ENV_DROPPED = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_CEILING_DIRECTORIES']
-
-export type GitResult = { ok: boolean; code: number | null; stdout: string; stderr: string }
-
-export type ConfigOverrides = ReadonlyArray<readonly [key: string, value: string]>
-
-export type GitOptions = { timeoutMs?: number; config?: ConfigOverrides }
-
-export type GitRunner = (cwd: string, args: readonly string[], options?: GitOptions) => Promise<GitResult>
-
-type ListedWorktree = {
-  path: string
-  listed: string
-  primary: boolean
-  bare: boolean
-  head?: string
-  branch?: string
-  locked?: { reason?: string }
-  prunable: boolean
-}
 
 type GitView = {
   main: string
@@ -61,34 +29,6 @@ type GitView = {
 type ViewedWorktree = ListedWorktree & { overrides?: ConfigOverrides; status?: WorktreeStatus; inPrimary?: boolean }
 
 type Occupant = { cwd: string }
-
-export function runGit(cwd: string, args: readonly string[], options: GitOptions = {}): Promise<GitResult> {
-  const env: NodeJS.ProcessEnv = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' }
-  for (const key of GIT_ENV_DROPPED) {
-    delete env[key]
-  }
-  // Keys travel verbatim through GIT_CONFIG_KEY_n, where `-c` would split a name containing `=`; child gits inherit them.
-  const base = Number.parseInt(env.GIT_CONFIG_COUNT ?? '', 10) || 0
-  const config = options.config ?? []
-  config.forEach(([key, value], i) => {
-    env[`GIT_CONFIG_KEY_${base + i}`] = key
-    env[`GIT_CONFIG_VALUE_${base + i}`] = value
-  })
-  if (config.length > 0) {
-    env.GIT_CONFIG_COUNT = String(base + config.length)
-  }
-  return new Promise((resolve) => {
-    execFile(
-      'git',
-      [...SAFE_GIT_FLAGS, ...args],
-      { cwd, env, timeout: options.timeoutMs ?? GIT_TIMEOUT_MS, maxBuffer: GIT_MAX_BUFFER, encoding: 'utf8' },
-      (error, stdout, stderr) => {
-        const code = error ? (typeof error.code === 'number' ? error.code : null) : 0
-        resolve({ ok: !error, code, stdout, stderr })
-      },
-    )
-  })
-}
 
 export class WorktreeService {
   readonly #ctx: ServerContext
@@ -156,7 +96,7 @@ export class WorktreeService {
     if (preflight.refusals.length > 0) {
       fail(409, `the worktree cannot be archived: ${preflight.refusals.join(', ')}`, undefined, { preflight })
     }
-    const key = canonical(project) ?? project
+    const key = realpathOrUndefined(project) ?? project
     const view = await this.#view(key, false)
     const target = findListed(view, path)
     const removed = await this.#git(view.main, ['worktree', 'remove', target.listed], {
@@ -187,7 +127,7 @@ export class WorktreeService {
   }
 
   async #occupants(project: string): Promise<Occupants> {
-    const wanted = canonical(project) ?? project
+    const wanted = realpathOrUndefined(project) ?? project
     const ctx = this.#ctx
     const live = ctx.registry.list().map((info) => ctx.projects.withProject(info))
     const records = new Map((await ctx.records.list()).map((record) => [record.id, record]))
@@ -196,7 +136,7 @@ export class WorktreeService {
     let known = false
     for (const info of live) {
       known ||= info.project?.root === wanted
-      const cwd = canonical(info.cwd)
+      const cwd = realpathOrUndefined(info.cwd)
       if (cwd) {
         homes.push({ ...liveHome(info), cwd })
       }
@@ -208,7 +148,7 @@ export class WorktreeService {
       const record = records.get(agent.id)
       const last = record?.conversations.at(-1)
       const effective = (record?.running ?? record?.requested)?.cwd || last?.cwd || agent.config.cwd
-      const cwd = effective ? canonical(effective) : undefined
+      const cwd = effective ? realpathOrUndefined(effective) : undefined
       if (!cwd) {
         continue
       }
@@ -226,7 +166,7 @@ export class WorktreeService {
       fail(404, 'no session or agent belongs to that project')
     }
     const shells = (ctx.shells?.running() ?? []).flatMap((shell) => {
-      const realCwd = canonical(shell.cwd)
+      const realCwd = realpathOrUndefined(shell.cwd)
       return realCwd ? [{ id: shell.id, sessionId: shell.sessionId, label: shell.label, cwd: shell.cwd, realCwd }] : []
     })
     return { project: wanted, homes, shells }
@@ -266,7 +206,7 @@ export class WorktreeService {
         if (entry.prunable || entry.bare) {
           return entry
         }
-        const overrides = await this.#filterOverrides(entry.path)
+        const overrides = await filterOverrides(this.#git, entry.path)
         if (!overrides) {
           return entry
         }
@@ -275,25 +215,6 @@ export class WorktreeService {
       }),
     )
     return { main: primary.path, ...(primary.head ? { primaryHead: primary.head } : {}), worktrees: read.filter((entry) => !entry.bare) }
-  }
-
-  // Filter drivers a repository declares for itself run on `status`; an empty override keeps them from running here.
-  async #filterOverrides(path: string): Promise<ConfigOverrides | undefined> {
-    const result = await this.#git(path, ['config', '--show-scope', '-z', '--get-regexp', FILTER_KEYS_RE])
-    if (!result.ok) {
-      return result.code === 1 ? [] : undefined
-    }
-    const names = new Set<string>()
-    const fields = result.stdout.split('\0')
-    for (let i = 0; i + 1 < fields.length; i += 2) {
-      const key = fields[i + 1]!.split('\n')[0]!
-      if (!TRUSTED_CONFIG_SCOPES.has(fields[i]!)) {
-        names.add(key.slice('filter.'.length, key.lastIndexOf('.')))
-      }
-    }
-    return [...names].flatMap((name) =>
-      ['clean', 'smudge', 'process', 'required'].map((key) => [`filter.${name}.${key}`, key === 'required' ? 'false' : ''] as const),
-    )
   }
 
   async #status(path: string, config: ConfigOverrides): Promise<WorktreeStatus | undefined> {
@@ -354,7 +275,7 @@ function liveHome(info: SessionInfo): WorktreeHome {
 }
 
 function findListed(view: GitView, path: string): ViewedWorktree {
-  const wanted = canonical(path) ?? path
+  const wanted = realpathOrUndefined(path) ?? path
   const found = view.worktrees.find((entry) => entry.path === wanted || entry.listed === path)
   if (!found) {
     fail(404, 'git lists no such worktree for that project')
@@ -372,64 +293,6 @@ function deepestContaining(paths: readonly string[], cwd: string): string | unde
   return best
 }
 
-export function parseWorktreeList(output: string): ListedWorktree[] {
-  const entries: ListedWorktree[] = []
-  let current: ListedWorktree | undefined
-  for (const field of output.split('\0')) {
-    if (field === '') {
-      current = undefined
-      continue
-    }
-    const space = field.indexOf(' ')
-    const key = space === -1 ? field : field.slice(0, space)
-    const value = space === -1 ? undefined : field.slice(space + 1)
-    if (key === 'worktree' && value !== undefined) {
-      current = { path: canonical(value) ?? value, listed: value, primary: entries.length === 0, bare: false, prunable: false }
-      entries.push(current)
-      continue
-    }
-    if (!current) {
-      continue
-    }
-    if (key === 'HEAD' && value && !/^0+$/.test(value)) {
-      current.head = value
-    } else if (key === 'branch' && value) {
-      current.branch = value.replace(/^refs\/heads\//, '')
-    } else if (key === 'bare') {
-      current.bare = true
-    } else if (key === 'locked') {
-      current.locked = value ? { reason: value } : {}
-    } else if (key === 'prunable') {
-      current.prunable = true
-    }
-  }
-  return entries
-}
-
-export function parseStatus(output: string): WorktreeStatus {
-  let dirty = false
-  let untracked = false
-  let upstream: WorktreeStatus['upstream']
-  const fields = output.split('\0')
-  for (let i = 0; i < fields.length; i++) {
-    const field = fields[i]!
-    if (field.startsWith('# branch.ab ')) {
-      const match = /^# branch\.ab \+(\d+) -(\d+)$/.exec(field)
-      if (match) {
-        upstream = { ahead: Number(match[1]), behind: Number(match[2]) }
-      }
-    } else if (field.startsWith('1 ') || field.startsWith('u ')) {
-      dirty = true
-    } else if (field.startsWith('2 ')) {
-      dirty = true
-      i++
-    } else if (field.startsWith('? ')) {
-      untracked = true
-    }
-  }
-  return { dirty, untracked, ...(upstream ? { upstream } : {}) }
-}
-
 function firstLine(text: string): string | undefined {
   return (
     text
@@ -437,12 +300,4 @@ function firstLine(text: string): string | undefined {
       .map((line) => line.trim())
       .find((line) => line !== '') || undefined
   )
-}
-
-function canonical(path: string): string | undefined {
-  try {
-    return realpathSync(path)
-  } catch {
-    return undefined
-  }
 }
