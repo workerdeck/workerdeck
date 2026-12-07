@@ -316,12 +316,6 @@ export function unpricedModels(byModel: ByModel, pricing: PricingTable = DEFAULT
   return Object.keys(byModel).filter((model) => rateFor(model, pricing) === undefined)
 }
 
-// Rate limits meter fresh input, output and cache writes; a cache read is nearly free to serve and does not
-// count against a plan window, which is why quota burn and API-equivalent cost diverge on an agentic workload.
-export function meteredCost(cost: CostBreakdown): number {
-  return cost.input + cost.output + cost.cacheWrite
-}
-
 export type SubscriptionComparison = {
   weeklyUsd: number
   monthlyUsd: number

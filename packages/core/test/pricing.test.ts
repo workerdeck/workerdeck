@@ -11,7 +11,6 @@ import {
   costOfByModel,
   emptyTokenUsage,
   mergeByModel,
-  meteredCost,
   mergePricing,
   pricingAgeNote,
   rateFor,
@@ -168,14 +167,6 @@ describe('accumulation', () => {
 
   it('counts every token kind in the total', () => {
     expect(totalTokens({ input: 1, output: 2, cacheWrite5m: 3, cacheWrite1h: 4, cacheRead: 5 })).toBe(15)
-  })
-})
-
-describe('meteredCost', () => {
-  it('excludes cache reads, which a plan window does not meter', () => {
-    const cost = costOf({ input: 1_000_000, output: 1_000_000, cacheWrite5m: 0, cacheWrite1h: 0, cacheRead: 100_000_000 }, 'claude-opus-5')
-    expect(meteredCost(cost)).toBeCloseTo(30)
-    expect(cost.total).toBeGreaterThan(meteredCost(cost))
   })
 })
 

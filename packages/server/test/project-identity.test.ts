@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { ProjectIdentity, SessionInfo } from '@workerdeck/protocol'
+import type { CreateProjectResponse, ProjectIdentity, SessionInfo } from '@workerdeck/protocol'
 import { createWorkerServer } from '../src/index.ts'
 import { fakeHarness, gatewayFixture, listenOn } from './helpers.ts'
 
@@ -35,8 +35,8 @@ async function call<T>(url: string, path: string, method = 'GET', body?: unknown
   return { status: res.status, body: (await res.json()) as T }
 }
 
-function put(url: string, body: unknown) {
-  return call<ProjectIdentity & { error?: string }>(url, '/projects/identity', 'PUT', body)
+function create(url: string, body: unknown) {
+  return call<CreateProjectResponse & { error?: string }>(url, '/projects', 'POST', body)
 }
 
 describe('project identity route', () => {
@@ -50,32 +50,28 @@ describe('project identity route', () => {
     const before = await call<ProjectIdentity>(url, `/projects/identity?dir=${encodeURIComponent(dir)}`)
     expect(before.body).toEqual({ dir, marker: false })
 
-    const written = await put(url, { dir, name: '  Atlas  ', glyph: 'rocket' })
+    const written = await create(url, { dir, name: '  Atlas  ', glyph: 'rocket' })
     expect(written.status).toBe(201)
-    expect(written.body).toMatchObject({
-      dir,
-      marker: true,
-      project: { name: 'Atlas', root: dir, icon: { type: 'glyph', name: 'rocket' } },
-    })
+    expect(written.body).toMatchObject({ created: true, project: { name: 'Atlas', root: dir, icon: { type: 'glyph', name: 'rocket' } } })
     expect(JSON.parse(readFileSync(join(dir, '.workerdeck.json'), 'utf8'))).toEqual({ name: 'Atlas', icon: 'rocket' })
 
     const listed = await call<{ sessions: SessionInfo[] }>(url, '/sessions')
     expect(listed.body.sessions.find((s) => s.id === created.body.session.id)?.project).toMatchObject({ name: 'Atlas' })
   })
 
-  it('refuses an existing project file, a symlinked one, and never follows the link', async () => {
+  it('keeps an existing project file, refuses a symlinked one, and never follows the link', async () => {
     const { root, outside, url } = await fixture()
     const taken = join(root, 'taken')
     mkdirSync(taken)
     writeFileSync(join(taken, '.workerdeck.json'), '{"name":"Kept"}')
-    expect((await put(url, { dir: taken, name: 'New' })).status).toBe(409)
+    expect(await create(url, { dir: taken, name: 'New' })).toMatchObject({ status: 200, body: { created: false } })
     expect(readFileSync(join(taken, '.workerdeck.json'), 'utf8')).toBe('{"name":"Kept"}')
 
     const linked = join(root, 'linked')
     mkdirSync(linked)
     const target = join(outside, 'target.json')
     symlinkSync(target, join(linked, '.workerdeck.json'))
-    expect((await put(url, { dir: linked, name: 'New' })).status).toBe(409)
+    expect((await create(url, { dir: linked, name: 'New' })).status).toBe(409)
     expect(existsSync(target)).toBe(false)
     expect(lstatSync(join(linked, '.workerdeck.json')).isSymbolicLink()).toBe(true)
   })
@@ -86,33 +82,33 @@ describe('project identity route', () => {
     writeFileSync(file, '')
     const escape = join(root, 'escape')
     symlinkSync(outside, escape)
-    expect((await put(url, { dir: outside, name: 'X' })).status).toBe(403)
-    expect((await put(url, { dir: escape, name: 'X' })).status).toBe(403)
-    expect((await put(url, { dir: 'relative', name: 'X' })).status).toBe(400)
-    expect((await put(url, { dir: join(root, 'missing'), name: 'X' })).status).toBe(404)
+    expect((await create(url, { dir: outside, name: 'X' })).status).toBe(403)
+    expect((await create(url, { dir: escape, name: 'X' })).status).toBe(403)
+    expect((await create(url, { dir: 'relative', name: 'X' })).status).toBe(400)
+    expect((await create(url, { dir: join(root, 'missing'), name: 'X' })).status).toBe(404)
     const missing = await call<{ code?: string }>(url, `/projects/identity?dir=${encodeURIComponent(join(root, 'missing'))}`)
     expect([missing.status, missing.body.code]).toEqual([404, 'folder-missing'])
-    expect((await put(url, { dir: file, name: 'X' })).status).toBe(400)
-    expect((await put(url, { dir: root, name: 'x'.repeat(81) })).status).toBe(400)
-    expect((await put(url, { dir: root, name: 'a\nb' })).status).toBe(400)
-    expect((await put(url, { dir: root, glyph: './icon.png' })).status).toBe(400)
-    expect((await put(url, { dir: root, glyph: 7 })).status).toBe(400)
+    expect((await create(url, { dir: file, name: 'X' })).status).toBe(400)
+    expect((await create(url, { dir: root, name: 'x'.repeat(81) })).status).toBe(400)
+    expect((await create(url, { dir: root, name: 'a\nb' })).status).toBe(400)
+    expect((await create(url, { dir: root, glyph: './icon.png' })).status).toBe(400)
+    expect((await create(url, { dir: root, glyph: 7 })).status).toBe(400)
     expect(existsSync(join(root, '.workerdeck.json'))).toBe(false)
     expect((await call(url, `/projects/identity?dir=${encodeURIComponent(outside)}`)).status).toBe(403)
   })
 
-  it('writes an empty identity named after the folder, and refuses a second write', async () => {
+  it('writes an empty identity named after the folder, and lists it on a second call', async () => {
     const { root, url } = await fixture()
     const dir = join(root, 'plain-folder')
     mkdirSync(dir)
-    const written = await put(url, { dir })
+    const written = await create(url, { dir })
     expect(written.status).toBe(201)
-    expect(written.body).toMatchObject({ marker: true, project: { name: 'plain-folder', root: realpathSync(dir) } })
+    expect(written.body).toMatchObject({ project: { name: 'plain-folder', root: realpathSync(dir) } })
     expect(readFileSync(join(dir, '.workerdeck.json'), 'utf8')).toBe('{}\n')
-    expect((await put(url, { dir })).status).toBe(409)
+    expect((await create(url, { dir })).status).toBe(200)
   })
 
-  it('accepts a linked worktree of a repository inside the roots', async () => {
+  it('sends a linked worktree to its main worktree', async () => {
     const { root, outside, url } = await fixture()
     const repo = join(root, 'repo')
     mkdirSync(repo)
@@ -125,8 +121,7 @@ describe('project identity route', () => {
     git(repo, 'commit', '-q', '--allow-empty', '-m', 'init')
     const linked = join(outside, 'feat')
     git(repo, 'worktree', 'add', '-q', '-b', 'wd/feat', linked)
-    const written = await put(url, { dir: linked, glyph: 'zap' })
-    expect(written.status).toBe(201)
-    expect(JSON.parse(readFileSync(join(linked, '.workerdeck.json'), 'utf8'))).toEqual({ icon: 'zap' })
+    expect((await create(url, { dir: linked, glyph: 'zap' })).status).toBe(409)
+    expect(existsSync(join(linked, '.workerdeck.json'))).toBe(false)
   })
 })

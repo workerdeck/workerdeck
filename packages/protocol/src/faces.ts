@@ -148,10 +148,6 @@ export function agentFaceError(value: unknown, patch = false): string | undefine
   return undefined
 }
 
-export function isAgentFace(value: unknown): value is AgentFace {
-  return agentFaceError(value) === undefined
-}
-
 export function mergeAgentFace(face: AgentFace, patch: AgentFacePatch): AgentFace {
   const next: AgentFace = { ...face }
   if (patch.backdrop) {

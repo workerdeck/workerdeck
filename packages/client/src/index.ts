@@ -3,7 +3,6 @@ import type {
   WorktreeArchivePreflight,
   WorktreeArchiveRequest,
   WorktreeInventory,
-  AgentInfo,
   AgentResponse,
   CompleteAccountRequest,
   CompleteAccountResponse,
@@ -67,7 +66,6 @@ import type {
   CreateProjectRequest,
   CreateProjectResponse,
   ListSessionsResponse,
-  ProjectIdentityRequest,
   SessionSettingsPatch,
   UpdateSessionResponse,
 } from '@workerdeck/protocol'
@@ -235,7 +233,6 @@ export class WorkerDeckClient {
   async listSessionFiles(sessionId: string): Promise<SessionFileInfo[]> {
     return await this.#pick<ListSessionFilesResponse['files']>('GET', this.#sess(sessionId, '/files'), 'files')
   }
-
   async fetchSessionFile(sessionId: string, path: string): Promise<string> {
     const res = await this.#callRaw(this.sessionFileUrl(sessionId, path), { headers: this.#options.headers }, 'GET file failed')
     return await res.text()
@@ -277,11 +274,6 @@ export class WorkerDeckClient {
 
   async projectIcon(sessionId: string): Promise<Blob> {
     return await this.#blob(this.projectIconUrl(sessionId), 'project icon request failed')
-  }
-
-  // Operator-only: a gateway without agents, or a scoped caller, answers 404.
-  async listAgents(): Promise<AgentInfo[]> {
-    return await this.#pick('GET', '/agents', 'agents')
   }
 
   // Deleted agents, kept for their conversation history.
@@ -410,11 +402,6 @@ export class WorkerDeckClient {
 
   async projectIdentity(dir: string): Promise<ProjectIdentity> {
     return await this.#call('GET', `/projects/identity${query({ dir })}`)
-  }
-
-  // Refused with 409 when `dir` already holds a project file; the gateway never overwrites one.
-  async writeProjectIdentity(request: ProjectIdentityRequest): Promise<ProjectIdentity> {
-    return await this.#call('PUT', '/projects/identity', request)
   }
 
   // `root` is `projectArchiveKey(info)`: a project's root, or a project-less session's cwd.
@@ -550,11 +537,6 @@ export class WorkerDeckClient {
   async queueStats(): Promise<QueueStats> {
     return await this.#pick('GET', '/queue', 'stats')
   }
-
-  async listShells(sessionId: string): Promise<ShellInfo[]> {
-    return await this.#pick('GET', this.#sess(sessionId, '/shells'), 'shells')
-  }
-
   async getShell(sessionId: string, shellId: string): Promise<ShellInfo> {
     return await this.#pick('GET', this.#shell(sessionId, shellId), 'shell')
   }

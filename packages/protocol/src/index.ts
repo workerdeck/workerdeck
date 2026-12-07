@@ -918,7 +918,6 @@ export function projectRouteFailure(error: unknown): 'missing' | 'unsupported' |
 export const PROJECT_NAME_MAX = 80
 export const PROJECT_GLYPH_MAX = 64
 
-export type ProjectIdentityRequest = { dir: string; name?: string; glyph?: string }
 
 // `marker` is whether `dir` itself holds a `.workerdeck.json`; `project` is what a session in `dir` resolves to,
 // which may come from a marker further up.

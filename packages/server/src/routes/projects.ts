@@ -11,16 +11,10 @@ import { PROJECT_FILE } from '../services/project-info.ts'
 const MAX_ROOT_CHARS = 4096
 
 export async function handleProjectIdentity(ctx: ServerContext, req: IncomingMessage, res: ServerResponse): Promise<void> {
-  requireMethod(req, 'GET', 'PUT')
-  if (req.method === 'GET') {
-    const dir = new URL(req.url ?? '/', 'http://internal').searchParams.get('dir')
-    allowedDir(ctx, dir)
-    json(res, 200, ctx.projects.identity(dir!))
-    return
-  }
-  const body = await readJsonBody(req, ctx.maxBodyBytes)
-  const dir = allowedDir(ctx, body.dir)
-  json(res, 201, ctx.projects.writeIdentity(dir, identityFields(body)))
+  requireMethod(req, 'GET')
+  const dir = new URL(req.url ?? '/', 'http://internal').searchParams.get('dir')
+  allowedDir(ctx, dir)
+  json(res, 200, ctx.projects.identity(dir!))
 }
 
 // `POST` registers the project `dir` resolves to (200), writing its marker first when there is none (201).

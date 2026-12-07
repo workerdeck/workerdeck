@@ -8,7 +8,7 @@ import WebSocket from 'ws'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import {
   AGENT_SLEEP_AFTER_MS_DEFAULT,
-  isAgentFace,
+  agentFaceError,
   projectSwatch,
   rollFace,
   type AgentFace,
@@ -115,7 +115,7 @@ describe('agents', () => {
     expect(created.status).toBe(201)
     const { agent, session } = created.body
     expect(agent).toMatchObject({ name: 'Atlas', id: session!.id, face: { v: 1 } })
-    expect(isAgentFace(agent.face)).toBe(true)
+    expect(agentFaceError(agent.face)).toBeUndefined()
     expect(agent).not.toHaveProperty('avatarSeed')
     expect(session!.agent).toEqual({ id: agent.id, name: 'Atlas', face: agent.face })
 
@@ -403,7 +403,7 @@ describe('agents', () => {
     const again = await call<AgentResponse>(base, `/agents/${agent.id}/avatar`, 'POST', { seed: 'otter' })
     expect(again.body.agent.face).toEqual(chosen.body.agent.face)
     const random = await call<AgentResponse>(base, `/agents/${agent.id}/avatar`, 'POST', {})
-    expect(isAgentFace(random.body.agent.face)).toBe(true)
+    expect(agentFaceError(random.body.agent.face)).toBeUndefined()
     const face: AgentFace = { v: 1, tile: { shape: 'boxy', color: 'steel' }, eyes: { kind: 'slit', color: 'teal/glow' } }
     expect((await call<AgentResponse>(base, `/agents/${agent.id}/avatar`, 'POST', { face })).body.agent.face).toEqual(face)
     expect((await call(base, `/agents/${agent.id}/avatar`, 'POST', { face: { v: 1, eyes: { kind: 'laser' } } })).status).toBe(400)
