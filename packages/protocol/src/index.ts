@@ -923,6 +923,25 @@ export function isProjectGlyph(name: string): boolean {
 }
 
 export const PROJECT_ARCHIVE_ROUTE = '/projects/archive'
+export const PROJECTS_ROUTE = '/projects'
+
+// A project the gateway keeps a heading for, agents or not. `missing`: its folder is gone; it can still be removed.
+export type ProjectEntry = {
+  root: string
+  name: string
+  shortcode?: string
+  icon?: ProjectIcon
+  archived?: true
+  missing?: true
+}
+
+export type CreateProjectRequest = { dir: string; name?: string; glyph?: string }
+// `created` false: `dir` already belonged to `project` (perhaps as a subfolder), which is now kept as a heading.
+export type CreateProjectResponse = { project: ProjectEntry; created: boolean }
+
+export function projectsQuery(root: string): string {
+  return `?root=${encodeURIComponent(root)}`
+}
 
 // `root` is a project's root, or the cwd of a project-less session; the folder need not exist.
 export type ProjectArchiveRequest = { root: string; archived: boolean }
@@ -1252,7 +1271,8 @@ export type SdkSessionSummary = {
 
 export type SessionFileInfo = { path: string; bytes: number }
 export type ListSessionFilesResponse = { files: SessionFileInfo[] }
-export type ListSessionsResponse = { sessions: SessionInfo[] }
+// `projects` only for an operator: the registered projects, so a heading with no agents still draws.
+export type ListSessionsResponse = { sessions: SessionInfo[]; projects?: ProjectEntry[] }
 export type CreateSessionResponse = { session: SessionInfo }
 export type GetSessionResponse = { session: SessionInfo }
 

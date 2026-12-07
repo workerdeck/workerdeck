@@ -9,6 +9,7 @@ import {
   type ResolvePermissionRequest,
   type SessionAgentRequest,
   type SessionInfo,
+  type ListSessionsResponse,
   type UpdateSessionRequest,
   type UpdateSessionResponse,
 } from '@workerdeck/protocol'
@@ -27,6 +28,7 @@ import { handleConversations } from './conversations.ts'
 import { handleMcp } from './mcp.ts'
 import { handleProducedFiles } from './produced-files.ts'
 import { handleProjectIcon } from './project-icon.ts'
+import { registeredProjects } from './projects.ts'
 import { createNamedSession, editSettings, endSession, identityOf, retireAgent, updateIdentity } from './named-sessions.ts'
 import { listSessions, requireLive, resolveSession, sessionInfoOf, withStoredFailure, type ResolvedSession } from './session-lookup.ts'
 import { HUMAN_SETTER, type GoalChange } from '../services/goals.ts'
@@ -165,7 +167,8 @@ async function handleCollection(ctx: ServerContext, req: IncomingMessage, res: S
     const sessions = await listSessions(ctx, new URL(req.url ?? '', 'http://x').searchParams.get('closed') === '1')
     json(res, 200, {
       sessions: sessions.filter((session) => authSvc.canSee(auth, session)).map((session) => projects.withProject(session)),
-    })
+      ...(authSvc.isOperator(auth) ? { projects: registeredProjects(ctx) } : {}),
+    } satisfies ListSessionsResponse)
     return
   }
   const body = await readJsonBody(req, ctx.maxBodyBytes)

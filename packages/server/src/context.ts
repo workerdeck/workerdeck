@@ -23,7 +23,7 @@ import type { ProducedFileStore } from './services/produced-files.ts'
 import type { ProfileService } from './services/profiles.ts'
 import type { PromptAcks } from './services/prompt-acks.ts'
 import type { ProjectInfoService } from './services/project-info.ts'
-import type { ProjectArchive } from './services/project-archive.ts'
+import type { ProjectRoots } from './services/project-roots.ts'
 import type { SessionRegistry } from './services/registry.ts'
 import type { SessionFactory } from './services/session-factory.ts'
 import type { SessionRecords } from './services/session-records.ts'
@@ -63,7 +63,8 @@ export type ServerContext = {
   bridge: BridgeHub
   promptAcks: PromptAcks
   projects: ProjectInfoService
-  projectArchive: ProjectArchive
+  projectArchive: ProjectRoots
+  projectRegistry: ProjectRoots
   queue: JobQueue | undefined
   attachmentStore: AttachmentStore
   producedFiles: ProducedFileStore

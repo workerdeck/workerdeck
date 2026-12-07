@@ -14,7 +14,7 @@ import { fail } from '../lib/http.ts'
 import { cwdAllowed } from '../lib/profile-env.ts'
 import { contained, readContained } from './host-files.ts'
 
-const PROJECT_FILE = '.workerdeck.json'
+export const PROJECT_FILE = '.workerdeck.json'
 const MAX_PROJECT_FILE_BYTES = 64 * 1024
 export const MAX_PROJECT_ICON_BYTES = 512 * 1024
 const SHORTCODE_RE = /^[A-Z0-9]{2,5}$/
@@ -74,6 +74,11 @@ export class ProjectInfoService {
       return undefined
     }
     return this.#resolve(cwd).icon
+  }
+
+  inLinkedWorktree(dir: string): boolean {
+    const { worktree } = this.#resolve(dir)
+    return worktree !== undefined && !worktree.primary
   }
 
   identity(dir: string): ProjectIdentity {

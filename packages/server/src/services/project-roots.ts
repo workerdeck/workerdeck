@@ -1,11 +1,11 @@
 import { readJsonOrSync, writeJsonAtomicSync } from '../lib/atomic-file.ts'
 
-export type ProjectArchiveStore = {
+export type ProjectRootsStore = {
   list(): string[]
   save(roots: string[]): void
 }
 
-export function createMemoryProjectArchiveStore(seed: string[] = []): ProjectArchiveStore {
+export function createMemoryProjectRootsStore(seed: string[] = []): ProjectRootsStore {
   let roots = [...seed]
   return {
     list: () => [...roots],
@@ -15,7 +15,7 @@ export function createMemoryProjectArchiveStore(seed: string[] = []): ProjectArc
   }
 }
 
-export function createFileProjectArchiveStore(path: string): ProjectArchiveStore {
+export function createFileProjectRootsStore(path: string): ProjectRootsStore {
   return {
     list: () => {
       const parsed = readJsonOrSync(path, [])
@@ -25,13 +25,17 @@ export function createFileProjectArchiveStore(path: string): ProjectArchiveStore
   }
 }
 
-export class ProjectArchive {
-  readonly #store: ProjectArchiveStore
+export class ProjectRoots {
+  readonly #store: ProjectRootsStore
   readonly #roots: Set<string>
 
-  constructor(store: ProjectArchiveStore = createMemoryProjectArchiveStore()) {
+  constructor(store: ProjectRootsStore = createMemoryProjectRootsStore()) {
     this.#store = store
     this.#roots = new Set(store.list())
+  }
+
+  list(): string[] {
+    return [...this.#roots].sort()
   }
 
   has(root: string): boolean {

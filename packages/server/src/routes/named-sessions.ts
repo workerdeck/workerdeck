@@ -2,6 +2,7 @@ import type { SessionRunnerConfig } from '@workerdeck/core'
 import {
   errorMessage,
   isSharing,
+  projectArchiveKey,
   projectSwatch,
   rollFace,
   type AgentConfig,
@@ -80,6 +81,10 @@ export async function createNamedSession(
         agent = await createIdentity(ctx, stamped, remoteLead, crossOwner)
       },
     })
+    const root = runner.info().cwd ? ctx.projects.rootFor(runner.info().cwd) : undefined
+    if (root !== undefined) {
+      ctx.projectRegistry.set(projectArchiveKey({ cwd: root }), true)
+    }
     return { agent: agents.get(runner.id) ?? agent!, session: runner.info() }
   } catch (error) {
     if (!agent) {

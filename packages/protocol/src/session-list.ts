@@ -1,6 +1,6 @@
 import { goalCardText } from './goal.ts'
 import { SHELL_PROMOTE_MS } from './index.ts'
-import type { GatewayRelayMeta, SessionInfo, ShellInfo, SubagentInfo } from './index.ts'
+import type { GatewayRelayMeta, ProjectEntry, SessionInfo, ShellInfo, SubagentInfo } from './index.ts'
 
 export type SessionState = 'attention' | 'working' | 'idle' | 'ended'
 
@@ -197,7 +197,45 @@ export type SessionGroup = {
 // `all` is the unfiltered list: a member matched by a filter pulls its lead in from there as a context row.
 // `relayHosts` maps a relay gateway name to this client's host id for it, so a member whose lead lives on another
 // configured gateway (`AgentRef.lead` = `gateway:agentId`) still draws under that lead.
-export type GroupOptions = { gatewayCount?: number; all?: readonly SessionRow[]; relayHosts?: Readonly<Record<string, string>> }
+// `projects` (already through `filterProjects`) adds a heading for each registered project no row draws.
+export type GroupOptions = {
+  gatewayCount?: number
+  all?: readonly SessionRow[]
+  relayHosts?: Readonly<Record<string, string>>
+  projects?: readonly HostProject[]
+}
+
+// A gateway's registered project (`GET /v1/projects`), carried with the host it came from.
+export type HostProject = { hostId: string; hostName: string; local: boolean; entry: ProjectEntry }
+
+export function hostProjectKey(project: Pick<HostProject, 'hostId' | 'entry'>): string {
+  return `${project.hostId}:${normalizePath(project.entry.root)}`
+}
+
+// The registered projects that still draw an empty heading under `config`: archived ones never do, and neither does
+// any while an adapter or state filter asks for sessions.
+export function filterProjects(projects: readonly HostProject[], config: ViewConfig, scope?: WorkspaceScope): HostProject[] {
+  if (config.adapters.length > 0 || config.states.length > 0) {
+    return []
+  }
+  const needle = config.search.trim().toLowerCase()
+  const scoping = scopeActive(config, scope) ? scope : undefined
+  return projects.filter(
+    (project) =>
+      !project.entry.archived &&
+      (config.gateways.length === 0 || config.gateways.includes(project.hostId)) &&
+      (!config.projects?.length || config.projects.includes(hostProjectKey(project))) &&
+      (!scoping ||
+        scoping.roots.some(
+          (root) =>
+            (root.hostId ? root.hostId.toLowerCase() === project.hostId.toLowerCase() : project.local) &&
+            isWithin(root.path, project.entry.root),
+        )) &&
+      (!needle ||
+        project.entry.name.toLowerCase().includes(needle) ||
+        (project.entry.shortcode?.toLowerCase().includes(needle) ?? false)),
+  )
+}
 
 export type HostRelays = Readonly<Record<string, GatewayRelayMeta | undefined>>
 
@@ -395,7 +433,8 @@ export function groupRows(rows: readonly SessionRow[], config: ViewConfig, optio
   const earlier = units.filter(isEarlier)
   const sorted = earlier.length ? units.filter((row) => !isEarlier(row)) : units
   const trailing: SessionGroup[] = earlier.length ? [{ key: 'earlier', label: 'Earlier', rows: earlier, earlier: true }] : []
-  const multiGateway = (options.gatewayCount ?? new Set(rows.map((row) => row.hostId)).size) > 1
+  const multiGateway =
+    (options.gatewayCount ?? new Set([...rows, ...(options.projects ?? [])].map((row) => row.hostId)).size) > 1
   const groups = new Map<string, SessionGroup>()
   const ranks = new Map<string, string>()
   for (const row of sorted) {
@@ -413,6 +452,25 @@ export function groupRows(rows: readonly SessionRow[], config: ViewConfig, optio
         ...(multiGateway ? { gateway: row.hostName, project: projectLabel(row) } : {}),
       })
     }
+  }
+  // Judged on the unfiltered list: a project whose agents a filter hid, or whose only agent draws under a lead
+  // elsewhere, has agents. An ended session outside any agent is not one.
+  const drawn = new Set((options.all ?? rows).filter((row) => !isEarlier(row)).map(projectKey))
+  for (const project of options.projects ?? []) {
+    const key = hostProjectKey(project)
+    if (groups.has(key) || drawn.has(key)) {
+      continue
+    }
+    const label = project.entry.shortcode || project.entry.name
+    ranks.set(key, multiGateway ? `${project.hostName.toLowerCase()}\u0000${label.toLowerCase()}` : label.toLowerCase())
+    groups.set(key, {
+      key,
+      label: multiGateway ? `${project.hostName} ${label}` : label,
+      rows: [],
+      hostId: project.hostId,
+      cwd: project.entry.root,
+      ...(multiGateway ? { gateway: project.hostName, project: label } : {}),
+    })
   }
   return [...[...groups.values()].sort((a, b) => ranks.get(a.key)!.localeCompare(ranks.get(b.key)!)), ...trailing]
 }

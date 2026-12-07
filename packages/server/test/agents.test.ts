@@ -18,7 +18,7 @@ import {
 } from '@workerdeck/protocol'
 import {
   createFileAgentStore,
-  createFileProjectArchiveStore,
+  createFileProjectRootsStore,
   createFileSessionRecordStore,
   createWorkerServer,
   type WorkerServerOptions,
@@ -78,7 +78,7 @@ async function startGateway(dir?: string, { ownQuery, ...extra }: Pick<WorkerSer
           sessions: { store: createFileSessionRecordStore({ dir: join(dir, 'sessions') }) },
           parking: { parkDelayMs: 10 },
           agentStore: createFileAgentStore(join(dir, 'agents.json')),
-          projectArchiveStore: createFileProjectArchiveStore(join(dir, 'archived-projects.json')),
+          projectArchiveStore: createFileProjectRootsStore(join(dir, 'archived-projects.json')),
         }
       : {}),
     buildRunnerConfig: (req) => ({ ...req, queryFn }),

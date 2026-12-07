@@ -37,8 +37,9 @@ import {
   resetGroupOrder,
   visibleShells,
   splitArchived,
+  filterProjects,
 } from '@workerdeck/protocol'
-import type { SessionInfo, SessionRow, ShellInfo, SubagentInfo, ViewConfig, WorkspaceScope } from '@workerdeck/protocol'
+import type { HostProject, SessionInfo, SessionRow, ShellInfo, SubagentInfo, ViewConfig, WorkspaceScope } from '@workerdeck/protocol'
 
 function info(over: Partial<SessionInfo> = {}): SessionInfo {
   return {
@@ -196,6 +197,58 @@ describe('groupRows', () => {
 
   it('returns no groups at all for an empty list', () => {
     expect(groupRows([], config())).toEqual([])
+  })
+  const project = (root: string, name: string, over: Partial<HostProject> = {}): HostProject => ({
+    hostId: 'mac',
+    hostName: 'Mac mini',
+    local: true,
+    entry: { root, name },
+    ...over,
+  })
+
+  it('draws an empty heading for a registered project no agent draws, ranked with the rest', () => {
+    const groups = groupRows([zebra, apple], config(), { projects: [project('/work/mango/', 'mango'), project('/work/zebra', 'Zed')] })
+    expect(groups.map((g) => [g.label, g.rows.length, g.cwd])).toEqual([
+      ['apple', 1, '/work/apple'],
+      ['mango', 0, '/work/mango/'],
+      ['zebra', 1, '/work/zebra'],
+    ])
+    expect(groups[1]).toMatchObject({ key: 'mac:/work/mango', hostId: 'mac' })
+  })
+
+  it('judges empty on the unfiltered list, but an ended session outside any agent does not count', () => {
+    const ended = row({ info: info({ id: 'e', cwd: '/work/mango', status: 'closed', lastActivityAt: 1 }) })
+    const groups = groupRows([apple], config(), { all: [zebra, apple, ended], projects: [project('/work/zebra', 'zebra'), project('/work/mango', 'mango')] })
+    expect(groups.map((g) => g.label)).toEqual(['apple', 'mango'])
+  })
+
+  it('counts a gateway with only empty projects, so headings carry the gateway name', () => {
+    const groups = groupRows([apple], config(), { projects: [project('/srv/web', 'web', { hostId: 'box', hostName: 'Box' })] })
+    expect(groups.map((g) => g.label)).toEqual(['Box web', 'Mac mini apple'])
+  })
+})
+
+describe('filterProjects', () => {
+  const entry = (root: string, name: string, over: Partial<HostProject['entry']> = {}, host = 'mac'): HostProject => ({
+    hostId: host,
+    hostName: host,
+    local: host === 'mac',
+    entry: { root, name, ...over },
+  })
+  const all = [entry('/work/atlas', 'Atlas', { shortcode: 'AT' }), entry('/work/old', 'Old', { archived: true }), entry('/srv/web', 'Web', {}, 'box')]
+
+  it('drops archived projects and every project while an adapter or state filter asks for sessions', () => {
+    expect(filterProjects(all, config()).map((p) => p.entry.name)).toEqual(['Atlas', 'Web'])
+    expect(filterProjects(all, config({ adapters: ['claude'] }))).toEqual([])
+    expect(filterProjects(all, config({ states: ['working'] }))).toEqual([])
+  })
+
+  it('applies the gateway and project facets, the search and the scope to the project itself', () => {
+    expect(filterProjects(all, config({ gateways: ['box'] })).map((p) => p.entry.name)).toEqual(['Web'])
+    expect(filterProjects(all, config({ projects: ['mac:/work/atlas'] })).map((p) => p.entry.name)).toEqual(['Atlas'])
+    expect(filterProjects(all, config({ search: 'at' })).map((p) => p.entry.name)).toEqual(['Atlas'])
+    const scope: WorkspaceScope = { label: 'work', roots: [{ path: '/work' }] }
+    expect(filterProjects(all, config({ scoped: true }), scope).map((p) => p.entry.name)).toEqual(['Atlas'])
   })
 })
 

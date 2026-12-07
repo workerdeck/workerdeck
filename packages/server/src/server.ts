@@ -58,7 +58,7 @@ import { SpendLedger } from './services/spend-ledger.ts'
 import { createRelayLink } from './services/peer-relay.ts'
 import { TeamLinks } from './services/team-links.ts'
 import { createPeerService } from './services/peers.ts'
-import { ProjectArchive } from './services/project-archive.ts'
+import { ProjectRoots } from './services/project-roots.ts'
 import { linkedWorktreeRoot, ProjectInfoService } from './services/project-info.ts'
 import { SessionRegistry } from './services/registry.ts'
 import { OwnerService } from './services/owners.ts'
@@ -197,7 +197,8 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     const name = id === undefined ? undefined : models.find((m) => m.value !== 'default' && modelMatches(m, id))?.displayName
     return name === undefined || name === info.modelName ? info : { ...info, modelName: name }
   }
-  const projectArchive = new ProjectArchive(options.projectArchiveStore)
+  const projectArchive = new ProjectRoots(options.projectArchiveStore)
+  const projectRegistry = new ProjectRoots(options.projectStore)
   const projects = new ProjectInfoService({
     decorate: (info) => {
       const named = withModelName(withConversation(info))
@@ -525,6 +526,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     promptAcks: new PromptAcks(),
     projects,
     projectArchive,
+    projectRegistry,
     queue,
     attachmentStore,
     producedFiles,

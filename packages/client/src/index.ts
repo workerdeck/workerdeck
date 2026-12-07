@@ -64,6 +64,10 @@ import type {
   EraseConversationResponse,
   ProjectIdentity,
   ProjectArchiveRequest,
+  ProjectEntry,
+  CreateProjectRequest,
+  CreateProjectResponse,
+  ListSessionsResponse,
   ProjectIdentityRequest,
   SessionSettingsPatch,
   UpdateSessionResponse,
@@ -73,6 +77,8 @@ import {
   INPUT_CHANGED_CODE,
   PROJECT_ARCHIVE_ROUTE,
   PROJECT_IDENTITY_ROUTE,
+  PROJECTS_ROUTE,
+  projectsQuery,
   projectIdentityQuery,
   UNCONFIRMED_INPUT_CODE,
   WORKTREES_ARCHIVE_ROUTE,
@@ -159,6 +165,13 @@ export class WorkerDeckClient {
 
   async listSessions(): Promise<SessionInfo[]> {
     return await this.#pick('GET', '/sessions', 'sessions')
+  }
+
+  // The same list with the registered projects beside it (an operator's only; absent from an older gateway): one
+  // snapshot, so a heading never flickers between two polls.
+  async listSessionsAndProjects(): Promise<{ sessions: SessionInfo[]; projects: ProjectEntry[] }> {
+    const body = await this.#call<ListSessionsResponse>('GET', '/sessions')
+    return { sessions: body.sessions, projects: body.projects ?? [] }
   }
 
   async getSession(id: string): Promise<SessionInfo> {
@@ -417,6 +430,15 @@ export class WorkerDeckClient {
   // `root` is `projectArchiveKey(info)`: a project's root, or a project-less session's cwd.
   async archiveProject(request: ProjectArchiveRequest): Promise<ProjectArchiveRequest> {
     return await this.#call('PUT', PROJECT_ARCHIVE_ROUTE, request)
+  }
+
+  // Writes the folder's project file when it resolves to no project, then keeps its heading.
+  async createProject(request: CreateProjectRequest): Promise<CreateProjectResponse> {
+    return await this.#call('POST', PROJECTS_ROUTE, request)
+  }
+
+  async removeProject(root: string): Promise<void> {
+    await this.#call('DELETE', `${PROJECTS_ROUTE}${projectsQuery(root)}`)
   }
 
   async worktrees(project: string): Promise<WorktreeInventory> {
