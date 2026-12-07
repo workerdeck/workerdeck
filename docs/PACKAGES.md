@@ -1061,7 +1061,7 @@ with **no roots and no byte cap** because the allowlist is built solely from `fi
 events; a path the *agent* named is not a produced file and stays behind `/fs/*`)
 and `/sessions/:id/mcp`
 (status + reconnect/enable/disable, with each server's `env`/`headers` stripped),
-the host-filesystem routes (`/fs/*`, `routes/fs.ts` over `services/host-files.ts` + `host-file-search.ts` + `host-text-search.ts`, the ripgrep runner behind the NDJSON `/fs/search` - operator
+the host-filesystem routes (`/fs/*`, `routes/fs.ts` over `services/host-files.ts` + `host-file-search.ts` - operator
 privilege; reads follow `allowedCwdRoots` and `hostFiles.roots` only narrows, writes opt in
 separately; realpath-based containment and uniform-404 disclosure, so **do not** reuse
 `cwdAllowed` there - see `docs/GOTCHAS.md` §Host filesystem),
@@ -1438,10 +1438,7 @@ behind catch-up (`src/lib/recap.ts`: `summarizeSince` + `recapLine` - **counted,
 a prose recap would spend a turn on a summary nobody asked for, and would be worst in the
 case that matters most, a session that failed unattended), the composer's two
 companions (`useAttachments` - staging + upload, filtered by the capability record;
-`useHostFileSearch` - `@file` search rooted at the session cwd, self-disabling on a 404), content
-search's headless half (`useHostSearch` over an injected `run`, plus the pure `hostSearchReducer`,
-`hostSearchTree`, `hostSearchRequest` and `matchPreview`; the VS Code Agent Search and any later web
-or native search draw on these, the wire rules `searchGlobs` / `replacementFor` live in `protocol`), the
+`useHostFileSearch` - `@file` search rooted at the session cwd, self-disabling on a 404), the
 workspace's headless half (`useHostFileTree` + the pure `flattenHostTree`; `useOpenFiles` + the
 pure `openFilesReducer`, which keeps `content` (disk) and `draft` (edits) apart and carries each
 tab's `hash`, because `/fs/write` is conditional *always* - a 409 is a **choice** to offer
@@ -2565,7 +2562,7 @@ secret over two transports (login-page cookie for browsers, header for services)
 supplying its own `authenticate` turns the built-in off entirely rather than layering. Option
 precedence is **narrowest wins - flags > env > config file > defaults** for every scalar (`port`,
 `host`, `authKey`, `stateDir`, `web`), but the *list* options deliberately do not all follow it,
-and the split is by what a half-applied value would mean. `allowedOrigins`, `allowedHosts` and
+and the split is by what a half-applied value would mean. `allowedOrigins` and
 `insecureHosts` **merge** flags into the config file's entries: each is one more thing to accept,
 so losing the file's half would silently narrow a gate the operator declared. `corsOrigins` and
 `cwdRoots`/`fsRoots` **replace** when the flag side is non-empty. `--profile` replaces too, and
@@ -2603,7 +2600,7 @@ logins are durable (`auth-sessions.ts` → `<stateDir>/auth-sessions.json`, 0600
 keyed by `HMAC(secret, token)`, which is what makes the file worthless to a reader and makes key
 rotation invalidate every cookie for free - see `docs/GOTCHAS.md`. Loopback
 runs keyless; off loopback the CLI *generates* a key rather than serving open (persisted at
-`<stateDir>/auth-key`, 0600), and only an explicit `--insecure` / `insecureHosts` declaration
+`<stateDir>/auth-key`, 0600), and only an explicit `insecureHosts` declaration
 serves unauthenticated - `insecureHosts` entries double as accepted Host headers. The
 resolve/materialize seam has an assert that must stay: see `docs/GOTCHAS.md`. **A keyless
 gateway still checks where a request came from**: `createCliAuth` (`src/auth/auth.ts`, assembling

@@ -90,9 +90,9 @@ describe('resolveInstanceConfig and the host guard', () => {
     expect(config.allowedHosts).not.toBeNull()
   })
 
-  it('carries --allowed-host and --allowed-origin through', () => {
+  it('carries --insecure-host and --allowed-origin through', () => {
     const config = resolveInstanceConfig(
-      parseArgs(['--allowed-host', 'devbox.local', '--allowed-origin', 'https://ops.example.com']),
+      parseArgs(['--insecure-host', 'devbox.local', '--allowed-origin', 'https://ops.example.com']),
       noConfig,
       {},
     )
@@ -100,9 +100,8 @@ describe('resolveInstanceConfig and the host guard', () => {
     expect(config.auth.allowedOrigins).toEqual(['https://ops.example.com'])
   })
 
-  it('lowercases allowed hosts so they can actually match a Host header', () => {
-    // The fixture is deliberately mixed-case: `hostnameOf` lowercases what the guard compares.
-    const config = resolveInstanceConfig(parseArgs(['--allowed-host', 'DevBox.Local']), noConfig, {})
+  it('lowercases insecure hosts so they can actually match a Host header', () => {
+    const config = resolveInstanceConfig(parseArgs(['--insecure-host', 'DevBox.Local']), noConfig, {})
     const guard = createHostGuard(config.allowedHosts)
     expect(guard(req('devbox.local:8787'))).toBe(true)
   })

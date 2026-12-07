@@ -9,13 +9,12 @@ import type { CliAuthOptions } from './auth/auth.ts'
 
 const CONFIG_BASENAMES = ['workerdeck.config.mjs', 'workerdeck.config.js', 'workerdeck.config.cjs']
 
-export type WorkerDeckConfig = WorkerServerOptions & {
+export type WorkerDeckConfig = Omit<WorkerServerOptions, 'allowUnauthenticated'> & {
   port?: number
   host?: string
   // Ignored entirely when the file also supplies `authenticate`.
   auth?: CliAuthOptions
   stateDir?: string | null
-  allowedHosts?: string[]
   // Binding a listed host waives the auth requirement, and while unauthenticated every entry is also
   // accepted as a Host header. Auth on widens nothing.
   insecureHosts?: string[]
@@ -49,7 +48,6 @@ export type CliFlags = {
   shell?: boolean
   shellAgentWrite?: ShellAgentWriteOption
   allowedOrigins: string[]
-  allowedHosts: string[]
   insecureHosts: string[]
   trustProxy?: boolean
   remote?: boolean
@@ -63,7 +61,6 @@ export type CliFlags = {
   agentSharing?: 'private' | 'shared' | 'never'
   stateDir?: string
   parking?: boolean
-  insecure?: boolean
   web?: boolean
   keepAwake?: KeepAwakeMode
   corsOrigins: string[]
@@ -91,7 +88,6 @@ const SWITCHES = new Map<string, FlagSwitch>([
   ['--remote', (f) => (f.remote = true)],
   ['--require-auth-key', (f) => (f.requireAuthKey = true)],
   ['--no-parking-store', (f) => (f.parking = false)],
-  ['--insecure', (f) => (f.insecure = true)],
   ['--no-web', (f) => (f.web = false)],
   ['--no-keep-awake', (f) => (f.keepAwake = false)],
   ['--open', (f) => (f.open = true)],
@@ -110,7 +106,6 @@ const VALUED = new Map<string, FlagValue>([
   ['--fs-root', (f, v) => f.fsRoots.push(resolve(v))],
   ['--shell-agent-write', (f, v, name) => (f.shellAgentWrite = parseShellAgentWrite(v, name))],
   ['--allowed-origin', (f, v) => f.allowedOrigins.push(v)],
-  ['--allowed-host', (f, v) => f.allowedHosts.push(v)],
   ['--insecure-host', (f, v) => f.insecureHosts.push(v)],
   ['--approval-timeout', (f, v, name) => (f.approvalTimeoutMs = parseDuration(v, name))],
   ['--engine-sleep-after', (f, v, name) => (f.engineSleepAfterMs = parseDuration(v, name) ?? 0)],
@@ -209,7 +204,6 @@ export function parseArgs(argv: string[]): CliFlags {
     cwdRoots: [],
     fsRoots: [],
     allowedOrigins: [],
-    allowedHosts: [],
     insecureHosts: [],
     corsOrigins: [],
   }
@@ -372,7 +366,7 @@ export function resolveInstanceConfig(
 
   const remote = flags.remote ?? (env.WORKERDECK_REMOTE === '1' || env.WORKERDECK_REMOTE === 'true' || loaded.options.remote === true)
   if (remote) {
-    assertRemoteCompatible(host, flags, loaded)
+    assertRemoteCompatible(host, loaded)
   }
 
   const rawPublicUrl = flags.publicUrl ?? (env.WORKERDECK_PUBLIC_URL || undefined) ?? loaded.options.publicUrl
@@ -388,15 +382,10 @@ export function resolveInstanceConfig(
     .toLowerCase()
 
   // An unauthenticated gateway on a routable interface is a shell for anyone who can reach the port, so serving one
-  // takes an explicit opt-out; absent all three of them auth goes on and a key is generated.
+  // takes naming that host in insecureHosts; otherwise auth goes on and a key is generated.
   // Remote mode is the exception: it binds loopback, yet everything it serves arrives from the tailnet through the proxy.
-  if (flags.requireAuthKey && flags.insecure) {
-    throw new ConfigError('--require-auth-key cannot be combined with --insecure')
-  }
   const generateAuthKey =
-    !authKey &&
-    !hostAuthenticates &&
-    (remote || flags.requireAuthKey === true || (!loaded.options.allowUnauthenticated && !isLoopback(host) && !flags.insecure && !insecureHosts.has(bindHost)))
+    !authKey && !hostAuthenticates && (remote || flags.requireAuthKey === true || (!isLoopback(host) && !insecureHosts.has(bindHost)))
 
   const stateDir =
     flags.parking === false || loaded.options.stateDir === null
@@ -428,11 +417,7 @@ export function resolveInstanceConfig(
   const authEnabled = Boolean(authKey) || hostAuthenticates || generateAuthKey
   const allowedHosts = authEnabled
     ? null
-    : new Set([
-        ...LOOPBACK,
-        ...[...flags.allowedHosts, ...(loaded.options.allowedHosts ?? [])].map((name) => name.toLowerCase()),
-        ...insecureHosts,
-      ])
+    : new Set([...LOOPBACK, ...insecureHosts])
 
   const web = flags.web ?? loaded.options.web ?? true
   const keepAwake =
@@ -463,7 +448,6 @@ export function resolveInstanceConfig(
     host: _h,
     auth: _a,
     stateDir: _s,
-    allowedHosts: _ah,
     insecureHosts: _ih,
     webRoot: _w,
     web: _web,
@@ -564,21 +548,13 @@ export function resolveInstanceConfig(
   }
 }
 
-// Every way to open the gateway is refused rather than quietly overridden: a remote gateway that ran keyless because a
-// config file also said `allowUnauthenticated` would be a shell for the whole tailnet.
-function assertRemoteCompatible(host: string, flags: CliFlags, loaded: LoadedConfig): void {
+function assertRemoteCompatible(host: string, loaded: LoadedConfig): void {
   const bindHost = host
     .trim()
     .replace(/^\[|\]$/g, '')
     .toLowerCase()
   if (!isLoopbackHostname(bindHost)) {
     throw new ConfigError(`--remote binds loopback only (tailscale serve publishes it); drop --host ${host}`)
-  }
-  if (flags.insecure) {
-    throw new ConfigError('--remote always requires the key; it cannot be combined with --insecure')
-  }
-  if (loaded.options.allowUnauthenticated) {
-    throw new ConfigError('--remote always requires the key; the config file sets allowUnauthenticated')
   }
   if (loaded.options.auth?.trustProxy === false) {
     throw new ConfigError('--remote runs behind tailscale serve and needs trustProxy; the config file sets it to false')

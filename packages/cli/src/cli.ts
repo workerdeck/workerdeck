@@ -47,8 +47,6 @@ Options
                             WORKERDECK_PUBLIC_URL).
       --allowed-origin <o>  extra origin accepted on browser requests, for when a
                             proxy rewrites Host (repeatable)
-      --allowed-host <name> extra Host header accepted when running without auth
-                            (repeatable; loopback names are always accepted)
       --insecure-host <name>
                             bind host that may serve without auth - no key demanded,
                             none generated - and, while unauthenticated, also
@@ -126,8 +124,6 @@ Options
                             (default: beside the config file, else ~/.workerdeck)
       --no-parking-store    keep parked sessions in memory only; a restart drops them
   -c, --config <path>       config file (default: ./workerdeck.config.mjs)
-      --insecure            allow no-auth on a non-loopback address. Only when
-                            something in front is doing the authenticating.
       --cors-origin <o>     browser origin allowed to call /v1 cross-origin, for a
                             dashboard served elsewhere (repeatable, exact origin, no
                             wildcard; config: corsOrigins). Refused without auth. The

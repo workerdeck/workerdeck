@@ -32,8 +32,7 @@ npx workerdeck pair-link
 
 `--remote` (config `remote: true`, env `WORKERDECK_REMOTE=1`) binds loopback, always requires the
 key (generated into `<state-dir>/auth-key` when you set none) and trusts the `tailscale serve`
-proxy in front of it. It refuses to start combined with `--insecure`, `allowUnauthenticated` or a
-non-loopback `--host`.
+proxy in front of it. It refuses to start with a non-loopback `--host`.
 
 `remote enable` checks that the running gateway is in remote mode and refuses a request without
 the key, then runs `tailscale serve` on port 443, or on the next free port when 443 already serves

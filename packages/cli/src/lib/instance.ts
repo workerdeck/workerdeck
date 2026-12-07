@@ -98,8 +98,7 @@ function createFallback(
       res.end(
         'unrecognised Host header.\n\nThis instance runs without auth, so it only answers to ' +
           'loopback host names and the ones it was told to expect. Declare this name with ' +
-          '--insecure-host <name> (which also lets it be bound without a key) or --allowed-host ' +
-          '<name>, or set --auth-key.\n',
+          '--insecure-host <name> (which also lets it be bound without a key), or set --auth-key.\n',
       )
       return
     }

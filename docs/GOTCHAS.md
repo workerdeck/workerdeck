@@ -2267,9 +2267,9 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
   "handler does not exist"), so removal checks status first. A `--bg` route persists in tailscaled's
   own state across restarts and reboots until removed.
 - **`--remote` forces auth where every other loopback rule waives it.** `generateAuthKey` is true in
-  remote mode whatever `allowUnauthenticated`, `--insecure` or `insecureHosts` say, and those three
-  (plus a non-loopback `--host` and `auth.trustProxy: false`) are refused with a `ConfigError`
-  rather than overridden: a remote gateway that ran keyless would be a shell for the whole tailnet.
+  remote mode whatever `insecureHosts` says, and a non-loopback `--host` or `auth.trustProxy: false` is
+  refused with a `ConfigError` rather than overridden: a remote gateway that ran keyless would be a shell
+  for the whole tailnet.
   `startInstance` asserts it again on the live auth. `allowedHosts` stays `null` (auth is on).
 - **`trustProxy` is what makes the browser login work through `serve`**: without it `expectedOrigin`
   computes `http://127.0.0.1` against the browser's `https://<host>.ts.net` Origin, the cookie loses
@@ -2670,21 +2670,6 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
   directories: as directories that keeps the walk bounded instead of cyclic, as files it guarantees
   every offered path will pass `/fs/read`. It never resolves a path of its own; it is handed an
   already-contained directory.
-- **`/fs/search` is ripgrep, and ripgrep is found, never installed.** `resolveRipgrep` takes
-  `hostFiles.ripgrep`, else the `rg` that `@openai/codex` ships beside its binary (a pinned version
-  with PCRE2, so `--engine auto` handles lookaround), else `rg` on `PATH`; without one the route is
-  501 and `/fs/roots` says `canSearch: false`. There is deliberately no JS fallback (Tobias,
-  2026-11-04).
-- **Search containment is rg's own walk.** The route resolves the start directory like every other
-  `/fs` route, then rg runs with that as its cwd and never gets `--follow`, so a link inside the root
-  is neither descended nor read. `--no-config` keeps an operator's `RIPGREP_CONFIG_PATH` out,
-  `--no-messages` keeps unreadable files from turning a search into an error, and the query always
-  goes in as `--regexp` after the flags so a query starting with `-` is a pattern.
-- **Search output is VS Code's shape, so columns are UTF-16.** rg reports byte offsets into the
-  line; the service converts to UTF-16 columns per match before anything leaves the server, and each
-  line's `text` is a clipped preview (`start` says where it begins), never the whole line. A literal
-  query containing a newline is escaped into a `--multiline` regex: `--fixed-strings` would split it
-  into one pattern per line.
 - These routes are **operator-privileged**: authorized by the auth key alone, outside the agent
   permission flow, which is why writing is its own separate flag.
 

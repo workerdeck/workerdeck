@@ -120,8 +120,8 @@ shared secret over two transports - a login page trades it for an `HttpOnly` coo
 while services send it as a header. Bound off loopback with no key supplied, the instance
 generates one and stores it under its state dir rather than serving open (browser logins persist
 there too, keyed by an HMAC under that secret, so a restart doesn't sign every tab out and
-rotating the secret invalidates them all); the explicit opt-outs
-(`--insecure`, `insecureHosts`) are covered in
+rotating the secret invalidates them all); the explicit opt-out
+(`insecureHosts`) is covered in
 [Run an instance](/workerdeck/docs/getting-started/run-an-instance/#protecting-it).
 
 That split isn't arbitrary. **A browser cannot set a header on a WebSocket handshake**; the

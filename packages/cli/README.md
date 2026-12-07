@@ -37,9 +37,9 @@ worth nothing on its own, and rotating the secret invalidates every outstanding 
 Neither transport authenticates *who* the person is; the secret is a door key. Put an
 identity-aware proxy in front if you need more than that.
 
-**Without `--auth-key`, the instance refuses to bind anything but a loopback address.** An
+**Without `--auth-key`, an instance off loopback generates a key rather than serving open.** An
 unauthenticated gateway on a routable interface is a Claude Code shell for anyone who can reach the
-port. `--insecure` overrides that, for when something in front is doing the authenticating.
+port. `--insecure-host <name>` declares one bind host that may run open anyway.
 
 ## Options
 
@@ -55,7 +55,7 @@ port. `--insecure` overrides that, for when something in front is doing the auth
 | `--state-dir <path>` | `WORKERDECK_STATE_DIR` | beside the config file, else `~/.workerdeck` |
 | `--no-parking-store` | - | durable parking on |
 | `--config <path>` | - | `./workerdeck.config.mjs` |
-| `--insecure`, `--open`, `--help`, `--version` | | |
+| `--open`, `--help`, `--version` | | |
 
 Precedence is narrowest-wins: flags > env > config file > defaults.
 
@@ -128,7 +128,7 @@ MIT
   cannot header a WebSocket handshake, so a cookie is the only credential an attach can carry -
   and cookies are per-origin. This is why there is no "dashboard on another port" mode.
 - **Loopback runs keyless; off loopback the CLI generates a key rather than serving open.** Only an
-  explicit `--insecure` / `insecureHosts` declaration serves unauthenticated, and those entries
+  explicit `insecureHosts` declaration serves unauthenticated, and those entries
   double as accepted `Host` headers.
 - **Browser logins are keyed by `HMAC(secret, token)`.** That is what makes the session file
   worthless to a reader - and what makes rotating the auth key invalidate every cookie for free.

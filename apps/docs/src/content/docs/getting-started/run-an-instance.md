@@ -57,9 +57,8 @@ file* whenever there is one - so a `workerdeck.config.mjs` checked into a repo p
 and the plaintext parked transcripts next to it, inside that repo. Add `.workerdeck/` to its
 `.gitignore`, or point `--state-dir` somewhere outside the working tree.
 
-Two explicit opt-outs actually serve without auth. `--insecure` is the blanket one, for when
-something in front is doing the authenticating. `--insecure-host <name>` (repeatable; config:
-`insecureHosts`) is the narrow one - a declaration that *this* bind host may run open. One
+One explicit opt-out serves without auth: `--insecure-host <name>` (repeatable; config:
+`insecureHosts`), a declaration that *this* bind host may run open. One
 declaration covers both roles: it waives the key for that bind host *and* is accepted as a Host
 header, so `workerdeck --host toby --insecure-host toby` needs nothing else. Entries name a
 host, never an endpoint (a port is rejected), and match the bind host literally - `0.0.0.0`
@@ -178,7 +177,7 @@ write flag, and only an operator can create a session that has it or press Run o
 | `--state-dir <path>` | `WORKERDECK_STATE_DIR` | beside the config file, else `~/.workerdeck` |
 | `--trust-proxy` | - | off |
 | `--remote` | `WORKERDECK_REMOTE=1` | off (config: `remote`); see [Remote access](/workerdeck/docs/guides/remote-access/) |
-| `--allowed-origin <o>` / `--allowed-host <name>` (repeatable) | - | loopback names only |
+| `--allowed-origin <o>` (repeatable) | - | loopback names only |
 | `--insecure-host <name>` (repeatable) | - | none (config: `insecureHosts`) |
 | `--approval-timeout <d>` | - | `none` - prompts and questions never expire (config: `approvalTimeoutMs`) |
 | `--engine-sleep-after <d>` | - | `never` - an idle, unwatched session keeps its engine process (config: `engineSleepAfterMs`) |
@@ -192,7 +191,7 @@ write flag, and only an operator can create a session that has it or press Run o
 | `--keep-awake <always\|work\|off>` | - | `work`: held while work runs; `always` holds it for the gateway's life (config: `keepAwake`) |
 | `--no-web` | - | dashboard served (config: `web`) |
 | `--config <path>` | - | `./workerdeck.config.mjs` |
-| `--insecure`, `--open`, `--help`, `--version` | | |
+| `--open`, `--help`, `--version` | | |
 
 Precedence is narrowest-wins: flags > env > config file > defaults.
 

@@ -117,8 +117,8 @@ describe('parseArgs', () => {
     const argv = [
       '--config wd.mjs --port 9000 --host h --auth-key k --profile a=./p --profile-root ./pr --no-profile-store',
       '--cwd-root ./c --fs-root ./f --fs-write --shell --shell-agent-write gated --allowed-origin https://o',
-      '--allowed-host ah --insecure-host ih --trust-proxy --approval-timeout 2s --state-dir ./s --no-parking-store',
-      '--insecure --no-web --no-keep-awake --cors-origin https://x --open --help --version',
+      '--insecure-host ih --trust-proxy --approval-timeout 2s --state-dir ./s --no-parking-store',
+      '--no-web --no-keep-awake --cors-origin https://x --open --help --version',
     ].flatMap((line) => line.split(' '))
     expect(parseArgs(argv)).toEqual({
       config: 'wd.mjs',
@@ -134,13 +134,11 @@ describe('parseArgs', () => {
       shell: true,
       shellAgentWrite: 'gated',
       allowedOrigins: ['https://o'],
-      allowedHosts: ['ah'],
       insecureHosts: ['ih'],
       trustProxy: true,
       approvalTimeoutMs: 2000,
       stateDir: resolve('./s'),
       parking: false,
-      insecure: true,
       web: false,
       keepAwake: false,
       corsOrigins: ['https://x'],
@@ -239,12 +237,12 @@ describe('resolveInstanceConfig', () => {
     expect(config.allowedHosts).toBeNull()
   })
 
-  it('never plans generation with a key, with --insecure, or on loopback', () => {
+  it('never plans generation with a key, for an insecure host, or on loopback', () => {
     const withKey = resolveInstanceConfig(parseArgs(['--host', '0.0.0.0', '--auth-key', 'k']), noConfig, {})
     expect(withKey.generateAuthKey).toBe(false)
     expect(withKey.authKey).toBe('k')
 
-    const insecure = resolveInstanceConfig(parseArgs(['--host', '0.0.0.0', '--insecure']), noConfig, {})
+    const insecure = resolveInstanceConfig(parseArgs(['--host', '0.0.0.0', '--insecure-host', '0.0.0.0']), noConfig, {})
     expect(insecure.generateAuthKey).toBe(false)
     expect(insecure.allowedHosts).not.toBeNull()
 
@@ -253,14 +251,13 @@ describe('resolveInstanceConfig', () => {
     expect(loopback.authKey).toBeUndefined()
   })
 
-  it('plans the stored key on loopback with --require-auth-key, never with --insecure', () => {
+  it('plans the stored key on loopback with --require-auth-key', () => {
     const config = resolveInstanceConfig(parseArgs(['--require-auth-key']), noConfig, {})
     expect(config.generateAuthKey).toBe(true)
     expect(config.allowedHosts).toBeNull()
     const withKey = resolveInstanceConfig(parseArgs(['--require-auth-key']), noConfig, { WORKERDECK_AUTH_KEY: 'from-env-key' })
     expect(withKey.generateAuthKey).toBe(false)
     expect(withKey.authKey).toBe('from-env-key')
-    expect(() => resolveInstanceConfig(parseArgs(['--require-auth-key', '--insecure']), noConfig, {})).toThrow(/--insecure/)
   })
 
   it('keeps the zero-config loopback instance keyless', () => {
@@ -268,12 +265,6 @@ describe('resolveInstanceConfig', () => {
     expect(config.generateAuthKey).toBe(false)
     expect(config.authKey).toBeUndefined()
     expect(config.allowedHosts).not.toBeNull()
-  })
-
-  it('never plans generation under allowUnauthenticated', () => {
-    const loaded = { path: '/x/c.mjs', options: { allowUnauthenticated: true } }
-    const config = resolveInstanceConfig(parseArgs(['--host', '0.0.0.0']), loaded, {})
-    expect(config.generateAuthKey).toBe(false)
   })
 
   it('accepts a config file that authenticates for itself', () => {
@@ -383,10 +374,6 @@ describe('--remote', () => {
 
   it('refuses every way to open or move it', () => {
     expect(() => resolveInstanceConfig(parseArgs(['--remote', '--host', '0.0.0.0']), noConfig, {})).toThrow(ConfigError)
-    expect(() => resolveInstanceConfig(parseArgs(['--remote', '--insecure']), noConfig, {})).toThrow(ConfigError)
-    expect(() => resolveInstanceConfig(parseArgs(['--remote']), { path: null, options: { allowUnauthenticated: true } }, {})).toThrow(
-      ConfigError,
-    )
     expect(() => resolveInstanceConfig(parseArgs(['--remote']), { path: null, options: { auth: { trustProxy: false } } }, {})).toThrow(
       ConfigError,
     )
@@ -469,7 +456,7 @@ describe('loadConfigFile', () => {
 
   it('loads a default-exported object', async () => {
     const dir = await tempConfigDir()
-    await writeFile(join(dir, 'workerdeck.config.mjs'), 'export default { basePath: "/api", allowUnauthenticated: true }\n')
+    await writeFile(join(dir, 'workerdeck.config.mjs'), 'export default { basePath: "/api" }\n')
     const loaded = await loadConfigFile(undefined, dir)
     expect(loaded.options.basePath).toBe('/api')
   })
