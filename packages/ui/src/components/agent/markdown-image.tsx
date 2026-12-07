@@ -64,39 +64,26 @@ export function remoteImageHost(src: string | undefined): string | undefined {
   }
 }
 
-export function MarkdownImage({ src, alt, terminal }: { src?: unknown; alt?: unknown; terminal?: boolean }) {
+export function MarkdownImage({ src, alt }: { src?: unknown; alt?: unknown }) {
   const raw = typeof src === 'string' ? src : undefined
   const remoteHost = remoteImageHost(raw)
   if (remoteHost !== undefined) {
-    return <RemoteImageLink href={raw!.trim()} host={remoteHost} alt={alt} terminal={terminal} />
+    return <RemoteImageLink href={raw!.trim()} host={remoteHost} alt={alt} />
   }
-  return <LoadedMarkdownImage raw={raw} alt={alt} terminal={terminal} />
+  return <LoadedMarkdownImage raw={raw} alt={alt} />
 }
 
-function RemoteImageLink({ href, host, alt, terminal }: { href: string; host: string; alt?: unknown; terminal?: boolean }) {
+function RemoteImageLink({ href, host, alt }: { href: string; host: string; alt?: unknown }) {
   const label = typeof alt === 'string' && alt ? `${alt} · ` : ''
   const text = `${label}${host} (${REMOTE_IMAGE_NOTICE})`
-  if (terminal) {
-    return (
-      <a href={href} target="_blank" rel="noopener noreferrer" data-tone="faint" title={href}>
-        {text}
-      </a>
-    )
-  }
   return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      title={href}
-      className="my-1 inline-block rounded-md border border-border bg-surface-hover px-2 py-1 text-label text-fg-4"
-    >
+    <a href={href} target="_blank" rel="noopener noreferrer" data-tone="faint" title={href}>
       {text}
     </a>
   )
 }
 
-function LoadedMarkdownImage({ raw, alt, terminal }: { raw?: string; alt?: unknown; terminal?: boolean }) {
+function LoadedMarkdownImage({ raw, alt }: { raw?: string; alt?: unknown }) {
   const links = useFileLinks()
   const local = localImagePath(raw)
   const path = local === undefined ? undefined : parseFileLink(local, links?.cwd)?.path
@@ -106,34 +93,19 @@ function LoadedMarkdownImage({ raw, alt, terminal }: { raw?: string; alt?: unkno
   const name = path ? baseName(path) : (label ?? 'image')
   const failed = local !== undefined && (path === undefined || host.failed)
 
-  if (terminal) {
-    return (
-      <span
-        className="term-image"
-        data-state={resolved ? 'loaded' : failed ? 'failed' : 'pending'}
-        style={{ height: `calc(var(--term-line) * ${IMAGE_BOX_LINES})` }}
-      >
-        {resolved ? (
-          <ViewableImage image={{ src: resolved, name }}>
-            <img src={resolved} alt={label ?? name} />
-          </ViewableImage>
-        ) : (
-          <span data-tone="faint">{failed ? `${IMAGE_UNAVAILABLE} · ${local ?? name}` : name}</span>
-        )}
-      </span>
-    )
-  }
-
-  if (!resolved) {
-    return (
-      <span className="my-1 inline-block rounded-md border border-border bg-surface-hover px-2 py-1 text-label text-fg-4">
-        {failed ? `${IMAGE_UNAVAILABLE} · ${local ?? name}` : name}
-      </span>
-    )
-  }
   return (
-    <ViewableImage image={{ src: resolved, name }} className="my-1 block max-w-full">
-      <img src={resolved} alt={label ?? name} className="max-h-96 w-auto max-w-full rounded-md border border-border" />
-    </ViewableImage>
+    <span
+      className="term-image"
+      data-state={resolved ? 'loaded' : failed ? 'failed' : 'pending'}
+      style={{ height: `calc(var(--term-line) * ${IMAGE_BOX_LINES})` }}
+    >
+      {resolved ? (
+        <ViewableImage image={{ src: resolved, name }}>
+          <img src={resolved} alt={label ?? name} />
+        </ViewableImage>
+      ) : (
+        <span data-tone="faint">{failed ? `${IMAGE_UNAVAILABLE} · ${local ?? name}` : name}</span>
+      )}
+    </span>
   )
 }

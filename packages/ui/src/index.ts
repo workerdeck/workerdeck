@@ -57,7 +57,6 @@ export { TerminalSurface, type TerminalSurfaceProps } from './components/termina
 export { TerminalItemView } from './components/terminal/TerminalTranscript.tsx'
 export { TerminalPermissionPrompt, type TerminalPermissionPromptProps } from './components/terminal/PermissionPrompt.tsx'
 export { TerminalShellProposalPrompt, type TerminalShellProposalPromptProps } from './components/terminal/ShellProposalPrompt.tsx'
-export { ShellProposalPrompt, type ShellProposalPromptProps } from './components/agent/ShellProposalPrompt.tsx'
 export { TerminalQuestionPrompt, type TerminalQuestionPromptProps } from './components/terminal/QuestionPrompt.tsx'
 export { TerminalDiff, previewPatch } from './components/terminal/diff.tsx'
 export { TerminalMarkdown, type TerminalMarkdownProps } from './components/terminal/markdown.tsx'
@@ -75,17 +74,6 @@ export { parseFileLink, type FileLink } from './lib/file-link.ts'
 export { matchPath, type PathHit, type PathMatch } from './lib/path-match.ts'
 export { usePathLinks, resolveAgainstCwd } from './components/agent/use-path-links.ts'
 export { Conversation, ConversationContent, ConversationScrollButton, type ConversationProps } from './components/agent/Conversation.tsx'
-export { Message, MessageContent, type MessageProps } from './components/agent/Message.tsx'
-export {
-  TranscriptVariantProvider,
-  useTranscriptVariant,
-  type TranscriptFont,
-  type TranscriptVariant,
-} from './components/agent/transcript-variant.tsx'
-export { Response, type ResponseProps } from './components/agent/Response.tsx'
-export { Reasoning, type ReasoningProps } from './components/agent/Reasoning.tsx'
-export { Loader } from './components/agent/Loader.tsx'
-export { ToolCallCard, type ToolCallCardProps, type ToolCallItem } from './components/agent/ToolCallCard.tsx'
 export { ToolTitleProvider, useToolTitle } from './components/agent/tool-titles.tsx'
 export {
   ImageViewer,
@@ -95,14 +83,7 @@ export {
   type OpenImage,
   type ViewedImage,
 } from './components/agent/image-viewer.tsx'
-export { FileCard, type FileCardProps, type FileDeliveredItem } from './components/agent/FileCard.tsx'
-export { PermissionPrompt, type PermissionPromptProps } from './components/agent/PermissionPrompt.tsx'
-export {
-  QuestionPrompt,
-  QUESTION_BEHAVIORS,
-  type QuestionPromptProps,
-  type QuestionBehaviorMeta,
-} from './components/agent/QuestionPrompt.tsx'
+export { QUESTION_BEHAVIORS, type QuestionBehaviorMeta } from './lib/question-behaviors.ts'
 export { Composer, type ComposerFileMatch, type ComposerHandle, type ComposerProps } from './components/agent/Composer.tsx'
 export {
   mergeComposerRows,

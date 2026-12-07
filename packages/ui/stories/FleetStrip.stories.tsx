@@ -12,7 +12,7 @@ const FLEET: FleetRow[] = [
 const meta: Meta<typeof FleetStrip> = {
   title: 'Agent/FleetStrip',
   component: FleetStrip,
-  args: { fleet: FLEET, terminal: false, onOpen: () => {}, onRetry: () => new Promise((resolve) => setTimeout(resolve, 800)) },
+  args: { fleet: FLEET, onOpen: () => {}, onRetry: () => new Promise((resolve) => setTimeout(resolve, 800)) },
   decorators: [
     (Story) => (
       <div data-slot="session-panel" style={{ background: 'var(--bg)', width: 520 }}>
@@ -25,8 +25,6 @@ export default meta
 
 type Story = StoryObj<typeof FleetStrip>
 
-export const Cards: Story = {}
-
-export const Terminal: Story = { args: { terminal: true } }
+export const Default: Story = {}
 
 export const OpenOnly: Story = { args: { onRetry: undefined } }

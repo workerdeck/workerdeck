@@ -125,7 +125,6 @@ export function AgentSidebar({ onWikiMaybeChanged }: AgentSidebarProps) {
             client={client}
             sessionId={activeId}
             className="h-full"
-            transcriptVariant="terminal"
             controlsSurface="status"
             focusComposerOnClick
             // The wiki tools are the only writers, so a finished turn is the moment to re-read the document list.

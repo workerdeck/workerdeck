@@ -5,7 +5,6 @@ import { TerminalQuestionPrompt } from '../src/components/terminal/QuestionPromp
 import { TerminalSurface } from '../src/components/terminal/surface.tsx'
 import { Composer } from '../src/components/agent/Composer.tsx'
 import { Transcript } from '../src/components/agent/Transcript.tsx'
-import { TranscriptVariantProvider } from '../src/components/agent/transcript-variant.tsx'
 import { ShellActionsProvider, type ShellActions } from '../src/components/agent/shell-actions.tsx'
 import { BASH_APPROVAL, EDIT_APPROVAL, FIXTURES, QUESTIONS } from './fixtures.ts'
 import { markdownHeight, measureCh, textLines } from '../src/components/terminal/height.ts'
@@ -64,11 +63,11 @@ const ATTACHMENT_PREVIEW =
 // __wdCheckMapping's helpers: build the row list with an optional recap splice, and the linear reference implementation the binary search is checked against.
 function buildRows(items: TranscriptItem[], boundary?: number): TranscriptRow[] {
   return boundary === undefined
-    ? terminalBlocks(items, 0, true)
+    ? terminalBlocks(items)
     : [
-        ...terminalBlocks(items.slice(0, boundary), 0, true),
+        ...terminalBlocks(items.slice(0, boundary)),
         { key: 'recap' as const, line: 'check' },
-        ...terminalBlocks(items.slice(boundary), boundary, true),
+        ...terminalBlocks(items.slice(boundary), boundary),
       ]
 }
 
@@ -499,7 +498,6 @@ export function App() {
                 <Transcript
                   stickyPrompt
                   state={state}
-                  variant="terminal"
                   fontSize={fontSize}
                   lineHeight={lineHeight}
                   affordances={affordances}
@@ -519,33 +517,31 @@ export function App() {
                 />
               </ShellActionsProvider>
             </ToolResultImageProvider>
-            <TranscriptVariantProvider value="terminal">
-              <Composer
-                attachments={stagedAttachments}
-                commands={DEV_COMMANDS}
-                skills={DEV_SKILLS}
-                clientCommands={DEV_CLIENT_COMMANDS}
-                onSearchFiles={async (query) =>
-                  ['src/index.ts', 'docs/GOTCHAS.md', 'packages/ui/src/components/agent/Composer.tsx']
-                    .filter((p) => p.includes(query))
-                    .map((p) => ({ path: `/repo/${p}`, relative: p }))
-                }
-                onShellCommand={(command) => {
-                  setAnswered(`shell: ${command}`)
-                  runShell(command)
-                }}
-                onSend={(text) => {
-                  repinRef.current?.()
-                  setAnswered(`sent: ${text}`)
-                  sendFixture(text)
-                }}
-                onInterrupt={() => setAnswered('interrupted')}
-                busy={false}
-                fontSize={fontSize}
-                lineHeight={lineHeight}
-                affordances={affordances}
-              />
-            </TranscriptVariantProvider>
+            <Composer
+              attachments={stagedAttachments}
+              commands={DEV_COMMANDS}
+              skills={DEV_SKILLS}
+              clientCommands={DEV_CLIENT_COMMANDS}
+              onSearchFiles={async (query) =>
+                ['src/index.ts', 'docs/GOTCHAS.md', 'packages/ui/src/components/agent/Composer.tsx']
+                  .filter((p) => p.includes(query))
+                  .map((p) => ({ path: `/repo/${p}`, relative: p }))
+              }
+              onShellCommand={(command) => {
+                setAnswered(`shell: ${command}`)
+                runShell(command)
+              }}
+              onSend={(text) => {
+                repinRef.current?.()
+                setAnswered(`sent: ${text}`)
+                sendFixture(text)
+              }}
+              onInterrupt={() => setAnswered('interrupted')}
+              busy={false}
+              fontSize={fontSize}
+              lineHeight={lineHeight}
+              affordances={affordances}
+            />
             {prompt === 'none' ? null : (
               <TerminalSurface
                 fontSize={fontSize}

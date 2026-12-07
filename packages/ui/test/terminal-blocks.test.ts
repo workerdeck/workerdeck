@@ -74,10 +74,9 @@ describe('terminalBlocks', () => {
     })
     const items = [tool('Bash'), thought(), tool('Bash'), thought(), tool('Bash'), thought(true), tool('Bash')]
     expect(shape(terminalBlocks(items))).toEqual(['run(1)', 'thinking', 'run(1)', 'thinking', 'run(1)', 'thinking', 'run(1)'])
-    const hidden = terminalBlocks(items, 10, true, isHiddenThinking)
+    const hidden = terminalBlocks(items, 10, isHiddenThinking)
     expect(shape(hidden)).toEqual(['run(3)', 'thinking', 'run(1)'])
     expect(hidden[0]).toMatchObject({ index: 10, indices: [10, 12, 14] })
-    expect(shape(terminalBlocks(items, 0, false, isHiddenThinking))).toEqual(['tool_call', 'tool_call', 'tool_call', 'thinking', 'tool_call'])
   })
 
   it('breaks a run on a prompt', () => {
@@ -95,11 +94,6 @@ describe('terminalBlocks', () => {
     const grown = terminalBlocks(items)[0]!
     expect(grown.key).toBe(first.key)
     expect(grown.key).toBe(`run:${items[0]!.id}`)
-  })
-
-  it('gives one block per item with fold off - the cards variant’s row list', () => {
-    const items = [tool('Bash'), tool('Read'), tool('Bash')]
-    expect(shape(terminalBlocks(items, 0, false))).toEqual(['tool_call', 'tool_call', 'tool_call'])
   })
 
   it('reports each block’s index in the whole transcript, not the slice', () => {
@@ -216,11 +210,6 @@ describe('terminalBlocks · task absorption', () => {
     expect(grown.key).toBe(early.key)
   })
 
-  it('does not absorb at all with fold off - the cards variant’s row list', () => {
-    const items = [task('A'), tool('Read', 'A')]
-    expect(shape(terminalBlocks(items, 0, false))).toEqual(['tool_call', 'tool_call'])
-  })
-
   it('reports child indices against the whole transcript under an offset', () => {
     const items = [text('lead-in'), task('A'), tool('Read', 'A')]
     const blocks = terminalBlocks(items.slice(1), 1)
@@ -284,6 +273,6 @@ describe('subagentItems', () => {
 
   it('folds runs inside the frame, and absorbs nothing', () => {
     const items = [task('T1'), user('go', 'T1'), tool('Grep', 'T1'), tool('Read', 'T1'), text('done', 'T1')]
-    expect(shape(terminalBlocks(subagentItems(items, 'T1'), 0, true))).toEqual(['user', 'run(2)', 'assistant_text'])
+    expect(shape(terminalBlocks(subagentItems(items, 'T1')))).toEqual(['user', 'run(2)', 'assistant_text'])
   })
 })

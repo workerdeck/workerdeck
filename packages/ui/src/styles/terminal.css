@@ -424,7 +424,7 @@
    exact: a 1px border is layout, and would put every nested glyph one pixel off
    the column for the sake of chrome.
 
-   `--term-faint` rather than the cards `--border` token, and that is the whole
+   `--term-faint` rather than the app's `--border` token, and that is the whole
    reason this class exists: the nested block sits on the *open* block's wash,
    and a border colour tuned for the base ground resolved to rgb(31,31,31) on it
    - a rule nobody could see. The same trap `row-hover` is alpha to avoid. */
@@ -436,10 +436,10 @@
 .term-hoverable {
   position: relative;
 }
-/* `below` sits in the blank line (cards: the row gap) under the block; `inline`
+/* `below` sits in the blank line under the block; `inline`
    pins to the block's first line at its right edge, for blocks with no blank
    line beneath them. Absolute either way, so no row moves when they appear. */
-:is([data-terminal], [data-cards]) .term-actions {
+[data-terminal] .term-actions {
   position: absolute;
   z-index: 1;
   display: flex;
@@ -451,20 +451,13 @@
   height: var(--term-line);
   gap: 1ch;
 }
-[data-cards] .term-actions {
-  height: 20px;
-  gap: 6px;
-}
-:is([data-terminal], [data-cards]) [data-placement='below'] > .term-actions {
+[data-terminal] [data-placement='below'] > .term-actions {
   top: 100%;
 }
 [data-terminal] [data-placement='below'] > .term-actions {
   left: var(--term-cell);
 }
-[data-cards] [data-placement='below'] > .term-actions {
-  left: 0;
-}
-:is([data-terminal], [data-cards]) [data-placement='inline'] > .term-actions {
+[data-terminal] [data-placement='inline'] > .term-actions {
   top: 0;
   right: 0;
   padding-inline: 1ch;
@@ -472,70 +465,28 @@
 }
 /* Only the innermost `below` block under the pointer shows its bar, so an
    expanded chain does not light up its own and its parent's at once. */
-:is([data-terminal], [data-cards])
+[data-terminal]
   [data-placement='below']:is(:hover, :focus-within):not(:has([data-placement='below']:is(:hover, :focus-within)))
   > .term-actions,
-:is([data-terminal], [data-cards]) [data-placement='inline']:is(:hover, :focus-within) > .term-actions {
+[data-terminal] [data-placement='inline']:is(:hover, :focus-within) > .term-actions {
   opacity: 1;
 }
 /* A virtualized row paints under the next one, whose top padding is the gap
    the bar sits in; lift the hovered row so the bar stays clickable. */
-:is([data-terminal], [data-cards]) [data-slot='transcript-rows'] [data-index]:not(.absolute) {
+[data-terminal] [data-slot='transcript-rows'] [data-index]:not(.absolute) {
   position: relative;
 }
-:is([data-terminal], [data-cards]) [data-slot='transcript-rows'] [data-index]:focus-within {
+[data-terminal] [data-slot='transcript-rows'] [data-index]:focus-within {
   z-index: 1;
 }
 /* Above a focused row too: the row just clicked open keeps focus and would cover the bar beneath the hovered one. */
-:is([data-terminal], [data-cards]) [data-slot='transcript-rows'] [data-index]:hover {
+[data-terminal] [data-slot='transcript-rows'] [data-index]:hover {
   z-index: 2;
 }
 @media (hover: none) {
-  :is([data-terminal], [data-cards]) .term-actions {
+  [data-terminal] .term-actions {
     opacity: 1;
   }
-}
-[data-cards] .term-action {
-  font: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1;
-  height: 18px;
-  min-width: 22px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding-inline: 5px;
-  color: var(--fg-3);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-[data-cards] .term-action-icon {
-  width: 14px;
-  height: 14px;
-  stroke-width: 2.25;
-  flex: none;
-}
-[data-cards] .term-action-word {
-  padding-right: 2px;
-}
-[data-cards] .term-action:hover,
-[data-cards] .term-action:focus-visible {
-  color: var(--fg-1);
-  background: var(--row-hover);
-}
-[data-cards] .term-action[data-tone='magenta'] {
-  color: var(--wd-shell-accent);
-}
-[data-cards] .term-action[data-tone='yellow'] {
-  color: var(--warning);
-}
-[data-cards] .term-action[data-tone='danger']:hover {
-  color: var(--danger);
 }
 [data-terminal] .term-action {
   font: inherit;
@@ -607,7 +558,7 @@
 }
 
 /* A link to a file opens through the host rather than the address bar, so it is a button.
- * Outside `[data-terminal]` too: a cards transcript renders the same markdown. */
+ * Keyed on the class alone, so it holds outside `[data-terminal]` too. */
 button.term-link {
   appearance: none;
   background: none;
@@ -627,7 +578,7 @@ button.term-link {
  * Cmd/Ctrl, so it should only look clickable then - an always-underlined path
  * promises a plain click that does nothing. Applied by `usePathLinks` using the
  * same test the click itself makes, so nothing lights up that a click ignores.
- * Outside `[data-terminal]` too, since a cards transcript names files as well. */
+ * Keyed on the class alone, so it holds outside `[data-terminal]` too. */
 .wd-path-link {
   text-decoration: underline;
   text-underline-offset: 2px;

@@ -10,7 +10,7 @@ import { JOB_STATUS_META } from '@/components/shell/JobsSidebar.tsx'
 import { client } from '@/lib/client.ts'
 import { primaryHost } from '@/lib/hosts.ts'
 import { getRail, setRail } from '@/lib/rail.ts'
-import { getActionStyle, getFontSize, getThinking, getTranscriptFont, getTranscriptVariant } from '@/lib/settings.ts'
+import { getActionStyle, getFontSize, getThinking } from '@/lib/settings.ts'
 import { useJobs } from '@/hooks/useJobs.ts'
 import { useSessions } from '@/hooks/useSessions.ts'
 
@@ -42,8 +42,6 @@ export function JobView() {
     void navigate({ to: '/jobs' })
   }, [settled, job, navigate])
 
-  const [variant] = useState(getTranscriptVariant)
-  const [font] = useState(getTranscriptFont)
   const [thinking] = useState(getThinking)
   const [actionStyle] = useState(getActionStyle)
   const [panelFontSize] = useState(getFontSize)
@@ -80,8 +78,6 @@ export function JobView() {
       sessionId={job.sessionId}
       cwd={job.cwd}
       readOnly
-      transcriptVariant={variant}
-      transcriptFont={font}
       hideThinking={thinking === 'hide'}
       affordances={{ labels: actionStyle === 'labeled' }}
       fontSize={panelFontSize}

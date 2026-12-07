@@ -11,12 +11,10 @@ import { parentOf } from '../terminal/blocks.ts'
 import { briefPx, estimateBlockPx } from '../terminal/height.ts'
 import { PeerNamesProvider } from '../terminal/peer-names.tsx'
 import { TerminalScrubber } from '../terminal/scrubber.tsx'
-import { Scrubber } from './Scrubber.tsx'
 import { gapBefore, keepsRowKeys, positionInRow, rowIndexForItem, sameRow, sameRowKeys, type TranscriptRow } from './transcript-rows.ts'
 import { useHeightEpoch } from './use-height-epoch.ts'
 import { absorbScrollerResize, useTranscriptJumps } from './use-transcript-jumps.ts'
-import { BriefRow, TaskRow } from '../terminal/TerminalTranscript.tsx'
-import { RecapRow, TranscriptItemView } from './TranscriptItemView.tsx'
+import { BriefRow, RecapRow, TaskRow, TerminalItemView } from '../terminal/TerminalTranscript.tsx'
 
 function read(boundary: number | undefined, index: number): boolean {
   return boundary !== undefined && index < boundary
@@ -28,20 +26,14 @@ function nestedClass(item: TranscriptItem, frameParentId?: string): string | und
   return nested ? 'border-l-2 border-border pl-3' : undefined
 }
 
-function promptHeadText(item: Extract<TranscriptItem, { kind: 'user' }>): string {
-  return item.text || (item.attachments ?? []).map((attachment) => attachment.name).join(', ')
-}
-
 type RowContentProps = {
   row: TranscriptRow
   dim: boolean
   flushBelow: boolean
   frameParentId?: string
   since?: number
-  terminal?: boolean
   fileUrl?: (path: string) => string
   attachmentUrl?: (attachmentId: string) => string
-  hostImage?: (path: string) => Promise<string | undefined>
   onOpenSubagent?: (toolUseId: string) => void
 }
 
@@ -52,10 +44,8 @@ function sameRowContent(a: RowContentProps, b: RowContentProps): boolean {
     a.flushBelow === b.flushBelow &&
     a.frameParentId === b.frameParentId &&
     a.since === b.since &&
-    a.terminal === b.terminal &&
     a.fileUrl === b.fileUrl &&
     a.attachmentUrl === b.attachmentUrl &&
-    a.hostImage === b.hostImage &&
     a.onOpenSubagent === b.onOpenSubagent
   )
 }
@@ -66,10 +56,8 @@ const RowContent = memo(function RowContent({
   flushBelow,
   frameParentId,
   since,
-  terminal,
   fileUrl,
   attachmentUrl,
-  hostImage,
   onOpenSubagent,
 }: RowContentProps) {
   const view =
@@ -79,12 +67,12 @@ const RowContent = memo(function RowContent({
       </div>
     ) : 'item' in row ? (
       <div className={cn(dim && 'opacity-45', nestedClass(row.item, frameParentId))}>
-        <TranscriptItemView item={row.item} fileUrl={fileUrl} attachmentUrl={attachmentUrl} hostImage={hostImage} terminal={terminal} />
+        <TerminalItemView item={row.item} fileUrl={fileUrl} attachmentUrl={attachmentUrl} />
       </div>
     ) : 'text' in row && row.key === 'brief' ? (
-      <BriefRow text={row.text} terminal={terminal} />
+      <BriefRow text={row.text} />
     ) : 'line' in row ? (
-      <RecapRow line={row.line} since={since} terminal={terminal} />
+      <RecapRow line={row.line} since={since} />
     ) : (
       <div className={cn(dim && 'opacity-45')}>
         <TaskRow block={row} fileUrl={fileUrl} onOpenSubagent={onOpenSubagent} />
@@ -97,8 +85,6 @@ function StickyPromptLane({
   top,
   height,
   gapClass,
-  gapPx,
-  terminal,
   scrollRoot,
   index,
   measureRef,
@@ -108,8 +94,6 @@ function StickyPromptLane({
   top: number
   height: number
   gapClass?: string | false
-  gapPx: number
-  terminal: boolean
   scrollRoot: HTMLElement | null
   index: number
   measureRef: (element: HTMLDivElement | null) => void
@@ -133,9 +117,9 @@ function StickyPromptLane({
     return () => scrollRoot.removeEventListener('scroll', evaluate)
   }, [scrollRoot, top, height, gapClass])
   return (
-    <div data-sticky-lane={terminal ? 'terminal' : 'cards'} className="absolute inset-x-0" style={{ top, height }}>
+    <div data-sticky-lane="terminal" className="absolute inset-x-0" style={{ top, height }}>
       <div data-sticky-headlane="" aria-hidden>
-        <div ref={headRef} data-sticky-head="" className={(terminal && gapClass) || undefined}>
+        <div ref={headRef} data-sticky-head="" className={gapClass || undefined}>
           {head}
         </div>
       </div>
@@ -143,7 +127,7 @@ function StickyPromptLane({
         ref={sentinelRef}
         aria-hidden
         className="absolute left-0 w-px"
-        style={{ top: gapClass ? (terminal ? 'var(--term-line)' : gapPx) : 0, height: 1 }}
+        style={{ top: gapClass ? 'var(--term-line)' : 0, height: 1 }}
       />
       <div ref={measureRef} data-index={index} className={gapClass || undefined}>
         {content}
@@ -160,12 +144,10 @@ export function TranscriptRows({
   rows,
   boundary,
   since,
-  terminal,
   replaying,
   stickyPrompt,
   frameParentId,
   onOpenSubagent,
-  gap,
   fontSize,
   lineHeight,
   items,
@@ -175,7 +157,6 @@ export function TranscriptRows({
   affordances,
   fileUrl,
   attachmentUrl,
-  hostImage,
   jumpToRecapRef,
   repinRef,
   reveal,
@@ -183,10 +164,8 @@ export function TranscriptRows({
   rows: TranscriptRow[]
   boundary: number | undefined
   since: number | undefined
-  terminal: boolean
   replaying: boolean
   stickyPrompt: boolean
-  gap: { className?: string; px: number }
   fontSize?: number
   lineHeight?: number
   items: readonly TranscriptItem[]
@@ -198,7 +177,6 @@ export function TranscriptRows({
   affordances?: TerminalAffordances | boolean
   fileUrl?: (path: string) => string
   attachmentUrl?: (attachmentId: string) => string
-  hostImage?: (path: string) => Promise<string | undefined>
   jumpToRecapRef?: RefObject<(() => void) | null>
   repinRef?: RefObject<(() => void) | null>
   reveal?: { toolUseId: string; nonce: number }
@@ -257,7 +235,7 @@ export function TranscriptRows({
   }, [replaying, stick])
 
   const rowsRef = useRef<HTMLDivElement | null>(null)
-  const epoch = useHeightEpoch({ terminal, fontSize, lineHeight, rowsRef })
+  const epoch = useHeightEpoch({ fontSize, lineHeight, rowsRef })
 
   // A fresh key callback makes the virtualizer rebuild every row's position, so it is handed over only when that is
   // what changed (`keepsRowKeys`); the callback reads the latest rows either way.
@@ -265,7 +243,7 @@ export function TranscriptRows({
   latestRows.current = rows
   const virtualizerRef = useRef<{ itemSizeCache: Map<unknown, number> } | null>(null)
   const keyed = useRef<{ rows: readonly TranscriptRow[]; inputs: readonly unknown[]; getItemKey: (index: number) => string } | null>(null)
-  const keyInputs = [terminal, epoch, gap.px]
+  const keyInputs = [epoch]
   const previous = keyed.current
   if (!previous || previous.rows !== rows || previous.inputs.some((input, index) => input !== keyInputs[index])) {
     const keep =
@@ -295,7 +273,7 @@ export function TranscriptRows({
       return scrollElement
     },
     estimateSize: (index) => {
-      if (terminal && epoch) {
+      if (epoch) {
         const row = rows[index]
         const gapPx = index > 0 && gapBefore(rows, index) ? epoch.line : 0
         if (row && 'text' in row && row.key === 'brief') {
@@ -306,7 +284,7 @@ export function TranscriptRows({
         }
         return epoch.line + gapPx
       }
-      return (terminal ? 36 : 100) + gap.px
+      return 54
     },
     overscan: 8,
     getItemKey,
@@ -341,7 +319,7 @@ export function TranscriptRows({
   }
 
   useEffect(() => {
-    if (!terminal || !epoch) {
+    if (!epoch) {
       return
     }
     virtualizer.measure()
@@ -356,11 +334,10 @@ export function TranscriptRows({
         virtualizer.resizeItem(index, element.getBoundingClientRect().height)
       }
     }
-  }, [terminal, epoch, virtualizer])
+  }, [epoch, virtualizer])
 
   const jumpToRow = useTranscriptJumps({
     rows,
-    terminal,
     stickyPrompt,
     epoch,
     promptRows,
@@ -400,12 +377,12 @@ export function TranscriptRows({
   const recapIndex = rows.findIndex((row) => row.key === 'recap')
   const recapRow = recapIndex >= 0 ? { rowIndex: recapIndex, label: (rows[recapIndex] as { line: string }).line } : undefined
   useEffect(() => {
-    if (!terminal || !scrubber || !scrubInteractive || !scrollElement) {
+    if (!scrubber || !scrubInteractive || !scrollElement) {
       return
     }
     scrollElement.setAttribute('data-term-scrubber-host', '')
     return () => scrollElement.removeAttribute('data-term-scrubber-host')
-  }, [terminal, scrubber, scrubInteractive, scrollElement])
+  }, [scrubber, scrubInteractive, scrollElement])
 
   const measurements = virtualizer.measurementsCache
 
@@ -414,8 +391,8 @@ export function TranscriptRows({
       <PeerNamesProvider items={items}>
         {virtualizer.getVirtualItems().map((virtualRow) => {
           const row = rows[virtualRow.index]
-          const gapClass = virtualRow.index > 0 && (!terminal || gapBefore(rows, virtualRow.index)) ? gap.className : undefined
-          const flushBelow = terminal && virtualRow.index < rows.length - 1 && !gapBefore(rows, virtualRow.index + 1)
+          const gapClass = virtualRow.index > 0 && gapBefore(rows, virtualRow.index) ? 'term-row-gap' : undefined
+          const flushBelow = virtualRow.index < rows.length - 1 && !gapBefore(rows, virtualRow.index + 1)
           const content = (
             <RowContent
               row={row}
@@ -423,10 +400,8 @@ export function TranscriptRows({
               flushBelow={flushBelow}
               frameParentId={frameParentId}
               since={since}
-              terminal={terminal}
               fileUrl={fileUrl}
               attachmentUrl={attachmentUrl}
-              hostImage={hostImage}
               onOpenSubagent={onOpenSubagent}
             />
           )
@@ -439,12 +414,10 @@ export function TranscriptRows({
                 top={virtualRow.start}
                 height={Math.max(laneEnd - virtualRow.start, 0)}
                 gapClass={gapClass}
-                gapPx={gap.px}
-                terminal={terminal}
                 scrollRoot={scrollElement}
                 index={virtualRow.index}
                 measureRef={virtualizer.measureElement}
-                head={terminal ? content : promptHeadText(row.item)}
+                head={content}
                 content={content}
               />
             )
@@ -464,37 +437,25 @@ export function TranscriptRows({
       </PeerNamesProvider>
       {scrubber && scrollElement?.parentElement
         ? createPortal(
-            terminal ? (
-              <TerminalScrubber
-                items={items}
-                rowStructure={structure.current}
-                pendingApprovals={pendingApprovals}
-                recapRow={recapRow}
-                bookmarks={bookmarkIndexes}
-                frameParentId={frameParentId}
-                rowIndexFor={(itemIndex) => rowIndexForItem(rows, itemIndex)}
-                positionInRow={(itemIndex) => positionInRow(rows, itemIndex)}
-                offsetOfRow={(rowIndex) => virtualizer.measurementsCache[rowIndex]?.start ?? 0}
-                sizeOfRow={(rowIndex) => virtualizer.measurementsCache[rowIndex]?.size ?? 0}
-                totalSize={virtualizer.getTotalSize()}
-                scrollOffset={virtualizer.scrollOffset ?? 0}
-                viewportH={virtualizer.scrollRect?.height ?? 0}
-                onJumpToRow={(rowIndex) => jumpToRow(rowIndex, 'start')}
-                interactive={scrubInteractive}
-                fontSize={fontSize}
-                lineHeight={lineHeight}
-              />
-            ) : (
-              <Scrubber
-                items={items}
-                pendingApprovals={pendingApprovals}
-                recapItemIndex={recapIndex >= 0 ? boundary : undefined}
-                bookmarks={bookmarkIndexes}
-                frameParentId={frameParentId}
-                interactive={scrubInteractive}
-                onJumpToItem={(itemIndex) => jumpToRow(rowIndexForItem(rows, itemIndex), 'start')}
-              />
-            ),
+            <TerminalScrubber
+              items={items}
+              rowStructure={structure.current}
+              pendingApprovals={pendingApprovals}
+              recapRow={recapRow}
+              bookmarks={bookmarkIndexes}
+              frameParentId={frameParentId}
+              rowIndexFor={(itemIndex) => rowIndexForItem(rows, itemIndex)}
+              positionInRow={(itemIndex) => positionInRow(rows, itemIndex)}
+              offsetOfRow={(rowIndex) => virtualizer.measurementsCache[rowIndex]?.start ?? 0}
+              sizeOfRow={(rowIndex) => virtualizer.measurementsCache[rowIndex]?.size ?? 0}
+              totalSize={virtualizer.getTotalSize()}
+              scrollOffset={virtualizer.scrollOffset ?? 0}
+              viewportH={virtualizer.scrollRect?.height ?? 0}
+              onJumpToRow={(rowIndex) => jumpToRow(rowIndex, 'start')}
+              interactive={scrubInteractive}
+              fontSize={fontSize}
+              lineHeight={lineHeight}
+            />,
             scrollElement.parentElement,
           )
         : null}

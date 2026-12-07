@@ -2,17 +2,13 @@ import { useEffect, useState, type RefObject } from 'react'
 import { createHeightEpoch, measureCh, type HeightEpoch } from '../terminal/height.ts'
 
 export function useHeightEpoch(options: {
-  terminal: boolean
   fontSize?: number
   lineHeight?: number
   rowsRef: RefObject<HTMLDivElement | null>
 }): HeightEpoch | null {
-  const { terminal, fontSize, lineHeight, rowsRef } = options
+  const { fontSize, lineHeight, rowsRef } = options
   const [epoch, setEpoch] = useState<HeightEpoch | null>(null)
   useEffect(() => {
-    if (!terminal) {
-      return
-    }
     const element = rowsRef.current
     if (!element) {
       return
@@ -41,6 +37,6 @@ export function useHeightEpoch(options: {
       observer.disconnect()
       clearTimeout(timer)
     }
-  }, [terminal, fontSize, lineHeight, rowsRef])
+  }, [fontSize, lineHeight, rowsRef])
   return epoch
 }

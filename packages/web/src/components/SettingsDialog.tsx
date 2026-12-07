@@ -1,19 +1,15 @@
 import { useState, type ReactNode } from 'react'
-import { Dialog, DialogBody, DialogContent, DialogHeader, OptionSelect, type TranscriptFont, type TranscriptVariant } from '@workerdeck/ui'
+import { Dialog, DialogBody, DialogContent, DialogHeader, OptionSelect } from '@workerdeck/ui'
 import { ThemeToggle } from './shell/ThemeToggle.tsx'
 import {
   getActionStyle,
   getFontSize,
   getCatchUp,
   getThinking,
-  getTranscriptFont,
-  getTranscriptVariant,
   setActionStyle,
   setFontSize,
   setCatchUp,
   setThinking,
-  setTranscriptFont,
-  setTranscriptVariant,
   type ActionStyle,
   type CatchUp,
   type ThinkingPref,
@@ -26,19 +22,16 @@ function PrefSelect<T extends string>({
   options,
   read,
   write,
-  onChange,
 }: {
   label: string
   options: { value: T; label: string }[]
   read: () => T
   write: (value: T) => void
-  onChange?: (value: T) => void
 }) {
   const [value, setValue] = useState<T>(read)
   const change = (next: T) => {
     setValue(next)
     write(next)
-    onChange?.(next)
   }
   return <OptionSelect label={label} value={value} options={options} onChange={change} className="min-w-40" />
 }
@@ -53,7 +46,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const [variant, setVariant] = useState<TranscriptVariant>(getTranscriptVariant)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="md" className="w-[min(30rem,calc(100vw-2rem))]">
@@ -67,19 +59,6 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
               <div className="flex items-center justify-between">
                 <span className="text-body-sm text-fg-2">Theme</span>
                 <ThemeToggle />
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-body-sm text-fg-2">Agent view style</span>
-                <PrefSelect<TranscriptVariant>
-                  label="Agent view style"
-                  options={[
-                    { value: 'cards', label: 'Cards' },
-                    { value: 'terminal', label: 'Terminal' },
-                  ]}
-                  read={getTranscriptVariant}
-                  write={setTranscriptVariant}
-                  onChange={setVariant}
-                />
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-body-sm text-fg-2">Font size</span>
@@ -98,20 +77,6 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
                   write={(v) => setFontSize(v ? Number(v) : undefined)}
                 />
               </div>
-              {variant === 'cards' ? (
-                <div className="flex items-center justify-between">
-                  <span className="text-body-sm text-fg-2">Agent view font</span>
-                  <PrefSelect<TranscriptFont>
-                    label="Agent view font"
-                    options={[
-                      { value: 'sans', label: 'Regular' },
-                      { value: 'mono', label: 'Monospace' },
-                    ]}
-                    read={getTranscriptFont}
-                    write={setTranscriptFont}
-                  />
-                </div>
-              ) : null}
               <div className="flex items-center justify-between">
                 <span className="text-body-sm text-fg-2">Row actions</span>
                 <PrefSelect<ActionStyle>

@@ -89,7 +89,6 @@ import { StatusBar } from './StatusBar.tsx'
 import { Transcript } from './Transcript.tsx'
 import { useToolResultImages } from './tool-result-image.tsx'
 import { ImageViewerProvider } from './image-viewer.tsx'
-import type { TranscriptFont, TranscriptVariant } from './transcript-variant.tsx'
 import { UsageDialog } from './UsageDialog.tsx'
 
 export type TerminalMetrics = { fontSize?: number; lineHeight?: number }
@@ -107,7 +106,6 @@ export interface SessionPanelProps {
   statusPlacement?: 'top' | 'bottom'
   onOpenPanel?: (panel: SessionSurfacePanel) => void
   onVitals?: (vitals: SessionVitals) => void
-  transcriptVariant?: TranscriptVariant
   affordances?: TerminalAffordances | boolean
   terminalMetrics?: TerminalMetrics
   scrubber?: boolean
@@ -134,7 +132,6 @@ export interface SessionPanelProps {
   shells?: ShellInfo[]
   stickyPrompt?: boolean
   hideThinking?: boolean
-  transcriptFont?: TranscriptFont
   controlsSurface?: 'internal' | 'external' | 'status'
   onControls?: (controls: SessionControls | undefined) => void
   focusComposerOnClick?: boolean
@@ -229,8 +226,6 @@ export function SessionPanel({
   statusPlacement = 'top',
   onOpenPanel,
   onVitals,
-  transcriptVariant = 'cards',
-  transcriptFont = 'sans',
   affordances,
   terminalMetrics,
   scrubber = false,
@@ -378,7 +373,6 @@ export function SessionPanel({
         ? { ...toolHost, clientTools: { ...toolHost?.clientTools, ...clientTools } }
         : toolHost,
   )
-  const terminal = transcriptVariant === 'terminal'
   const leadRow = sessionId === undefined ? undefined : peerRows?.[sessionId]
   const fleet = useMemo(() => (leadRow && peerRows ? leadFleet(leadRow, Object.values(peerRows)) : []), [leadRow, peerRows])
   const retryStart = useCallback(
@@ -685,8 +679,7 @@ export function SessionPanel({
 
   return (
     <SessionPanelProviders
-      variant={transcriptVariant}
-      fileLinks={fileLinks}
+            fileLinks={fileLinks}
       loadFullResult={loadFullResult}
       shellActions={shellActions}
       toolTitles={state.toolTitles}
@@ -695,7 +688,6 @@ export function SessionPanel({
       <div
         ref={panelRef}
         data-slot="session-panel"
-        data-agent-font={transcriptFont}
         onClick={handleClick}
         className={cn('relative flex h-full min-h-0 flex-col overflow-hidden bg-bg', className)}
         style={fontSize !== undefined ? ({ '--wd-font-size': `${Math.round(fontSize)}px` } as React.CSSProperties) : undefined}
@@ -715,7 +707,7 @@ export function SessionPanel({
             </Notice>
           ) : null}
           {framedShellId === undefined && subagentId === undefined && !readOnly ? (
-            <FleetStrip fleet={fleet} peerRows={peerRows} onOpen={onOpenSession} onRetry={retryStart} terminal={terminal} {...cell} />
+            <FleetStrip fleet={fleet} peerRows={peerRows} onOpen={onOpenSession} onRetry={retryStart} {...cell} />
           ) : null}
           {framedShellId !== undefined ? (
             <ShellStrip
@@ -725,7 +717,6 @@ export function SessionPanel({
               onKill={() => void killShell(framedShellId)}
               onAgentWrite={agentWrite ? (enabled) => void agentWrite(framedShellId, enabled) : undefined}
               onKeepAwake={(enabled) => void setShellKeepAwake(framedShellId, enabled)}
-              terminal={terminal}
               {...cell}
             />
           ) : null}
@@ -735,7 +726,6 @@ export function SessionPanel({
               items={subagentFrameItems}
               label={subagentFallbackLabel}
               onBack={leaveSubagent}
-              terminal={terminal}
               {...cell}
             />
           ) : null}
@@ -752,8 +742,7 @@ export function SessionPanel({
                   canBrowseFiles={hostFiles.available}
                   sessionNames={peers.names}
                   hostImage={hostImage}
-                  variant={transcriptVariant}
-                  {...cell}
+                                    {...cell}
                   affordances={affordances}
                   stickyPrompt={stickyPrompt}
                   hideThinking={hideThinking}
@@ -775,7 +764,6 @@ export function SessionPanel({
             <CatchUpBanner
               count={newCount}
               since={catchUp.since}
-              terminal={terminal}
               onJump={() => jumpToRecap.current?.()}
               onDismiss={dismissCatchUp}
             />
@@ -783,7 +771,6 @@ export function SessionPanel({
           {!readOnly && capabilities.interactiveApprovals && state.pendingApprovals.length > 0 ? (
             <ApprovalPrompts
               requests={state.pendingApprovals}
-              terminal={terminal}
               {...cell}
               affordances={affordances}
               hostPrompts={approvalPrompts}
@@ -809,7 +796,6 @@ export function SessionPanel({
                 peers={peers.peers}
                 peerRows={peerRows}
                 onShellCommand={shell ? runShell : undefined}
-                layout={controlsExternal ? 'inline' : 'stacked'}
                 toolbar={controlsExternal ? undefined : sessionControls}
                 {...cell}
                 affordances={affordances}
@@ -849,16 +835,16 @@ export function SessionPanel({
   )
 }
 
-type CatchUpBannerProps = { count: number; since: number | undefined; terminal: boolean; onJump: () => void; onDismiss: () => void }
+type CatchUpBannerProps = { count: number; since: number | undefined; onJump: () => void; onDismiss: () => void }
 
-function CatchUpBanner({ count, since, terminal, onJump, onDismiss }: CatchUpBannerProps) {
+function CatchUpBanner({ count, since, onJump, onDismiss }: CatchUpBannerProps) {
   return (
     <div className="px-3 pb-1">
       <div
         data-slot="catch-up"
         className="mx-auto flex w-full max-w-[var(--wd-transcript-max-width)] items-center gap-2 text-label text-fg-3"
       >
-        <span aria-hidden className={cn('select-none', terminal ? 'text-fg-3' : 'text-accent')}>
+        <span aria-hidden className="select-none text-fg-3">
           ※
         </span>
         <span className="min-w-0 flex-1 truncate">

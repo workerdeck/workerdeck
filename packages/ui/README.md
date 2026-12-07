@@ -1,7 +1,7 @@
 # @workerdeck/ui
 
 Styled agent-control component library for WorkerDeck hosts: `SessionPanel` (status bar +
-streaming transcript + tool-call cards + permission prompts + composer with attachments and
+streaming transcript + tool-call rows + permission prompts + composer with attachments and
 `@file` / `/command` completion, plus the panels behind it - session info, context, plan usage,
 MCP servers, project files), `SessionWorkspace` (a VS Code-shaped layout *around* that panel -
 file tree, editor tabs, Monaco - at `@workerdeck/ui/workspace`, so Monaco stays out of hosts that
@@ -160,29 +160,22 @@ lose by forgetting a second mount isn't one.
 - **The panel owns the session's one attach.** External chrome reads live values through
   `onVitals` and changes them through `onControls`; opening a second attach to render a status bar
   means the tool bridge may ask the wrong client.
-- **`transcriptVariant` rides context, not a prop.** A row component composed
-  by hand still gets the right treatment; restyling `data-slot`s from outside is not the seam.
 - **`statusSurface: 'external'` takes the `⋯` menu's only home with it.** Combining it with
   `panelSurface: 'internal'` needs a *function* `header` to receive the menu, or those panels
   become unreachable.
-- **The terminal theme (`variant: 'terminal'`) is a renderer, not a second set of branches.** It
-  draws every row itself from `components/terminal/` and the shell mounts it *instead* of the
-  components under `components/agent/`, so nothing in there asks which variant it is in - if it is
-  drawing at all, it is drawing cards.
+- **The terminal theme is the only transcript renderer.** It draws every row itself from
+  `components/terminal/`; there is no variant to pick and no chat-style alternative. A host's own
+  approval prompt (`approvalPrompts`) mounts on the terminal surface, so it composes terminal rows.
 - **The panel mounts three terminal surfaces, and they must agree.** The transcript, the pending
   prompts and the composer each establish their own cell, because each sits in a different part of
   the flex column. `terminalMetrics` is one prop for exactly that reason: hand two of them
   different numbers and the caret lands on a different column from the text above it.
-- **`transcriptFont` reaches `cards` only.** A terminal has one line height
-  and is monospace by construction. Under `terminal` it is inert rather than broken - a host
-  offering it as a setting should say so, or hide it (the dashboard hides it).
 - **`unseen` is catch-up mode's whole switch.** Passing a watermark draws the boundary, fades what
   was already read and offers the "N new rows since you were last here" bar; passing `undefined`
   draws none of it. The mark is frozen at mount, so it never walks down the transcript under the
   reader. A host offering this as a setting owns the storage - the panel has no preference.
-- **`scrubber` and `stickyPrompt` reach `terminal` only**, and by construction rather than policy.
-  Both rest on the theme's premise - one line height and one cell make a row's height computable -
-  and under `cards` the flags are inert.
+- **`scrubber` and `stickyPrompt` rest on the theme's premise**: one line height and one cell make
+  a row's height computable.
 - **`stickyPrompt` pins the real row, not a copy of it.** The prompt at the top of the scroller is
   the same DOM node the transcript already rendered, with its transform clamped to the scroll
   offset. A duplicate header cannot be made to line up with the rows beneath it, which is why this

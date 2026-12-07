@@ -16,8 +16,6 @@ export interface SessionWorkspaceProps {
   client: WorkerDeckClient
   sessionId: string | undefined
   header?: SessionPanelProps['header']
-  transcriptVariant?: SessionPanelProps['transcriptVariant']
-  transcriptFont?: SessionPanelProps['transcriptFont']
   affordances?: SessionPanelProps['affordances']
   scrubber?: SessionPanelProps['scrubber']
   bookmarks?: SessionPanelProps['bookmarks']
@@ -59,8 +57,6 @@ export function SessionWorkspace({
   client,
   sessionId,
   header,
-  transcriptVariant,
-  transcriptFont,
   affordances,
   scrubber,
   bookmarks,
@@ -228,8 +224,6 @@ export function SessionWorkspace({
             client={client}
             sessionId={sessionId}
             header={hoisted}
-            transcriptVariant={transcriptVariant}
-            transcriptFont={transcriptFont}
             affordances={affordances}
             scrubber={scrubber}
             bookmarks={bookmarks}

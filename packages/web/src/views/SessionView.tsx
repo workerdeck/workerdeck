@@ -18,7 +18,7 @@ import { SessionWorkspace } from '@workerdeck/ui/workspace'
 import { ChevronLeft, Trash2 } from 'lucide-react'
 import type { WorkerDeckClient } from '@workerdeck/client'
 import { clientFor, useHosts } from '@/lib/hosts.ts'
-import { getActionStyle, getCatchUp, getFontSize, getThinking, getTranscriptFont, getTranscriptVariant } from '@/lib/settings.ts'
+import { getActionStyle, getCatchUp, getFontSize, getThinking } from '@/lib/settings.ts'
 import { getRail, setRail } from '@/lib/rail.ts'
 import { useMarkSeen, unseenSince } from '@/hooks/useUnseen.ts'
 import { useNarrow } from '@/hooks/useNarrow.ts'
@@ -71,8 +71,6 @@ function SessionViewInner({ hostId, sessionId, conversation, client }: SessionVi
   const { bookmarks, toggle: toggleBookmark } = useBookmarks(`${hostId}:${sessionId}`)
   // Read once, at mount: re-reading it as the mark moves would walk the catch-up row down the transcript under the reader.
   const [unseen] = useState(() => (getCatchUp() === 'on' && conversation === undefined ? unseenSince(hostId, sessionId) : undefined))
-  const [variant] = useState(getTranscriptVariant)
-  const [font] = useState(getTranscriptFont)
   const [thinking] = useState(getThinking)
   const [actionStyle] = useState(getActionStyle)
   const [panelFontSize] = useState(getFontSize)
@@ -135,8 +133,6 @@ function SessionViewInner({ hostId, sessionId, conversation, client }: SessionVi
         sessionId={sessionId}
         peerRows={peerRows}
         onOpenSession={(member) => void navigate({ to: '/sessions/$hostId/$sessionId', params: { hostId, sessionId: member } })}
-        transcriptVariant={variant}
-        transcriptFont={font}
         hideThinking={thinking === 'hide'}
         affordances={{ labels: actionStyle === 'labeled' }}
         fontSize={panelFontSize}

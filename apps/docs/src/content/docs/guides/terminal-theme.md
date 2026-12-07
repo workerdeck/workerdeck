@@ -1,28 +1,21 @@
 ---
 title: The terminal theme
-description: The transcript drawn the way the CLI draws it - a character grid, no boxes, diffs as full-width bands - and the three knobs an embedder gets.
+description: The transcript drawn the way the CLI draws it - a character grid, no boxes, diffs as full-width bands - and the knobs an embedder gets.
 order: 9
 ---
 
-`SessionPanel` draws a turn one of two ways. `cards` is the chat convention: bubbles, bordered
-tool cards, generous gaps - right for a wide dashboard where the transcript is the page.
-`terminal` is the other one, and it is what the Claude Code CLI actually looks like.
+`SessionPanel` draws a turn the way the Claude Code CLI does, and there is no other way: the
+terminal is the only transcript renderer. There is nothing to opt into; everything below is
+optional.
 
 ```tsx
-<SessionPanel
-  client={client}
-  sessionId={sessionId}
-  transcriptVariant='terminal'
-/>
+<SessionPanel client={client} sessionId={sessionId} />
 ```
-
-That is the whole opt-in. Everything below is optional.
 
 ## What it is
 
-Not a restyled card. `terminal` is a **separate renderer** (`components/terminal/`) that the panel
-mounts *instead of* the card components, so nothing in the card path has a terminal branch in it.
-Two rules hold the rendering up:
+Not a restyled chat. The renderer (`components/terminal/`) draws the whole transcript on a
+character grid. Two rules hold the rendering up:
 
 1. **Horizontal measures are `ch`.** One `ch` in a monospace face is exactly one cell, so a gutter
    is `2ch` and an indent level is `2ch`, and text lands *on* a column rather than near one. A
@@ -46,7 +39,6 @@ would look authoritative and point at the wrong line.
 
 ```tsx
 <SessionPanel
-  transcriptVariant='terminal'
   terminalMetrics={{ fontSize: 13, lineHeight: 18 }}   // the CLI's own, and the default
 />
 ```
@@ -70,8 +62,8 @@ output. A web view can do both for free, and they are genuinely useful - so both
 default:
 
 ```tsx
-<SessionPanel transcriptVariant='terminal' affordances={false} />   {/* the pure article */}
-<SessionPanel transcriptVariant='terminal' affordances={{ hover: true, actions: false }} />
+<SessionPanel affordances={false} />   {/* the pure article */}
+<SessionPanel affordances={{ hover: true, actions: false }} />
 ```
 
 The rule that keeps this honest is that **each one costs no layout**. The hover fill is a
@@ -90,18 +82,13 @@ as anything that occupies space.
   behind a chip strip, ending in a review step, answerable entirely from `↑↓`, the digits and
   `esc`. No boxes means the affordance has to be carried by the keyboard, which is what a terminal
   does anyway.
-- **`transcriptFont` stops meaning anything.** A terminal has one line
-  height and is monospace by construction. It is inert rather than broken under `terminal` - a
-  host that offers it as a setting should say so, or hide it. (The dashboard hides it; the VS
-  Code extension documents it as Cards-only.)
 
-## Where it is already on
+## Where it runs
 
-The VS Code extension's dock runs it, the dashboard offers
-it as **Agent view style → Terminal** in Settings, and the reference embedding
-(`apps/embedded`) runs it in a 26rem rail - the densest thing there is.
+The VS Code extension's dock, the dashboard and the reference embedding
+(`apps/embedded`, in a 26rem rail - the densest thing there is) all run it.
 
-The **iOS app** has it too, as **Settings → Style → Terminal**, but it shares no code with the
+The **iOS app** has it too, but it shares no code with the
 above: it is a native Swift renderer over a Swift port of the same rules (the two folds, the
 cell/wrap model, the strings that are the heights). One thing is deliberately inverted there and
 worth knowing if you are porting this yourself - on the web the browser wraps and the calculator

@@ -16,8 +16,6 @@ export type PeekSkin = {
   answerGlyph?: string
 }
 
-export const CARD_PEEK: PeekSkin = { excerptClass: 'wd-scrub-ex', muted: 'muted', danger: 'danger', glyph: 'muted', detail: 'muted' }
-
 export const TERMINAL_PEEK: PeekSkin = {
   excerptClass: 'term-scrub-ex',
   muted: 'faint',

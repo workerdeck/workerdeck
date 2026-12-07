@@ -66,11 +66,11 @@ const TRANSCRIPTS: Record<string, TranscriptItem[]> = {
 
 function buildRows(items: TranscriptItem[], boundary?: number): TranscriptRow[] {
   return boundary === undefined
-    ? terminalBlocks(items, 0, true)
+    ? terminalBlocks(items)
     : [
-        ...terminalBlocks(items.slice(0, boundary), 0, true),
+        ...terminalBlocks(items.slice(0, boundary)),
         { key: 'recap' as const, line: 'check' },
-        ...terminalBlocks(items.slice(boundary), boundary, true),
+        ...terminalBlocks(items.slice(boundary), boundary),
       ]
 }
 

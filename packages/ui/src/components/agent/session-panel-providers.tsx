@@ -4,10 +4,8 @@ import { ShellActionsProvider, type ShellActions } from './shell-actions.tsx'
 import { ToolResultFetchProvider, type ToolResultFetcher } from './tool-result-fetch.tsx'
 import { ToolResultImageProvider, type ToolResultImageLoader } from './tool-result-image.tsx'
 import { ToolTitleProvider } from './tool-titles.tsx'
-import { TranscriptVariantProvider, type TranscriptVariant } from './transcript-variant.tsx'
 
 type SessionPanelProvidersProps = {
-  variant: TranscriptVariant
   fileLinks: FileLinkHandle | undefined
   loadFullResult: ToolResultFetcher
   shellActions: ShellActions
@@ -17,7 +15,6 @@ type SessionPanelProvidersProps = {
 }
 
 export function SessionPanelProviders({
-  variant,
   fileLinks,
   loadFullResult,
   shellActions,
@@ -26,16 +23,14 @@ export function SessionPanelProviders({
   children,
 }: SessionPanelProvidersProps) {
   return (
-    <TranscriptVariantProvider value={variant}>
-      <FileLinkProvider value={fileLinks}>
-        <ToolResultFetchProvider value={loadFullResult}>
-          <ShellActionsProvider value={shellActions}>
-            <ToolTitleProvider value={toolTitles}>
-              <ToolResultImageProvider value={resultImages}>{children}</ToolResultImageProvider>
-            </ToolTitleProvider>
-          </ShellActionsProvider>
-        </ToolResultFetchProvider>
-      </FileLinkProvider>
-    </TranscriptVariantProvider>
+    <FileLinkProvider value={fileLinks}>
+      <ToolResultFetchProvider value={loadFullResult}>
+        <ShellActionsProvider value={shellActions}>
+          <ToolTitleProvider value={toolTitles}>
+            <ToolResultImageProvider value={resultImages}>{children}</ToolResultImageProvider>
+          </ToolTitleProvider>
+        </ShellActionsProvider>
+      </ToolResultFetchProvider>
+    </FileLinkProvider>
   )
 }

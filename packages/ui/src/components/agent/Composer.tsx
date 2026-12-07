@@ -12,15 +12,13 @@ import {
 } from 'react'
 import type { SessionRow, SkillInfo, SlashCommandInfo } from '@workerdeck/protocol'
 import type { PeerSessionOption, StagedAttachment, UseAttachmentsResult } from '@workerdeck/react'
-import { ArrowUp, FileText, Paperclip, RotateCw, SlidersHorizontal, Sparkles, Square, TriangleAlert, Users, X } from 'lucide-react'
-import { Button } from '../ui/Button.tsx'
+import { FileText, RotateCw, SlidersHorizontal, Sparkles, TriangleAlert, Users, X } from 'lucide-react'
 import { Spinner } from '../ui/Spinner.tsx'
 import { PromptArea } from '../prompt-area/prompt-area.tsx'
 import { usePromptAreaState } from '../prompt-area/use-prompt-area-state.ts'
 import { plainTextToSegments } from '../prompt-area/prompt-area-engine.ts'
 import { commandTrigger, hashtagTrigger, launchTrigger, mentionTrigger } from '../prompt-area/trigger-presets.ts'
 import { mergeComposerRows, rankComposerRows, rankPeerSessions, skillTrailingText, type ClientCommand } from './composer-commands.ts'
-import { useTranscriptVariant } from './transcript-variant.tsx'
 import type { TerminalAffordances } from '../terminal/affordances.tsx'
 import { PROMPT_GLYPH } from '../terminal/items.tsx'
 import { TerminalSurface } from '../terminal/surface.tsx'
@@ -63,7 +61,6 @@ export interface ComposerProps {
   onShellCommand?: (command: string) => void
   attachments?: UseAttachmentsResult
   toolbar?: ReactNode
-  layout?: 'stacked' | 'inline'
   fontSize?: number
   lineHeight?: number
   affordances?: TerminalAffordances | boolean
@@ -90,7 +87,6 @@ function ComposerBody({
   onShellCommand,
   attachments,
   toolbar,
-  layout = 'stacked',
   fontSize,
   lineHeight,
   affordances,
@@ -98,8 +94,6 @@ function ComposerBody({
   className,
   ref,
 }: ComposerProps) {
-  const inline = layout === 'inline'
-  const terminal = useTranscriptVariant() === 'terminal'
   // Read once, on mount: re-seeding mid-session would fight whatever is being typed.
   const [initialDraft] = useState(() => draft?.initialText ?? '')
   const { bind, plainText, isEmpty, clear, focus } = usePromptAreaState(
@@ -306,16 +300,6 @@ function ComposerBody({
       ))}
     </>
   ) : null
-  const helpRow = helpOpen ? (
-    <div
-      role="note"
-      aria-label="Composer shortcuts"
-      className="mx-auto mb-1 flex w-full max-w-[var(--wd-transcript-max-width)] flex-wrap items-center gap-x-3 gap-y-1 text-label text-fg-3"
-    >
-      {helpHints}
-    </div>
-  ) : null
-
   const pick = (files: FileList | null) => {
     if (files && files.length > 0) {
       attachments?.add(files)
@@ -338,15 +322,6 @@ function ComposerBody({
       />
     ) : null
   const canAttach = !!attachments && !attachments.disabled
-
-  const attach = canAttach ? (
-    <>
-      {fileField}
-      <Button variant="ghost" size="icon-sm" aria-label="Attach files" disabled={disabled} onClick={() => fileInput.current?.click()}>
-        <Paperclip className="size-4" />
-      </Button>
-    </>
-  ) : null
 
   const gutter = shellMode ? (
     <GlyphButton gutter label="Leave shell mode" tone="magenta" onClick={() => leaveShellMode(false)}>
@@ -373,19 +348,10 @@ function ComposerBody({
       </button>
     ) : null
 
-  const interrupting = busy && !canSend
-  const submitButton = terminal ? (
+  const submitButton = (
     <GlyphButton label="Send" disabled={!canSend} onClick={() => submit()} tone={canSend ? 'blue' : undefined}>
       ↵
     </GlyphButton>
-  ) : interrupting ? (
-    <Button variant="outline" size="icon-sm" aria-label="Interrupt" className="rounded-full" onClick={onInterrupt}>
-      <Square className="size-3" />
-    </Button>
-  ) : (
-    <Button size="icon-sm" aria-label="Send" className="rounded-full" disabled={!canSend} onClick={() => submit()}>
-      <ArrowUp className="size-4" />
-    </Button>
   )
 
   const dropHandlers = {
@@ -434,95 +400,53 @@ function ComposerBody({
     />
   )
 
-  if (terminal) {
-    const line = lineHeight ?? 18
-    return (
-      <div data-slot="composer" className={cn('shrink-0', className)}>
-        <TerminalSurface
-          {...dropHandlers}
-          fontSize={fontSize}
-          lineHeight={lineHeight}
-          affordances={affordances}
-          bleed="1ch"
-          data-dragging={dragging || undefined}
-          className={cn('term-composer', shellMode && 'term-composer-shell', disabled && 'opacity-60')}
-        >
-          <div className="term-composer-body">
-            {sendNow ? (
-              <div className="term-row">
-                <span aria-hidden className="term-gutter" />
-                {sendNow}
-              </div>
-            ) : null}
-            {stagedStrip}
-            <div className="term-row">
-              {canAttach && !shellMode ? fileField : null}
-              {gutter}
-              <div className="flex min-w-0 items-start">
-                {field(line, line * 10, 'term-composer-field min-w-0 flex-1')}
-                {submitButton}
-              </div>
-            </div>
-            {helpOpen ? (
-              <div role="note" aria-label="Composer shortcuts" className="term-row">
-                <span aria-hidden className="term-gutter" />
-                <div className="flex min-w-0 flex-wrap items-center gap-x-[2ch] text-fg-3">{helpHints}</div>
-              </div>
-            ) : null}
-            {shellMode ? (
-              <div className="term-row">
-                <span aria-hidden className="term-gutter" />
-                <span className="term-composer-shell-hint">{SHELL_HINT}</span>
-              </div>
-            ) : toolbar ? (
-              <div className="term-row">
-                <span aria-hidden className="term-gutter" />
-                <div className="flex min-w-0 items-center gap-[1ch]">{toolbar}</div>
-              </div>
-            ) : null}
-          </div>
-        </TerminalSurface>
-        {errorRow}
-      </div>
-    )
-  }
-
+  const line = lineHeight ?? 18
   return (
-    <div data-slot="composer" className={cn('px-[var(--wd-composer-padding)] pb-[var(--wd-composer-padding)]', className)}>
-      {helpRow}
-      {sendNow ? <div className="mx-auto mb-1 w-full max-w-[var(--wd-transcript-max-width)] text-text-muted">{sendNow}</div> : null}
-      <div
+    <div data-slot="composer" className={cn('shrink-0', className)}>
+      <TerminalSurface
         {...dropHandlers}
-        className={cn(
-          'mx-auto w-full max-w-[var(--wd-transcript-max-width)] overflow-hidden border border-border bg-bg',
-          'transition-colors rounded-lg shadow-(--shadow-xs)',
-          'focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30',
-          dragging && 'border-ring ring-2 ring-ring/30',
-          shellMode &&
-            'border-[var(--wd-shell-accent)] focus-within:border-[var(--wd-shell-accent)] focus-within:ring-[var(--wd-shell-accent)]/30',
-          disabled && 'opacity-60',
-        )}
+        fontSize={fontSize}
+        lineHeight={lineHeight}
+        affordances={affordances}
+        bleed="1ch"
+        data-dragging={dragging || undefined}
+        className={cn('term-composer', shellMode && 'term-composer-shell', disabled && 'opacity-60')}
       >
-        {stagedStrip}
-        {inline ? (
-          <div className="flex items-end gap-1 p-1">
-            {shellMode ? <ShellBadge onLeave={() => leaveShellMode(false)} /> : attach}
-            {field(20, 192, 'min-w-0 flex-1 py-1 text-body-sm text-text')}
-            {submitButton}
-          </div>
-        ) : (
-          <>
-            {field(28, 192, 'px-3 pt-2.5 pb-0 text-body-sm text-text')}
-            <div className="flex items-center justify-between gap-2 px-2 pb-2">
-              <div className="flex min-w-0 items-center gap-1">
-                {shellMode ? <ShellBadge onLeave={() => leaveShellMode(false)} /> : attach}
-                {shellMode ? <span className="text-label text-text-muted">{SHELL_HINT}</span> : toolbar}
-              </div>
+        <div className="term-composer-body">
+          {sendNow ? (
+            <div className="term-row">
+              <span aria-hidden className="term-gutter" />
+              {sendNow}
+            </div>
+          ) : null}
+          {stagedStrip}
+          <div className="term-row">
+            {canAttach && !shellMode ? fileField : null}
+            {gutter}
+            <div className="flex min-w-0 items-start">
+              {field(line, line * 10, 'term-composer-field min-w-0 flex-1')}
               {submitButton}
             </div>
-          </>
-        )}
-      </div>
+          </div>
+          {helpOpen ? (
+            <div role="note" aria-label="Composer shortcuts" className="term-row">
+              <span aria-hidden className="term-gutter" />
+              <div className="flex min-w-0 flex-wrap items-center gap-x-[2ch] text-fg-3">{helpHints}</div>
+            </div>
+          ) : null}
+          {shellMode ? (
+            <div className="term-row">
+              <span aria-hidden className="term-gutter" />
+              <span className="term-composer-shell-hint">{SHELL_HINT}</span>
+            </div>
+          ) : toolbar ? (
+            <div className="term-row">
+              <span aria-hidden className="term-gutter" />
+              <div className="flex min-w-0 items-center gap-[1ch]">{toolbar}</div>
+            </div>
+          ) : null}
+        </div>
+      </TerminalSurface>
       {errorRow}
     </div>
   )
@@ -565,9 +489,8 @@ function GlyphButton({
 }
 
 function AttachmentStrip({ attachments }: { attachments: UseAttachmentsResult }) {
-  const terminal = useTranscriptVariant() === 'terminal'
   return (
-    <div className={cn('flex gap-2 overflow-x-auto', terminal ? 'term-attachments' : 'border-b border-border px-2 py-2')}>
+    <div className="flex gap-2 overflow-x-auto term-attachments">
       {attachments.items.map((item) => (
         <AttachmentChip
           key={item.key}
@@ -582,18 +505,15 @@ function AttachmentStrip({ attachments }: { attachments: UseAttachmentsResult })
 
 function AttachmentChip({ item, onRetry, onRemove }: { item: StagedAttachment; onRetry: () => void; onRemove: () => void }) {
   const failed = item.status === 'failed'
-  const terminal = useTranscriptVariant() === 'terminal'
-  const round = terminal ? '' : 'rounded-md'
   return (
     <div className="group relative shrink-0" title={failed ? `${item.name} - ${item.error}` : `${item.name} · ${formatBytes(item.bytes)}`}>
       <div
         className={cn(
           'flex size-14 items-center justify-center overflow-hidden bg-surface',
-          round,
-          terminal ? 'term-attachment' : 'border border-border',
+          'term-attachment',
           failed && 'border-danger/50',
         )}
-        data-failed={terminal && failed ? '' : undefined}
+        data-failed={failed ? '' : undefined}
       >
         {item.previewUrl ? (
           <img src={item.previewUrl} alt={item.name} className="size-full object-cover" />
@@ -605,7 +525,7 @@ function AttachmentChip({ item, onRetry, onRemove }: { item: StagedAttachment; o
         )}
       </div>
       {item.status === 'uploading' ? (
-        <div className={cn('absolute inset-0 flex items-center justify-center bg-black/35', round)}>
+        <div className="absolute inset-0 flex items-center justify-center bg-black/35">
           <Spinner className="size-4 text-white" />
         </div>
       ) : null}
@@ -614,7 +534,7 @@ function AttachmentChip({ item, onRetry, onRemove }: { item: StagedAttachment; o
           type="button"
           onClick={onRetry}
           aria-label={`Retry ${item.name}`}
-          className={cn('absolute inset-0 flex items-center justify-center bg-black/45 text-warning', round)}
+          className="absolute inset-0 flex items-center justify-center bg-black/45 text-warning"
         >
           <RotateCw className="size-4" />
         </button>
@@ -623,10 +543,7 @@ function AttachmentChip({ item, onRetry, onRemove }: { item: StagedAttachment; o
         type="button"
         onClick={onRemove}
         aria-label={`Remove ${item.name}`}
-        className={cn(
-          'absolute flex size-4 items-center justify-center bg-surface text-fg-3 hover:text-fg-1',
-          terminal ? 'term-attachment-remove' : '-top-1 -right-1 rounded-full border border-border shadow-(--shadow-xs)',
-        )}
+        className="absolute flex size-4 items-center justify-center bg-surface text-fg-3 hover:text-fg-1 term-attachment-remove"
       >
         <X className="size-2.5" />
       </button>
@@ -637,20 +554,6 @@ function AttachmentChip({ item, onRetry, onRemove }: { item: StagedAttachment; o
 function extensionOf(name: string) {
   const dot = name.lastIndexOf('.')
   return dot > 0 ? name.slice(dot + 1).toUpperCase() : 'FILE'
-}
-
-function ShellBadge({ onLeave }: { onLeave: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-label="Leave shell mode"
-      title="Leave shell mode"
-      onClick={onLeave}
-      className="shrink-0 rounded px-1.5 py-0.5 font-mono text-label font-semibold text-[var(--wd-shell-accent)]"
-    >
-      $
-    </button>
-  )
 }
 
 function PeerIcon({ row, tiled }: { row?: SessionRow; tiled: boolean }) {

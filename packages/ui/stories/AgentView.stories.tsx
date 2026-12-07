@@ -3,7 +3,6 @@ import { ENGINE_CAPABILITIES, goalNoticeRow } from '@workerdeck/protocol'
 import type { TranscriptItem, TranscriptState } from '@workerdeck/react'
 import { Transcript } from '../src/components/agent/Transcript.tsx'
 import { ToolTitleProvider } from '../src/components/agent/tool-titles.tsx'
-import { TranscriptVariantProvider, type TranscriptVariant } from '../src/components/agent/transcript-variant.tsx'
 
 function richItems(): TranscriptItem[] {
   const items: TranscriptItem[] = []
@@ -250,35 +249,25 @@ const state: TranscriptState = {
   lastSeq: 40,
 }
 
-function AgentViewShell({
-  variant = 'cards',
-  fontSize,
-  children,
-}: {
-  variant?: TranscriptVariant
-  fontSize?: number
-  children: React.ReactNode
-}) {
+function AgentViewShell({ fontSize, children }: { fontSize?: number; children: React.ReactNode }) {
   return (
-    <TranscriptVariantProvider value={variant}>
-      <ToolTitleProvider value={state.toolTitles}>
-        <div
-          data-slot="session-panel"
-          data-theme="dark"
-          style={
-            {
-              height: '100vh',
-              display: 'flex',
-              flexDirection: 'column',
-              background: 'var(--bg)',
-              ...(fontSize ? { '--wd-font-size': `${fontSize}px` } : {}),
-            } as React.CSSProperties
-          }
-        >
-          {children}
-        </div>
-      </ToolTitleProvider>
-    </TranscriptVariantProvider>
+    <ToolTitleProvider value={state.toolTitles}>
+      <div
+        data-slot="session-panel"
+        data-theme="dark"
+        style={
+          {
+            height: '100vh',
+            display: 'flex',
+            flexDirection: 'column',
+            background: 'var(--bg)',
+            ...(fontSize ? { '--wd-font-size': `${fontSize}px` } : {}),
+          } as React.CSSProperties
+        }
+      >
+        {children}
+      </div>
+    </ToolTitleProvider>
   )
 }
 
@@ -289,11 +278,6 @@ const meta: Meta<typeof Transcript> = {
     layout: 'fullscreen',
   },
   argTypes: {
-    variant: {
-      control: 'select',
-      options: ['cards', 'terminal'],
-      description: 'Transcript variant - chat bubbles or terminal lines',
-    },
     fontSize: {
       control: { type: 'range', min: 10, max: 20, step: 1 },
       description: 'Base font size in px - drives everything',
@@ -304,18 +288,17 @@ const meta: Meta<typeof Transcript> = {
     },
     scrubber: {
       control: 'boolean',
-      description: 'Show the overview ruler (terminal only)',
+      description: 'Show the overview ruler',
     },
     affordances: {
       control: 'boolean',
-      description: 'Hover fill and copy actions (terminal only)',
+      description: 'Hover fill and copy actions',
     },
   },
 }
 export default meta
 
 type AgentViewArgs = {
-  variant: TranscriptVariant
   fontSize: number | undefined
   stickyPrompt: boolean
   scrubber: boolean
@@ -326,10 +309,9 @@ type Story = StoryObj<AgentViewArgs>
 
 function Template(args: AgentViewArgs) {
   return (
-    <AgentViewShell variant={args.variant} fontSize={args.fontSize}>
+    <AgentViewShell fontSize={args.fontSize}>
       <Transcript
         state={state}
-        variant={args.variant}
         stickyPrompt={args.stickyPrompt}
         scrubber={args.scrubber}
         affordances={args.affordances}
@@ -339,43 +321,9 @@ function Template(args: AgentViewArgs) {
   )
 }
 
-export const Default: Story = {
-  render: Template,
-  args: {
-    variant: 'cards',
-    fontSize: undefined,
-    stickyPrompt: false,
-    scrubber: false,
-    affordances: true,
-  },
-}
-
 export const Small: Story = {
   render: Template,
   args: {
-    variant: 'cards',
-    fontSize: 11,
-    stickyPrompt: false,
-    scrubber: false,
-    affordances: true,
-  },
-}
-
-export const Large: Story = {
-  render: Template,
-  args: {
-    variant: 'cards',
-    fontSize: 16,
-    stickyPrompt: false,
-    scrubber: false,
-    affordances: true,
-  },
-}
-
-export const TerminalSmall: Story = {
-  render: Template,
-  args: {
-    variant: 'terminal',
     fontSize: 11,
     stickyPrompt: true,
     scrubber: true,
@@ -383,10 +331,9 @@ export const TerminalSmall: Story = {
   },
 }
 
-export const TerminalDefault: Story = {
+export const Default: Story = {
   render: Template,
   args: {
-    variant: 'terminal',
     fontSize: undefined,
     stickyPrompt: true,
     scrubber: true,

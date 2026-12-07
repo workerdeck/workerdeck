@@ -1607,8 +1607,8 @@ move into the panel's **own** status bar, at the end of the readings cluster (st
 → usage → model → mode) so what you can *change* sits beside the facts it acts on, and the
 composer collapses the same way. With `statusSurface: 'external'` there is no bar to hold them,
 so that combination falls back to the composer rather than hiding them.
-The **fetch-the-rest press** is in both themes (`items.tsx` and `ToolCallCard.tsx`, so the
-dashboard, the VS Code webview and `apps/embedded` all have it) and rides
+The **fetch-the-rest press** is in `items.tsx`, so the
+dashboard, the VS Code webview and `apps/embedded` all have it, and rides
 `ToolResultFetchProvider`, a context whose default is a no-op returning `false` - correct for the
 playground and any hand-composed row, since nothing truncates a replay nobody asked for. Only
 `SessionPanel` supplies a real one, because it owns the session's one attach.
@@ -1625,20 +1625,16 @@ says the session is busy, an absent one says this screen does not drive it - and
 authorization boundary**: it removes the affordance, the gateway does the enforcing.
 `approvalPrompts` is the fifth, and it is a *registry* rather than a render prop on purpose:
 the panel already was a per-tool registry of approval prompts with two private entries
-(`AskUserQuestion` → `QuestionPrompt`, `ExitPlanMode` → the plan arm of `PermissionPrompt`),
+(`AskUserQuestion` → `TerminalQuestionPrompt`, `ExitPlanMode` → the plan arm of `TerminalPermissionPrompt`),
 so `Record<toolName, ComponentType<ApprovalPromptProps>>` makes that mechanism public with the
 built-ins as its defaults instead of bolting a second dispatch beside it - the same shape
 `clientTools` and `tool_titles` already have. It is **not** an `approvalSurface: 'external'`:
 the three `*Surface` enums hand a region to chrome the host already has, and this need is
-*in place*, in the slot the default occupies inside `PromptSurface`. Handing all approvals out
-would make a host rebuild placement and re-import both themes' defaults for every tool it does
-not own - the default inverted. The lookup happens **above** the variant split, because a shell
-that withheld a host seam by theme would be exactly the branch the terminal renderer rule
-forbids, and because the reference embedding runs `transcriptVariant="terminal"` while the
-dashboard and VS Code flip it at runtime - a card that appeared and vanished with a theme
-toggle would be the bug. `ApprovalPromptProps` is deliberately the built-ins' own callback
+*in place*, in the slot the default occupies inside `ApprovalPrompts`. Handing all approvals out
+would make a host rebuild placement and re-import the defaults for every tool it does
+not own - the default inverted. `ApprovalPromptProps` is deliberately the built-ins' own callback
 shapes (`onDeny` keeps `interrupt?`, so a host card can still offer "Deny & stop"), which is
-what makes `PermissionPrompt`/`TerminalPermissionPrompt` drop-in fallbacks for an input a
+what makes `TerminalPermissionPrompt`/`TerminalShellProposalPrompt` drop-in fallbacks for an input a
 registered host declines to draw; `test/approval-prompts.test.ts` holds that assignability, since
 a stray required prop on either would break it silently. A registry also has no fallback
 sentinel to get wrong: the earlier shape returned `ReactNode | undefined`, where `null`, `false`
@@ -1660,11 +1656,10 @@ rather than a ref (the shape `jumpToRecapRef` uses) because the asker is outside
 the request travels as data; **nonce-keyed**, because asking twice for the same agent is two
 requests and an identical prop is a no-op; and resolved through `rowIndexForItem`, which is what
 makes a nested child's id land on the folded row that absorbed it rather than on a position.
-`transcriptVariant: 'terminal'` is the **terminal theme** (`src/components/terminal/`, geometry
-and palette in `src/styles/terminal.css`) and it is a *renderer*, not a set of branches: it
-draws every row itself and the shell mounts it **instead of** the components under
-`components/agent/`, so nothing in there asks which variant it is in - if it is drawing, it is
-drawing cards. Two rules hold the whole thing
+The **terminal theme** (`src/components/terminal/`, geometry
+and palette in `src/styles/terminal.css`) is the only transcript renderer: it
+draws every row itself and nothing under `components/agent/` asks which variant it is in, because
+there is none. Two rules hold the whole thing
 up - horizontal measures are `ch` (one cell) and vertical measures are whole multiples of
 `--term-line`, both of which must be whole pixels - and everything is built from three
 primitives: `Row` (gutter cell + body cell, which is what gives every wrap its hanging indent),
@@ -1813,8 +1808,7 @@ unmount, so every unmounted row is collapsed by definition); the cache is a
 reducer replaces item objects on every mutation - streaming, results and patches all miss
 naturally, with no version counter; and the epoch is rebuilt from a debounced `ResizeObserver`
 on the **content** element, never the scroller (`ConversationContent` caps at 48rem, so the
-panel resizes without the wrap width moving). `estimateSize` reaches terminal only - cards vary
-too much for any constant to be right and the calculator has no claim there. `dev/height-audit.ts`
+panel resizes without the wrap width moving). Before the first epoch is measured `estimateSize` falls back to a constant. `dev/height-audit.ts`
 is the regression test and it measures against real browser layout, which is the only thing that
 can check this: jsdom has no text layout, so a unit test would check the calculator against its
 author's assumptions. The one genuinely unit-testable piece is `textLines`.
@@ -1896,12 +1890,8 @@ spanning its turn, positioned with `top` - `position: sticky` resolves at layout
 transform is paint-only) led by a one-line `sticky` **head** riding out of flow in its own
 full-lane strip (sticky confinement clamps the *margin* box, so the older footprint-cancelling
 negative margin let the head overshoot the lane's end - two pinned prompts during the handoff).
-The head's content is the variant's own: the terminal renders the row again, height-clipped to
-one line - exact under a monospace grid, aligned with the real row by construction - while
-cards renders the prompt as **plain text** that theme.css draws as a ~28px frosted bar, because
-a proportional message card clipped by height is a sliced bubble and un-styling one from CSS is
-a specificity war (the rejected first draft); the bar carries no gap class and inherits the
-content column's edges from the lane, so the 1st and the Nth prompt share one geometry. The
+The head's content is the row rendered again, height-clipped to
+one line - exact under a monospace grid, aligned with the real row by construction. The
 head is `visibility: hidden` until a 1px sentinel at its engage threshold marks it stuck (an
 overlay visible in flow swallows the first line's selection highlight), pointer-transparent and
 `aria-hidden` throughout - the real row owns interaction. The stuck flag rides a **passive
@@ -1925,7 +1915,7 @@ its own first line's right edge, decided by `ActionPlacementProvider` from the s
 `blockNeedsBlank` rule that draws the blank. An expanded tool chain draws a blank line between
 its calls for that reason. Only the innermost `below` block under the pointer shows its bar, and
 a hovered virtual row is lifted a z-index so the bar, which overlaps the next row's gap padding,
-stays clickable. Code-band copy and the shell drill-in strip are always `inline`. The cards variant draws the same bar with app tokens instead of terminal ones (`[data-cards]`, set by `Transcript` on the non-terminal branch along with the affordance context), in its row gap, which is 20px for that reason; the shell card's open / grant / kill moved from its header into the bar. `terminalMetrics` is the cell, in whole
+stays clickable. Code-band copy and the shell drill-in strip are always `inline`. `terminalMetrics` is the cell, in whole
 pixels, and it is **one** prop because the panel mounts **three** terminal surfaces - transcript,
 pending prompts, composer - each in a different part of its flex column; hand two of them
 different numbers and the caret lands on a different column from the text above it, which is the
@@ -1963,26 +1953,6 @@ backspace-on-empty both leave. `SessionPanel` passes `onShellCommand` only when 
 advertised `AttachedFrame.shell`, so no client decides for itself whether the mode is allowed. `packages/ui/dev/` is its playground -
 fixtures, a character-cell overlay and `grid-audit.ts`, which asserts every row starts on and
 spans a whole multiple of the line; it is dev-only and unpublished (`files` is `build` + `src`).
-`transcriptVariant` is otherwise the fifth, independent seam: `'cards'`
-(the chat convention) or `'terminal'`. It rides a **context**
-(`transcript-variant.tsx`), not a prop chain, because the pieces that need it sit *outside* the
-transcript - the composer and the pending prompts, which are line items of the same run - and
-because a row component composed by hand gets the right treatment too.
-Row spacing under `'cards'` is a fixed `ROW_GAP` in `transcript-variant.tsx` rather than a
-setting - one blank line between rows, what the Claude Code CLI leaves. The gap goes on
-the virtualizer's **measured** wrapper, so no pixel constant is load-bearing and only
-`estimateSize` takes the `px` (scrollbar length before rows mount, replaced by a real
-measurement the moment one does). Under `'terminal'` there is no gap to set: a terminal
-has one line height, which is the premise, so its spacing is a blank *line* decided per
-pair of blocks by `needsBlank`. `transcriptFont` is the sixth seam and the one with **no
-JS at all**: `'sans'`/`'mono'`, one `data-agent-font` attribute on the panel root, and a
-rule in `theme.css` repointing `--cw-font-sans` at the mono stack for that subtree. A
-subtree rule rather than `:root` is the whole claim - a monospace agent view inside an
-ordinary app, so a host's sidebars and dialogs cannot pick it up. It is **`cards` only**:
-the terminal theme is monospace by construction and takes its face from `--cw-font-mono`
-(which the VS Code webview repoints at the editor font, unconditionally, for exactly that
-reason). Clients that offer font as a setting must say it is Cards-only or hide it - the
-dashboard hides it, the extension documents it.
 
 `unseen` is how a host turns catch-up mode on: pass the watermark and the panel draws the
 boundary, the faded rows above it and the "N new rows since you were last here" bar; pass
@@ -2308,14 +2278,13 @@ brand declares the image and accepts that it is a picture.
 `McpDialog` are thin wrappers over exported bodies (`ContextPanel`, `SessionInfoPanel`, and
 `McpPanel` + `McpPanelActions` over the `useMcpPanel` model, whose title, description and
 Back/Refresh the dialog puts in its header), so a host with its own chrome renders the same body:
-the extension's Context and MCP section views do. `TerminalTranscript` is `Transcript` with
-`variant="terminal"`, kept as a name for embedders that mounted it. `OptionSelect` is the
+the extension's Context and MCP section views do. `TerminalTranscript` is `Transcript` under
+its old name, kept for embedders that mounted it. `OptionSelect` is the
 one-of-N select every settings surface draws (the filter popover, the dashboard's settings).
 The file rail reads in the **UI font, never mono** - it is workbench chrome you scan, and the
 editors it sits beside set filenames in their UI face; mono is for content on a grid and nothing
 in a file list is on one. It had carried a hardcoded `font-mono` since it shipped, which only
-became conspicuous once a monospace transcript sat next to it. Independent of `transcriptFont`,
-which scopes to the session panel alone.
+became conspicuous once a monospace transcript sat next to it.
 `SessionWorkspace` is the VS Code-shaped layout *around* it (file rail, tabs, read-only viewer,
 hand-rolled `Splitter` - Base UI ships none) and is **strictly additive**: an embedder picks the
 panel or the workspace, and `SessionPanel` is untouched by it. It ships from a **second entry
@@ -2452,10 +2421,9 @@ create is a decision you finish and return from, never a screen you navigate to)
 **Settings is a dialog at the foot of the nav**, not a fifth section - it is a preference
 sheet, and a destination that spent the whole window on four rows of selects was the wrong
 trade. What is left in it is only what this
-*browser* holds: theme and the agent-view preferences - style (Cards/Terminal), and, **only
-when the style is Cards**, font. It is inert under the terminal theme (one line
-height, monospace by construction), and a control that changes nothing is worse than an absent
-one: it invites you to keep pressing it. The run
+*browser* holds: theme and the agent-view preferences (font size, row actions, thinking,
+catch-up). There is no style or font choice: the terminal is the only renderer, and a control
+that changes nothing is worse than an absent one. The run
 **defaults moved to the profile** - `ProfileInfo.defaults` already existed and the gateway
 already applies it to any field a create request omits, so a per-browser copy was a second
 answer to a question that had one. The profile editor picks the model from *that profile's*

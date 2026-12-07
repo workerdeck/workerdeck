@@ -2912,8 +2912,8 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
   coffee toggle (`POST .../keep-awake`) flips it on any running shell. The key is set or absent, never
   `false`, and ends with the shell, so `wakeHolders` never has to tell a stale mark from a live one.
 - **The clients draw it as its own card.** `ApprovalPrompts` routes a `shell_propose` request to
-  `ShellProposalPrompt` / `TerminalShellProposalPrompt` (editable command, a password field when
-  `secret`). A host that draws the generic `PermissionPrompt` still gets the command verbatim, but
+  `TerminalShellProposalPrompt` (editable command, a password field when
+  `secret`). A host that draws the generic `TerminalPermissionPrompt` still gets the command verbatim, but
   Allow runs it unedited and with no stdin; native clients are in that position until they port the card.
 - **`shell_write.waitFor` matches only bytes the process wrote after the keystrokes.** The
   directory marks `info.bytes` before it writes and searches `ttyText` of the raw bytes past that
@@ -3570,7 +3570,7 @@ Five filters sit on the replay/live path, and compose. Keep them distinct:
   `assistant_message` is emitted per completed message. The badge is correct within one poll (<=2s
   busy) of a message completing. Making deltas count is precisely what those zeros exist to prevent.
 
-## Terminal theme (`transcriptVariant: 'terminal'`)
+## Terminal theme
 
 - **The free-text prompt field grows by whole lines only because it has no padding.** `PromptInput`
   (the question card's "Other..." and the permission card's deny reason) is a `textarea` with
@@ -3803,8 +3803,8 @@ Five filters sit on the replay/live path, and compose. Keep them distinct:
   `@workerdeck/source` condition. A long-running `pnpm dev:server` keeps serving the JS it started
   with, so a UI change needs the server restarted or `pnpm dashboard` re-run.
 - **A Tailwind theme token cannot be re-pointed on a subtree, and `font-family` is not a token
-  lookup at all.** `SessionPanel`'s `transcriptFont` stamps `data-agent-font='mono'` on its root;
-  redefining `--cw-font-sans` there does nothing. First, `--font-sans: var(--cw-font-sans)` is
+  lookup at all.** Redefining `--cw-font-sans` on a subtree (as the removed `transcriptFont` did)
+  does nothing. First, `--font-sans: var(--cw-font-sans)` is
   declared in `@theme` at `:root`, and a `var()` inside a custom property resolves against the
   element that *declared* it, not the one that inherits it, so `--font-sans` carries the
   root-resolved sans stack down forever. Second, `body { font-family: var(--cw-font-sans) }`
@@ -3898,11 +3898,6 @@ Five filters sit on the replay/live path, and compose. Keep them distinct:
   needs to find a row must go through the virtualizer, not `querySelector`; catch-up's "jump" is a
   closure the transcript fills in (`jumpToRecapRef`) that re-aims after scrolling, since the offset
   it first targets is only a sum of estimates.
-- **The transcript variant is a panel-wide context, not a transcript one.**
-  `TranscriptVariantProvider` wraps `SessionPanel`'s whole tree, because the composer and the
-  approval/question prompts render outside the scroller and still need to know. Scoped to the
-  transcript alone, the prompts silently render as cards inside an otherwise terminal panel, with
-  nothing erroring.
 - **Pieces outside the transcript are separate `TerminalSurface`s, so they need the metrics passed
   too.** A surface sets the cell; one handed no `fontSize`/`lineHeight` falls back to the CLI's
   13/18. A host running the transcript at its editor's size while leaving the composer at the
@@ -3914,7 +3909,7 @@ Five filters sit on the replay/live path, and compose. Keep them distinct:
   from `.term-li > .term-gutter::before` (content `-`, or the ordinal counter for `term-list-
   ordered`), so it costs grid columns (`- ` is 2, `1. ` is 3) rather than a typographic indent that
   would misalign wrapped lines. This goes through a Streamdown component map rather than overriding
-  the renderer's default classes; `cards` keeps the renderer's defaults on purpose.
+  the renderer's default classes.
 - `SessionPanel`'s `header` prop takes a function when an embedder wants the session-actions (`⋯`)
   menu in its own chrome: called with the menu and the status bar, then rendered without them. The
   menu can only be built inside the panel (capability record, host-file verdict, dialog state), but
@@ -4176,10 +4171,6 @@ Five filters sit on the replay/live path, and compose. Keep them distinct:
   `pnpm start:prod` bundle is a false positive (a markdown library's own options check hits it).
   The real markers are `react-stack-bottom-frame` and the dev warning strings; zero of either
   means production.
-- **`localStorage['workerdeck.transcript-variant']` is stored raw, not JSON.** `setItem(key,
-  'terminal')`, not `JSON.stringify`; storing it quoted makes `getTranscriptVariant()`'s
-  `stored === 'terminal'` fail and the panel silently stays on Cards. A fresh profile also
-  defaults to Cards, so screenshot the panel before trusting any transcript measurement.
 - **A heavy transcript for free: resume, don't generate.** Take a session id from the engine store
   (`~/.claude/projects/<cwd>/*.jsonl`, or a codex thread id); creating with `resume: <id>` and no first prompt replays the
   whole thread with no turn sent and no tokens spent, useful for a perf sweep needing a real

@@ -59,16 +59,7 @@ export function isHiddenThinking(item: TranscriptItem): boolean {
 }
 
 // `skip` drops an item before grouping, so a run of calls it sat between still folds into one; indices stay the item's own.
-export function terminalBlocks(
-  items: readonly TranscriptItem[],
-  offset = 0,
-  fold = true,
-  skip?: (item: TranscriptItem) => boolean,
-): TerminalBlock[] {
-  if (!fold) {
-    return items.flatMap((item, position) => (skip?.(item) ? [] : [{ key: `${item.kind}:${item.id}`, item, index: offset + position }]))
-  }
-
+export function terminalBlocks(items: readonly TranscriptItem[], offset = 0, skip?: (item: TranscriptItem) => boolean): TerminalBlock[] {
   const topLevelCalls = new Set<string>()
   for (const item of items) {
     if (item.kind === 'tool_call' && parentOf(item) === undefined) {

@@ -133,7 +133,7 @@ const TERMINAL_COMPONENTS: Components = {
   ),
   em: ({ children }) => <em className="term-em">{children}</em>,
   a: ({ children, href }) => <Link href={href}>{children}</Link>,
-  img: ({ src, alt }) => <MarkdownImage src={src} alt={alt} terminal />,
+  img: ({ src, alt }) => <MarkdownImage src={src} alt={alt} />,
 
   table: ({ children }) => (
     <div className="term-block term-table-wrap">

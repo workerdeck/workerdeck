@@ -1,27 +1,6 @@
-import type { TranscriptFont, TranscriptVariant } from '@workerdeck/ui'
 import { readPref, writePref } from './storage.ts'
 
 export type DefaultsKind = 'session' | 'job'
-
-const VARIANT_KEY = 'workerdeck.transcript-variant'
-
-export function getTranscriptVariant(): TranscriptVariant {
-  return readPref(VARIANT_KEY) === 'terminal' ? 'terminal' : 'cards'
-}
-
-export function setTranscriptVariant(variant: TranscriptVariant): void {
-  writePref(VARIANT_KEY, variant)
-}
-
-const FONT_KEY = 'workerdeck.transcript-font'
-
-export function getTranscriptFont(): TranscriptFont {
-  return readPref(FONT_KEY) === 'mono' ? 'mono' : 'sans'
-}
-
-export function setTranscriptFont(font: TranscriptFont): void {
-  writePref(FONT_KEY, font)
-}
 
 const FONT_SIZE_KEY = 'workerdeck.font-size'
 

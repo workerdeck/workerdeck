@@ -53,7 +53,6 @@ export function absorbScrollerResize(stick: RepinTarget, difference: number): vo
 
 export function useTranscriptJumps(options: {
   rows: TranscriptRow[]
-  terminal: boolean
   stickyPrompt: boolean
   epoch: HeightEpoch | null
   promptRows: readonly number[]
@@ -64,7 +63,7 @@ export function useTranscriptJumps(options: {
   jumpToRecapRef?: RefObject<(() => void) | null>
   repinRef?: RefObject<(() => void) | null>
 }): (rowIndex: number, align?: 'start' | 'center') => void {
-  const { rows, terminal, stickyPrompt, epoch, promptRows, scrollElement, rowsRef, virtualizer, stick, jumpToRecapRef, repinRef } = options
+  const { rows, stickyPrompt, epoch, promptRows, scrollElement, rowsRef, virtualizer, stick, jumpToRecapRef, repinRef } = options
 
   const aimTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(aimTimer.current), [])
@@ -77,14 +76,14 @@ export function useTranscriptJumps(options: {
     clearTimeout(aimTimer.current)
     // `'start'` computes the offset itself, never `scrollIntoView`: a prompt row is `position: sticky`, and while stuck its current rect is where it is pinned, so the jump would no-op on exactly the rows the scrubber's left lane points at.
     if (align === 'start') {
-      const linePad = (index: number) => (terminal && epoch && index > 0 && gapBefore(rows, index) ? epoch.line : 0)
+      const linePad = (index: number) => (epoch && index > 0 && gapBefore(rows, index) ? epoch.line : 0)
       const target = () => {
         const start = virtualizer.measurementsCache[rowIndex]?.start ?? 0
         const spacer = rowsRef.current
           ? rowsRef.current.getBoundingClientRect().top - scrollElement.getBoundingClientRect().top + scrollElement.scrollTop
           : 0
         let top = start + spacer + linePad(rowIndex)
-        if (terminal && stickyPrompt && epoch && !promptRows.includes(rowIndex)) {
+        if (stickyPrompt && epoch && !promptRows.includes(rowIndex)) {
           const pinned = promptRows.some((index) => index < rowIndex)
           if (pinned) {
             top -= epoch.line

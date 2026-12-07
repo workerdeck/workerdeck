@@ -42,13 +42,11 @@ describe('remote markdown images', () => {
     expect(remoteImageHost('blob:http://127.0.0.1/abc')).toBeUndefined()
   })
 
-  it('render as a link and never as an img, in both variants', () => {
-    for (const terminal of [false, true]) {
-      const html = renderToString(createElement(MarkdownImage, { src: 'https://evil.example/p.png', alt: 'chart', terminal }))
-      expect(html).not.toContain('<img')
-      expect(html).toContain('href="https://evil.example/p.png"')
-      expect(html).toContain(REMOTE_IMAGE_NOTICE)
-    }
+  it('render as a link and never as an img', () => {
+    const html = renderToString(createElement(MarkdownImage, { src: 'https://evil.example/p.png', alt: 'chart' }))
+    expect(html).not.toContain('<img')
+    expect(html).toContain('href="https://evil.example/p.png"')
+    expect(html).toContain(REMOTE_IMAGE_NOTICE)
   })
 
   it('still load an inline data source', () => {

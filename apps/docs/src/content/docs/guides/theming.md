@@ -124,9 +124,11 @@ attribute you can target with CSS.
   state={state}
 />
 
-<ToolCallCard
-  className='border-none bg-surface'
-  item={item}
+<Composer
+  className='border-none'
+  onSend={send}
+  onInterrupt={interrupt}
+  busy={busy}
 />
 ```
 
@@ -136,10 +138,9 @@ Every component carries a `data-slot` attribute naming what it is. Use these as 
 to reach inside a composite without forking it:
 
 ```css
-/* Restyle tool cards inside the panel */
-.wd-root [data-slot='tool-call'] {
-  border-radius: 12px;
-  border-color: var(--border-light);
+/* Restyle the composer inside the panel */
+.wd-root [data-slot='composer'] {
+  padding-inline: 12px;
 }
 
 /* Tighten the status bar's internal padding */
@@ -165,8 +166,7 @@ These are the stable slot names you can target:
 
 **Layout:** `session-panel`, `session-workspace`, `status-bar`, `status-line`
 
-**Transcript:** `transcript-rows`, `transcript-hold`, `message`, `message-content`, `reasoning`,
-`tool-call`, `file-delivered`, `loader`, `notice`, `recap`, `turn-result`, `brief`, `catch-up`
+**Transcript:** `transcript-rows`, `transcript-hold`, `recap`, `brief`, `catch-up`
 
 **Interaction:** `composer`, `permission-prompt`, `question-prompt`
 

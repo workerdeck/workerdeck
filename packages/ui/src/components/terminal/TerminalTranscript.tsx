@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState } from 'react'
 import type { TranscriptItem } from '@workerdeck/react'
 import { cn } from '../../lib/utils.ts'
+import { formatRelativeTime } from '../../lib/format.ts'
 import { ActionPlacementProvider, OpenSubagentAction, WithActions } from './affordances.tsx'
 import {
   AssistantRow,
@@ -65,15 +66,8 @@ export function TerminalItemView({
   }
 }
 
-export function BriefRow({ text, terminal }: { text: string; terminal?: boolean }) {
+export function BriefRow({ text }: { text: string }) {
   const [open, setOpen] = useState(false)
-  if (!terminal) {
-    return (
-      <div data-slot="brief" className="px-4 py-2 text-body-sm whitespace-pre-wrap text-fg-2">
-        {text}
-      </div>
-    )
-  }
   return (
     <div data-slot="brief">
       <Pressable onPress={() => setOpen((v) => !v)} expanded={open}>
@@ -86,6 +80,18 @@ export function BriefRow({ text, terminal }: { text: string; terminal?: boolean 
           </span>
         </Row>
       </Pressable>
+    </div>
+  )
+}
+
+export function RecapRow({ line, since }: { line: string; since?: number }) {
+  const away = since === undefined ? undefined : formatRelativeTime(since)
+  const text = away ? `${line} · last here ${away}` : line
+  return (
+    <div data-slot="recap">
+      <Row glyph="※" glyphTone="faint" tone="faint">
+        recap: {text}
+      </Row>
     </div>
   )
 }
@@ -116,7 +122,7 @@ export function TaskRow({
       </Pressable>
       {open ? (
         <div className="term-nested">
-          {brief ? <BriefRow text={brief} terminal /> : null}
+          {brief ? <BriefRow text={brief} /> : null}
           {block.children.map((leaf, index) => {
             const next = block.children[index + 1]
             const view = 'run' in leaf ? <RunRow items={leaf.run} /> : <TerminalItemView item={leaf.item} fileUrl={fileUrl} />

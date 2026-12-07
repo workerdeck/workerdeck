@@ -2,7 +2,6 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { ENGINE_CAPABILITIES } from '@workerdeck/protocol'
 import type { TranscriptItem, TranscriptState } from '@workerdeck/react'
 import { Transcript } from '../src/components/agent/Transcript.tsx'
-import { TranscriptVariantProvider } from '../src/components/agent/transcript-variant.tsx'
 
 function mockItems(): TranscriptItem[] {
   const items: TranscriptItem[] = []
@@ -115,36 +114,16 @@ const meta: Meta<typeof Transcript> = {
 export default meta
 type Story = StoryObj<typeof Transcript>
 
-export const Cards: Story = {
+export const Default: Story = {
   decorators: [
     (Story) => (
-      <TranscriptVariantProvider value="cards">
-        <div style={{ height: '300px', display: 'flex', flexDirection: 'column', background: 'var(--bg)' }} data-theme="dark">
-          <Story />
-        </div>
-      </TranscriptVariantProvider>
+      <div style={{ height: '300px', display: 'flex', flexDirection: 'column', background: 'var(--bg)' }} data-theme="dark">
+        <Story />
+      </div>
     ),
   ],
   args: {
     state,
-    variant: 'cards',
-    stickyPrompt: true,
-  },
-}
-
-export const Terminal: Story = {
-  decorators: [
-    (Story) => (
-      <TranscriptVariantProvider value="terminal">
-        <div style={{ height: '300px', display: 'flex', flexDirection: 'column', background: 'var(--bg)' }} data-theme="dark">
-          <Story />
-        </div>
-      </TranscriptVariantProvider>
-    ),
-  ],
-  args: {
-    state,
-    variant: 'terminal',
     stickyPrompt: true,
   },
 }

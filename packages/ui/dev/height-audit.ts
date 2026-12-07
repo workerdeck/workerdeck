@@ -47,7 +47,7 @@ export function auditHeights(state: TranscriptState, root: HTMLElement, catchUpF
   const style = getComputedStyle(surface)
   const line = Number.parseFloat(style.getPropertyValue('--term-line'))
   const ch = measureCh(surface)
-  const blocks = terminalBlocks(state.items, 0, true)
+  const blocks = terminalBlocks(state.items)
   const wrappers = surface.querySelectorAll<HTMLElement>(
     // Descendant, not child: a prompt row under `stickyPrompt` sits inside its sticky lane, one level down.
     '[data-slot="transcript-rows"] [data-index]',

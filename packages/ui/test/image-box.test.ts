@@ -95,10 +95,6 @@ describe('one spelling', () => {
     expect(items).toContain("from './image-box.ts'")
     expect(items).toContain('`calc(var(--term-line) * ${IMAGE_BOX_LINES})`')
   })
-
-  it('is what the cards theme labels its frame with', () => {
-    expect(source('../src/components/agent/ToolCallCard.tsx')).toContain("from '../terminal/image-box.ts'")
-  })
 })
 
 describe('a markdown image', () => {

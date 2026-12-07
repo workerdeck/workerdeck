@@ -11,7 +11,6 @@ export function SubagentStrip({
   items,
   label,
   onBack,
-  terminal,
   fontSize,
   lineHeight,
 }: {
@@ -19,7 +18,6 @@ export function SubagentStrip({
   items: readonly TranscriptItem[]
   label: string
   onBack: () => void
-  terminal: boolean
   fontSize?: number
   lineHeight?: number
 }) {
@@ -44,7 +42,6 @@ export function SubagentStrip({
       failed={failed}
       live={busy}
       onBack={onBack}
-      terminal={terminal}
       fontSize={fontSize}
       lineHeight={lineHeight}
     />

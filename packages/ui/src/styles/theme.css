@@ -157,12 +157,8 @@
   --shine: #dcdcdc;
   --frame-shadow: var(--shadow-xs);
 
-  /* The overview rail's bookmark magenta - the app palette has no magenta,
-     and every other colour on the rail is already spoken for. */
-  --wd-scrub-bookmark: #8b3a8b;
-
-  /* Shell mode's frame and glyph. The same magenta as the bookmark rail, for the same reason: the app
-     palette has no magenta, and shell mode must not read as focus (blue) or as an error (red). */
+  /* Shell mode's frame and glyph: the app palette has no magenta, and shell mode must not read as
+     focus (blue) or as an error (red). */
   --wd-shell-accent: #8b3a8b;
 
   /* ---------- aliases (bridge for the @theme utilities) ---------- */
@@ -249,8 +245,6 @@
   --shine: #303030;
   --frame-shadow: 0 4px 24px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.45);
 
-  /* See the light block - lifted for the dark ground. */
-  --wd-scrub-bookmark: #c586c0;
   --wd-shell-accent: #c586c0;
 
   /* ---------- aliases ---------- */
@@ -303,38 +297,6 @@
   --foreground: var(--text);
   --destructive: var(--danger);
   --radius: var(--radius-md);
-}
-
-/*
- * The agent panel's typeface, from `SessionPanel`'s `transcriptFont` prop.
- *
- * `mono` repoints the **sans** token at the mono stack for that subtree, so the
- * transcript and its composer render monospace and read as part of the terminal
- * rather than as a web app beside one. The mono token itself is left alone: code
- * was already mono, and pointing both at the same stack is what makes the two
- * indistinguishable - which is the point.
- *
- * A subtree rule rather than `:root`, and deliberately: this is the *agent
- * panel's* preference, not the app's. A host's sidebar, dialogs and lists keep
- * their UI font, and nothing outside the panel can pick this up by accident.
- * (VS Code's webview does the same thing one level up, at `html[data-font]`,
- * because there the panel *is* the document.)
- */
-[data-agent-font='mono'] {
-  --cw-font-sans: var(--cw-font-mono);
-  /* Tailwind's `font-sans` utility reads `--font-sans`, whose `:root` value is
-     `var(--cw-font-sans)` - and a `var()` inside a custom property is resolved
-     against the element that DECLARED it, not the one that inherits it. So
-     repointing `--cw-font-sans` here leaves `--font-sans` still holding the sans
-     stack it computed at `:root`. Both have to move. */
-  --font-sans: var(--cw-font-mono);
-  /* And the actual property, because the ambient typeface is not a token lookup
-     at all: `body { font-family: var(--cw-font-sans) }` computed once at `body`,
-     and every descendant inherits that *resolved* stack. Nothing under here
-     re-reads the token, so the subtree has to be told directly.
-     (VS Code's webview gets away with tokens alone only because its override
-     sits on `html` - the same element `:root` declares them on.) */
-  font-family: var(--cw-font-mono);
 }
 
 /* Drive dark: off the same <html data-theme> the tokens swap on. */
@@ -500,89 +462,6 @@
   }
 }
 
-/* ── Panel font size & Streamdown overrides ──────────────────────────────
- *
- * OUTSIDE `@layer base` so these beat Tailwind utility classes in the cascade
- * (utilities live in a layer; unlayered rules always win over layered ones).
- *
- * `--wd-font-size` is set on the session panel root by the `fontSize` prop.
- * When present it drives all text in the cards variant - body text, headings,
- * code, tables - through one value. When absent the fallback `var(--text-body-sm)`
- * resolves to the same `0.8125rem` the utility class used to set.
- *
- * Streamdown ships `rem`-based heading sizes (text-3xl … text-sm) that resolve
- * against the document root and ignore the panel's local font-size. The `em`-based
- * overrides below scale with `--wd-font-size`. The specificity confines this to
- * cards-mode assistant output; the terminal theme renders headings as weight-only
- * (no size change) through its own components and is unaffected.
- *
- * The heading scale mirrors Streamdown's hierarchy but at a tighter range - its
- * 30 → 14 px span (h1 → h6) sits inside a 13px body, so the ratio is condensed:
- * h1 at 1.5em, descending to h6 at 1em.
- */
-[data-slot='message-content'] {
-  font-size: var(--wd-font-size, var(--text-body-sm));
-  line-height: 1.6;
-}
-[data-slot='message-content'] h1 {
-  font-size: 1.5em;
-  line-height: 1.35;
-  margin-top: 1.5em;
-}
-[data-slot='message-content'] h2 {
-  font-size: 1.3em;
-  line-height: 1.35;
-  margin-top: 1.5em;
-}
-[data-slot='message-content'] h3 {
-  font-size: 1.15em;
-  line-height: 1.4;
-  margin-top: 1.25em;
-}
-[data-slot='message-content'] h4 {
-  font-size: 1.05em;
-  line-height: 1.4;
-  margin-top: 1.25em;
-}
-[data-slot='message-content'] h5 {
-  font-size: 1em;
-  line-height: 1.4;
-  margin-top: 1em;
-}
-[data-slot='message-content'] h6 {
-  font-size: 1em;
-  line-height: 1.4;
-  margin-top: 1em;
-}
-[data-slot='message-content'] pre {
-  font-size: 0.9em;
-}
-[data-slot='message-content'] code {
-  font-size: 0.9em;
-}
-[data-slot='message-content'] pre code {
-  font-size: inherit;
-}
-/* Table, cells, and headers: Streamdown puts `text-sm` (rem) on td/th directly,
-   so overriding the table alone is not enough - the cell class wins. */
-[data-slot='message-content'] table {
-  font-size: 0.95em;
-}
-[data-slot='message-content'] td {
-  font-size: inherit;
-}
-[data-slot='message-content'] th {
-  font-size: inherit;
-}
-/* Code block body wrapper: Streamdown puts `text-sm` on the wrapper div around
-   the <pre>; override so it inherits the 0.9em from the pre rule above. */
-[data-slot='message-content'] [data-streamdown='code-block-body'] {
-  font-size: 0.9em;
-}
-/* Inline code: Streamdown puts `text-sm` directly on the <code>. */
-[data-slot='message-content'] :not(pre) > code {
-  font-size: 0.9em;
-}
 /* The composer's prompt area and its chips inherit the panel's font size so the
    prompt and the output read at the same scale. The two-selector specificity
    beats the utility class on the element. */
@@ -1008,7 +887,7 @@ span.wd-face .wave.crest {
 span.wd-face:is(.st-asleep, .st-closed, .st-failed) .wave.crest {
   animation: none;
 }
-:root[data-motion-clock] :is(.wd-face *, .term-shimmer, .animate-spin, .animate-pulse, .term-scrub-mark, .wd-scrub-mark),
+:root[data-motion-clock] :is(.wd-face *, .term-shimmer, .animate-spin, .animate-pulse, .term-scrub-mark),
 [data-face-paused] .wd-face *,
 .wd-face[data-paused] * {
   animation-play-state: paused !important;
@@ -1233,184 +1112,7 @@ span.wd-face:is(.st-asleep, .st-closed, .st-failed) .wave.crest {
   }
 }
 
-/* ── Sticky prompt (cards variant) ─────────────────────────────────────────
- *
- * The same lane/head/sentinel mechanism as the terminal theme's pinned prompt
- * (terminal.css scopes its rules under `[data-terminal]`; these key on the
- * lane's own `data-sticky-lane='cards'` value) - but the head's CONTENT is
- * different in kind, and that is the whole design. The terminal head is the
- * row rendered again, clipped to one line - exact, because that theme is a
- * monospace grid. A proportional message card clipped by height is a sliced
- * bubble, so the cards head never renders the Message component at all:
- * `StickyPromptLane` (Transcript.tsx) hands it the prompt as one run of plain
- * text, and these rules only draw a bar. Nothing to flatten, nothing to
- * un-style, nothing to `!important` over.
- *
- * Alignment is by construction, not restatement: the lane sits inside
- * ConversationContent's centred, padded column (`max-w` + `mx-auto` + `px-4`)
- * and spans it edge to edge, so the bar's text starts on the same left edge
- * as the response paragraphs and the ellipsis lands on the column's right
- * edge - no max-width or inline padding repeated here. The bar carries no
- * gap class either (the measured row keeps it): it is not an overlay of the
- * row's first line, so it has no in-flow y to match, and the 1st prompt (no
- * gap) and every later one (pt-4/pt-2) share these rules unchanged. */
-[data-slot='transcript-rows'] > [data-sticky-lane='cards'] {
-  pointer-events: none;
-}
-[data-slot='transcript-rows'] > [data-sticky-lane='cards']:has(> [data-sticky-headlane] > [data-stuck]) {
-  z-index: 3;
-}
-
-/* The head's own strip: the full lane, out of flow - see terminal.css for why
-   sticky confinement wants the border box, not a cancelled margin box. */
-[data-sticky-lane='cards'] > [data-sticky-headlane] {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-/* The bar: ~28px, one line centred by its own line-height, truncated at the
-   column's right edge, on a frosted ground so the rows passing beneath read
-   as beneath. Hidden until actually stuck (`data-stuck`, set by the lane's
-   sentinel observer): unstuck it sits at the lane's top, over the real
-   bubble. */
-[data-sticky-lane='cards'] > [data-sticky-headlane] > [data-sticky-head] {
-  position: sticky;
-  top: 0;
-  height: 1.75rem;
-  line-height: 1.75rem;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: var(--wd-font-size, var(--text-body-sm));
-  color: var(--fg-2);
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--border);
-  user-select: none;
-  visibility: hidden;
-}
-
-[data-sticky-lane='cards'] > [data-sticky-headlane] > [data-sticky-head][data-stuck] {
-  visibility: visible;
-}
-
-/* ── Overview scrubber (cards variant) ──────────────────────────────────────
- *
- * The proportional rail (`components/agent/Scrubber.tsx`): same geometry as the
- * terminal rail - 12px, two 6px lanes plus full width - and the same palette
- * mapped onto the app tokens. It is an annotation rail, never a scrollbar: the
- * container takes no pointer events, so the native scrollbar keeps working
- * straight through the paint. */
-.wd-scrubber {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 12px;
-  z-index: 10;
-  pointer-events: none;
-}
-.wd-scrubber .wd-scrub-mark {
-  position: absolute;
-  min-height: 2px;
-}
-.wd-scrubber[data-interactive] .wd-scrub-mark {
-  pointer-events: auto;
-  cursor: pointer;
-}
-.wd-scrubber[data-interactive] .wd-scrub-mark:hover {
-  outline: 1px solid color-mix(in srgb, var(--fg-1) 40%, transparent);
-}
-.wd-scrubber .wd-scrub-mark[data-lane='l'] {
-  left: 0;
-  width: 6px;
-}
-.wd-scrubber .wd-scrub-mark[data-lane='r'] {
-  left: 6px;
-  width: 6px;
-}
-.wd-scrubber .wd-scrub-mark[data-lane='f'] {
-  left: 0;
-  width: 12px;
-}
 /* xterm.css paints its viewport #000 whatever the theme says; the drill-in shows the panel through. */
 .wd-shell-term .xterm .xterm-viewport {
   background-color: transparent;
-}
-.wd-scrubber .wd-scrub-mark[data-kind='user'] {
-  background: var(--accent);
-}
-.wd-scrubber .wd-scrub-mark[data-kind='subagent'] {
-  background: var(--success);
-}
-.wd-scrubber .wd-scrub-mark[data-kind='shell'] {
-  background: var(--wd-shell-accent);
-}
-.wd-scrubber .wd-scrub-mark[data-kind='turn'] {
-  background: var(--fg-3);
-}
-.wd-scrubber .wd-scrub-mark[data-kind='turnFailed'] {
-  background: var(--danger);
-}
-.wd-scrubber .wd-scrub-mark[data-kind='error'] {
-  background: var(--danger);
-}
-.wd-scrubber .wd-scrub-mark[data-kind='toolFailed'] {
-  background: color-mix(in srgb, var(--danger) 55%, transparent);
-}
-.wd-scrubber .wd-scrub-mark[data-kind='bookmark'] {
-  background: var(--wd-scrub-bookmark);
-}
-.wd-scrubber .wd-scrub-mark[data-kind='approval'] {
-  background: var(--warning);
-  animation: wd-scrub-pulse 1.2s infinite;
-}
-.wd-scrubber .wd-scrub-mark[data-kind='recap'] {
-  background: repeating-linear-gradient(to right, var(--fg-4) 0 3px, transparent 3px 6px) left center / 100% 1px no-repeat;
-}
-@keyframes wd-scrub-pulse {
-  50% {
-    opacity: 0.3;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .wd-scrubber .wd-scrub-mark[data-kind='approval'] {
-    animation: none;
-  }
-}
-
-.wd-scrubber .wd-scrub-peek {
-  position: absolute;
-  right: calc(100% + 6px);
-  width: 320px;
-  max-width: 60vw;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md, 6px);
-  background: var(--bg);
-  box-shadow: var(--shadow-md);
-  font-family: var(--cw-font-sans);
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--fg-1);
-  pointer-events: none;
-  z-index: 11;
-}
-.wd-scrubber .wd-scrub-peek [data-tone='muted'] {
-  color: var(--fg-3);
-}
-.wd-scrubber .wd-scrub-peek [data-tone='danger'] {
-  color: var(--danger);
-}
-.wd-scrubber .wd-scrub-ex {
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  overflow-wrap: anywhere;
 }
