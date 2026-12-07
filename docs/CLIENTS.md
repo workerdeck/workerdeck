@@ -1303,9 +1303,7 @@ the same discipline as the extension's `visibilityChanged`, and the thing an unr
 silently dies of if you skip it. Rename is `PATCH /sessions/:id` (`UpdateSessionRequest`'s
 title is three-state on the wire - set, explicit null to clear, absent to leave alone - so it
 is a wrapper enum, not a `String?` that would collapse the last two).
-Zero third-party Swift deps - including for hot reload, where InjectionNext is wired in
-through its prebuilt bundle and a dozen lines of `HotReload.swift` rather than a package;
-auth is the header transport (no cookie machinery). Assistant text renders through
+Zero third-party Swift deps; auth is the header transport (no cookie machinery). Assistant text renders through
 The **prompts** (permission and `AskUserQuestion`) live in the footer, which is a
 `safeAreaInset` - sized to its content, with no scrolling of its own - so a prompt taller than
 the screen pushed its own action row past the bottom edge and could not be answered at all. The

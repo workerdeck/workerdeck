@@ -154,7 +154,6 @@ struct ModelPickerSheet: View {
   var onSelectEffort: (String?) -> Void = { _ in }
 
   @Environment(\.dismiss) private var dismiss
-  @HotReloaded private var hot
 
   var body: some View {
     SelectionSheet(title: picker.title) {
@@ -218,7 +217,6 @@ struct ModePickerSheet: View {
   let onSelect: (Mode) -> Void
 
   @Environment(\.dismiss) private var dismiss
-  @HotReloaded private var hot
 
   var body: some View {
     SelectionSheet(title: "Select mode") {

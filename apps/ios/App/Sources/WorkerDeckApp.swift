@@ -16,8 +16,6 @@ struct WorkerDeckApp: App {
   @State private var bookmarks = BookmarkModel()
 
   init() {
-    // Debug-only, and silent unless InjectionNext is set up - see HotReload.swift.
-    HotReload.start()
     TranscriptStore.start()
   }
 

@@ -588,8 +588,6 @@ struct UIPreviewHarness: View {
     _ = form.setProfiles(body: profiles)
     return form
   }
-  /// Editing a fixture and watching it land is the whole point of this screen.
-  @HotReloaded private var hot
 
   var body: some View {
     switch variant {

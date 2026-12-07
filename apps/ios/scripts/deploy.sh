@@ -5,7 +5,6 @@
 #
 #   apps/ios/scripts/deploy.sh              # generate, build, install, launch
 #   apps/ios/scripts/deploy.sh --no-launch  # install only (works on a locked phone)
-#   apps/ios/scripts/deploy.sh --hot        # ...and bundle InjectionNext, for hot reload
 #   apps/ios/scripts/deploy.sh --release    # optimized build - what a shipped app costs
 #   apps/ios/scripts/deploy.sh --core       # rebuild the Rust core first (built anyway when Native/ is empty)
 #   apps/ios/scripts/deploy.sh --device "Tobias's iPhone"
@@ -29,8 +28,7 @@ PROJECT="$IOS_DIR/WorkerDeckApp.xcodeproj"
 SCHEME="WorkerDeckApp"
 BUNDLE_ID="bi.atomic.workerdeck.ios"
 DERIVED="$IOS_DIR/DerivedData"
-# Debug by default: the loop this script exists for is edit-build-look, and
-# `--hot` needs it. `--release` is for measuring, and the difference is not
+# Debug by default: the loop this script exists for is edit-build-look. `--release` is for measuring, and the difference is not
 # cosmetic - the transcript fold alone is ~5.6x slower unoptimized (measured
 # 2026-08-19 over a captured replay), so a performance number taken from a Debug
 # build is a number about the build, not about the app.
@@ -43,7 +41,6 @@ device=""
 team="${IOS_DEVELOPMENT_TEAM:-}"
 launch=1
 generate=1
-hot=0
 core=""
 
 while [[ $# -gt 0 ]]; do
@@ -52,7 +49,6 @@ while [[ $# -gt 0 ]]; do
     --team) team="$2"; shift 2 ;;
     --no-launch) launch=0; shift ;;
     --no-generate) generate=0; shift ;;
-    --hot) hot=1; shift ;;
     --release) configuration="Release"; shift ;;
     --core) core="build"; shift ;;
     -h|--help) sed -n '3,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
@@ -63,10 +59,6 @@ done
 # shellcheck disable=SC1090
 [[ -f "$ENV_FILE" ]] && source "$ENV_FILE"
 APP="$DERIVED/Build/Products/$configuration-iphoneos/WorkerDeckApp.app"
-if [[ "$configuration" == "Release" && $hot -eq 1 ]]; then
-  echo "--hot needs a Debug build (InjectionNext swaps code the optimizer inlined away)" >&2
-  exit 2
-fi
 
 device="${device:-${IOS_DEVICE:-}}"
 team="${team:-${IOS_DEVELOPMENT_TEAM:-}}"
@@ -133,13 +125,7 @@ if [[ $generate -eq 1 ]]; then
 fi
 
 # --- build -------------------------------------------------------------------
-if [[ $hot -eq 1 ]]; then
-  [[ -d /Applications/InjectionNext.app ]] \
-    || fail "--hot needs InjectionNext.app in /Applications (see apps/ios/README.md)."
-  step "Building with the injection bundle (hot reload)"
-else
-  step "Building for device (generic destination - your phone can stay locked)"
-fi
+step "Building for device (generic destination - your phone can stay locked)"
 build_log="$(mktemp -t workerdeck-build)"
 trap 'rm -f "$devices_json" "$build_log"' EXIT
 if ! xcodebuild \
@@ -148,7 +134,6 @@ if ! xcodebuild \
   -derivedDataPath "$DERIVED" \
   -allowProvisioningUpdates \
   DEVELOPMENT_TEAM="$team" \
-  WORKERDECK_HOT_RELOAD="$([[ $hot -eq 1 ]] && echo YES || echo NO)" \
   build >"$build_log" 2>&1
 then
   # xcodebuild's failure summary is the last thing worth reading; the rest is noise.
