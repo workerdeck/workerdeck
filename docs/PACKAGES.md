@@ -2160,6 +2160,9 @@ an `unconfirmed_input` refusal into a confirmed `discardAndCut` and asks again o
 `SessionPanel`'s typed `/clear` stays a socket command (it queues for idle); a refusal there is plain protocol-error
 text, never inferred into a REST cut, because a `protocol_error` frame names no command and a guess could cut a
 later conversation.
+Which state-dependent items a card menu offers (goal, new conversation, sleep, team, sharing, avatar) is one
+protocol rule, `sessionCardActions(info, hasLeads)`; the web `SessionCardMenu` and VS Code's `sessionActions` add
+their own surface items around it and never re-derive a condition.
 **Sleep** in a card menu is gated by `canSleep`: the row's
 `capabilities.engineSleep` is true, and the session is `idle` and not already asleep. It is a REST
 call (`sleepSession`), so it needs no borrowed socket. An asleep card

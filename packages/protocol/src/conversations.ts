@@ -103,3 +103,58 @@ export function clearContextOffered(info: Pick<SessionInfo, 'status'>): boolean 
 export function canSleep(info: Pick<SessionInfo, 'capabilities' | 'status' | 'engineAsleep' | 'sdkSessionId'>): boolean {
   return info.capabilities?.engineSleep === true && info.status === 'idle' && info.engineAsleep !== true && info.sdkSessionId !== undefined
 }
+
+export type SessionCardAction =
+  | 'setGoal'
+  | 'pauseGoal'
+  | 'resumeGoal'
+  | 'clearGoal'
+  | 'newConversation'
+  | 'sleep'
+  | 'leaveTeam'
+  | 'addToTeam'
+  | 'dissolveTeam'
+  | 'makePrivate'
+  | 'share'
+  | 'changeAvatar'
+
+export function sessionCardActions(
+  info: Pick<SessionInfo, 'agent' | 'capabilities' | 'goal' | 'status' | 'engineAsleep' | 'sdkSessionId'>,
+  hasLeads: boolean,
+): Set<SessionCardAction> {
+  const actions = new Set<SessionCardAction>()
+  const { agent, goal } = info
+  const goals = info.capabilities?.goals
+  if (goals) {
+    actions.add('setGoal')
+    if (goals.pause && goal?.state === 'active') {
+      actions.add('pauseGoal')
+    } else if (goals.pause && goal?.state === 'paused') {
+      actions.add('resumeGoal')
+    }
+    if (goal) {
+      actions.add('clearGoal')
+    }
+  }
+  if (clearContextOffered(info)) {
+    actions.add('newConversation')
+  }
+  if (canSleep(info)) {
+    actions.add('sleep')
+  }
+  if (agent?.lead !== undefined) {
+    actions.add('leaveTeam')
+  } else if (agent && !agent.leads && hasLeads) {
+    actions.add('addToTeam')
+  }
+  if (agent?.leads) {
+    actions.add('dissolveTeam')
+  }
+  if (agent && agent.lead === undefined) {
+    actions.add(agent.shared ? 'makePrivate' : 'share')
+  }
+  if (agent) {
+    actions.add('changeAvatar')
+  }
+  return actions
+}

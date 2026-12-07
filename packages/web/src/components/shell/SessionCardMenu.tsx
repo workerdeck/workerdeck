@@ -1,9 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import {
   NEW_CONVERSATION_HINT,
-  canSleep,
-  clearContextOffered,
   newConversationGate,
+  sessionCardActions,
   type SessionRow,
   type Sharing,
 } from '@workerdeck/protocol'
@@ -86,13 +85,11 @@ export function SessionCardMenu({
   const { info } = row
   const agent = info.agent
   const leads = agent && agent.lead === undefined && !agent.leads ? teamLeads(rows, row.hostId, row) : []
-  const sleepable = canSleep(info)
+  const card = sessionCardActions(info, leads.length > 0)
   const gate = newConversationGate(info)
-  const cuttable = clearContextOffered(info)
   const [recovery, setRecovery] = useState<ConversationRecovery>()
   const failed = recovery?.startFailed
   const uncertain = recovery?.uncertainPrompt
-  const goals = info.capabilities?.goals
   const goal = info.goal
 
   // Once per opening: the menu mounts on open, and the host passes a fresh closure every render.
@@ -110,26 +107,26 @@ export function SessionCardMenu({
       <Item icon={<MessageSquareText />} onClick={() => onAction({ kind: 'status' })}>
         {row.info.statusLabel ? 'Change status' : 'Set status'}
       </Item>
-      {agent ? (
+      {card.has('changeAvatar') ? (
         <Item icon={<Smile />} onClick={() => onAction({ kind: 'avatar' })}>
           Change avatar
         </Item>
       ) : null}
-      {goals ? (
+      {card.has('setGoal') ? (
         <>
           <MenuSeparator />
           <Item icon={<Target />} onClick={() => onAction({ kind: 'set-goal' })}>
             {goal ? 'Replace goal…' : 'Set goal…'}
           </Item>
-          {goals.pause && (goal?.state === 'active' || goal?.state === 'paused') ? (
+          {card.has('pauseGoal') || card.has('resumeGoal') ? (
             <Item
-              icon={goal.state === 'active' ? <Pause /> : <Play />}
-              onClick={() => onAction({ kind: 'pause-goal', paused: goal.state === 'active' })}
+              icon={card.has('pauseGoal') ? <Pause /> : <Play />}
+              onClick={() => onAction({ kind: 'pause-goal', paused: card.has('pauseGoal') })}
             >
-              {goal.state === 'active' ? 'Pause goal' : 'Resume goal'}
+              {card.has('pauseGoal') ? 'Pause goal' : 'Resume goal'}
             </Item>
           ) : null}
-          {goal ? (
+          {card.has('clearGoal') ? (
             <Item icon={<CircleOff />} onClick={() => onAction({ kind: 'clear-goal' })}>
               Clear goal
             </Item>
@@ -137,7 +134,7 @@ export function SessionCardMenu({
         </>
       ) : null}
       <MenuSeparator />
-      {leads.length ? (
+      {card.has('addToTeam') ? (
         <>
           <div className="px-2 pt-1.5 pb-1 text-label text-fg-4">Add to team</div>
           {leads.map((lead) => (
@@ -147,18 +144,18 @@ export function SessionCardMenu({
           ))}
         </>
       ) : null}
-      {agent?.lead !== undefined ? (
+      {card.has('leaveTeam') && agent ? (
         <Item icon={<LogOut />} onClick={() => onAction({ kind: 'leave' })}>
           Leave {agent.team ?? 'team'}
         </Item>
       ) : null}
-      {agent?.leads ? (
+      {card.has('dissolveTeam') ? (
         <Item icon={<Ungroup />} onClick={() => onAction({ kind: 'dissolve' })}>
           Dissolve team
         </Item>
       ) : null}
-      {agent && agent.lead === undefined ? (
-        agent.shared ? (
+      {card.has('makePrivate') || card.has('share') ? (
+        card.has('makePrivate') ? (
           <Item icon={<Lock />} onClick={() => onAction({ kind: 'sharing', sharing: 'private' })}>
             Make private
           </Item>
@@ -174,7 +171,7 @@ export function SessionCardMenu({
         )
       ) : null}
       <MenuSeparator />
-      {cuttable ? (
+      {card.has('newConversation') ? (
         <>
           <Item
             icon={<RotateCcw />}
@@ -186,7 +183,7 @@ export function SessionCardMenu({
           </Item>
         </>
       ) : null}
-      {sleepable ? (
+      {card.has('sleep') ? (
         <Item
           icon={<BedDouble />}
           title="Stop the engine process to free its memory - the session stays here and wakes on your next message"

@@ -1,4 +1,4 @@
-import { canSleep, clearContextOffered, type SessionInfo } from '@workerdeck/protocol'
+import { sessionCardActions, type SessionCardAction, type SessionInfo } from '@workerdeck/protocol'
 
 export const SESSION_ACTIONS = [
   'stop',
@@ -37,50 +37,19 @@ export function teamLeadsFor(sessions: readonly SessionInfo[], info: SessionInfo
 }
 
 export function sessionActions(info: SessionInfo, at: { surface?: 'editor' | 'panel'; hasLeads: boolean }): SessionAction[] {
-  const agent = info.agent
-  const actions: SessionAction[] = []
-  if (info.status === 'running' || info.status === 'starting') {
-    actions.push('stop')
+  const card = sessionCardActions(info, at.hasLeads)
+  const agent = info.agent !== undefined
+  const surface: Record<Exclude<SessionAction, SessionCardAction>, boolean> = {
+    stop: info.status === 'running' || info.status === 'starting',
+    moveToPanel: at.surface === 'editor',
+    openInEditor: at.surface !== 'editor',
+    setStatus: true,
+    editSettings: agent,
+    conversations: true,
+    deleteAgent: agent,
+    delete: !agent,
   }
-  actions.push(at.surface === 'editor' ? 'moveToPanel' : 'openInEditor', 'setStatus')
-  const goals = info.capabilities?.goals
-  if (goals) {
-    actions.push('setGoal')
-    if (goals.pause && info.goal?.state === 'active') {
-      actions.push('pauseGoal')
-    } else if (goals.pause && info.goal?.state === 'paused') {
-      actions.push('resumeGoal')
-    }
-    if (info.goal) {
-      actions.push('clearGoal')
-    }
-  }
-  if (clearContextOffered(info)) {
-    actions.push('newConversation')
-  }
-  if (canSleep(info)) {
-    actions.push('sleep')
-  }
-  if (agent?.lead !== undefined) {
-    actions.push('leaveTeam')
-  } else if (agent && !agent.leads && at.hasLeads) {
-    actions.push('addToTeam')
-  }
-  if (agent?.leads) {
-    actions.push('dissolveTeam')
-  }
-  if (agent && agent.lead === undefined) {
-    actions.push(agent.shared ? 'makePrivate' : 'share')
-  }
-  if (agent) {
-    actions.push('changeAvatar')
-  }
-  if (agent) {
-    actions.push('editSettings')
-  }
-  actions.push('conversations')
-  actions.push(agent ? 'deleteAgent' : 'delete')
-  return actions
+  return SESSION_ACTIONS.filter((action) => (action in surface ? surface[action as keyof typeof surface] : card.has(action as SessionCardAction)))
 }
 
 export function sessionMenuContext(info: SessionInfo, hostId: string, at: { surface?: 'editor' | 'panel'; hasLeads: boolean }): string {
