@@ -292,6 +292,7 @@ describe('agents', () => {
     expect((await call(first.base, '/projects/archive', 'POST', { root: '/tmp/project', archived: true })).status).toBe(405)
     const archived = await call(first.base, '/projects/archive', 'PUT', { root: '/tmp/project/', archived: true })
     expect(archived).toEqual({ status: 200, body: { root: '/tmp/project', archived: true } })
+    expect((await call(first.base, '/projects/archive', 'PUT', { root: '//', archived: false })).body).toEqual({ root: '/', archived: false })
     const listed = (await call<{ sessions: SessionInfo[] }>(first.base, '/sessions')).body.sessions
     expect(archivedOf(listed)).toEqual({ Atlas: true, Pip: true, Other: false })
     await first.server.close()

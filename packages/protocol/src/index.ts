@@ -946,7 +946,7 @@ export type CreateProjectResponse = { project: ProjectEntry; created: boolean }
 export type ProjectArchiveRequest = { root: string; archived: boolean }
 
 export function projectArchiveKey(info: Pick<SessionInfo, 'project' | 'cwd'>): string {
-  return (info.project?.root ?? info.cwd).replace(/\\/g, '/').replace(/\/+$/, '')
+  return (info.project?.root ?? info.cwd).replace(/\\/g, '/').replace(/(.)\/+$/, '$1')
 }
 
 // Who wrote a `user_message` when it was not the person at the keyboard. Absent means the human;
