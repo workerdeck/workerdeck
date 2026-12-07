@@ -5,7 +5,6 @@ import { WebviewViewHost } from './webview-host.ts'
 
 export type ProfilesFeed = {
   refresh: () => Promise<void>
-  add: (hostId: string) => Promise<void>
   edit: (hostId: string, name: string) => Promise<void>
   remove: (hostId: string, name: string) => Promise<void>
 }
@@ -62,9 +61,6 @@ export class ProfilesViewProvider extends WebviewViewHost<ProfilesToHost, HostTo
 
   protected override async onMessage(msg: ProfilesToHost): Promise<void> {
     switch (msg.kind) {
-      case 'wd-add-profile': {
-        return this.#feed.add(msg.hostId)
-      }
       case 'wd-edit-profile': {
         return this.#feed.edit(msg.hostId, msg.name)
       }

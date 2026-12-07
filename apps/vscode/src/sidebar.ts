@@ -75,7 +75,6 @@ export type SidebarDelegate = {
   sessionDeleted: (hostId: string, sessionId: string) => Promise<void>
   surfaceOf: (hostId: string, sessionId: string) => 'panel' | 'editor' | undefined
   moveToPanel: (hostId: string, sessionId: string) => Promise<void>
-  revealGateways: (options: { add?: boolean }) => Promise<void>
   newAgent: (preset: { hostId: string; cwd?: string }) => Promise<void>
   unread: (rows: number, waiting: number) => void
   subagents: (running: number, sessions: number) => void
@@ -252,10 +251,6 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
 
   protected override async onMessage(msg: SidebarToHost): Promise<void> {
     switch (msg.kind) {
-      case 'wd-reveal-gateways': {
-        await this.#delegate.revealGateways({ add: msg.add })
-        return
-      }
       case 'wd-view-config': {
         if (this.#mode !== 'agents') {
           return
@@ -291,9 +286,6 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
       case 'wd-shell-keep-awake': {
         return this.#shellKeepAwake(msg.hostId, msg.sessionId, msg.shellId, msg.enabled)
       }
-      case 'wd-stop-session': {
-        return this.#stopSession(msg.hostId, msg.sessionId)
-      }
       case 'wd-rename-session': {
         return this.#renameSession(msg.hostId, msg.sessionId, msg.title)
       }
@@ -312,9 +304,6 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
       }
       case 'wd-remove-project': {
         return this.#agentCall(msg.hostId, 'could not remove the project', (client) => client.removeProject(msg.root))
-      }
-      case 'wd-delete-session': {
-        return this.#deleteSession(msg.hostId, msg.sessionId)
       }
     }
   }

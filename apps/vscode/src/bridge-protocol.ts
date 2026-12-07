@@ -204,12 +204,6 @@ export type SidebarToHost =
       enabled: boolean
     }
   | {
-      kind: 'wd-stop-session'
-      hostId: string
-      sessionId: string
-    }
-  | { kind: 'wd-delete-session'; hostId: string; sessionId: string }
-  | {
       kind: 'wd-rename-session'
       hostId: string
       sessionId: string
@@ -227,10 +221,6 @@ export type SidebarToHost =
       leadHostId?: string
       order?: number
       siblings?: { hostId?: string; sessionId: string; order: number }[]
-    }
-  | {
-      kind: 'wd-reveal-gateways'
-      add?: boolean
     }
   | {
       kind: 'wd-view-config'
@@ -276,7 +266,6 @@ export type ProfilesToHost =
   | { kind: 'wd-ready' }
   | { kind: 'wd-edit-profile'; hostId: string; name: string }
   | { kind: 'wd-remove-profile'; hostId: string; name: string }
-  | { kind: 'wd-add-profile'; hostId: string }
 
 // Like the gateways view, every mutation is a native flow on the host side: this bridge carries a list and three verbs.
 export type HostToProfiles = { kind: 'wd-profiles'; profiles: WireProfile[]; gateways: number }

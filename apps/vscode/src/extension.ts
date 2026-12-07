@@ -124,7 +124,6 @@ export function activate(context: vscode.ExtensionContext): void {
   }
   const profiles = new ProfilesViewProvider(context.extensionUri, profilesModel, {
     refresh: () => profilesModel.refresh(),
-    add: (hostId) => addProfile(profileFlow, hostId),
     edit: (hostId, name) => editProfile(profileFlow, hostId, name),
     remove: (hostId, name) => removeProfile(profileFlow, hostId, name),
   })
@@ -359,7 +358,6 @@ export function activate(context: vscode.ExtensionContext): void {
         await moveToPanel(tab)
       }
     },
-    revealGateways: (options) => (options.add ? addGateway(gatewayFlow) : gateways.reveal()),
     newAgent: (preset) => createAgent(agentFlow, preset),
     unread: (rows, waiting) => unread.update(rows, waiting),
     subagents: (running, sessions) => subagents.update(running, sessions),
