@@ -591,7 +591,7 @@ struct SessionListView: View {
           .accessibilityLabel(group.foldSummary ?? "Needs you")
       }
       if let hostId = group.hostId.flatMap(UUID.init(uuidString:)), let cwd = group.cwd, !group.earlier {
-        if model.agentSeed(for: hostId) != nil {
+        if !group.missing, model.agentSeed(for: hostId) != nil {
           Button {
             path.append(.create(hostId: hostId, cwd: cwd))
           } label: {

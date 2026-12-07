@@ -306,6 +306,8 @@ pub struct ListGroup {
     pub host_id: Option<String>,
     pub cwd: Option<String>,
     pub earlier: bool,
+    // An empty heading whose folder is gone: it can only be removed.
+    pub missing: bool,
     pub project_icon_hash: Option<String>,
     pub project_glyph: Option<String>,
     // A folded heading's reading ("2 need you · 1 working"); `fold_attention` draws it in the warning colour.
@@ -861,9 +863,10 @@ impl SessionList {
                     out.push(list_row(row, 0, &look, Some(&team), steps_of(row, &config, now_ms)));
                     out.extend(team.shown.iter().map(|m| list_row(m, 1, &look, None, steps_of(m, &config, now_ms))));
                 }
+                let entry = if group.rows.is_empty() { projects.iter().find(|p| host_project_key(p) == group.key) } else { None };
                 let icon = match group.rows.first() {
                     Some(row) => row.info.project.as_ref().and_then(|p| p.icon.clone()),
-                    None => projects.iter().find(|p| host_project_key(p) == group.key).and_then(|p| p.entry.icon.clone()),
+                    None => entry.and_then(|p| p.entry.icon.clone()),
                 };
                 ListGroup {
                     label: group.project.clone().or(group.label.clone()),
@@ -871,6 +874,7 @@ impl SessionList {
                     host_id: group.host_id.clone(),
                     cwd: group.cwd.clone(),
                     earlier,
+                    missing: entry.is_some_and(|p| p.entry.missing == Some(true)),
                     project_icon_hash: match &icon {
                         Some(ProjectIcon::Image { hash, .. }) => Some(hash.clone()),
                         _ => None,

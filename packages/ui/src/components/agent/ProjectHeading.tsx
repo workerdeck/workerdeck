@@ -56,12 +56,13 @@ export function ProjectHeading({
   const rolledOut = isWorktreesOpen(config, group)
   const archived = group.rows[0] ? group.rows[0].info.projectArchived === true : entry?.archived === true
   const empty = group.rows.length === 0
+  const missing = empty && entry?.missing === true
   return (
     <ProjectGroupHeader
       group={group}
       label={label}
       badge={group.gateway}
-      title={group.cwd}
+      title={missing ? `${group.cwd} (folder missing)` : group.cwd}
       icon={
         <ProjectIcon
           icon={group.rows[0]?.info.project?.icon ?? entry?.icon}
@@ -81,7 +82,7 @@ export function ProjectHeading({
               <GitBranch className="size-3" />
             </HeadingAction>
           ) : null}
-          {target && onCreateInGroup ? (
+          {target && onCreateInGroup && !missing ? (
             <HeadingAction label={`New agent in ${label}`} onClick={() => onCreateInGroup(target)}>
               <Plus className="size-3" />
             </HeadingAction>

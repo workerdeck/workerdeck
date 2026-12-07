@@ -208,7 +208,7 @@ private fun GroupHeading(group: ListGroup, label: String, tones: ListTones, icon
         }
         val host = group.hostId
         val cwd = group.cwd
-        if (host != null && cwd != null && !group.earlier && events.canCreate(host)) {
+        if (host != null && cwd != null && !group.earlier && !group.missing && events.canCreate(host)) {
             Box(
                 Modifier.size(20.dp).clip(shape).clickable { events.newIn(host, cwd) }.semantics { contentDescription = "New agent in $label" },
                 contentAlignment = Alignment.Center,
