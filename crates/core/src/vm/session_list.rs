@@ -1,6 +1,6 @@
 use crate::rest::{
-    ChecklistStatus, Entries, GatewayRelayMeta, SessionInfo, SessionStatus, SessionWorktree, ShellInfo, ShellStatus, SubagentInfo,
-    SubagentStatus,
+    ChecklistStatus, Entries, GatewayRelayMeta, ProjectEntry, SessionInfo, SessionStatus, SessionWorktree, ShellInfo, ShellStatus,
+    SubagentInfo, SubagentStatus,
 };
 use crate::vm::collate::{locale_compare, locale_compare_base};
 use crate::vm::text::{js_trim, utf16_len};
@@ -171,6 +171,52 @@ pub struct GroupOptions {
     pub all: Option<Vec<SessionRow>>,
     #[serde(default)]
     pub relay_hosts: Option<Entries<String>>,
+    #[serde(default)]
+    pub projects: Option<Vec<HostProject>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostProject {
+    pub host_id: String,
+    pub host_name: String,
+    pub local: bool,
+    pub entry: ProjectEntry,
+}
+
+pub fn host_project_key(project: &HostProject) -> String {
+    format!("{}:{}", project.host_id, normalize_path(&project.entry.root))
+}
+
+// The registered projects that still draw an empty heading under `config`: none while an adapter or state filter asks
+// for sessions. Archived ones are the caller's to split off, as rows are.
+pub fn filter_projects(projects: &[HostProject], config: &ViewConfig, scope: Option<&WorkspaceScope>) -> Vec<HostProject> {
+    if !config.adapters.is_empty() || !config.states.is_empty() {
+        return Vec::new();
+    }
+    let needle = js_trim(&config.search).to_lowercase();
+    let scoping = if scope_active(config, scope) { scope } else { None };
+    let keys = projects_filter(config);
+    projects
+        .iter()
+        .filter(|project| {
+            (config.gateways.is_empty() || config.gateways.contains(&project.host_id))
+                && (keys.is_empty() || keys.contains(&host_project_key(project)))
+                && scoping.is_none_or(|scope| {
+                    scope.roots.iter().any(|root| {
+                        let host = match &root.host_id {
+                            Some(host) => host.to_lowercase() == project.host_id.to_lowercase(),
+                            None => project.local,
+                        };
+                        host && is_within(&root.path, &project.entry.root)
+                    })
+                })
+                && (needle.is_empty()
+                    || project.entry.name.to_lowercase().contains(&needle)
+                    || project.entry.shortcode.as_ref().is_some_and(|s| s.to_lowercase().contains(&needle)))
+        })
+        .cloned()
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -647,7 +693,10 @@ pub fn group_rows(rows: &[SessionRow], config: &ViewConfig, options: &GroupOptio
             ..SessionGroup::default()
         }]
     };
-    let gateway_count = options.gateway_count.unwrap_or_else(|| rows.iter().map(|r| &r.host_id).collect::<HashSet<_>>().len());
+    let projects = options.projects.as_deref().unwrap_or_default();
+    let gateway_count = options
+        .gateway_count
+        .unwrap_or_else(|| rows.iter().map(|r| &r.host_id).chain(projects.iter().map(|p| &p.host_id)).collect::<HashSet<_>>().len());
     let multi_gateway = gateway_count > 1;
     let mut groups: Vec<(String, SessionGroup)> = Vec::new();
     for row in sorted {
@@ -657,14 +706,37 @@ pub fn group_rows(rows: &[SessionRow], config: &ViewConfig, options: &GroupOptio
             continue;
         }
         let rank = project_group_rank(&row, multi_gateway);
-        let mut group =
-            SessionGroup { key: key.clone(), label: Some(project_group_label(&row, multi_gateway)), ..SessionGroup::default() };
+        let mut group = SessionGroup { key: key.clone(), label: Some(project_group_label(&row, multi_gateway)), ..SessionGroup::default() };
         project_target(&row, &mut group);
         if multi_gateway {
             group.gateway = Some(row.host_name.clone());
             group.project = Some(project_label(&row.info));
         }
         group.rows.push(row);
+        groups.push((rank, group));
+    }
+    // Judged on the unfiltered list: a project whose agents a filter hid, or whose only agent draws under a lead
+    // elsewhere, has agents. An ended session outside any agent is not one.
+    let drawn: HashSet<String> = options.all.as_deref().unwrap_or(rows).iter().filter(|r| !is_earlier(r)).map(project_key).collect();
+    for project in projects {
+        let key = host_project_key(project);
+        if drawn.contains(&key) || groups.iter().any(|(_, g)| g.key == key) {
+            continue;
+        }
+        let label = project.entry.shortcode.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| project.entry.name.clone());
+        let rank =
+            if multi_gateway { format!("{}\u{0}{}", project.host_name.to_lowercase(), label.to_lowercase()) } else { label.to_lowercase() };
+        let mut group = SessionGroup {
+            key,
+            label: Some(if multi_gateway { format!("{} {label}", project.host_name) } else { label.clone() }),
+            host_id: Some(project.host_id.clone()),
+            cwd: Some(project.entry.root.clone()),
+            ..SessionGroup::default()
+        };
+        if multi_gateway {
+            group.gateway = Some(project.host_name.clone());
+            group.project = Some(label);
+        }
         groups.push((rank, group));
     }
     groups.sort_by(|a, b| locale_compare(&a.0, &b.0));

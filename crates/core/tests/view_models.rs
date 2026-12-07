@@ -131,6 +131,11 @@ fn session_list(fn_name: &str, a: &Args) -> Value {
             let rows: Vec<SessionRow> = a.get(0);
             out(sl::filter_rows(&rows, &a.get(1), a.opt::<sl::WorkspaceScope>(2).as_ref()))
         }
+        "filterProjects" => {
+            let projects: Vec<sl::HostProject> = a.get(0);
+            out(sl::filter_projects(&projects, &a.get(1), a.opt::<sl::WorkspaceScope>(2).as_ref()))
+        }
+        "hostProjectKey" => out(sl::host_project_key(&a.get(0))),
         "teamKey" => out(sl::team_key(&a.get(0))),
         "teamState" => out(sl::team_state(&a.get::<Vec<SessionRow>>(0))),
         "toggleTeamExpanded" => out(sl::toggle_team_expanded(&a.get(0), &a.get(1))),

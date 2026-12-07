@@ -1,6 +1,7 @@
 import { DEFAULT_VIEW_CONFIG, ENGINE_CAPABILITIES, sessionState, unseenCount } from '@workerdeck/protocol'
 import type {
   AgentInfo,
+  HostProject,
   AgentRef,
   ModelOption,
   ProfileUsage,
@@ -246,8 +247,55 @@ function groupCases(): VmCase[] {
       [[], config()],
     ],
   })
+  cases.push({
+    module: 'session-list',
+    name: 'group-projects',
+    fn: 'groupRows',
+    calls: [
+      [ROWS, config(), { all: ROWS, projects: PROJECTS }],
+      [ROWS, config({ sortBy: 'name' }), { all: ROWS, projects: PROJECTS, gatewayCount: 1 }],
+      [pick('s-solo-0004'), config(), { all: ROWS, projects: PROJECTS }],
+      [[], config(), { projects: PROJECTS.slice(1, 2) }],
+      [[], config(), { projects: PROJECTS }],
+    ],
+  })
   return cases
 }
+
+function project(hostId: string, entry: HostProject['entry']): HostProject {
+  const names: Record<string, [string, boolean]> = { mac: ['Mac mini', true], box: ['Build Box', false], pi: ['pibo', false] }
+  const [hostName, local] = names[hostId] ?? [hostId, false]
+  return { hostId, hostName, local, entry }
+}
+
+const PROJECTS: HostProject[] = [
+  project('mac', { name: 'WorkerDeck', root: '/work/workerdeck/', shortcode: 'WD' }),
+  project('mac', { name: 'Empty', root: '/work/empty', icon: { type: 'glyph', name: 'rocket' } }),
+  project('mac', { name: 'Zeta', root: '/work/zeta', shortcode: 'Z', archived: true }),
+  project('box', { name: 'Solo', root: 'C:\\work\\solo' }),
+  project('pi', { name: 'Gone', root: '/work/gone', missing: true }),
+  project('mac', { name: 'api', root: '/work/api' }),
+]
+
+const PROJECT_FILTERS: VmCase[] = [
+  {
+    module: 'session-list',
+    name: 'filter-projects',
+    fn: 'filterProjects',
+    calls: [
+      [PROJECTS, config()],
+      [PROJECTS, config({ search: ' EMP ' })],
+      [PROJECTS, config({ search: 'wd' })],
+      [PROJECTS, config({ states: ['working'] })],
+      [PROJECTS, config({ adapters: ['codex'] })],
+      [PROJECTS, config({ gateways: ['box'] })],
+      [PROJECTS, config({ projects: ['mac:/work/empty'] })],
+      [PROJECTS, config({ scoped: true }), { label: 'w', roots: [{ path: '/work/empty' }, { hostId: 'BOX', path: 'C:/work' }] }],
+      [PROJECTS, config({ scoped: false }), { label: 'w', roots: [{ path: '/nowhere' }] }],
+    ],
+  },
+  { module: 'session-list', name: 'host-project-key', fn: 'hostProjectKey', calls: PROJECTS.map((p) => [p]) },
+]
 
 const RELAYS = {
   mac: { gateway: 'mini', owner: 'tobias', online: true, features: ['owners', 'teams'] },
@@ -257,6 +305,7 @@ const RELAYS = {
 
 const SESSION_LIST: VmCase[] = [
   ...groupCases(),
+  ...PROJECT_FILTERS,
   { module: 'session-list', name: 'session-state', fn: 'sessionState', calls: ROWS.map((r) => [r.info]) },
   {
     module: 'session-list',

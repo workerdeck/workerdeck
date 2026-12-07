@@ -3,15 +3,17 @@
 use crate::face::{FaceSpec, face_spec};
 use std::sync::Mutex;
 use wd_native::planner::fmt_cost;
-use wd_native::rest::{Entries, GatewayAgentDefaults, GatewayRelayMeta, ProfileEngine, ProfileInfo, ProjectIcon, SessionInfo, Sharing};
+use wd_native::rest::{
+    Entries, GatewayAgentDefaults, GatewayRelayMeta, ProfileEngine, ProfileInfo, ProjectEntry, ProjectIcon, SessionInfo, Sharing,
+};
 use wd_native::vm::agents::{new_agent_owner, new_agent_sharing};
 use wd_native::vm::conversations::{clear_context_offered, new_conversation_gate};
 use wd_native::vm::create_form::{AgentSeed as FormSeed, SeedLead};
 use wd_native::vm::engine_mark::{EngineMark, engine_mark};
 use wd_native::vm::list_drag::{self as drag, DragRow, DragRowKind, DragTarget, Joinable, SessionDragContext, Slot, TeamBlock};
 use wd_native::vm::session_list::{
-    self as vm, FoldableStepKind, GroupOptions, SessionGroup, SessionRow, SessionState, SortBy, ViewConfig, filter_rows, group_rows,
-    normalize_view_config,
+    self as vm, FoldableStepKind, GroupOptions, HostProject, SessionGroup, SessionRow, SessionState, SortBy, ViewConfig, filter_projects,
+    filter_rows, group_rows, host_project_key, normalize_view_config,
 };
 use wd_native::vm::steps;
 use wd_native::vm::watermarks::{Seen, Watermarks, unseen_count};
@@ -394,6 +396,7 @@ struct Host {
     name: String,
     local: bool,
     sessions: Vec<SessionInfo>,
+    projects: Vec<ProjectEntry>,
 }
 
 // The "you are seeing a subset" line: shown of total, and every cause.
@@ -532,10 +535,28 @@ impl State {
         out
     }
 
+    fn host_projects(&self) -> Vec<HostProject> {
+        self.hosts
+            .iter()
+            .flat_map(|host| {
+                host.projects.iter().map(|entry| HostProject {
+                    host_id: host.id.clone(),
+                    host_name: host.name.clone(),
+                    local: host.local,
+                    entry: entry.clone(),
+                })
+            })
+            .collect()
+    }
+
     fn drawn(&self, rows: &[SessionRow]) -> Vec<SessionGroup> {
         let filtered = filter_rows(rows, &self.config, None);
-        let options =
-            GroupOptions { gateway_count: Some(self.hosts.len()), all: Some(rows.to_vec()), relay_hosts: Some(self.relay_hosts.clone()) };
+        let options = GroupOptions {
+            gateway_count: Some(self.hosts.len()),
+            all: Some(rows.to_vec()),
+            relay_hosts: Some(self.relay_hosts.clone()),
+            projects: Some(filter_projects(&self.host_projects(), &self.config, None)),
+        };
         vm::order_groups(&group_rows(&filtered, &self.config, &options), &self.config)
     }
 
@@ -725,6 +746,8 @@ struct SessionAnswer {
 #[derive(serde::Deserialize)]
 struct SessionsResponse {
     sessions: Vec<serde_json::Value>,
+    #[serde(default)]
+    projects: Vec<serde_json::Value>,
 }
 
 #[derive(uniffi::Object)]
@@ -778,7 +801,9 @@ impl SessionList {
     // here as `NotASessionList` and leaves the host's last reading in place. Answers how many sessions did not decode
     // and were left out, so the app can say so instead of losing them silently.
     pub fn set_host(&self, host_id: String, host_name: String, local: bool, body: String) -> Result<u32, ListError> {
-        let raw = serde_json::from_str::<SessionsResponse>(&body).map_err(|_| ListError::NotASessionList)?.sessions;
+        let body = serde_json::from_str::<SessionsResponse>(&body).map_err(|_| ListError::NotASessionList)?;
+        let projects: Vec<ProjectEntry> = body.projects.into_iter().filter_map(|p| serde_json::from_value(p).ok()).collect();
+        let raw = body.sessions;
         let total = raw.len();
         let sessions: Vec<SessionInfo> = raw.into_iter().filter_map(|s| serde_json::from_value(s).ok()).collect();
         let skipped = (total - sessions.len()) as u32;
@@ -788,8 +813,9 @@ impl SessionList {
                 host.name = host_name;
                 host.local = local;
                 host.sessions = sessions;
+                host.projects = projects;
             }
-            None => state.hosts.push(Host { id: host_id, name: host_name, local, sessions }),
+            None => state.hosts.push(Host { id: host_id, name: host_name, local, sessions, projects }),
         }
         Ok(skipped)
     }
@@ -813,6 +839,7 @@ impl SessionList {
         let selected = state.selected.clone();
         let dragging = state.drag.as_ref().map(|d| d.key.clone());
         let multi_gateway = state.hosts.len() > 1;
+        let projects = state.host_projects();
         drawn
             .into_iter()
             .map(|group| {
@@ -834,7 +861,10 @@ impl SessionList {
                     out.push(list_row(row, 0, &look, Some(&team), steps_of(row, &config, now_ms)));
                     out.extend(team.shown.iter().map(|m| list_row(m, 1, &look, None, steps_of(m, &config, now_ms))));
                 }
-                let icon = group.rows.first().and_then(|row| row.info.project.as_ref()).and_then(|p| p.icon.clone());
+                let icon = match group.rows.first() {
+                    Some(row) => row.info.project.as_ref().and_then(|p| p.icon.clone()),
+                    None => projects.iter().find(|p| host_project_key(p) == group.key).and_then(|p| p.entry.icon.clone()),
+                };
                 ListGroup {
                     label: group.project.clone().or(group.label.clone()),
                     gateway: group.gateway.clone(),

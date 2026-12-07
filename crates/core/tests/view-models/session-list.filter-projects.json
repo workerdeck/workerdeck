@@ -1,0 +1,919 @@
+{
+  "input": {
+    "fn": "filterProjects",
+    "calls": [
+      [
+        [
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "WorkerDeck",
+              "root": "/work/workerdeck/",
+              "shortcode": "WD"
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "Empty",
+              "root": "/work/empty",
+              "icon": {
+                "type": "glyph",
+                "name": "rocket"
+              }
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "Zeta",
+              "root": "/work/zeta",
+              "shortcode": "Z",
+              "archived": true
+            }
+          },
+          {
+            "hostId": "box",
+            "hostName": "Build Box",
+            "local": false,
+            "entry": {
+              "name": "Solo",
+              "root": "C:\\work\\solo"
+            }
+          },
+          {
+            "hostId": "pi",
+            "hostName": "pibo",
+            "local": false,
+            "entry": {
+              "name": "Gone",
+              "root": "/work/gone",
+              "missing": true
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "api",
+              "root": "/work/api"
+            }
+          }
+        ],
+        {
+          "search": "",
+          "gateways": [],
+          "adapters": [],
+          "states": [],
+          "projects": [],
+          "scoped": true,
+          "sortBy": "recent"
+        }
+      ],
+      [
+        [
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "WorkerDeck",
+              "root": "/work/workerdeck/",
+              "shortcode": "WD"
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "Empty",
+              "root": "/work/empty",
+              "icon": {
+                "type": "glyph",
+                "name": "rocket"
+              }
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "Zeta",
+              "root": "/work/zeta",
+              "shortcode": "Z",
+              "archived": true
+            }
+          },
+          {
+            "hostId": "box",
+            "hostName": "Build Box",
+            "local": false,
+            "entry": {
+              "name": "Solo",
+              "root": "C:\\work\\solo"
+            }
+          },
+          {
+            "hostId": "pi",
+            "hostName": "pibo",
+            "local": false,
+            "entry": {
+              "name": "Gone",
+              "root": "/work/gone",
+              "missing": true
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "api",
+              "root": "/work/api"
+            }
+          }
+        ],
+        {
+          "search": " EMP ",
+          "gateways": [],
+          "adapters": [],
+          "states": [],
+          "projects": [],
+          "scoped": true,
+          "sortBy": "recent"
+        }
+      ],
+      [
+        [
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "WorkerDeck",
+              "root": "/work/workerdeck/",
+              "shortcode": "WD"
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "Empty",
+              "root": "/work/empty",
+              "icon": {
+                "type": "glyph",
+                "name": "rocket"
+              }
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "Zeta",
+              "root": "/work/zeta",
+              "shortcode": "Z",
+              "archived": true
+            }
+          },
+          {
+            "hostId": "box",
+            "hostName": "Build Box",
+            "local": false,
+            "entry": {
+              "name": "Solo",
+              "root": "C:\\work\\solo"
+            }
+          },
+          {
+            "hostId": "pi",
+            "hostName": "pibo",
+            "local": false,
+            "entry": {
+              "name": "Gone",
+              "root": "/work/gone",
+              "missing": true
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "api",
+              "root": "/work/api"
+            }
+          }
+        ],
+        {
+          "search": "wd",
+          "gateways": [],
+          "adapters": [],
+          "states": [],
+          "projects": [],
+          "scoped": true,
+          "sortBy": "recent"
+        }
+      ],
+      [
+        [
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "WorkerDeck",
+              "root": "/work/workerdeck/",
+              "shortcode": "WD"
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "Empty",
+              "root": "/work/empty",
+              "icon": {
+                "type": "glyph",
+                "name": "rocket"
+              }
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "Zeta",
+              "root": "/work/zeta",
+              "shortcode": "Z",
+              "archived": true
+            }
+          },
+          {
+            "hostId": "box",
+            "hostName": "Build Box",
+            "local": false,
+            "entry": {
+              "name": "Solo",
+              "root": "C:\\work\\solo"
+            }
+          },
+          {
+            "hostId": "pi",
+            "hostName": "pibo",
+            "local": false,
+            "entry": {
+              "name": "Gone",
+              "root": "/work/gone",
+              "missing": true
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "api",
+              "root": "/work/api"
+            }
+          }
+        ],
+        {
+          "search": "",
+          "gateways": [],
+          "adapters": [],
+          "states": [
+            "working"
+          ],
+          "projects": [],
+          "scoped": true,
+          "sortBy": "recent"
+        }
+      ],
+      [
+        [
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "WorkerDeck",
+              "root": "/work/workerdeck/",
+              "shortcode": "WD"
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "Empty",
+              "root": "/work/empty",
+              "icon": {
+                "type": "glyph",
+                "name": "rocket"
+              }
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "Zeta",
+              "root": "/work/zeta",
+              "shortcode": "Z",
+              "archived": true
+            }
+          },
+          {
+            "hostId": "box",
+            "hostName": "Build Box",
+            "local": false,
+            "entry": {
+              "name": "Solo",
+              "root": "C:\\work\\solo"
+            }
+          },
+          {
+            "hostId": "pi",
+            "hostName": "pibo",
+            "local": false,
+            "entry": {
+              "name": "Gone",
+              "root": "/work/gone",
+              "missing": true
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "api",
+              "root": "/work/api"
+            }
+          }
+        ],
+        {
+          "search": "",
+          "gateways": [],
+          "adapters": [
+            "codex"
+          ],
+          "states": [],
+          "projects": [],
+          "scoped": true,
+          "sortBy": "recent"
+        }
+      ],
+      [
+        [
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "WorkerDeck",
+              "root": "/work/workerdeck/",
+              "shortcode": "WD"
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "Empty",
+              "root": "/work/empty",
+              "icon": {
+                "type": "glyph",
+                "name": "rocket"
+              }
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "Zeta",
+              "root": "/work/zeta",
+              "shortcode": "Z",
+              "archived": true
+            }
+          },
+          {
+            "hostId": "box",
+            "hostName": "Build Box",
+            "local": false,
+            "entry": {
+              "name": "Solo",
+              "root": "C:\\work\\solo"
+            }
+          },
+          {
+            "hostId": "pi",
+            "hostName": "pibo",
+            "local": false,
+            "entry": {
+              "name": "Gone",
+              "root": "/work/gone",
+              "missing": true
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "api",
+              "root": "/work/api"
+            }
+          }
+        ],
+        {
+          "search": "",
+          "gateways": [
+            "box"
+          ],
+          "adapters": [],
+          "states": [],
+          "projects": [],
+          "scoped": true,
+          "sortBy": "recent"
+        }
+      ],
+      [
+        [
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "WorkerDeck",
+              "root": "/work/workerdeck/",
+              "shortcode": "WD"
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "Empty",
+              "root": "/work/empty",
+              "icon": {
+                "type": "glyph",
+                "name": "rocket"
+              }
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "Zeta",
+              "root": "/work/zeta",
+              "shortcode": "Z",
+              "archived": true
+            }
+          },
+          {
+            "hostId": "box",
+            "hostName": "Build Box",
+            "local": false,
+            "entry": {
+              "name": "Solo",
+              "root": "C:\\work\\solo"
+            }
+          },
+          {
+            "hostId": "pi",
+            "hostName": "pibo",
+            "local": false,
+            "entry": {
+              "name": "Gone",
+              "root": "/work/gone",
+              "missing": true
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "api",
+              "root": "/work/api"
+            }
+          }
+        ],
+        {
+          "search": "",
+          "gateways": [],
+          "adapters": [],
+          "states": [],
+          "projects": [
+            "mac:/work/empty"
+          ],
+          "scoped": true,
+          "sortBy": "recent"
+        }
+      ],
+      [
+        [
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "WorkerDeck",
+              "root": "/work/workerdeck/",
+              "shortcode": "WD"
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "Empty",
+              "root": "/work/empty",
+              "icon": {
+                "type": "glyph",
+                "name": "rocket"
+              }
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "Zeta",
+              "root": "/work/zeta",
+              "shortcode": "Z",
+              "archived": true
+            }
+          },
+          {
+            "hostId": "box",
+            "hostName": "Build Box",
+            "local": false,
+            "entry": {
+              "name": "Solo",
+              "root": "C:\\work\\solo"
+            }
+          },
+          {
+            "hostId": "pi",
+            "hostName": "pibo",
+            "local": false,
+            "entry": {
+              "name": "Gone",
+              "root": "/work/gone",
+              "missing": true
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "api",
+              "root": "/work/api"
+            }
+          }
+        ],
+        {
+          "search": "",
+          "gateways": [],
+          "adapters": [],
+          "states": [],
+          "projects": [],
+          "scoped": true,
+          "sortBy": "recent"
+        },
+        {
+          "label": "w",
+          "roots": [
+            {
+              "path": "/work/empty"
+            },
+            {
+              "hostId": "BOX",
+              "path": "C:/work"
+            }
+          ]
+        }
+      ],
+      [
+        [
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "WorkerDeck",
+              "root": "/work/workerdeck/",
+              "shortcode": "WD"
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "Empty",
+              "root": "/work/empty",
+              "icon": {
+                "type": "glyph",
+                "name": "rocket"
+              }
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "Zeta",
+              "root": "/work/zeta",
+              "shortcode": "Z",
+              "archived": true
+            }
+          },
+          {
+            "hostId": "box",
+            "hostName": "Build Box",
+            "local": false,
+            "entry": {
+              "name": "Solo",
+              "root": "C:\\work\\solo"
+            }
+          },
+          {
+            "hostId": "pi",
+            "hostName": "pibo",
+            "local": false,
+            "entry": {
+              "name": "Gone",
+              "root": "/work/gone",
+              "missing": true
+            }
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "entry": {
+              "name": "api",
+              "root": "/work/api"
+            }
+          }
+        ],
+        {
+          "search": "",
+          "gateways": [],
+          "adapters": [],
+          "states": [],
+          "projects": [],
+          "scoped": false,
+          "sortBy": "recent"
+        },
+        {
+          "label": "w",
+          "roots": [
+            {
+              "path": "/nowhere"
+            }
+          ]
+        }
+      ]
+    ]
+  },
+  "output": [
+    [
+      {
+        "hostId": "mac",
+        "hostName": "Mac mini",
+        "local": true,
+        "entry": {
+          "name": "WorkerDeck",
+          "root": "/work/workerdeck/",
+          "shortcode": "WD"
+        }
+      },
+      {
+        "hostId": "mac",
+        "hostName": "Mac mini",
+        "local": true,
+        "entry": {
+          "name": "Empty",
+          "root": "/work/empty",
+          "icon": {
+            "type": "glyph",
+            "name": "rocket"
+          }
+        }
+      },
+      {
+        "hostId": "mac",
+        "hostName": "Mac mini",
+        "local": true,
+        "entry": {
+          "name": "Zeta",
+          "root": "/work/zeta",
+          "shortcode": "Z",
+          "archived": true
+        }
+      },
+      {
+        "hostId": "box",
+        "hostName": "Build Box",
+        "local": false,
+        "entry": {
+          "name": "Solo",
+          "root": "C:\\work\\solo"
+        }
+      },
+      {
+        "hostId": "pi",
+        "hostName": "pibo",
+        "local": false,
+        "entry": {
+          "name": "Gone",
+          "root": "/work/gone",
+          "missing": true
+        }
+      },
+      {
+        "hostId": "mac",
+        "hostName": "Mac mini",
+        "local": true,
+        "entry": {
+          "name": "api",
+          "root": "/work/api"
+        }
+      }
+    ],
+    [
+      {
+        "hostId": "mac",
+        "hostName": "Mac mini",
+        "local": true,
+        "entry": {
+          "name": "Empty",
+          "root": "/work/empty",
+          "icon": {
+            "type": "glyph",
+            "name": "rocket"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "hostId": "mac",
+        "hostName": "Mac mini",
+        "local": true,
+        "entry": {
+          "name": "WorkerDeck",
+          "root": "/work/workerdeck/",
+          "shortcode": "WD"
+        }
+      }
+    ],
+    [],
+    [],
+    [
+      {
+        "hostId": "box",
+        "hostName": "Build Box",
+        "local": false,
+        "entry": {
+          "name": "Solo",
+          "root": "C:\\work\\solo"
+        }
+      }
+    ],
+    [
+      {
+        "hostId": "mac",
+        "hostName": "Mac mini",
+        "local": true,
+        "entry": {
+          "name": "Empty",
+          "root": "/work/empty",
+          "icon": {
+            "type": "glyph",
+            "name": "rocket"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "hostId": "mac",
+        "hostName": "Mac mini",
+        "local": true,
+        "entry": {
+          "name": "Empty",
+          "root": "/work/empty",
+          "icon": {
+            "type": "glyph",
+            "name": "rocket"
+          }
+        }
+      },
+      {
+        "hostId": "box",
+        "hostName": "Build Box",
+        "local": false,
+        "entry": {
+          "name": "Solo",
+          "root": "C:\\work\\solo"
+        }
+      }
+    ],
+    [
+      {
+        "hostId": "mac",
+        "hostName": "Mac mini",
+        "local": true,
+        "entry": {
+          "name": "WorkerDeck",
+          "root": "/work/workerdeck/",
+          "shortcode": "WD"
+        }
+      },
+      {
+        "hostId": "mac",
+        "hostName": "Mac mini",
+        "local": true,
+        "entry": {
+          "name": "Empty",
+          "root": "/work/empty",
+          "icon": {
+            "type": "glyph",
+            "name": "rocket"
+          }
+        }
+      },
+      {
+        "hostId": "mac",
+        "hostName": "Mac mini",
+        "local": true,
+        "entry": {
+          "name": "Zeta",
+          "root": "/work/zeta",
+          "shortcode": "Z",
+          "archived": true
+        }
+      },
+      {
+        "hostId": "box",
+        "hostName": "Build Box",
+        "local": false,
+        "entry": {
+          "name": "Solo",
+          "root": "C:\\work\\solo"
+        }
+      },
+      {
+        "hostId": "pi",
+        "hostName": "pibo",
+        "local": false,
+        "entry": {
+          "name": "Gone",
+          "root": "/work/gone",
+          "missing": true
+        }
+      },
+      {
+        "hostId": "mac",
+        "hostName": "Mac mini",
+        "local": true,
+        "entry": {
+          "name": "api",
+          "root": "/work/api"
+        }
+      }
+    ]
+  ]
+}

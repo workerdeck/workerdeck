@@ -483,3 +483,19 @@ fn a_top_level_card_never_reorders() {
     list.drag_move(frames, 2.0).unwrap();
     assert!(matches!(list.end_drag(true), ListDrop::Nothing));
 }
+
+#[test]
+fn a_registered_project_without_agents_draws_an_empty_heading() {
+    let list = SessionList::new(None, None);
+    let projects = r#"[{"root":"/work/app","name":"App"},{"root":"/work/empty","name":"Empty","icon":{"type":"glyph","name":"rocket"}}]"#;
+    let sessions = idle("aaaaaaaa1", r#","agent":{"id":"a1","name":"Astra"}"#);
+    list.set_host("h1".into(), "mac".into(), true, format!(r#"{{"sessions":[{sessions}],"projects":{projects}}}"#)).unwrap();
+    let groups = list.groups(0.0);
+    let empty = groups.iter().find(|g| g.key == "h1:/work/empty").expect("empty heading");
+    assert_eq!(empty.label.as_deref(), Some("Empty"));
+    assert_eq!(empty.cwd.as_deref(), Some("/work/empty"));
+    assert_eq!(empty.project_glyph.as_deref(), Some("rocket"));
+    assert_eq!(empty.sessions, 0);
+    assert!(empty.rows.is_empty());
+    assert_eq!(groups.iter().filter(|g| g.key == "h1:/work/app").count(), 1);
+}
