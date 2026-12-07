@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# pnpm dev:isolated [--port N] [--name SLUG] [--build] | pnpm dev:isolated stop [--name SLUG]
+# pnpm dev:isolated [--port N] [--name SLUG] [--build: also rebuild the dashboard] | pnpm dev:isolated stop [--name SLUG]
 #
 # A throwaway VS Code running the extension from THIS checkout, whose Host Mode launches a gateway from this
 # checkout on its own port and state dir. The everyday gateway and VS Code are never touched.
@@ -25,7 +25,8 @@ done
 if [ -z "$PORT" ]; then
   PORT=$((8800 + $(printf '%s' "$SLUG" | cksum | cut -d' ' -f1) % 100))
 fi
-DIR="${TMPDIR:-/tmp}/wd-dev-$SLUG"
+TMP="${TMPDIR:-/tmp}"
+DIR="${TMP%/}/wd-dev-$SLUG"
 STATE="$DIR/state"
 USER_DATA="$DIR/vscode-user"
 EXTENSIONS="$DIR/vscode-extensions"
@@ -54,9 +55,7 @@ fi
 if [ "$BUILD" = 1 ] || [ ! -f "$REPO/packages/web/dist/index.html" ]; then
   (cd "$REPO" && pnpm --filter @workerdeck/web run build)
 fi
-if [ "$BUILD" = 1 ] || [ ! -f "$REPO/apps/vscode/dist/extension.cjs" ]; then
-  (cd "$REPO" && pnpm --filter workerdeck-vscode run build)
-fi
+(cd "$REPO" && pnpm --filter workerdeck-vscode run build >/dev/null)
 
 if grep -qs '"workerdeck\.host\.' "$REPO/.vscode/settings.json"; then
   echo "warning: $REPO/.vscode/settings.json sets workerdeck.host.*; workspace settings beat the isolated ones" >&2

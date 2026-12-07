@@ -145,7 +145,7 @@ this checkout (`binaryPath` = `scripts/workerdeck-dev`), its own `stateDir` (see
 `~/.workerdeck/profiles.json`), an empty config (no APNs, no relay), `keepAwake: off` and shells on. Host Mode
 is the only launcher, so **Restart Server** in that window is the restart loop. The slug defaults to the
 checkout's folder name and the port to one derived from it (8800 to 8899), so two worktrees do not collide.
-`--build` rebuilds the web dashboard and the extension (otherwise only when missing).
+`--build` rebuilds the web dashboard (otherwise only when missing); the extension is rebuilt on every start, which takes about a second.
 
 Not isolated: profiles point at the real engine homes, so transcripts, Claude/Codex history, tokens and rate
 limits are shared, and real turns cost tokens. Git worktrees and `.workerdeck.json` markers are the repo's.
