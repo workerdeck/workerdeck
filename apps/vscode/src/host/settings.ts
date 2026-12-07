@@ -19,7 +19,6 @@ export type HostSettings = {
   dashboard: boolean
   shell: boolean
   shellAgentWrite: ShellAgentWrite
-  hotReload: boolean
   cwdRoots: string[]
   statusBar: boolean
   name: string
@@ -90,7 +89,6 @@ export function readHostSettings(): HostSettings {
     dashboard: config.get<boolean>('dashboard', true),
     shell: config.get<boolean>('shell', false),
     shellAgentWrite: shellAgentWrite(config.get<string>('shellAgentWrite', 'read-only')),
-    hotReload: config.get<boolean>('hotReload', false),
     cwdRoots: config.get<string[]>('cwdRoots', []).map(expandHome).filter(Boolean),
     statusBar: config.get<boolean>('statusBar', true),
     name: config.get<string>('name', DEFAULT_HOST_NAME).trim() || DEFAULT_HOST_NAME,
@@ -113,7 +111,6 @@ const RESTART_KEYS = [
   'configPath',
   'cwdRoots',
   'dashboard',
-  'hotReload',
   'shell',
   'shellAgentWrite',
   'binaryPath',

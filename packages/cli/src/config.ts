@@ -1,4 +1,4 @@
-import { existsSync, statSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -68,7 +68,6 @@ export type CliFlags = {
   keepAwake?: KeepAwakeMode
   corsOrigins: string[]
   open?: boolean
-  hotReload?: boolean
   help?: boolean
   version?: boolean
 }
@@ -96,7 +95,6 @@ const SWITCHES = new Map<string, FlagSwitch>([
   ['--no-web', (f) => (f.web = false)],
   ['--no-keep-awake', (f) => (f.keepAwake = false)],
   ['--open', (f) => (f.open = true)],
-  ['--hot-reload', (f) => (f.hotReload = true)],
 ])
 
 const VALUED = new Map<string, FlagValue>([
@@ -272,8 +270,8 @@ export async function loadConfigFile(explicit?: string, cwd = process.cwd()): Pr
 
   let mod: { default?: unknown }
   try {
-    // Non-literal so no bundler resolves it. The mtime query makes a hot reload see an edited file past the ESM cache.
-    mod = (await import(`${pathToFileURL(path).href}?mtime=${statSync(path).mtimeMs}`)) as { default?: unknown }
+    // Non-literal so no bundler resolves it.
+    mod = (await import(pathToFileURL(path).href)) as { default?: unknown }
   } catch (error) {
     throw new ConfigError(`failed to load ${path}: ${error instanceof Error ? error.message : String(error)}`)
   }

@@ -13,7 +13,6 @@ Usage
   workerdeck [options]
   workerdeck guard [options]     check whether it is safe to restart an instance
   workerdeck owners rename <from> <to>   move agents and sessions to another owner
-  workerdeck reload [options]    hot-reload a gateway started with --hot-reload
   workerdeck relay <command>     run or manage a cross-gateway peer relay (relay --help)
   workerdeck remote <command>    publish a --remote gateway to your tailnet (remote --help)
   workerdeck pair-link [options] print the pairing link and QR code for a published gateway
@@ -148,11 +147,6 @@ Options
                             404s. For a gateway reached only from the VS Code
                             extension, the phone, or another host's dashboard.
       --open                open the dashboard in a browser once it is up
-      --hot-reload          dev only: re-evaluate the gateway's own source in place on
-                            ctrl-r, SIGUSR2 or \`workerdeck reload\`, carrying live
-                            sessions and their engine child processes across the swap.
-                            Needs a source checkout; the published CLI is one bundled
-                            file with nothing to swap.
   -h, --help                show this
   -v, --version             print the version
 
@@ -206,11 +200,6 @@ function line(text: string): void {
 }
 
 async function main(argv: string[]): Promise<number> {
-  if (argv[0] === 'reload') {
-    const { runReload } = await import('./dev/reload-command.ts')
-    return await runReload(argv.slice(1))
-  }
-
   if (argv[0] === 'relay') {
     const { runRelayCli } = await import('@workerdeck/relay')
     return await runRelayCli(argv.slice(1))
@@ -250,14 +239,6 @@ async function main(argv: string[]): Promise<number> {
   if (flags.version) {
     process.stdout.write(`${await readVersion()}\n`)
     return 0
-  }
-
-  if (flags.hotReload) {
-    const { runHotReload } = await import('./dev/hot-reload.ts')
-    const result = await runHotReload(flags, env)
-    if (result !== 'unsupported') {
-      return result
-    }
   }
 
   const loaded = await loadConfigFile(flags.config)

@@ -309,12 +309,6 @@
         "icon": "$(debug-restart)"
       },
       {
-        "command": "workerdeck.host.reload",
-        "title": "Hot-Reload Server",
-        "category": "WorkerDeck Host",
-        "icon": "$(sync)"
-      },
-      {
         "command": "workerdeck.host.openDashboard",
         "title": "Open Dashboard in Browser",
         "category": "WorkerDeck Host"
@@ -1818,16 +1812,6 @@
         "title": "Host Mode: Launch",
         "order": 6,
         "properties": {
-          "workerdeck.host.hotReload": {
-            "type": "boolean",
-            "default": false,
-            "scope": "machine",
-            "markdownDescription": "Start the server with `--hot-reload`, so **WorkerDeck: Hot-Reload Server** re-evaluates its own source in place, carrying live sessions and their engine child processes across the swap. Source checkouts only: the published CLI is one bundled file and serves without it.",
-            "order": 1,
-            "tags": [
-              "advanced"
-            ]
-          },
           "workerdeck.host.binaryPath": {
             "type": "string",
             "default": "",

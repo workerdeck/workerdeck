@@ -25,9 +25,6 @@ export function gatewayArgv(settings: HostSettings): string[] {
       args.push('--shell-agent-write', settings.shellAgentWrite)
     }
   }
-  if (settings.hotReload) {
-    args.push('--hot-reload')
-  }
   for (const root of settings.cwdRoots) {
     args.push('--cwd-root', root)
   }

@@ -1,4 +1,4 @@
-import { mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -118,7 +118,7 @@ describe('parseArgs', () => {
       '--config wd.mjs --port 9000 --host h --auth-key k --profile a=./p --profile-root ./pr --no-profile-store',
       '--cwd-root ./c --fs-root ./f --fs-write --shell --shell-agent-write gated --allowed-origin https://o',
       '--allowed-host ah --insecure-host ih --trust-proxy --approval-timeout 2s --state-dir ./s --no-parking-store',
-      '--insecure --no-web --no-keep-awake --cors-origin https://x --open --hot-reload --help --version',
+      '--insecure --no-web --no-keep-awake --cors-origin https://x --open --help --version',
     ].flatMap((line) => line.split(' '))
     expect(parseArgs(argv)).toEqual({
       config: 'wd.mjs',
@@ -145,7 +145,6 @@ describe('parseArgs', () => {
       keepAwake: false,
       corsOrigins: ['https://x'],
       open: true,
-      hotReload: true,
       help: true,
       version: true,
     })
@@ -482,16 +481,6 @@ describe('loadConfigFile', () => {
     expect(loaded.options.basePath).toBe('/late')
   })
 
-  it('sees an edited file on the next load', async () => {
-    const dir = await tempConfigDir()
-    const path = join(dir, 'workerdeck.config.mjs')
-    await writeFile(path, 'export default { basePath: "/one" }\n')
-    expect((await loadConfigFile(undefined, dir)).options.basePath).toBe('/one')
-    await writeFile(path, 'export default { basePath: "/two" }\n')
-    await utimes(path, new Date(), new Date(Date.now() + 5000))
-    expect((await loadConfigFile(undefined, dir)).options.basePath).toBe('/two')
-  })
-
   it('fails loudly on an explicit path that does not exist', async () => {
     await expect(loadConfigFile('/nope/workerdeck.config.mjs')).rejects.toThrow(/no config file/)
   })
@@ -510,15 +499,5 @@ describe('isLoopback', () => {
     expect(isLoopback('localhost')).toBe(true)
     expect(isLoopback('0.0.0.0')).toBe(false)
     expect(isLoopback('192.168.1.4')).toBe(false)
-  })
-})
-
-describe('--hot-reload', () => {
-  it('is off unless asked for', () => {
-    expect(parseArgs([]).hotReload).toBeUndefined()
-  })
-
-  it('is a flag, not a mode with a value', () => {
-    expect(parseArgs(['--hot-reload', '--port', '9000']).hotReload).toBe(true)
   })
 })

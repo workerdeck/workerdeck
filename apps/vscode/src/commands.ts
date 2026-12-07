@@ -52,7 +52,6 @@ export function hostCommands({ extensionId, supervisor, require }: HostCommandDe
     'workerdeck.host.start': () => require()?.start(),
     'workerdeck.host.stop': () => require()?.stop(),
     'workerdeck.host.restart': () => require()?.restart(),
-    'workerdeck.host.reload': () => require()?.hotReload(),
     'workerdeck.host.openDashboard': () => require()?.openDashboard(),
     'workerdeck.host.copyAuthKey': () => require()?.copyAuthKey(),
     'workerdeck.host.showLog': () => require()?.showLog(),

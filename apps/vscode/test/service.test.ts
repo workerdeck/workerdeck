@@ -35,7 +35,6 @@ function settings(overrides: Partial<HostSettings> = {}): HostSettings {
     dashboard: true,
     shell: false,
     shellAgentWrite: 'read-only',
-    hotReload: false,
     cwdRoots: [],
     statusBar: true,
     name: 'This machine',
