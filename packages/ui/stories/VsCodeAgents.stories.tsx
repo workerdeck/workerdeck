@@ -1,31 +1,16 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import {
-  Archive,
-  ArchiveRestore,
-  ChevronDown,
-  ChevronRight,
-  Ellipsis,
-  ListFilter,
-  Plus,
-  Search,
-  Blocks,
-  Files,
-  GitBranch,
-  TextSearch,
-  Trash2,
-} from 'lucide-react'
+import { ChevronDown, ChevronRight, Ellipsis, ListFilter, Plus, Search, Blocks, Files, GitBranch, TextSearch } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { DEFAULT_VIEW_CONFIG, rollFace, sessionKey } from '@workerdeck/protocol'
+import { DEFAULT_VIEW_CONFIG, rollFace } from '@workerdeck/protocol'
 import type { FaceSwatch, SessionRow, ViewConfig } from '@workerdeck/protocol'
 import { SessionBrowser } from '../src/components/agent/SessionBrowser.tsx'
-import { HeadingAction } from '../src/components/agent/SessionGroups.tsx'
 import { MenuItem, MenuSeparator } from '../src/components/ui/Menu.tsx'
 import { cn } from '../src/lib/utils.ts'
 import { makeRow } from './session-fixtures.ts'
 
-// The VS Code Agents view with Archived Agents below it, drawn in a workbench frame; archiving lives in the story.
+// The VS Code Agents view with Archived Projects below it, drawn in a workbench frame; archiving lives in the story.
 
 const meta: Meta = { title: 'VS Code/Agents view' }
 export default meta
@@ -42,20 +27,39 @@ type Seed = {
   lead?: string
   leads?: true
   order?: number
+  project: string
   extra?: Record<string, unknown>
   unseen?: number
 }
 
-function seedRow({ id, name, title, swatch, lead, leads, order, extra, unseen }: Seed): SessionRow {
+function seedRow({ id, name, title, swatch, lead, leads, order, project, extra, unseen }: Seed): SessionRow {
   const agent = { id, name, face: rollFace(id, swatch), ...(leads ? { leads } : {}), ...(lead ? { lead, team: lead, order } : {}) }
-  return makeRow({ id, title, status: 'idle', agent, ...extra } as never, unseen)
+  const root = `/work/${project.toLowerCase()}`
+  return makeRow({ id, title, status: 'idle', agent, cwd: root, project: { name: project, root }, ...extra } as never, unseen)
 }
 
 const FLEET: SessionRow[] = [
-  seedRow({ id: 'wd-lead', name: 'WD-Lead', title: 'Agents only, 4.9 release', swatch: 'blue', leads: true, extra: { status: 'running' } }),
-  seedRow({ id: 'wd-review', name: 'WD-Review', title: 'Review agents-only diff', swatch: 'indigo', lead: 'wd-lead', order: 0 }),
+  seedRow({
+    id: 'wd-lead',
+    project: 'WorkerDeck',
+    name: 'WD-Lead',
+    title: 'Agents only, 4.9 release',
+    swatch: 'blue',
+    leads: true,
+    extra: { status: 'running' },
+  }),
+  seedRow({
+    id: 'wd-review',
+    project: 'WorkerDeck',
+    name: 'WD-Review',
+    title: 'Review agents-only diff',
+    swatch: 'indigo',
+    lead: 'wd-lead',
+    order: 0,
+  }),
   seedRow({
     id: 'wd-ios',
+    project: 'WorkerDeck',
     name: 'WD-iOS',
     title: 'iOS UI tests',
     swatch: 'violet',
@@ -65,15 +69,25 @@ const FLEET: SessionRow[] = [
   }),
   seedRow({
     id: 'wd-neon',
+    project: 'WorkerDeck',
     name: 'WD-Neon',
     title: 'Gemini Auto mode probe',
     swatch: 'teal',
     extra: { engine: 'gemini', model: 'gemini-3.8-flash', engineAsleep: true },
   }),
-  seedRow({ id: 'swp-lead', name: 'SWP-Lead', title: 'Prompt cache rollout', swatch: 'coral', leads: true, unseen: 3 }),
-  seedRow({ id: 'swp-docs', name: 'SWP-Docs', title: 'Changelog draft', swatch: 'rose', lead: 'swp-lead', order: 0 }),
+  seedRow({
+    id: 'swp-lead',
+    project: 'Silkweave',
+    name: 'SWP-Lead',
+    title: 'Prompt cache rollout',
+    swatch: 'coral',
+    leads: true,
+    unseen: 3,
+  }),
+  seedRow({ id: 'swp-docs', project: 'Silkweave', name: 'SWP-Docs', title: 'Changelog draft', swatch: 'rose', lead: 'swp-lead', order: 0 }),
   seedRow({
     id: 'sh-review',
+    project: 'Shuttle',
     name: 'SH-Review',
     title: 'Codex meter check',
     swatch: 'amber',
@@ -81,6 +95,7 @@ const FLEET: SessionRow[] = [
   }),
   seedRow({
     id: 'box',
+    project: 'Box',
     name: 'Box',
     title: 'Team box backups',
     swatch: 'olive',
@@ -88,6 +103,7 @@ const FLEET: SessionRow[] = [
   }),
   seedRow({
     id: 'zigby',
+    project: 'Zigby',
     name: 'Zigby',
     title: 'Onboarding flow',
     swatch: 'green',
@@ -95,6 +111,7 @@ const FLEET: SessionRow[] = [
   }),
   seedRow({
     id: 'magwin',
+    project: 'Zigby',
     name: 'MAGWIN',
     title: 'Windows build host',
     swatch: 'steel',
@@ -102,53 +119,51 @@ const FLEET: SessionRow[] = [
   }),
   seedRow({
     id: 'grid',
+    project: 'Grid',
     name: 'Grid',
     title: 'Grid layout exploration',
     swatch: 'mint',
     leads: true,
     extra: { lastActivityAt: Date.now() - 30 * 24 * 60 * MINUTE },
   }),
-  seedRow({ id: 'grid-css', name: 'Grid-CSS', title: 'Container queries spike', swatch: 'copper', lead: 'grid', order: 0 }),
+  seedRow({
+    id: 'grid-css',
+    project: 'Grid',
+    name: 'Grid-CSS',
+    title: 'Container queries spike',
+    swatch: 'copper',
+    lead: 'grid',
+    order: 0,
+  }),
 ]
 
-const SHELVED = ['local:zigby', 'local:magwin', 'local:grid']
-
-function leadKey(row: SessionRow): string {
-  const lead = row.info.agent?.lead
-  return lead ? `${row.hostId}:${lead}` : sessionKey(row)
-}
-
-function isLeadOrSolo(row: SessionRow): boolean {
-  return !row.info.agent?.lead
-}
-
-function splitShelf(rows: SessionRow[], shelved: ReadonlySet<string>) {
-  const active = rows.filter((row) => !shelved.has(leadKey(row)))
-  const resting = rows.filter((row) => shelved.has(leadKey(row)))
-  return { active, resting }
-}
+const SHELVED = ['/work/zigby', '/work/grid']
 
 function useShelf(initial: string[] = SHELVED) {
   const [shelved, setShelved] = useState(() => new Set(initial))
-  const toggle = (row: SessionRow) =>
+  const toggle = (root: string) =>
     setShelved((held) => {
       const next = new Set(held)
-      const key = leadKey(row)
-      if (next.has(key)) {
-        next.delete(key)
+      if (next.has(root)) {
+        next.delete(root)
       } else {
-        next.add(key)
+        next.add(root)
       }
       return next
     })
   return { shelved, toggle }
 }
 
+function splitShelf(rows: SessionRow[], shelved: ReadonlySet<string>) {
+  const marked = rows.map((row): SessionRow => (shelved.has(row.info.cwd) ? { ...row, info: { ...row.info, projectArchived: true } } : row))
+  return { active: marked.filter((row) => !row.info.projectArchived), resting: marked.filter((row) => row.info.projectArchived) }
+}
+
 function useConfig() {
   return useState<ViewConfig>({ ...DEFAULT_VIEW_CONFIG, scoped: false })
 }
 
-function menu(row: SessionRow, shelved: boolean, toggle: (row: SessionRow) => void) {
+function menu() {
   return (
     <>
       <MenuItem>Rename agent</MenuItem>
@@ -156,15 +171,6 @@ function menu(row: SessionRow, shelved: boolean, toggle: (row: SessionRow) => vo
       <MenuSeparator />
       <MenuItem>New conversation</MenuItem>
       <MenuItem>Sleep</MenuItem>
-      {isLeadOrSolo(row) ? (
-        <>
-          <MenuSeparator />
-          <MenuItem onClick={() => toggle(row)}>
-            {shelved ? <ArchiveRestore className="size-3.5" /> : <Archive className="size-3.5" />}
-            {shelved ? 'Restore' : row.members?.length || row.info.agent?.leads ? 'Move team to Archived' : 'Move to Archived'}
-          </MenuItem>
-        </>
-      ) : null}
       <MenuSeparator />
       <MenuItem destructive>Delete agent…</MenuItem>
     </>
@@ -367,36 +373,22 @@ function SessionsPane({ extra, below, children }: { extra?: ReactNode; below?: R
   )
 }
 
-// A second view beside Agents, collapsed by default, its count as the view badge. Rows restore on hover.
+// A second view beside Agents, collapsed by default, its project count as the view badge. A heading restores its project.
 function ArchivedPane({
   rows,
   toggle,
   initialOpen = false,
 }: {
   rows: SessionRow[]
-  toggle: (row: SessionRow) => void
+  toggle: (root: string) => void
   initialOpen?: boolean
 }) {
   const [open, setOpen] = useState(initialOpen)
   const [config, setConfig] = useConfig()
-  const count = rows.filter(isLeadOrSolo).length
-  const restore = (row: SessionRow): ReactNode =>
-    isLeadOrSolo(row) ? (
-      <span className="opacity-0 transition-opacity group-hover/session:opacity-100 focus-within:opacity-100">
-        <HeadingAction label={row.members?.length || row.info.agent?.leads ? 'Restore Team' : 'Restore Agent'} onClick={() => toggle(row)}>
-          <ArchiveRestore className="size-3.5" />
-        </HeadingAction>
-      </span>
-    ) : null
+  const count = new Set(rows.map((row) => row.info.cwd)).size
   return (
     <>
-      <PaneHeader
-        title="Archived Agents"
-        expanded={open}
-        badge={open ? undefined : count}
-        onToggle={() => setOpen(!open)}
-        actions={<TitleAction label="Deleted Agents (was Past Agents)" icon={Trash2} />}
-      />
+      <PaneHeader title="Archived Projects" expanded={open} badge={open ? undefined : count} onToggle={() => setOpen(!open)} />
       {open ? (
         <div className="max-h-[220px] min-h-[60px] shrink-0 overflow-y-auto py-1 text-body-sm">
           {rows.length ? (
@@ -404,11 +396,11 @@ function ArchivedPane({
               rows={rows}
               config={config}
               onConfigChange={setConfig}
-              rowActions={restore}
-              rowMenu={(row) => menu(row, true, toggle)}
+              rowMenu={menu}
+              onArchiveGroup={(target) => target.cwd && toggle(target.cwd)}
             />
           ) : (
-            <div className="px-5 py-3 text-label text-fg-4">Right-click an agent and choose Move to Archived to put it aside.</div>
+            <div className="px-5 py-3 text-label text-fg-4">Archive a project from its heading to put it aside.</div>
           )}
         </div>
       ) : null}
@@ -416,19 +408,26 @@ function ArchivedPane({
   )
 }
 
-export const A_ArchivedPanel: Story = { name: 'Archived Agents view', render: () => <ArchivedPanel /> }
+export const A_ArchivedPanel: Story = { name: 'Archived Projects view', render: () => <ArchivedPanel /> }
 
-export const A_ArchivedPanelOpen: Story = { name: 'Archived Agents view (open)', render: () => <ArchivedPanel initialOpen /> }
+export const A_ArchivedPanelOpen: Story = { name: 'Archived Projects view (open)', render: () => <ArchivedPanel initialOpen /> }
 
-// "Agents" with its own "Archived Agents" view below, collapsed and badged with its count. Right-click (long-press on
-// a phone) "Move to Archived" on a lead; hover an archived row for Restore. The trash icon opens deleted agents.
+// "Agents" with its own "Archived Projects" view below, collapsed and badged with its count. A project heading's archive
+// button moves the whole project there; its restore button brings it back.
 function ArchivedPanel({ initialOpen = false }: { initialOpen?: boolean }) {
   const [config, setConfig] = useConfig()
   const { shelved, toggle } = useShelf()
   const { active, resting } = splitShelf(FLEET, shelved)
   return (
     <SessionsPane below={<ArchivedPane rows={resting} toggle={toggle} initialOpen={initialOpen} />}>
-      <Browser rows={active} config={config} onConfigChange={setConfig} rowMenu={(row) => menu(row, false, toggle)} />
+      <Browser
+        rows={active}
+        config={config}
+        onConfigChange={setConfig}
+        rowMenu={menu}
+        onCreateInGroup={() => {}}
+        onArchiveGroup={(target) => target.cwd && toggle(target.cwd)}
+      />
     </SessionsPane>
   )
 }
