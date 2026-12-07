@@ -1221,29 +1221,6 @@ span.wd-face:is(.st-asleep, .st-closed, .st-failed) .wave.crest {
   pointer-events: none;
   animation: prompt-area-chip-ripple 0.45s ease-out forwards;
 }
-.prompt-area-md-marker {
-  font-size: 0;
-  display: inline;
-}
-.prompt-area-list-bullet {
-  font-size: 0;
-  display: inline-flex;
-  align-items: center;
-  vertical-align: middle;
-  transform: translateY(-1.5px);
-  margin-right: 4px;
-}
-.prompt-area-list-bullet::before {
-  content: '';
-  width: var(--prompt-area-bullet-size, 6px);
-  height: var(--prompt-area-bullet-size, 6px);
-  border-radius: 50%;
-  background: currentColor;
-}
-.prompt-area-list-indent {
-  display: inline-block;
-  white-space: pre;
-}
 .prompt-area-chip--inline {
   padding: 0;
   border-radius: 0;

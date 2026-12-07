@@ -9,14 +9,6 @@ import type { ChipSegment } from './types.ts'
 
 /** URL pattern for detecting URLs in text content. */
 const URL_PATTERN = /https?:\/\/[^\s),]+/g
-/** Matches ***bold-italic***, **bold**, and *italic* spans. */
-const MARKDOWN_INLINE_PATTERN = /(\*{3})(.+?)\*{3}|(\*{2})(.+?)\*{2}|(\*)(.+?)\*/g
-/** Matches a `•` bullet glyph at the start of a line (optionally indented). */
-const LIST_BULLET_PATTERN = /(^|\n)([ \t]*)•/g
-/** A list line's leading indentation; the lookahead keeps the prefix itself out of the
- * capture, so only the indentation is wrapped. */
-const LIST_INDENT_PATTERN = /(^|\n)([ \t]+)(?=(?:[•\-*] |\d+\. ))/g
-
 // Type Guards
 
 /**
@@ -217,9 +209,8 @@ export function indexOfChildNode(parent: HTMLElement, child: Node): number {
  * `readSegmentsFromDOM` in use-prompt-area.ts. This is the single predicate
  * shared with `domChildIndexToSegmentIndex` below, so a DOM child index can
  * never map to a different segment index than the one the reader actually
- * produces - decoration elements (the URL `<a>` from `decorateURLsInEditor`,
- * the markdown `<span data-md>` from `decorateMarkdownInEditor`) fall through
- * to the reader's "unknown element" branch and DO produce a text segment, so
+ * produces - decoration elements (the URL `<a>` from `decorateURLsInEditor`)
+ * fall through to the reader's "unknown element" branch and DO produce a text segment, so
  * they must count here too, not just chips/text/`<br>`. A chip element only
  * counts if `chipNodeToSegment` would actually accept it - the reader skips a
  * chip missing a required attribute (trigger/value/display), so this must too.
@@ -335,7 +326,7 @@ export function normalizeEditorDOM(editor: HTMLElement): boolean {
       tag === 'A' ||
       tag === 'SPAN'
     ) {
-      // Unwrap inline formatting/decoration elements (browser-inserted or markdown decorations)
+      // Unwrap inline formatting/decoration elements (browser-inserted or URL decorations)
       const text = child.textContent ?? ''
       if (text) {
         editor.replaceChild(document.createTextNode(text), child)
@@ -450,297 +441,13 @@ export function decorateURLsInEditor(editor: HTMLElement): boolean {
   return decorated
 }
 
-// Markdown inline decoration
-
 /**
- * Walks direct-child text nodes in the editor and wraps markdown-formatted
- * text (`**bold**`, `*italic*`, `***bold-italic***`) in styled `<span>` elements.
- *
- * This is a DOM-only decoration - it does NOT modify the segment model.
- * The `<span>` elements are stripped by `normalizeEditorDOM` on every input cycle,
- * so they are re-applied fresh each time.
- *
- * The `*` markers stay visible in the text; only the CSS styling changes.
- *
- * @param editor - The contentEditable root element
- * @returns Whether any decorations were applied
+ * Applies the display-only decoration to the editor: URL links. It is stripped
+ * by {@link normalizeEditorDOM} on the next input cycle and re-applied here, so
+ * the segment model is never mutated.
  */
-export function decorateMarkdownInEditor(editor: HTMLElement): boolean {
-  let decorated = false
-
-  // Collect text nodes first (avoid modifying while iterating)
-  const textNodes: Text[] = []
-  for (let i = 0; i < editor.childNodes.length; i++) {
-    const node = editor.childNodes[i]
-    if (isTextNode(node) && node.textContent) {
-      textNodes.push(node)
-    }
-  }
-
-  for (const textNode of textNodes) {
-    const text = textNode.textContent ?? ''
-    MARKDOWN_INLINE_PATTERN.lastIndex = 0
-    const matches: Array<{
-      fullMatch: string
-      marker: string
-      content: string
-      index: number
-      className: string
-    }> = []
-    let match: RegExpExecArray | null
-
-    while ((match = MARKDOWN_INLINE_PATTERN.exec(text)) !== null) {
-      if (match[1] && match[2]) {
-        // ***bold-italic***
-        matches.push({
-          fullMatch: match[0],
-          marker: match[1],
-          content: match[2],
-          index: match.index,
-          className: 'font-bold italic',
-        })
-      } else if (match[3] && match[4]) {
-        // **bold**
-        matches.push({
-          fullMatch: match[0],
-          marker: match[3],
-          content: match[4],
-          index: match.index,
-          className: 'font-bold',
-        })
-      } else if (match[5] && match[6]) {
-        // *italic*
-        matches.push({
-          fullMatch: match[0],
-          marker: match[5],
-          content: match[6],
-          index: match.index,
-          className: 'italic',
-        })
-      }
-    }
-
-    if (matches.length === 0) {
-      continue
-    }
-
-    decorated = true
-    const parent = textNode.parentNode
-    if (!parent) {
-      continue
-    }
-
-    const fragment = document.createDocumentFragment()
-    let lastIndex = 0
-
-    for (const { fullMatch, marker, content, index, className } of matches) {
-      if (index > lastIndex) {
-        fragment.appendChild(document.createTextNode(text.slice(lastIndex, index)))
-      }
-
-      // Parent span - textContent still returns full match (e.g. "**world**")
-      const span = document.createElement('span')
-      span.dataset.md = 'true'
-
-      // Opening marker (visually hidden)
-      const openMarker = document.createElement('span')
-      openMarker.className = 'prompt-area-md-marker'
-      openMarker.textContent = marker
-
-      const styledContent = document.createElement('span')
-      styledContent.className = className
-      styledContent.textContent = content
-
-      // Closing marker (visually hidden)
-      const closeMarker = document.createElement('span')
-      closeMarker.className = 'prompt-area-md-marker'
-      closeMarker.textContent = marker
-
-      span.appendChild(openMarker)
-      span.appendChild(styledContent)
-      span.appendChild(closeMarker)
-      fragment.appendChild(span)
-
-      lastIndex = index + fullMatch.length
-    }
-
-    if (lastIndex < text.length) {
-      fragment.appendChild(document.createTextNode(text.slice(lastIndex)))
-    }
-
-    parent.replaceChild(fragment, textNode)
-  }
-
-  return decorated
-}
-
-/**
- * Walks direct-child text nodes and wraps each line-leading `•` bullet glyph in
- * a `<span class="prompt-area-list-bullet">` so CSS can size it up (the raw
- * U+2022 glyph renders much smaller than the surrounding text).
- *
- * Like {@link decorateMarkdownInEditor}, this is a DOM-only decoration: the span
- * is stripped by {@link normalizeEditorDOM} on every input cycle, so the `•`
- * stays a plain character in the segment model and is re-decorated each render.
- *
- * @param editor - The contentEditable root element
- * @returns Whether any decorations were applied
- */
-export function decorateBulletsInEditor(editor: HTMLElement): boolean {
-  let decorated = false
-
-  const textNodes: Text[] = []
-  for (let i = 0; i < editor.childNodes.length; i++) {
-    const node = editor.childNodes[i]
-    if (isTextNode(node) && node.textContent?.includes('•')) {
-      textNodes.push(node)
-    }
-  }
-
-  for (const textNode of textNodes) {
-    const text = textNode.textContent ?? ''
-    LIST_BULLET_PATTERN.lastIndex = 0
-    const bulletIndices: number[] = []
-    let match: RegExpExecArray | null
-    while ((match = LIST_BULLET_PATTERN.exec(text)) !== null) {
-      bulletIndices.push(match.index + match[1].length + match[2].length)
-    }
-
-    if (bulletIndices.length === 0) {
-      continue
-    }
-
-    decorated = true
-    const parent = textNode.parentNode
-    if (!parent) {
-      continue
-    }
-
-    const fragment = document.createDocumentFragment()
-    let lastIndex = 0
-
-    for (const index of bulletIndices) {
-      if (index > lastIndex) {
-        fragment.appendChild(document.createTextNode(text.slice(lastIndex, index)))
-      }
-      const span = document.createElement('span')
-      span.dataset.md = 'true'
-      span.className = 'prompt-area-list-bullet'
-      span.textContent = '•'
-      fragment.appendChild(span)
-      lastIndex = index + 1 // the bullet is a single character
-    }
-
-    if (lastIndex < text.length) {
-      fragment.appendChild(document.createTextNode(text.slice(lastIndex)))
-    }
-
-    parent.replaceChild(fragment, textNode)
-  }
-
-  return decorated
-}
-
-/**
- * Wraps each list line's leading indentation in an inline-block
- * `<span class="prompt-area-list-indent">` sized per nesting level, so nested
- * items read with a wide, Notion-like indent instead of the raw 2-space gap.
- *
- * Like the other decorations this is display-only: the span keeps the original
- * whitespace as its textContent (so plain-text length and caret offsets are
- * unchanged) and is stripped by {@link normalizeEditorDOM} each input cycle.
- * Must run BEFORE the node-splitting passes ({@link decorateURLsInEditor},
- * {@link decorateMarkdownInEditor}, {@link decorateBulletsInEditor}) so every
- * direct-child text node is still a whole line - otherwise a mid-line split
- * fragment beginning with whitespace would let the `^` anchor false-match
- * non-line-leading whitespace.
- *
- * @returns Whether any decorations were applied
- */
-export function decorateListIndentInEditor(editor: HTMLElement): boolean {
-  let decorated = false
-
-  const textNodes: Text[] = []
-  for (let i = 0; i < editor.childNodes.length; i++) {
-    const node = editor.childNodes[i]
-    if (isTextNode(node)) {
-      textNodes.push(node)
-    }
-  }
-
-  for (const textNode of textNodes) {
-    const text = textNode.textContent ?? ''
-    LIST_INDENT_PATTERN.lastIndex = 0
-    const runs: { start: number; end: number }[] = []
-    let match: RegExpExecArray | null
-    while ((match = LIST_INDENT_PATTERN.exec(text)) !== null) {
-      const start = match.index + match[1].length
-      runs.push({ start, end: start + match[2].length })
-    }
-
-    if (runs.length === 0) {
-      continue
-    }
-
-    decorated = true
-    const parent = textNode.parentNode
-    if (!parent) {
-      continue
-    }
-
-    const fragment = document.createDocumentFragment()
-    let lastIndex = 0
-
-    for (const { start, end } of runs) {
-      if (start > lastIndex) {
-        fragment.appendChild(document.createTextNode(text.slice(lastIndex, start)))
-      }
-      const whitespace = text.slice(start, end)
-      const level = Math.floor(whitespace.length / 2)
-      const span = document.createElement('span')
-      span.dataset.md = 'true'
-      span.className = 'prompt-area-list-indent'
-      span.style.width = `calc(var(--prompt-area-indent-size, 1.5em) * ${level})`
-      span.textContent = whitespace
-      fragment.appendChild(span)
-      lastIndex = end
-    }
-
-    if (lastIndex < text.length) {
-      fragment.appendChild(document.createTextNode(text.slice(lastIndex)))
-    }
-
-    parent.replaceChild(fragment, textNode)
-  }
-
-  return decorated
-}
-
-/**
- * Applies every display-only decoration to the editor in one pass: URL links
- * always, plus markdown emphasis, list indentation, and list bullets when
- * markdown mode is on. Each decoration is stripped by {@link normalizeEditorDOM}
- * on the next input cycle and re-applied here, so the segment model is never
- * mutated.
- *
- * List indentation runs FIRST, while each direct-child text node is still a
- * whole line: the URL and markdown passes split text nodes mid-line, and a tail
- * fragment starting with whitespace would let the indent regex's `^` anchor
- * false-match non-line-leading whitespace (e.g. `see http://x   1. y`).
- */
-export function decorateEditor(editor: HTMLElement, markdownEnabled: boolean): void {
-  // Whole-line passes run FIRST, while each direct-child text node is still a
-  // full line. The URL and markdown passes split text nodes mid-line, so a tail
-  // fragment beginning with "•" would let the bullet regex's `^` anchor
-  // false-match a mid-line separator (e.g. `**bold** • middle`).
-  if (markdownEnabled) {
-    decorateListIndentInEditor(editor)
-    decorateBulletsInEditor(editor)
-  }
+export function decorateEditor(editor: HTMLElement): void {
   decorateURLsInEditor(editor)
-  if (markdownEnabled) {
-    decorateMarkdownInEditor(editor)
-  }
 }
 
 // Selection helpers

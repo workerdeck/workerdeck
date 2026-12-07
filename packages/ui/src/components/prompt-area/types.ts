@@ -5,7 +5,6 @@
  * - Trigger characters (/, @, #) that activate handlers
  * - Immutable chips for resolved mentions/commands
  * - Configurable trigger behavior (dropdown vs callback)
- * - Simple inline markdown rendering
  *
  * The document model is an ordered array of {@link TextSegment}/{@link ChipSegment}.
  */
@@ -207,38 +206,6 @@ export type ActiveTrigger = {
 }
 
 /**
- * An image attachment displayed in the prompt area.
- * State is managed externally by the parent component.
- */
-export type PromptAreaImage = {
-  /** Unique identifier for this image */
-  id: string
-  /** URL to display (CDN URL or temporary blob URL for preview) */
-  url: string
-  /** Optional alt text for accessibility */
-  alt?: string
-  /** When true, shows a loading indicator over the thumbnail */
-  loading?: boolean
-}
-
-/**
- * A file attachment displayed in the prompt area.
- * State is managed externally by the parent component.
- */
-export type PromptAreaFile = {
-  /** Unique identifier for this file */
-  id: string
-  /** Display filename (e.g., "report.pdf") */
-  name: string
-  /** File size in bytes */
-  size?: number
-  /** MIME type (used for icon selection, e.g., "application/pdf") */
-  type?: string
-  /** When true, shows a loading indicator over the file card */
-  loading?: boolean
-}
-
-/**
  * Props for the PromptArea component.
  */
 export type PromptAreaProps = {
@@ -254,15 +221,6 @@ export type PromptAreaProps = {
   className?: string
   /** Whether the input is disabled */
   disabled?: boolean
-  /** Whether to render simple inline markdown (bold, italic, URLs, lists) */
-  markdown?: boolean
-  /**
-   * When markdown is on, the editor rewrites typed list markers (`- ` / `* `)
-   * to a `•` bullet glyph in the model. Set to `false` to keep the original
-   * marker in the value/`onChange` text - needed when a host renders the output
-   * as real markdown, where `•` is not a valid list marker. Default `true`.
-   */
-  normalizeBullets?: boolean
   /** Called when Enter is pressed (without Shift) */
   onSubmit?: (segments: Segment[]) => void
   /** Called when Escape is pressed */
@@ -305,24 +263,8 @@ export type PromptAreaProps = {
   'aria-label'?: string
   /** data-test-id for e2e testing */
   'data-test-id'?: string
-  /** Array of image attachments to display */
-  images?: PromptAreaImage[]
-  /** Where to render the image strip relative to the text area. Defaults to 'above'. */
-  imagePosition?: 'above' | 'below'
   /** Called when the user pastes an image from clipboard. Receives the File object. */
   onImagePaste?: (file: File) => void
-  /** Called when the user clicks the remove button on an image */
-  onImageRemove?: (image: PromptAreaImage) => void
-  /** Called when the user clicks an image thumbnail */
-  onImageClick?: (image: PromptAreaImage) => void
-  /** Array of file attachments to display */
-  files?: PromptAreaFile[]
-  /** Where to render the file strip relative to the text area. Defaults to 'above'. */
-  filePosition?: 'above' | 'below'
-  /** Called when the user clicks the remove button on a file */
-  onFileRemove?: (file: PromptAreaFile) => void
-  /** Called when the user clicks a file attachment */
-  onFileClick?: (file: PromptAreaFile) => void
   /**
    * Called on keydown before PromptArea's own handling. Call `preventDefault()`
    * to suppress the built-in behaviour (submit, trigger navigation, etc.) for

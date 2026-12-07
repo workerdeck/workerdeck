@@ -4,7 +4,6 @@ import {
   detectActiveTrigger,
   isValidTriggerPosition,
   mergeAdjacentTextSegments,
-  parseInlineMarkdown,
   removeChipAtIndex,
   replaceTextRange,
   resolveChip,
@@ -13,7 +12,6 @@ import {
   revertChipAtIndex,
   segmentsEqual,
   segmentsToPlainText,
-  toggleMarkdownWrap,
   truncateSegmentsToLength,
 } from '../src/components/prompt-area/prompt-area-engine.ts'
 
@@ -111,24 +109,6 @@ describe('replaceTextRange', () => {
   })
 })
 
-describe('toggleMarkdownWrap', () => {
-  it('wraps and unwraps a selection, keeping it selected', () => {
-    const wrapped = toggleMarkdownWrap([t('say hi now')], 4, 6, '**')
-    expect(wrapped).toEqual({ segments: [t('say **hi** now')], selectionStart: 6, selectionEnd: 8 })
-    const unwrapped = toggleMarkdownWrap(wrapped!.segments, 6, 8, '**')
-    expect(unwrapped).toEqual({ segments: [t('say hi now')], selectionStart: 4, selectionEnd: 6 })
-  })
-
-  it('does not mistake bold for italic', () => {
-    const result = toggleMarkdownWrap([t('**hi**')], 2, 4, '*')
-    expect(segmentsToPlainText(result!.segments)).toBe('***hi***')
-  })
-
-  it('does nothing for a collapsed selection', () => {
-    expect(toggleMarkdownWrap([t('x')], 1, 1, '*')).toBeNull()
-  })
-})
-
 describe('chip removal and revert', () => {
   it('merges the text around a removed chip', () => {
     expect(removeChipAtIndex([t('a '), c('x'), t(' b')], 1)).toEqual([t('a  b')])
@@ -173,19 +153,5 @@ describe('segment utilities', () => {
 
   it('merges text and drops empties', () => {
     expect(mergeAdjacentTextSegments([t(''), t('a'), t('b'), c('x'), t('')])).toEqual([t('ab'), c('x')])
-  })
-
-  it('parses inline markdown emphasis and urls', () => {
-    expect(parseInlineMarkdown('a ***b*** **c** *d* https://x.io/y, e')).toEqual([
-      { type: 'plain', text: 'a ' },
-      { type: 'bold-italic', text: 'b' },
-      { type: 'plain', text: ' ' },
-      { type: 'bold', text: 'c' },
-      { type: 'plain', text: ' ' },
-      { type: 'italic', text: 'd' },
-      { type: 'plain', text: ' ' },
-      { type: 'url', text: 'https://x.io/y' },
-      { type: 'plain', text: ', e' },
-    ])
   })
 })

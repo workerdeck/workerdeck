@@ -9,18 +9,8 @@ import {
   removeChipAtIndex,
   revertChipAtIndex,
   replaceTextRange,
-  toggleMarkdownWrap,
   chipPlainText,
 } from './prompt-area-engine.ts'
-import {
-  getListContext,
-  insertListContinuation,
-  indentListItem,
-  outdentListItem,
-  removeListPrefix,
-  renumberOrderedListSegments,
-  remapOffset,
-} from './prompt-area-list-ops.ts'
 import {
   isChipElement,
   getChipAutoResolved,
@@ -29,12 +19,11 @@ import {
   domChildIndexToSegmentIndex,
   getSelectionRange,
 } from './dom-helpers.ts'
-import { getCursorOffset, setCursorAtOffset, getSelectionOffsets, setSelectionAtOffsets } from './cursor-helpers.ts'
+import { setCursorAtOffset, getSelectionOffsets } from './cursor-helpers.ts'
 
 type UsePromptAreaKeydownOptions = {
   editorRef: React.RefObject<HTMLDivElement | null>
   triggers: TriggerConfig[]
-  markdownEnabled: boolean
   submitOnEnter: boolean
   onSubmit?: (segments: Segment[]) => void
   onEscape?: () => void
@@ -66,7 +55,6 @@ type UsePromptAreaKeydownOptions = {
 export function usePromptAreaKeydown({
   editorRef,
   triggers,
-  markdownEnabled,
   submitOnEnter,
   onSubmit,
   onEscape,
@@ -294,39 +282,11 @@ export function usePromptAreaKeydown({
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
       const applyEditResult = (editor: HTMLDivElement, result: { segments: Segment[]; cursorOffset: number }) => {
-        // Ordered-list numbers are a projection of position: rebuild them on
-        // every structural edit and remap the caret across any digit-run width
-        // changes. No-op (same reference) when there are no ordered lists.
-        let { segments, cursorOffset } = result
-        if (markdownEnabled) {
-          const renumbered = renumberOrderedListSegments(segments)
-          segments = renumbered.segments
-          cursorOffset = remapOffset(cursorOffset, renumbered.edits)
-        }
+        const { segments, cursorOffset } = result
         lastRenderedValue.current = segments
         onChange(segments)
         renderSegmentsToDOM(segments)
         setCursorAtOffset(editor, cursorOffset)
-      }
-
-      const tryListContinuation = (editor: HTMLDivElement): boolean => {
-        if (!markdownEnabled) {
-          return false
-        }
-        const segments = readSegmentsFromDOM()
-        const cursorPos = getCursorOffset(editor)
-        if (cursorPos === null) {
-          return false
-        }
-        const plainText = segmentsToPlainText(segments)
-        if (!getListContext(plainText, cursorPos)) {
-          return false
-        }
-        const result = insertListContinuation(segments, cursorPos)
-        if (result) {
-          applyEditResult(editor, result)
-        }
-        return true
       }
 
       // 1. Flush pending undo debounce so Cmd+Z has the latest checkpoint
@@ -344,109 +304,6 @@ export function usePromptAreaKeydown({
         return
       }
 
-      // 1.5 Markdown formatting shortcuts (Cmd+B bold, Cmd+I italic)
-      if (markdownEnabled && (e.metaKey || e.ctrlKey) && !e.shiftKey && (e.key === 'b' || e.key === 'i')) {
-        e.preventDefault()
-        const editor = editorRef.current
-        if (!editor) {
-          return
-        }
-
-        const offsets = getSelectionOffsets(editor)
-        if (!offsets || offsets.start === offsets.end) {
-          return
-        }
-
-        const marker = e.key === 'b' ? '**' : '*'
-        const currentSegments = readSegmentsFromDOM()
-        pushUndo(currentSegments)
-
-        const result = toggleMarkdownWrap(currentSegments, offsets.start, offsets.end, marker)
-        if (!result) {
-          return
-        }
-
-        lastRenderedValue.current = result.segments
-        onChange(result.segments)
-        renderSegmentsToDOM(result.segments)
-        setSelectionAtOffsets(editor, result.selectionStart, result.selectionEnd)
-        return
-      }
-
-      // 1.75 Launch triggers: a trigger with mode 'launch' fires onActivate on
-      // keydown and suppresses the char so it never enters the editor - for
-      // opening an external surface (dialog, palette). The DOM read is gated on
-      // the typed key actually matching a launch char, so it stays off the hot
-      // path. insertChip still inserts a chip at the cursor if the consumer
-      // wants one after the external selection.
-      if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing && e.key.length === 1) {
-        const launcher = triggers.find((t) => t.mode === 'launch' && t.char === e.key)
-        const editor = editorRef.current
-        if (launcher?.onActivate && editor) {
-          const caret = getCursorOffset(editor)
-          if (caret !== null) {
-            const segments = readSegmentsFromDOM()
-            const plainText = segmentsToPlainText(segments)
-            // An emptied editor keeps the browser's filler <br>: the reader drops it, the caret count does not.
-            const cursorPos = Math.min(caret, plainText.length)
-            if (isValidTriggerPosition(plainText, cursorPos, launcher.position)) {
-              e.preventDefault()
-              launcher.onActivate({
-                text: plainText,
-                cursorPosition: cursorPos,
-                insertChip: buildInsertChip(replaceTextRange(segments, cursorPos, cursorPos, launcher.char), {
-                  config: launcher,
-                  startOffset: cursorPos,
-                  query: '',
-                }),
-              })
-              return
-            }
-          }
-        }
-      }
-
-      // 2. Trigger dropdown navigation. Gated on the dropdown actually being
-      // ON SCREEN, which matches TriggerPopover's own render condition
-      // (non-empty suggestions, OR loading/error/emptyMessage) rather than
-      // just `suggestions.length > 0` - otherwise a popover left open in a
-      // loading/empty state (e.g. right after a chip-click reopen, before its
-      // empty-query search resolves) lets Enter fall through to onSubmit and
-      // Escape fall through to onEscape while still visibly on screen.
-      const dropdownVisible =
-        activeTrigger &&
-        activeTrigger.config.mode === 'dropdown' &&
-        (suggestions.length > 0 || suggestionsLoading || suggestionsError !== null || !!activeTrigger.config.emptyMessage)
-      if (dropdownVisible) {
-        if (e.key === 'ArrowDown') {
-          e.preventDefault()
-          if (suggestions.length > 0) {
-            setSelectedSuggestionIndex((prev) => Math.min(prev + 1, suggestions.length - 1))
-          }
-          return
-        }
-        if (e.key === 'ArrowUp') {
-          e.preventDefault()
-          if (suggestions.length > 0) {
-            setSelectedSuggestionIndex((prev) => Math.max(prev - 1, 0))
-          }
-          return
-        }
-        if (e.key === 'Enter' || e.key === 'Tab') {
-          e.preventDefault()
-          const selected = suggestions[selectedSuggestionIndex]
-          if (selected) {
-            selectSuggestionInternal(selected)
-          }
-          return
-        }
-        if (e.key === 'Escape') {
-          e.preventDefault()
-          dismissTrigger()
-          return
-        }
-      }
-
       // 2.5. Auto-resolve on Space when trigger has resolveOnSpace
       if (e.key === ' ' && activeTrigger && activeTrigger.config.resolveOnSpace) {
         const query = activeTrigger.query.trim()
@@ -454,27 +311,6 @@ export function usePromptAreaKeydown({
           e.preventDefault()
           autoResolveActiveTrigger(activeTrigger)
           return
-        }
-      }
-
-      // 2.6. Tab/Shift+Tab for list indentation (only when trigger dropdown is NOT open)
-      if (markdownEnabled && e.key === 'Tab' && !activeTrigger) {
-        const editor = editorRef.current
-        if (editor) {
-          const segments = readSegmentsFromDOM()
-          const plainText = segmentsToPlainText(segments)
-          const cursorPos = getCursorOffset(editor)
-          if (cursorPos !== null) {
-            const ctx = getListContext(plainText, cursorPos)
-            if (ctx) {
-              e.preventDefault()
-              const result = e.shiftKey ? outdentListItem(segments, cursorPos) : indentListItem(segments, cursorPos)
-              if (result) {
-                applyEditResult(editor, result)
-              }
-              return
-            }
-          }
         }
       }
 
@@ -491,20 +327,18 @@ export function usePromptAreaKeydown({
         applyEditResult(editor, { segments: newSegments, cursorOffset: offsets.start + 1 })
       }
 
-      // 2.8 Shift+Enter always inserts a newline (after a list-continuation check).
+      // 2.8 Shift+Enter always inserts a newline.
       if (e.key === 'Enter' && e.shiftKey && !e.nativeEvent.isComposing) {
         e.preventDefault()
         const editor = editorRef.current
-        if (editor && !tryListContinuation(editor)) {
+        if (editor) {
           insertPlainNewline(editor)
         }
         return
       }
 
-      // 3. Enter without Shift (skipping IME): under `submitOnEnter` it submits
-      // *unconditionally* - the send key must not turn into "another bullet" because
-      // of what the line above starts with; list continuation lives on Shift+Enter
-      // (branch 2.8). Without `submitOnEnter`, Enter is the newline key and continues.
+      // 3. Enter without Shift (skipping IME): under `submitOnEnter` it submits;
+      // without it, Enter is the newline key.
       if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
         e.preventDefault()
         if (submitOnEnter) {
@@ -512,7 +346,7 @@ export function usePromptAreaKeydown({
           return
         }
         const editor = editorRef.current
-        if (editor && !tryListContinuation(editor)) {
+        if (editor) {
           insertPlainNewline(editor)
         }
         return
@@ -541,22 +375,8 @@ export function usePromptAreaKeydown({
         }
       }
 
-      // 5. Backspace: check list prefix removal, then chip deletion
+      // 5. Backspace: chip deletion
       if (e.key === 'Backspace') {
-        const editor = editorRef.current
-        if (editor) {
-          const segments = readSegmentsFromDOM()
-          const cursorPos = getCursorOffset(editor)
-          if (markdownEnabled && cursorPos !== null) {
-            const result = removeListPrefix(segments, cursorPos)
-            if (result) {
-              e.preventDefault()
-              applyEditResult(editor, result)
-              runTriggerDetection()
-              return
-            }
-          }
-        }
         if (handleChipBackspace()) {
           e.preventDefault()
           runTriggerDetection()
@@ -583,7 +403,6 @@ export function usePromptAreaKeydown({
       readSegmentsFromDOM,
       onChange,
       renderSegmentsToDOM,
-      markdownEnabled,
       dismissTrigger,
       handleChipBackspace,
       handleChipForwardDelete,

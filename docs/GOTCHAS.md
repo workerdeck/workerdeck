@@ -3718,11 +3718,7 @@ Five filters sit on the replay/live path, and compose. Keep them distinct:
   gradient over attributed text that also survives selection in the row's text view, and that is
   deferred rather than approximated. Until it lands, the working row and running tool titles are
   flat `--term-mark` on iOS and the two clients diverge there deliberately.
-- **The vendored prompt-area's list continuation rewrites `- ` to `• ` in the MODEL, not just on
-  screen.** A bulleted message would reach the agent as `• item`, which no markdown parser reads as
-  a list and which the character grid has no cell for; it is switched off in `Composer`.
-  `insertListContinuation` keys on `[•\-*] ` and reuses the line's own marker, so Enter after
-  `- item` still inserts `\n- `. The terminal composer's gutter interrupt is `✕`, not `■`: the
+- **The terminal composer's gutter interrupt is `✕`, not `■`: the
   square would read as a *state* in a column where `●` and `◆` really are states, and `✕` is one of
   the few candidates that measures exactly 1ch in JetBrains Mono (`⏹`/`⏸`/`⏻` are 1.05-1.31 cells
   and break the grid).

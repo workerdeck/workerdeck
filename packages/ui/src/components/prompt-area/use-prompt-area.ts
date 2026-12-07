@@ -15,13 +15,6 @@ import {
   chipPlainText,
 } from './prompt-area-engine.ts'
 import {
-  autoFormatListPrefix,
-  normalizeListPrefixes,
-  renumberOrderedListSegments,
-  remapOffset,
-  hasOrderedListRun,
-} from './prompt-area-list-ops.ts'
-import {
   isHTMLElement,
   isChipElement,
   isBRElement,
@@ -52,8 +45,6 @@ type UsePromptAreaOptions = {
   onUndo?: (segments: Segment[]) => void
   onRedo?: (segments: Segment[]) => void
   onImagePaste?: (file: File) => void
-  markdown?: boolean
-  normalizeBullets?: boolean
   submitOnEnter?: boolean
   maxLength?: number
 }
@@ -109,8 +100,6 @@ export function usePromptArea({
   onUndo,
   onRedo,
   onImagePaste,
-  markdown: markdownEnabled = true,
-  normalizeBullets = true,
   submitOnEnter = true,
   maxLength,
 }: UsePromptAreaOptions): UsePromptAreaReturn {
@@ -254,8 +243,8 @@ export function usePromptArea({
         editor.appendChild(sentinel)
       }
 
-      // Decorate URLs, markdown formatting, and list bullets in text nodes
-      decorateEditor(editor, markdownEnabled)
+      // Decorate URLs in text nodes
+      decorateEditor(editor)
 
       if (savedCursorOffset !== null) {
         setCursorAtOffset(editor, savedCursorOffset)
@@ -264,7 +253,7 @@ export function usePromptArea({
       lastRenderedValue.current = segments
       isSyncing.current = false
     },
-    [triggers, markdownEnabled],
+    [triggers],
   )
 
   // The chip-click editing path (`reopenOnChipClick`) lives in use-chip-editing.ts.
@@ -388,8 +377,6 @@ export function usePromptArea({
     runTriggerDetection,
     dismissTrigger,
     triggers,
-    markdownEnabled,
-    normalizeBullets,
     onPaste,
     onRawPaste,
     onUndo,
@@ -416,16 +403,6 @@ export function usePromptArea({
       return
     }
 
-    // Normalize list prefixes (e.g., "- " → "• " when markdown is on)
-    // so externally-provided segments render bullet characters correctly.
-    if (markdownEnabled && normalizeBullets) {
-      const normalized = normalizeListPrefixes(value, true)
-      if (normalized !== value) {
-        onChange(normalized)
-        return // onChange will trigger a re-render with the normalized value
-      }
-    }
-
     // A rebuild churns the caret and the decorations, so skip it when the
     // editor already shows exactly this content - e.g. a consumer echoed our
     // onChange back re-chunked, or the DOM is split by decorations. Adopt the
@@ -436,26 +413,7 @@ export function usePromptArea({
     }
 
     renderSegmentsToDOM(value)
-  }, [value, readSegmentsFromDOM, renderSegmentsToDOM, markdownEnabled, normalizeBullets, onChange])
-
-  // Re-render when markdown mode changes to apply/strip decorations
-  // Also convert bullet characters: • ↔ - in text segments
-  // Layout for the same reason as the value sync above: a queued passive copy
-  // could flush mid-typing and render a stale `value`.
-  const prevMarkdown = useRef(markdownEnabled)
-  useLayoutEffect(() => {
-    if (prevMarkdown.current === markdownEnabled) {
-      return
-    }
-    prevMarkdown.current = markdownEnabled
-
-    const converted = normalizeBullets ? normalizeListPrefixes(value, markdownEnabled) : value
-    if (converted !== value) {
-      onChange(converted)
-    } else {
-      renderSegmentsToDOM(value)
-    }
-  }, [markdownEnabled, normalizeBullets, renderSegmentsToDOM, value, onChange])
+  }, [value, readSegmentsFromDOM, renderSegmentsToDOM])
 
   // Clean up undo debounce timer on unmount
   useEffect(() => {
@@ -508,42 +466,14 @@ export function usePromptArea({
       return
     }
 
-    // Check for list auto-formatting (e.g., "- " -> "bullet ")
-    if (markdownEnabled && normalizeBullets && editor && savedCursorOffset !== null) {
-      const formatted = autoFormatListPrefix(segments, savedCursorOffset)
-      if (formatted) {
-        lastRenderedValue.current = formatted.segments
-        onChange(formatted.segments)
-        renderSegmentsToDOM(formatted.segments)
-        setCursorAtOffset(editor, formatted.cursorOffset)
-        runTriggerDetection()
-        return
-      }
-    }
-
-    // Native structural edits (e.g. a Backspace that deleted or merged a list
-    // row) bypass applyEditResult, so rebuild ordered-list numbering here too.
-    // handleInput fires on every keystroke, so gate on a genuine ordered-list
-    // run - this renumbers a real list (1,2,4 → 1,2,3) but leaves incidental
-    // numeric prose ("1985. Born / 2020. Died") untouched.
-    let nextSegments = segments
-    let renumberedCursor: number | null = null
-    if (markdownEnabled && savedCursorOffset !== null && hasOrderedListRun(segmentsToPlainText(segments))) {
-      const renumbered = renumberOrderedListSegments(segments)
-      if (renumbered.edits.length > 0) {
-        nextSegments = renumbered.segments
-        renumberedCursor = remapOffset(savedCursorOffset, renumbered.edits)
-      }
-    }
-
     // Debounced undo: capture the pre-edit state at the start of a typing
     // session and push it to the undo stack after UNDO_DEBOUNCE_MS of idle.
     if (!undoBaseState.current) {
       undoBaseState.current = lastRenderedValue.current
     }
 
-    lastRenderedValue.current = nextSegments
-    onChange(nextSegments)
+    lastRenderedValue.current = segments
+    onChange(segments)
     if (undoTimer.current) {
       clearTimeout(undoTimer.current)
     }
@@ -555,23 +485,16 @@ export function usePromptArea({
       undoTimer.current = null
     }, UNDO_DEBOUNCE_MS)
 
-    // Apply the recomputed model to the DOM. A renumber rewrites text nodes, so
-    // it needs a full re-render (which also re-decorates); otherwise just
-    // re-decorate the existing DOM in place.
+    // Re-decorate the existing DOM in place.
     if (editor) {
-      if (renumberedCursor !== null) {
-        renderSegmentsToDOM(nextSegments)
-        setCursorAtOffset(editor, renumberedCursor)
-      } else {
-        decorateEditor(editor, markdownEnabled)
-        if (savedCursorOffset !== null) {
-          setCursorAtOffset(editor, savedCursorOffset)
-        }
+      decorateEditor(editor)
+      if (savedCursorOffset !== null) {
+        setCursorAtOffset(editor, savedCursorOffset)
       }
     }
 
     runTriggerDetection()
-  }, [onChange, readSegmentsFromDOM, runTriggerDetection, renderSegmentsToDOM, markdownEnabled, normalizeBullets, maxLength, events])
+  }, [onChange, readSegmentsFromDOM, runTriggerDetection, renderSegmentsToDOM, maxLength, events])
 
   const selectSuggestionInternal = useCallback(
     (suggestion: TriggerSuggestion) => {
@@ -655,7 +578,6 @@ export function usePromptArea({
   const handleKeyDown = usePromptAreaKeydown({
     editorRef,
     triggers,
-    markdownEnabled,
     submitOnEnter,
     onSubmit,
     onEscape,

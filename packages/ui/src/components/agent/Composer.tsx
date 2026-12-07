@@ -422,8 +422,6 @@ function ComposerBody({
     <PromptArea
       {...bind}
       triggers={triggers}
-      markdown={false}
-      normalizeBullets={false}
       onSubmit={() => submit()}
       disabled={disabled}
       placeholder={disabled ? 'Session ended' : shellMode ? SHELL_PLACEHOLDER : placeholder}

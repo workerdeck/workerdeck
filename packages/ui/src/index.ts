@@ -42,26 +42,6 @@ export { Splitter, type SplitterProps } from './components/ui/Splitter.tsx'
 export { Empty, EmptyKey } from './components/ui/Empty.tsx'
 export { ProgressRing, type ProgressRingProps } from './components/ui/ProgressRing.tsx'
 export {
-  PromptArea,
-  usePromptAreaState,
-  commandTrigger,
-  mentionTrigger,
-  hashtagTrigger,
-  launchTrigger,
-  segmentsToPlainText,
-  plainTextToSegments,
-  isSegmentsEmpty,
-  getChipsByTrigger,
-  type PromptAreaHandle,
-  type PromptAreaProps,
-  type Segment,
-  type ChipSegment,
-  type TextSegment,
-  type TriggerConfig,
-  type TriggerSuggestion,
-} from './components/prompt-area/index.ts'
-
-export {
   SessionPanel,
   type ApprovalPromptProps,
   type SessionControls,

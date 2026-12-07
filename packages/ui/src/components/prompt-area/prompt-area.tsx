@@ -1,5 +1,7 @@
 'use client'
 
+// Vendored from just-marketing/prompt-area (MIT): https://github.com/just-marketing/prompt-area
+
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { cn } from '../../lib/utils.ts'
 import type { PromptAreaProps, PromptAreaHandle } from './types.ts'
@@ -7,8 +9,6 @@ import { usePromptArea } from './use-prompt-area.ts'
 import { BLUR_DELAY_MS } from './use-prompt-area-events.ts'
 import { TriggerPopover } from './trigger-popover.tsx'
 import { AnimatedPlaceholder } from './animated-placeholder.tsx'
-import { ImageStrip } from './image-strip.tsx'
-import { FileStrip } from './file-strip.tsx'
 
 /**
  * PromptArea - A lightweight rich text input with trigger support.
@@ -42,8 +42,6 @@ export function PromptArea({
   placeholder,
   className,
   disabled = false,
-  markdown,
-  normalizeBullets,
   onSubmit,
   onEscape,
   onChipClick,
@@ -59,15 +57,7 @@ export function PromptArea({
   autoGrow = false,
   'aria-label': ariaLabel,
   'data-test-id': dataTestId,
-  images = [],
-  imagePosition = 'above',
   onImagePaste,
-  onImageRemove,
-  onImageClick,
-  files = [],
-  filePosition = 'above',
-  onFileRemove,
-  onFileClick,
   onKeyDown,
   onBlur,
   onRawPaste,
@@ -109,8 +99,6 @@ export function PromptArea({
     onUndo,
     onRedo,
     onImagePaste,
-    markdown,
-    normalizeBullets,
     submitOnEnter,
     maxLength,
   })
@@ -266,23 +254,11 @@ export function PromptArea({
 
   const isEmpty = value.length === 0 || (value.length === 1 && value[0].type === 'text' && value[0].text === '')
 
-  const imageStrip =
-    images.length > 0 ? (
-      <ImageStrip images={images} onRemove={onImageRemove} onClick={onImageClick} className={imagePosition === 'above' ? 'pb-2' : 'pt-2'} />
-    ) : null
-
-  const fileStrip =
-    files.length > 0 ? (
-      <FileStrip files={files} onRemove={onFileRemove} onClick={onFileClick} className={filePosition === 'above' ? 'pb-2' : 'pt-2'} />
-    ) : null
-
   // Typography (font-size/line-height) lives on the container, not the editor, so
   // it cascades to the editor AND the placeholder overlays - and a consumer can
   // override all three at once via `className` (e.g. `text-base leading-6`).
   return (
     <div className={cn('prompt-area-container relative text-sm leading-relaxed', className)}>
-      {imagePosition === 'above' && imageStrip}
-      {filePosition === 'above' && fileStrip}
       <div className="relative">
         <div
           ref={editorRef}
@@ -348,8 +324,6 @@ export function PromptArea({
           ))}
       </div>
 
-      {filePosition === 'below' && fileStrip}
-      {imagePosition === 'below' && imageStrip}
       {activeTrigger && activeTrigger.config.mode === 'dropdown' && (
         <TriggerPopover
           suggestions={suggestions}

@@ -483,7 +483,7 @@ and the three 409 codes a client acts on: `unconfirmed_input` and `input_changed
 `pricing.ts` is the whole of what the repo knows about money. It holds a bundled, dated rate table
 (`DEFAULT_PRICING`, `PRICING_AS_OF`) in USD per million tokens, and the functions that turn token
 counts into dollars: `canonicalModel`, `rateFor`, `costOf`, `costOfByModel`, `tokenUsageFromWire`,
-`meteredCost`, `subscriptionComparison`. It lives here rather than in `core` because every client
+`subscriptionComparison`. It lives here rather than in `core` because every client
 prices for itself: the browser side never round-trips for a dollar figure, and iOS hand-mirrors the
 module the way it hand-mirrors the reducer.
 
@@ -506,10 +506,6 @@ The ledger that consumes this table lives in `core` (`lib/cost-ledger.ts`) and i
 `docs/GOTCHAS.md`: the short version is that an engine's running total belongs to its process, not to
 the session, and the claude carry has to be reconciled rather than added because the CLI restores its
 own total from its transcript on a resume.
-
-`meteredCost` is the other question the same tokens answer: a plan window meters fresh input, output
-and cache writes, and does not meter cache reads, which is why quota burn and API-equivalent cost
-diverge so widely.
 
 `CREATE_SESSION_REQUEST_KEYS` and `pickCreateSessionRequest` are the newest rule and the first
 about *input* rather than output: the exact key set of `CreateSessionRequest`, built from a
@@ -1538,7 +1534,7 @@ record and the detach reason are state, and the invariants around the three fram
 styled layer (Tailwind v4 + `@base-ui/react` + cva): `src/components/ui`
 primitives, `src/components/agent` components, `src/components/worktree` (`WorktreeChip` for a linked
 worktree only, `WorktreeList`, `WorktreeRollout` over a narrow `WorktreeSource` the client satisfies),
-vendored prompt-area composer (MIT). Ships source
+vendored prompt-area composer (MIT, trimmed to chips, triggers and URL decoration; not exported from the barrel). Ships source
 styles (`theme.css` + `@source`-scanned classnames; wiring in its README).
 
 `@workerdeck/ui/scoped.css` is the **second** integration, built by `scripts/build-scoped-css.mjs`,
@@ -1951,18 +1947,7 @@ spellings would put the caret a glyph off the column, and it is **blue**, becaus
 empty and the typed line never shifts. A glyph *in* that cell carries `data-gutter`, which
 aligns it `start` like a marker: `term-glyph`'s centring is right for the trailing `↵` and wrong
 here, landing the glyph half a cell (≈3.9px) right of the column every `❯` and `●` sits on. The
-field is a **contentEditable in markdown mode**, so typing `- ` builds a real `<ul><li>` - editor
-DOM that none of `.term-md`'s rules reach, which left it drawing the browser's `•` and the
-browser's list margins, the second of which took the typed row off `--term-line`. Its lists are
-therefore styled separately and to the same numbers (`- ` at 2ch, `1. ` at 3ch, hanging indent,
-markers as `::before` so nothing enters the message and `html-to-markdown.ts` still serializes
-the real `<li>`s). Under `submitOnEnter`, Enter submits **unconditionally**
-(`use-prompt-area.ts`): it once tried a list continuation first, so after typing a bullet the
-send key silently stopped sending - every Enter added another empty bullet and the only way out
-was to clear the list. Enter is the send key in a chat composer, and a key that does something
-else depending on what the line above starts with is not one; the continuation lives on
-Shift+Enter, which is the newline key under `submitOnEnter`. Without it, Enter *is* the newline
-key and keeps the continuation. Staged **attachments** ride above it as squared 1px cells with the `✕` tucked
+field is a plain contentEditable with no markdown or list handling (the vendored editor's markdown, list and strip modes were removed), so typed `- ` stays literal text. Enter submits under `submitOnEnter` and is the newline key without it. Staged **attachments** ride above it as squared 1px cells with the `✕` tucked
 *inside* each one's top-right corner (two rules, no badge hanging off an edge), and the strip
 draws no rule of its own - the composer's own frame is directly beneath it, and two rules a few
 pixels apart is the box this theme exists not to have. It is bracketed by **two rules**, top and bottom, both
