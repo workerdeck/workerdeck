@@ -115,9 +115,7 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
   tokens, no MCP servers), run at `listen()`, after a profile save and on an account connect or
   disconnect, forgotten on delete. Each producer is fenced: `forget` bumps the profile's generation, so
   a probe or a session started under the old account never writes, and a write also needs a ticket
-  newer than the held one (a session reading beats a slower probe that started first). A runner created
-  before the manager (adopted by a hot reload) never teaches: the fresh manager cannot know whether its
-  account predates a retarget, so the startup probe fills the list. In memory only: a restart probes again. A catalog row is never dropped because an account lacks it; an added
+  newer than the held one (a session reading beats a slower probe that started first). In memory only: a restart probes again. A catalog row is never dropped because an account lacks it; an added
   row goes ahead of its line so `modelMenu` shows it, and `primary` is recomputed per line. Never
   hard-code a gated model into the catalog: every other account would be offered a model it cannot run. `ProfileInfo.defaultModel` is static too: the profile's `defaults.model`, else
   the catalog's `defaultModel`, exact, from the first request. The live `capabilities.defaultModel`
@@ -1345,8 +1343,7 @@ dormant wake starts a fresh log.
 - **The idle timer only puts unwatched sessions to sleep.** `EngineSleepTimers` arms on every
   `status_changed` and on every socket detach, and fires only when the session is still `idle`, not
   already asleep, and `bridge.attachedCount` is 0. A refusal is silent and re-arms on the next
-  idle. Off (`0`) by default. One instance per generation: a hot reload's `registry.evict` runs its
-  detacher and the next generation's `onRegister` re-watches the carried runner.
+  idle. Off (`0`) by default.
 - **What dies with the child:** "allow for this session" grants the CLI held, MCP server state (an
   open browser page, a logged-in session), and the prompt cache. The wake pays a CLI start, a
   resume and every MCP server starting again.
@@ -1381,77 +1378,6 @@ output; on claude it can be moved to the background. Plan and spike notes: gitig
   `thread/backgroundTerminals/terminate` could stop one command without the turn (not wired yet).
 - **The action is gated by `EngineCapabilities.backgroundTasks`** (claude only) and offered on a
   running top-level Bash/Task/Agent row; a subagent's own Bash is not a foreground task of ours.
-
-## Hot reload (`--hot-reload`)
-
-Dev only, and only from a checkout. It re-evaluates every module under `packages/` in place and
-hands the live runners to the new code, so an engine child process, its subagents and its shell
-grandchildren survive an edit. `docs/DEVELOPMENT.md` has the shape; these are the ways to get the
-carry wrong.
-
-- **A carried runner brings its conversation.** `releaseSession` returns `conversation` in the
-  `CarriedSession` and `adoptSession` primes `records.conversationOf` before the runner writes;
-  without it the runner's first runtime write names no conversation and is refused. A cut still in
-  flight when the old generation closes is left as its intent for the next generation's
-  `cuts.recover` (§ Conversation cut).
-
-- **`parking.close()` does not make a manager inert, and `#closed` was never meant to.** The guard
-  covers the four write-throughs and the `session_closed` discard, not `#track`: a deferred
-  `execution_dispatched` reaching a closed manager still arms a watchdog, and when it fires,
-  `submitResult -> ensureLive -> #rebuild` builds a second runner for that id through the registry
-  and factory of a generation that is over. That is why `watch()` retains its unsubscribe in
-  `#watches`, and why `release()` exists.
-- **Carry with `releaseSession`/`adoptSession`, never with `evict`/`register`.**
-  `registry.register(runner)` re-attaches everything `onRegister` wires and nothing `createRunner`
-  wires: `parking.remember` and `parking.watch` live outside that hook. A
-  session registered the bare way stops being written through (no record on a rename or a
-  `conversation_reset`) and a client `close` never discards its record, so it comes back dormant on
-  the next start. It tests green because the pre-reload record is still on disk;
-  `hot-reload-seam.test.ts` pins it by counting notifications and deletions across two servers.
-- **Adopt before `listen()`, not after.** Between the port opening and the adoption, an attach for a
-  carried id reads its dormant record and resumes a second engine child on the same transcript.
-  Hiding the record for the duration only masks it, not from `hydrate`, `delete`, or a `DELETE`
-  route; registering first removes the window, and `listInfo`'s registry filter then hides the
-  record for free. The corollary is the failure path: a `listen()` that throws has already attached
-  the new generation's watchers, so `startInstance` releases every carried session before it closes
-  the half-built server. Release first, or `registry.closeAll()` kills the children the whole
-  feature exists to keep.
-- **Flush the old manager before `close()`, and let it close before the new one adopts.** `touch()`
-  is fire-and-forget by design (the PATCH route has nobody to report to) and the queued write
-  re-checks `#closed`, so a snapshot forced at the seam without `flush()` is silently skipped. Two
-  managers in one process also share the file store's `${path}.${pid}.tmp`, so their writes to one
-  id must never overlap: the sequence is the whole protection.
-- **A closed generation never finishes a cut.** The reload does not wait for lifecycle locks, so a
-  cut can still be awaiting a record write, the factory or the successor's startup when its
-  generation closes. After every such await it re-checks: a `prepared` intent whose runner was
-  carried away rolls back, a runner built after the close is disposed of unstarted, and settling
-  writes run only while the intent is still committed. The next generation's recovery then owns
-  the intent; a carried successor is resumed, never started twice (`cut-recovery.test.ts`).
-- **A provider session is never carried; a reload is a restart for it.** Its executors close over
-  the generation's `BridgeHub`, so a carried one fails every later bridged call with `no_client`
-  while a client is attached, not merely the call in flight, and the manager's execution bookkeeping
-  cannot be rebuilt from the runner. It goes through `snapshot()` and `persistLive` like any
-  restart, which is why `--hot-reload` forces `persistLive: true` and interrupts a turn in flight
-  before the write. `reloadPlan` keys that on the presence of `snapshot`, never on the engine name:
-  "can this session persist itself" is the actual question.
-- **`parking.adopt` registers first, watches from `lastSeq`, and touches once.** `#rememberDormant`
-  has an ownership guard, so a `touch()` for a runner the new registry does not hold yet writes
-  nothing. Watching from 0 instead of `lastSeq` queues one dormant re-save per historical
-  `status_changed`, which on a long session is hundreds of file writes per reload.
-- **A carried session runs the code it was born with.** Keeping the child alive means keeping the
-  `SessionRunner`/`CodexRunner` object, the old generation's `packages/core`. An engine or protocol
-  edit reaches new sessions only; do not debug "my change had no effect" on a carried one.
-- **`RunnerCore` is a protected member of `EngineRunner`, so it never crosses the swap.** A carried
-  runner keeps the `EngineRunner` and `RunnerCore` of the generation that built it; the new
-  generation reaches it only through the `Runner` interface. Keep it that way: server code that reached for a runner's internals (or a
-  `RunnerCore` export) would read the old generation's class against the new one's expectations.
-  New adapter hooks (`sessionEnv`, `capabilities.forkSession`) are read off the new generation's
-  adapters at create time and never touch a carried runner.
-- **`registry.evict()` detaches as well as forgets**, and `onRegister`/`observe` may hand back a
-  cleanup to make that possible. The hook is typed `unknown` rather than `void | (() => void)`
-  because TypeScript forgives a stray return only against a bare `void`, and the narrower union
-  would break every embedder whose hook is a one-expression arrow. Safe for `#park`, which clears
-  the runner's subscribers first, so the cleanups are no-ops there.
 
 ## Session self-report (`session_info`)
 
@@ -1627,7 +1553,7 @@ A goal is engine state (Claude `/goal`, codex thread goals) the runner normalize
   the agent so. A session that closes or leaves the registry drops it too.
 - **Rate limits are in-memory, per gateway generation, keyed by the session id.** `minIntervalMs`
   (10 min) and `maxPerHour` (3) count completed resets only; the id is stable, so they hold across
-  the cut, and a hot reload or restart forgets them. That is deliberate: the limits stop a confused
+  the cut, and a restart forgets them. That is deliberate: the limits stop a confused
   loop, not a determined operator.
 - **The grant is decided at build, like the shell tools.** `buildRunner` stamps
   `config.contextReset` (transient, never persisted) from request `agentContextReset` ??
@@ -1679,13 +1605,11 @@ has the shape; these are the ways to get it wrong.
   name (`peers_send`, not `mcp__...`), `item/completed` settles it from `contentItems`. The
   canary's MAPPED set moved it; `functionCallOutput` stays unmapped for the reason recorded there.
 - **The runner holds a handle, not the directory.** `config.peers` is
-  `peerDirectoryHandle(own)`, which resolves on every call: first its own server's directory (the
-  `own` resolver), and only once that server has closed, `installPeerDirectory`'s process-wide slot
-  (`Symbol.for`). The fallback is the hot-reload rule: a carried runner keeps the config it was born
-  with, its generation has closed, and the slot now holds the generation that adopted it. The
-  own-first half is what keeps two `createWorkerServer` instances in one process apart: before it,
-  the second install silently re-pointed every runner of the first at the second's registry. The
-  shell directory (`shellDirectoryHandle(own)`) follows the same rule. `peers` is not on the
+  `peerDirectoryHandle(own)`, which resolves its own server's directory on every call and refuses
+  (`not available`) once that server has closed. There is no process-wide fallback: it is what keeps
+  two `createWorkerServer` instances in one process apart (a shared slot once re-pointed every runner of
+  the first at the second's registry, and would still reach the other server's sessions after a close).
+  The shell, goal, avatar and context-reset directories follow the same rule. `peers` is not on the
   durable-config allowlist; a function-bearing config must never reach a record.
 - **Visibility is the sender's scope, not a client's.** `scopeMatches(from.scope, to.scope)`: a
   scoped session sees what a client carrying its scope would, an unscoped session sees everything.
@@ -1795,8 +1719,7 @@ code map in `docs/PACKAGES.md` server.
   `SessionRecords` refuses a mismatch (`StaleConversationError`) and a write that names none
   (`MissingConversationError`), so a parking write queued behind a cut can neither bring n's runtime
   back over n+1 nor clear n+1's. `records.conversationOf` is a cache: a serialized `get` or
-  transaction sets it from the record it read or wrote, while `list` and a hot-reload carry
-  (`adoptSession` priming it) are unserialized and may only raise it, never lower it, so a read
+  transaction sets it from the record it read or wrote, while `list` is unserialized and may only raise it, never lower it, so a read
   that started before a commit cannot undo it.
 - **Lock order: lifecycle lock, then parking fence, then a short record transaction.** Never the
   reverse. A transaction's merge callback is synchronous: it never awaits parking, a runner or
@@ -1876,8 +1799,9 @@ code map in `docs/PACKAGES.md` server.
   holds every cut door meanwhile, because a cut would drop its only durable copy. A create is the
   same intent from 0 to 1 (`firstStarted`), so a crashed create recovers by the same rules.
 - **A closed generation never finishes a cut.** Past every await the cut re-checks that its
-  generation is open and, for a settling write, that the intent is still the committed one; a hot
-  reload mid-cut answers 503 `GENERATION_ENDED` and leaves the intent for the next generation.
+  generation is open and, for a settling write, that the intent is still the committed one; a server
+  closing mid-cut answers 503 `GENERATION_ENDED` and leaves the intent for the next start's recovery. An
+  engine that dies during the cut's awaits is retired by parking, which the same re-check catches.
 - **Announce only after the commit.** The old socket gets `conversation_started { conversation,
   epoch }` and close 4011 (`CONVERSATION_ENDED_CLOSE_CODE`) once the commit is durable; a rolled-back
   cut closes with 1012 so a reconnect lands on n again. Clients need not read the frame: they
@@ -2003,7 +1927,7 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
   named session) retires it: tombstone first, then the record's close, members released.
   § Named sessions.
 - **The library default is an in-memory store**, so a host that forgets `agentStore` loses every
-  agent on restart or hot reload while their sessions survive as plain cards. The CLI shipped that
+  agent on restart while their sessions survive as plain cards. The CLI shipped that
   bug once: `stateDirDefaults` built `<state-dir>/agents.json` and `startInstance` never passed it
   on. Anything `stateDirDefaults` builds needs a test through `startInstance`, not only through
   `createWorkerServer`.
@@ -2022,9 +1946,7 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
   old lead. Nothing awaits another gateway inside one: ask first, then patch. `create` is the only whole-record write; `patch` on a retired id
   is a 404, so a late patch never revives an agent, and `create` refuses a retired or duplicate
   id. `retire` writes the lead and its released members as one store `apply`. `close()` (from `releaseDirectories`) refuses every later
-  transition and resolves once the write in flight has landed; server close awaits it, and hot
-  reload awaits close before the next generation hydrates, so an old generation cannot write over
-  the new one's store. `TeamLinks.reconcile` never rejects (timer and relay welcome launch it
+  transition and resolves once the write in flight has landed; server close awaits it. `TeamLinks.reconcile` never rejects (timer and relay welcome launch it
   unhandled) and a pass stops at its next step once `stop()` runs.
 - **A remote join is a reservation, not a lock, and it has an op.** `reserveJoin` runs
   `leadRefusal`, mints the join's `op` and marks the agent joining before the `team.join` frame;
@@ -2108,9 +2030,7 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
   with, and a join or status answer that names no owner is refused (the joiner sends `team.leave`):
   absence is never a wildcard. `acceptFrom` waives the invitation only when the
   joining agent's owner is the lead agent's. An accepted member that rejoins under another owner
-  than the one stored on its entry needs a new invitation. `relay.teams` is part of the relay
-  link's identity, so a hot reload with edited policy dials fresh instead of adopting the old
-  connection.
+  than the one stored on its entry needs a new invitation.
 - **Owners are per session and per agent, stamped once** (R3 workstream F,
   `_docs/plans/R3-F-OWNERS.md`). A session's `SessionInfo.owner` is the runner config's durable
   `owner` (agent's owner > profile `owner` > server option `owner` / CLI `--owner` > the relay's one
@@ -2315,10 +2235,6 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
   deleted from `process.env`, and `GATEWAY_SECRET_ENV_KEYS` strips it from every engine and shell
   env. The relay stores only a SHA-256 of each key; `hello` compares digests in constant time, and
   a wrong key and an unknown gateway close with the same code.
-- **Hot reload hands the socket over; it does not reconnect.** `server.releaseRelay()` parks the
-  live connection in a `Symbol.for` slot before `close()`, and the next generation's
-  `createRelayLink` adopts it when the config identity matches and calls `setHost`, so the relay
-  never sees the gateway drop. A mismatched identity closes the old one and dials fresh.
 - **Terminal close codes slow the retry, they do not stop it.** A bad key, a revoked enrollment or
   a wire version mismatch is logged once and retried at the backoff ceiling (60 s), so fixing the
   relay side heals the gateway without a restart and a misconfiguration does not spam the log.
@@ -2335,10 +2251,6 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
   `connectRelay`), so a slow target gateway produces the relay's clean `timeout` answer rather than
   a requester-side abort racing it. Heartbeat is a WS ping every 15 s with the drop at two missed
   intervals, which is the "half-open socket clears within about 45 s" figure.
-- **A hot reload re-reads an edited config file, but not what it imports.** `loadConfigFile`
-  imports `workerdeck.config.mjs` with a `?mtime=` query, so an edit lands on the next reload
-  (verified live 2026-10-01). A module the config itself imports is still cached for the life of
-  the process: the hot-reload resolve hook only versions URLs under `packages/`.
 
 ## Remote mode (`tailscale serve`)
 
@@ -2408,7 +2320,7 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
 ## Server, profiles & auth
 
 - **`watchAuthSource` rides the registry's `onRegister`, so every door gets it.** It used to be
-  attached by hand at `POST /sessions`, the queue's `createRunner` and the hot-reload adopt, and the
+  attached by hand at `POST /sessions` and the queue's `createRunner`, and the
   parking wake (`#rebuild -> registry.register`) had none of the three, so a dormant or parked
   session woken on a `requireApiKey` gateway could run on subscription credentials. Anything that
   must hold for every live session belongs in `onRegister`, never beside one of the doors.
@@ -2683,8 +2595,8 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
   inverse gotcha is that variable inherited from an operator's env silently disables them today.
 - **Guard order**: Claude engine, declared (403), `configDirGuard`, then `canManageProfiles` or the
   host's `accounts.canConnect(principal, profile)`. One attempt per profile: a new connect cancels
-  the old one, an attempt dies after 10 minutes, a failed complete closes it, and `close()` (also on
-  hot reload) kills every child.
+  the old one, an attempt dies after 10 minutes, a failed complete closes it, and `close()` kills every
+  child.
 - **A token session reports `apiKeySource: 'none'`** (paid `smoke:account`, 2026-10-08, CLI
   2.1.293), not `'oauth'`, so neither `requireApiKey` nor the subscription notice sees it. That is
   why `requireApiKey` is enforced here instead: connect answers 403 and `accountSessionEnv` never
@@ -2799,11 +2711,7 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
   by-generation reconcile `shell-index.ts`, the agent's `ShellDirectory` `shell-directory.ts`, and
   the shared types `shell-types.ts`; `shells.ts` re-exports every name it used to define, so
   importers never moved. `services/process-tree.ts` runs `ps` at kill time, the one other
-  subprocess. A hot reload carries PTY shells (next bullets), not the modules: a carried entry
-  keeps running the old generation's `wireChild` closure, which is why it reads `entry.hooks` at
-  call time and why `endEntry` tests the artifact by shape, never by `instanceof` (each generation
-  has its own `LiveArtifact` class). So a fix to shell output handling reaches only shells started
-  after the reload.
+  subprocess.
 - **It goes through nothing.** A Bash tool call raises a permission card and honours
   `disableBypassPermissions`; a `$` command has none of that, it is a shell on whatever the gateway
   process can reach, in the session's cwd. It is its own switch (`shell: { enabled }`, CLI
@@ -2856,19 +2764,10 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
 - **Reconcile by generation, never by pid.** A record `running` under a generation that is not this
   one becomes `server_restarted`, and the copy says the process may still be alive. The pid on the
   record is for killing only: a recycled pid would kill an innocent process.
-- **Hot reload hands shells over; a restart kills them.** The driver calls `shells.release()`
-  (every session with a running shell leaves the old registry, so its `close()` kills nothing) and
-  `startInstance` calls `adopt` after the sessions and **before `listen()`**: `hydrate` would read
-  the carried shells' index records as another generation's and settle them `server_restarted`.
-  `adopt` rebinds each entry's `hooks` to the new registry, retags `generation` and kills the shells
-  of any session the new generation did not adopt. A failed generation releases them again and the
-  driver holds the token; shutdown ends held shells through its `end`. The reload line counts
-  carried of handed. Without `artifactDir` every temp base a registry holds (its own and the ones
-  it adopted) moves with the shells, so only the last owner removes them. `adopt` skips a state it
-  already holds and a `load` that lands after it keeps the adopted state.
-- **The force path kills too.** `installShutdown`'s second signal runs `killAllSync()` and the held
-  shells' `end` before `process.exit`; a detached group leader outlives a plain exit. A graceful
-  close that rejects (a failed generation's closed instance) still ends the held ones. The first signal names the running
+- **A restart kills every shell.** The gateway owns each PTY, so shells never outlive it; the next
+  start's `hydrate` settles the old generation's `running` records as `server_restarted`.
+- **The force path kills too.** `installShutdown`'s second signal runs `killAllSync()` before
+  `process.exit`; a detached group leader outlives a plain exit. The first signal names the running
   shells before the graceful close kills them.
 - **Killed by process tree, and that is not the same as killed.** `process.kill(-pid)` plus the
   descendant closure (next bullet), since a bare kill leaves grandchildren (`sleep 9999 &`) running
@@ -3028,7 +2927,7 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
   time reports `'running'`.
 - **A shell the agent waited on wakes it when it ends; a `$` never does.** `shell_propose` `wait: 'exit'`
   (default) and `shell_run` `wakeOnExit: true` subscribe to the shell when the call returns with it still
-  running; at exit the directory looks the runner up again (hot reload, dormancy) and sends
+  running; at exit the directory looks the runner up again (dormancy) and sends
   `shellExitedText` with `{ synthetic: true }`, a gateway-only `SendMessageOptions` flag: the echo is a
   synthetic `user_message`, so no user row and no unread, and the `<shell-exited>` lead is in
   `SYNTHETIC_USER_PREFIXES` so a resumed history (claude, and codex's replay) marks it synthetic again.
@@ -4082,7 +3981,7 @@ Five filters sit on the replay/live path, and compose. Keep them distinct:
   The iOS app always sends an explicit list, and a gateway older than the type answers 400 to a list
   carrying an entry it does not know, so a new app naming it would lose push on every older gateway.
   `SessionNotifier` sends it on the transition into `statusLabel.waitingOn: 'human'` only, seeded from
-  `info()` at watch time, so a wake or a hot reload of an already blocked session does not push again.
+  `info()` at watch time, so a wake of an already blocked session does not push again.
 - **Filtering is per device, in the forwarder, not the emitter.** `SessionNotifier` emits all four
   types; `deliver` in `forwarder.ts` drops them per `DeviceRecord`. Webhooks have their own
   `events` list. A device that wants nothing keeps its token registered, so turning notifications

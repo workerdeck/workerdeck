@@ -677,9 +677,8 @@ engines consume: `sessionTools` (the offered list, peers before shells, with a b
 the claude MCP server and the provider's tool context map in one place each, `sessionToolSpecs`
 for codex's `dynamicTools`, and `runSessionTool`, which resolves by name rather than by offer so a
 write tool the session does not hold still answers with `SHELL_WRITE_REFUSAL`. `Runner.sendMessage` grew a third argument, `{ origin }`, for the delivery. The
-directory reaches a runner as `peerDirectoryHandle(own)`, resolved per call: its own server's
-directory first, the process-wide slot once that server has closed, which keeps two servers in one
-process apart and a hot-reload-carried runner pointed at the live registry.
+directory reaches a runner as `peerDirectoryHandle(own)`, resolved per call against its own server's
+directory only, refusing once that server has closed, which keeps two servers in one process apart.
 
 `src/lib/shells.ts` is the same file for shells: `ShellDirectory` (`list`, `read`, `run`, `write`,
 `kill`, caller id first), `SHELL_TOOL_SHAPES` for the two read tools and the three write tools,
@@ -890,7 +889,7 @@ calls `runner.setEffort`, a `protocol_error` where the engine has none. `isEffor
 **Engine sleep** lives in `services/engine-sleep.ts` (`EngineSleepTimers`, the idle timer behind
 `engineSleepAfterMs`) and `routes/sleep.ts` (`sleepRunner`, shared by `POST /sessions/:id/sleep`
 and the WS `sleep` command: 501 without `runner.sleep`, 409 with the runner's own reason). The timer
-is one more `onRegister` watcher, so a hot reload's evict detaches it; `ws.ts` re-arms it on every
+is one more `onRegister` watcher, so an evict detaches it; `ws.ts` re-arms it on every
 socket close beside `parking.onDetach`. Rules in `docs/GOTCHAS.md` §Engine sleep.
 
 **Profile accounts** live in `src/accounts/` (also published as the `@workerdeck/server/accounts`

@@ -129,69 +129,33 @@ segments are 16 KB aligned (NDK r28 and later default to it), which Google Play 
 native library; check with `llvm-readelf -lW` (alignment `0x4000`) after any linker-flag change. The fixtures are
 synthetic by rule: never real transcripts in the repo.
 
-## Hot reload (`--hot-reload`)
+## Isolated instance
 
-Restarting the gateway kills every engine child with it, and dormancy brings a session back
-**idle**: the turn that was in flight is gone, and no API resumes an interrupted agentic loop.
-`workerdeck --hot-reload` sidesteps that by never restarting the process. It re-evaluates every
-module under `packages/` in place and carries the live runners, and therefore the `claude` /
-`codex app-server` children, their subagents and their shell grandchildren, into the new code.
-Measured at ~90ms per reload, mid-turn, with a 30-second `bash` loop spanning the swap. The
-gateway's own PTY shells (`$` commands, `shell_run`, accepted proposals) are handed over too
-(`ShellRegistry.release` / `adopt`); a client's attached socket drops and reattaches.
+Feature work runs against a throwaway instance, never the everyday gateway (which hosts the fleet and restarts only
+on Tobias's word). From a worktree (`docs/WORKTREES.md`) or the main checkout:
 
-It is manual, never a watcher: reloading between two halves of a multi-file edit would boot a
-generation that does not compile. Three triggers, all the same signal underneath:
+```sh
+pnpm dev:isolated [--port N] [--name SLUG] [--build]
+pnpm dev:isolated stop [--name SLUG]
+```
 
-- **ctrl-r** in the gateway's terminal. stdin goes into raw mode, so ctrl-c arrives as a byte
-  rather than a SIGINT and is re-spelled as the drain-then-stop it was.
-- **`workerdeck reload`**, which reads `<state-dir>/gateway.pid` and sends SIGUSR2. The pid, never
-  the process group: the swap happens *inside* the gateway, and `-pid` would reach the npx
-  launcher and every engine child with it.
-- **SIGUSR2** directly, which is what VS Code's `WorkerDeck Host: Hot-Reload Server` sends
-  (`workerdeck.host.hotReload` adds the flag to the supervised child's argv).
+It opens a VS Code with its own `--user-data-dir` and `--extensions-dir` under `${TMPDIR}/wd-dev-<slug>`, the
+extension loaded from this checkout (`--extensionDevelopmentPath`), and user settings that point Host Mode at
+this checkout (`binaryPath` = `scripts/workerdeck-dev`), its own `stateDir` (seeded with a copy of
+`~/.workerdeck/profiles.json`), an empty config (no APNs, no relay), `keepAwake: off` and shells on. Host Mode
+is the only launcher, so **Restart Server** in that window is the restart loop. The slug defaults to the
+checkout's folder name and the port to one derived from it (8800 to 8899), so two worktrees do not collide.
+`--build` rebuilds the web dashboard and the extension (otherwise only when missing).
 
-How it works, in three pieces:
-
-- A synchronous `module.registerHooks` resolve hook, reached through a namespace lookup and a
-  capability check so a runtime without it (Node before 22.15, or Bun) returns the flag's
-  `unsupported` result and serves without hot reload rather than failing to load the module. It
-  appends `?wdgen=N` to every resolved URL under
-  `packages/` and to **nothing** under `node_modules`. Bumping N and re-importing re-evaluates the
-  whole workspace subgraph; leaving node_modules alone is what keeps the Agent SDK, `ws` and
-  quickjs at one copy each. It chains correctly under `@swc-node/register`.
-- `registry.evict()` then `registry.register()` is the adoption seam. **Evict, never `remove()`**,
-  which closes the runner, which is the one thing this path exists to avoid. `Runner` is
-  self-contained by design (a permission resolves through `runner.resolvePermission`, not through
-  a captured service), so a generation-0 runner is a working citizen of generation 3.
-- One `SessionRecordStore` object for the whole process, built once and injected into every generation's
-  `sessions` options. A file store is single-process by contract, and two generations holding two of
-  them over one directory is exactly the two-servers-one-directory case it refuses to be.
-
-Under VS Code's Host Mode there is one more step, because `workerdeck.host.binaryPath` takes a
-single executable and appends its own argv, leaving the node flags a source run needs nowhere to
-go: point it at **`scripts/workerdeck-dev`**, which wears the published binary's interface and
-execs the checkout behind it. Pointing it at `packages/cli/build/cli.mjs` instead is the trap - it
-is the bundle, so the flag warns and serves without hot reload, and it is stale until the next
-`pnpm build`.
-
-Dev only, and it says so rather than refusing to start: the published CLI is a single bundled file
-with no subgraph to re-evaluate, so the flag warns to stderr and serves without it. Memory grows
-per generation (old module graphs stay reachable from live closures), which is why this is a dev
-loop and not a deployment strategy. The invariants that bite are in
-[GOTCHAS.md](./GOTCHAS.md) under Hot reload.
+Not isolated: profiles point at the real engine homes, so transcripts, Claude/Codex history, tokens and rate
+limits are shared, and real turns cost tokens. Git worktrees and `.workerdeck.json` markers are the repo's.
+A workspace `.vscode/settings.json` with `workerdeck.host.*` would beat the isolated user settings; the script
+warns if it finds one.
 
 ## Safe restarts across the fleet
 
-Tobias's dev gateway hosts other projects' agents, and the decks (mini, MAGWIN) host more. Both
-reloads and restarts are always Tobias's to run by hand; an agent never sends SIGUSR2 or restarts a
-gateway.
-
-**A reload needs no fleet pause.** It carries turns, engine children and PTY shells. What it does
-not carry: a provider (AI SDK) session, whose turn in flight is interrupted and persisted
-(GOTCHAS § Hot reload), and a carried session keeps running the engine code it was born with. A
-generation that fails to start holds every session unreachable until the next good reload. So when
-a change needs a reload, the agent tells Tobias and names any provider session with a live turn.
+Tobias's dev gateway hosts other projects' agents, and the decks (mini, MAGWIN) host more. Restarts are
+always Tobias's to run by hand; an agent never restarts a gateway.
 
 **A restart ends every turn and every PTY shell** on that gateway, and Tobias pauses the fleet
 himself first. When he asks the lead agent (WD-Lead) to coordinate it instead, the procedure is:

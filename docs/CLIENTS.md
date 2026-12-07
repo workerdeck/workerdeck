@@ -319,21 +319,9 @@ them to whatever server they now name. Only the focused window asks, and only ab
 launched (`owned`), since every window sees the same change and a hand-started server never read
 these settings. Restart Now goes through the same busy-sessions confirmation as the command.
 
-**Hot-Reload Server is the opposite of Restart and addresses the gateway differently on purpose.**
-`workerdeck.host.hotReload` adds `--hot-reload` to the child's argv; the command then signals
-`SIGUSR2` and the gateway re-evaluates its own source in place, carrying live sessions and their
-engine child processes across the swap (`docs/DEVELOPMENT.md` §Hot reload). Two deliberate
-differences from Stop/Restart. It reads the **pid from `<state-dir>/gateway.pid`, not from the
-ownership lock**: only a gateway started with `--hot-reload` writes that file, so its presence
-*is* the capability, and a server the operator started by hand in a terminal reloads from this
-command exactly like one VS Code launched - the ownership rule exists to stop VS Code *killing*
-what it did not start, and a reload kills nothing. And it signals the **pid, never the group**,
-which is the inverse of Stop's rule for the same reason Stop needs the group: the swap happens
-inside the gateway process, so `-pid` would reach the npx launcher and every engine child with it.
-Windows has no POSIX signals, so the command refuses there and says so. It also needs Host Mode to
-be launching a **checkout**: `workerdeck.host.binaryPath` points at `scripts/workerdeck-dev` for
-that (a single executable is all that setting can carry, and a source run needs node flags), never
-at `packages/cli/build/cli.mjs`, which is the bundle this feature cannot swap.
+**`workerdeck.host.binaryPath` runs a checkout through `scripts/workerdeck-dev`**: a single executable is all that
+setting can carry, and a source run needs node flags. Never point it at `packages/cli/build/cli.mjs`, which is stale
+until the next `pnpm build`. `pnpm dev:isolated` writes exactly that setting (`docs/DEVELOPMENT.md` §Isolated instance).
 
 The managed instance registers itself as a gateway (`workerdeck-managed`, named by
 `workerdeck.host.name`, default "This machine"; a rename re-registers it live through `sync`) - the

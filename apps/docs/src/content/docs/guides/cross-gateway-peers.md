@@ -257,8 +257,7 @@ A lost key is `enroll <name> --rotate`, never a second name: the name is the rou
   the same way. A parked session on the other gateway peeks as `live: false` with no recent lines
   until something wakes it.
 
-A gateway started with `--hot-reload` picks up a newly created config file with a `relay` block on
-`workerdeck reload`, without dropping its sessions. Without `--hot-reload`, restart the gateway
+A gateway picks up a newly created config file with a `relay` block on its next start: restart it
 when nothing is running.
 
 Restarting the relay is harmless. Every gateway logs `connection lost (1001 relay shutting down);
