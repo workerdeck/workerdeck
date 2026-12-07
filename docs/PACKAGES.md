@@ -457,8 +457,7 @@ an existence oracle for the gateway's filesystem.
 `AgentInfo` (the identity row of a named session, same id as the session) and `AgentRef`
 (`SessionInfo.agent`, the decoration every funnel carries; absent = unnamed), and the two rules both
 sides share: `teamReaches(from, to)` is the peers rule for teams (the gateway enforces it; a client
-may use it to section a `#` picker), and `projectAccent(key)` is the stable per-project colour a client
-should reuse for group dots (an agent face's `projectSwatch` is its match, one to one).
+may use it to section a `#` picker).
 
 ### Conversations (`conversations.ts`, `conversation-cut.ts`)
 

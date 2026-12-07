@@ -19,7 +19,6 @@ import {
   worseBasis,
   tokenUsageFromWire,
   totalTokens,
-  unpricedModels,
 } from '@workerdeck/protocol'
 import { CLAUDE_CATALOG } from '../src/engines/claude/catalog.ts'
 import { CODEX_CATALOG } from '../src/engines/codex/catalog.ts'
@@ -112,7 +111,6 @@ describe('costOfByModel', () => {
     expect(cost.unpriced).toBe(false)
     expect(cost.unpricedShare).toBeCloseTo(0.5)
     expect(cost.unpricedShare).toBeGreaterThan(UNPRICED_WARN_SHARE)
-    expect(unpricedModels(mixed)).toEqual(['mystery-model'])
   })
 
   it('marks the whole breakdown unpriced when nothing in scope carried a rate', () => {

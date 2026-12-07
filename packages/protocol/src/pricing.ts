@@ -312,10 +312,6 @@ export function costOfByModel(byModel: ByModel, pricing: PricingTable = DEFAULT_
   return acc
 }
 
-export function unpricedModels(byModel: ByModel, pricing: PricingTable = DEFAULT_PRICING): string[] {
-  return Object.keys(byModel).filter((model) => rateFor(model, pricing) === undefined)
-}
-
 export type SubscriptionComparison = {
   weeklyUsd: number
   monthlyUsd: number

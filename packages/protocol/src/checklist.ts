@@ -107,10 +107,6 @@ export function taskCountLabel(summary: TaskSummary): string | undefined {
   return summary.total === 0 ? undefined : `${summary.done}/${summary.total}`
 }
 
-export function visibleTasks(tasks: readonly SessionTask[], showCompleted: boolean): SessionTask[] {
-  return showCompleted ? [...tasks] : tasks.filter((task) => task.state !== 'done')
-}
-
 export function displayedTasks(info: Pick<SessionInfo, 'checklist' | 'subagents'>): SessionTask[] {
   return sessionTasks(info).filter((task) => task.state === 'running' || task.state === 'pending')
 }

@@ -49,8 +49,8 @@ reloader uses. `showThinking` is the exception: it is a reading toggle (the `$(t
 item, `workerdeck.toggleThinking`), so a change posts `wd-thinking` to every surface instead of
 reloading them, and `#root` only seeds the first paint. The webview repoints `--cw-font-mono` at `--vscode-editor-font-family`
 unconditionally, which is what makes "the agent panel is in my editor font" true under a theme
-that is monospace by construction; `workerdeck.fontFamily` survives for the `cards` variant,
-where the *sans* token is what the transcript reads in, and is stamped on `<html>` by
+that is monospace by construction. `workerdeck.fontFamily` only moves the *sans* token (the panel's
+dialogs, menus and popovers; the terminal transcript is always mono), and is stamped on `<html>` by
 `webviewHtml` because it must be right on the first paint. The **panel alone** opts in - the
 sidebar and section views are workbench UI and follow `--vscode-font-family`, which is the
 webview baseline `styles.css` sets.

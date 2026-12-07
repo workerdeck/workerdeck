@@ -49,7 +49,6 @@ export type AgentFacePatch = {
 
 export const AGENT_FACE_MAX_BYTES = 1024
 
-// `PROJECT_ACCENTS` one to one, so a project's accent and its avatars' colour agree.
 export const PROJECT_SWATCHES: readonly FaceSwatch[] = ['blue', 'violet', 'green', 'copper', 'rose', 'teal', 'olive', 'indigo']
 
 export function fnv1a(key: string): number {

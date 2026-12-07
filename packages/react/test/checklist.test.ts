@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseTodoWriteInput, sessionTasks, taskCountLabel, taskSummary, visibleTasks } from '@workerdeck/protocol'
+import { parseTodoWriteInput, sessionTasks, taskCountLabel, taskSummary } from '@workerdeck/protocol'
 import type { ChecklistItem, SessionInfo, SubagentInfo } from '@workerdeck/protocol'
 
 function todo(status: 'pending' | 'in_progress' | 'completed', content: string, activeForm?: string) {
@@ -132,18 +132,3 @@ describe('taskSummary', () => {
   })
 })
 
-describe('visibleTasks', () => {
-  it('hides only completed tasks, and keeps a failure visible', () => {
-    const tasks = sessionTasks(
-      info({
-        checklist: [
-          { text: 'a', status: 'completed' },
-          { text: 'b', status: 'pending' },
-        ],
-        subagents: [sub({ toolUseId: 'f', status: 'failed', description: 'broke' })],
-      }),
-    )
-    expect(visibleTasks(tasks, false).map((t) => t.label)).toEqual(['b', 'broke'])
-    expect(visibleTasks(tasks, true)).toHaveLength(3)
-  })
-})

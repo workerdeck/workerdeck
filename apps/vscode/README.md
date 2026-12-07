@@ -161,7 +161,7 @@ Every key is optional. The ones people actually change:
 | `workerdeck.host.cwdRoots` | `[]` | Confine sessions to these directory trees. |
 | `workerdeck.host.shell` | `false` | Let `$` in the composer run commands on this machine. |
 | `workerdeck.host.shellAgentWrite` | `read-only` | With `shell` on: `gated` lets the agent start, type into and kill shells of its own behind a permission card; `allow` drops the card. |
-| `workerdeck.fontFamily` | `editor` | Typeface for the Agent panel: the editor font, or VS Code's UI font. |
+| `workerdeck.fontFamily` | `editor` | Typeface for the Agent panel's dialogs and menus: the editor font, or VS Code's UI font (the transcript is always monospace). |
 | `workerdeck.fontSize` | `0` | Panel font size. `0` follows the editor. |
 | `workerdeck.catchUpMode` | `true` | The recap row when you return to a session that moved on. |
 | `workerdeck.actionStyle` | `icons` | Hover actions under a message: icon-only, or icons with labels. |

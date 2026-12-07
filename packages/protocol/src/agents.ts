@@ -1,4 +1,4 @@
-import { fnv1a, type AgentFace } from './faces.ts'
+import type { AgentFace } from './faces.ts'
 import type { GatewayAgentDefaults, PermissionMode, ProfileInfo, SessionInfo } from './index.ts'
 
 export type AgentRef = {
@@ -234,12 +234,7 @@ export function qualifyAgent(ref: AgentRef | undefined, gateway: string): AgentR
   return { ...ref, id: qualify(ref.id), ...(ref.lead !== undefined ? { lead: qualify(ref.lead) } : {}) }
 }
 
-export const PROJECT_ACCENTS = ['#497eae', '#8a6bb8', '#3f8f6b', '#b0794a', '#a85a6e', '#4f8f96', '#7c8a3f', '#6b72b8'] as const
 
-// A stable colour per project key (a host and root, or any string), the same on every client and the gateway.
-export function projectAccent(key: string): string {
-  return PROJECT_ACCENTS[fnv1a(key) % PROJECT_ACCENTS.length]!
-}
 
 // What the gateway will stamp on a new agent that asks for nothing: the profile's choice, then the gateway's.
 export function newAgentOwner(defaults: GatewayAgentDefaults | undefined, profile: ProfileInfo | undefined): string | undefined {

@@ -3,8 +3,6 @@ use serde::{Deserialize, Serialize};
 
 pub const AGENT_SLEEP_AFTER_MS_DEFAULT: f64 = 15.0 * 60_000.0;
 
-pub const PROJECT_ACCENTS: [&str; 8] = ["#497eae", "#8a6bb8", "#3f8f6b", "#b0794a", "#a85a6e", "#4f8f96", "#7c8a3f", "#6b72b8"];
-
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamContext {
