@@ -16,10 +16,14 @@ struct CreateSessionView: View {
 
   @State private var model: CreateSessionModel
   @State private var sheet: Sheet?
+  /// Opened from a project heading: the agent starts in that project, so the folder is shown, not edited.
+  private let project: String?
   private let onCreated: (Created) -> Void
 
   init(form: CreateForm, client: WorkerClient, onCreated: @escaping (Created) -> Void) {
-    _model = State(initialValue: CreateSessionModel(form: form, client: client))
+    let model = CreateSessionModel(form: form, client: client)
+    _model = State(initialValue: model)
+    project = model.fields.cwd.isEmpty ? nil : model.fields.cwd
     self.onCreated = onCreated
   }
 
@@ -36,29 +40,16 @@ struct CreateSessionView: View {
 
       agentSection(model)
 
-      Section {
-        HStack(spacing: 8) {
-          TextField("/Users/you/projects/app", text: $model.fields.cwd)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
+      if let project {
+        Section("Project") {
+          Text(project)
             .font(.callout.monospaced())
-          // Typing an absolute path on a phone is the worst part of this form.
-          // The picker browses the server's roots; the field stays authoritative,
-          // so a path that isn't browsable can still be entered by hand.
-          Button {
-            sheet = .folder
-          } label: {
-            Image(systemName: "folder")
-          }
-          .buttonStyle(.plain)
-          .foregroundStyle(.tint)
-          .accessibilityLabel("Browse folders")
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .truncationMode(.middle)
         }
-        if !context.recentCwds.isEmpty {
-          RecentCwdChips(paths: context.recentCwds) { model.fields.cwd = $0 }
-        }
-      } header: {
-        Text("Working directory")
+      } else {
+        cwdSection(model)
       }
 
       if model.state.showsProfilePicker {
@@ -148,6 +139,35 @@ struct CreateSessionView: View {
 }
 
 extension CreateSessionView {
+  @ViewBuilder
+  fileprivate func cwdSection(_ model: CreateSessionModel) -> some View {
+    @Bindable var model = model
+    Section {
+      HStack(spacing: 8) {
+        TextField("/Users/you/projects/app", text: $model.fields.cwd)
+          .textInputAutocapitalization(.never)
+          .autocorrectionDisabled()
+          .font(.callout.monospaced())
+        // Typing an absolute path on a phone is the worst part of this form.
+        // The picker browses the server's roots; the field stays authoritative,
+        // so a path that isn't browsable can still be entered by hand.
+        Button {
+          sheet = .folder
+        } label: {
+          Image(systemName: "folder")
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.tint)
+        .accessibilityLabel("Browse folders")
+      }
+      if !context.recentCwds.isEmpty {
+        RecentCwdChips(paths: context.recentCwds) { model.fields.cwd = $0 }
+      }
+    } header: {
+      Text("Working directory")
+    }
+  }
+
   @ViewBuilder
   fileprivate func agentSection(_ model: CreateSessionModel) -> some View {
     @Bindable var model = model

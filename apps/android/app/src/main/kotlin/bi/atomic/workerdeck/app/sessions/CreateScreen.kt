@@ -75,6 +75,8 @@ fun CreateScreen(model: CreateModel, recents: List<String>, onCreated: (Created)
     val state = ui.state
     val fields = ui.fields
     val edit = model::edit
+    // Opened from a project heading: the agent starts in that project, so the folder is shown, not edited.
+    val project = remember(model) { ui.fields.cwd.takeIf { it.isNotEmpty() } }
     LaunchedEffect(model) { model.loadProfiles() }
 
     Scaffold(
@@ -115,14 +117,26 @@ fun CreateScreen(model: CreateModel, recents: List<String>, onCreated: (Created)
             }
             Footer("An agent keeps its name, avatar and team across conversations.")
 
-            Heading("Working directory")
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
-                    Field(fields.cwd, "/Users/you/projects/app", mono = true, tag = "cwd") { v -> edit { it.copy(cwd = v) } }
+            if (project != null) {
+                Heading("Project")
+                Text(
+                    project,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                    color = colors.secondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("cwd"),
+                )
+            } else {
+                Heading("Working directory")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        Field(fields.cwd, "/Users/you/projects/app", mono = true, tag = "cwd") { v -> edit { it.copy(cwd = v) } }
+                    }
+                    TextButton(onClick = { sheet = Sheet.FOLDER }) { Text("Browse") }
                 }
-                TextButton(onClick = { sheet = Sheet.FOLDER }) { Text("Browse") }
+                if (recents.isNotEmpty()) RecentChips(recents) { v -> edit { it.copy(cwd = v) } }
             }
-            if (recents.isNotEmpty()) RecentChips(recents) { v -> edit { it.copy(cwd = v) } }
 
             if (state.showsProfilePicker) {
                 Heading("Profile")
