@@ -148,7 +148,7 @@ describe('an unauthenticated instance', () => {
 
     const api = await fetch(`${base}/v1/sessions`)
     expect(api.status).toBe(200)
-    expect(await api.json()).toEqual({ sessions: [] })
+    expect(await api.json()).toEqual({ sessions: [], projects: [] })
   })
 
   it('serves index.html for an app route, since hash history never reaches us', async () => {
