@@ -1,18 +1,16 @@
 import { Button, cn } from '@workerdeck/ui'
-import { Pencil, Trash2, UserCog } from 'lucide-react'
+import { ExternalLink, UserCog } from 'lucide-react'
 import type { WireProfile } from '../../src/bridge-protocol.ts'
 import { Empty, Key } from '../ui/Empty.tsx'
 
 export function ProfileList({
   profiles,
   showGateway,
-  onEdit,
-  onRemove,
+  onOpenDashboard,
 }: {
   profiles: readonly WireProfile[]
   showGateway: boolean
-  onEdit: (hostId: string, name: string) => void
-  onRemove: (hostId: string, name: string) => void
+  onOpenDashboard: (hostId: string) => void
 }) {
   if (profiles.length === 0) {
     return (
@@ -21,7 +19,7 @@ export function ProfileList({
         title="No profiles yet"
         description={
           <>
-            A profile is one credential set - a Claude config dir, a Codex home. Add one with <Key>+</Key> above.
+            A profile is one credential set - a Claude config dir, a Codex home. Add one in the dashboard with <Key>link</Key> above.
           </>
         }
       />
@@ -47,8 +45,6 @@ export function ProfileList({
               {[
                 showGateway ? profile.hostName : undefined,
                 profile.engine,
-                // A profile the gateway declared in its own config cannot be changed from here, and the
-                // row says so rather than offering buttons that answer 403.
                 profile.managed ? undefined : 'declared',
                 profile.available === false ? (profile.unavailableReason ?? 'unavailable') : undefined,
                 profile.accountExpiresAt ? 'account connected' : undefined,
@@ -58,26 +54,14 @@ export function ProfileList({
                 .join(' · ')}
             </span>
           </span>
-          {profile.managed && profile.canManage ? (
-            <>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Edit ${profile.name}`}
-                onClick={() => onEdit(profile.hostId, profile.name)}
-              >
-                <Pencil className="size-3" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Delete ${profile.name}`}
-                onClick={() => onRemove(profile.hostId, profile.name)}
-              >
-                <Trash2 className="size-3" />
-              </Button>
-            </>
-          ) : null}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Open ${profile.name} in the dashboard`}
+            onClick={() => onOpenDashboard(profile.hostId)}
+          >
+            <ExternalLink className="size-3" />
+          </Button>
         </div>
       ))}
     </div>

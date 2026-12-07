@@ -351,16 +351,10 @@
         "category": "WorkerDeck Host"
       },
       {
-        "command": "workerdeck.manageProfiles",
-        "title": "Profiles",
+        "command": "workerdeck.profiles.openDashboard",
+        "title": "Open Profiles in Dashboard",
         "category": "WorkerDeck",
-        "icon": "$(account)"
-      },
-      {
-        "command": "workerdeck.addProfile",
-        "title": "Add Profile",
-        "category": "WorkerDeck",
-        "icon": "$(add)"
+        "icon": "$(link-external)"
       },
       {
         "command": "workerdeck.refreshProfiles",
@@ -696,7 +690,7 @@
           "group": "navigation@1"
         },
         {
-          "command": "workerdeck.addProfile",
+          "command": "workerdeck.profiles.openDashboard",
           "when": "view == workerdeck.profiles",
           "group": "navigation@1"
         },
@@ -1418,7 +1412,7 @@
             "default": "",
             "scope": "machine",
             "order": 7,
-            "markdownDescription": "Path to your own `workerdeck.config.mjs`, passed through with `--config`. The escape hatch for anything the flags cannot spell - most importantly a provider profile, which needs functions. Profiles declared in that file are immutable over the API by design; everyday profiles are better added with the WorkerDeck: Profiles command, which works against any gateway and needs no restart."
+            "markdownDescription": "Path to your own `workerdeck.config.mjs`, passed through with `--config`. The escape hatch for anything the flags cannot spell - most importantly a provider profile, which needs functions. Profiles declared in that file are immutable over the API by design; everyday profiles are better added in the dashboard (WorkerDeck: Open Profiles in Dashboard), which works against any gateway and needs no restart."
           },
           "workerdeck.host.cwdRoots": {
             "type": "array",

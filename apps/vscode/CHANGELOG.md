@@ -53,6 +53,11 @@ gateway and protocol it talks to.
   use VS Code's own Search on a folder you open (a remote gateway's folder can be mounted through the
   `workerdeck://` file system). The gateway's `POST /v1/fs/search` route and the `hostFiles.ripgrep`
   option went with it.
+- **Profile editing.** *Add Profile* and the edit and delete flows (Claude account connect, Codex
+  device login, Gemini key, Google Cloud project picker) are gone; the Profiles view stays as a
+  read-only list. *Profiles* (`workerdeck.manageProfiles`) is now *Open Profiles in Dashboard*
+  (`workerdeck.profiles.openDashboard`), also in the view's title and on each row; `workerdeck.addProfile`
+  is removed.
 
 ### Fixed
 

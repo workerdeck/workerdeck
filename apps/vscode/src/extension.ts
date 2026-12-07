@@ -17,7 +17,7 @@ import { SurfaceRegistry } from './surfaces.ts'
 import type { AnySurface, SessionRef, SurfaceDelegate } from './session-surface.ts'
 import type { SelectOptions, SidebarDelegate } from './sidebar.ts'
 import type { SurfaceState } from './bridge-protocol.ts'
-import { addProfile, editProfile, manageProfiles, removeProfile, type ProfileFlowDeps } from './profiles.ts'
+import { openProfilesInDashboard } from './profiles.ts'
 import { ProfilesModel } from './profiles-model.ts'
 import { ProfilesViewProvider } from './profiles-view.ts'
 import { SectionViewProvider, type SectionKind } from './section-view.ts'
@@ -113,17 +113,9 @@ export function activate(context: vscode.ExtensionContext): void {
   }
   const gatewayFlow: GatewayFlowDeps = { store, refresh: () => model.refresh() }
   const profilesModel = new ProfilesModel(store)
-  const profileFlow: ProfileFlowDeps = {
-    store,
-    hosts: () => store.all(),
-    refresh: async () => {
-      await Promise.all([model.refresh(), profilesModel.refresh()])
-    },
-  }
   const profiles = new ProfilesViewProvider(context.extensionUri, profilesModel, {
     refresh: () => profilesModel.refresh(),
-    edit: (hostId, name) => editProfile(profileFlow, hostId, name),
-    remove: (hostId, name) => removeProfile(profileFlow, hostId, name),
+    openDashboard: (hostId) => openProfilesInDashboard(store.all(), hostId),
   })
   profilesModel.onDidChange(() => profiles.push())
   const gateways = new GatewaysViewProvider(context.extensionUri, store, {
@@ -565,9 +557,8 @@ export function activate(context: vscode.ExtensionContext): void {
       }),
       {
         'workerdeck.toggleThinking': () => toggleThinking(),
-        'workerdeck.manageProfiles': () => manageProfiles(profileFlow),
+        'workerdeck.profiles.openDashboard': () => openProfilesInDashboard(store.all()),
         'workerdeck.showProfiles': () => profiles.reveal(),
-        'workerdeck.addProfile': () => addProfile(profileFlow),
         'workerdeck.refreshProfiles': () => profilesModel.refresh(),
         'workerdeck.addGateway': () => addGateway(gatewayFlow),
         'workerdeck.showGateways': () => gateways.reveal(),

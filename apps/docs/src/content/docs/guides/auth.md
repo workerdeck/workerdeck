@@ -58,7 +58,7 @@ subscription notice logs per profile, and `apiKeySource` shows what each session
 ## Connect a Claude account to a profile
 
 A managed Claude profile can carry its own long-lived token, so a person can sign their own
-profile in from the dashboard, VS Code or an embedding app without a terminal on the gateway
+profile in from the dashboard or an embedding app without a terminal on the gateway
 host. **WorkerDeck does not do the OAuth**: it runs the official `claude setup-token` under a
 pseudo-terminal, shows you the sign-in link that command prints, passes back the code you paste,
 and reads the token the command prints when it succeeds.

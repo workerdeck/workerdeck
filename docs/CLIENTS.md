@@ -20,7 +20,7 @@ registered gateway.
 (`src/commands.ts`: `hostCommands`, `viewCommands`, `sessionCommands`, registered by
 `registerCommands`), and the model / permission-mode / skills pickers share `pickFromVitals`
 (empty message, then a QuickPick whose `disabled` rows stay visible and unpickable). Every native
-multi-step flow (gateways, profiles, sessions) uses `quick-input.ts`'s one `showPick`/`showInput`
+multi-step flow (gateways, sessions) uses `quick-input.ts`'s one `showPick`/`showInput`
 and its `BACK`/`CANCEL` symbols. The sessions model (polled) and the profiles model (refreshed on demand) both
 load through `HostSnapshots` (`src/host-snapshots.ts`): one snapshot per gateway, each drawn as it answers, a pass
 that waits at most 4 s on any one gateway, one request in flight per gateway with at most one follow-up queued
@@ -334,44 +334,22 @@ stable executable). **Stop Keeping This Computer Available** runs `service unins
 `keepAwake` back to `work` and lets Host Mode launch its own child again. The `workerdeck.host.service`
 context key picks which of the two the palette shows.
 
-Profiles are **not** Host Mode's business. `/v1/profiles` is a live CRUD surface on every
-gateway, so **WorkerDeck: Profiles** (`src/profiles.ts`) is a native multi-step QuickPick over the
-REST API - list, add (name → engine → config dir), change description/default model/default
-permission mode, delete - and it takes no restart and applies to **any** gateway in the list, not
-only the one this window started. That last point is why it beats the settings array it replaced:
-`workerdeck.host.profiles` could only ever configure the local server, and no settings file can
-write a config file on the Mac mini. The server draws the immutability line per *profile* rather
-than per source - `declaredGuard` refuses to edit anything the gateway's own config declared,
-while runtime profiles come back flagged `managed` - which is the same credential-mix-up rule the
-CLI's `--profile` enforces, applied where it costs nothing. `workerdeck.host.configPath` survives
-as the escape hatch for what JSON cannot spell: a **provider** profile needs functions, so it is
-config-file-only by construction.
+Profiles are **not** Host Mode's business, and the extension does not edit them: **WorkerDeck: Open
+Profiles in Dashboard** (`src/profiles.ts`) opens `<gateway>/profiles` in the browser (it asks which
+gateway when there is more than one), because the dashboard already carries every add, edit, delete,
+account-connect and device-login flow and each of them tracks the auth red lines in one place.
+`workerdeck.host.configPath` survives as the escape hatch for what JSON cannot spell: a **provider**
+profile needs functions, so it is config-file-only by construction.
 
 **Profiles is also a view**, collapsed by default, sitting beside Gateways for the same reason
-Gateways is not a screen: a profile is a mode every session belongs to, so managing them sits
-beside the list permanently. It is the Gateways view's shape exactly - a list and nothing else,
-`+` in the title, edit and delete on hover, every mutation a native flow on the host side, so the
-bridge carries a list and three verbs (`wd-add-profile`, `wd-edit-profile`, `wd-remove-profile`).
-A **declared** profile draws no buttons at all rather than offering two that answer 403, and the
-dot on each row is the gateway's credential probe: green available, red with the reason inline,
-grey not yet reported. The gateway name appears on a row only when more than one gateway has
-profiles - the same "facet, not frame" rule the Agents view follows. `ProfilesModel` is
-**not polled**, unlike `SessionsModel`: a profile changes when someone changes it, and the one
-reading that moves on its own is the credential probe on a ~60s server-side TTL, which the title's
-refresh action and becoming-visible both cover. A poll here would be a request per gateway per
-five seconds for nothing.
-
-Two details the flow earns. `~` is expanded **only for a loopback gateway** - it is this machine's
-home, which is the wrong home for every other gateway, so a remote one gets the path as typed and
-answers for itself if the directory is not there. And every write reports the gateway's own
-credential probe back (`available` / `unavailableReason`), because "does the directory I just
-named have a login in it?" is the only question creating a profile really raises.
-
-A Claude profile's edit QuickPick also carries **Connect / Reconnect Claude account** and, when
-connected, **Disconnect**. Connect is native too: the gateway starts `claude setup-token`, a modal
-explains the step, `openExternal` opens the sign-in page, and a password input box takes the code.
-The row says `account connected`; the web draws the same through `@workerdeck/ui`'s
-`AccountConnectDialog` on the profile page.
+Gateways is not a screen: a profile is a mode every session belongs to. It is read-only: a list,
+the dashboard link in the title and on each row (the bridge carries a list and one verb,
+`wd-open-dashboard`). The dot on each row is the gateway's credential probe: green available, red
+with the reason inline, grey not yet reported. The gateway name appears on a row only when more
+than one gateway has profiles - the same "facet, not frame" rule the Agents view follows.
+`ProfilesModel` is **not polled**, unlike `SessionsModel`: a profile changes when someone changes
+it, and the one reading that moves on its own is the credential probe on a ~60s server-side TTL,
+which the title's refresh action and becoming-visible both cover.
 
 Host Mode runs the server **where the workspace is**, which `extensionKind` alone cannot express:
 a local window reports `UI` (having no remote host to be `Workspace` relative to), so the

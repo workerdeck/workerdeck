@@ -29,7 +29,6 @@ export type WireProfile = {
   name: string
   engine: string
   managed: boolean
-  canManage: boolean
   configDir?: string
   description?: string
   available?: boolean
@@ -259,10 +258,9 @@ export type HostToGateways = { kind: 'wd-gateways'; hosts: WireHost[]; sessionCo
 
 export type ProfilesToHost =
   | { kind: 'wd-ready' }
-  | { kind: 'wd-edit-profile'; hostId: string; name: string }
-  | { kind: 'wd-remove-profile'; hostId: string; name: string }
+  | { kind: 'wd-open-dashboard'; hostId: string }
 
-// Like the gateways view, every mutation is a native flow on the host side: this bridge carries a list and three verbs.
+// Like the gateways view, profiles are edited in the dashboard: this bridge carries a list and one verb.
 export type HostToProfiles = { kind: 'wd-profiles'; profiles: WireProfile[]; gateways: number }
 
 export type SectionToHost = TransportToHost | { kind: 'wd-ready' }

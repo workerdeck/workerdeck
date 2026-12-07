@@ -5,7 +5,7 @@ import { HostSnapshots } from './host-snapshots.ts'
 import type { HostStore } from './hosts.ts'
 import type { WireProfile } from './bridge-protocol.ts'
 
-type Snapshot = { profiles: ProfileInfo[]; canManage: boolean } | { error: string }
+type Snapshot = { profiles: ProfileInfo[] } | { error: string }
 
 export class ProfilesModel implements vscode.Disposable {
   readonly #store: HostStore
@@ -23,7 +23,7 @@ export class ProfilesModel implements vscode.Disposable {
         }
         try {
           const listed = await client.listProfiles()
-          return { profiles: listed.profiles, canManage: listed.canManage === true }
+          return { profiles: listed.profiles }
         } catch (err) {
           return { error: probeFailure(err) }
         }
@@ -56,7 +56,6 @@ export class ProfilesModel implements vscode.Disposable {
           name: profile.name,
           engine: profile.engine ?? 'claude',
           managed: profile.managed === true,
-          canManage: snap.canManage,
           configDir: profile.configDir ?? profile.codexHome,
           description: profile.description,
           available: profile.available,

@@ -18,13 +18,11 @@ export function ProfilesApp({ bridge }: { bridge: Bridge }) {
     [bridge],
   )
 
-  // Add and edit are native multi-step inputs on the host: this view is a list and nothing else.
   return (
     <ProfileList
       profiles={profiles}
       showGateway={gateways > 1}
-      onEdit={(hostId, name) => bridge.post({ kind: 'wd-edit-profile', hostId, name })}
-      onRemove={(hostId, name) => bridge.post({ kind: 'wd-remove-profile', hostId, name })}
+      onOpenDashboard={(hostId) => bridge.post({ kind: 'wd-open-dashboard', hostId })}
     />
   )
 }
