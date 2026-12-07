@@ -2772,7 +2772,7 @@ The scrubber (`scrubber.rs`, goldens below), prompt completion (`vm::composer_to
 (`_docs/plans/RUST-NATIVE-CORE.md`).
 
 **Conformance goldens** replace "mirror by convention" for the reducer. `conformance/corpus.ts`
-authors event sequences with the demo's tape helpers (`apps/demo/src/stage/tape.ts`), and
+authors event sequences with the tape helpers in `conformance/tape.ts`, and
 `pnpm fixtures:golden` folds each through the TypeScript reducer and writes
 `crates/core/tests/conformance/<case>.events.jsonl` (the `ServerFrame`s) plus
 `<case>.projection.json`. The projection is `projectTranscript` (`packages/react/src/lib/

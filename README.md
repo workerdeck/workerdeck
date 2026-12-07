@@ -286,7 +286,7 @@ Each package has its own README, with the code for using it.
 | [`@workerdeck/web`](packages/web) | The dashboard as prebuilt static files, for serving from your own host. Zero runtime deps. |
 
 The apps - [`apps/ios`](apps/ios), [`apps/android`](apps/android), [`apps/vscode`](apps/vscode), the
-[docs site](apps/docs), [`apps/embedded`](apps/embedded) and [`apps/demo`](apps/demo) (the interactive tour) - are not published to npm. The extension ships on the
+[docs site](apps/docs) and [`apps/embedded`](apps/embedded) - are not published to npm. The extension ships on the
 [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=silkweave.workerdeck-vscode)
 instead, in lockstep with the packages above.
 

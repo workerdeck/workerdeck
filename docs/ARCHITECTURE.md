@@ -1,7 +1,7 @@
 # Architecture
 
-How WorkerDeck is put together: twelve packages, six apps (iOS, Android, VS Code, the docs site,
-`apps/embedded` - the reference embedding - and `apps/demo`, the interactive tour), a Rust core
+How WorkerDeck is put together: twelve packages, five apps (iOS, Android, VS Code, the docs site and
+`apps/embedded`, the reference embedding), a Rust core
 for the native apps in `crates/`, one dependency rule. Scope guards behind this shape:
 no serverless hosting, no multi-tenant SaaS, no claude.ai auth - see
 [CONTRIBUTING.md](../CONTRIBUTING.md) §Out of scope for why those are settled.

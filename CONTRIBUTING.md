@@ -38,7 +38,6 @@ Several things listen at once, and two of them used to collide silently. The reg
 | 5192 | docs site (Astro) | `apps/docs`'s `pnpm dev` |
 | 5193 | `packages/ui` measurement harness | `packages/ui`'s `pnpm dev` |
 | 5194 | embedded app Vite | `apps/embedded`'s `pnpm dev` |
-| 5195 | the interactive tour | `apps/demo`'s `pnpm dev` |
 | 6006 | Storybook | `packages/ui`'s `pnpm storybook` |
 
 Take a new one rather than reusing these: shadowing a running dev server is silent, and the

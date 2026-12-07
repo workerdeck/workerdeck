@@ -17,7 +17,7 @@ import {
   turnEnd,
   user,
   type Beat,
-} from '../apps/demo/src/stage/tape.ts'
+} from './tape.ts'
 
 export type Case = { name: string; tape: Beat }
 

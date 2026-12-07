@@ -230,9 +230,6 @@ yet; **ui: the pure modules only, and deliberately so** - the terminal theme's
 test in `packages/ui/test` that wanted a DOM belongs in the playground audit. `buildClusters` and
 `railScale` are exported *for the test alone* (not from `index.ts`) - both have shipped pure-logic
 bugs, which is the whole argument.
-`apps/demo` tests the scripted gateway (attach replay, beat timing, command routing, unread) and
-the tour controller (the step count dry run, hints, Back as fast-forward) with no DOM; the
-overlay and the journeys themselves are checked by running them in a browser.
 `apps/vscode` tests only modules that do not import `vscode`: Host Mode's gateway argv and the
 `workerdeck service` glue (plist path, command lines, whether the installed argv is current). The
 supervisor itself is checked by running the extension.
