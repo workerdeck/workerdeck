@@ -181,7 +181,7 @@
         "command": "workerdeck.newProject",
         "title": "New Project",
         "category": "WorkerDeck",
-        "icon": "$(new-folder)"
+        "icon": "$(add)"
       },
       {
         "command": "workerdeck.pastAgents",

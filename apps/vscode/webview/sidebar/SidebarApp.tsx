@@ -244,10 +244,10 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
               ) : (
                 <Empty
                   icon={<Layers />}
-                  title="No agents yet"
+                  title="No projects yet"
                   description={
                     <>
-                      Start one with <Key>+</Key> above.
+                      Create one with <Key>+</Key> above.
                     </>
                   }
                 />
