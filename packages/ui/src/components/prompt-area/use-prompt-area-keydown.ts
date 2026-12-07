@@ -19,7 +19,7 @@ import {
   domChildIndexToSegmentIndex,
   getSelectionRange,
 } from './dom-helpers.ts'
-import { setCursorAtOffset, getSelectionOffsets } from './cursor-helpers.ts'
+import { getCursorOffset, setCursorAtOffset, getSelectionOffsets } from './cursor-helpers.ts'
 
 type UsePromptAreaKeydownOptions = {
   editorRef: React.RefObject<HTMLDivElement | null>
@@ -302,6 +302,80 @@ export function usePromptAreaKeydown({
       // 1a. Undo/redo intercept
       if (handleKeyDownForUndoRedo(e)) {
         return
+      }
+
+      // 1.75 Launch triggers: a trigger with mode 'launch' fires onActivate on
+      // keydown and suppresses the char so it never enters the editor - for
+      // opening an external surface (dialog, palette). The DOM read is gated on
+      // the typed key actually matching a launch char, so it stays off the hot
+      // path. insertChip still inserts a chip at the cursor if the consumer
+      // wants one after the external selection.
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing && e.key.length === 1) {
+        const launcher = triggers.find((t) => t.mode === 'launch' && t.char === e.key)
+        const editor = editorRef.current
+        if (launcher?.onActivate && editor) {
+          const caret = getCursorOffset(editor)
+          if (caret !== null) {
+            const segments = readSegmentsFromDOM()
+            const plainText = segmentsToPlainText(segments)
+            // An emptied editor keeps the browser's filler <br>: the reader drops it, the caret count does not.
+            const cursorPos = Math.min(caret, plainText.length)
+            if (isValidTriggerPosition(plainText, cursorPos, launcher.position)) {
+              e.preventDefault()
+              launcher.onActivate({
+                text: plainText,
+                cursorPosition: cursorPos,
+                insertChip: buildInsertChip(replaceTextRange(segments, cursorPos, cursorPos, launcher.char), {
+                  config: launcher,
+                  startOffset: cursorPos,
+                  query: '',
+                }),
+              })
+              return
+            }
+          }
+        }
+      }
+
+      // 2. Trigger dropdown navigation. Gated on the dropdown actually being
+      // ON SCREEN, which matches TriggerPopover's own render condition
+      // (non-empty suggestions, OR loading/error/emptyMessage) rather than
+      // just `suggestions.length > 0` - otherwise a popover left open in a
+      // loading/empty state (e.g. right after a chip-click reopen, before its
+      // empty-query search resolves) lets Enter fall through to onSubmit and
+      // Escape fall through to onEscape while still visibly on screen.
+      const dropdownVisible =
+        activeTrigger &&
+        activeTrigger.config.mode === 'dropdown' &&
+        (suggestions.length > 0 || suggestionsLoading || suggestionsError !== null || !!activeTrigger.config.emptyMessage)
+      if (dropdownVisible) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault()
+          if (suggestions.length > 0) {
+            setSelectedSuggestionIndex((prev) => Math.min(prev + 1, suggestions.length - 1))
+          }
+          return
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault()
+          if (suggestions.length > 0) {
+            setSelectedSuggestionIndex((prev) => Math.max(prev - 1, 0))
+          }
+          return
+        }
+        if (e.key === 'Enter' || e.key === 'Tab') {
+          e.preventDefault()
+          const selected = suggestions[selectedSuggestionIndex]
+          if (selected) {
+            selectSuggestionInternal(selected)
+          }
+          return
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          dismissTrigger()
+          return
+        }
       }
 
       // 2.5. Auto-resolve on Space when trigger has resolveOnSpace
