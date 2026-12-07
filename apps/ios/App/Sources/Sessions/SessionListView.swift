@@ -201,6 +201,15 @@ struct SessionListView: View {
       }
     case .create(let hostId, let cwd):
       createScreen(hostId, cwd)
+    case .newProject(let hostId):
+      if let model, let context = model.context(for: hostId) {
+        NewProjectView(client: context.client, recentCwds: context.recentCwds) {
+          path = []
+          Task { await model.refresh() }
+        }
+      } else {
+        missingHost
+      }
     }
   }
 
@@ -580,6 +589,26 @@ struct SessionListView: View {
           .foregroundStyle(ListPalette.warning)
           .frame(width: 16, height: 16)
           .accessibilityLabel(group.foldSummary ?? "Needs you")
+      }
+      if let hostId = group.hostId.flatMap(UUID.init(uuidString:)), let cwd = group.cwd, !group.earlier {
+        if model.agentSeed(for: hostId) != nil {
+          Button {
+            path.append(.create(hostId: hostId, cwd: cwd))
+          } label: {
+            Image(systemName: "plus").font(.system(size: 11, weight: .medium)).frame(width: 16, height: 16)
+          }
+          .buttonStyle(.borderless)
+          .accessibilityLabel("New agent in \(label)")
+        }
+        if group.sessions == 0 {
+          Button {
+            Task { await model.removeProject(hostId: hostId, root: cwd) }
+          } label: {
+            Image(systemName: "xmark").font(.system(size: 10, weight: .medium)).frame(width: 16, height: 16)
+          }
+          .buttonStyle(.borderless)
+          .accessibilityLabel("Remove \(label)")
+        }
       }
       Button {
         if settled { model.toggleGroup(group.key) }
@@ -1073,9 +1102,10 @@ struct SessionListView: View {
     }
   }
 
-  /// New agent - on which gateway is part of the question, so with more than
+  /// New project - on which gateway is part of the question, so with more than
   /// one gateway that runs agents the + is a menu naming them. A gateway that
-  /// has not said it runs agents offers nothing to create.
+  /// has not said it runs agents offers nothing to create. Agents come from a
+  /// project heading's +.
   @ViewBuilder
   private var addButton: some View {
     let creatable = hosts.hosts.filter { model?.agentSeed(for: $0.id) != nil }
@@ -1083,7 +1113,7 @@ struct SessionListView: View {
       Button {
         create(on: host)
       } label: {
-        Label("New agent", systemImage: "plus")
+        Label("New project", systemImage: "folder.badge.plus")
       }
     } else if !creatable.isEmpty {
       Menu {
@@ -1091,13 +1121,13 @@ struct SessionListView: View {
           Button(host.displayName) { create(on: host) }
         }
       } label: {
-        Label("New agent", systemImage: "plus")
+        Label("New project", systemImage: "folder.badge.plus")
       }
     }
   }
 
   private func create(on host: Host) {
-    path.append(.create(hostId: host.id, cwd: model?.context(for: host.id)?.recentCwds.first ?? ""))
+    path.append(.newProject(hostId: host.id))
   }
 }
 

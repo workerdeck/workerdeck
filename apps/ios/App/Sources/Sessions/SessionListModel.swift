@@ -553,6 +553,16 @@ final class SessionListModel {
     await refresh()
   }
 
+  func removeProject(hostId: UUID, root: String) async {
+    guard let client = context(for: hostId)?.client else { return }
+    do {
+      _ = try await client.perform(removeProjectCall(root: root))
+    } catch {
+      actionError = "Could not remove the project: \(Self.describe(error))"
+    }
+    await refresh()
+  }
+
   static func describe(_ error: any Error) -> String {
     if let workerError = error as? WorkerClientError { return workerError.message }
     if let urlError = error as? URLError { return urlError.localizedDescription }

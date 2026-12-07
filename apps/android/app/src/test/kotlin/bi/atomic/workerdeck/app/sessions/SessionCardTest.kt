@@ -21,7 +21,7 @@ class SessionCardTest {
         list.setHost("h1", "mac", true, """{"sessions":[${sessions.joinToString(",")}]}""")
         val units = cardUnits(list.groups(0.0).flatMap { it.rows })
         val shape = units.map { unit -> unit.lead.sessionId to unit.members.map { it.sessionId } }.toSet()
-        assertEquals(setOf("lead" to listOf("m"), "solo" to emptyList()), shape)
+        assertEquals(setOf("lead" to listOf("m", "busy"), "solo" to emptyList()), shape)
         list.close()
     }
 

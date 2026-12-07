@@ -33,6 +33,7 @@ import bi.atomic.workerdeck.app.session.Entry
 import bi.atomic.workerdeck.app.session.LeadFleet
 import bi.atomic.workerdeck.app.session.SessionScreen
 import bi.atomic.workerdeck.app.sessions.CreateScreen
+import bi.atomic.workerdeck.app.sessions.NewProjectScreen
 import bi.atomic.workerdeck.app.sessions.RecentCwds
 import bi.atomic.workerdeck.app.sessions.SessionsModel
 import bi.atomic.workerdeck.app.sessions.SessionsScreen
@@ -89,6 +90,7 @@ private fun App(store: GatewayStore) {
     var open by rememberSaveable { mutableStateOf<List<String>?>(null) }
     // hostId, then "agent" or "session"; the form itself is not saved across a process death.
     var creating by rememberSaveable { mutableStateOf<List<String>?>(null) }
+    var newProject by rememberSaveable { mutableStateOf<String?>(null) }
     if (gateways.isEmpty() || adding) {
         BackHandler(enabled = adding) { adding = false }
         JankScreen("pairing")
@@ -113,7 +115,18 @@ private fun App(store: GatewayStore) {
     val create = creating
     val form = remember(create) { create?.let { sessions.createModel(it[0], it.getOrNull(1) ?: recents.of(it[0]).firstOrNull() ?: "") } }
     JankScreen(if (form != null) "create" else if (target == null || client == null) "sessions" else "session")
-    if (create != null && form != null && target == null) {
+    val projectClient = newProject?.let { sessions.client(it) }
+    if (newProject != null && projectClient != null && target == null) {
+        NewProjectScreen(
+            projectClient,
+            recents.of(newProject!!),
+            onCreated = {
+                newProject = null
+                sessions.pullRefresh()
+            },
+            onBack = { newProject = null },
+        )
+    } else if (create != null && form != null && target == null) {
         CreateScreen(
             form,
             recents.of(create[0]),
@@ -138,7 +151,8 @@ private fun App(store: GatewayStore) {
                 open = listOf(hostId, sessionId, title, conversation.toString())
             },
             onAdd = { adding = true },
-            onNew = { hostId, cwd -> creating = listOfNotNull(hostId, cwd) },
+            onNew = { hostId, cwd -> creating = listOf(hostId, cwd) },
+            onNewProject = { hostId -> newProject = hostId },
             onForget = { gateway ->
                 recents.forget(gateway.id)
                 sessions.forget(gateway)

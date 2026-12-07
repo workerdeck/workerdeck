@@ -171,17 +171,17 @@ fun CreateScreen(model: CreateModel, recents: List<String>, onCreated: (Created)
 }
 
 @Composable
-private fun Heading(text: String) {
+internal fun Heading(text: String) {
     Text(text, style = MaterialTheme.typography.labelLarge, color = Wd.colors.secondary, modifier = Modifier.padding(top = 22.dp, bottom = 8.dp))
 }
 
 @Composable
-private fun Footer(text: String) {
+internal fun Footer(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = Wd.colors.tertiary, modifier = Modifier.padding(top = 6.dp))
 }
 
 @Composable
-private fun Field(
+internal fun Field(
     value: String,
     placeholder: String,
     lines: Int = 1,
@@ -238,7 +238,7 @@ private fun <T> Choice(label: String, value: String, options: List<Pair<T, Strin
 }
 
 @Composable
-private fun RecentChips(paths: List<String>, onPick: (String) -> Unit) {
+internal fun RecentChips(paths: List<String>, onPick: (String) -> Unit) {
     val colors = Wd.colors
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (path in paths) {

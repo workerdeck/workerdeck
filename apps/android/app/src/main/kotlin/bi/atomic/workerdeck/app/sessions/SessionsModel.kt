@@ -10,6 +10,7 @@ import bi.atomic.workerdeck.app.session.BookmarkStore
 import bi.atomic.workerdeck.core.ffi.ConversationItem
 import bi.atomic.workerdeck.core.ffi.FleetMember
 import bi.atomic.workerdeck.core.ffi.ListRow
+import bi.atomic.workerdeck.core.ffi.removeProjectCall
 import bi.atomic.workerdeck.core.ffi.PastAgent
 import bi.atomic.workerdeck.core.ffi.CreateForm
 import bi.atomic.workerdeck.core.ffi.DiscardConfirmation
@@ -201,6 +202,15 @@ class SessionsModel(app: Application) : AndroidViewModel(app) {
                 is CutAnswer.Settle -> state.value = state.value.copy(notice = "Open the session to settle its first message before a new conversation.")
                 is CutAnswer.Failed -> state.value = state.value.copy(notice = "Could not start a new conversation: ${answer.message}")
             }
+            refresh()
+        }
+    }
+
+    fun removeProject(hostId: String, root: String) {
+        val client = clients[hostId] ?: return
+        viewModelScope.launch {
+            runCatching { client.perform(removeProjectCall(root)) }
+                .onFailure { state.value = state.value.copy(notice = "Could not remove the project: ${describe(it)}") }
             refresh()
         }
     }

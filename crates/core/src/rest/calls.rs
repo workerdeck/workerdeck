@@ -119,6 +119,23 @@ pub fn create_agent(request: &NewAgent) -> HttpCall {
     HttpCall::with("POST", "/agents".to_owned(), Value::Object(body))
 }
 
+// Registers the project `dir` resolves to, writing its `.workerdeck.json` first when it has none (`name`, `glyph`).
+pub fn create_project(dir: &str, name: Option<&str>, glyph: Option<&str>) -> HttpCall {
+    let mut body = Map::new();
+    body.insert("dir".to_owned(), json!(dir));
+    if let Some(name) = name.filter(|n| !n.trim().is_empty()) {
+        body.insert("name".to_owned(), json!(name.trim()));
+    }
+    if let Some(glyph) = glyph {
+        body.insert("glyph".to_owned(), json!(glyph));
+    }
+    HttpCall::with("POST", "/projects".to_owned(), Value::Object(body))
+}
+
+pub fn remove_project(root: &str) -> HttpCall {
+    HttpCall { method: "DELETE", path: format!("/projects?root={}", encode_component(root)), body: None, generation: None }
+}
+
 pub fn get_profile(name: &str) -> HttpCall {
     HttpCall::get(format!("/profiles/{}", encode_component(name)))
 }
@@ -541,6 +558,9 @@ mod tests {
         let config = AgentConfig { cwd: Some("/w".into()), ..Default::default() };
         let named = NewAgent { name: Some("Ada".into()), config: Some(config), sharing: Some(Sharing::Shared), ..Default::default() };
         assert_eq!(create_agent(&named).body.as_deref(), Some(r#"{"name":"Ada","config":{"cwd":"/w"},"sharing":"shared"}"#));
+        assert_eq!(create_project("/w/app", Some(" App "), None), call("POST", "/projects", Some(r#"{"dir":"/w/app","name":"App"}"#)));
+        assert_eq!(create_project("/w/app", Some(""), Some("rocket")).body.as_deref(), Some(r#"{"dir":"/w/app","glyph":"rocket"}"#));
+        assert_eq!(remove_project("/w/my app"), call("DELETE", "/projects?root=%2Fw%2Fmy%20app", None));
     }
 
     #[test]

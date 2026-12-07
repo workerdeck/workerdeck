@@ -207,7 +207,7 @@ private struct PickerRow: View {
 
 /// Tappable recents. Horizontally scrolling so a long path list never wraps the
 /// form into a wall of text.
-private struct RecentCwdChips: View {
+struct RecentCwdChips: View {
   let paths: [String]
   let onSelect: (String) -> Void
 

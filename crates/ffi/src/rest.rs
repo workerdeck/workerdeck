@@ -129,6 +129,16 @@ pub fn rest_error(status: u16, content_type: Option<String>, body: String) -> Op
     error::classify(status, content_type.as_deref(), &body).map(Into::into)
 }
 
+#[uniffi::export(default(name = None, glyph = None))]
+pub fn create_project_call(dir: String, name: Option<String>, glyph: Option<String>) -> HttpCall {
+    calls::create_project(&dir, name.as_deref(), glyph.as_deref()).into()
+}
+
+#[uniffi::export]
+pub fn remove_project_call(root: String) -> HttpCall {
+    calls::remove_project(&root).into()
+}
+
 #[uniffi::export]
 pub fn list_sessions_call() -> HttpCall {
     calls::list_sessions().into()

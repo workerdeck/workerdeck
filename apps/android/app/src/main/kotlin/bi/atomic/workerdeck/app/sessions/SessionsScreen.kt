@@ -93,7 +93,8 @@ fun SessionsScreen(
     onOpenPast: (hostId: String, sessionId: String, title: String, conversation: Long) -> Unit,
     onAdd: () -> Unit,
     onForget: (Gateway) -> Unit,
-    onNew: (hostId: String, cwd: String?) -> Unit,
+    onNew: (hostId: String, cwd: String) -> Unit,
+    onNewProject: (hostId: String) -> Unit,
 ) {
     val ui by model.ui.collectAsStateWithLifecycle()
     val colors = Wd.colors
@@ -145,6 +146,7 @@ fun SessionsScreen(
         toggleGroup = model::toggleGroup,
         canCreate = model::canCreateAgent,
         newIn = { hostId, cwd -> onNew(hostId, cwd) },
+        removeProject = model::removeProject,
     )
     LaunchedEffect(ui.notice) {
         ui.notice?.let {
@@ -161,7 +163,7 @@ fun SessionsScreen(
             snackbarHost = { SnackbarHost(snackbar) },
             contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
             bottomBar = {
-                SearchBar(ui.search, model::setSearch) { NewMenu(gateways, model::canCreateAgent) { id -> onNew(id, null) } }
+                SearchBar(ui.search, model::setSearch) { NewMenu(gateways, model::canCreateAgent, onNewProject) }
             },
             topBar = {
                 CenterAlignedTopAppBar(
@@ -306,7 +308,7 @@ fun SessionsScreen(
     }
 }
 
-// New agent, on a gateway that runs agents; with more than one such gateway the menu names them. With none there is
+// New project, on a gateway that runs agents; with more than one such gateway the menu names them. With none there is
 // nothing to create, so no button.
 @Composable
 private fun NewMenu(gateways: List<Gateway>, canCreateAgent: (String) -> Boolean, onNew: (String) -> Unit) {
@@ -317,7 +319,7 @@ private fun NewMenu(gateways: List<Gateway>, canCreateAgent: (String) -> Boolean
         IconButton(onClick = {
             val only = creatable.singleOrNull()
             if (only != null) onNew(only.id) else open = true
-        }) { Icon(Icons.Filled.Add, contentDescription = "New agent") }
+        }) { Icon(Icons.Filled.Add, contentDescription = "New project") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (gateway in creatable) {
                 DropdownMenuItem(text = { Text(gateway.name) }, onClick = {

@@ -38,6 +38,7 @@ enum SessionRoute: Hashable {
     subagent: String? = nil, reveal: String? = nil, shell: String? = nil, conversation: Int64? = nil,
     requested: Int64? = nil)
   case create(hostId: UUID, cwd: String)
+  case newProject(hostId: UUID)
 
   // Where a step line under a session row goes. Here rather than at the list,
   // because the preview harness routes its own copy of the same rows: with the

@@ -634,7 +634,8 @@ that project and says so. The heading comes from the snapshot's `projects` (`lis
 the sessions; `buildProjects` in `view-config.ts`), drawn by `SessionBrowser` through `filterProjects` and
 `groupRows`' `projects` option; an empty heading's remove button posts `wd-remove-project` (`DELETE /v1/projects`),
 and the Archived Projects badge counts archived empty projects too. A project heading's `+` posts `wd-new-agent`
-with its folder and runs New Agent (`createAgent`: adapter, model, a required name) without the folder step. New project exists on the web and VS Code only; the native apps park it, like the worktree UI.
+with its folder and runs New Agent (`createAgent`: adapter, model, a required name) without the folder step. iOS and Android have the same New project (folder and name, `createProjectCall`); the
+native apps still park the worktree UI.
 There is no New Session and no Resume. Team verbs live in the
 card's `⋯` QuickPick (`#teamItems` in `sidebar.ts`): Add to team, Leave team,
 Dissolve team, Conversations, Delete agent. Faces ride the session list (`AgentRef.face`), so the
@@ -1496,11 +1497,12 @@ its header: one line per Member that needs you, a tap opens it, Retry start on a
 may lead (`SessionList.mayLead`, over the unfiltered rows: an agent that is no one's member, or one not read yet) is on
 top of the stack so the strip stays current. Verbs follow the web menu (rename, status, avatar, add to
 team (agents only), leave, dissolve, sharing, new conversation, conversations, delete agent), from a long
-press and swipes (leading rename and new conversation). A project heading has no `+`: its long-press menu holds New
-agent (only when the gateway runs agents). The docked approval or question (`CorePromptCard`) draws in the terminal vocabulary of the web's
+press and swipes (leading rename and new conversation). A project heading's `+` (and its long-press menu) starts New
+agent there (only when the gateway runs agents); an empty heading (a registered project with no agents, from the
+sessions list's `projects` through `SessionList.set_host`) also draws an X that removes it (`removeProjectCall`). The docked approval or question (`CorePromptCard`) draws in the terminal vocabulary of the web's
 `TerminalPermissionPrompt` / `TerminalQuestionPrompt`: numbered `❯ 1.` choice rows, a tab strip with a Submit tab and
-a review step for questions (`UIPREVIEW=core UIPREVIEW_CORE=question|permission`). The `+` is New agent only
-(a required name, team, sharing); there is no New session, no Resume tab and no Make agent, and an unnamed
+a review step for questions (`UIPREVIEW=core UIPREVIEW_CORE=question|permission`). The toolbar `+` is New project (`NewProjectView`: folder,
+browse, optional name; `createProjectCall`); agents come from a heading's `+` (a required name, team, sharing); there is no New session, no Resume tab and no Make agent, and an unnamed
 row never joins a team. Team moves are **same-gateway only** on the phone;
 cross-gateway invitations stay on the web and VS Code. `UIPREVIEW=teams`
 draws every state from canned rows.
@@ -1605,8 +1607,10 @@ The Android app's Gradle root (outside pnpm and turbo): **`:core`**, an Android 
   generation, performs), attachments (refusal, `imagePlan` keep-or-JPEG, upload, chips), shell mode
   via `leadingTrigger`, the note and Send now (`view().wakeAt`). Kotlin holds no composer rule.
   `@` needs host files on the gateway: a 404 switches file search off for that screen.
-- **New agent is the core's `CreateForm`** (`sessions/CreateModel.kt`, `CreateScreen.kt`), behind the
-  list's `+` and a project heading's `+`, listing only gateways whose `/meta` (fed by `SessionsModel`) says they run
+- **New project** (`sessions/NewProjectScreen.kt`) is the list's `+`: folder (browse, recents), optional name,
+  `createProjectCall`. An empty project heading draws an X (`removeProjectCall`).
+- **New agent is the core's `CreateForm`** (`sessions/CreateModel.kt`, `CreateScreen.kt`), behind a project
+  heading's `+`, listing only gateways whose `/meta` (fed by `SessionsModel`) says they run
   agents; hidden when none does. There is no New session, no resume and no Make agent. Kotlin moves bytes and keeps the per-gateway recent folders; every field rule, the sheets'
   rows and the request are the core's. The folder picker is `HostFiles.folders()` (`sessions/FolderPicker.kt`).
 - **Meters, extras and files are core readings too.** The status strip's rings and the Context/Usage sheets draw

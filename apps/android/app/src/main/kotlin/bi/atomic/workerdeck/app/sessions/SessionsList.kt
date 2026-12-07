@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,6 +60,7 @@ class ListEvents(
     val toggleGroup: (String) -> Unit,
     val canCreate: (hostId: String) -> Boolean,
     val newIn: (hostId: String, cwd: String) -> Unit,
+    val removeProject: (hostId: String, root: String) -> Unit,
 )
 
 // The web session browser's column: headings, then each card or team card with a 4 dp gap and no dividers.
@@ -210,6 +213,12 @@ private fun GroupHeading(group: ListGroup, label: String, tones: ListTones, icon
                 Modifier.size(20.dp).clip(shape).clickable { events.newIn(host, cwd) }.semantics { contentDescription = "New agent in $label" },
                 contentAlignment = Alignment.Center,
             ) { Icon(painterResource(R.drawable.plus), contentDescription = null, tint = tones.fg3, modifier = Modifier.size(14.dp)) }
+        }
+        if (host != null && cwd != null && !group.earlier && group.sessions == 0u) {
+            Box(
+                Modifier.size(20.dp).clip(shape).clickable { events.removeProject(host, cwd) }.semantics { contentDescription = "Remove $label" },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Filled.Close, contentDescription = null, tint = tones.fg3, modifier = Modifier.size(14.dp)) }
         }
     }
     ForgetBounds("group:${group.key}") { drag.heading(group.key, null) }
