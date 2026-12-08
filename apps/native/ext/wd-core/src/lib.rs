@@ -19,3 +19,12 @@ impl Core {
         wd_native::protocol::PROTOCOL_VERSION
     }
 }
+
+#[cfg(target_os = "ios")]
+mod ios;
+
+#[cfg(target_os = "ios")]
+#[native_components(ios)]
+fn components(components: &nsh_platform_ios::Components) {
+    ios::register(components);
+}

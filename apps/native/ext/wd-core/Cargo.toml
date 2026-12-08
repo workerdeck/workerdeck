@@ -10,3 +10,11 @@ publish = false
 nsh-core = "=0.8.0"
 nsh-base = "=0.8.0"
 wd-native = { path = "../../../../crates/core" }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+nsh-platform-ios = { version = "=0.8.0", default-features = false }
+objc2 = "0.6"
+objc2-ui-kit = "0.3"
+
+[package.metadata.nsh.ios]
+linkerArgs = ["-ObjC", "-Wl,-rpath,/usr/lib/swift"]

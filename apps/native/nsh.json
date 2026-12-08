@@ -8,5 +8,10 @@
     "wd-core": {
       "path": "ext/wd-core"
     }
+  },
+  "ios": {
+    "infoPlist": {
+      "MinimumOSVersion": "18.0"
+    }
   }
 }
