@@ -3,8 +3,12 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 
 const styles = new URL('../../../packages/ui/src/styles/', import.meta.url)
-const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '')
-const vars = (body) => Object.fromEntries([...body.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, k, v]) => [k, v.trim().replace(/\s+/g, ' ')]))
+function strip(css) {
+  return css.replace(/\/\*[\s\S]*?\*\//g, '')
+}
+function vars(body) {
+  return Object.fromEntries([...body.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, k, v]) => [k, v.trim().replace(/\s+/g, ' ')]))
+}
 
 function blocks(css) {
   const out = []
@@ -16,7 +20,9 @@ function blocks(css) {
 
 const theme = blocks(readFileSync(new URL('theme.css', styles), 'utf8'))
 const terminal = blocks(readFileSync(new URL('terminal.css', styles), 'utf8'))
-const pick = (list, test) => Object.assign({}, ...list.filter((b) => test(b.selector)).map((b) => b.vars))
+function pick(list, test) {
+  return Object.assign({}, ...list.filter((b) => test(b.selector)).map((b) => b.vars))
+}
 
 const root = pick(theme, (s) => s === ':root')
 const radii = pick(theme, (s) => s.startsWith('@theme') || s === '@theme inline')

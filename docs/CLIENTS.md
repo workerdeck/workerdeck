@@ -1639,3 +1639,18 @@ The Android app's Gradle root (outside pnpm and turbo): **`:core`**, an Android 
   block sits after New conversation (the menu has no Sleep).
   Send again / Dismiss and Retry start on the session screen. The list floats a search field (core `SessionList.setSearch`, cleared at
   launch and by Back first) and the New `+` menu in a bottom bar, like iOS 26; the gateway menu stays on top.
+
+## `apps/native`
+
+The Native Shell app that replaces `apps/ios` and `apps/android`, in progress on branch `feat/native-app`. Rules so
+far:
+
+- nsh is pinned: the CLI and the `nsh-*` crates (`=0.8.0` in `ext/wd-core/Cargo.toml`) move together.
+- `theme.json` is generated from `packages/ui/src/styles/theme.css` and `terminal.css`: edit the web tokens, then run
+  `node scripts/theme.mjs` (`--check` fails on drift). shadcn names map onto ours: `primary` is our accent blue,
+  `accent` is shadcn's hover wash.
+- Swift views live in `ext/wd-core/ios/`; `build.rs` compiles them with `swiftc` into a static archive for the iOS
+  target being built (device, simulator, Catalyst), and `src/ios.rs` registers them with `#[native_components(ios)]`.
+  They hand Rust a retained `UIView` through `@_cdecl` functions. `nsh check` on macOS never compiles them: use
+  `cargo build --target aarch64-apple-ios-sim` in `ext/wd-core`.
+- Props, events and commands cross as JSON: pass ids, never transcript data.
