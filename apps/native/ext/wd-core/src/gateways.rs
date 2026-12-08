@@ -74,7 +74,14 @@ fn persist(records: &[Record]) -> Result<(), String> {
     secrets::save(BLOB, &serde_json::to_string(records).map_err(|e| e.to_string())?)
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct Loaded(bool);
+
 pub(crate) fn load() {
+    if global::<Loaded>().get().0 {
+        return;
+    }
+    global::<Loaded>().set(Loaded(true));
     let records = match secrets::load(BLOB) {
         Ok(Some(json)) => serde_json::from_str(&json).unwrap_or_default(),
         Ok(None) => Vec::new(),
@@ -106,6 +113,7 @@ pub struct Gateways;
 impl Gateways {
     /// The saved gateways, in the order they were added.
     pub fn list(_cx: &mut ModuleCx) -> Signal<Vec<Gateway>> {
+        load();
         global::<Vec<Gateway>>()
     }
 
@@ -119,6 +127,7 @@ impl Gateways {
         if let Some(refusal) = cleartext_refusal(&base) {
             return Err(refusal);
         }
+        load();
         let mut records = records();
         let id = id.unwrap_or_else(fresh_id);
         let key = match (auth_key, records.iter().find(|r| r.id == id)) {
@@ -138,6 +147,7 @@ impl Gateways {
 
     /// Forgets a gateway and its key.
     pub fn remove(id: String, _cx: &mut ModuleCx) -> Result<(), String> {
+        load();
         let records: Vec<Record> = records().into_iter().filter(|r| r.id != id).collect();
         store(records)?;
         crate::sessions::forget(&id);

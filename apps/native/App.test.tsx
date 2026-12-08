@@ -1,12 +1,87 @@
-import { expect, open, test } from 'nsh/test'
+import { expect, open, test, type StubRequest } from 'nsh/test'
+
+async function gallery() {
+  const app = await open('./App.tsx')
+  await app.press('role:button[More] >> nth=0')
+  await app.press('Gallery')
+  await app.waitFor('WorkerDeck, protocol 2')
+  return app
+}
+
+const lead = {
+  id: 's1',
+  status: 'idle',
+  cwd: '/work/app',
+  createdAt: 1000,
+  lastSeq: 4,
+  pendingPermissionCount: 0,
+  agent: { id: 'L', name: 'WD-Lead', leads: true },
+}
+
+test('no gateway: the empty state adds one, and its agents show', async () => {
+  const app = await open('./App.tsx', {
+    network: {
+      'GET http://localhost:9999/v1/sessions': { body: { sessions: [lead] } },
+      'GET http://localhost:9999/v1/meta': { body: {} },
+    },
+  })
+  await app.waitFor('No gateways')
+  await app.press('role:button[Add gateway]')
+  await app.type('label:Address', 'http://localhost:9999')
+  await app.press('role:button[Save]')
+  await app.waitFor('WD-Lead')
+  expect(app.shows('No gateways')).toBe(false)
+})
+
+test('a pasted pairing link fills the address and the key the gateway is asked with', async () => {
+  const seen: string[] = []
+  const answer = (request: StubRequest) => {
+    seen.push(request.headers.authorization ?? '')
+    return { body: { sessions: [lead] } }
+  }
+  const app = await open('./App.tsx', {
+    network: { 'GET https://mac.example.ts.net/v1/sessions': answer, 'GET https://mac.example.ts.net/v1/meta': { body: {} } },
+  })
+  await app.press('role:button[Add gateway]')
+  await app.type('label:Address', 'https://mac.example.ts.net/#pair=abcdef123456abcdef')
+  await app.waitUntil(() => app.value('label:Auth key') === 'abcdef123456abcdef')
+  await app.press('role:button[Save]')
+  await app.waitFor('WD-Lead')
+  expect(seen[0]).toBe('Bearer abcdef123456abcdef')
+  await app.press('role:button[More] >> nth=0')
+  await app.press('Gateways')
+  await app.waitFor('text:https://mac.example.ts.net')
+})
+
+test('a gateway that fails shows a banner, and the editor removes it', async () => {
+  const app = await open('./App.tsx', { network: { 'GET http://localhost:9999/v1/sessions': { status: 500, body: 'boom' } } })
+  await app.press('role:button[Add gateway]')
+  await app.type('label:Address', 'http://localhost:9999')
+  await app.type('label:Name', 'Studio')
+  await app.press('role:button[Save]')
+  await app.waitFor('Studio does not answer')
+  await app.waitFor('No agents')
+  await app.press('role:button[Edit]')
+  app.onDialog(() => 'Remove')
+  await app.press('role:button[Remove gateway]')
+  await app.waitFor('No gateways')
+})
+
+test('a public plain-http address is refused', async () => {
+  const app = await open('./App.tsx')
+  await app.press('role:button[Add gateway]')
+  await app.type('label:Address', 'http://example.com')
+  await app.press('role:button[Save]')
+  await app.waitFor('Use https for a gateway outside your LAN or tailnet: plain http would send the auth key in the clear')
+  expect(app.shows('No gateways')).toBe(false)
+})
 
 test('the app links the Rust core', async () => {
-  const app = await open('./App.tsx')
-  await app.waitFor('WorkerDeck, protocol 2')
+  await gallery()
 })
 
 test('a menu item reaches its handler, a submenu opens in place', async () => {
-  const app = await open('./App.tsx')
+  const app = await gallery()
   await app.press('role:button[Agent actions]')
   await app.press('Rename…')
   await app.waitFor('Rename')
@@ -17,7 +92,7 @@ test('a menu item reaches its handler, a submenu opens in place', async () => {
 })
 
 test('a destructive alert answers by its action', async () => {
-  const app = await open('./App.tsx')
+  const app = await gallery()
   app.onDialog(() => 'Remove')
   await app.press('role:button[Alert]')
   await app.waitFor('Removed')
@@ -27,7 +102,7 @@ test('a destructive alert answers by its action', async () => {
 })
 
 test('the sheet and the dialog open and close', async () => {
-  const app = await open('./App.tsx')
+  const app = await gallery()
   await app.press('role:button[Sheet]')
   await app.waitFor('Conversations')
   await app.press('role:button[Close]')
@@ -39,7 +114,7 @@ test('the sheet and the dialog open and close', async () => {
 })
 
 test('a field shows its error after a submit, and the select changes its value', async () => {
-  const app = await open('./App.tsx')
+  const app = await gallery()
   expect(app.shows('Enter a name.')).toBe(false)
   await app.type('label:Name', 'x')
   await app.clear('label:Name')
@@ -51,7 +126,7 @@ test('a field shows its error after a submit, and the select changes its value',
 })
 
 test('a loading button and a disabled one take no presses', async () => {
-  const app = await open('./App.tsx')
+  const app = await gallery()
   expect(app.enabled('role:button[Sending]')).toBe(false)
   expect(app.enabled('role:button[Disabled]')).toBe(false)
   expect(app.enabled('role:button[Create]')).toBe(true)

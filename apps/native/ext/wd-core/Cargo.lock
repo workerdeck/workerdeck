@@ -2729,6 +2729,7 @@ name = "wd-core"
 version = "0.1.0"
 dependencies = [
  "log",
+ "ndk-context",
  "nsh-base",
  "nsh-core",
  "nsh-platform-android",

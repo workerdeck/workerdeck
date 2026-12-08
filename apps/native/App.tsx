@@ -1,14 +1,34 @@
 import { mount, View } from 'nsh'
 import { NavStack } from 'nsh/base'
 import { Window } from 'nsh/desktop'
-import { nav } from './src/nav'
+import { nav, type Route } from './src/nav'
 import { Gallery } from './src/pages/Gallery'
+import { Gateway } from './src/pages/Gateway'
+import { Gateways } from './src/pages/Gateways'
+import { Sessions } from './src/pages/Sessions'
+
+function screen(route: Route) {
+  switch (route.name) {
+    case 'sessions': {
+      return <Sessions />
+    }
+    case 'gateways': {
+      return <Gateways />
+    }
+    case 'gateway': {
+      return <Gateway id={route.id} />
+    }
+    case 'gallery': {
+      return <Gallery />
+    }
+  }
+}
 
 mount(() => (
   <Window id="main">
     <View class="flex-1 bg-background">
       <NavStack state={nav} class="flex-1">
-        {() => <Gallery />}
+        {screen}
       </NavStack>
     </View>
   </Window>

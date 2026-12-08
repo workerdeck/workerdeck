@@ -2,7 +2,7 @@
 // nsh's fetch (2 s while anything works or waits, else 5 s) and feeds the bodies to the core's `SessionList`, which
 // owns grouping, order and state. TSX reads the drawn result through `Sessions.view()`.
 
-use std::{cell::RefCell, sync::Arc, time::Duration};
+use std::{cell::RefCell, rc::Rc, sync::Arc, time::Duration};
 
 use nsh_core::prelude::*;
 use wd_native::{
@@ -13,14 +13,36 @@ use wdffi::{ListGroup, ListRow, RowState, SessionList};
 
 use crate::gateways::{records, Record};
 
-thread_local! {
-    static LIST: Arc<SessionList> = SessionList::new(None, None);
-    static STARTED: RefCell<bool> = const { RefCell::new(false) };
-    static META_READ: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+// One per surface (`global`), so each app instance, and each headless test, polls its own list.
+struct Poll {
+    list: Arc<SessionList>,
+    started: RefCell<bool>,
+    meta_read: RefCell<Vec<String>>,
+}
+
+#[derive(Clone)]
+struct PollState(Rc<Poll>);
+
+impl Default for PollState {
+    fn default() -> Self {
+        Self(Rc::new(Poll { list: SessionList::new(None, None), started: RefCell::new(false), meta_read: RefCell::new(Vec::new()) }))
+    }
+}
+
+impl PartialEq for PollState {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+fn poll() -> Rc<Poll> {
+    let state = global::<PollState>();
+    let current = state.get();
+    current.0
 }
 
 fn list() -> Arc<SessionList> {
-    LIST.with(Arc::clone)
+    Arc::clone(&poll().list)
 }
 
 /// One card of the list.
@@ -146,11 +168,11 @@ async fn poll_once() {
         };
         if error.is_some() {
             let _ = list.set_host(record.id.clone(), name.clone(), record.local(), r#"{"sessions":[]}"#.into());
-        } else if !META_READ.with(|read| read.borrow().contains(&record.id))
+        } else if !poll().meta_read.borrow().contains(&record.id)
             && let Ok(body) = call(record, meta()).await
             && list.set_meta(record.id.clone(), body)
         {
-            META_READ.with(|read| read.borrow_mut().push(record.id.clone()));
+            poll().meta_read.borrow_mut().push(record.id.clone());
         }
         probes.push(GatewayProbe { id: record.id.clone(), name, error });
     }
@@ -163,7 +185,7 @@ pub(crate) fn refresh_soon() {
 
 pub(crate) fn forget(host_id: &str) {
     list().remove_host(host_id.to_owned());
-    META_READ.with(|read| read.borrow_mut().retain(|id| id != host_id));
+    poll().meta_read.borrow_mut().retain(|id| id != host_id);
     let probes = global::<SessionsView>().get().probes.into_iter().filter(|p| p.id != host_id).collect();
     redraw(probes, true);
 }
@@ -176,7 +198,7 @@ pub struct Sessions;
 impl Sessions {
     /// The drawn list; starts polling the first time it is asked for.
     pub fn view(_cx: &mut ModuleCx) -> Signal<SessionsView> {
-        if !STARTED.with(|started| started.replace(true)) {
+        if !poll().started.replace(true) {
             crate::gateways::load();
             spawn(async {
                 loop {

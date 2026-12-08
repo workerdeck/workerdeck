@@ -1,14 +1,16 @@
 // One secret blob per name in the platform's store: the Keychain on Apple platforms, a Keystore-sealed entry on
-// Android (`android/src/.../Secrets.java`), memory elsewhere (the headless test runner).
+// Android (`android/src/.../Secrets.java`), memory in the headless test runner (which reports iOS on a Mac) and elsewhere.
+// The iOS simulator keeps files in the app's data directory instead: nsh signs its dev host ad hoc without the
+// keychain entitlement, so the Keychain answers errSecMissingEntitlement there.
 
-const SERVICE: &str = "bi.atomic.workerdeck.native";
-
-#[cfg(target_vendor = "apple")]
-mod store {
+#[cfg(all(target_vendor = "apple", not(target_abi = "sim")))]
+mod platform {
     use security_framework::passwords::{get_generic_password, set_generic_password};
 
+    const SERVICE: &str = "bi.atomic.workerdeck.native";
+
     pub fn load(name: &str) -> Result<Option<String>, String> {
-        match get_generic_password(super::SERVICE, name) {
+        match get_generic_password(SERVICE, name) {
             Ok(bytes) => String::from_utf8(bytes).map(Some).map_err(|e| e.to_string()),
             Err(error) if error.code() == -25300 => Ok(None),
             Err(error) => Err(error.to_string()),
@@ -16,13 +18,36 @@ mod store {
     }
 
     pub fn save(name: &str, value: &str) -> Result<(), String> {
-        set_generic_password(super::SERVICE, name, value.as_bytes()).map_err(|e| e.to_string())
+        set_generic_password(SERVICE, name, value.as_bytes()).map_err(|e| e.to_string())
     }
 
 }
 
+#[cfg(all(target_os = "ios", target_abi = "sim"))]
+mod platform {
+    use std::path::PathBuf;
+
+    fn path(name: &str) -> Result<PathBuf, String> {
+        let dir = nsh_core::prelude::data_dir().ok_or("no data directory")?.join("secrets");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        Ok(dir.join(name))
+    }
+
+    pub fn load(name: &str) -> Result<Option<String>, String> {
+        match std::fs::read_to_string(path(name)?) {
+            Ok(text) => Ok(Some(text)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+
+    pub fn save(name: &str, value: &str) -> Result<(), String> {
+        std::fs::write(path(name)?, value).map_err(|e| e.to_string())
+    }
+}
+
 #[cfg(target_os = "android")]
-mod store {
+mod platform {
     use nsh::jni::{
         JNIEnv,
         objects::{JClass, JObject, JValue},
@@ -30,11 +55,13 @@ mod store {
 
     fn with_secrets<R>(f: impl FnOnce(&mut JNIEnv<'_>, &JClass<'_>, &JObject<'_>) -> nsh::jni::errors::Result<R>) -> Result<R, String> {
         nsh::with_env(|env| {
-            let activity = nsh::presenting_activity(env)?.ok_or(nsh::jni::errors::Error::NullPtr("no activity"))?;
-            let loader = env.call_method(activity.as_obj(), "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?.l()?;
+            // The application context nsh hands `ndk-context` at start: the engine thread has no presenting activity.
+            // SAFETY: nsh keeps it as a global reference for the life of the process.
+            let context = unsafe { JObject::from_raw(ndk_context::android_context().context().cast()) };
+            let loader = env.call_method(&context, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?.l()?;
             let name = env.new_string("bi.atomic.workerdeck.Secrets")?;
             let class = JClass::from(env.call_method(&loader, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", &[JValue::Object(&name)])?.l()?);
-            f(env, &class, activity.as_obj())
+            f(env, &class, &context)
         })
         .map_err(|e| e.to_string())
     }
@@ -65,21 +92,56 @@ mod store {
 
 }
 
-#[cfg(not(any(target_vendor = "apple", target_os = "android")))]
-mod store {
-    use std::{collections::HashMap, sync::Mutex};
+mod memory {
+    use std::collections::HashMap;
 
-    static SECRETS: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+    use nsh_core::prelude::*;
+
+    // Per surface, so each headless test starts with an empty store.
+    #[derive(Debug, Clone, Default, PartialEq)]
+    struct Memory(HashMap<String, String>);
 
     pub fn load(name: &str) -> Result<Option<String>, String> {
-        Ok(SECRETS.lock().map_err(|e| e.to_string())?.as_ref().and_then(|m| m.get(name).cloned()))
+        Ok(global::<Memory>().get().0.get(name).cloned())
     }
 
     pub fn save(name: &str, value: &str) -> Result<(), String> {
-        SECRETS.lock().map_err(|e| e.to_string())?.get_or_insert_default().insert(name.to_owned(), value.to_owned());
+        global::<Memory>().update(|memory| {
+            memory.0.insert(name.to_owned(), value.to_owned());
+        });
         Ok(())
     }
 
 }
 
-pub use store::{load, save};
+#[cfg(target_os = "macos")]
+fn durable() -> bool {
+    use nsh_core::prelude::*;
+    os() == nsh_core::platform::Os::MacOs
+}
+
+#[cfg(any(target_os = "ios", target_os = "android"))]
+fn durable() -> bool {
+    true
+}
+
+#[cfg(not(any(target_vendor = "apple", target_os = "android")))]
+fn durable() -> bool {
+    false
+}
+
+pub fn load(name: &str) -> Result<Option<String>, String> {
+    #[cfg(any(target_vendor = "apple", target_os = "android"))]
+    if durable() {
+        return platform::load(name);
+    }
+    memory::load(name)
+}
+
+pub fn save(name: &str, value: &str) -> Result<(), String> {
+    #[cfg(any(target_vendor = "apple", target_os = "android"))]
+    if durable() {
+        return platform::save(name, value);
+    }
+    memory::save(name, value)
+}

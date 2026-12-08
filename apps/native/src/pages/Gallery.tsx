@@ -24,6 +24,7 @@ import {
   Switch,
 } from '../ui'
 import { Core } from 'wd-core'
+import { nav } from '../nav'
 
 const Probe = nativeComponent<{ text: string }, {}>('wd.probe', { props: ['text'] })
 
@@ -54,6 +55,7 @@ export function Gallery() {
   return (
     <Page
       title="Gallery"
+      onBack={() => nav.pop()}
       actions={
         <IconButton
           icon={dark() ? 'sun' : 'moon'}

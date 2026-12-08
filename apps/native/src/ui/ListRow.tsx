@@ -12,6 +12,7 @@ export function ListRow(props: {
   trailing?: JSX.Element
   chevron?: boolean
   selected?: boolean
+  indent?: boolean
   disabled?: boolean
   onPress?: () => void
   testID?: string
@@ -23,7 +24,7 @@ export function ListRow(props: {
       selected={props.selected}
       accessibilityLabel={props.subtitle ? `${props.title}, ${props.subtitle}` : props.title}
       testID={props.testID}
-      class={`min-h-14 flex-row items-center gap-3 px-4 py-2 hover:bg-row-hover active:bg-row-hover selected:bg-row-selected disabled:opacity-50 ${wash} ${focusRing}`}
+      class={`min-h-14 flex-row items-center gap-3 py-2 pe-4 ${props.indent ? 'ps-10' : 'ps-4'} hover:bg-row-hover active:bg-row-hover selected:bg-row-selected disabled:opacity-50 ${wash} ${focusRing}`}
     >
       <If when={props.leading}>
         <View class="size-8 items-center justify-center">{props.leading}</View>

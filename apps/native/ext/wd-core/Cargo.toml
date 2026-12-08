@@ -25,6 +25,7 @@ objc2-ui-kit = "0.3"
 
 [target.'cfg(target_os = "android")'.dependencies]
 nsh-platform-android = { version = "=0.8.0", default-features = false }
+ndk-context = "0.1"
 
 [package.metadata.nsh.ios]
 linkerArgs = ["-ObjC", "-Wl,-rpath,/usr/lib/swift"]

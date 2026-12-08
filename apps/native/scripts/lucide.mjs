@@ -21,6 +21,7 @@ const NAMES = [
   'chevron-right',
   'chevron-up',
   'circle-alert',
+  'clipboard-paste',
   'copy',
   'ellipsis',
   'folder',

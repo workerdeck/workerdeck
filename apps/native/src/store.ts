@@ -1,0 +1,18 @@
+import { signal } from 'nsh'
+import { Gateways, Sessions, type Accessor, type Gateway, type SessionsView } from 'wd-core'
+
+// The Rust-owned signals, fetched once. The dev bundle has no top-level await, so each is null until it resolves.
+function lazy<T>(load: () => Promise<Accessor<T>>) {
+  const held = signal<{ read: Accessor<T> } | null>(null)
+  void load().then((read) => held.set({ read }))
+  return () => held()?.read() ?? null
+}
+
+const view = lazy(() => Sessions.view())
+const EMPTY: SessionsView = { loaded: false, groups: [], probes: [] }
+
+export function sessions() {
+  return view() ?? EMPTY
+}
+// Null until the saved gateways are read.
+export const gateways: () => Gateway[] | null = lazy(() => Gateways.list())
