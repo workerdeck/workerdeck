@@ -2,10 +2,14 @@
 
 use nsh_core::prelude::*;
 
+mod gateways;
+mod secrets;
+mod sessions;
+
 /// What `wd-core` exports to TSX.
 #[native_module("wd-core")]
 fn native(registry: &mut Registry) {
-    registry.module::<Core>();
+    registry.module::<Core>().module::<gateways::Gateways>().module::<sessions::Sessions>();
 }
 
 /// The shared Rust core: wire rules, view models and the session controller.
