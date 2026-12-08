@@ -3,6 +3,7 @@
   "id": "bi.atomic.workerdeck.native",
   "version": "0.1.0",
   "build": 1,
+  "theme": "theme.json",
   "dependencies": {
     "wd-core": {
       "path": "ext/wd-core"

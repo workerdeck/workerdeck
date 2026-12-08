@@ -6,7 +6,7 @@ function App() {
   return (
     <View class="flex-1 items-center justify-center gap-4 bg-background">
       <Text class="text-foreground">WorkerDeck</Text>
-      <Text class="text-muted-foreground">Protocol {Core.protocolVersion()}</Text>
+      <Text class="text-fg-3">Protocol {Core.protocolVersion()}</Text>
     </View>
   );
 }
