@@ -1,17 +1,15 @@
-import { mount, nativeComponent, Text, View } from "nsh";
-import { Window } from "nsh/desktop";
-import { Core } from "wd-core";
+import { mount, View } from 'nsh'
+import { NavStack } from 'nsh/base'
+import { Window } from 'nsh/desktop'
+import { nav } from './src/nav'
+import { Gallery } from './src/pages/Gallery'
 
-const Probe = nativeComponent<{ text: string }, {}>("wd.probe", { props: ["text"] });
-
-function App() {
-  return (
-    <View class="flex-1 items-center justify-center gap-4 bg-background">
-      <Text class="text-foreground">WorkerDeck</Text>
-      <Text class="text-fg-3">Protocol {Core.protocolVersion()}</Text>
-      <Probe text="Drawn natively" style={{ width: 240, height: 44 }} />
+mount(() => (
+  <Window id="main">
+    <View class="flex-1 bg-background">
+      <NavStack state={nav} class="flex-1">
+        {() => <Gallery />}
+      </NavStack>
     </View>
-  );
-}
-
-mount(() => <Window id="main">{App}</Window>);
+  </Window>
+))
