@@ -5,6 +5,7 @@ import { nav, type Route } from './src/nav'
 import { Gallery } from './src/pages/Gallery'
 import { Gateway } from './src/pages/Gateway'
 import { Gateways } from './src/pages/Gateways'
+import { Session } from './src/pages/Session'
 import { Sessions } from './src/pages/Sessions'
 
 function screen(route: Route) {
@@ -17,6 +18,9 @@ function screen(route: Route) {
     }
     case 'gateway': {
       return <Gateway id={route.id} />
+    }
+    case 'session': {
+      return <Session hostId={route.hostId} sessionId={route.sessionId} title={route.title} />
     }
     case 'gallery': {
       return <Gallery />

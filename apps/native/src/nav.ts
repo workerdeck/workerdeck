@@ -1,5 +1,6 @@
 import { createNavStack } from 'nsh/base'
 
 export type Route = { name: 'sessions' } | { name: 'gateways' } | { name: 'gateway'; id: string | null } | { name: 'gallery' }
+  | { name: 'session'; hostId: string; sessionId: string; title: string }
 
 export const nav = createNavStack<Route>([{ name: 'sessions' }])

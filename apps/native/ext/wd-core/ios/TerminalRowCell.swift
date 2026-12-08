@@ -1,0 +1,371 @@
+import UIKit
+
+// One planned row: the body is one selectable text run, one paragraph per planned line pinned to the grid line; the
+// gutter is drawn beside it (never part of the copied text) and the bands behind both.
+final class TerminalRowCell: UICollectionViewCell {
+  private let backdrop = BackdropView()
+  private let gutter = GutterView()
+  private let body = BodyTextView()
+  private var imageBoxes: [ImageBoxView] = []
+  private var press: ((TermPress) -> Void)?
+  private var selectionAtTouchDown = 0
+  private var scrollWasMovingAtTouchDown = false
+  private var contentOffsetAtTouchDown: CGPoint = .zero
+  private var lines: [TermLine] = []
+  private var geometry = TerminalRowGeometry(metrics: TerminalMetrics(cell: 8, line: 18, width: 0, fontSize: 13), bleed: 0)
+  private var topInset: CGFloat = 0
+  private var pulseTimer: Timer?
+
+  var hasStandingSelection: Bool { body.selectedRange.length > 0 }
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    contentView.addSubview(backdrop)
+    contentView.addSubview(body)
+    contentView.addSubview(gutter)
+    contentView.backgroundColor = .clear
+    backgroundColor = .clear
+
+    let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap))
+    tap.cancelsTouchesInView = false
+    // Simultaneous with the text view's own single tap, or the first tap on a row only makes it first responder.
+    tap.delegate = self
+    contentView.addGestureRecognizer(tap)
+  }
+
+  @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+  func configure(
+    lines: [TermLine], typography: TerminalTypography, metrics: TerminalMetrics, gapAbove: Bool, bleed: CGFloat,
+    read: Bool = false, onPress: @escaping (TermPress) -> Void
+  ) {
+    self.lines = lines
+    geometry = TerminalRowGeometry(metrics: metrics, bleed: bleed)
+    topInset = gapAbove ? metrics.line : 0
+    press = onPress
+    contentView.alpha = read ? Self.readAlpha : 1
+
+    body.attributedText = TerminalTextRun.make(lines: lines, typography: typography, geometry: geometry)
+    gutter.set(lines: lines, typography: typography, geometry: geometry)
+    backdrop.set(lines: lines, geometry: geometry)
+    rebuildImageBoxes(typography: typography)
+    setNeedsLayout()
+    syncPulse()
+  }
+
+  private static let readAlpha: CGFloat = 0.45
+
+  override func prepareForReuse() {
+    super.prepareForReuse()
+    contentView.alpha = 1
+    stopPulse()
+    press = nil
+    lines = []
+    imageBoxes.forEach { $0.removeFromSuperview() }
+    imageBoxes = []
+  }
+
+  private func rebuildImageBoxes(typography: TerminalTypography) {
+    imageBoxes.forEach { $0.removeFromSuperview() }
+    imageBoxes = lines.enumerated().compactMap { index, line in
+      guard let box = line.image else { return nil }
+      let view = ImageBoxView(box: box, lineIndex: index, typography: typography, lineHeight: geometry.metrics.line)
+      contentView.insertSubview(view, aboveSubview: body)
+      return view
+    }
+  }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    syncPulse()
+  }
+
+  private func syncPulse() {
+    let pulsing = !UIAccessibility.isReduceMotionEnabled && lines.contains(where: \.pulsing)
+    let ticking = lines.contains { $0.elapsedSince != nil }
+    let interval: TimeInterval? = window == nil ? nil : pulsing ? TermGlyph.pulseInterval : ticking ? 1 : nil
+    guard let interval else { return stopPulse() }
+    if pulseTimer?.timeInterval == interval { return }
+    stopPulse()
+    pulseTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated { self?.gutter.setNeedsDisplay() }
+    }
+  }
+
+  private func stopPulse() {
+    pulseTimer?.invalidate()
+    pulseTimer = nil
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    let frame = CGRect(x: 0, y: topInset, width: bounds.width, height: max(0, bounds.height - topInset))
+    backdrop.frame = frame
+    gutter.frame = frame
+    body.frame = frame
+    for view in imageBoxes {
+      let x = geometry.bodyX(lines[view.lineIndex])
+      view.frame = CGRect(
+        x: x, y: topInset + CGFloat(view.lineIndex) * geometry.metrics.line,
+        width: max(0, bounds.width - x - geometry.bleed), height: CGFloat(view.box.lines) * geometry.metrics.line)
+    }
+  }
+
+  @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
+    guard selectionAtTouchDown == 0, body.selectedRange.length == 0 else { return }
+    // A tap that stopped a momentum scroll recognizes with zero movement, so the scroll state is read at touch down.
+    guard !scrollWasMovingAtTouchDown else { return }
+    if let scroll = enclosingScrollView, scroll.contentOffset != contentOffsetAtTouchDown { return }
+    guard !lines.isEmpty else { return }
+    let point = recognizer.location(in: contentView)
+    // Clamped, so the blank gap line above a row belongs to it as hit target.
+    let raw = Int(((point.y - topInset) / geometry.metrics.line).rounded(.down))
+    let index = min(max(raw, 0), lines.count - 1)
+    guard let linePress = lines[index].press else { return }
+    press?(linePress)
+  }
+
+  fileprivate var enclosingScrollView: UIScrollView? {
+    var next = superview
+    while let view = next {
+      if let scroll = view as? UIScrollView { return scroll }
+      next = view.superview
+    }
+    return nil
+  }
+}
+
+extension TerminalRowCell: UIGestureRecognizerDelegate {
+  func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+    selectionAtTouchDown = body.selectedRange.length
+    let scroll = enclosingScrollView
+    scrollWasMovingAtTouchDown = scroll.map { $0.isDragging || $0.isDecelerating } ?? false
+    contentOffsetAtTouchDown = scroll?.contentOffset ?? .zero
+    return true
+  }
+
+  func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+    !(other is UIPanGestureRecognizer)
+  }
+}
+
+struct TerminalRowGeometry {
+  var metrics: TerminalMetrics
+  var bleed: CGFloat
+
+  func nestedOffset(_ line: TermLine) -> CGFloat {
+    line.nested ? 2 * metrics.cell : 0
+  }
+
+  func gutterX(_ line: TermLine) -> CGFloat {
+    bleed + nestedOffset(line) + CGFloat(line.indent) * metrics.cell
+  }
+
+  func bodyX(_ line: TermLine) -> CGFloat {
+    gutterX(line) + CGFloat(line.columns) * metrics.cell
+  }
+
+  func lineRect(_ index: Int, width: CGFloat) -> CGRect {
+    CGRect(x: 0, y: CGFloat(index) * metrics.line, width: width, height: metrics.line)
+  }
+}
+
+enum TerminalTextRun {
+  static func paragraphStyle(for line: TermLine, geometry: TerminalRowGeometry) -> NSParagraphStyle {
+    let style = NSMutableParagraphStyle()
+    style.minimumLineHeight = geometry.metrics.line
+    style.maximumLineHeight = geometry.metrics.line
+    style.lineSpacing = 0
+    style.paragraphSpacing = 0
+    style.paragraphSpacingBefore = 0
+    style.lineBreakMode = .byClipping
+    let indent = geometry.bodyX(line)
+    style.firstLineHeadIndent = indent
+    style.headIndent = indent
+    return style
+  }
+
+  static func make(lines: [TermLine], typography: TerminalTypography, geometry: TerminalRowGeometry) -> NSAttributedString {
+    let run = NSMutableAttributedString()
+    for (index, line) in lines.enumerated() {
+      let last = index == lines.count - 1
+      let piece: NSMutableAttributedString
+      if let attributed = line.attributed {
+        piece = NSMutableAttributedString(attributedString: attributed)
+        if !last { piece.append(NSAttributedString(string: "\n")) }
+      } else {
+        piece = NSMutableAttributedString(string: last ? line.text : line.text + "\n")
+      }
+      let whole = NSRange(location: 0, length: piece.length)
+      piece.enumerateAttributes(in: whole) { attributes, range, _ in
+        let intent = (attributes[.inlinePresentationIntent] as? NSNumber).map { InlinePresentationIntent(rawValue: $0.uintValue) } ?? []
+        piece.addAttribute(
+          .font,
+          value: typography.uiFont(bold: line.bold || intent.contains(.stronglyEmphasized), italic: line.italic || intent.contains(.emphasized)),
+          range: range)
+      }
+      piece.addAttributes(
+        [.foregroundColor: TerminalPalette.uiColor(line.tone), .paragraphStyle: paragraphStyle(for: line, geometry: geometry)],
+        range: whole)
+      run.append(piece)
+    }
+    return run
+  }
+}
+
+extension TerminalRowCell {
+  final class BackdropView: UIView {
+    private var lines: [TermLine] = []
+    private var geometry: TerminalRowGeometry?
+
+    override init(frame: CGRect) {
+      super.init(frame: frame)
+      isOpaque = false
+      backgroundColor = .clear
+      isUserInteractionEnabled = false
+      contentMode = .redraw
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    func set(lines: [TermLine], geometry: TerminalRowGeometry) {
+      self.lines = lines
+      self.geometry = geometry
+      setNeedsDisplay()
+    }
+
+    override func draw(_ rect: CGRect) {
+      guard let geometry, let context = UIGraphicsGetCurrentContext() else { return }
+      for (index, line) in lines.enumerated() {
+        let box = geometry.lineRect(index, width: bounds.width)
+        guard box.intersects(rect) else { continue }
+        if line.band != .none {
+          context.setFillColor(TerminalPalette.uiBand(line.band).cgColor)
+          context.fill(box)
+        }
+        if line.inOpen {
+          context.setFillColor(TerminalPalette.uiOpenWash.cgColor)
+          context.fill(box)
+        }
+        if line.band == .none && !line.inOpen && line.press != nil {
+          context.setFillColor(TerminalPalette.uiPressable.cgColor)
+          context.fill(box)
+        }
+        if line.nested {
+          context.setFillColor(TerminalPalette.uiNestedRule.cgColor)
+          context.fill(CGRect(x: geometry.bleed, y: box.minY, width: 1, height: box.height))
+        }
+      }
+    }
+  }
+
+  final class GutterView: UIView {
+    private var lines: [TermLine] = []
+    private var geometry: TerminalRowGeometry?
+    private var typography: TerminalTypography?
+
+    override init(frame: CGRect) {
+      super.init(frame: frame)
+      isOpaque = false
+      backgroundColor = .clear
+      isUserInteractionEnabled = false
+      contentMode = .redraw
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    func set(lines: [TermLine], typography: TerminalTypography, geometry: TerminalRowGeometry) {
+      self.lines = lines
+      self.typography = typography
+      self.geometry = geometry
+      setNeedsDisplay()
+    }
+
+    override func draw(_ rect: CGRect) {
+      guard let geometry, let typography else { return }
+      let style = NSMutableParagraphStyle()
+      style.minimumLineHeight = geometry.metrics.line
+      style.maximumLineHeight = geometry.metrics.line
+      style.lineBreakMode = .byClipping
+      for (index, line) in lines.enumerated() {
+        let box = geometry.lineRect(index, width: bounds.width)
+        guard box.intersects(rect) else { continue }
+        if let elapsed = LiveTool.elapsedText(line, now: Date().timeIntervalSince1970 * 1000) {
+          (elapsed as NSString).draw(
+            in: CGRect(
+              x: geometry.bodyX(line) + CGFloat(LiveTool.elapsedColumn(line)) * geometry.metrics.cell,
+              y: box.minY, width: bounds.width, height: box.height),
+            withAttributes: [.font: typography.uiFont, .foregroundColor: TerminalPalette.uiColor(.faint), .paragraphStyle: style])
+        }
+        let glyph = line.pulsing ? Self.pulseFrame() : line.gutter
+        guard !glyph.isEmpty else { continue }
+        let tone = line.pulsing ? TermTone.mark : line.gutterTone
+        (glyph as NSString).draw(
+          in: CGRect(x: geometry.gutterX(line), y: box.minY, width: CGFloat(line.columns) * geometry.metrics.cell, height: box.height),
+          withAttributes: [.font: typography.uiFont, .foregroundColor: TerminalPalette.uiColor(tone), .paragraphStyle: style])
+      }
+    }
+
+    // Off the wall clock, so every pulsing row is on the same frame however long ago it mounted.
+    static func pulseFrame() -> String {
+      guard !UIAccessibility.isReduceMotionEnabled else { return TermGlyph.pulseRest }
+      let step = Int(Date.timeIntervalSinceReferenceDate / TermGlyph.pulseInterval)
+      return TermGlyph.pulseFrames[step % TermGlyph.pulseFrames.count]
+    }
+  }
+
+  // The planned box with its placeholder words; pictures are not loaded in this slice.
+  final class ImageBoxView: UIView {
+    let box: TermImageBox
+    let lineIndex: Int
+    private let label = UILabel()
+    private let lineHeight: CGFloat
+
+    init(box: TermImageBox, lineIndex: Int, typography: TerminalTypography, lineHeight: CGFloat) {
+      self.box = box
+      self.lineIndex = lineIndex
+      self.lineHeight = lineHeight
+      super.init(frame: .zero)
+      isUserInteractionEnabled = false
+      backgroundColor = TerminalPalette.uiBand(.output)
+      clipsToBounds = true
+      label.font = typography.uiFont
+      label.textColor = TerminalPalette.uiColor(.faint)
+      label.numberOfLines = 1
+      label.text = box.placeholder ?? TermImage.placeholder(bytes: box.bytes)
+      addSubview(label)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+      super.layoutSubviews()
+      label.frame = CGRect(x: 0, y: 0, width: bounds.width, height: lineHeight)
+    }
+  }
+
+  final class BodyTextView: UITextView {
+    override init(frame: CGRect, textContainer: NSTextContainer?) {
+      super.init(frame: frame, textContainer: textContainer)
+      isEditable = false
+      isSelectable = true
+      isScrollEnabled = false
+      backgroundColor = .clear
+      textContainerInset = .zero
+      self.textContainer.lineFragmentPadding = 0
+      self.textContainer.maximumNumberOfLines = 0
+      self.textContainer.lineBreakMode = .byClipping
+      adjustsFontForContentSizeCategory = false
+      dataDetectorTypes = []
+      isFindInteractionEnabled = false
+      clipsToBounds = true
+      contentInsetAdjustmentBehavior = .never
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+      action == #selector(copy(_:)) || action == #selector(selectAll(_:))
+    }
+  }
+}

@@ -1,14 +1,51 @@
 // The Swift views of ios/, as nsh native components.
-use std::{ffi::CString, os::raw::c_void, rc::Rc};
+use std::{
+    ffi::CString,
+    os::raw::{c_char, c_void},
+    rc::Rc,
+    sync::{
+        Once,
+        atomic::{AtomicU64, Ordering},
+    },
+};
 
 use nsh_core::JsonValue;
 use nsh_platform_ios::{ComponentContext, Components, NativeComponent};
 use objc2::rc::Retained;
 use objc2_ui_kit::UIView;
+use wdffi::Metrics;
+
+use crate::session;
 
 unsafe extern "C" {
     fn wd_probe_view_new() -> *mut c_void;
-    fn wd_probe_view_set_text(view: *mut c_void, text: *const std::os::raw::c_char);
+    fn wd_probe_view_set_text(view: *mut c_void, text: *const c_char);
+    fn wd_transcript_names(tones: *const c_char, bands: *const c_char);
+    fn wd_transcript_view_new() -> *mut c_void;
+    fn wd_transcript_view_set_session(view: *mut c_void, handle: u64);
+    fn wd_transcript_sink_new(view: *mut c_void) -> *mut c_void;
+    fn wd_transcript_sink_layout(sink: *mut c_void, bytes: *const u8, len: isize);
+    fn wd_transcript_sink_lines(sink: *mut c_void, bytes: *const u8, len: isize);
+    fn wd_transcript_sink_release(sink: *mut c_void);
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn wd_transcript_metrics(handle: u64, cell: f64, line: f64, width: f64, font_size: f64) {
+    session::resize(handle as u32, Metrics { cell, line, width, font_size });
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn wd_transcript_visible(handle: u64, first: i32, last: i32) {
+    session::visible(handle as u32, first.max(0) as u32, last.max(0) as u32);
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn wd_transcript_press(handle: u64, row: i32, line: i32) {
+    session::press(handle as u32, row.max(0) as u32, line.max(0) as u32);
+}
+
+fn ptr(view: &Retained<UIView>) -> *mut c_void {
+    Retained::as_ptr(view) as *mut c_void
 }
 
 struct Probe {
@@ -23,9 +60,83 @@ impl NativeComponent for Probe {
     fn set_prop(&mut self, name: &str, value: Option<&JsonValue>) {
         if name == "text" {
             let text = CString::new(value.and_then(JsonValue::as_str).unwrap_or("")).unwrap_or_default();
-            unsafe { wd_probe_view_set_text(Retained::as_ptr(&self.view) as *mut c_void, text.as_ptr()) };
+            unsafe { wd_probe_view_set_text(ptr(&self.view), text.as_ptr()) };
         }
     }
+}
+
+// The Swift sink holds the view weakly and hops to the main thread itself, so the worker may call it from its thread.
+struct SwiftSink(*mut c_void);
+
+unsafe impl Send for SwiftSink {}
+
+impl session::Sink for SwiftSink {
+    fn layout(&self, bytes: &[u8]) {
+        unsafe { wd_transcript_sink_layout(self.0, bytes.as_ptr(), bytes.len() as isize) };
+    }
+
+    fn lines(&self, bytes: &[u8]) {
+        unsafe { wd_transcript_sink_lines(self.0, bytes.as_ptr(), bytes.len() as isize) };
+    }
+}
+
+impl Drop for SwiftSink {
+    fn drop(&mut self) {
+        unsafe { wd_transcript_sink_release(self.0) };
+    }
+}
+
+struct Transcript {
+    view: Retained<UIView>,
+    id: u64,
+    session: Option<u32>,
+}
+
+impl Transcript {
+    fn bind(&mut self, handle: Option<u32>) {
+        if handle == self.session {
+            return;
+        }
+        if let Some(old) = self.session.take() {
+            session::detach(old, self.id);
+        }
+        unsafe { wd_transcript_view_set_session(ptr(&self.view), u64::from(handle.unwrap_or(0))) };
+        if let Some(handle) = handle {
+            let sink = SwiftSink(unsafe { wd_transcript_sink_new(ptr(&self.view)) });
+            session::attach(handle, self.id, Box::new(sink));
+            self.session = Some(handle);
+        }
+    }
+}
+
+impl NativeComponent for Transcript {
+    fn view(&self) -> &UIView {
+        &self.view
+    }
+
+    fn set_prop(&mut self, name: &str, value: Option<&JsonValue>) {
+        if name == "session" {
+            let handle = value.and_then(JsonValue::as_u64).and_then(|h| u32::try_from(h).ok()).filter(|h| *h > 0);
+            self.bind(handle);
+        }
+    }
+}
+
+impl Drop for Transcript {
+    fn drop(&mut self) {
+        if let Some(old) = self.session.take() {
+            session::detach(old, self.id);
+        }
+    }
+}
+
+fn names() {
+    static NAMES: Once = Once::new();
+    NAMES.call_once(|| {
+        let tones = CString::new(wdffi::tone_names().join("\n")).unwrap_or_default();
+        let bands = CString::new(wdffi::band_names().join("\n")).unwrap_or_default();
+        unsafe { wd_transcript_names(tones.as_ptr(), bands.as_ptr()) };
+    });
 }
 
 pub(crate) fn register(components: &Components) {
@@ -34,6 +145,15 @@ pub(crate) fn register(components: &Components) {
         Rc::new(|_context: ComponentContext| -> Box<dyn NativeComponent> {
             let view = unsafe { Retained::from_raw(wd_probe_view_new().cast::<UIView>()) }.expect("Swift returned a view");
             Box::new(Probe { view })
+        }),
+    );
+    components.register(
+        "wd.transcript",
+        Rc::new(|_context: ComponentContext| -> Box<dyn NativeComponent> {
+            static NEXT: AtomicU64 = AtomicU64::new(1);
+            names();
+            let view = unsafe { Retained::from_raw(wd_transcript_view_new().cast::<UIView>()) }.expect("Swift returned a view");
+            Box::new(Transcript { view, id: NEXT.fetch_add(1, Ordering::Relaxed), session: None })
         }),
     );
 }

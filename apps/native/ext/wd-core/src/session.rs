@@ -1,0 +1,570 @@
+// One open session: the core's `Session` driven by a task on our own tokio runtime (the Rust port of the iOS app's
+// `SessionWorker`), its WebSocket over tokio-tungstenite on that runtime, HTTP through nsh `fetch` on the engine
+// thread. The transcript view gets the core's byte snapshots through a `Sink`; TSX reads `Session.views()`.
+
+#![cfg_attr(not(target_os = "ios"), allow(dead_code))]
+
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc, Mutex, OnceLock,
+        atomic::{AtomicU32, Ordering},
+    },
+    time::{Duration, Instant},
+};
+
+use futures_channel::mpsc::{UnboundedReceiver as UiReceiver, UnboundedSender as UiSender, unbounded as ui_channel};
+use futures_util::{SinkExt, StreamExt};
+use nsh_core::prelude::*;
+use tokio::{
+    runtime::Runtime,
+    sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
+};
+use tokio_tungstenite::tungstenite::{
+    Message, client::IntoClientRequest, http::HeaderValue, protocol::WebSocketConfig,
+};
+use wd_native::{
+    rest::calls::{GENERATION_HEADER, session_request_path},
+    vm::gateway::{normalize_base_url, socket_url},
+};
+use wdffi::{Changed, ConnectionState, Effect, Metrics, Session as Core};
+
+pub(crate) trait Sink: Send {
+    fn layout(&self, bytes: &[u8]);
+    fn lines(&self, bytes: &[u8]);
+}
+
+type Command = Box<dyn FnOnce(&Core) -> Vec<Effect> + Send>;
+
+enum Cmd {
+    Frame(u64, String),
+    Opened(u64, UnboundedSender<(u64, String)>),
+    Lost(u64),
+    SendDone(u64, u64, bool),
+    Responded(u64, u16, String),
+    Act(Command),
+    Resize(Metrics),
+    Visible(u32, u32),
+    Press(u32, u32),
+    Attach(u64, Box<dyn Sink>),
+    Detach(u64),
+    Close,
+}
+
+enum Ui {
+    View(SessionView),
+    Request { handle: u32, id: u64, method: String, url: String, auth: String, generation: Option<i64> },
+}
+
+/// What the session screen draws around the transcript.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct SessionView {
+    pub handle: u32,
+    /// The session's title, once the gateway named it.
+    pub title: Option<String>,
+    /// `connecting`, `live`, `reconnecting`, `offline` or `unreachable`.
+    pub connection: String,
+    /// The last protocol error, until the next one.
+    pub error: Option<String>,
+    /// What the engine is doing, in a word or two.
+    pub status: String,
+    /// A turn runs (Stop is offered).
+    pub busy: bool,
+    /// The composer may send.
+    pub enabled: bool,
+    /// Replay progress from 0 to 1 while the log replays.
+    pub replay: Option<f64>,
+    /// Items in the transcript.
+    pub items: u32,
+}
+
+fn runtime() -> &'static Runtime {
+    static RUNTIME: OnceLock<Runtime> = OnceLock::new();
+    RUNTIME.get_or_init(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("wd-session")
+            .enable_all()
+            .build()
+            .expect("the session runtime")
+    })
+}
+
+fn now() -> f64 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_secs_f64()
+}
+
+fn registry() -> &'static Mutex<HashMap<u32, UnboundedSender<Cmd>>> {
+    static REGISTRY: OnceLock<Mutex<HashMap<u32, UnboundedSender<Cmd>>>> = OnceLock::new();
+    REGISTRY.get_or_init(Mutex::default)
+}
+
+fn command(handle: u32, cmd: Cmd) {
+    if let Some(tx) = registry().lock().unwrap_or_else(|p| p.into_inner()).get(&handle) {
+        let _ = tx.send(cmd);
+    }
+}
+
+pub(crate) fn resize(handle: u32, metrics: Metrics) {
+    command(handle, Cmd::Resize(metrics));
+}
+
+pub(crate) fn visible(handle: u32, first: u32, last: u32) {
+    command(handle, Cmd::Visible(first, last));
+}
+
+pub(crate) fn press(handle: u32, row: u32, line: u32) {
+    command(handle, Cmd::Press(row, line));
+}
+
+pub(crate) fn attach(handle: u32, id: u64, sink: Box<dyn Sink>) {
+    command(handle, Cmd::Attach(id, sink));
+}
+
+pub(crate) fn detach(handle: u32, id: u64) {
+    command(handle, Cmd::Detach(id));
+}
+
+fn act(handle: u32, f: impl FnOnce(&Core) -> Vec<Effect> + Send + 'static) {
+    command(handle, Cmd::Act(Box::new(f)));
+}
+
+fn connection_name(state: ConnectionState) -> &'static str {
+    match state {
+        ConnectionState::Connecting => "connecting",
+        ConnectionState::Live => "live",
+        ConnectionState::Reconnecting => "reconnecting",
+        ConnectionState::Offline => "offline",
+        ConnectionState::Unreachable => "unreachable",
+    }
+}
+
+#[allow(deprecated)]
+fn tls_config() -> Result<rustls::ClientConfig, String> {
+    let provider = rustls::crypto::CryptoProvider::get_default()
+        .cloned()
+        .unwrap_or_else(|| Arc::new(rustls::crypto::ring::default_provider()));
+    let builder = rustls::ClientConfig::builder_with_provider(provider.clone())
+        .with_safe_default_protocol_versions()
+        .map_err(|e| e.to_string())?;
+    let verifier = rustls_platform_verifier::Verifier::new(provider).map_err(|e| e.to_string())?;
+    Ok(builder.dangerous().with_custom_certificate_verifier(Arc::new(verifier)).with_no_client_auth())
+}
+
+async fn connect(generation: u64, url: String, auth: String, tx: UnboundedSender<Cmd>) {
+    let socket = async {
+        let mut request = url.into_client_request().map_err(|e| e.to_string())?;
+        if !auth.is_empty() {
+            let value = HeaderValue::from_str(&format!("Bearer {auth}")).map_err(|e| e.to_string())?;
+            request.headers_mut().insert("authorization", value);
+        }
+        let connector = tokio_tungstenite::Connector::Rustls(Arc::new(tls_config()?));
+        let config = WebSocketConfig::default().max_message_size(Some(64 << 20)).max_frame_size(Some(64 << 20));
+        tokio_tungstenite::connect_async_tls_with_config(request, Some(config), false, Some(connector))
+            .await
+            .map(|(socket, _)| socket)
+            .map_err(|e| e.to_string())
+    }
+    .await;
+    let socket = match socket {
+        Ok(socket) => socket,
+        Err(error) => {
+            log::info!("session socket: {error}");
+            let _ = tx.send(Cmd::Lost(generation));
+            return;
+        }
+    };
+    let (mut write, mut read) = socket.split();
+    let (out, mut outbox) = unbounded_channel::<(u64, String)>();
+    if tx.send(Cmd::Opened(generation, out)).is_err() {
+        return;
+    }
+    let done = tx.clone();
+    runtime().spawn(async move {
+        while let Some((id, text)) = outbox.recv().await {
+            let ok = write.send(Message::text(text)).await.is_ok();
+            if done.send(Cmd::SendDone(generation, id, ok)).is_err() {
+                break;
+            }
+        }
+        let _ = write.close().await;
+    });
+    while let Some(message) = read.next().await {
+        let text = match message {
+            Ok(Message::Text(text)) => text.as_str().to_owned(),
+            Ok(Message::Binary(bytes)) => match String::from_utf8(bytes.to_vec()) {
+                Ok(text) => text,
+                Err(_) => continue,
+            },
+            Ok(Message::Close(_)) | Err(_) => break,
+            Ok(_) => continue,
+        };
+        if tx.send(Cmd::Frame(generation, text)).is_err() {
+            return;
+        }
+    }
+    let _ = tx.send(Cmd::Lost(generation));
+}
+
+struct Worker {
+    handle: u32,
+    session_id: String,
+    base: String,
+    api: String,
+    auth: String,
+    core: Arc<Core>,
+    rx: UnboundedReceiver<Cmd>,
+    tx: UnboundedSender<Cmd>,
+    ui: UiSender<Ui>,
+    generation: u64,
+    writer: Option<UnboundedSender<(u64, String)>>,
+    wake: Option<tokio::time::Instant>,
+    sinks: Vec<(u64, Box<dyn Sink>)>,
+    view: SessionView,
+}
+
+impl Worker {
+    async fn run(mut self) {
+        loop {
+            let cmd = match self.wake {
+                Some(at) => tokio::select! {
+                    cmd = self.rx.recv() => cmd,
+                    () = tokio::time::sleep_until(at) => {
+                        self.wake = None;
+                        let effects = self.core.tick(now());
+                        self.deliver(effects);
+                        continue;
+                    }
+                },
+                None => self.rx.recv().await,
+            };
+            match cmd {
+                None | Some(Cmd::Close) => break,
+                Some(cmd) => self.handle(cmd),
+            }
+        }
+        self.writer = None;
+        self.core.park();
+    }
+
+    fn handle(&mut self, cmd: Cmd) {
+        match cmd {
+            Cmd::Frame(generation, text) => {
+                if generation != self.generation {
+                    return;
+                }
+                let mut frames = vec![text];
+                let mut next = None;
+                while let Ok(cmd) = self.rx.try_recv() {
+                    match cmd {
+                        Cmd::Frame(g, text) if g == self.generation => frames.push(text),
+                        Cmd::Frame(..) => {}
+                        other => {
+                            next = Some(other);
+                            break;
+                        }
+                    }
+                }
+                self.frames(frames);
+                if let Some(Cmd::Close) = next {
+                    let _ = self.tx.send(Cmd::Close);
+                } else if let Some(cmd) = next {
+                    self.handle(cmd);
+                }
+            }
+            Cmd::Opened(generation, writer) => {
+                if generation == self.generation {
+                    self.writer = Some(writer);
+                    let effects = self.core.opened();
+                    self.deliver(effects);
+                }
+            }
+            Cmd::Lost(generation) => {
+                if generation == self.generation {
+                    self.writer = None;
+                    let effects = self.core.closed(now());
+                    self.deliver(effects);
+                }
+            }
+            Cmd::SendDone(generation, id, ok) => {
+                if generation == self.generation {
+                    let effects = self.core.send_done(id, ok);
+                    self.deliver(effects);
+                }
+            }
+            Cmd::Responded(id, status, body) => {
+                let effects = self.core.responded(id, status, body);
+                self.deliver(effects);
+            }
+            Cmd::Act(f) => {
+                let effects = f(&self.core);
+                self.deliver(effects);
+            }
+            Cmd::Resize(metrics) => {
+                let effects = self.core.resize(metrics);
+                self.deliver(effects);
+                self.push();
+            }
+            Cmd::Visible(first, last) => {
+                if let Some(lines) = self.core.show_rows(first, last) {
+                    self.sinks.iter().for_each(|(_, sink)| sink.lines(&lines));
+                }
+            }
+            Cmd::Press(row, line) => {
+                let effects = self.core.press_line(row, line);
+                self.deliver(effects);
+            }
+            Cmd::Attach(id, sink) => {
+                self.sinks.push((id, sink));
+                self.push();
+            }
+            Cmd::Detach(id) => self.sinks.retain(|(sink, _)| *sink != id),
+            Cmd::Close => {}
+        }
+    }
+
+    fn frames(&mut self, frames: Vec<String>) {
+        let mut batch = Vec::new();
+        for frame in frames {
+            if frame.contains('\n') {
+                self.flush(&mut batch);
+                let effects = self.core.received(frame, now());
+                self.deliver(effects);
+            } else {
+                batch.push(frame);
+            }
+        }
+        self.flush(&mut batch);
+    }
+
+    fn flush(&mut self, batch: &mut Vec<String>) {
+        if batch.is_empty() {
+            return;
+        }
+        let effects = self.core.received_batch(batch.join("\n"), now());
+        batch.clear();
+        self.deliver(effects);
+    }
+
+    fn deliver(&mut self, effects: Vec<Effect>) {
+        for effect in effects {
+            match effect {
+                Effect::Open { after_seq } => self.open(after_seq),
+                Effect::Send { id, text } => {
+                    let sent = self.writer.as_ref().is_some_and(|writer| writer.send((id, text)).is_ok());
+                    if !sent {
+                        let effects = self.core.send_done(id, false);
+                        self.deliver(effects);
+                    }
+                }
+                Effect::Close => {
+                    self.generation += 1;
+                    self.writer = None;
+                }
+                Effect::WakeAt { at } => {
+                    self.wake = Some(tokio::time::Instant::now() + Duration::from_secs_f64((at - now()).max(0.0)));
+                }
+                Effect::Request { id, method, path, scoped, generation } => {
+                    let url = format!("{}{}", self.api, session_request_path(&self.session_id, &path, scoped));
+                    let auth = self.auth.clone();
+                    let _ = self.ui.unbounded_send(Ui::Request { handle: self.handle, id, method, url, auth, generation });
+                }
+                Effect::Changed { changed } => self.changed(changed),
+                Effect::OpenSubagent { .. } | Effect::OpenShell { .. } => {}
+            }
+        }
+    }
+
+    fn open(&mut self, after_seq: i64) {
+        self.generation += 1;
+        self.writer = None;
+        let url = socket_url(&self.base, &self.session_id, after_seq, None);
+        runtime().spawn(connect(self.generation, url, self.auth.clone(), self.tx.clone()));
+    }
+
+    // The view draws a layout only with the lines that follow it, so the two always go together.
+    fn push(&self) {
+        if self.sinks.is_empty() {
+            return;
+        }
+        let layout = self.core.transcript_layout();
+        let lines = self.core.viewport_lines();
+        for (_, sink) in &self.sinks {
+            sink.layout(&layout);
+            sink.lines(&lines);
+        }
+    }
+
+    fn changed(&mut self, changed: Changed) {
+        if changed.transcript {
+            self.push();
+        }
+        let mut view = self.view.clone();
+        if changed.chrome {
+            let chrome = self.core.chrome();
+            view.title = self.core.session_title();
+            view.connection = connection_name(self.core.connection()).into();
+            view.error = self.core.take_protocol_error().or(view.error);
+            view.status = chrome.status_label;
+            view.busy = chrome.busy;
+            view.enabled = chrome.enabled;
+        }
+        if changed.progress || changed.transcript {
+            view.replay = self.core.replay_progress().map(|p| if p.target > 0 { p.seq as f64 / p.target as f64 } else { 0.0 });
+            view.items = self.core.item_count();
+        }
+        if view != self.view {
+            self.view = view.clone();
+            let _ = self.ui.unbounded_send(Ui::View(view));
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+struct Hub(Option<UiSender<Ui>>);
+
+impl PartialEq for Hub {
+    fn eq(&self, other: &Self) -> bool {
+        match (&self.0, &other.0) {
+            (Some(a), Some(b)) => a.same_receiver(b),
+            (None, None) => true,
+            _ => false,
+        }
+    }
+}
+
+fn set_view(view: SessionView) {
+    let views = global::<Vec<SessionView>>();
+    let mut list = views.get();
+    match list.iter_mut().find(|v| v.handle == view.handle) {
+        Some(slot) => *slot = view,
+        None => list.push(view),
+    }
+    views.set(list);
+}
+
+async fn request(handle: u32, id: u64, method: String, url: String, auth: String, generation: Option<i64>) {
+    let get = method == "GET";
+    let mut request = HttpRequest::new(method, url);
+    if !auth.is_empty() {
+        request = request.header("authorization", format!("Bearer {auth}"));
+    }
+    if let Some(generation) = generation {
+        request = request.header(GENERATION_HEADER, generation.to_string());
+    }
+    if !get {
+        request = request.body(Vec::new());
+    }
+    let (status, body) = match fetch(request).await {
+        Ok(response) => (response.status(), response.text()),
+        Err(_) => (0, String::new()),
+    };
+    command(handle, Cmd::Responded(id, status, body));
+}
+
+async fn serve(mut rx: UiReceiver<Ui>) {
+    while let Some(message) = rx.next().await {
+        match message {
+            Ui::View(view) => set_view(view),
+            Ui::Request { handle, id, method, url, auth, generation } => {
+                spawn(request(handle, id, method, url, auth, generation));
+            }
+        }
+    }
+}
+
+fn hub() -> UiSender<Ui> {
+    let hub = global::<Hub>();
+    if let Some(tx) = hub.get().0 {
+        return tx;
+    }
+    let (tx, rx) = ui_channel();
+    spawn(serve(rx));
+    hub.set(Hub(Some(tx.clone())));
+    tx
+}
+
+fn nonce() -> String {
+    static COUNT: AtomicU32 = AtomicU32::new(0);
+    format!("{:x}-{:x}", nsh_core::time::unix_ms() as u64, COUNT.fetch_add(1, Ordering::Relaxed))
+}
+
+const DEFAULT_METRICS: Metrics = Metrics { cell: 7.2, line: 17.0, width: 360.0, font_size: 12.0 };
+
+/// Open sessions: each a live transcript over the gateway's WebSocket.
+#[module]
+pub struct Session;
+
+#[module]
+impl Session {
+    /// Opens a session of a saved gateway and returns its handle (the transcript view's `session` prop).
+    pub fn open(host_id: String, session_id: String, _cx: &mut ModuleCx) -> Result<u32, String> {
+        crate::gateways::load();
+        let record = crate::gateways::records().into_iter().find(|r| r.id == host_id).ok_or("No such gateway")?;
+        static NEXT: AtomicU32 = AtomicU32::new(1);
+        let handle = NEXT.fetch_add(1, Ordering::Relaxed);
+        let base = normalize_base_url(&record.base_url);
+        let core = Core::new(0, true, nonce(), DEFAULT_METRICS, None, Some(format!("{base} {session_id}")));
+        let (tx, rx) = unbounded_channel();
+        let view = SessionView { handle, connection: "connecting".into(), ..SessionView::default() };
+        set_view(view.clone());
+        let mut worker = Worker {
+            handle,
+            session_id,
+            api: record.api(),
+            base,
+            auth: record.auth_key,
+            core,
+            rx,
+            tx: tx.clone(),
+            ui: hub(),
+            generation: 0,
+            writer: None,
+            wake: None,
+            sinks: Vec::new(),
+            view,
+        };
+        registry().lock().unwrap_or_else(|p| p.into_inner()).insert(handle, tx);
+        let now_ms = nsh_core::time::unix_ms() as f64;
+        runtime().spawn(async move {
+            let core = Arc::clone(&worker.core);
+            let mut effects = core.set_wall_clock(now_ms);
+            effects.extend(core.set_navigation(true, true));
+            effects.extend(core.set_hide_thinking(false));
+            effects.extend(core.take_effects());
+            worker.deliver(effects);
+            worker.run().await;
+        });
+        Ok(handle)
+    }
+
+    /// Closes a session: its socket goes and its transcript is kept for the next open.
+    pub fn close(handle: u32, _cx: &mut ModuleCx) {
+        if let Some(tx) = registry().lock().unwrap_or_else(|p| p.into_inner()).remove(&handle) {
+            let _ = tx.send(Cmd::Close);
+        }
+        let views = global::<Vec<SessionView>>();
+        views.set(views.get().into_iter().filter(|v| v.handle != handle).collect());
+    }
+
+    /// Every open session's chrome, by handle.
+    pub fn views(_cx: &mut ModuleCx) -> Signal<Vec<SessionView>> {
+        global::<Vec<SessionView>>()
+    }
+
+    /// Sends a prompt.
+    pub fn send(handle: u32, text: String) {
+        act(handle, move |core| core.send(text, Vec::new()));
+    }
+
+    /// Stops the running turn.
+    pub fn interrupt(handle: u32) {
+        act(handle, |core| core.interrupt());
+    }
+
+    /// Reconnects now instead of waiting for the next attempt.
+    pub fn reconnect(handle: u32) {
+        act(handle, |core| core.reconnect_now());
+    }
+}

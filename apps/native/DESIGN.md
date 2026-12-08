@@ -93,3 +93,21 @@ Verified on the Android emulator (menu, submenu, sheet, both appearances) and th
 | Save in the editor | Loading button (see Gallery), then the page pops | Same |
 | Remove gateway | Platform alert (`confirm`), then the page pops | Same |
 | Pairing link typed or pasted | The key field fills, no motion; a typed link stays as typed and is cut to its address on save | Same |
+
+## Motion inventory: Session screen (step (d), first slice)
+
+The transcript is the native renderer (`wd.transcript`: the iOS Swift `UICollectionView` renderer; Android's Canvas View
+comes in step (e) and shows an empty state until then). Its motion is the renderer's own, carried over unchanged.
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| Card tap opens the session | The platform's navigation push, back gesture pops | Platform's |
+| New rows while pinned to the bottom | The renderer keeps the tail in view, no animation: the bottom is the scroll position | Same |
+| New rows while scrolled up | None: the row under the top edge holds still (anchored by key) | Same |
+| Replay of a long log | A thin progress bar under the header fills with the replay, then goes without a fade | Same |
+| Connection drops or reconnects | A status line under the header appears or goes, no motion; the spinner turns while connecting | Spinner rests |
+| Protocol error | A danger `Banner` appears above the transcript, no motion; Dismiss removes it | Same |
+| A turn starts or ends | The Stop button appears or goes in the header, no motion | Same |
+| Keyboard shows or hides | The composer rides the keyboard inset (the platform's keyboard curve) | Platform's |
+| Send | The field clears at once; the prompt appears in the transcript when the gateway echoes it | Same |
+| Send button press | Icon button press (see Gallery) | Wash only |

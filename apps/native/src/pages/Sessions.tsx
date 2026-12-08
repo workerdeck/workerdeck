@@ -36,6 +36,9 @@ function Card(props: { card: SessionCard }) {
       indent={props.card.depth > 0}
       leading={<StateMark state={props.card.state} />}
       trailing={props.card.unseen > 0 ? <Badge label={String(props.card.unseen)} tone="primary" /> : undefined}
+      onPress={() =>
+        nav.push({ name: 'session', hostId: props.card.hostId, sessionId: props.card.sessionId, title: props.card.title })
+      }
       testID={`card-${props.card.key}`}
     />
   )

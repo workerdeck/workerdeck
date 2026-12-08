@@ -33,6 +33,24 @@ test('no gateway: the empty state adds one, and its agents show', async () => {
   expect(app.shows('No gateways')).toBe(false)
 })
 
+test('a card opens its session: the composer, and the connection while the socket is down', async () => {
+  const app = await open('./App.tsx', {
+    network: {
+      'GET http://localhost:9999/v1/sessions': { body: { sessions: [lead] } },
+      'GET http://localhost:9999/v1/meta': { body: {} },
+    },
+  })
+  await app.press('role:button[Add gateway]')
+  await app.type('label:Address', 'http://localhost:9999')
+  await app.press('role:button[Save]')
+  await app.press('WD-Lead')
+  await app.waitFor('label:Message')
+  await app.waitFor('Gateway unreachable')
+  await app.press('role:button[Retry]')
+  await app.press('role:button[Back]')
+  await app.waitFor('WD-Lead')
+})
+
 test('a pasted pairing link fills the address and the key the gateway is asked with', async () => {
   const seen: string[] = []
   const answer = (request: StubRequest) => {
