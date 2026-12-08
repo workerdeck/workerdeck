@@ -1,0 +1,21 @@
+//! WorkerDeck's Rust under the TSX screens: `crates/core` (`wd-native`), imported as `wd-core`.
+
+use nsh_core::prelude::*;
+
+/// What `wd-core` exports to TSX.
+#[native_module("wd-core")]
+fn native(registry: &mut Registry) {
+    registry.module::<Core>();
+}
+
+/// The shared Rust core: wire rules, view models and the session controller.
+#[module]
+pub struct Core;
+
+#[module]
+impl Core {
+    /// The gateway protocol version this build speaks.
+    pub fn protocol_version() -> i64 {
+        wd_native::protocol::PROTOCOL_VERSION
+    }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "WorkerDeck",
+  "id": "bi.atomic.workerdeck.native",
+  "version": "0.1.0",
+  "build": 1,
+  "dependencies": {
+    "wd-core": {
+      "path": "ext/wd-core"
+    }
+  }
+}
