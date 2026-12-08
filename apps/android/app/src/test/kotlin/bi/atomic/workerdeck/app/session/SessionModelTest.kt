@@ -648,7 +648,7 @@ class SessionModelTest {
         fun caps(extra: String) =
             "{" + listOf(
                 "\"interactiveApprovals\":false", "\"permissionModes\":[]", "\"defaultPermissionMode\":\"default\"", "\"resume\":false",
-                "\"listSessions\":false", "\"contextUsage\":false", "\"mcpStatus\":false",
+                "\"contextUsage\":false", "\"mcpStatus\":false",
                 "\"mcpServerActions\":false", "\"sessionMcpServers\":false", "\"toolFilters\":\"none\"", "\"slashCommands\":false",
                 "\"skillsList\":false", "\"settingSources\":false", "\"budgets\":false", "\"attachments\":[]", "\"vfs\":false",
                 extra,

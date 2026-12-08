@@ -21,9 +21,7 @@ struct WorkerDeckApp: App {
 
   var body: some Scene {
     WindowGroup {
-      // Set UIPREVIEW to render one screen from canned data instead of the app -
-      // see UIPreviewHarness. Absent (always, outside a simulator check) this is
-      // one environment lookup at launch.
+      #if DEBUG
       if let preview = UIPreview.active {
         if UIPreview.still {
           UIPreviewHarness(variant: preview)
@@ -33,12 +31,19 @@ struct WorkerDeckApp: App {
           UIPreviewHarness(variant: preview)
         }
       } else {
-        RootView()
-          .environment(hosts)
-          .environment(unread)
-          .environment(settings)
-          .environment(bookmarks)
+        root
       }
+      #else
+      root
+      #endif
     }
+  }
+
+  private var root: some View {
+    RootView()
+      .environment(hosts)
+      .environment(unread)
+      .environment(settings)
+      .environment(bookmarks)
   }
 }

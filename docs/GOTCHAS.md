@@ -775,8 +775,7 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
 
 ## Engine adapters & capability records
 
-- **`checkAvailability` and `listSessions` take the profile's complete session environment, never
-  a delta.** `AvailabilityTracker` passes `sessionEnvFor(profile)`, the same assembly the real
+- **`checkAvailability` takes the profile's complete session environment, never a delta.** `AvailabilityTracker` passes `sessionEnvFor(profile)`, the same assembly the real
   create path produces. A delta is a plausible-looking, broken optimization: codex replaces its
   child env wholesale, so a delta strands `HOME`, `PATH` and the auth chain.
 - One engine = one `EngineAdapter` in `core/src/engines/` (capabilities, shipped catalog,

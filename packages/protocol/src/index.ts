@@ -531,7 +531,6 @@ export type EngineCapabilities = {
   defaultPermissionMode: PermissionMode
   resume: boolean
   forkSession?: boolean
-  listSessions: boolean
   contextUsage: boolean
   rateLimits: boolean
   mcpStatus: boolean
@@ -559,7 +558,6 @@ export const ENGINE_CAPABILITIES: Record<ProfileEngine, EngineCapabilities> = {
     defaultPermissionMode: 'default',
     resume: true,
     forkSession: true,
-    listSessions: true,
     contextUsage: true,
     rateLimits: true,
     mcpStatus: true,
@@ -584,7 +582,6 @@ export const ENGINE_CAPABILITIES: Record<ProfileEngine, EngineCapabilities> = {
     defaultPermissionMode: 'default',
     resume: true,
     forkSession: false,
-    listSessions: true,
     contextUsage: true,
     rateLimits: true,
     mcpStatus: true,
@@ -608,7 +605,6 @@ export const ENGINE_CAPABILITIES: Record<ProfileEngine, EngineCapabilities> = {
     defaultPermissionMode: 'default',
     resume: true,
     forkSession: false,
-    listSessions: true,
     contextUsage: true,
     rateLimits: false,
     mcpStatus: false,
@@ -631,7 +627,6 @@ export const ENGINE_CAPABILITIES: Record<ProfileEngine, EngineCapabilities> = {
     defaultPermissionMode: 'default',
     resume: false,
     forkSession: false,
-    listSessions: false,
     contextUsage: false,
     rateLimits: false,
     mcpStatus: true,

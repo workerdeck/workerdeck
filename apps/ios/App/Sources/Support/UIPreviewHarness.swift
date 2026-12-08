@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 import WorkerDeckCore
 import WorkerDeckKit
@@ -735,3 +736,4 @@ private struct CoreExtrasPreview: View {
     }
   }
 }
+#endif
