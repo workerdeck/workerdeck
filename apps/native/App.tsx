@@ -9,7 +9,7 @@ function App() {
     <View class="flex-1 items-center justify-center gap-4 bg-background">
       <Text class="text-foreground">WorkerDeck</Text>
       <Text class="text-fg-3">Protocol {Core.protocolVersion()}</Text>
-      <Probe text="Drawn by Swift" style={{ width: 240, height: 44 }} />
+      <Probe text="Drawn natively" style={{ width: 240, height: 44 }} />
     </View>
   );
 }

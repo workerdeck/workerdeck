@@ -1653,4 +1653,10 @@ far:
   target being built (device, simulator, Catalyst), and `src/ios.rs` registers them with `#[native_components(ios)]`.
   They hand Rust a retained `UIView` through `@_cdecl` functions. `nsh check` on macOS never compiles them: use
   `cargo build --target aarch64-apple-ios-sim` in `ext/wd-core`.
+- Java views live in `ext/wd-core/android/src/`; on an Android build `build.rs` compiles them with the JDK's `javac`
+  (`JAVA_HOME`: Android Studio's `jbr`) against the newest SDK `android.jar` into `android/build/wd-native.jar`
+  (gitignored), which `[package.metadata.nsh.android] libraries` names. `src/android.rs` registers them with
+  `#[native_components(android)]` and loads each class through the context's class loader. Plain Java, no Kotlin: a
+  Kotlin jar would need `kotlin-stdlib.jar` listed too. `cargo check --target aarch64-linux-android` needs the NDK
+  toolchain; `nsh run --target android` is the check.
 - Props, events and commands cross as JSON: pass ids, never transcript data.

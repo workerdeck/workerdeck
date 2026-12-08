@@ -28,3 +28,12 @@ mod ios;
 fn components(components: &nsh_platform_ios::Components) {
     ios::register(components);
 }
+
+#[cfg(target_os = "android")]
+mod android;
+
+#[cfg(target_os = "android")]
+#[native_components(android)]
+fn components(components: &nsh::Components) {
+    android::register(components);
+}
