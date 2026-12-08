@@ -2,7 +2,7 @@ import type { ModelCatalog } from '../adapter.ts'
 
 // The binary's embedded model table is the truth about reasoning efforts, not the SDK's stale `ModelReasoningEffort` union.
 export const CODEX_CATALOG: ModelCatalog = {
-  provenance: 'embedded model presets of @openai/codex@0.170.0 (darwin-arm64 binary), re-extracted 2026-11-19',
+  provenance: 'embedded model presets of @openai/codex@0.174.0 (darwin-arm64 binary), re-extracted 2026-12-09',
   defaultModel: 'gpt-6.2-sol',
   models: [
     {

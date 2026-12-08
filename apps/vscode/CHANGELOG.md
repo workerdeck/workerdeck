@@ -30,6 +30,7 @@ gateway and protocol it talks to.
 
 ### Changed
 
+- Claude sessions run on Claude Code 2.1.337 (agent SDK 0.3.337), Codex sessions on codex 0.174.
 - **Clients create agents only.** Every create form makes a named agent, and an agent keeps its name.
 - **The list always groups by project.** The Group selector, custom groups and the gateway and
   adapter sorts are gone; the list sorts by recent, name or state.
