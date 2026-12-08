@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { WorkerDeckClient } from '@workerdeck/client'
-import { archivedView, isHistorical, type ArchivedView, type SessionAddress, type SessionInfo } from '@workerdeck/protocol'
+import { pastView, isHistorical, type PastView, type SessionAddress, type SessionInfo } from '@workerdeck/protocol'
 
 type Current = { conversation?: number; retired?: boolean }
 
 // A past conversation's banner: when it ran, and the session's current conversation to go back to, read once per address.
-export function useArchivedView(
+export function usePastView(
   client: WorkerDeckClient,
   address: SessionAddress | undefined,
   info: Pick<SessionInfo, 'transcript' | 'createdAt'> | undefined,
-): ArchivedView | undefined {
+): PastView | undefined {
   const [current, setCurrent] = useState<Current | undefined>()
   const id = address?.id
   const conversation = address?.conversation
@@ -34,7 +34,7 @@ export function useArchivedView(
   }, [client, id, conversation, historical])
 
   return useMemo(
-    () => (id === undefined ? undefined : archivedView({ id, ...(conversation === undefined ? {} : { conversation }) }, info, current)),
+    () => (id === undefined ? undefined : pastView({ id, ...(conversation === undefined ? {} : { conversation }) }, info, current)),
     [id, conversation, info, current],
   )
 }

@@ -7,7 +7,7 @@ import { refuseUpgrade } from '../lib/http.ts'
 import { parseSessionRoute } from '../lib/parse-route.ts'
 import { entryInfo, historyEvents } from './conversations.ts'
 import { sessionInfoOf } from './session-lookup.ts'
-import { attachArchive, attachClient } from './ws.ts'
+import { attachPast, attachClient } from './ws.ts'
 
 // The scope check runs on what is already known before the wake, because waking rebuilds a runner and reconnects
 // MCP, which is not for someone about to get a 404; and again on the live runner, which is the one being attached.
@@ -45,7 +45,7 @@ export async function upgradeSession(
       lastSeq: events?.at(-1)?.seq ?? 0,
       ...(history?.transcript ? { transcript: history.transcript } : {}),
     }
-    wss.handleUpgrade(req, socket, head, (ws) => attachArchive(ctx, ws, info, events, req))
+    wss.handleUpgrade(req, socket, head, (ws) => attachPast(ctx, ws, info, events, req))
     return
   }
   const known = await sessionInfoOf(ctx, route.id)

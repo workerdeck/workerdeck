@@ -221,9 +221,9 @@ final class CoreSessionDriver: NSObject, URLSessionWebSocketDelegate, @unchecked
 
   func hostImage(_ path: String) -> HostImageFetch { session.hostImagePath(sessionId: sessionId, path: path) }
 
-  func archivedView(conversationsBody: String?) -> ArchivedView? {
+  func pastView(conversationsBody: String?) -> PastView? {
     let now = Date()
-    return session.archivedView(
+    return session.pastView(
       conversationsBody: conversationsBody, nowMs: now.timeIntervalSince1970 * 1000,
       offsetMinutes: Int32(TimeZone.current.secondsFromGMT(for: now) / 60))
   }

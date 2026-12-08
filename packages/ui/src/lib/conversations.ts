@@ -1,6 +1,6 @@
 import { unconfirmedInputOf, WorkerDeckError, type WorkerDeckClient } from '@workerdeck/client'
 import type {
-  ArchivedView,
+  PastView,
   ConversationRow,
   ConversationsResponse,
   NewConversationRequest,
@@ -16,7 +16,7 @@ export type ConversationRowText = {
   current: boolean
 }
 
-export type ArchivedBannerText = {
+export type PastBannerText = {
   headline: string
   note?: string
 }
@@ -74,7 +74,7 @@ export function conversationRowText(row: ConversationRow, now = Date.now(), loca
   }
 }
 
-export function archivedBannerText(view: ArchivedView, locale?: string): ArchivedBannerText {
+export function pastBannerText(view: PastView, locale?: string): PastBannerText {
   const headline = `Past conversation · ${conversationDate(view.at, locale)}`
   const notes = [view.kind === 'deleted' ? 'Closed' : undefined, view.unavailable ? 'Transcript unavailable' : undefined].filter(
     (note): note is string => note !== undefined,

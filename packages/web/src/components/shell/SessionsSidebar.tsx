@@ -56,7 +56,7 @@ import {
   type ConversationRecovery,
   type GroupTarget,
 } from '@workerdeck/ui'
-import { Archive, ChevronDown, FolderPlus, Layers, RefreshCw, Search } from 'lucide-react'
+import { ChevronDown, FolderPlus, History, Layers, RefreshCw, Search } from 'lucide-react'
 import { NewAgentDialog } from '@/components/NewAgentDialog.tsx'
 import { NewProjectDialog } from '@/components/NewProjectDialog.tsx'
 import { ConversationsDialog, PastAgentsDialog, type ConversationsTarget } from '@/components/ConversationsDialog.tsx'
@@ -449,7 +449,7 @@ export function SessionsSidebar() {
             <FolderPlus className="size-3.5 text-fg-3" /> New project…
           </MenuItem>
           <MenuItem onClick={() => setPastAgents(true)}>
-            <Archive className="size-3.5 text-fg-3" /> Past agents…
+            <History className="size-3.5 text-fg-3" /> Past agents…
           </MenuItem>
         </MenuContent>
       </Menu>

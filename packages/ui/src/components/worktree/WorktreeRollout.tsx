@@ -1,13 +1,13 @@
 import { errorMessage } from '@workerdeck/protocol'
-import type { WorktreeArchivePreflight, WorktreeInventory } from '@workerdeck/protocol'
+import type { WorktreeRemovePreflight, WorktreeInventory } from '@workerdeck/protocol'
 import { useCallback, useEffect, useState } from 'react'
 import { Spinner } from '../ui/Spinner.tsx'
-import { WorktreeList, type WorktreeArchiveStep } from './WorktreeList.tsx'
+import { WorktreeList, type WorktreeRemoveStep } from './WorktreeList.tsx'
 
 export interface WorktreeSource {
   worktrees(project: string): Promise<WorktreeInventory>
-  worktreeArchivePreflight(project: string, path: string): Promise<WorktreeArchivePreflight>
-  archiveWorktree(project: string, path: string): Promise<WorktreeArchivePreflight | undefined>
+  worktreeRemovePreflight(project: string, path: string): Promise<WorktreeRemovePreflight>
+  removeWorktree(project: string, path: string): Promise<WorktreeRemovePreflight | undefined>
 }
 
 export interface WorktreeRolloutProps {
@@ -19,7 +19,7 @@ export interface WorktreeRolloutProps {
 export function WorktreeRollout({ source, project, className }: WorktreeRolloutProps) {
   const [inventory, setInventory] = useState<WorktreeInventory>()
   const [error, setError] = useState<string>()
-  const [step, setStep] = useState<WorktreeArchiveStep>()
+  const [step, setStep] = useState<WorktreeRemoveStep>()
 
   const load = useCallback(async () => {
     setError(undefined)
@@ -35,10 +35,10 @@ export function WorktreeRollout({ source, project, className }: WorktreeRolloutP
     void load()
   }, [load])
 
-  const archive = async (path: string) => {
+  const remove = async (path: string) => {
     setStep({ kind: 'checking', path })
     try {
-      const preflight = await source.worktreeArchivePreflight(project, path)
+      const preflight = await source.worktreeRemovePreflight(project, path)
       setStep({ kind: preflight.refusals.length ? 'refused' : 'confirm', preflight })
       if (preflight.refusals.length) {
         await load()
@@ -49,9 +49,9 @@ export function WorktreeRollout({ source, project, className }: WorktreeRolloutP
   }
 
   const confirm = async (path: string) => {
-    setStep({ kind: 'archiving', path })
+    setStep({ kind: 'removing', path })
     try {
-      const refused = await source.archiveWorktree(project, path)
+      const refused = await source.removeWorktree(project, path)
       setStep(refused ? { kind: 'refused', preflight: refused } : undefined)
       await load()
     } catch (err) {
@@ -72,7 +72,7 @@ export function WorktreeRollout({ source, project, className }: WorktreeRolloutP
         <WorktreeList
           worktrees={inventory.worktrees}
           step={step}
-          onArchive={(path) => void archive(path)}
+          onRemove={(path) => void remove(path)}
           onConfirm={(path) => void confirm(path)}
           onCancel={() => setStep(undefined)}
           onRefresh={() => void load()}

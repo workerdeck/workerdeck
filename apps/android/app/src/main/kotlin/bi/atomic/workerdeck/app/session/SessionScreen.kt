@@ -137,7 +137,7 @@ fun SessionScreen(
             var extrasSheet by rememberSaveable { mutableStateOf<ExtrasSheet?>(null) }
             val extras by model.extras.collectAsStateWithLifecycle()
             val chrome = ui.chrome
-            val past by model.conversation.collectAsStateWithLifecycle()
+            val conversationView by model.conversation.collectAsStateWithLifecycle()
             val actionError by model.actionError.collectAsStateWithLifecycle()
             val discard by model.discard.collectAsStateWithLifecycle()
             val settleCut by model.settleCut.collectAsStateWithLifecycle()
@@ -185,8 +185,8 @@ fun SessionScreen(
                     }
                 }
                 ConversationBars(
-                    archived = past.archived.takeIf { readOnly },
-                    notice = past.notice.takeIf { !readOnly },
+                    past = conversationView.past.takeIf { readOnly },
+                    notice = conversationView.notice.takeIf { !readOnly },
                     onGoToCurrent = onGoToCurrent,
                     onSettle = { model.settle(it) },
                     onRetryStart = model::retryStart,
@@ -199,7 +199,7 @@ fun SessionScreen(
                 }
                 if (ui.rows.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        if (ui.progress == null && past.archived?.unavailable == true) {
+                        if (ui.progress == null && conversationView.past?.unavailable == true) {
                             Text("Transcript unavailable", style = MaterialTheme.typography.bodyMedium, color = Wd.colors.secondary)
                         } else if (ui.progress == null && ui.connection == ConnectionState.LIVE && !readOnly) {
                             EmptyState(extras.cwd ?: chrome?.cwd, ui.canRunShell)

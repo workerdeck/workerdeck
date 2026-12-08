@@ -34,7 +34,7 @@ export type WorktreeInventory = {
   worktrees: WorktreeEntry[]
 }
 
-export type WorktreeArchiveRefusal =
+export type WorktreeRemoveRefusal =
   | 'primary'
   | 'dirty'
   | 'untracked'
@@ -45,13 +45,13 @@ export type WorktreeArchiveRefusal =
   | 'locked'
   | 'prunable'
 
-export type WorktreeArchivePreflight = {
+export type WorktreeRemovePreflight = {
   path: string
-  refusals: WorktreeArchiveRefusal[]
+  refusals: WorktreeRemoveRefusal[]
   ignored: string[]
   branch?: string
   unmergedCommits?: number
 }
 
-export type WorktreeArchiveRequest = { project: string; path: string }
+export type WorktreeRemoveRequest = { project: string; path: string }
 

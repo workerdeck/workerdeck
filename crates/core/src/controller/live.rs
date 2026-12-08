@@ -15,7 +15,7 @@ use crate::transcript::{
 };
 use crate::vm::composer_lists::{Skill, SlashCommand, skills, slash_commands};
 use crate::vm::conversations::{
-    ArchivedView, CurrentConversation, SessionAddress, archived_view, clear_context_offered, new_conversation_gate,
+    PastView, CurrentConversation, SessionAddress, past_view, clear_context_offered, new_conversation_gate,
 };
 use crate::vm::pickers::{ModePicker, ModelPicker, PickerSource, mode_picker, model_picker};
 use crate::vm::prompt::{Prompt, PromptBody, Selection, ShellRequest, answered_input, prompt_for, shell_proposal_input, shell_proposal_of};
@@ -370,9 +370,9 @@ impl LiveSession {
     }
 
     // `current` is the session's own conversations list once read: None never calls the session closed.
-    pub fn archived_view(&self, current: Option<&CurrentConversation>) -> Option<ArchivedView> {
+    pub fn past_view(&self, current: Option<&CurrentConversation>) -> Option<PastView> {
         let info = self.session_info()?;
-        archived_view(&SessionAddress { id: info.id.clone(), conversation: self.history }, Some(info), current)
+        past_view(&SessionAddress { id: info.id.clone(), conversation: self.history }, Some(info), current)
     }
 
     pub fn historical(&self) -> bool {

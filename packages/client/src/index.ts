@@ -1,7 +1,7 @@
 import type {
   AgentFace,
-  WorktreeArchivePreflight,
-  WorktreeArchiveRequest,
+  WorktreeRemovePreflight,
+  WorktreeRemoveRequest,
   WorktreeInventory,
   AgentResponse,
   CompleteAccountRequest,
@@ -414,20 +414,20 @@ export class WorkerDeckClient {
     return await this.#call('GET', `/worktrees${query({ project })}`)
   }
 
-  async worktreeArchivePreflight(project: string, path: string): Promise<WorktreeArchivePreflight> {
-    return await this.#call('GET', `/worktrees/archive${query({ project, path })}`)
+  async worktreeRemovePreflight(project: string, path: string): Promise<WorktreeRemovePreflight> {
+    return await this.#call('GET', `/worktrees/remove${query({ project, path })}`)
   }
 
   // Resolves the fresh preflight when the worktree changed since it was checked and the gateway refused.
-  async archiveWorktree(project: string, path: string): Promise<WorktreeArchivePreflight | undefined> {
-    const body: WorktreeArchiveRequest = { project, path }
+  async removeWorktree(project: string, path: string): Promise<WorktreeRemovePreflight | undefined> {
+    const body: WorktreeRemoveRequest = { project, path }
     try {
-      await this.#call('POST', '/worktrees/archive', body)
+      await this.#call('POST', '/worktrees/remove', body)
       return undefined
     } catch (error) {
       const preflight = error instanceof WorkerDeckError && error.status === 409 ? error.body?.preflight : undefined
       if (preflight && typeof preflight === 'object') {
-        return preflight as WorktreeArchivePreflight
+        return preflight as WorktreeRemovePreflight
       }
       throw error
     }

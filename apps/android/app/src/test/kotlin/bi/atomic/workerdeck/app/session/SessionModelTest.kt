@@ -1,7 +1,7 @@
 package bi.atomic.workerdeck.app.session
 
 import bi.atomic.workerdeck.app.gateway.Transport
-import bi.atomic.workerdeck.core.ffi.ArchivedKind
+import bi.atomic.workerdeck.core.ffi.PastKind
 import bi.atomic.workerdeck.core.ffi.AttachmentStatus
 import bi.atomic.workerdeck.core.ffi.ConnectionState
 import bi.atomic.workerdeck.core.ffi.Gutter
@@ -251,9 +251,9 @@ class SessionModelTest {
         assertEquals(2L, transport.histories.single())
         val (socket, listener) = transport.open()
         listener.onMessage(socket, LIVE_AGENT)
-        eventually("the archived view") { model.conversation.value.archived != null }
-        val view = model.conversation.value.archived!!
-        assertEquals(ArchivedKind.PAST, view.kind)
+        eventually("the past view") { model.conversation.value.past != null }
+        val view = model.conversation.value.past!!
+        assertEquals(PastKind.PAST, view.kind)
         assertEquals(3L, view.current)
         assertTrue(model.ui.value.chrome!!.historical)
         assertEquals(null, model.conversation.value.notice)
@@ -270,7 +270,7 @@ class SessionModelTest {
         eventually("a socket") { transport.sockets.isNotEmpty() }
         val (socket, listener) = transport.open()
         listener.onMessage(socket, LIVE_AGENT)
-        eventually("the archived view") { model.conversation.value.archived != null }
+        eventually("the past view") { model.conversation.value.past != null }
         assertEquals(false, model.ui.value.chrome!!.canNewConversation)
         model.close()
     }

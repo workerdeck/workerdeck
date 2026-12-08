@@ -22,16 +22,16 @@ pub fn address_of(id: String, conversation: Option<i64>, current: Option<i64>) -
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum ArchivedKind {
+pub enum PastKind {
     Past,
     Deleted,
 }
 
 // `banner` is "Past conversation · <date>", `note` adds "Closed" and/or "Transcript unavailable" (the web's
-// `archivedBannerText`); `current` is the session's current conversation, Go to current's target, while it lives on.
+// `pastBannerText`); `current` is the session's current conversation, Go to current's target, while it lives on.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct ArchivedView {
-    pub kind: ArchivedKind,
+pub struct PastView {
+    pub kind: PastKind,
     pub banner: String,
     pub note: Option<String>,
     pub at_ms: f64,
@@ -39,13 +39,13 @@ pub struct ArchivedView {
     pub unavailable: bool,
 }
 
-impl ArchivedView {
-    pub(crate) fn of(view: &vm::ArchivedView, now_ms: f64, offset_minutes: i32) -> Self {
-        let (banner, note) = vm::archived_banner(view, now_ms, offset_minutes);
-        ArchivedView {
+impl PastView {
+    pub(crate) fn of(view: &vm::PastView, now_ms: f64, offset_minutes: i32) -> Self {
+        let (banner, note) = vm::past_banner(view, now_ms, offset_minutes);
+        PastView {
             kind: match view.kind {
-                vm::ArchivedKind::Past => ArchivedKind::Past,
-                vm::ArchivedKind::Deleted => ArchivedKind::Deleted,
+                vm::PastKind::Past => PastKind::Past,
+                vm::PastKind::Deleted => PastKind::Deleted,
             },
             banner,
             note,

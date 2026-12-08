@@ -41,7 +41,7 @@ export {
   seedFromSessionInfo,
   shellRowText,
 } from './lib/transcript.ts'
-export { conversationReadOnly, useArchivedView } from './hooks/use-archived-view.ts'
+export { conversationReadOnly, usePastView } from './hooks/use-past-view.ts'
 export type { ProducedFileRef, ShellItem, ToolResultImageRef, TranscriptItem, TranscriptState } from './lib/transcript.ts'
 export { recapLine, summarizeSince, type RecapInput, type RecapSummary } from './lib/recap.ts'
 export { useShellTerminal } from './hooks/use-shell-terminal.ts'

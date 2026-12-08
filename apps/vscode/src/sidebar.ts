@@ -613,7 +613,7 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
     await this.#model.refresh()
   }
 
-  // The panel showing the agent stays on its last conversation, which turns into a read-only archive.
+  // The panel showing the agent stays on its last conversation, which turns into a read-only past conversation.
   async #deleteAgent(hostId: string, info: SessionInfo): Promise<void> {
     const agent = info.agent
     if (!agent) {

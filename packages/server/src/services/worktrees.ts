@@ -2,8 +2,8 @@ import { basename } from 'node:path'
 import {
   agentRef,
   type SessionInfo,
-  type WorktreeArchivePreflight,
-  type WorktreeArchiveRefusal,
+  type WorktreeRemovePreflight,
+  type WorktreeRemoveRefusal,
   type WorktreeEntry,
   type WorktreeHome,
   type WorktreeInventory,
@@ -51,14 +51,14 @@ export class WorktreeService {
     }
   }
 
-  async preflight(project: string, path: string): Promise<WorktreeArchivePreflight> {
+  async preflight(project: string, path: string): Promise<WorktreeRemovePreflight> {
     const occupants = await this.#occupants(project)
     const view = await this.#view(occupants.project, true)
     const target = findListed(view, path)
     const paths = view.worktrees.map((entry) => entry.path)
     const entry = this.#entry(target, paths, occupants)
-    const refusals: WorktreeArchiveRefusal[] = []
-    const add = (refusal: WorktreeArchiveRefusal, when: boolean | undefined): void => {
+    const refusals: WorktreeRemoveRefusal[] = []
+    const add = (refusal: WorktreeRemoveRefusal, when: boolean | undefined): void => {
       if (when) {
         refusals.push(refusal)
       }
@@ -91,10 +91,10 @@ export class WorktreeService {
     }
   }
 
-  async archive(project: string, path: string): Promise<void> {
+  async remove(project: string, path: string): Promise<void> {
     const preflight = await this.preflight(project, path)
     if (preflight.refusals.length > 0) {
-      fail(409, `the worktree cannot be archived: ${preflight.refusals.join(', ')}`, undefined, { preflight })
+      fail(409, `the worktree cannot be removed: ${preflight.refusals.join(', ')}`, undefined, { preflight })
     }
     const key = realpathOrUndefined(project) ?? project
     const view = await this.#view(key, false)

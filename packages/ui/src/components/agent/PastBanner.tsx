@@ -1,19 +1,19 @@
-import type { ArchivedView } from '@workerdeck/protocol'
+import type { PastView } from '@workerdeck/protocol'
 import { History } from 'lucide-react'
-import { archivedBannerText } from '../../lib/conversations.ts'
+import { pastBannerText } from '../../lib/conversations.ts'
 import { Button } from '../ui/Button.tsx'
 
-export type ArchivedBannerProps = {
-  view: ArchivedView
+export type PastBannerProps = {
+  view: PastView
   onGoToCurrent?: (conversation: number) => void
   locale?: string
 }
 
-export function ArchivedBanner({ view, onGoToCurrent, locale }: ArchivedBannerProps) {
-  const { headline, note } = archivedBannerText(view, locale)
+export function PastBanner({ view, onGoToCurrent, locale }: PastBannerProps) {
+  const { headline, note } = pastBannerText(view, locale)
   const current = view.current
   return (
-    <div className="px-3 pt-2" data-slot="archived-banner">
+    <div className="px-3 pt-2" data-slot="past-banner">
       <div
         role="status"
         className="mx-auto flex w-full max-w-[var(--wd-transcript-max-width)] items-center gap-2 rounded-md border border-border bg-surface px-3 py-1.5 text-body-sm text-fg-2"

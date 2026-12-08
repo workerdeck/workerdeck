@@ -22,13 +22,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import bi.atomic.workerdeck.app.ui.Wd
 import bi.atomic.workerdeck.core.ffi.ConversationNotice
-import bi.atomic.workerdeck.core.ffi.ArchivedView
+import bi.atomic.workerdeck.core.ffi.PastView
 
 // The conversation lines above a transcript: a past conversation's banner, a first message whose delivery is unknown,
 // and a new conversation that did not start.
 @Composable
 fun ConversationBars(
-    archived: ArchivedView?,
+    past: PastView?,
     notice: ConversationNotice?,
     onGoToCurrent: (() -> Unit)?,
     onSettle: (Boolean) -> Unit,
@@ -36,8 +36,8 @@ fun ConversationBars(
 ) {
     val colors = Wd.colors
     val small = MaterialTheme.typography.bodySmall
-    archived?.let { view ->
-        Bar("archived-banner") {
+    past?.let { view ->
+        Bar("past-banner") {
             Text("↺", style = small, color = colors.secondary)
             Column(Modifier.weight(1f)) {
                 Text(view.banner, style = small, color = colors.secondary)

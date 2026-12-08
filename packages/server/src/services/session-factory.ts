@@ -457,7 +457,7 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
   }
 }
 
-// The engine store the session's conversation lives in, fixed at create: an archive reads it there whatever the
+// The engine store the session's conversation lives in, fixed at create: a past conversation reads it there whatever the
 // profile says later. Provider sessions keep no engine store.
 function withEngineHome(
   config: SessionRunnerConfig,

@@ -425,10 +425,10 @@ fn face_fn(fn_name: &str, a: &Args) -> Value {
 
 fn conversations_fn(fn_name: &str, a: &Args) -> Value {
     match fn_name {
-        "archivedView" => {
+        "pastView" => {
             let address: SessionAddress = a.get(0);
             let current: Option<CurrentConversation> = a.opt(2);
-            out(conversations::archived_view(&address, Some(&a.info(1)), current.as_ref()))
+            out(conversations::past_view(&address, Some(&a.info(1)), current.as_ref()))
         }
         "newConversationGate" => out(conversations::new_conversation_gate(Some(&a.info(0)))),
         "clearContextOffered" => out(conversations::clear_context_offered(&a.info(0))),

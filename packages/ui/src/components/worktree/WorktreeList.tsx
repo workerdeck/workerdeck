@@ -1,13 +1,13 @@
 import { useState } from 'react'
-import type { WorktreeArchivePreflight, WorktreeArchiveRefusal, WorktreeEntry, WorktreeHome } from '@workerdeck/protocol'
-import { Archive, GitBranch, Lock, RefreshCw, Users, X } from 'lucide-react'
+import type { WorktreeRemovePreflight, WorktreeRemoveRefusal, WorktreeEntry, WorktreeHome } from '@workerdeck/protocol'
+import { GitBranch, Lock, RefreshCw, Trash2, Users, X } from 'lucide-react'
 import { Button } from '../ui/Button.tsx'
 import { Spinner } from '../ui/Spinner.tsx'
 import { Tip } from '../ui/Tooltip.tsx'
 import { cn } from '../../lib/utils.ts'
 
-export const WORKTREE_REFUSAL_TEXT: Record<WorktreeArchiveRefusal, string> = {
-  primary: 'the primary worktree is never archived',
+export const WORKTREE_REFUSAL_TEXT: Record<WorktreeRemoveRefusal, string> = {
+  primary: 'the primary worktree is never removed',
   dirty: 'it has uncommitted changes',
   untracked: 'it has untracked files',
   'unreferenced-head': 'its HEAD is on no branch or tag, so its commits would be lost',
@@ -58,32 +58,32 @@ export function worktreeHomesText(homes: readonly WorktreeHome[], shells: number
   return parts.length ? parts.join(' · ') : undefined
 }
 
-export function worktreeKeepText(preflight: WorktreeArchivePreflight): string {
+export function worktreeKeepText(preflight: WorktreeRemovePreflight): string {
   const count = preflight.unmergedCommits
   const unmerged = count ? `, ${count} commit${count === 1 ? '' : 's'} not in the primary` : count === undefined ? ', merge state unknown' : ''
   return preflight.branch ? `Branch ${preflight.branch} is kept${unmerged}.` : 'Detached, no branch to keep.'
 }
 
-export type WorktreeArchiveStep =
+export type WorktreeRemoveStep =
   | { kind: 'checking'; path: string }
-  | { kind: 'refused'; preflight: WorktreeArchivePreflight }
-  | { kind: 'confirm'; preflight: WorktreeArchivePreflight }
-  | { kind: 'archiving'; path: string }
+  | { kind: 'refused'; preflight: WorktreeRemovePreflight }
+  | { kind: 'confirm'; preflight: WorktreeRemovePreflight }
+  | { kind: 'removing'; path: string }
   | { kind: 'failed'; path: string; error: string }
 
 export interface WorktreeListProps {
   worktrees: readonly WorktreeEntry[]
-  step?: WorktreeArchiveStep
-  onArchive?: (path: string) => void
+  step?: WorktreeRemoveStep
+  onRemove?: (path: string) => void
   onConfirm?: (path: string) => void
   onCancel?: () => void
   onRefresh?: () => void
   className?: string
 }
 
-export function WorktreeList({ worktrees, step, onArchive, onConfirm, onCancel, onRefresh, className }: WorktreeListProps) {
+export function WorktreeList({ worktrees, step, onRemove, onConfirm, onCancel, onRefresh, className }: WorktreeListProps) {
   const stepPath = step ? ('preflight' in step ? step.preflight.path : step.path) : undefined
-  const busy = step?.kind === 'checking' || step?.kind === 'archiving'
+  const busy = step?.kind === 'checking' || step?.kind === 'removing'
   return (
     <ul data-slot="worktree-list" className={cn('flex flex-col', className)}>
       {worktrees.map((entry) => {
@@ -97,19 +97,19 @@ export function WorktreeList({ worktrees, step, onArchive, onConfirm, onCancel, 
                 <span className="min-w-0 flex-1 truncate text-fg-4">{entry.branch ?? entry.head?.slice(0, 7) ?? 'detached'}</span>
                 <WorktreeGlyphs entry={entry} />
               </Tip>
-              {!entry.primary && onArchive && !own ? (
+              {!entry.primary && onRemove && !own ? (
                 <button
                   type="button"
-                  aria-label={`Archive ${entry.name}`}
-                  title="Archive this worktree"
+                  aria-label={`Remove ${entry.name}`}
+                  title="Remove this worktree"
                   disabled={busy}
                   onClick={(event) => {
                     event.stopPropagation()
-                    onArchive(entry.path)
+                    onRemove(entry.path)
                   }}
                   className="shrink-0 px-1 leading-none text-fg-4 opacity-0 outline-none group-hover/wt:opacity-100 hover:text-fg-1 focus-visible:opacity-100 pointer-coarse:opacity-100 disabled:opacity-0"
                 >
-                  <Archive className="size-3" />
+                  <Trash2 className="size-3" />
                 </button>
               ) : null}
               {entry.primary && onRefresh ? (
@@ -128,7 +128,7 @@ export function WorktreeList({ worktrees, step, onArchive, onConfirm, onCancel, 
                 </button>
               ) : null}
             </div>
-            {own ? <ArchiveStep step={own} onConfirm={onConfirm} onCancel={onCancel} /> : null}
+            {own ? <RemoveStep step={own} onConfirm={onConfirm} onCancel={onCancel} /> : null}
           </li>
         )
       })}
@@ -174,13 +174,13 @@ function WorktreeTip({ entry }: { entry: WorktreeEntry }) {
   )
 }
 
-function ArchiveStep({ step, onConfirm, onCancel }: { step: WorktreeArchiveStep; onConfirm?: (path: string) => void; onCancel?: () => void }) {
+function RemoveStep({ step, onConfirm, onCancel }: { step: WorktreeRemoveStep; onConfirm?: (path: string) => void; onCancel?: () => void }) {
   const line = 'flex items-start gap-1.5 py-0.5 pr-1.5 pl-7 text-micro'
-  if (step.kind === 'checking' || step.kind === 'archiving') {
+  if (step.kind === 'checking' || step.kind === 'removing') {
     return (
       <div className={cn(line, 'text-fg-3')}>
         <Spinner className="size-[11px]" />
-        {step.kind === 'checking' ? 'Checking…' : 'Archiving…'}
+        {step.kind === 'checking' ? 'Checking…' : 'Removing…'}
       </div>
     )
   }
@@ -202,20 +202,20 @@ function ArchiveStep({ step, onConfirm, onCancel }: { step: WorktreeArchiveStep;
     const reasons = preflight.refusals.map((refusal) => WORKTREE_REFUSAL_TEXT[refusal]).join('; ')
     return (
       <div className={cn(line, 'text-fg-3')}>
-        <span className="min-w-0 flex-1">Not archived: {reasons}</span>
+        <span className="min-w-0 flex-1">Not removed: {reasons}</span>
         {dismiss}
       </div>
     )
   }
-  return <ArchiveConfirm key={preflight.path} preflight={preflight} onConfirm={onConfirm} onCancel={onCancel} />
+  return <RemoveConfirm key={preflight.path} preflight={preflight} onConfirm={onConfirm} onCancel={onCancel} />
 }
 
-function ArchiveConfirm({
+function RemoveConfirm({
   preflight,
   onConfirm,
   onCancel,
 }: {
-  preflight: WorktreeArchivePreflight
+  preflight: WorktreeRemovePreflight
   onConfirm?: (path: string) => void
   onCancel?: () => void
 }) {
@@ -248,7 +248,7 @@ function ArchiveConfirm({
       ) : null}
       <span className="flex justify-end gap-1">
         <Button variant="destructive" size="xs" onClick={() => onConfirm?.(preflight.path)}>
-          Archive
+          Remove
         </Button>
         <Button variant="ghost" size="xs" onClick={onCancel}>
           Cancel

@@ -45,7 +45,7 @@ name: two repos are both called `api`, and renaming one must not empty a saved f
 A linked worktree maps its project root to the primary checkout, keeping sessions in one
 project group. A marker in a subfolder keeps its relative position; the name and icon still
 come from the marker found in that checkout. A marker above the repository is not found from
-a central worktree. See [Worktrees](../worktrees/) for the inventory, setup and archive rules.
+a central worktree. See [Worktrees](../worktrees/) for the inventory, setup and removal rules.
 
 It is stamped at serve time and never persisted, so editing the file reaches every session
 within the cache TTL (30s) with no restart and no migration of stored records.

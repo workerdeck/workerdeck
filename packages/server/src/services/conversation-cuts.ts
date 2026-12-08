@@ -554,21 +554,21 @@ export class ConversationCuts {
 
   async #capture(id: string, record: SessionRecord | null, n: number): Promise<ConversationEntry> {
     const ctx = this.#ctx
-    const archive = await ctx.parking.capture(id)
-    if (!archive) {
+    const captured = await ctx.parking.capture(id)
+    if (!captured) {
       fail(500, 'the session has nothing to capture')
     }
-    const { info } = archive
+    const { info } = captured
     const engine = engineOf(info)
-    const running = record?.running ?? durableConfig(archive.config)
+    const running = record?.running ?? durableConfig(captured.config)
     return {
       n,
       engine,
-      ...(archive.profile ? { profile: archive.profile } : {}),
-      ...(archive.home ? { engineHome: archive.home } : {}),
+      ...(captured.profile ? { profile: captured.profile } : {}),
+      ...(captured.home ? { engineHome: captured.home } : {}),
       cwd: info.cwd,
-      ...(archive.engineSessionId ? { engineSessionId: archive.engineSessionId } : {}),
-      ...(engine === 'provider' && archive.snapshot ? { snapshot: archive.snapshot } : {}),
+      ...(captured.engineSessionId ? { engineSessionId: captured.engineSessionId } : {}),
+      ...(engine === 'provider' && captured.snapshot ? { snapshot: captured.snapshot } : {}),
       running,
       ...(info.title ? { title: info.title } : {}),
       ...(info.totalCostUsd === undefined ? {} : { costUsd: info.totalCostUsd }),

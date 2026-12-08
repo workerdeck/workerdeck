@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { AgentResponse, SessionInfo, WorktreeArchivePreflight, WorktreeInventory } from '@workerdeck/protocol'
+import type { AgentResponse, SessionInfo, WorktreeRemovePreflight, WorktreeInventory } from '@workerdeck/protocol'
 import { createWorkerServer } from '../src/index.ts'
 import { parseStatus, parseWorktreeList } from '../src/services/worktree-parse.ts'
 import { fakeHarness, gatewayFixture, listenOn } from './helpers.ts'
@@ -52,7 +52,7 @@ function inventoryPath(project: string): string {
 }
 
 function preflightPath(project: string, path: string): string {
-  return `/worktrees/archive?project=${encodeURIComponent(project)}&path=${encodeURIComponent(path)}`
+  return `/worktrees/remove?project=${encodeURIComponent(project)}&path=${encodeURIComponent(path)}`
 }
 
 describe('worktree routes', () => {
@@ -60,7 +60,7 @@ describe('worktree routes', () => {
     const { root, repo, base } = await fixture()
     expect((await call(base, inventoryPath(repo))).status).toBe(404)
     expect((await call(base, preflightPath(repo, repo))).status).toBe(404)
-    expect((await call(base, '/worktrees/archive', 'POST', { project: root, path: repo })).status).toBe(404)
+    expect((await call(base, '/worktrees/remove', 'POST', { project: root, path: repo })).status).toBe(404)
     expect((await call(base, '/worktrees?project=relative')).status).toBe(400)
   })
 
@@ -89,14 +89,14 @@ describe('worktree routes', () => {
     expect(feat).toMatchObject({ path: linked, name: 'feat', primary: false, branch: 'wd/feat', inPrimary: true, shells: [] })
     expect(feat!.homes).toEqual([{ state: 'live', sessionId: created.body.agent.id, agent: expect.objectContaining({ name: 'Atlas' }) }])
 
-    const busy = await call<WorktreeArchivePreflight>(base, preflightPath(repo, linked))
+    const busy = await call<WorktreeRemovePreflight>(base, preflightPath(repo, linked))
     expect(busy.body).toMatchObject({ path: linked, refusals: ['home'], ignored: [], branch: 'wd/feat', unmergedCommits: 0 })
-    const own = await call<WorktreeArchivePreflight>(base, preflightPath(repo, repo))
+    const own = await call<WorktreeRemovePreflight>(base, preflightPath(repo, repo))
     expect(own.body.refusals).toEqual(['primary', 'home'])
     expect((await call(base, preflightPath(repo, join(root, 'elsewhere')))).status).toBe(404)
   })
 
-  it('archives a clean worktree, keeps its branch, and answers a refusal with the fresh preflight', async () => {
+  it('removes a clean worktree, keeps its branch, and answers a refusal with the fresh preflight', async () => {
     const { root, repo, base } = await fixture()
     await call(base, '/sessions', 'POST', { cwd: repo })
     const side = join(root, 'side')
@@ -106,9 +106,9 @@ describe('worktree routes', () => {
     writeFileSync(join(side, 'scratch', 'notes.md'), 'kept nowhere')
     writeFileSync(join(side, 'stray.txt'), 'untracked')
 
-    const dirty = await call<WorktreeArchivePreflight>(base, preflightPath(repo, side))
+    const dirty = await call<WorktreeRemovePreflight>(base, preflightPath(repo, side))
     expect(dirty.body).toMatchObject({ refusals: ['untracked'], ignored: ['scratch/'], unmergedCommits: 1 })
-    const refused = await call<{ error: string; preflight: WorktreeArchivePreflight }>(base, '/worktrees/archive', 'POST', {
+    const refused = await call<{ error: string; preflight: WorktreeRemovePreflight }>(base, '/worktrees/remove', 'POST', {
       project: repo,
       path: side,
     })
@@ -117,7 +117,7 @@ describe('worktree routes', () => {
     expect(refused.body.error).toContain('untracked')
 
     execFileSync('rm', [join(side, 'stray.txt')])
-    const done = await call(base, '/worktrees/archive', 'POST', { project: repo, path: side })
+    const done = await call(base, '/worktrees/remove', 'POST', { project: repo, path: side })
     expect(done.status).toBe(200)
     expect(existsSync(side)).toBe(false)
     expect(git(repo, 'branch', '--list', 'wd/side').trim()).toBe('wd/side')
@@ -139,8 +139,8 @@ describe('worktree routes', () => {
     expect(byPath.get(loose)).toMatchObject({ inPrimary: false })
     expect('branch' in byPath.get(loose)!).toBe(false)
     expect(byPath.get(locked)?.locked).toEqual({ reason: 'agent busy' })
-    expect((await call<WorktreeArchivePreflight>(base, preflightPath(repo, loose))).body.refusals).toEqual(['unreferenced-head'])
-    expect((await call<WorktreeArchivePreflight>(base, preflightPath(repo, locked))).body.refusals).toEqual(['locked'])
+    expect((await call<WorktreeRemovePreflight>(base, preflightPath(repo, loose))).body.refusals).toEqual(['unreferenced-head'])
+    expect((await call<WorktreeRemovePreflight>(base, preflightPath(repo, locked))).body.refusals).toEqual(['locked'])
   })
 })
 
@@ -152,8 +152,8 @@ describe('worktree hardening', () => {
     const side = join(root, 'side')
     git(repo, 'worktree', 'add', '-q', '-b', 'wd/side', side)
     writeFileSync(join(side, 'untracked-work.txt'), 'only copy')
-    expect((await call<WorktreeArchivePreflight>(base, preflightPath(repo, side))).body.refusals).toEqual(['untracked'])
-    expect((await call(base, '/worktrees/archive', 'POST', { project: repo, path: side })).status).toBe(409)
+    expect((await call<WorktreeRemovePreflight>(base, preflightPath(repo, side))).body.refusals).toEqual(['untracked'])
+    expect((await call(base, '/worktrees/remove', 'POST', { project: repo, path: side })).status).toBe(409)
     expect(existsSync(join(side, 'untracked-work.txt'))).toBe(true)
   })
 
@@ -218,7 +218,7 @@ describe('worktree hardening', () => {
     const gone = join(root, 'gone')
     git(repo, 'worktree', 'add', '-q', '-b', 'wd/gone', gone)
     execFileSync('rm', ['-rf', gone])
-    expect((await call<WorktreeArchivePreflight>(base, preflightPath(repo, gone))).body.refusals).toEqual(['prunable'])
+    expect((await call<WorktreeRemovePreflight>(base, preflightPath(repo, gone))).body.refusals).toEqual(['prunable'])
   })
 })
 

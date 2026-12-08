@@ -27,7 +27,7 @@ enum UIPreview: String {
   case teams
   case list
   case core
-  case corearchived
+  case corepast
   case coreextras
   case createform
 
@@ -625,9 +625,9 @@ struct UIPreviewHarness: View {
       .environment(UnreadModel())
       .environment(CoreMediaFixture.bookmarks)
 
-    case .corearchived:
+    case .corepast:
       // A past conversation with no gateway behind it: the banner, the transcript, and no composer.
-      NavigationStack { CoreSessionView(fixture: CoreReplayFixture.archivedFrames, conversation: 1) }
+      NavigationStack { CoreSessionView(fixture: CoreReplayFixture.pastFrames, conversation: 1) }
         .environment(AppSettings())
         .environment(UnreadModel())
         .environment(CoreMediaFixture.bookmarks)

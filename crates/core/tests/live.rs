@@ -828,7 +828,7 @@ fn every_live_session_offers_new_conversation_and_says_why_it_waits() {
     assert_eq!(chrome.agent_id.as_deref(), Some("s1"));
     assert_eq!(chrome.agent_name.as_deref(), Some("WD-Test"));
     assert_eq!(chrome.new_conversation_blocked.as_deref(), Some("Finish or stop the current turn first"));
-    assert_eq!(host.live.archived_view(None), None);
+    assert_eq!(host.live.past_view(None), None);
     let mut plain = Host::new();
     plain.open();
     plain.attach(0, 0, 1.0, 0.0);
@@ -837,15 +837,15 @@ fn every_live_session_offers_new_conversation_and_says_why_it_waits() {
 
 #[test]
 fn a_past_conversation_names_the_current_one_and_a_closed_session() {
-    use wd_native::vm::conversations::{ArchivedKind, CurrentConversation};
+    use wd_native::vm::conversations::{PastKind, CurrentConversation};
     let mut host = Host::showing(Some(1));
     host.open();
     attach_past(&mut host, 0, 0, 0.0);
-    assert_eq!(host.live.archived_view(None).unwrap().kind, ArchivedKind::Past);
+    assert_eq!(host.live.past_view(None).unwrap().kind, PastKind::Past);
     let moved = CurrentConversation { conversation: Some(3), retired: None };
-    assert_eq!(host.live.archived_view(Some(&moved)).unwrap().current, Some(3));
+    assert_eq!(host.live.past_view(Some(&moved)).unwrap().current, Some(3));
     let closed = CurrentConversation { conversation: None, retired: Some(true) };
-    assert_eq!(host.live.archived_view(Some(&closed)).unwrap().kind, ArchivedKind::Deleted);
+    assert_eq!(host.live.past_view(Some(&closed)).unwrap().kind, PastKind::Deleted);
 }
 
 #[test]

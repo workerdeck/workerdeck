@@ -771,7 +771,7 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
 - **`gcpLocation`:** Neon answers on `global` and the multi-regions `us` and `eu`; a single region
   (`us-central1`, `europe-west4`) is a 404. The 403 "Access requires an eligible paid billing account in a
   supported region" flapped on all three for the same project within minutes (2026-12-02), so it is not ours.
-- **Not wired yet:** archive reads (`history-reader` answers missing for agy), Gemini pricing.
+- **Not wired yet:** past-conversation reads (`history-reader` answers missing for agy), Gemini pricing.
 
 ## Engine adapters & capability records
 

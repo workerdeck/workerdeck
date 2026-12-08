@@ -28,7 +28,7 @@ mod usage;
 pub use bookmarks::{Bookmarks, RowMenu};
 pub use composer::Composer;
 pub use conversations::{
-    ArchivedKind, ArchivedView, ConversationItem, ConversationNotice, DiscardConfirmation, PastAgent, SessionAddress, address_of,
+    PastKind, PastView, ConversationItem, ConversationNotice, DiscardConfirmation, PastAgent, SessionAddress, address_of,
     conversation_notice, delete_agent_message, delete_agent_title, discard_confirmation, new_conversation_hint, past_agents,
     session_conversations, uncertain_prompt_conversation,
 };
@@ -654,10 +654,10 @@ impl Session {
 
     // The banner over a past conversation, None on the current one. `conversations_body` is the session's
     // `conversations_call` answer; None (not read yet, or refused) never calls the session closed.
-    pub fn archived_view(&self, conversations_body: Option<String>, now_ms: f64, offset_minutes: i32) -> Option<ArchivedView> {
+    pub fn past_view(&self, conversations_body: Option<String>, now_ms: f64, offset_minutes: i32) -> Option<PastView> {
         let current = conversations_body.and_then(|body| conversations::current_conversation(&body));
-        let view = self.live().archived_view(current.as_ref())?;
-        Some(ArchivedView::of(&view, now_ms, offset_minutes))
+        let view = self.live().past_view(current.as_ref())?;
+        Some(PastView::of(&view, now_ms, offset_minutes))
     }
 
     pub fn chrome(&self) -> SessionChrome {

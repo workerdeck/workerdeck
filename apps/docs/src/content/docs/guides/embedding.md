@@ -85,7 +85,7 @@ await client.newConversation(id, { expectedGeneration: info.conversation ?? 1, p
 const { history } = await client.conversations(id)
 const { n } = history[0]                                     // a past conversation
 const past = await client.conversationHistory(id, n)         // its events, read-only
-const archived = client.attach(id, { conversation: n })      // a read-only socket on it
+const past = client.attach(id, { conversation: n })      // a read-only socket on it
 ```
 
 | Method | What it does |

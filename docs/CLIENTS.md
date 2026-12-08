@@ -1449,7 +1449,7 @@ still hold is the long-press menu, a sideways move the swipe.
   pending, and is tried again on the next foreground, until it answers); an n that resolved as current rides along
   as `requested`, and if a cut lands before the attach the driver drops the entry and `CoreSessionRoute` reopens n
   read-only with it. A past conversation opens read-only over its own socket (`?conversation=n`): banner from
-  `Session.archived_view` over one `GET /sessions/:id/conversations` read, no composer, no actions, no read marks
+  `Session.past_view` over one `GET /sessions/:id/conversations` read, no composer, no actions, no read marks
   and no catch-up seam. Every card and the session menu offer one New conversation (gated, hint as subtitle) for
   every live session; an `unconfirmed_input` 409 asks before discard-and-cut (`CoreConversationDialogs`, the
   list's `PendingDiscard`), and a cut refused over a first message of unknown delivery asks Send again or
@@ -1465,8 +1465,8 @@ still hold is the long-press menu, a sideways move the swipe.
   draws the core's `tokens_text` / `time_text`. Notice rows and the card's goal line need nothing in the app.
 - **Bookmarks are per conversation** and a route carries n, so an old one opens its
   past conversation (`address_of`). Read marks and bookmarks are read as UserDefaults strings only; a value of
-  the older `Data` shape reads as nothing (client state may reset). `CoreArchivedUITests` over
-  `UIPREVIEW=corearchived`; fixtures attach with a conversation and a whole capability record, since the core
+  the older `Data` shape reads as nothing (client state may reset). `CorePastUITests` over
+  `UIPREVIEW=corepast`; fixtures attach with a conversation and a whole capability record, since the core
   decodes neither partially.
 
 ## `apps/android`

@@ -1308,8 +1308,8 @@ const SLEEPER: SessionInfo['capabilities'] = { ...ENGINE_CAPABILITIES.claude, en
 const CONVERSATIONS: VmCase[] = [
   {
     module: 'conversations',
-    name: 'archived-view',
-    fn: 'archivedView',
+    name: 'past-view',
+    fn: 'pastView',
     calls: [
       [{ id: 'a' }, info('a', { agent: FOLLOWER }), { conversation: 2 }],
       [{ id: 'a', conversation: 1 }, info('a', { agent: FOLLOWER, lastActivityAt: 5000 }), { conversation: 3 }],

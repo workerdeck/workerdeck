@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import type { WorktreeArchivePreflight, WorktreeEntry, WorktreeInventory } from '@workerdeck/protocol'
+import type { WorktreeRemovePreflight, WorktreeEntry, WorktreeInventory } from '@workerdeck/protocol'
 import { WorktreeList } from '../src/components/worktree/WorktreeList.tsx'
 import { WorktreeRollout, type WorktreeSource } from '../src/components/worktree/WorktreeRollout.tsx'
 
@@ -32,7 +32,7 @@ const WORKTREES: WorktreeEntry[] = [
   { path: `${CENTRAL}/gone`, name: 'gone', primary: false, branch: 'wd/gone', prunable: true, homes: [], shells: [] },
 ]
 
-const CONFIRM: WorktreeArchivePreflight = {
+const CONFIRM: WorktreeRemovePreflight = {
   path: `${CENTRAL}/docs`,
   refusals: [],
   ignored: ['_docs/', 'node_modules/', 'packages/web/dist/'],
@@ -50,7 +50,7 @@ const meta: Meta<typeof WorktreeList> = {
       </div>
     ),
   ],
-  args: { worktrees: WORKTREES, onArchive: () => {} },
+  args: { worktrees: WORKTREES, onRemove: () => {} },
 }
 
 export default meta
@@ -72,11 +72,11 @@ function fakeSource(): WorktreeSource {
   let entries = WORKTREES
   return {
     worktrees: async (project) => ({ project, main: MAIN, worktrees: entries }) satisfies WorktreeInventory,
-    worktreeArchivePreflight: async (_, path) => {
+    worktreeRemovePreflight: async (_, path) => {
       const entry = entries.find((e) => e.path === path)
       return entry?.homes.length || entry?.shells.length ? { path, refusals: ['home'], ignored: [] } : { ...CONFIRM, path, branch: entry?.branch }
     },
-    archiveWorktree: async (_, path) => {
+    removeWorktree: async (_, path) => {
       entries = entries.filter((e) => e.path !== path)
       return undefined
     },

@@ -80,7 +80,7 @@ export function httpRoutes(ctx: ServerContext): HttpRoute[] {
       handler: (req, res, pathname, auth) => handleAgents(ctx, req, res, pathname, auth),
     }),
     route({
-      match: pathWhere((pathname) => pathname === base + '/worktrees' || pathname === base + '/worktrees/archive'),
+      match: pathWhere((pathname) => pathname === base + '/worktrees' || pathname === base + '/worktrees/remove'),
       auth: 'operator',
       handler: (req, res, pathname) => handleWorktrees(ctx, worktrees, req, res, pathname),
     }),

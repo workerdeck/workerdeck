@@ -137,8 +137,8 @@ and pending methods explicitly. See [Protocol](/workerdeck/docs/reference/protoc
 | `GET /v1/profiles/:name` | One profile plus a fresh view-only config snapshot (`GetProfileResponse`: settings.json highlights, memory/skills/agents/commands - env var names only, never values). Same `allowedProfiles` scoping. |
 | `GET /v1/projects/identity?dir=<folder>` | What a session in `dir` resolves to (`ProjectIdentity`: `project`, and `marker` when `dir` itself holds a `.workerdeck.json`). `dir` must pass the session cwd check (operator) |
 | `GET /v1/worktrees?project=<root>` | The project's git worktrees (`WorktreeInventory`): status, homes, shells (operator) |
-| `GET /v1/worktrees/archive?project=<root>&path=<worktree>` | Archive preflight (`WorktreeArchivePreflight`): refusals, ignored paths to be deleted, unmerged count (operator) |
-| `POST /v1/worktrees/archive` | `git worktree remove`, never `--force` (`WorktreeArchiveRequest`); 409 with the preflight when it refuses (operator) |
+| `GET /v1/worktrees/remove?project=<root>&path=<worktree>` | Removal preflight (`WorktreeRemovePreflight`): refusals, ignored paths to be deleted, unmerged count (operator) |
+| `POST /v1/worktrees/remove` | `git worktree remove`, never `--force` (`WorktreeRemoveRequest`); 409 with the preflight when it refuses (operator) |
 | `GET /v1/fs/roots` | The host directories this server exposes, plus `canWrite` (`ListHostRootsResponse`). 404 unless `hostFiles.roots` is configured - as does every route below. |
 | `GET /v1/fs/list?path=…` | One host directory, not recursive (`ListHostDirResponse`). Entries are classified with `lstat` semantics, so a symlink lists as a symlink and is never followed while rendering. |
 | `GET /v1/fs/find?path=…&q=…&limit=…` | Recursive fuzzy file search under one directory (`FindHostFilesResponse`) - what an `@file` picker needs. Subsequence matching, filename hits ranked above path hits, shallowest first; empty `q` returns the shallowest files. Skips `hostFiles.ignore` directories and anything behind a symlink, and truncates rather than erroring. |

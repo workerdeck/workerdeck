@@ -12,7 +12,7 @@ message content is modelled structurally (`ApiMessage`) so a client can render a
 the Agent SDK. Dependency-free, browser-safe, depends
 on nothing and everything depends on it.
 
-`worktrees.ts` owns the inventory, archive request/preflight and refusal types.
+`worktrees.ts` owns the inventory, removal request/preflight and refusal types.
 `SessionInfo.worktree` is additive (`root`, `main`, `name`, `primary`, optional
 `branch`); it does not bump `PROTOCOL_VERSION`. `projectSubpath` reads a linked worktree's cwd
 against that worktree, so a subfolder marker keeps its position.
@@ -465,7 +465,7 @@ The address and the cut, as both sides must read them. `SessionAddress = { id, c
 how every client names what it shows: absent `conversation` is the current one, so a bookmark, a
 route or a tab survives every cut. `addressOf(id, n, current)` collapses the current n to the bare
 id, which keeps one conversation from living under two keys (`addressKey`,
-`isHistorical`). `archivedView(address, info, current)` is the past conversation's banner model
+`isHistorical`). `pastView(address, info, current)` is the past conversation's banner model
 (`past`, or `deleted` once no current conversation exists, with the current n for Go to current).
 `newConversationGate(info)` is whether a cut may be asked for now (idle, not still new) and why not;
 `clearContextOffered(info)` is whether a card offers it at all (any live session, named or not).
@@ -864,17 +864,17 @@ There is no broadcast: clients refresh after the call. Protocol's `splitArchived
 member in another project stays where its own project is.
 
 **Worktrees** use the operator-only `GET /v1/worktrees?project=<root>` inventory,
-`GET /v1/worktrees/archive?project=<root>&path=<worktree>` preflight and
-`POST /v1/worktrees/archive` removal routes (under the gateway base path). `project` is the
+`GET /v1/worktrees/remove?project=<root>&path=<worktree>` preflight and
+`POST /v1/worktrees/remove` removal routes (under the gateway base path). `project` is the
 main-mapped `ProjectInfo.root`; an unknown project, a project outside the main worktree Git
 lists, or a path Git does not list returns 404.
 Unknown projects never trigger Git discovery. Missing `status` or `inPrimary` means unknown,
-never clean or merged. Archive rechecks its guards, returns 409 with the preflight on refusal,
+never clean or merged. Removal rechecks its guards, returns 409 with the preflight on refusal,
 and never passes `--force`; a Git removal failure returns 409 with its first stderr line.
 Git runs with `--no-optional-locks -c core.fsmonitor=false -c core.hooksPath=/dev/null`
 and `-c status.showUntrackedFiles=normal`, with `GIT_TERMINAL_PROMPT=0`. These disable hooks
 and the filesystem monitor, avoid taking an agent's index lock, and prevent a repository's
-hidden-untracked setting from letting archive delete untracked files. Filter drivers defined
+hidden-untracked setting from letting removal delete untracked files. Filter drivers defined
 in local or worktree config (including files included from those scopes) have their clean,
 smudge and process commands neutralised and their required setting disabled. System, global
 and command scopes remain trusted, including `includeIf` from global config, so a globally
@@ -883,7 +883,7 @@ added between them can still run, so protection against a deliberate configurati
 best-effort. Status uses `--ignore-submodules=all`: a dirty submodule does not mark the worktree
 dirty in the inventory, and Git refuses to remove a worktree containing submodules.
 Reads have a 10-second timeout; removal has its own 10-minute timeout. A failed ignored-file
-read refuses archive as `unreadable`, never as an empty ignored list. Never fetch.
+read refuses removal as `unreadable`, never as an empty ignored list. Never fetch.
 Project mapping, home membership and the archive rules are in [WORKTREES.md](WORKTREES.md).
 
 **Effort defaults**: `effortDefaults` (server option) merged under a profile's `defaults.efforts`
@@ -1509,8 +1509,8 @@ record and the detach reason are state, and the invariants around the three fram
   `conversation_started` and close 4011, and the reattach lands on n+1 (a new epoch, so `staleAttach` resyncs).
   `useClaudeSession` takes a bare id (the current conversation) or a protocol `SessionAddress`; one with
   `conversation` attaches that past conversation read-only and caches it under `addressKey`, apart from the
-  current one. Drafts and staged files are keyed by the id, so they stay put across a cut. `useArchivedView(client,
-  address, info)` builds the past conversation's banner (protocol `archivedView`) from `GET .../conversations`:
+  current one. Drafts and staged files are keyed by the id, so they stay put across a cut. `usePastView(client,
+  address, info)` builds the past conversation's banner (protocol `pastView`) from `GET .../conversations`:
   no current conversation there reads as deleted. `conversationReadOnly(readOnly, address)` is true for any past one.
   The reducer keeps its `conversation_reset` case: a standalone runner (no gateway) still clears in place.
 
@@ -2337,7 +2337,7 @@ cursor-addressed screen under the writer - and resets the screen before writing 
 
 - **Past conversations in `SessionPanel`.** `conversation` (beside `sessionId`) shows that past
   conversation, read-only whatever `readOnly` the host passes (`conversationReadOnly`): no composer, approvals,
-  model/mode controls, MCP/Skills/Files entries. It draws `ArchivedBanner` (Past conversation, with a Closed note
+  model/mode controls, MCP/Skills/Files entries. It draws `PastBanner` (Past conversation, with a Closed note
   once the session has no current conversation, and Transcript unavailable) with Go to current (the current conversation's n) when the host passes `onGoToCurrent`. Conversation row strings live in `lib/conversations.ts`
   (`@workerdeck/ui/format`), shared with VS Code.
 
@@ -2783,7 +2783,7 @@ snapshots in `docs/NATIVE-CORE-SNAPSHOTS.md`; little-endian, no version byte):
   `session_conversations` (the sheet's rows by n, current on top), `conversation_notice` (a first message of unknown
   delivery, a failed start, each with its n), `discard_confirmation` (the `unconfirmed_input` / `input_changed` 409
   and what `discard_and_cut_call` binds), `uncertain_prompt_conversation` (a cut refused until Send again or Dismiss),
-  `Session.archived_view` over the session's own conversations list, `past_agents`, the Delete agent strings. REST:
+  `Session.past_view` over the session's own conversations list, `past_agents`, the Delete agent strings. REST:
   `conversations_call`, `new_conversation_call`, `discard_and_cut_call`, `retry_conversation_start_call`,
   `settle_pending_prompt_call`, all on `/sessions/:id/conversations`; an unnamed row never joins a team
   (`team_leads` is empty for it); `retire_agent_call` carries `expectedGeneration`.

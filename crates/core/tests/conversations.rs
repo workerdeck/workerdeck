@@ -1,4 +1,4 @@
-use wd_native::vm::conversations::{SessionAddress, address_key, address_of, archived_banner, archived_view};
+use wd_native::vm::conversations::{SessionAddress, address_key, address_of, past_banner, past_view};
 
 #[test]
 fn an_address_names_the_current_conversation_by_id_and_a_past_one_by_n() {
@@ -18,11 +18,11 @@ fn a_past_conversation_dates_its_banner_and_names_a_closed_session() {
     .unwrap();
     let past = SessionAddress { id: "s".into(), conversation: Some(1) };
     let current = wd_native::vm::conversations::CurrentConversation { conversation: None, retired: Some(true) };
-    let view = archived_view(&past, Some(&info), Some(&current)).unwrap();
-    let (banner, note) = archived_banner(&view, 1_792_324_800_000.0, 0);
+    let view = past_view(&past, Some(&info), Some(&current)).unwrap();
+    let (banner, note) = past_banner(&view, 1_792_324_800_000.0, 0);
     assert_eq!(banner, "Past conversation \u{00B7} Today 12:00");
     assert_eq!(note.as_deref(), Some("Closed \u{00B7} Transcript unavailable"));
-    assert_eq!(archived_view(&SessionAddress::current("s"), Some(&info), None), None);
+    assert_eq!(past_view(&SessionAddress::current("s"), Some(&info), None), None);
 }
 
 mod history {

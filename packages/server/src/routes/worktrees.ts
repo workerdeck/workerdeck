@@ -11,14 +11,14 @@ export async function handleWorktrees(
   pathname: string,
 ): Promise<void> {
   const url = new URL(req.url ?? '/', 'http://internal')
-  if (pathname === ctx.basePath + '/worktrees/archive') {
+  if (pathname === ctx.basePath + '/worktrees/remove') {
     requireMethod(req, 'GET', 'POST')
     if (req.method === 'GET') {
       json(res, 200, await worktrees.preflight(param(url, 'project'), param(url, 'path')))
       return
     }
     const body = await readJsonBody(req, ctx.maxBodyBytes)
-    await worktrees.archive(field(body, 'project'), field(body, 'path'))
+    await worktrees.remove(field(body, 'project'), field(body, 'path'))
     json(res, 200, {})
     return
   }

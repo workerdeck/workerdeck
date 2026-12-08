@@ -42,18 +42,18 @@ export type RetiredAgentsResponse = { retired: RetiredAgentInfo[] }
 
 // What a read-only conversation says above its transcript. `current` is the session's current conversation, absent
 // once the session is closed or retired (`kind: 'deleted'` for a retired agent).
-export type ArchivedView = {
+export type PastView = {
   kind: 'past' | 'deleted'
   at: number
   current?: number
   unavailable: boolean
 }
 
-export function archivedView(
+export function pastView(
   address: SessionAddress,
   info: Pick<SessionInfo, 'transcript' | 'createdAt'> | undefined,
   current?: { conversation?: number; retired?: boolean },
-): ArchivedView | undefined {
+): PastView | undefined {
   if (address.conversation === undefined || !info) {
     return undefined
   }

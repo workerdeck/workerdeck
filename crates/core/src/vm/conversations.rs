@@ -59,14 +59,14 @@ pub fn is_historical(address: Option<&SessionAddress>) -> bool {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum ArchivedKind {
+pub enum PastKind {
     Past,
     Deleted,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ArchivedView {
-    pub kind: ArchivedKind,
+pub struct PastView {
+    pub kind: PastKind,
     pub at: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub current: Option<i64>,
@@ -92,23 +92,23 @@ impl CurrentConversation {
     }
 }
 
-pub fn archived_view(address: &SessionAddress, info: Option<&SessionInfo>, current: Option<&CurrentConversation>) -> Option<ArchivedView> {
+pub fn past_view(address: &SessionAddress, info: Option<&SessionInfo>, current: Option<&CurrentConversation>) -> Option<PastView> {
     let n = address.conversation?;
     let info = info?;
     let retired = current.and_then(|c| c.retired) == Some(true);
     let now = if retired { None } else { current.and_then(|c| c.conversation) };
-    Some(ArchivedView {
-        kind: if retired { ArchivedKind::Deleted } else { ArchivedKind::Past },
+    Some(PastView {
+        kind: if retired { PastKind::Deleted } else { PastKind::Past },
         at: info.created_at,
         current: now.filter(|now| *now != n),
         unavailable: info.transcript.as_deref() == Some("unavailable"),
     })
 }
 
-// The web's `archivedBannerText`: the headline always dates the conversation; the note says what else is true.
-pub fn archived_banner(view: &ArchivedView, now_ms: f64, offset_minutes: i32) -> (String, Option<String>) {
+// The web's `pastBannerText`: the headline always dates the conversation; the note says what else is true.
+pub fn past_banner(view: &PastView, now_ms: f64, offset_minutes: i32) -> (String, Option<String>) {
     let headline = format!("Past conversation \u{00B7} {}", date_label(view.at, now_ms, offset_minutes));
-    let notes: Vec<&str> = [(view.kind == ArchivedKind::Deleted).then_some(CLOSED), view.unavailable.then_some(TRANSCRIPT_UNAVAILABLE)]
+    let notes: Vec<&str> = [(view.kind == PastKind::Deleted).then_some(CLOSED), view.unavailable.then_some(TRANSCRIPT_UNAVAILABLE)]
         .into_iter()
         .flatten()
         .collect();

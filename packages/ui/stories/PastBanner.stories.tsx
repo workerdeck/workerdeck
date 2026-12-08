@@ -1,11 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { ArchivedBanner } from '../src/components/agent/ArchivedBanner.tsx'
+import { PastBanner } from '../src/components/agent/PastBanner.tsx'
 
 const AT = Date.UTC(2026, 9, 18, 11, 41)
 
-const meta: Meta<typeof ArchivedBanner> = {
-  title: 'Agent/ArchivedBanner',
-  component: ArchivedBanner,
+const meta: Meta<typeof PastBanner> = {
+  title: 'Agent/PastBanner',
+  component: PastBanner,
   args: { locale: 'en-US', onGoToCurrent: () => {} },
   decorators: [
     (Story) => (
@@ -17,7 +17,7 @@ const meta: Meta<typeof ArchivedBanner> = {
 }
 export default meta
 
-type Story = StoryObj<typeof ArchivedBanner>
+type Story = StoryObj<typeof PastBanner>
 
 export const PastWithCurrent: Story = { args: { view: { kind: 'past', at: AT, current: 3, unavailable: false } } }
 

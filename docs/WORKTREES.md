@@ -34,7 +34,7 @@ repository: the heading's branch action toggles slim rows (name, branch, status 
 homes in a tooltip, a refresh on the primary row), and which headings are open is kept in the view config
 (`openWorktrees`). With only the primary checkout, the rollout shows just that row. A chip
 identifies sessions in a linked worktree. iOS and Android share the project grouping but
-have no worktree inventory or archive UI. The project must sit inside the main worktree Git
+have no worktree inventory or removal UI. The project must sit inside the main worktree Git
 lists; a project outside it, like an unknown project, returns 404.
 
 The inventory includes every worktree Git lists, regardless of its creator or branch name:
@@ -85,7 +85,7 @@ checkout in its shell:
 - Claude Code approvals are per path. Trust, `.mcp.json` and external instruction includes
   may need approval for the new checkout. Codex inherits trust from the main repository.
 - Never point `CARGO_TARGET_DIR` into a worktree. Its build cache must not depend on a checkout
-  that can be archived.
+  that can be removed.
 
 ## Share a worktree or move an agent
 
@@ -95,25 +95,25 @@ They share the working files and index, so coordinate before touching the same f
 stashing anyone's work. The stash stack is shared across the repository's worktrees.
 
 To move an agent's home, choose **New conversation** with the new cwd. Changing directory in
-a shell does not move the agent's home. An archived or dormant agent whose home remains in a
-worktree still prevents that worktree from being archived.
+a shell does not move the agent's home. A dormant agent, or one in an archived project, whose home remains in a
+worktree still prevents that worktree from being removed.
 
-## Archive a worktree
+## Remove a worktree
 
-Archive is a human action in a client, one worktree at a time. It removes the checkout with
+Removal is a human action in a client, one worktree at a time. It removes the checkout with
 `git worktree remove`, never `--force`, and keeps its branch, if it has one. Before removal,
 the confirmation shows ignored files that will be deleted, the count of commits in
 `<primary HEAD>..HEAD`, the branch kept when present, and the warning that agents on other
 gateways are not shown. An unreadable commit count is omitted, not reported as zero.
 Review ignored files carefully: `_docs/` can contain work that Git does not preserve. If the
-gateway cannot read the ignored-file list, archive refuses with `unreadable`; an empty list
+gateway cannot read the ignored-file list, removal refuses with `unreadable`; an empty list
 never stands in for a failed read. Files marked assume-unchanged or skip-worktree are invisible
 to Git's status and are removed with the checkout.
 
-Archive refuses a primary, locked or prunable worktree; dirty or untracked files; an unreadable
+Removal refuses a primary, locked or prunable worktree; dirty or untracked files; an unreadable
 status; or a HEAD contained in no ref. It also refuses any local home session or agent (live,
-dormant or archived), or any running shell inside the worktree. A clean branch with commits
-not in the primary can be archived because the branch survives. Git can still refuse removal,
+dormant or in an archived project), or any running shell inside the worktree. A clean branch with commits
+not in the primary can be removed because the branch survives. Git can still refuse removal,
 for example for submodules or a concurrent change; that failure is reported instead of forced.
 Removal has its own 10-minute timeout; Git reads have a 10-second timeout.
 
@@ -121,10 +121,10 @@ The gateway disables Git hooks, the filesystem monitor and filter drivers define
 repository's local or worktree config, including files included from those scopes. The
 operator's system, global and command config remain trusted, including global `includeIf`
 settings and a globally configured git-lfs. Status always includes normal untracked-file
-reporting, even when repository settings hide untracked files, so archive cannot rely on that
+reporting, even when repository settings hide untracked files, so removal cannot rely on that
 setting to treat them as absent.
 Status ignores submodules: a dirty submodule does not mark the worktree dirty in the inventory.
-Git refuses to remove a worktree containing submodules, and archive reports that refusal.
+Git refuses to remove a worktree containing submodules, and removal reports that refusal.
 
 A prunable entry refers to a checkout Git can no longer find. Inspect it and clear stale
 entries with `git worktree prune` in a shell. For a locked checkout, identify who locked it

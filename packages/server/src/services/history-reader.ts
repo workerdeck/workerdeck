@@ -217,7 +217,7 @@ export function createHistoryReader(options: HistoryReaderOptions = {}): History
 
   return {
     read(target, signal) {
-      // A Gemini archive is not read yet: its conversations live in agy's own store, reachable only over session/load.
+      // A past Gemini conversation is not read yet: its conversations live in agy's own store, reachable only over session/load.
       if (target.engine === 'provider' || target.engine === 'gemini' || !target.engineSessionId) {
         return Promise.resolve(MISSING)
       }

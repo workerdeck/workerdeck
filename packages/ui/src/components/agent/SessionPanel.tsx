@@ -30,7 +30,7 @@ import {
 } from '@workerdeck/protocol'
 import {
   conversationReadOnly,
-  useArchivedView,
+  usePastView,
   useAttachments,
   useClaudeSession,
   useDraft,
@@ -76,7 +76,7 @@ import {
 import type { FileLinkOpener } from '../terminal/file-link.tsx'
 import { backgroundableSince, SEND_NOW_AFTER_MS } from '../terminal/live-tool.ts'
 import { useTicker } from '../terminal/items.tsx'
-import { ArchivedBanner } from './ArchivedBanner.tsx'
+import { PastBanner } from './PastBanner.tsx'
 import { ApprovalPrompts, type ApprovalPromptProps } from './ApprovalPrompts.tsx'
 import { SessionPanelProviders } from './session-panel-providers.tsx'
 import { useCatchUp, type CatchUpMark } from './use-catch-up.ts'
@@ -475,7 +475,7 @@ export function SessionPanel({
     [bookmarkSet, onToggleBookmark],
   )
 
-  const archive = useArchivedView(client, address, state.session)
+  const past = usePastView(client, address, state.session)
   const readOnly = conversationReadOnly(hostReadOnly, address)
   const canBackgroundTasks = !readOnly && capabilities.backgroundTasks === true
   const taskControl = useMemo<TaskControlHandle | undefined>(
@@ -540,9 +540,9 @@ export function SessionPanel({
     context: capabilities.contextUsage,
     usage: capabilities.rateLimits,
     info: true,
-    mcp: capabilities.mcpStatus && archive === undefined,
-    skills: capabilities.skillsList && archive === undefined,
-    files: hostFiles.available && archive === undefined,
+    mcp: capabilities.mcpStatus && past === undefined,
+    skills: capabilities.skillsList && past === undefined,
+    files: hostFiles.available && past === undefined,
   }
   const actionsMenu = (
     <Menu>
@@ -681,7 +681,7 @@ export function SessionPanel({
               Server speaks protocol v{protocolMismatch}, this build renders v{PROTOCOL_VERSION}. Some events may not render.
             </Notice>
           ) : null}
-          {archive ? <ArchivedBanner view={archive} onGoToCurrent={onGoToCurrent} /> : null}
+          {past ? <PastBanner view={past} onGoToCurrent={onGoToCurrent} /> : null}
           {protocolError ? (
             <Notice level="error" onDismiss={() => setProtocolError(undefined)}>
               {protocolError}

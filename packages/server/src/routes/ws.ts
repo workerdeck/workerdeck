@@ -173,10 +173,10 @@ export function attachClient(ctx: ServerContext, ws: WebSocket, runner: Runner, 
   })
 }
 
-export const ARCHIVE_UNREADABLE_CODE = 1011
+export const PAST_UNREADABLE_CODE = 1011
 
 // A past conversation: one replay of what the engine's store holds, then silence. Commands are refused, prompts acked.
-export function attachArchive(
+export function attachPast(
   ctx: ServerContext,
   ws: WebSocket,
   info: SessionInfo,
@@ -185,7 +185,7 @@ export function attachArchive(
 ): void {
   const url = new URL(req.url ?? '/', 'http://internal')
   const afterSeq = Number(url.searchParams.get('afterSeq') ?? '0') || 0
-  // A cursor only skips rows in the log it was numbered in; without the archive's epoch it is a live cursor, so all rows go.
+  // A cursor only skips rows in the log it was numbered in; without the past conversation's epoch it is a live cursor, so all rows go.
   const from = url.searchParams.get('epoch') === String(info.epoch) ? afterSeq : 0
   const send = (frame: ServerFrame): void => {
     if (ws.readyState === ws.OPEN) {
@@ -200,7 +200,7 @@ export function attachArchive(
   })
   if (!events) {
     send({ type: 'protocol_error', message: 'this conversation could not be read from the engine store; retrying' })
-    ws.close(ARCHIVE_UNREADABLE_CODE, 'history unreadable')
+    ws.close(PAST_UNREADABLE_CODE, 'history unreadable')
     return
   }
   for (const event of events) {
@@ -215,7 +215,7 @@ export function attachArchive(
     } catch {
       frame = undefined
     }
-    send({ type: 'protocol_error', message: 'conversation is archived' })
+    send({ type: 'protocol_error', message: 'a past conversation is read-only' })
     if (frame?.type === 'user_message' && typeof frame.clientId === 'string' && frame.clientId.length <= CLIENT_ID_MAX) {
       send({ type: 'ack', clientId: frame.clientId })
     }

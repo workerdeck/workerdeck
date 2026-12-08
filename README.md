@@ -123,7 +123,7 @@ stay in step, because there is one ordered, seq-numbered stream and everything r
   directory: the same skills, the same project instructions, the same MCP surface, the same
   permission system.
 - **Worktrees in one project.** Linked checkouts share their primary's project identity. Web and
-  VS Code show Git's worktree inventory and offer guarded archive that keeps branches.
+  VS Code show Git's worktree inventory and offer guarded removal that keeps branches.
   See [Worktrees](docs/WORKTREES.md) for setup, sharing and removal rules.
 - **Human-in-the-loop permissions.** A tool call not covered by the session's permission mode
   becomes a pending approval, and the tool blocks until someone decides - deny-on-timeout by

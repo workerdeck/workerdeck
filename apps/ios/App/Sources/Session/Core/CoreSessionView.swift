@@ -15,7 +15,7 @@ struct CoreSessionView: View {
   @State private var confirmClose = false
   @State private var extras = CoreExtras()
   @State private var meterSheet: CoreMeterSheet?
-  @State private var archived: ArchivedView?
+  @State private var past: PastView?
   @State private var notice: ConversationNotice?
   @State private var discard: DiscardConfirmation?
   @State private var settleCut: Int64?
@@ -69,7 +69,7 @@ struct CoreSessionView: View {
     VStack(spacing: 0) {
       CoreStatusLine(ui: ui, reconnect: model.reconnect, openMeter: { meterSheet = $0 })
       CoreConversationBars(
-        archived: readOnly ? archived : nil, notice: readOnly ? nil : notice,
+        past: readOnly ? past : nil, notice: readOnly ? nil : notice,
         goToCurrent: onGoToCurrent, settle: settlePrompt, retryStartNow: retryStart)
       if !readOnly, let fleet { CoreFleetStrip(fleet: fleet, retry: retryMemberStart) }
       transcriptArea(ui)
@@ -247,7 +247,7 @@ struct CoreSessionView: View {
       let answer = await client.answer(conversationsCall(id: sessionId))
       body = answer.status == 200 ? answer.body : nil
     }
-    archived = model.archivedView(conversationsBody: body)
+    past = model.pastView(conversationsBody: body)
     notice = model.history == nil ? body.flatMap { conversationNotice(body: $0) } : nil
   }
 
@@ -356,7 +356,7 @@ struct CoreSessionView: View {
     CoreWarnings(mismatch: ui.extras.mismatch, error: ui.error, onDismiss: model.dismissError)
     CoreTranscriptView(model: model, scroll: scroll, imageLoader: images, hideThinking: !settings.showThinking)
       .overlay {
-        if ui.main.rows.isEmpty, ui.progress == nil, archived?.unavailable == true {
+        if ui.main.rows.isEmpty, ui.progress == nil, past?.unavailable == true {
           ContentUnavailableView("Transcript unavailable", systemImage: "clock.badge.questionmark")
         } else if ui.main.rows.isEmpty, ui.progress == nil, ui.connection == .live, model.history == nil {
           CoreEmptyState(cwd: ui.extras.cwd, canRunShell: ui.canRunShell)

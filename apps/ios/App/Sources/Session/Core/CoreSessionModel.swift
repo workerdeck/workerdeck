@@ -86,8 +86,8 @@ final class CoreSessionModel {
 
   func usage(at date: Date) -> SessionUsageView? { driver?.usage(now: date) }
   func hostImage(_ path: String) -> HostImageFetch? { driver?.hostImage(path) }
-  func archivedView(conversationsBody: String?) -> ArchivedView? {
-    driver?.archivedView(conversationsBody: conversationsBody)
+  func pastView(conversationsBody: String?) -> PastView? {
+    driver?.pastView(conversationsBody: conversationsBody)
   }
   func backgroundTask(_ toolUseId: String) { driver?.backgroundTask(toolUseId) }
   func sleep() { driver?.sleep() }

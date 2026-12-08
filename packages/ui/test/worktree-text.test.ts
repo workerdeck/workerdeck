@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { WorktreeArchiveRefusal, WorktreeEntry } from '@workerdeck/protocol'
+import type { WorktreeRemoveRefusal, WorktreeEntry } from '@workerdeck/protocol'
 import { WORKTREE_REFUSAL_TEXT, worktreeHomesText, worktreeKeepText, worktreeStatusText } from '../src/components/worktree/WorktreeList.tsx'
 
 function entry(over: Partial<WorktreeEntry>): WorktreeEntry {
@@ -31,7 +31,7 @@ describe('worktree text', () => {
     expect(worktreeHomesText([], 0)).toBeUndefined()
   })
 
-  it('says what survives the archive, including when it cannot tell', () => {
+  it('says what survives the removal, including when it cannot tell', () => {
     expect(worktreeKeepText({ path: '/wt/a', refusals: [], ignored: [], branch: 'wd/a', unmergedCommits: 0 })).toBe('Branch wd/a is kept.')
     expect(worktreeKeepText({ path: '/wt/a', refusals: [], ignored: [], branch: 'wd/a', unmergedCommits: 1 })).toBe('Branch wd/a is kept, 1 commit not in the primary.')
     expect(worktreeKeepText({ path: '/wt/a', refusals: [], ignored: [], branch: 'wd/a' })).toBe('Branch wd/a is kept, merge state unknown.')
@@ -39,7 +39,7 @@ describe('worktree text', () => {
   })
 
   it('words every refusal', () => {
-    const all: WorktreeArchiveRefusal[] = ['primary', 'dirty', 'untracked', 'unreferenced-head', 'unreadable', 'home', 'running-shell', 'locked', 'prunable']
+    const all: WorktreeRemoveRefusal[] = ['primary', 'dirty', 'untracked', 'unreferenced-head', 'unreadable', 'home', 'running-shell', 'locked', 'prunable']
     expect(all.every((refusal) => WORKTREE_REFUSAL_TEXT[refusal].length > 0)).toBe(true)
   })
 })

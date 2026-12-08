@@ -4,22 +4,22 @@ import SwiftUI
 // The conversation lines above a transcript: a past conversation's banner, a first message whose delivery is unknown,
 // and a new conversation that did not start.
 struct CoreConversationBars: View {
-  let archived: ArchivedView?
+  let past: PastView?
   let notice: ConversationNotice?
   let goToCurrent: (() -> Void)?
   let settle: (Bool) -> Void
   let retryStartNow: () -> Void
 
   var body: some View {
-    if let archived {
-      bar(identifier: "archived-banner") {
+    if let past {
+      bar(identifier: "past-banner") {
         Image(systemName: "clock.arrow.circlepath")
         VStack(alignment: .leading, spacing: 1) {
-          Text(archived.banner)
-          if let note = archived.note { Text(note).foregroundStyle(.tertiary) }
+          Text(past.banner)
+          if let note = past.note { Text(note).foregroundStyle(.tertiary) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        if archived.current != nil, let goToCurrent {
+        if past.current != nil, let goToCurrent {
           Button("Go to current") { goToCurrent() }
             .buttonStyle(.bordered)
             .controlSize(.small)

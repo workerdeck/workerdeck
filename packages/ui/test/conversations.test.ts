@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { WorkerDeckError } from '@workerdeck/client'
 import type { UnconfirmedInputRefusal } from '@workerdeck/protocol'
 import {
-  archivedBannerText,
+  pastBannerText,
   conversationList,
   conversationRecovery,
   conversationRowText,
@@ -34,14 +34,14 @@ describe('conversation rows', () => {
   })
 })
 
-describe('archived banner', () => {
+describe('past banner', () => {
   it('names a past conversation and says when its agent or transcript is gone', () => {
-    expect(archivedBannerText({ kind: 'past', at, current: 3, unavailable: false }, 'en-US').headline).toMatch(
+    expect(pastBannerText({ kind: 'past', at, current: 3, unavailable: false }, 'en-US').headline).toMatch(
       /^Past conversation · Oct 18, 2026/,
     )
-    expect(archivedBannerText({ kind: 'past', at, unavailable: false }).note).toBeUndefined()
-    expect(archivedBannerText({ kind: 'deleted', at, unavailable: false }).note).toBe('Closed')
-    expect(archivedBannerText({ kind: 'deleted', at, unavailable: true }).note).toBe('Closed · Transcript unavailable')
+    expect(pastBannerText({ kind: 'past', at, unavailable: false }).note).toBeUndefined()
+    expect(pastBannerText({ kind: 'deleted', at, unavailable: false }).note).toBe('Closed')
+    expect(pastBannerText({ kind: 'deleted', at, unavailable: true }).note).toBe('Closed · Transcript unavailable')
   })
 })
 

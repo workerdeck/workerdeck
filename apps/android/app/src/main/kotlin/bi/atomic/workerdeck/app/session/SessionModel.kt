@@ -13,7 +13,7 @@ import bi.atomic.workerdeck.core.TranscriptLine
 import bi.atomic.workerdeck.core.ffi.FleetMember
 import bi.atomic.workerdeck.core.ffi.ConversationNotice
 import bi.atomic.workerdeck.core.ffi.DiscardConfirmation
-import bi.atomic.workerdeck.core.ffi.ArchivedView
+import bi.atomic.workerdeck.core.ffi.PastView
 import bi.atomic.workerdeck.core.ffi.HttpCall
 import bi.atomic.workerdeck.core.ffi.CatchUp
 import bi.atomic.workerdeck.core.ffi.Changed
@@ -99,7 +99,7 @@ sealed interface Entry {
 }
 
 // What the session's conversations list says: a past conversation's banner, or what the current one asks of the user.
-data class ConversationView(val archived: ArchivedView? = null, val notice: ConversationNotice? = null)
+data class ConversationView(val past: PastView? = null, val notice: ConversationNotice? = null)
 
 // A prompt the gateway handed back (refused before the engine saw it, or of unknown delivery). It waits above the
 // composer until the reader inserts or dismisses it; sent attachments are not kept, so `attachments` says how many to
@@ -328,9 +328,9 @@ class SessionModel(
             val body = calls.conversationsBody(sessionId)
             worker.act { session ->
                 val now = System.currentTimeMillis()
-                val archived = session.archivedView(body, now.toDouble(), offsetMinutes(now))
+                val past = session.pastView(body, now.toDouble(), offsetMinutes(now))
                 val notice = if (history == null) body?.let { conversationNotice(it) } else null
-                conversationState.value = ConversationView(archived, notice)
+                conversationState.value = ConversationView(past, notice)
                 emptyList()
             }
         }

@@ -32,7 +32,7 @@ export {
   type TerminalMetrics,
 } from './components/agent/SessionPanel.tsx'
 export { useDiscardConfirmation } from './components/agent/DiscardInputDialog.tsx'
-export { ArchivedBanner, type ArchivedBannerProps } from './components/agent/ArchivedBanner.tsx'
+export { PastBanner, type PastBannerProps } from './components/agent/PastBanner.tsx'
 export { TerminalTranscript, Transcript, type TerminalTranscriptProps, type TranscriptProps } from './components/agent/Transcript.tsx'
 export { TerminalSurface, type TerminalSurfaceProps } from './components/terminal/surface.tsx'
 export { TerminalPermissionPrompt, type TerminalPermissionPromptProps } from './components/terminal/PermissionPrompt.tsx'
