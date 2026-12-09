@@ -73,7 +73,7 @@ describe('session socket backpressure', () => {
   it('closes a live consumer whose outbound buffer passes the bound, with a code the client reconnects on', () => {
     const socket = fakeSocket()
     const { runner, emit } = loggingRunner([])
-    attachClient(context(), socket as unknown as WebSocket, runner, request, { operator: true })
+    attachClient(context(), socket as unknown as WebSocket, runner, request, { operator: true, auth: { ok: true } })
     emit({ type: 'status_changed', status: 'running' })
     expect(socket.close).not.toHaveBeenCalled()
 
@@ -92,7 +92,7 @@ describe('session socket backpressure', () => {
       { type: 'status_changed', status: 'idle' },
     ]
     const { runner } = loggingRunner(history)
-    attachClient(context(), socket as unknown as WebSocket, runner, request, { operator: true })
+    attachClient(context(), socket as unknown as WebSocket, runner, request, { operator: true, auth: { ok: true } })
     expect(socket.close).not.toHaveBeenCalled()
     expect(socket.sent.filter((frame) => JSON.parse(frame).type === 'event')).toHaveLength(2)
   })

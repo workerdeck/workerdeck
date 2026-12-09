@@ -4,6 +4,7 @@ import { isSlashCommand, type Runner } from '@workerdeck/core'
 import {
   CLIENT_ID_MAX,
   CONVERSATION_ENDED_CLOSE_CODE,
+  isJobRun,
   PROTOCOL_VERSION,
   SHELL_COMMAND_MAX,
   type ClientFrame,
@@ -12,6 +13,8 @@ import {
   type SessionInfo,
 } from '@workerdeck/protocol'
 import type { ServerContext } from '../context.ts'
+import type { AuthContext } from '../services/auth.ts'
+import { editSettings } from './named-sessions.ts'
 import { bypassDisabled, permissionDecision, refuseJobInput, refusePermissionMode } from '../lib/permissions.ts'
 import { engineOf } from '../lib/profile-env.ts'
 import { CUT_IN_PROGRESS } from '../services/lifecycle-locks.ts'
@@ -27,7 +30,7 @@ import { answerWaiting } from '../services/answer-waiting.ts'
 import { proposalRefusal, shellPermitted, SHELL_REFUSAL, startShell, type ShellRegistry, type ShellSink, type ShellSize } from '../services/shells.ts'
 
 // What the upgrade established about the principal; computed once there so the attach never re-authenticates.
-export type AttachAccess = { operator: boolean }
+export type AttachAccess = { operator: boolean; auth: AuthContext }
 
 // One per socket: its send path, its outbound backlog, and the shells it is attached to (shell id to the registry's detach).
 type Client = { send: (frame: ServerFrame) => void; open: () => boolean; buffered: () => number; shells: Map<string, () => void> }
@@ -353,11 +356,13 @@ async function handleCommand(ctx: ServerContext, frame: ClientFrame, bound: Boun
         throw new Error(refused)
       }
       await runner.setPermissionMode(frame.mode)
+      await keepSetting(ctx, runner, { permissionMode: frame.mode }, access.auth)
       return
     }
     case 'set_model': {
       const { engine, profile } = runner.info()
       await runner.setModel(modelFor(ctx.adapterFor(engine), profile === undefined ? undefined : ctx.profiles.get(profile), frame.model))
+      await keepSetting(ctx, runner, { model: frame.model ?? null }, access.auth)
       return
     }
     case 'set_effort': {
@@ -474,6 +479,14 @@ function tokenRefusal(ctx: ServerContext, frame: ClientFrame, bound: Bound): str
 // Exact: a typed `/clear` alone, nothing attached. Anything longer is ordinary text for the engine.
 function isClearRequest(frame: ClientFrame): boolean {
   return frame.type === 'clear_context' || (frame.type === 'user_message' && frame.text.trim() === '/clear' && !frame.attachmentIds?.length)
+}
+
+// A switch from the composer is the agent's setting from now on: the next conversation and a wake start from it too.
+async function keepSetting(ctx: ServerContext, runner: Runner, patch: Record<string, unknown>, auth: AuthContext): Promise<void> {
+  if (isJobRun(runner.info())) {
+    return
+  }
+  await ctx.locks.run([runner.id], () => editSettings(ctx, runner.info(), patch, auth))
 }
 
 function permittedShells(ctx: ServerContext, runner: Runner, access: AttachAccess): ShellRegistry {

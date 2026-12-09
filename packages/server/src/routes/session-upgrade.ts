@@ -66,7 +66,7 @@ export async function upgradeSession(
     return
   }
   wss.handleUpgrade(req, socket, head, (ws) => {
-    attachClient(ctx, ws, runner, req, { operator: auth.isOperator(authCtx) })
+    attachClient(ctx, ws, runner, req, { operator: auth.isOperator(authCtx), auth: authCtx })
   })
 }
 

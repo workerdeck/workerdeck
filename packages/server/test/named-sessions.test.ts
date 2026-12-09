@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import WebSocket from 'ws'
 import type { AttachmentInput, EngineAdapter, SendMessageOptions, SessionRunnerConfig } from '@workerdeck/core'
 import { ENGINE_CAPABILITIES, type AgentInfo, type ProfileInfo, type SessionInfo } from '@workerdeck/protocol'
 import {
@@ -420,6 +421,25 @@ describe('review probes', () => {
     await gateway(dir)
     const healed = (JSON.parse(await readFile(path, 'utf8')) as StoredAgent[]).find((row) => row.id === id)!
     expect(healed.config).not.toHaveProperty('model')
+  })
+
+  it("keeps a mode or model switched from the composer as the agent's setting for the next conversation", async () => {
+    const dir = await fixture.stateDir()
+    const first = await gateway(dir)
+    const session = await createNamed(first.base, 'Wren')
+    await settled(first.server, session.id)
+    const ws = new WebSocket(`${first.base.replace('http', 'ws')}/sessions/${session.id}/ws`)
+    await new Promise((resolve, reject) => {
+      ws.once('open', resolve)
+      ws.once('error', reject)
+    })
+    ws.send(JSON.stringify({ generation: 1, type: 'set_permission_mode', mode: 'auto' }))
+    ws.send(JSON.stringify({ generation: 1, type: 'set_model', model: 'sonnet' }))
+    await eventually(async () => {
+      expect((await call(first.base, `/agents/${session.id}`)).body.agent.config).toMatchObject({ permissionMode: 'auto', model: 'sonnet' })
+      expect((await first.server.records.get(session.id))?.requested).toMatchObject({ permissionMode: 'auto', model: 'sonnet' })
+    })
+    ws.close()
   })
 
   it('recovers a create that crashed after its intent and before its start, sending its first message once', async () => {
