@@ -378,7 +378,7 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     row.configure(
       lines: content.rows.linesAt(index)?.enumerated().map { $1.termLine(press: $0) } ?? [],
       typography: typography, metrics: content.metrics, gapAbove: content.rows.rows[index].gapAbove, bleed: bleed,
-      read: content.read(index),
+      read: content.read(index), handle: handle,
       onPress: { press in
         guard handle != 0, case .line(let line) = press else { return }
         wdTranscriptPress(handle, Int32(clamping: index), Int32(clamping: line))

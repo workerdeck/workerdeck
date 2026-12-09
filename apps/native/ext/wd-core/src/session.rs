@@ -25,7 +25,7 @@ use tokio_tungstenite::tungstenite::{
 };
 use wd_native::{
     rest::calls::{GENERATION_HEADER, session_request_path},
-    vm::gateway::{normalize_base_url, socket_url},
+    vm::gateway::{host_image_base64, normalize_base_url, result_image_path, socket_url},
 };
 use wdffi::{Changed, ConnectionState, Effect, Metrics, Session as Core};
 
@@ -46,13 +46,23 @@ enum Cmd {
     Resize(Metrics),
     Visible(u32, u32),
     Press(u32, u32),
+    Image(ImageAsk),
     Attach(u64, Box<dyn Sink>),
     Detach(u64),
     Close,
 }
 
+pub(crate) struct ImageAsk {
+    pub request: u64,
+    pub tool_use_id: String,
+    pub seq: i64,
+    pub part: i64,
+    pub host_path: String,
+}
+
 enum Ui {
     View(SessionView),
+    Image { request: u64, url: String, auth: String, fs_read: Option<String> },
     Request { handle: u32, id: u64, method: String, url: String, auth: String, generation: Option<i64> },
 }
 
@@ -119,6 +129,21 @@ pub(crate) fn visible(handle: u32, first: u32, last: u32) {
 
 pub(crate) fn press(handle: u32, row: u32, line: u32) {
     command(handle, Cmd::Press(row, line));
+}
+
+pub(crate) fn image(handle: u32, ask: ImageAsk) {
+    let request = ask.request;
+    let known = registry().lock().unwrap_or_else(|p| p.into_inner()).get(&handle).is_some_and(|tx| tx.send(Cmd::Image(ask)).is_ok());
+    if !known {
+        image_done(request, None);
+    }
+}
+
+fn image_done(request: u64, bytes: Option<&[u8]>) {
+    #[cfg(target_os = "ios")]
+    crate::ios::image_done(request, bytes);
+    #[cfg(not(target_os = "ios"))]
+    let _ = (request, bytes);
 }
 
 pub(crate) fn attach(handle: u32, id: u64, sink: Box<dyn Sink>) {
@@ -318,6 +343,7 @@ impl Worker {
                 let effects = self.core.press_line(row, line);
                 self.deliver(effects);
             }
+            Cmd::Image(ask) => self.image(ask),
             Cmd::Attach(id, sink) => {
                 self.sinks.push((id, sink));
                 self.push();
@@ -377,6 +403,18 @@ impl Worker {
                 Effect::OpenSubagent { .. } | Effect::OpenShell { .. } => {}
             }
         }
+    }
+
+    // A tool result's picture by its seq; a codex picture by its host path, as its produced file or through `/fs/read`.
+    fn image(&self, ask: ImageAsk) {
+        let (path, fs_read) = if ask.host_path.is_empty() {
+            (result_image_path(&self.session_id, ask.seq, &ask.tool_use_id, ask.part), None)
+        } else {
+            let fetch = self.core.host_image_path(self.session_id.clone(), ask.host_path.clone());
+            (fetch.path, fetch.fs_read.then_some(ask.host_path))
+        };
+        let url = format!("{}{}", self.api, path);
+        let _ = self.ui.unbounded_send(Ui::Image { request: ask.request, url, auth: self.auth.clone(), fs_read });
     }
 
     fn open(&mut self, after_seq: i64) {
@@ -470,12 +508,34 @@ async fn request(handle: u32, id: u64, method: String, url: String, auth: String
     command(handle, Cmd::Responded(id, status, body));
 }
 
+async fn fetch_image(request: u64, url: String, auth: String, fs_read: Option<String>) {
+    use base64::Engine;
+    let mut ask = HttpRequest::new("GET", url);
+    if !auth.is_empty() {
+        ask = ask.header("authorization", format!("Bearer {auth}"));
+    }
+    let body = match fetch(ask).await {
+        Ok(response) if response.ok() => Some(response.body),
+        _ => None,
+    };
+    let bytes = match (body, fs_read) {
+        (Some(body), Some(path)) => host_image_base64(&String::from_utf8_lossy(&body), &path)
+            .and_then(|encoded| base64::engine::general_purpose::STANDARD.decode(encoded).ok()),
+        (body, None) => body,
+        (None, Some(_)) => None,
+    };
+    image_done(request, bytes.as_deref());
+}
+
 async fn serve(mut rx: UiReceiver<Ui>) {
     while let Some(message) = rx.next().await {
         match message {
             Ui::View(view) => set_view(view),
             Ui::Request { handle, id, method, url, auth, generation } => {
                 spawn(request(handle, id, method, url, auth, generation));
+            }
+            Ui::Image { request, url, auth, fs_read } => {
+                spawn(fetch_image(request, url, auth, fs_read));
             }
         }
     }

@@ -27,6 +27,27 @@ unsafe extern "C" {
     fn wd_transcript_sink_layout(sink: *mut c_void, bytes: *const u8, len: isize);
     fn wd_transcript_sink_lines(sink: *mut c_void, bytes: *const u8, len: isize);
     fn wd_transcript_sink_release(sink: *mut c_void);
+    fn wd_transcript_image_done(request: u64, bytes: *const u8, len: isize, ok: bool);
+}
+
+pub(crate) fn image_done(request: u64, bytes: Option<&[u8]>) {
+    let (ptr, len) = bytes.map_or((std::ptr::null(), 0), |b| (b.as_ptr(), b.len() as isize));
+    // SAFETY: the Swift side copies the bytes before it returns.
+    unsafe { wd_transcript_image_done(request, ptr, len, bytes.is_some()) };
+}
+
+fn owned(text: *const c_char) -> String {
+    if text.is_null() {
+        return String::new();
+    }
+    // SAFETY: Swift passes a NUL-terminated string that lives for the call.
+    unsafe { std::ffi::CStr::from_ptr(text) }.to_string_lossy().into_owned()
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn wd_transcript_image(handle: u64, request: u64, tool_use_id: *const c_char, seq: i64, part: i64, host_path: *const c_char) {
+    let ask = session::ImageAsk { request, tool_use_id: owned(tool_use_id), seq, part, host_path: owned(host_path) };
+    session::image(handle as u32, ask);
 }
 
 #[unsafe(no_mangle)]

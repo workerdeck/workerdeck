@@ -66,6 +66,8 @@ enum TermImage {
   static func placeholder(bytes: Int) -> String {
     "image · \(TermFmt.bytes(bytes))"
   }
+
+  static let unavailable = "image unavailable"
 }
 
 enum TermGlyph {

@@ -37,7 +37,7 @@ final class TerminalRowCell: UICollectionViewCell {
 
   func configure(
     lines: [TermLine], typography: TerminalTypography, metrics: TerminalMetrics, gapAbove: Bool, bleed: CGFloat,
-    read: Bool = false, onPress: @escaping (TermPress) -> Void
+    read: Bool = false, handle: UInt64 = 0, onPress: @escaping (TermPress) -> Void
   ) {
     self.lines = lines
     geometry = TerminalRowGeometry(metrics: metrics, bleed: bleed)
@@ -48,7 +48,7 @@ final class TerminalRowCell: UICollectionViewCell {
     body.attributedText = TerminalTextRun.make(lines: lines, typography: typography, geometry: geometry)
     gutter.set(lines: lines, typography: typography, geometry: geometry)
     backdrop.set(lines: lines, geometry: geometry)
-    rebuildImageBoxes(typography: typography)
+    rebuildImageBoxes(typography: typography, handle: handle)
     setNeedsLayout()
     syncPulse()
   }
@@ -65,12 +65,13 @@ final class TerminalRowCell: UICollectionViewCell {
     imageBoxes = []
   }
 
-  private func rebuildImageBoxes(typography: TerminalTypography) {
+  private func rebuildImageBoxes(typography: TerminalTypography, handle: UInt64) {
     imageBoxes.forEach { $0.removeFromSuperview() }
     imageBoxes = lines.enumerated().compactMap { index, line in
       guard let box = line.image else { return nil }
       let view = ImageBoxView(box: box, lineIndex: index, typography: typography, lineHeight: geometry.metrics.line)
       contentView.insertSubview(view, aboveSubview: body)
+      view.load(handle: handle)
       return view
     }
   }
@@ -314,11 +315,13 @@ extension TerminalRowCell {
     }
   }
 
-  // The planned box with its placeholder words; pictures are not loaded in this slice.
+  // The planned box: its placeholder words on the first line until the picture arrives, then the picture fitted in.
+  // The box keeps its height whatever the fetch answers, so a row never reflows.
   final class ImageBoxView: UIView {
     let box: TermImageBox
     let lineIndex: Int
     private let label = UILabel()
+    private let picture = UIImageView()
     private let lineHeight: CGFloat
 
     init(box: TermImageBox, lineIndex: Int, typography: TerminalTypography, lineHeight: CGFloat) {
@@ -332,15 +335,42 @@ extension TerminalRowCell {
       label.font = typography.uiFont
       label.textColor = TerminalPalette.uiColor(.faint)
       label.numberOfLines = 1
-      label.text = box.placeholder ?? TermImage.placeholder(bytes: box.bytes)
       addSubview(label)
+      picture.contentMode = .scaleAspectFit
+      picture.isHidden = true
+      addSubview(picture)
+      render(TranscriptImages.shared.state(for: box))
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
+    func load(handle: UInt64) {
+      TranscriptImages.shared.load(box, handle: handle) { [weak self] state in
+        self?.render(state)
+      }
+    }
+
+    private func render(_ state: TerminalImageState) {
+      switch state {
+      case .placeholder:
+        label.text = box.placeholder ?? TermImage.placeholder(bytes: box.bytes)
+        picture.image = nil
+        picture.isHidden = true
+      case .loaded(let image):
+        label.text = nil
+        picture.image = image
+        picture.isHidden = false
+      case .failed:
+        label.text = TermImage.unavailable
+        picture.image = nil
+        picture.isHidden = true
+      }
+    }
+
     override func layoutSubviews() {
       super.layoutSubviews()
       label.frame = CGRect(x: 0, y: 0, width: bounds.width, height: lineHeight)
+      picture.frame = bounds
     }
   }
 
