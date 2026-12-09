@@ -46,6 +46,49 @@ export function gatewayToolOf(agentToolName: string | undefined): string | undef
   return agentToolName?.startsWith(AGENT_TOOL_PREFIX) ? agentToolName.slice(AGENT_TOOL_PREFIX.length) : undefined
 }
 
+const CALL_MCP_TOOL = 'call_mcp_tool'
+
+function unquoted(value: unknown): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined
+  }
+  if (value.startsWith('"')) {
+    try {
+      const parsed: unknown = JSON.parse(value)
+      return typeof parsed === 'string' ? parsed : undefined
+    } catch {
+      return undefined
+    }
+  }
+  return value
+}
+
+function argumentsOf(value: unknown): unknown {
+  if (typeof value !== 'string') {
+    return value
+  }
+  try {
+    return JSON.parse(value)
+  } catch {
+    return {}
+  }
+}
+
+// agy 1.5 sends every MCP call as `call_mcp_tool { ServerName, ToolName, Arguments }`, values sometimes JSON-encoded.
+export function mcpCallOf(call: { name?: string; rawInput?: unknown } | undefined): { name?: string; rawInput?: unknown } {
+  const raw = call?.rawInput
+  if (call?.name !== CALL_MCP_TOOL || typeof raw !== 'object' || raw === null) {
+    return { name: call?.name, rawInput: raw }
+  }
+  const wrapped = raw as Record<string, unknown>
+  const server = unquoted(wrapped.ServerName)
+  const tool = unquoted(wrapped.ToolName)
+  if (!server || !tool) {
+    return { name: call.name, rawInput: raw }
+  }
+  return { name: `mcp_${server}_${tool}`, rawInput: argumentsOf(wrapped.Arguments) }
+}
+
 // ACP has no client-defined tools, so the gateway's tools reach the agent as an MCP server of its own: loopback only,
 // one per runner, Streamable HTTP answered with plain JSON. The random path and the bearer token are the same secret.
 export async function startAcpToolServer(host: AcpToolHost): Promise<AcpToolServer> {
