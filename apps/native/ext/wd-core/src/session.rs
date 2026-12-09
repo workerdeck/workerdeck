@@ -32,6 +32,7 @@ use wdffi::{Changed, ConnectionState, Effect, Metrics, Session as Core};
 pub(crate) trait Sink: Send {
     fn layout(&self, bytes: &[u8]);
     fn lines(&self, bytes: &[u8]);
+    fn pinned(&self, bytes: &[u8]);
 }
 
 type Command = Box<dyn FnOnce(&Core) -> Vec<Effect> + Send>;
@@ -46,6 +47,7 @@ enum Cmd {
     Resize(Metrics),
     Visible(u32, u32),
     Press(u32, u32),
+    Pin(u32),
     Image(ImageAsk),
     Attach(u64, Box<dyn Sink>),
     Detach(u64),
@@ -144,6 +146,10 @@ fn image_done(request: u64, bytes: Option<&[u8]>) {
     crate::ios::image_done(request, bytes);
     #[cfg(not(target_os = "ios"))]
     let _ = (request, bytes);
+}
+
+pub(crate) fn pin(handle: u32, row: u32) {
+    command(handle, Cmd::Pin(row));
 }
 
 pub(crate) fn attach(handle: u32, id: u64, sink: Box<dyn Sink>) {
@@ -342,6 +348,10 @@ impl Worker {
             Cmd::Press(row, line) => {
                 let effects = self.core.press_line(row, line);
                 self.deliver(effects);
+            }
+            Cmd::Pin(row) => {
+                let lines = self.core.transcript_lines(row, row + 1);
+                self.sinks.iter().for_each(|(_, sink)| sink.pinned(&lines));
             }
             Cmd::Image(ask) => self.image(ask),
             Cmd::Attach(id, sink) => {

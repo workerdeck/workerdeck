@@ -26,6 +26,7 @@ unsafe extern "C" {
     fn wd_transcript_sink_new(view: *mut c_void) -> *mut c_void;
     fn wd_transcript_sink_layout(sink: *mut c_void, bytes: *const u8, len: isize);
     fn wd_transcript_sink_lines(sink: *mut c_void, bytes: *const u8, len: isize);
+    fn wd_transcript_sink_pinned(sink: *mut c_void, bytes: *const u8, len: isize);
     fn wd_transcript_sink_release(sink: *mut c_void);
     fn wd_transcript_image_done(request: u64, bytes: *const u8, len: isize, ok: bool);
 }
@@ -58,6 +59,11 @@ extern "C" fn wd_transcript_metrics(handle: u64, cell: f64, line: f64, width: f6
 #[unsafe(no_mangle)]
 extern "C" fn wd_transcript_visible(handle: u64, first: i32, last: i32) {
     session::visible(handle as u32, first.max(0) as u32, last.max(0) as u32);
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn wd_transcript_pin(handle: u64, row: i32) {
+    session::pin(handle as u32, row.max(0) as u32);
 }
 
 #[unsafe(no_mangle)]
@@ -98,6 +104,10 @@ impl session::Sink for SwiftSink {
 
     fn lines(&self, bytes: &[u8]) {
         unsafe { wd_transcript_sink_lines(self.0, bytes.as_ptr(), bytes.len() as isize) };
+    }
+
+    fn pinned(&self, bytes: &[u8]) {
+        unsafe { wd_transcript_sink_pinned(self.0, bytes.as_ptr(), bytes.len() as isize) };
     }
 }
 

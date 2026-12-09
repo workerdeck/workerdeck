@@ -124,6 +124,10 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
 
   private var bleed: CGFloat { typography.cell }
 
+  private let sticky = StickyStrip()
+  private var stickyLine: (row: Int, key: String, line: TranscriptLine)?
+  private var stickyAsked: String?
+
   init() {
     collectionView = TranscriptCollectionView(frame: .zero, collectionViewLayout: layout)
     super.init(frame: .zero)
@@ -147,6 +151,8 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     cv.delegate = self
     cv.onGeometryChange = { [weak self] in self?.geometryChanged() }
     addSubview(cv)
+    sticky.onTap = { [weak self] in self?.goToSticky() }
+    addSubview(sticky)
   }
 
   @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -161,6 +167,9 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     shownRows = nil
     revealedNonce = nil
     pinned = true
+    stickyLine = nil
+    stickyAsked = nil
+    sticky.isHidden = true
     layout.setBook(nil, rowCount: 0)
     collectionView.reloadData()
     if lastWidth > 0 { reportMetrics(width: lastWidth) }
@@ -174,6 +183,53 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
   func show(_ snapshot: TranscriptLines) {
     rows.show(snapshot)
     refresh()
+  }
+
+  // A pinned prompt's first line read on its own, for a row outside the held window.
+  func pinned(_ snapshot: TranscriptLines) {
+    let row = snapshot.startRow
+    guard rows.rows.indices.contains(row), let line = snapshot.rows.first?.first else { return }
+    stickyLine = (row, rows.rows[row].key, line)
+    updateSticky()
+  }
+
+  private func updateSticky() {
+    guard let metrics, let book, count > 0 else {
+      sticky.isHidden = true
+      return
+    }
+    let cv = collectionView
+    let lineHeight = metrics.line
+    let all = rows.rows
+    let edge = cv.adjustedContentInset.top - cv.contentInset.top
+    let top = cv.contentOffset.y + edge
+    let pin = StickyPrompt.resolve(
+      promptRows: rows.promptRows,
+      contentTop: { book.offset(at: $0) + (all[$0].gapAbove ? lineHeight : 0) },
+      top: top, strip: lineHeight + StickyStrip.rule)
+    guard let pin else {
+      sticky.isHidden = true
+      return
+    }
+    let key = all[pin.row].key
+    let line: TranscriptLine? =
+      rows.linesAt(pin.row)?.first ?? stickyLine.flatMap { $0.key == key ? $0.line : nil }
+    guard let line else {
+      sticky.isHidden = true
+      if stickyAsked != key, handle != 0 {
+        stickyAsked = key
+        wdTranscriptPin(handle, Int32(clamping: pin.row))
+      }
+      return
+    }
+    sticky.frame = CGRect(x: 0, y: edge, width: bounds.width, height: lineHeight + StickyStrip.rule)
+    sticky.show(line.termLine(press: nil), typography: typography, metrics: metrics, bleed: bleed, offset: pin.offset)
+    sticky.tag = pin.row
+  }
+
+  private func goToSticky() {
+    guard !sticky.isHidden else { return }
+    jump(to: sticky.tag, anchor: .top, animated: true)
   }
 
   private func refresh() {
@@ -220,6 +276,7 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
       cv.layoutIfNeeded()
     }
     reportVisibleRows()
+    updateSticky()
   }
 
   private func reconfigureVisible(old: CoreTranscriptContent?) {
@@ -391,6 +448,7 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
       pinned = distanceFromBottom() <= repinThreshold
     }
     reportVisibleRows()
+    updateSticky()
   }
 
   func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
