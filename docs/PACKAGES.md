@@ -2507,6 +2507,11 @@ drawn under the card, and an open invitation adds a toast with a Withdraw invita
 
 ## `packages/cli`
 
+**Once the gateway serves, an unhandled rejection or an uncaught exception is logged, never fatal**
+(`lib/crash-guard.ts`, installed after `startInstance`, so a startup failure still exits): Node's default exit took
+every session down for one session's bug (2026-12-09, an agy steer). The guard is a backstop, not a licence: a
+rejection it logs is still a bug to fix where it starts.
+
 published unscoped as **`workerdeck`**, the turnkey instance (`npx
 WorkerDeck`): gateway + dashboard on ONE port via the server's `fallback` hook. Single-origin
 is load-bearing, not cosmetic - a tab can't put a header on a WS handshake, so a cookie is the

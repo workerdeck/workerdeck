@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ConfigError, loadConfigFile, parseArgs, resolveInstanceConfig } from './config.ts'
 import { startInstance } from './lib/instance.ts'
+import { installCrashGuard } from './lib/crash-guard.ts'
 import { installShutdown } from './lib/shutdown.ts'
 
 const HELP = `workerdeck - run a workerdeck instance: session gateway + dashboard, one port.
@@ -246,6 +247,7 @@ async function main(argv: string[]): Promise<number> {
   }
 
   installShutdown({ instance, log: line })
+  installCrashGuard({ log: line })
 
   // Resolves only on close: until then the process stays up, serving.
   await instance.closed
