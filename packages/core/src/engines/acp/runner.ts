@@ -233,7 +233,8 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
       echo()
     }
     const active = this.#activeTurn
-    if (active && !active.interrupted && this.#connection && this.#sessionOpen && this.#clearsPending === 0) {
+    const steerable = this.#connection && this.#sessionOpen && this.#clearsPending === 0 && this.core.pendingCount === 0
+    if (active && !active.interrupted && steerable) {
       this.#steer(active, prompt)
       return
     }
@@ -373,7 +374,8 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
   }
 
   // agy answers a prompt sent mid-turn by ending the running prompt at once (`end_turn`, no usage) and carrying the
-  // rest of the turn on the new one, so the turn settles on whichever prompt was sent last.
+  // rest of the turn on the new one, so the turn settles on whichever prompt was sent last. While a permission or
+  // question waits agy refuses the new prompt; it then runs as the next turn, and the turn settles on the one before.
   #steer(active: ActiveTurn, prompt: AcpContentBlock[]): void {
     const connection = this.#connection
     const sessionId = this.#sessionId
@@ -383,7 +385,13 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
       return
     }
     active.steers += 1
-    active.latest = connection.request('session/prompt', { sessionId, prompt }) as Promise<AcpPromptResponse>
+    const previous = active.latest
+    const sent = connection.request('session/prompt', { sessionId, prompt }) as Promise<AcpPromptResponse>
+    active.latest = sent.catch(() => {
+      this.#queue.push({ prompt })
+      this.turnChain = this.turnChain.then(() => this.#runTurn())
+      return previous
+    })
   }
 
   async #runTurn(): Promise<void> {
