@@ -25,6 +25,7 @@ import {
 } from '../ui'
 import { Core } from 'wd-core'
 import { nav } from '../nav'
+import { PromptSamples } from './PromptSamples'
 
 const Probe = nativeComponent<{ text: string }, {}>('wd.probe', { props: ['text'] })
 
@@ -66,6 +67,10 @@ export function Gallery() {
     >
       <Scroll class="flex-1 bg-background" contentClass="gap-6 p-4 pb-[env(safe-area-inset-bottom)]">
         <Text class="text-sm text-muted-foreground">WorkerDeck, protocol {Core.protocolVersion()}</Text>
+
+        <Section title="Prompts">
+          <PromptSamples />
+        </Section>
 
         <Section title="Buttons">
           <ButtonRow>

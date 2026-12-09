@@ -2,6 +2,7 @@ import { cleanup, nativeComponent, signal, Text, View } from 'nsh'
 import { platform } from 'os'
 import { Session as Core, type SessionView } from 'wd-core'
 import { nav } from '../nav'
+import { PromptCard } from './Prompt'
 import { sessionView } from '../store'
 import { Banner, Button, Composer, Empty, IconButton, Page, Spinner } from '../ui'
 
@@ -136,6 +137,13 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
             >
               <Transcript session={opened()} class="flex-1" testID="transcript" />
             </If>
+          )}
+        </If>
+        <If when={handle()}>
+          {(opened) => (
+            <Each of={view()?.prompt ? [view()!.prompt!] : []} key={(p) => p.requestId}>
+              {(prompt) => <PromptCard handle={opened()} prompt={prompt()} />}
+            </Each>
           )}
         </If>
         <Composer

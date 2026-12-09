@@ -149,3 +149,49 @@ test('a loading button and a disabled one take no presses', async () => {
   expect(app.enabled('role:button[Disabled]')).toBe(false)
   expect(app.enabled('role:button[Create]')).toBe(true)
 })
+
+test('an approval: Deny opens the reason, Allow and Stop reach the session', async () => {
+  const calls: string[] = []
+  const app = await open('./App.tsx', {
+    modules: {
+      'wd-core': {
+        'Session.approve': (_handle: number, id: string) => void calls.push(`approve ${id}`),
+        'Session.deny': (_handle: number, id: string, message: string | null, interrupt: boolean) =>
+          void calls.push(`deny ${id} ${message} ${interrupt}`),
+      },
+    },
+  })
+  await app.press('role:button[More] >> nth=0')
+  await app.press('Gallery')
+  await app.waitFor('pnpm --filter @workerdeck/web run build')
+  await app.waitFor('+1 waiting')
+  await app.press('id:prompt-deny')
+  await app.type('id:prompt-reason', 'use turbo')
+  await app.submit('id:prompt-reason')
+  await app.press('id:prompt-allow')
+  await app.press('id:prompt-stop')
+  expect(calls).toEqual(['deny shell use turbo false', 'approve shell', 'deny shell use turbo true'])
+})
+
+test('a question: one step each, a multi-select, then the review submits every answer', async () => {
+  let sent: unknown = null
+  const app = await open('./App.tsx', {
+    modules: { 'wd-core': { 'Session.answer': (_handle: number, _id: string, answers: unknown) => void (sent = answers) } },
+  })
+  await app.press('role:button[More] >> nth=0')
+  await app.press('Gallery')
+  await app.press('id:sample-question')
+  await app.waitFor('Which order for the next steps?')
+  await app.press('Prompts first')
+  await app.waitFor('Where should it be checked?')
+  await app.press('iPhone')
+  await app.press('Android emulator')
+  await app.press('id:prompt-next')
+  await app.waitFor('Review your answers')
+  await app.waitFor('iPhone, Android emulator')
+  await app.press('id:prompt-submit')
+  expect(sent).toEqual([
+    { labels: ['Prompts first'], other: '', otherActive: false },
+    { labels: ['iPhone', 'Android emulator'], other: '', otherActive: false },
+  ])
+})

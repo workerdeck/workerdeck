@@ -363,6 +363,11 @@ impl Session {
             transcripts::keep(key, snapshot);
         }
     }
+
+    // A plan prompt's markdown as plain rows (gutter and text) for a host that draws it as text, not as a snapshot.
+    pub fn prompt_plan_rows(&self) -> Vec<String> {
+        self.live().prompt_plan_lines().into_iter().map(|line| format!("{}{}", line.gutter, line.text)).collect()
+    }
 }
 
 impl Drop for Session {

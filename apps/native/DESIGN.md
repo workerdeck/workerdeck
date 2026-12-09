@@ -19,7 +19,7 @@ screen; add each screen's motion inventory here before writing its code.
 - Colors only through tokens (`bg-primary`, `text-fg-3`, `token("fg-2")`); raw values live in `theme.json`.
 - Type: the platform UI font. Steps `text-xs` (badges only), `text-sm` (labels, metadata), `text-base` (body, controls),
   `text-lg` (sheet and dialog titles), `text-xl` (rare). Weights: normal, `font-medium` for labels and buttons,
-  `font-semibold` for titles. Monospace only inside the transcript renderer.
+  `font-semibold` for titles. Monospace only inside the transcript renderer and the prompt card docked under it, which speaks the transcript's terminal vocabulary (`Term*`).
 - Spacing: Tailwind's 4pt scale. Screen inset `p-4`; sections `gap-6`; groups `gap-3`/`gap-4`; parts of a control
   `gap-1.5`/`gap-2`.
 - Radii: `--radius` (6) controls and popup items, `--radius-lg` (8) containers, sheets, dialogs and banners,
@@ -56,6 +56,7 @@ Features import from `src/ui` only, never from `nsh/base`, and never write color
 | `Dialog`, `confirm()` | `Dialog`, `AlertDialog.show` | short forms; `confirm` for consequential actions (platform alert) |
 | `Page` | `NavPage` | system header in app colors on phones, drawn header on the desktop; `actions` slot |
 | `ListRow`, `SectionHeader`, `Separator` | `Button` | leading slot, title, subtitle, trailing slot, chevron, `selected` |
+| `TermText`, `TermRow`, `TermInput`, `TermChip`, `TermRule`, `TermBlank` | `Text`, `Button`, `Input` | the transcript's terminal vocabulary for TSX docked beside it: its monospace size and line, `term-*` tones, numbered rows (`❯ 1.`) that take taps where the terminal takes keys |
 | `Badge`, `Banner`, `Empty`, `Spinner`, `Icon` | | tones by meaning only |
 
 `src/pages/Gallery.tsx` shows every control in its variants, sizes and states; the sun/moon button flips the
@@ -111,3 +112,19 @@ comes in step (e) and shows an empty state until then). Its motion is the render
 | Keyboard shows or hides | The composer rides the keyboard inset (the platform's keyboard curve) | Platform's |
 | Send | The field clears at once; the prompt appears in the transcript when the gateway echoes it | Same |
 | Send button press | Icon button press (see Gallery) | Wash only |
+
+## Motion inventory: prompt card (step (d), prompts)
+
+The approval or question the agent waits on docks between the transcript and the composer (`src/pages/Prompt.tsx`), a
+`Scroll` capped at 60% of the screen, in the transcript's terminal style (the web's `TerminalPermissionPrompt` and
+`TerminalQuestionPrompt`): numbered rows take taps where the terminal takes keys. Approvals: what the agent wants
+(command, plan, description), then the choices; Deny opens a reason row. Questions: a tab per question and a Submit tab,
+then a review. Samples in the Gallery.
+
+| Change | Motion | Reduced motion |
+|---|---|---|
+| A prompt arrives or is answered | The card appears or goes, no motion; the transcript gives up or takes back the room | Same |
+| The next queued prompt | The card is replaced (keyed by request id), its fields reset | Same |
+| Deny | The reason row appears under it, no motion; Deny shows `❯` | Same |
+| An option picked | `❯` or `[✓]` swaps, row wash; a single-select step moves on to the next tab | Wash only |
+| Tab press | The tab turns inverse, the step's content swaps without motion | Same |

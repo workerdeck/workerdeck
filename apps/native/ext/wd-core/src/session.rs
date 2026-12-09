@@ -76,6 +76,8 @@ pub struct SessionView {
     pub replay: Option<f64>,
     /// Items in the transcript.
     pub items: u32,
+    /// The approval or question the agent waits on.
+    pub prompt: Option<crate::prompt::Prompt>,
 }
 
 fn runtime() -> &'static Runtime {
@@ -410,6 +412,9 @@ impl Worker {
             view.busy = chrome.busy;
             view.enabled = chrome.enabled;
         }
+        if changed.prompt || changed.chrome {
+            view.prompt = self.core.prompt().map(|p| crate::prompt::prompt(p, self.core.prompt_plan_rows()));
+        }
         if changed.progress || changed.transcript {
             view.replay = self.core.replay_progress().map(|p| if p.target > 0 { p.seq as f64 / p.target as f64 } else { 0.0 });
             view.items = self.core.item_count();
@@ -556,6 +561,32 @@ impl Session {
     /// Sends a prompt.
     pub fn send(handle: u32, text: String) {
         act(handle, move |core| core.send(text, Vec::new()));
+    }
+
+    /// Allows the pending approval.
+    pub fn approve(handle: u32, request_id: String) {
+        act(handle, move |core| core.approve(request_id, None));
+    }
+
+    /// Denies the pending approval, with a reason for the agent; `interrupt` also stops the turn.
+    pub fn deny(handle: u32, request_id: String, message: Option<String>, interrupt: bool) {
+        act(handle, move |core| core.deny(request_id, message, Some(interrupt)));
+    }
+
+    /// Answers a question prompt: `selections[i]` answers question `i`.
+    pub fn answer(handle: u32, request_id: String, selections: Vec<crate::prompt::Selection>) {
+        let selections = selections.into_iter().map(Into::into).collect();
+        act(handle, move |core| core.answer(request_id, selections));
+    }
+
+    /// Runs a shell_propose card's command as the reader left it, the secret piped to stdin ("" for none).
+    pub fn run_proposal(handle: u32, request_id: String, command: String, stdin: String) {
+        act(handle, move |core| core.run_proposal(request_id, command, stdin));
+    }
+
+    /// Puts a question aside to talk about it instead.
+    pub fn dismiss_question(handle: u32, request_id: String) {
+        act(handle, move |core| core.dismiss_question(request_id));
     }
 
     /// Stops the running turn.
