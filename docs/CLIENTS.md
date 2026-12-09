@@ -1681,6 +1681,14 @@ far:
   the transcript's terminal style through `src/ui/Term.tsx` (numbered rows that take taps where the terminal takes
   keys), keyed by request id so a new prompt resets its fields. The card is a `Scroll` with the height cap on the
   `Scroll` itself: a cap on a wrapper lets the `Scroll` grow to its content and never scroll.
+- The model, effort and mode ride `SessionView.pickers` (`ext/wd-core/src/pickers.rs`: the core's pickers, modes by
+  wire name, plus the chrome's labels), refreshed with the chrome; `Session.setMode`/`setModel`/`setEffort` act.
+  `src/pages/Pickers.tsx` is the line over the composer and its sheet.
+- Transcript pictures load per box as rows mount: Swift calls `wd_transcript_image(handle, request, …)`, the worker
+  resolves the tool-result or host path, nsh `fetch` brings the bytes with the gateway's key (a `/fs/read` answer is
+  decoded through `host_image_base64`), and `wd_transcript_image_done` hands them to a shared `NSCache` on main. The
+  sticky prompt's line, for a row outside the held window, is read on its own (`wd_transcript_pin` -> the sink's
+  `pinned`).
 - A physical iPhone has no hot-reload host in nsh 0.8.0 (`nsh run --target ios` is the simulator): build a signed
   `.ipa` with `nsh package --target ios --sign "Apple Development: …" --profile <team wildcard .mobileprovision>`
   (about 4 to 7 min, the release runner) and install it with `xcrun devicectl device install app`.
