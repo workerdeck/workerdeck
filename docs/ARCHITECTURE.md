@@ -327,7 +327,8 @@ runner registers:
 
 - `owner` and `scope`, on every session;
 - `requested`, what the next conversation starts from (Edit settings, `PATCH /sessions/:id
-  { config }`, writes here), and `running`, what the current one runs with;
+  { config }`, writes here, and so do the composer's WS `set_permission_mode`/`set_model`, which also switch the
+  running conversation), and `running`, what the current one runs with;
 - `conversation`, the current conversation number n, from 1, never reused;
 - `runtime`, the dormant or live record (`SessionParkManager` writes it through an adapter);
 - `conversations[]`, one history entry per ended conversation: engine, profile, engine home, cwd,

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import type { Runner, SessionRunnerConfig } from '@workerdeck/core'
 import { ENGINE_CAPABILITIES } from '@workerdeck/protocol'
-import type { ContextUsage, ProfileInfo, SessionEvent, SessionEventBody, SessionInfo } from '@workerdeck/protocol'
+import type { ContextUsage, PermissionMode, ProfileInfo, SessionEvent, SessionEventBody, SessionInfo } from '@workerdeck/protocol'
 import { createWorkerServer, type WorkerServer } from '../src/index.ts'
 import { eventually, fileRuntimeStore, type RuntimeStore } from './helpers.ts'
 
@@ -119,7 +119,9 @@ class ResumableRunner implements Runner {
     this.#sdkSessionId = adopt
     this.#emit({ type: 'conversation_reset', sdkSessionId: adopt })
   }
-  async setPermissionMode(): Promise<void> {}
+  async setPermissionMode(mode: PermissionMode): Promise<void> {
+    this.#emit({ type: 'permission_mode_changed', mode })
+  }
   async setModel(): Promise<void> {}
   fail(): void {}
   close(): void {
@@ -520,6 +522,28 @@ describe('sessions that survive a restart', () => {
 
     expect(second.built[0]!.config.meta?.title).toBe('The one I named')
     expect(second.built[0]!.info().title).toBe('The one I named')
+  })
+
+  it('wakes in the permission mode it was switched to, not the one it was created with', async () => {
+    const dir = await stateDir()
+    const first = await startGateway(fileRuntimeStore(dir))
+    const session = await create(first.base)
+    await eventually(async () => {
+      expect(await fileRuntimeStore(dir).get(session.id)).not.toBeNull()
+    })
+
+    await first.built[0]!.setPermissionMode('auto')
+    await eventually(async () => {
+      const record = await fileRuntimeStore(dir).get(session.id)
+      expect((record as { config: SessionRunnerConfig }).config.permissionMode).toBe('auto')
+    })
+
+    await first.server.close()
+    servers.splice(servers.indexOf(first.server), 1)
+
+    const second = await startGateway(fileRuntimeStore(dir))
+    await attachOnce(second, session.id)
+    expect(second.built[0]!.config.permissionMode).toBe('auto')
   })
 
   it('renames a stored session in place, without waking it', async () => {

@@ -68,6 +68,12 @@ export class SessionParkManager {
         }
         case 'permission_mode_changed':
         case 'model_changed': {
+          const config = this.#configs.get(runner.id)
+          const next = event.type === 'model_changed' ? { model: event.model } : { permissionMode: event.mode }
+          if (config && Object.entries(next).some(([key, value]) => config[key as keyof typeof config] !== value)) {
+            this.#configs.set(runner.id, { ...config, ...next })
+            void this.#rememberDormant(runner)
+          }
           void this.#persistLive(runner)
           return
         }
