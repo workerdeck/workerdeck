@@ -735,6 +735,10 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
 - **A prompt sent mid-turn steers it:** the running `session/prompt` resolves at once with
   `end_turn` and no usage, and the new one carries the rest of the turn. The turn settles on the
   prompt sent last.
+- **A mode switch goes to agy at once, mid-turn included**; model and thinking level wait for idle, and whatever is
+  still pending is sent when the turn ends (a mid-turn switch used to stay local: the UI said Auto, agy kept asking).
+- **agy sends `usage_update` after every model step**, mid-turn included (first one per prompt reads `used: 0`);
+  the runner forwards each changed reading as `context_usage` at once, like codex, not at turn end.
 - **Text chunks carry no message id** and interleave with tool calls: text and thinking land as an
   assistant message at each `tool_call` and at turn end. agy repeats the whole call in every
   `tool_call_update`; the card is emitted once and its result once.

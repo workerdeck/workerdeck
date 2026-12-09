@@ -279,7 +279,10 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
     }
     this.#permissionMode = mode
     this.core.emit({ type: 'permission_mode_changed', mode })
-    await this.#applyIdleOptions()
+    const connection = this.#connection
+    if (connection && this.#sessionOpen) {
+      await this.#applyOptions(connection, undefined, this.#dialect.modeOption)
+    }
   }
 
   async setModel(model?: string): Promise<void> {
@@ -467,8 +470,8 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
       byModel: wire ? { [this.#model ?? 'unknown']: tokenUsageFromWire(wire) } : undefined,
       costs: true,
     })
-    this.#emitContext()
     this.core.setStatus('idle')
+    void this.#applyIdleOptions()
   }
 
   async #ensureSession(): Promise<AcpConnection> {
@@ -634,7 +637,7 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
 
   // A resumed or loaded session comes back on the agent's default model, so every option is sent again whenever its
   // reported value differs from ours.
-  async #applyOptions(connection: AcpConnection, reported: AcpConfigOption[] | undefined): Promise<void> {
+  async #applyOptions(connection: AcpConnection, reported: AcpConfigOption[] | undefined, only?: string): Promise<void> {
     if (reported) {
       this.#observeOptions(reported)
     }
@@ -644,7 +647,7 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
       [this.#dialect.modeOption, this.#dialect.modeId(this.#permissionMode)],
     ]
     for (const [configId, value] of wanted) {
-      if (value === undefined || this.#applied[configId] === value) {
+      if (value === undefined || this.#applied[configId] === value || (only !== undefined && configId !== only)) {
         continue
       }
       try {
@@ -855,13 +858,11 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
   }
 
   #observeContext(used: number, size: number): void {
-    if (used <= 0 || size <= 0) {
+    if (used <= 0 || size <= 0 || (this.#context?.used === used && this.#context.size === size)) {
       return
     }
     this.#context = { used, size }
-    if (!this.#activeTurn) {
-      this.#emitContext()
-    }
+    this.#emitContext()
   }
 
   #emitContext(): void {
