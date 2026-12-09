@@ -41,7 +41,7 @@ import type {
   AcpSessionResponse,
   AcpSessionUpdate,
 } from './types.ts'
-import { acpMcpServers, gatewayToolOf, startAcpToolServer, type AcpToolServer } from './tool-server.ts'
+import { acpMcpServers, gatewayToolOf, mcpCallOf, startAcpToolServer, type AcpToolServer } from './tool-server.ts'
 import { AcpTranscript, toolName } from './updates.ts'
 
 // What differs between ACP agents: how the session's instructions travel, which mode id each permission mode is, and
@@ -770,7 +770,7 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
       return Promise.resolve(select(allow.optionId))
     }
     const call = params.toolCall
-    const gateway = gatewayToolOf(call?.name)
+    const gateway = gatewayToolOf(mcpCallOf(call).name)
     if (gateway !== undefined && allow) {
       return this.#permitGatewayTool(gateway, call, allow.optionId, reject?.optionId)
     }
@@ -779,7 +779,7 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
     const request: PermissionRequest = {
       id,
       toolName: toolName(call),
-      input: (call.rawInput as Record<string, unknown> | undefined) ?? {},
+      input: (mcpCallOf(call).rawInput as Record<string, unknown> | undefined) ?? {},
       toolUseId: call.toolCallId ? this.#transcript.toolUseId(call.toolCallId) : id,
       title: call.title,
       expiresAt,
@@ -828,7 +828,7 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
     if (!this.#gatewayToolNeedsCard(name)) {
       return select(allowId)
     }
-    const raw = (call.rawInput as Record<string, unknown> | undefined) ?? {}
+    const raw = (mcpCallOf(call).rawInput as Record<string, unknown> | undefined) ?? {}
     const { toolSummary: _summary, ...input } = raw
     const toolUseId = call.toolCallId ? this.#transcript.toolUseId(call.toolCallId) : undefined
     const verdict = await this.#askGatewayTool(name, input, toolUseId)

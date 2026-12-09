@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionEvent } from '@workerdeck/protocol'
 import { AcpRunner } from '../src/engines/acp/runner.ts'
-import { acpMcpServers, gatewayToolOf, startAcpToolServer, type AcpHttpMcpServer } from '../src/engines/acp/tool-server.ts'
+import { acpMcpServers, gatewayToolOf, mcpCallOf, startAcpToolServer, type AcpHttpMcpServer } from '../src/engines/acp/tool-server.ts'
 import type { AcpConnection, AcpPermissionOutcome } from '../src/engines/acp/types.ts'
 import { GEMINI_DIALECT } from '../src/engines/gemini/dialect.ts'
 import type { PeerDirectory, ShellDirectory } from '../src/index.ts'
@@ -64,6 +64,19 @@ describe('startAcpToolServer', () => {
     expect(gatewayToolOf('mcp_workerdeck_shell_write')).toBe('shell_write')
     expect(gatewayToolOf('run_command')).toBeUndefined()
     expect(gatewayToolOf(undefined)).toBeUndefined()
+  })
+
+  it("unwraps agy's call_mcp_tool, plain or JSON-encoded", () => {
+    expect(
+      mcpCallOf({ name: 'call_mcp_tool', rawInput: { Arguments: { text: 'Hi' }, ServerName: 'workerdeck', ToolName: 'set_status' } }),
+    ).toEqual({ name: 'mcp_workerdeck_set_status', rawInput: { text: 'Hi' } })
+    expect(
+      mcpCallOf({ name: 'call_mcp_tool', rawInput: { Arguments: '{"text":"Hi"}', ServerName: '"workerdeck"', ToolName: '"set_status"' } }),
+    ).toEqual({ name: 'mcp_workerdeck_set_status', rawInput: { text: 'Hi' } })
+    expect(mcpCallOf({ name: 'run_command', rawInput: { ServerName: 'x', ToolName: 'y' } })).toEqual({
+      name: 'run_command',
+      rawInput: { ServerName: 'x', ToolName: 'y' },
+    })
   })
 })
 
@@ -202,6 +215,29 @@ describe('AcpRunner gateway tools', () => {
           : [],
       )
       expect(names).toContain('peers_list')
+    } finally {
+      runner.close()
+    }
+  })
+
+  it("allows agy's ask for a gateway tool sent as call_mcp_tool without a card", async () => {
+    const { agent, events, runner } = await started()
+    try {
+      const call = {
+        toolCallId: 'c1',
+        name: 'call_mcp_tool',
+        status: 'pending',
+        rawInput: { Arguments: { text: 'Running' }, ServerName: 'workerdeck', ToolName: 'set_status' },
+      }
+      agent.update({ sessionUpdate: 'tool_call', ...call, status: 'in_progress' })
+      expect(await agent.ask({ sessionId: 'acp-1', toolCall: call, options: OPTIONS })).toEqual({ outcome: { outcome: 'selected', optionId: 'allow' } })
+      expect(pending(events)).toEqual([])
+      const uses = events.flatMap((event) =>
+        event.type === 'assistant_message' && Array.isArray(event.message.content)
+          ? event.message.content.flatMap((block) => (block.type === 'tool_use' ? [block] : []))
+          : [],
+      )
+      expect(uses).toContainEqual(expect.objectContaining({ name: 'set_status', input: { text: 'Running' } }))
     } finally {
       runner.close()
     }

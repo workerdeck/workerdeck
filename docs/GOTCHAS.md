@@ -768,7 +768,9 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
   serves them from its own loopback Streamable HTTP server (`acp/tool-server.ts`: random path plus the same
   bearer token, JSON replies only), declared as `workerdeck` on every `session/new|resume|load` beside the
   request's own `mcpServers` (one named `workerdeck` is dropped). No `--process-per-session` needed (agy 1.5.16).
-  agy calls them `mcp_workerdeck_<tool>`, drawn under the bare name, and asks Allow/Deny for each: the runner
+  agy calls them `mcp_workerdeck_<tool>` (since 1.5.26 as `call_mcp_tool { ServerName, ToolName, Arguments }`,
+  values sometimes JSON-encoded; `mcpCallOf` unwraps it, so every name check must go through it), drawn under the
+  bare name, and asks Allow/Deny for each, in every mode, Auto included: the runner
   answers allow itself, except a shell write that needs the card, which is raised on that ask (the row agy drew);
   a write agy did not ask about raises the card in `tools/call`. agy's completed update carries no output for an
   MCP tool, so the result text is the gateway's own.

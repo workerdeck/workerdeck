@@ -3,7 +3,7 @@ import type { ChecklistItem, ContentBlock, FilePatch, SessionEventBody } from '@
 import { checklistFromPlan } from '../../lib/checklist.ts'
 import { filePatchFromTexts } from '../../lib/patch.ts'
 import type { AcpCommand, AcpConfigOption, AcpContentBlock, AcpPlanEntry, AcpSessionUpdate, AcpToolCall } from './types.ts'
-import { gatewayToolOf } from './tool-server.ts'
+import { gatewayToolOf, mcpCallOf } from './tool-server.ts'
 
 export type AcpSink = {
   emit(body: SessionEventBody): void
@@ -36,7 +36,7 @@ function blockText(block: AcpContentBlock | undefined): string {
 }
 
 function toolInput(call: AcpToolCall): Record<string, unknown> {
-  const raw = call.rawInput ?? (call as { args?: unknown }).args
+  const raw = mcpCallOf(call).rawInput ?? (call as { args?: unknown }).args
   const input = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? { ...(raw as Record<string, unknown>) } : {}
   if (call.title && input.title === undefined) {
     input.title = call.title
@@ -271,7 +271,7 @@ export class AcpTranscript {
     }
     if (!state.settled && (state.status === 'completed' || state.status === 'failed')) {
       state.settled = true
-      const gateway = gatewayToolOf(state.name)
+      const gateway = gatewayToolOf(mcpCallOf(state).name)
       const own = gateway !== undefined && !this.#replaying ? this.#sink.gatewayOutput?.(gateway) : undefined
       if (own) {
         this.#emitToolResult(state, own.text, own.isError || state.status === 'failed')
@@ -310,8 +310,9 @@ export class AcpTranscript {
 
 // A gateway tool is drawn under its bare name, as the codex engine draws its dynamic tools.
 export function toolName(call: AcpToolCall): string {
-  if (call.name) {
-    return gatewayToolOf(call.name) ?? call.name
+  const { name } = mcpCallOf(call)
+  if (name) {
+    return gatewayToolOf(name) ?? name
   }
   return call.kind ? `acp_${call.kind}` : 'acp_tool'
 }
