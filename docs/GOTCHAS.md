@@ -774,6 +774,10 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
   answers allow itself, except a shell write that needs the card, which is raised on that ask (the row agy drew);
   a write agy did not ask about raises the card in `tools/call`. agy's completed update carries no output for an
   MCP tool, so the result text is the gateway's own.
+- **A mid-turn message steers agy with a second `session/prompt`, never while a card waits.** agy refuses a prompt
+  while a permission or question is pending; the runner queues it as the next turn instead, and a refused steer falls
+  back to the queue. A steer promise left unhandled crashed the whole gateway (Node exits on an unhandled rejection),
+  so every `session/prompt` must have its rejection handled.
 - **`gcpLocation`:** Neon answers on `global` and the multi-regions `us` and `eu`; a single region
   (`us-central1`, `europe-west4`) is a 404. The 403 "Access requires an eligible paid billing account in a
   supported region" flapped on all three for the same project within minutes (2026-12-02), so it is not ours.

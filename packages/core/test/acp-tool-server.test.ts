@@ -220,6 +220,42 @@ describe('AcpRunner gateway tools', () => {
     }
   })
 
+  it('a message sent while a card waits runs as the next turn instead of steering agy', async () => {
+    const { agent, events, runner } = await started()
+    try {
+      const call = { toolCallId: 'c9', name: 'run_command', status: 'pending', rawInput: { command: 'ls' } }
+      void agent.ask({ sessionId: 'acp-1', toolCall: call, options: OPTIONS })
+      await eventually(() => expect(pending(events)).toHaveLength(1))
+      runner.sendMessage('also this')
+      const prompts = () => agent.requests.filter((request) => request.method === 'session/prompt')
+      expect(prompts()).toHaveLength(1)
+      expect(runner.pendingInput()).toBe(1)
+    } finally {
+      runner.close()
+    }
+  })
+
+  it('a steer agy refuses falls back to the next turn and never rejects unhandled', async () => {
+    const { agent, runner } = await started()
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown) => void unhandled.push(reason)
+    process.on('unhandledRejection', onUnhandled)
+    const request = agent.connection.request
+    agent.connection.request = async (method, params) =>
+      method === 'session/prompt' && agent.requests.some((r) => r.method === 'session/prompt')
+        ? (agent.requests.push({ method, params }), Promise.reject(new Error("Can't add this prompt")))
+        : request(method, params)
+    try {
+      runner.sendMessage('steer me')
+      await eventually(() => expect(runner.pendingInput()).toBe(1))
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+      runner.close()
+    }
+  })
+
   it("allows agy's ask for a gateway tool sent as call_mcp_tool without a card", async () => {
     const { agent, events, runner } = await started()
     try {
