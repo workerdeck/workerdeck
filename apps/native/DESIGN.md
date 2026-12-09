@@ -109,7 +109,8 @@ comes in step (e) and shows an empty state until then). Its motion is the render
 | Connection drops or reconnects | A status line under the header appears or goes, no motion; the spinner turns while connecting | Spinner rests |
 | Protocol error | A danger `Banner` appears above the transcript, no motion; Dismiss removes it | Same |
 | A turn starts or ends | The Stop button appears or goes in the header, no motion | Same |
-| Keyboard shows or hides | The composer rides the keyboard inset (the platform's keyboard curve) | Platform's |
+| Keyboard shows or hides | The composer rides the keyboard inset (the platform's keyboard curve); the safe-area padding under it drops while the keyboard is up, since the keyboard's height spans the home indicator | Platform's |
+| Model and mode line pressed | The bottom `Sheet` slides up with model, more models, effort and mode sections; a pick closes it, and the line shows the new value once the session reports it | Sheet's |
 | Send | The field clears at once; the prompt appears in the transcript when the gateway echoes it | Same |
 | Send button press | Icon button press (see Gallery) | Wash only |
 

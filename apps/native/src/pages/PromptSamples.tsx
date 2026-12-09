@@ -1,5 +1,5 @@
 import { signal, View } from 'nsh'
-import type { Prompt } from 'wd-core'
+import type { Pickers, Prompt } from 'wd-core'
 import { Button } from '../ui'
 import { PromptCard } from './Prompt'
 
@@ -14,6 +14,33 @@ const BASE: Prompt = {
   choices: [],
   denyPlaceholder: 'Tell the agent what to do instead',
   questions: [],
+}
+
+export const PICKERS: Pickers = {
+  title: 'Select model and effort',
+  models: [
+    { value: null, title: 'Opus 5.5', summary: 'Most capable for complex work', selected: true, isDefault: true },
+    { value: 'claude-sonnet-5-5', title: 'Sonnet 5.5', summary: 'Fast for everyday tasks', selected: false, isDefault: false },
+  ],
+  moreModels: [{ value: 'claude-haiku-5-5', title: 'Haiku 5.5', summary: 'Fastest for quick answers', selected: false, isDefault: false }],
+  efforts: [
+    { value: null, title: 'Default', summary: 'Whatever this model uses by default', selected: false, isDefault: false },
+    { value: 'high', title: 'High', selected: true, isDefault: false },
+  ],
+  modes: [
+    { mode: 'default', title: 'Manual', summary: 'Always ask before making changes', selected: false, isDefault: true, disabled: false },
+    { mode: 'auto', title: 'Auto', summary: 'The agent handles permission decisions', selected: true, isDefault: false, disabled: false },
+    {
+      mode: 'bypassPermissions',
+      title: 'Bypass permissions',
+      summary: 'Only available to a session started in this mode',
+      selected: false,
+      isDefault: false,
+      disabled: true,
+    },
+  ],
+  modelLabel: 'Opus 5.5 · high',
+  modeLabel: 'Auto',
 }
 
 const DECIDE = [

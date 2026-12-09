@@ -78,6 +78,7 @@ pub struct SessionView {
     pub items: u32,
     /// The approval or question the agent waits on.
     pub prompt: Option<crate::prompt::Prompt>,
+    pub pickers: crate::pickers::Pickers,
 }
 
 fn runtime() -> &'static Runtime {
@@ -411,6 +412,7 @@ impl Worker {
             view.status = chrome.status_label;
             view.busy = chrome.busy;
             view.enabled = chrome.enabled;
+            view.pickers = crate::pickers::pickers(&self.core, chrome.model_label, chrome.mode_label);
         }
         if changed.prompt || changed.chrome {
             view.prompt = self.core.prompt().map(|p| crate::prompt::prompt(p, self.core.prompt_plan_rows()));
@@ -587,6 +589,23 @@ impl Session {
     /// Puts a question aside to talk about it instead.
     pub fn dismiss_question(handle: u32, request_id: String) {
         act(handle, move |core| core.dismiss_question(request_id));
+    }
+
+    /// Switches the permission mode (a wire name); the gateway keeps it as the agent's setting.
+    pub fn set_mode(handle: u32, mode: String) -> Result<(), String> {
+        let mode = crate::pickers::mode_of(&mode).ok_or_else(|| format!("Unknown mode {mode}"))?;
+        act(handle, move |core| core.set_permission_mode(mode));
+        Ok(())
+    }
+
+    /// Switches the model; `null` goes back to the default.
+    pub fn set_model(handle: u32, model: Option<String>) {
+        act(handle, move |core| core.set_model(model));
+    }
+
+    /// Switches the reasoning effort; `null` goes back to the model's default.
+    pub fn set_effort(handle: u32, effort: Option<String>) {
+        act(handle, move |core| core.set_effort(effort));
     }
 
     /// Stops the running turn.

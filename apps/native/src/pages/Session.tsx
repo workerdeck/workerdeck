@@ -2,6 +2,7 @@ import { cleanup, nativeComponent, signal, Text, View } from 'nsh'
 import { platform } from 'os'
 import { Session as Core, type SessionView } from 'wd-core'
 import { nav } from '../nav'
+import { PickerBar } from './Pickers'
 import { PromptCard } from './Prompt'
 import { sessionView } from '../store'
 import { Banner, Button, Composer, Empty, IconButton, Page, Spinner } from '../ui'
@@ -152,6 +153,13 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
           onSend={send}
           placeholder="Message"
           disabled={!view()?.enabled}
+          accessory={
+            <If when={handle()}>
+              {(opened) => (
+                <If when={view()}>{(v) => <PickerBar handle={opened()} pickers={v().pickers} disabled={!v().enabled} />}</If>
+              )}
+            </If>
+          }
           testID="composer"
         />
       </View>

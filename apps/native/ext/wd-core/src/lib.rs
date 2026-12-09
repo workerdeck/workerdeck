@@ -3,6 +3,7 @@
 use nsh_core::prelude::*;
 
 mod gateways;
+mod pickers;
 mod prompt;
 mod secrets;
 mod session;

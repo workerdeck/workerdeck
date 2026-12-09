@@ -195,3 +195,27 @@ test('a question: one step each, a multi-select, then the review submits every a
     { labels: ['iPhone', 'Android emulator'], other: '', otherActive: false },
   ])
 })
+
+test('the model and mode sheet: a pick reaches the session and closes it, a greyed mode takes no press', async () => {
+  const calls: string[] = []
+  const app = await open('./App.tsx', {
+    modules: {
+      'wd-core': {
+        'Session.setModel': (_handle: number, model: string | null) => void calls.push(`model ${model}`),
+        'Session.setEffort': (_handle: number, effort: string | null) => void calls.push(`effort ${effort}`),
+        'Session.setMode': (_handle: number, mode: string) => void calls.push(`mode ${mode}`),
+      },
+    },
+  })
+  await app.press('role:button[More] >> nth=0')
+  await app.press('Gallery')
+  await app.press('id:pickers')
+  await app.waitFor('More models')
+  expect(app.enabled('id:mode-bypassPermissions')).toBe(false)
+  await app.press('id:model-claude-haiku-5-5')
+  await app.press('id:pickers')
+  await app.press('id:effort-default')
+  await app.press('id:pickers')
+  await app.press('id:mode-default')
+  expect(calls).toEqual(['model claude-haiku-5-5', 'effort null', 'mode default'])
+})

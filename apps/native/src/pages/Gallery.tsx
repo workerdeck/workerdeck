@@ -25,6 +25,8 @@ import {
 } from '../ui'
 import { Core } from 'wd-core'
 import { nav } from '../nav'
+import { PickerBar } from './Pickers'
+import { PICKERS } from './PromptSamples'
 import { PromptSamples } from './PromptSamples'
 
 const Probe = nativeComponent<{ text: string }, {}>('wd.probe', { props: ['text'] })
@@ -70,6 +72,10 @@ export function Gallery() {
 
         <Section title="Prompts">
           <PromptSamples />
+        </Section>
+
+        <Section title="Model and mode">
+          <PickerBar handle={0} pickers={PICKERS} />
         </Section>
 
         <Section title="Buttons">
