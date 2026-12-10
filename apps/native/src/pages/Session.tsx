@@ -2,6 +2,7 @@ import { cleanup, keyboardFrame, nativeComponent, signal, Text, View, type Heade
 import { platform } from 'os'
 import { Session as Core, Sessions, type Meter, type SessionView } from 'wd-core'
 import { nav } from '../nav'
+import { ContextSheet, InfoSheet, UsageSheet, type Panel } from './Meters'
 import { pickerMenu, PickerButton } from './Pickers'
 import { PromptCard } from './Prompt'
 import { sessions, sessionView } from '../store'
@@ -27,7 +28,7 @@ const DOT: Record<string, string> = {
 
 const SEVERITY: Record<string, Tone> = { warning: 'warning', error: 'danger' }
 
-function Gauge(props: { meter: Meter; calm: Tone }) {
+function Gauge(props: { meter: Meter; calm: Tone; onPress: () => void }) {
   return (
     <Ring
       fraction={props.meter.fill}
@@ -35,12 +36,13 @@ function Gauge(props: { meter: Meter; calm: Tone }) {
       tone={SEVERITY[props.meter.severity] ?? props.calm}
       dim={props.meter.stale}
       accessibilityLabel={props.meter.accessibilityLabel}
+      onPress={props.onPress}
     />
   )
 }
 
 // Under the header: the connection's dot, what the agent does and runs on, how long the open took, then the meters.
-function StatusLine(props: { view: SessionView; onRetry: () => void }) {
+function StatusLine(props: { view: SessionView; onRetry: () => void; onOpen: (panel: Panel) => void }) {
   const live = () => props.view.connection === 'live'
   const waiting = () => props.view.connection === 'connecting' || props.view.connection === 'reconnecting'
   const facts = () => {
@@ -59,9 +61,9 @@ function StatusLine(props: { view: SessionView; onRetry: () => void }) {
         <If when={!live() && !waiting()}>
           <Button label="Retry" size="sm" variant="ghost" onPress={props.onRetry} />
         </If>
-        <If when={props.view.meters.context}>{(meter) => <Gauge meter={meter()} calm="fg-3" />}</If>
+        <If when={props.view.meters.context}>{(meter) => <Gauge meter={meter()} calm="fg-3" onPress={() => props.onOpen('context')} />}</If>
         <Each of={props.view.meters.windows} key={(meter) => meter.key}>
-          {(meter) => <Gauge meter={meter()} calm="primary" />}
+          {(meter) => <Gauge meter={meter()} calm="primary" onPress={() => props.onOpen('usage')} />}
         </Each>
         <If when={props.view.meters.cost}>{(cost) => <Text class="text-xs text-fg-3">{cost()}</Text>}</If>
       </View>
@@ -91,12 +93,11 @@ function Title(props: { name: string; state: string; face?: JSX.Element }) {
   )
 }
 
-// What the More menu will hold; each waits for its call in wd-core.
-const MORE = [
-  { label: 'New conversation', symbol: 'square.and.pencil', icon: 'pencil' },
-  { label: 'Context', symbol: 'chart.pie', icon: 'circle' },
-  { label: 'Usage', symbol: 'gauge', icon: 'history' },
-  { label: 'Session info', symbol: 'info.circle', icon: 'info' },
+// The More menu: the sheets it opens, then what still waits for its call in wd-core.
+const SHEETS = [
+  { panel: 'context', label: 'Context', symbol: 'chart.pie', icon: 'circle' },
+  { panel: 'usage', label: 'Usage', symbol: 'gauge', icon: 'history' },
+  { panel: 'info', label: 'Session info', symbol: 'info.circle', icon: 'info' },
 ] as const
 
 // One session: the native transcript renderer over the Rust session worker, and a composer under it.
@@ -143,6 +144,7 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
     sessions()
       .groups.flatMap((group) => group.cards)
       .find((c) => c.hostId === props.hostId && c.sessionId === props.sessionId)
+  const panel = signal<Panel | null>(null)
   const attached = () => handle() !== null && view() !== null
   const items = (): HeaderItem[] => {
     const opened = handle()
@@ -152,7 +154,8 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
       symbol: 'ellipsis',
       label: 'More',
       menu: [
-        ...MORE.map((item) => ({ label: item.label, symbol: item.symbol, disabled: true })),
+        { label: 'New conversation', symbol: 'square.and.pencil', disabled: true },
+        ...SHEETS.map((item) => ({ label: item.label, symbol: item.symbol, disabled: v === null, onSelect: () => panel.set(item.panel) })),
         { label: 'Delete agent', symbol: 'trash', destructive: true, disabled: true },
       ],
     }
@@ -190,8 +193,9 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
             <PickerButton handle={handle()!} pickers={view()!.pickers} disabled={!view()!.enabled} />
           </If>
           <Menu label="More" trigger={(open) => <IconButton icon="ellipsis" label="More" selected={open()} testID="session-more" />}>
-            <Each of={MORE} key={(item) => item.label}>
-              {(item) => <MenuItem label={item().label} icon={item().icon} disabled onSelect={() => {}} />}
+            <MenuItem label="New conversation" icon="pencil" disabled onSelect={() => {}} />
+            <Each of={SHEETS} key={(item) => item.panel}>
+              {(item) => <MenuItem label={item().label} icon={item().icon} disabled={!view()} onSelect={() => panel.set(item().panel)} />}
             </Each>
             <MenuSeparator />
             <MenuItem label="Delete agent" icon="trash-2" destructive disabled onSelect={() => {}} />
@@ -200,7 +204,7 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
       }
     >
       <View class="flex-1 bg-background">
-        <If when={view()}>{(v) => <StatusLine view={v()} onRetry={retry} />}</If>
+        <If when={view()}>{(v) => <StatusLine view={v()} onRetry={retry} onOpen={panel.set} />}</If>
         <If when={error()}>
           {(text) => (
             <View class="px-4 pt-2">
@@ -266,6 +270,15 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
             </View>
           </View>
         </View>
+        <If when={view()}>
+          {(v) => (
+            <>
+              <ContextSheet open={panel() === 'context'} onClose={() => panel.set(null)} usage={v().usage} />
+              <UsageSheet open={panel() === 'usage'} onClose={() => panel.set(null)} usage={v().usage} />
+              <InfoSheet open={panel() === 'info'} onClose={() => panel.set(null)} title={props.title} facts={v().info} />
+            </>
+          )}
+        </If>
       </View>
     </Page>
   )
