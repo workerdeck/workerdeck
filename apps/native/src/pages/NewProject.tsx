@@ -23,7 +23,7 @@ function FolderPicker(props: { hostId: string; onPick: (path: string) => void; o
     }
   }
   void go(null)
-  const open = (path: string) => {
+  const enter = (path: string) => {
     trail.set([...trail(), folder()?.path ?? ''])
     void go(path)
   }
@@ -91,7 +91,7 @@ function FolderPicker(props: { hostId: string; onPick: (path: string) => void; o
                       title={entry().name}
                       leading={<Icon name="folder" tone="fg-3" />}
                       chevron
-                      onPress={() => open(entry().path)}
+                      onPress={() => enter(entry().path)}
                       testID={`folder-${entry().name}`}
                     />
                   )}

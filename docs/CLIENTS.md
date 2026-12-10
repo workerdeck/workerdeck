@@ -1687,7 +1687,7 @@ far:
   wire name, plus the chrome's labels), refreshed with the chrome; `Session.setMode`/`setModel`/`setEffort` act.
   `src/pages/Pickers.tsx` is the header's options: a native menu on iOS (`pickerMenu` under `ios.headerRightItems`), an
   icon button and a sheet elsewhere. A session that has not reported its mode shows the picker's selected one.
-- The status line reads `SessionView` only: `state`, `queued`, `timing` (tap to replayed log, measured by the worker)
+- The status line reads `SessionView` only (the state stands in the header's title, not here): `queued`, `timing` (tap to replayed log, measured by the worker)
   and `meters` (the context ring, up to three plan windows, else the cost: `wdffi::Session::usage`, recomputed with
   the chrome). The profile's own plan reading (`GET /v1/profiles` -> `set_profiles`) is not fetched yet, so the windows
   are the transcript's.
@@ -1708,6 +1708,19 @@ far:
   decoded through `host_image_base64`), and `wd_transcript_image_done` hands them to a shared `NSCache` on main. The
   sticky prompt's line, for a row outside the held window, is read on its own (`wd_transcript_pin` -> the sink's
   `pinned`).
+- The list's view config and read marks live in nsh app storage (`sessions.config`, `sessions.marks`): loaded into
+  `SessionList::new` at launch, written on any redraw that changed them; a stored search is dropped at load.
+- Goals: `SessionView.goal` (the core's `GoalView`) and `goals` (what the engine's goals take, `null` when the session
+  cannot change one now). `Session.setGoal`/`pauseGoal`/`clearGoal` call the gateway with `SessionView.conversation`;
+  `setGoal` runs the core's `goal_dialog_input`, so its refusal is a sentence for under the field
+  (`src/pages/Goal.tsx`). The change itself comes back over the socket.
+- MCP servers: `Session.mcpServers`/`mcpAction` read the session first (`SessionExtras`: does it report servers, may
+  it act on them), then feed the core's `McpView` one answer per call and hand TSX the whole list; a refused action
+  refetches and keeps its refusal. A dormant session answers with the core's sentence, shown as the empty state.
+- New project (`src/pages/NewProject.tsx`, the glass button beside the search): `Sessions.folders` walks the gateway's
+  roots through the core's `HostBrowser` (folders only), `Sessions.createProject` posts `/projects` and polls. New
+  agent (a project heading's `+`, `src/pages/NewAgent.tsx`): `Sessions.agentForm` holds a `wdffi::CreateForm` per open
+  form (profiles from `GET /profiles`), `agentFormSet` sets one field and answers the form, `createAgent` posts it.
 - Pairing by QR code: `wd.scanner` is the back camera reading QR codes, emitting `scan` (`{ text }`, each code once in
   a row) and `fail` (`{ reason: 'denied' | 'unavailable' }`). iOS uses AVFoundation's metadata output
   (`ios/ScannerView.swift`, `NSCameraUsageDescription` in `nsh.json`). Android has no QR decoder in the framework and the

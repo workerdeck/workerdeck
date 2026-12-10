@@ -191,8 +191,8 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
     }
     try {
       await call(opened)
-    } catch (error) {
-      failed.set(String(error))
+    } catch (e) {
+      failed.set(e instanceof Error ? e.message : String(e))
     }
   }
   // Set (or Replace) stays in the menu from the first frame; Pause, Resume and Clear follow the goal.
@@ -222,7 +222,7 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
       label: 'More',
       menu: [
         { label: 'New conversation', symbol: 'square.and.pencil', disabled: !card()?.canNewConversation, onSelect: () => void act('new-conversation') },
-        ...goalItems().map(({ icon: _, ...item }) => item),
+        ...goalItems().map((item) => ({ label: item.label, symbol: item.symbol, disabled: item.disabled, onSelect: item.onSelect })),
         ...SHEETS.map((item) => ({ label: item.label, symbol: item.symbol, disabled: v === null, onSelect: () => panel.set(item.panel) })),
         { label: 'Delete agent', symbol: 'trash', destructive: true, disabled: !card()?.agentId, onSelect: () => void act('delete') },
       ],

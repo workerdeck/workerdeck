@@ -9,8 +9,10 @@ function message(error: unknown): string {
 
 // A picker row's `null` (the default) as a select value and back.
 const DEFAULT = ''
-const options = (rows: PickerRow[]): SelectOption[] => rows.map((row) => ({ value: row.value ?? DEFAULT, title: row.title }))
-const chosen = (rows: PickerRow[]) => {
+function options(rows: PickerRow[]): SelectOption[] {
+  return rows.map((row) => ({ value: row.value ?? DEFAULT, title: row.title }))
+}
+function chosen(rows: PickerRow[]): string | null {
   const row = rows.find((r) => r.selected)
   return row ? (row.value ?? DEFAULT) : null
 }
