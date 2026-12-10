@@ -1,6 +1,6 @@
 import { cleanup, nativeComponent, signal, Text, View, type HeaderItem, type JSX } from 'nsh'
 import { platform } from 'os'
-import { Session as Core, Sessions, type Meter, type SessionView } from 'wd-core'
+import { Session as Core, Sessions, type Meter, type SessionCard, type SessionView } from 'wd-core'
 import { nav } from '../nav'
 import { GoalSheet } from './Goal'
 import { McpSheet } from './Mcp'
@@ -47,9 +47,10 @@ function Gauge(props: { meter: Meter; calm: Tone; onPress: () => void }) {
 function StatusLine(props: { view: SessionView; onRetry: () => void; onOpen: (panel: Panel) => void }) {
   const live = () => props.view.connection === 'live'
   const waiting = () => props.view.connection === 'connecting' || props.view.connection === 'reconnecting'
+  // The state stands under the name in the header, so the line carries only what the header does not.
   const facts = () => {
-    const { status, pickers, queued } = props.view
-    return [status, pickers.modelLabel, pickers.modeLabel, queued > 0 ? `${queued} queued` : null].filter(Boolean).join(' \u00B7 ')
+    const { pickers, queued } = props.view
+    return [pickers.modelLabel, pickers.modeLabel, queued > 0 ? `${queued} queued` : null].filter(Boolean).join(' \u00B7 ')
   }
   return (
     <>
@@ -145,10 +146,15 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
       void Core.interrupt(opened)
     }
   }
-  const card = () =>
-    sessions()
+  // A filter can hide the card while its screen is open: the last one seen keeps the header's face and the menus.
+  let seen: SessionCard | undefined
+  const card = () => {
+    const live = sessions()
       .groups.flatMap((group) => group.cards)
       .find((c) => c.hostId === props.hostId && c.sessionId === props.sessionId)
+    seen = live ?? seen
+    return seen
+  }
   const panel = signal<Panel | null>(null)
   // The card is held at the choice: polls move cards while the alert is up.
   const act = async (action: 'new-conversation' | 'delete') => {
