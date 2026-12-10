@@ -15,7 +15,7 @@ use wdffi::CreateForm;
 
 use crate::{
     gateways::records,
-    pickers::{Pickers, mode_of},
+    pickers::{PickerRow, Pickers, mode_of},
     sessions::{answer, call, list, poll_once},
 };
 
@@ -48,9 +48,27 @@ fn form(id: u32) -> Result<(String, Arc<CreateForm>), String> {
     forms().lock().unwrap_or_else(|p| p.into_inner()).get(&id).cloned().ok_or_else(|| "That form is closed".to_owned())
 }
 
+// The core's create form keeps its efforts beside the model picker, which leaves the picker's own list empty.
+fn efforts(options: &[String], current: &str) -> Vec<PickerRow> {
+    if options.is_empty() {
+        return Vec::new();
+    }
+    let default = PickerRow { value: None, title: "Default".to_owned(), summary: None, selected: current.is_empty(), is_default: true };
+    let levels = options.iter().map(|effort| PickerRow {
+        value: Some(effort.clone()),
+        title: effort.chars().next().map(|c| c.to_uppercase().chain(effort.chars().skip(1)).collect()).unwrap_or_default(),
+        summary: None,
+        selected: effort == current,
+        is_default: false,
+    });
+    std::iter::once(default).chain(levels).collect()
+}
+
 fn view(id: u32, form: &CreateForm) -> AgentForm {
     let fields = form.fields();
     let state = form.state();
+    let mut pickers = crate::pickers::of(form.model_picker(), form.mode_picker(), Some(state.model_label), Some(state.mode_label));
+    pickers.efforts = efforts(&state.effort_options, &fields.reasoning_effort);
     AgentForm {
         id,
         name: fields.agent_name,
@@ -58,7 +76,7 @@ fn view(id: u32, form: &CreateForm) -> AgentForm {
         profile: fields.profile,
         profiles: state.profiles.into_iter().map(|p| AgentProfile { name: p.name, engine: p.engine, unavailable: p.unavailable }).collect(),
         shows_profile_picker: state.shows_profile_picker,
-        pickers: crate::pickers::of(form.model_picker(), form.mode_picker(), Some(state.model_label), Some(state.mode_label)),
+        pickers,
         can_submit: state.can_submit,
     }
 }
