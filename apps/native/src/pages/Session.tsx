@@ -188,13 +188,11 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
         { label: 'Delete agent', symbol: 'trash', destructive: true, disabled: !card()?.agentId, onSelect: () => void act('delete') },
       ],
     }
-    if (opened === null || v === null) {
-      return [more]
-    }
-    return [
-      more,
-      { key: 'options', symbol: 'slider.horizontal.3', label: 'Model and mode', disabled: !v.enabled, menu: pickerMenu(opened, v.pickers) },
-    ]
+    // The same keys, menus and enabled state from the first frame: a changed list makes iOS rebuild the bar
+    // buttons, and its glass morph then bounces the back button after the push.
+    const ready = opened !== null && v !== null && v.enabled
+    const options = ready ? pickerMenu(opened, v.pickers) : [{ label: 'Connecting', disabled: true }]
+    return [more, { key: 'options', symbol: 'slider.horizontal.3', label: 'Model and mode', menu: options }]
   }
   const dock = signal(0)
   const retry = () => {
