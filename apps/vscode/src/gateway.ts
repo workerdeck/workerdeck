@@ -2,6 +2,7 @@ import { WebSocket as NodeWebSocket } from 'ws'
 import { WorkerDeckClient } from '@workerdeck/client'
 import type { GatewayHost, HostStore } from './hosts.ts'
 import { apiUrl } from './hosts.ts'
+import { boundedFetch } from './bounded-fetch.ts'
 
 // One client per gateway, kept while its address and auth hold: a client learns each session's conversation from the
 // lists and attaches it has seen, and every mutating session call must name it (protocol 2), so a fresh client per
@@ -28,7 +29,7 @@ export function clientForUrl(baseUrl: string, headers: Record<string, string>): 
   return new WorkerDeckClient({
     baseUrl: base,
     headers,
-    fetchImpl: fetch,
+    fetchImpl: boundedFetch,
     // Required even though the host never attaches: the client resolves its WS impl at construction and Node 18 has no global `WebSocket`.
     WebSocketImpl: NodeWebSocket as unknown as typeof WebSocket,
   })
