@@ -94,6 +94,17 @@ pub fn project_swatch(key: &str) -> &'static str {
     PROJECT_SWATCHES[(fnv1a(key) as usize) % PROJECT_SWATCHES.len()]
 }
 
+// A project heading's tile in its faces' swatch: the wash behind, the glow for its glyph, as sRGB hex.
+pub fn project_tile(key: &str, theme: FaceTheme) -> (String, String) {
+    let swatch = project_swatch(key);
+    let hex = |tone: &str| {
+        let (l, c) = tone_values(theme, tone);
+        let [r, g, b] = oklch_srgb(l, c, hue(swatch)).map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u32);
+        format!("#{r:02x}{g:02x}{b:02x}")
+    };
+    (hex("wash"), hex(if theme == FaceTheme::Dark { "glow" } else { "deep" }))
+}
+
 pub fn face_project_of(info: &crate::rest::SessionInfo) -> &'static str {
     project_swatch(info.project.as_ref().map(|p| p.root.as_str()).unwrap_or(&info.cwd))
 }
@@ -1349,6 +1360,15 @@ mod tests {
             phase: Some("a"),
             theme: FaceTheme::Dark,
         }
+    }
+
+    #[test]
+    fn a_project_tile_is_two_hex_colours_of_its_swatch() {
+        let (wash, glyph) = project_tile("/work/app", FaceTheme::Dark);
+        assert_eq!(wash.len(), 7);
+        assert_eq!(glyph.len(), 7);
+        assert_ne!(wash, glyph);
+        assert_eq!(project_tile("/work/app", FaceTheme::Dark), (wash, glyph));
     }
 
     #[test]

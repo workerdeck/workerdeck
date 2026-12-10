@@ -1,7 +1,7 @@
-import { List, signal, Text, View, type HeaderItem } from 'nsh'
+import { colorScheme, computed, List, signal, Text, View, type HeaderItem } from 'nsh'
 import { Button as BaseButton } from 'nsh/base'
 import { platform } from 'os'
-import { Sessions as Core, type SessionCard, type SessionGroup } from 'wd-core'
+import { Faces, Sessions as Core, type SessionCard, type SessionGroup } from 'wd-core'
 import { nav } from '../nav'
 import { gateways, sessions } from '../store'
 import {
@@ -15,6 +15,7 @@ import {
   MenuItem,
   MenuSeparator,
   ModelBadge,
+  Hero,
   Page,
   SearchBar,
   Spinner,
@@ -184,9 +185,12 @@ function Card(props: { card: SessionCard; first: boolean; last: boolean }) {
 
 function Glyph(props: { group: SessionGroup }) {
   const letter = () => props.group.glyph ?? props.group.label.slice(0, 1).toUpperCase()
+  const tile = computed(() => Faces.projectTile(props.group.cwd ?? props.group.key, colorScheme() === 'dark'))
   return (
-    <View class="size-6 items-center justify-center rounded-md bg-muted">
-      <Text class="text-[13px] font-semibold text-fg-2">{letter()}</Text>
+    <View class="size-6 items-center justify-center rounded-md" style={{ backgroundColor: tile().background }}>
+      <Text class="text-[13px] font-bold" style={{ color: tile().foreground }}>
+        {letter()}
+      </Text>
     </View>
   )
 }
@@ -264,9 +268,26 @@ function Row(props: { item: () => Item }) {
   )
 }
 
+function summary() {
+  const groups = sessions().groups
+  const count = groups.reduce((n, g) => n + g.sessions, 0)
+  const working = groups.reduce((n, g) => n + g.working, 0)
+  const attention = groups.reduce((n, g) => n + g.attention, 0)
+  return [
+    `${count} ${count === 1 ? 'agent' : 'agents'}`,
+    attention > 0 ? `${attention} need${attention === 1 ? 's' : ''} you` : '',
+    working > 0 ? `${working} working` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
 function Probes() {
   return (
     <View class="gap-2 px-4 pt-2">
+      <View class="-mx-4">
+        <Hero title="Agents" subtitle={summary()} />
+      </View>
       <Each of={sessions().probes.filter((p) => p.error)} key={(p) => p.id}>
         {(probe) => (
           <Banner
@@ -398,7 +419,7 @@ export function Sessions() {
   return (
     <Page
       title="Agents"
-      largeTitle
+      hero
       items={ios ? filterItems() : undefined}
       leadingItems={ios ? LEADING : undefined}
       actions={<FilterMenu />}

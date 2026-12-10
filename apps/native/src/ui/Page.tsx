@@ -5,7 +5,8 @@ import { IconButton } from './Button'
 
 // One screen of a NavStack: the system header on phones in the app's colors, the drawn header on the desktop dev
 // window, which has no system header. On iOS `items` / `leadingItems` become UIKit bar buttons (SF Symbols, iOS 26
-// glass, native menus); `actions` / `leading` stay the drawn fallback everywhere else.
+// glass, native menus); `actions` / `leading` stay the drawn fallback everywhere else. A `hero` page draws its own
+// large title in its content (`Hero`), so the bar shows only its buttons.
 export function Page(props: {
   title: string
   titleView?: JSX.Element
@@ -14,19 +15,19 @@ export function Page(props: {
   leading?: JSX.Element
   items?: HeaderItem[]
   leadingItems?: HeaderItem[]
-  largeTitle?: boolean
+  hero?: boolean
   zoomFrom?: string
   children: JSX.Element
 }) {
   return (
     <NavPage
-      title={props.title}
+      title={props.hero ? '' : props.title}
+      headerBackTitle={props.title}
       headerTitle={props.titleView}
       headerClass="bg-background text-foreground tint-primary"
       headerStyle={{ color: token('foreground') }}
       headerRight={props.actions}
       headerLeft={props.leading}
-      headerLargeTitle={props.largeTitle}
       headerShadowVisible={false}
       ios={{ headerRightItems: props.items, headerLeftItems: props.leadingItems, zoomTransition: props.zoomFrom }}
       header={
@@ -50,5 +51,19 @@ export function Page(props: {
     >
       {props.children}
     </NavPage>
+  )
+}
+
+// A hero page's large title and the line under it, at the top of its content.
+export function Hero(props: { title: string; subtitle?: string }) {
+  return (
+    <View class="gap-0.5 px-5 pb-1 pt-1">
+      <Text role="header" class="text-[34px] leading-[41px] font-bold text-foreground">
+        {props.title}
+      </Text>
+      <If when={props.subtitle}>
+        <Text class="text-sm text-fg-3">{props.subtitle}</Text>
+      </If>
+    </View>
   )
 }

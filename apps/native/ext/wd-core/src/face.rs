@@ -295,6 +295,13 @@ fn track(kind: FaceMotionKind, samples: &[f32]) -> MotionTrack {
     MotionTrack { kind: kind_name(kind), channels }
 }
 
+/// A project heading's tile, in the swatch its agents' faces take.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct ProjectTile {
+    pub background: String,
+    pub foreground: String,
+}
+
 /// Agents' faces: the core draws them, the Canvas replays the drawing.
 #[module]
 pub struct Faces;
@@ -304,6 +311,13 @@ impl Faces {
     /// The face at `size` points in the dark or light appearance; `context` fills the backdrop to the context used.
     pub fn drawing(face: Face, size: f64, dark: bool, context: bool) -> FacePicture {
         picture(wdffi::face_drawing(face.into(), size, dark, context))
+    }
+
+    /// The tile of the project at `root` (its folder) in the dark or light appearance.
+    pub fn project_tile(root: String, dark: bool) -> ProjectTile {
+        let theme = if dark { wd_native::vm::face::FaceTheme::Dark } else { wd_native::vm::face::FaceTheme::Light };
+        let (background, foreground) = wd_native::vm::face::project_tile(&root, theme);
+        ProjectTile { background, foreground }
     }
 
     /// Every motion's keyframes, by kind.
