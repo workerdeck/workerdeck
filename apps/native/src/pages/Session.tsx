@@ -82,15 +82,13 @@ function StatusLine(props: { view: SessionView; onRetry: () => void; onOpen: (pa
 // The header's title: the agent's face, its name, and its state under it.
 function Title(props: { name: string; state: string; face?: JSX.Element }) {
   return (
-    <View class="flex-row items-center gap-2">
-      {props.face}
+    <View class="h-9 flex-row items-center gap-2">
+      <View class="h-7 w-7">{props.face}</View>
       <View class="items-start">
         <Text role="header" class="line-clamp-1 text-base font-semibold text-foreground">
           {props.name}
         </Text>
-        <If when={props.state}>
-          <Text class="line-clamp-1 text-xs text-fg-3">{props.state}</Text>
-        </If>
+        <Text class="h-4 line-clamp-1 text-xs text-fg-3">{props.state}</Text>
       </View>
     </View>
   )
