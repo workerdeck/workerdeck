@@ -55,7 +55,7 @@ test('a card opens its session: the composer, and the connection while the socke
   await app.waitFor('WD-Lead')
 })
 
-test('the session header lists its More menu', async () => {
+test('the session header lists its More menu, which opens the info and context sheets', async () => {
   const app = await open('./App.tsx', {
     network: {
       'GET http://localhost:9999/v1/sessions': { body: { sessions: [lead] } },
@@ -70,6 +70,12 @@ test('the session header lists its More menu', async () => {
   await app.press(`id:session-more >> nth=${app.count('id:session-more') - 1}`)
   await app.waitFor('New conversation')
   await app.waitFor('Delete agent')
+  await app.press('Session info')
+  await app.waitFor('text:http://localhost:9999')
+  await app.press('role:button[Close]')
+  await app.press(`id:session-more >> nth=${app.count('id:session-more') - 1}`)
+  await app.press('Context')
+  await app.waitFor('No reading yet')
 })
 
 test('a pasted pairing link fills the address and the key the gateway is asked with', async () => {

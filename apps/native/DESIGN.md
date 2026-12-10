@@ -131,6 +131,7 @@ the `inset` prop tells it how much the dock and the keyboard cover.
 | Options and More items (iOS) | UIKit bar buttons in one glass capsule; each opens a native menu (model, more models, effort, mode; More). A pick closes the menu, the check moves once the session reports it | Platform's |
 | Options and More (elsewhere) | Icon buttons in the header: options opens the bottom `Sheet`, More the `Menu` (see Gallery) | Sheet's |
 | Status line dot | Green live, amber connecting, red offline; it pulses (`animate-pulse`) while connecting and while a turn runs | Still |
+| A ring pressed, or Context, Usage, Session info picked in More | The bottom `Sheet` slides up (`src/pages/Meters.tsx`): bars at their share, a plan window's pace marker over its bar; the ring dims while pressed | Sheet's |
 | Status line text, rings, cost | Values swap in place, no motion; a ring's arc redraws at its new share | Same |
 | New rows while pinned to the bottom | The renderer keeps the tail in view, no animation: the bottom is the scroll position | Same |
 | New rows while scrolled up | None: the row under the top edge holds still (anchored by key) | Same |

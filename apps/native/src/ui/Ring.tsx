@@ -1,14 +1,17 @@
-import { Canvas, Text, token, View } from 'nsh'
+import { Canvas, Text, token } from 'nsh'
+import { Button as BaseButton } from 'nsh/base'
 import type { Tone } from './Icon'
 
 // A progress ring with its label inside: the context window, a plan window. The ring is the reading, the label says
-// what is read; a barely used meter still shows a mark.
-export function Ring(props: { fraction: number; label?: string; tone?: Tone; dim?: boolean; accessibilityLabel: string }) {
+// what is read; a barely used meter still shows a mark. A press opens what it measures.
+export function Ring(props: { fraction: number; label?: string; tone?: Tone; dim?: boolean; accessibilityLabel: string; onPress?: () => void }) {
   return (
-    <View
-      accessible
+    <BaseButton
+      onPress={props.onPress}
+      disabled={!props.onPress}
       accessibilityLabel={props.accessibilityLabel}
-      class={`size-5 items-center justify-center ${props.dim ? 'opacity-50' : ''}`}
+      hitSlop={12}
+      class={`size-5 items-center justify-center active:opacity-60 ${props.dim ? 'opacity-50' : ''}`}
     >
       <Canvas
         class="absolute inset-0"
@@ -33,6 +36,6 @@ export function Ring(props: { fraction: number; label?: string; tone?: Tone; dim
       <If when={props.label}>
         <Text class="text-[9px] font-semibold text-fg-3">{props.label}</Text>
       </If>
-    </View>
+    </BaseButton>
   )
 }

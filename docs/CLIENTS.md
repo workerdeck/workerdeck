@@ -1691,6 +1691,9 @@ far:
   and `meters` (the context ring, up to three plan windows, else the cost: `wdffi::Session::usage`, recomputed with
   the chrome). The profile's own plan reading (`GET /v1/profiles` -> `set_profiles`) is not fetched yet, so the windows
   are the transcript's.
+  `SessionView.usage` and `info` carry the same reading spelled out for the Context, Usage and Session info sheets
+  (`src/pages/Meters.tsx`), opened from the header's More menu and the rings. New conversation and Delete agent are
+  listed there but off: wd-core has no call for them yet.
 - The composer floats: the transcript fills the page and the dock (prompt card, composer) lies over its bottom.
   `Session.tsx` measures the dock and passes `inset` (dock plus keyboard height) to `wd.transcript`, whose
   `setDock` turns it into the collection view's bottom inset less the safe area UIKit already adds. A tap on the

@@ -98,6 +98,110 @@ pub struct SessionView {
     /// How long the open took, from the tap to the replayed log, as the status line shows it.
     pub timing: Option<String>,
     pub meters: Meters,
+    pub usage: Usage,
+    /// The session's facts for its info sheet, label and value.
+    pub info: Vec<Fact>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct Fact {
+    pub label: String,
+    pub value: String,
+}
+
+/// One bar of a meter sheet: a context category or a plan window.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct Bar {
+    pub key: String,
+    pub label: String,
+    /// What is used, as text.
+    pub value: String,
+    pub fill: f64,
+    /// `none`, `warning` or `error`.
+    pub severity: String,
+    /// The elapsed share of a plan window, drawn as a marker over its bar.
+    pub pace: Option<f64>,
+    /// Under the bar: when the window resets, how fresh the reading is.
+    pub note: Option<String>,
+    pub stale: bool,
+}
+
+/// What the Context and Usage sheets show, spelled out by the core.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct Usage {
+    /// The context window's total; `null` before the first reading.
+    pub context: Option<Bar>,
+    pub context_model: Option<String>,
+    pub categories: Vec<Bar>,
+    pub engine_name: String,
+    pub plan: Option<String>,
+    pub windows: Vec<Bar>,
+    pub windows_empty_text: String,
+    /// The session's cost and its evidence: the total first, then its parts and models.
+    pub cost: Vec<Fact>,
+    pub notes: Vec<String>,
+    pub pricing_note: String,
+}
+
+fn usage(view: &SessionUsageView) -> Usage {
+    let fact = |label: &str, value: &str| Fact { label: label.into(), value: value.into() };
+    let mut cost = vec![fact("Cost", &view.cost.display_text)];
+    if !view.cost.rows.is_empty() {
+        cost.push(fact("input", &view.cost.input_text));
+        cost.push(fact("output", &view.cost.output_text));
+        cost.push(fact("cache write", &view.cost.cache_write_text));
+        cost.push(fact("cache read", &view.cost.cache_read_text));
+        cost.extend(view.cost.rows.iter().map(|row| fact(&row.model, &row.text)));
+    }
+    Usage {
+        context: view.context.as_ref().map(|context| Bar {
+            key: "context".into(),
+            label: "Used".into(),
+            value: format!("{} \u{00B7} {}", context.used_text, context.percent_text),
+            fill: context.fill,
+            severity: severity_name(context.bar_severity).into(),
+            ..Bar::default()
+        }),
+        context_model: view.context.as_ref().and_then(|context| context.model.clone()),
+        categories: view
+            .context
+            .iter()
+            .flat_map(|context| context.categories.iter())
+            .enumerate()
+            .map(|(index, slice)| Bar {
+                key: format!("{index}"),
+                label: slice.name.clone(),
+                value: slice.tokens_text.clone(),
+                fill: slice.fill,
+                severity: "none".into(),
+                ..Bar::default()
+            })
+            .collect(),
+        engine_name: view.engine_name.clone(),
+        plan: view.subscription_type.clone().filter(|plan| !plan.is_empty()),
+        windows: view
+            .windows
+            .iter()
+            .map(|window| {
+                let overage = window.overage.then(|| "overage".to_owned());
+                let notes: Vec<String> = [window.reset_text.clone(), overage, window.fresh_text.clone()].into_iter().flatten().collect();
+                Bar {
+                    key: window.key.clone(),
+                    label: window.long_label.clone(),
+                    value: window.used_text.clone(),
+                    fill: window.fill,
+                    severity: severity_name(window.bar_severity).into(),
+                    pace: window.pace,
+                    note: (!notes.is_empty()).then(|| notes.join(" \u{00B7} ")),
+                    stale: window.stale,
+                }
+            })
+            .collect(),
+        windows_empty_text: view.windows_empty_text.clone(),
+        cost,
+        notes: [view.cost.unpriced_text.clone(), view.cost.unknown_basis_text.clone(), view.cost.gap_text.clone()].into_iter().flatten().collect(),
+        pricing_note: view.pricing_note.clone(),
+    }
 }
 
 /// One ring of the status line: the context window or a plan window.
@@ -532,7 +636,17 @@ impl Worker {
             view.queued = chrome.queued;
             view.busy = chrome.busy;
             view.enabled = chrome.enabled;
-            view.meters = meters(self.core.usage(wall_ms()));
+            let reading = self.core.usage(wall_ms());
+            view.usage = usage(&reading);
+            view.meters = meters(reading);
+            let facts = [
+                ("Agent", chrome.agent_name.clone()),
+                ("Session", Some(self.session_id.clone())),
+                ("Conversation", chrome.conversation.map(|n| n.to_string())),
+                ("Directory", chrome.cwd.clone()),
+                ("Gateway", Some(self.base.clone())),
+            ];
+            view.info = facts.into_iter().filter_map(|(label, value)| Some(Fact { label: label.into(), value: value? })).collect();
             view.pickers = crate::pickers::pickers(&self.core, chrome.model_label, chrome.mode_label);
         }
         if changed.prompt || changed.chrome {
