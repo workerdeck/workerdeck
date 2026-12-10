@@ -156,13 +156,26 @@ impl From<Face> for FaceSpec {
     }
 }
 
+// The core packs Display P3 channels; CSS hex is sRGB, so convert (linear P3 to linear sRGB, clamped to its gamut).
 fn color(argb: u32) -> String {
+    let decode = |c: u32| {
+        let v = f64::from(c & 0xff) / 255.0;
+        if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+    };
+    let encode = |v: f64| {
+        let v = v.clamp(0.0, 1.0);
+        let e = if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
+        (e * 255.0).round() as u32
+    };
+    let (r, g, b) = (decode(argb >> 16), decode(argb >> 8), decode(argb));
+    let rgb = (
+        encode(1.224_940_2 * r - 0.224_940_2 * g),
+        encode(-0.042_056_9 * r + 1.042_056_9 * g),
+        encode(-0.019_637_6 * r - 0.078_636_1 * g + 1.098_273_7 * b),
+    );
+    let hex = (rgb.0 << 16) | (rgb.1 << 8) | rgb.2;
     let alpha = argb >> 24;
-    if alpha == 0xff {
-        format!("#{:06x}", argb & 0x00ff_ffff)
-    } else {
-        format!("#{:06x}{alpha:02x}", argb & 0x00ff_ffff)
-    }
+    if alpha == 0xff { format!("#{hex:06x}") } else { format!("#{hex:06x}{alpha:02x}") }
 }
 
 fn svg(segs: &[FaceSeg]) -> String {
@@ -329,7 +342,9 @@ mod tests {
 
     #[test]
     fn colors_drop_an_opaque_alpha() {
-        assert_eq!(color(0xff11_2233), "#112233");
-        assert_eq!(color(0x8011_2233), "#11223380");
+        assert_eq!(color(0xffff_ffff), "#ffffff");
+        assert_eq!(color(0xff00_0000), "#000000");
+        assert_eq!(color(0x8080_8080), "#80808080");
+        assert_eq!(color(0xffff_0000), "#ff0000");
     }
 }

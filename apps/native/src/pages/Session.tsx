@@ -1,6 +1,6 @@
 import { cleanup, nativeComponent, signal, Text, View } from 'nsh'
 import { platform } from 'os'
-import { Session as Core, type SessionView } from 'wd-core'
+import { Session as Core, Sessions, type SessionView } from 'wd-core'
 import { nav } from '../nav'
 import { PickerBar } from './Pickers'
 import { PromptCard } from './Prompt'
@@ -53,6 +53,7 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
   )
   cleanup(() => {
     gone = true
+    void Sessions.markRead(props.hostId, props.sessionId)
     const opened = handle()
     if (opened !== null) {
       void Core.close(opened)

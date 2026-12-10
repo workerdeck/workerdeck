@@ -6,7 +6,10 @@ use std::{cell::RefCell, rc::Rc, sync::Arc, time::Duration};
 
 use nsh_core::prelude::*;
 use wd_native::{
-    rest::calls::{list_sessions, meta, HttpCall},
+    rest::calls::{
+        get_session, list_sessions, meta, new_conversation, reroll_avatar, retire_agent, sleep_session, update_agent, AgentPatch, HttpCall,
+        GENERATION_HEADER,
+    },
     vm::gateway::answer_error,
 };
 use wdffi::{ListFacet, ListGroup, ListRow, ListSortBy, Mark, RowState, SessionList};
@@ -117,6 +120,12 @@ pub struct SessionCard {
     pub cost: Option<String>,
     /// Unix ms.
     pub last_activity_at: f64,
+    pub agent_id: Option<String>,
+    /// The conversation the card shows: what its actions name.
+    pub conversation: i64,
+    pub can_sleep: bool,
+    pub can_new_conversation: bool,
+    pub cwd: String,
 }
 
 /// One heading of the list (a project) and its cards.
@@ -250,6 +259,11 @@ fn card(row: ListRow) -> SessionCard {
         context_percent: row.context_percent,
         cost: row.cost_text,
         last_activity_at: row.last_activity_at,
+        agent_id: row.agent_id,
+        conversation: row.conversation,
+        can_sleep: row.can_sleep && !row.asleep,
+        can_new_conversation: row.can_new_conversation,
+        cwd: row.cwd,
     }
 }
 
@@ -316,6 +330,9 @@ async fn call(record: &Record, call: HttpCall) -> Result<String, String> {
     if !record.auth_key.is_empty() {
         request = request.header("authorization", format!("Bearer {}", record.auth_key));
     }
+    if let Some(generation) = call.generation {
+        request = request.header(GENERATION_HEADER, generation.to_string());
+    }
     if let Some(body) = call.body {
         request = request.header("content-type", "application/json").body(body.into_bytes());
     }
@@ -348,6 +365,35 @@ async fn poll_once() {
         probes.push(GatewayProbe { id: record.id.clone(), name, error });
     }
     redraw(probes, true);
+}
+
+fn action_call(action: &str, session_id: &str, card: &SessionCard, text: Option<&str>) -> Option<HttpCall> {
+    let agent = card.agent_id.as_deref();
+    match action {
+        "new-conversation" => Some(new_conversation(session_id, card.conversation, None)),
+        "sleep" => Some(sleep_session(session_id, card.conversation)),
+        "new-face" => agent.map(|id| reroll_avatar(id, None)),
+        "rename" => agent.zip(text.map(str::trim).filter(|t| !t.is_empty())).map(|(id, name)| {
+            update_agent(id, &AgentPatch { name: Some(name.to_owned()), ..AgentPatch::default() })
+        }),
+        "delete" => agent.map(|id| retire_agent(id, None, card.conversation)),
+        _ => None,
+    }
+}
+
+async fn act(host_id: String, session_id: String, action: String, text: Option<String>) -> Result<(), String> {
+    let card = global::<SessionsView>()
+        .get()
+        .groups
+        .into_iter()
+        .flat_map(|g| g.cards)
+        .find(|c| c.host_id == host_id && c.session_id == session_id)
+        .ok_or("That agent is gone")?;
+    let record = records().into_iter().find(|r| r.id == host_id).ok_or("That gateway is gone")?;
+    let request = action_call(&action, &session_id, &card, text.as_deref()).ok_or("Not available for this agent")?;
+    let outcome = call(&record, request).await.map(|_| ());
+    poll_once().await;
+    outcome
 }
 
 pub(crate) fn refresh_soon() {
@@ -440,12 +486,27 @@ impl Sessions {
         redraw_now();
     }
 
+    /// Runs a card's action: `new-conversation`, `sleep`, `new-face`, `rename` (to `text`) or `delete`; answers why
+    /// it failed, if it did.
+    pub async fn act(host_id: String, session_id: String, action: String, text: Option<String>) -> Result<(), String> {
+        act(host_id, session_id, action, text).await
+    }
+
+    /// The reader left a session: its mark trues up from a fresh read of it, so what came in while it was on screen
+    /// does not read unread.
+    pub async fn mark_read(host_id: String, session_id: String) {
+        let Some(record) = records().into_iter().find(|r| r.id == host_id) else { return };
+        if let Ok(body) = call(&record, get_session(&session_id)).await {
+            list().mark_session(host_id, session_id, None, None, body, nsh_core::time::unix_ms() as f64);
+            redraw_now();
+        }
+    }
+
     /// The reader opened a session: its unseen turns are read.
     pub fn mark_seen(host_id: String, session_id: String, _cx: &mut ModuleCx) {
         let list = list();
         list.select(host_id.clone(), session_id.clone());
-        if list.mark_seen(host_id, session_id, nsh_core::time::unix_ms() as f64) {
-            redraw_now();
-        }
+        list.mark_seen(host_id, session_id, nsh_core::time::unix_ms() as f64);
+        redraw_now();
     }
 }

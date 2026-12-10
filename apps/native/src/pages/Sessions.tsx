@@ -21,6 +21,7 @@ import {
   Submenu,
 } from '../ui'
 import { wash } from '../ui/motion'
+import { AgentMenu } from './AgentMenu'
 
 type Edge = { first: boolean; last: boolean }
 type Item =
@@ -103,73 +104,75 @@ function Card(props: { card: SessionCard; first: boolean; last: boolean }) {
     [props.card.title, props.card.modelLabel, props.card.stateLabel, props.card.detail].filter(Boolean).join(', ')
   return (
     <View class="px-4">
-      <BaseButton
-        onPress={() => open(props.card)}
-        accessibilityLabel={label()}
-        testID={`card-${props.card.key}`}
-        class={`flex-row items-center gap-3 bg-card pe-4 active:bg-row-hover ${wash} ${props.first ? 'rounded-t-2xl' : ''} ${
-          props.last ? 'rounded-b-2xl' : ''
-        } ${member() ? 'min-h-[52px] ps-10' : 'min-h-16 ps-3.5'} ${props.card.needsYou ? 'bg-warning-bg' : ''}`}
-      >
-        <View class={`items-center justify-center ${member() ? 'size-7' : 'size-10'}`}>
-          <If
-            when={props.card.face}
-            else={<View class="size-2.5 rounded-full bg-fg-4" />}
-          >
-            {(face) => <Face face={face()} size={member() ? 28 : 40} context={!member()} quiet={quiet(props.card)} />}
-          </If>
-        </View>
-        <View class={`min-w-0 flex-1 gap-0.5 py-2.5 ${props.card.asleep ? 'opacity-60' : ''}`}>
-          <View class="flex-row items-center gap-2">
-            <Text
-              class={`line-clamp-1 shrink font-semibold ${member() ? 'text-[15px]' : 'text-base'} ${
-                props.card.agent ? 'text-fg-name' : 'text-foreground'
-              }`}
+      <AgentMenu card={props.card} onOpen={() => open(props.card)}>
+        <BaseButton
+          onPress={() => open(props.card)}
+          accessibilityLabel={label()}
+          testID={`card-${props.card.key}`}
+          class={`flex-row items-center gap-3 bg-card pe-4 active:bg-row-hover ${wash} ${props.first ? 'rounded-t-2xl' : ''} ${
+            props.last ? 'rounded-b-2xl' : ''
+          } ${member() ? 'min-h-[52px] ps-10' : 'min-h-16 ps-3.5'} ${props.card.needsYou ? 'bg-warning-bg' : ''}`}
+        >
+          <View class={`items-center justify-center ${member() ? 'size-7' : 'size-10'}`}>
+            <If
+              when={props.card.face}
+              else={<View class="size-2.5 rounded-full bg-fg-4" />}
             >
-              {props.card.title}
-            </Text>
-            <If when={props.card.modelLetter}>
-              {(letter) => (
-                <ModelBadge
-                  mark={props.card.mark}
-                  letter={letter()}
-                  version={props.card.modelVersion}
-                  label={props.card.modelLabel}
-                  tinted={props.card.markTinted}
-                />
-              )}
+              {(face) => <Face face={face()} size={member() ? 28 : 40} context={!member()} quiet={quiet(props.card)} />}
             </If>
-            <If when={props.card.pinned}>
-              <Icon name="pin" size="sm" tone="fg-4" />
-            </If>
-            <View class="flex-1" />
-            <Trailing card={props.card} />
           </View>
-          <If
-            when={props.card.lead && props.card.tray.length > 0}
-            else={
-              <Text class={`line-clamp-1 text-sm ${props.card.detailIsLabel ? 'text-fg-2' : 'text-fg-3'}`}>
-                {props.card.detail}
-              </Text>
-            }
-          >
+          <View class={`min-w-0 flex-1 gap-0.5 py-2.5 ${props.card.asleep ? 'opacity-60' : ''}`}>
             <View class="flex-row items-center gap-2">
-              <Tray card={props.card} />
-              <Text class="line-clamp-1 flex-1 text-sm text-fg-3">{props.card.teamSummary ?? ''}</Text>
+              <Text
+                class={`line-clamp-1 shrink font-semibold ${member() ? 'text-[15px]' : 'text-base'} ${
+                  props.card.agent ? 'text-fg-name' : 'text-foreground'
+                }`}
+              >
+                {props.card.title}
+              </Text>
+              <If when={props.card.modelLetter}>
+                {(letter) => (
+                  <ModelBadge
+                    mark={props.card.mark}
+                    letter={letter()}
+                    version={props.card.modelVersion}
+                    label={props.card.modelLabel}
+                    tinted={props.card.markTinted}
+                  />
+                )}
+              </If>
+              <If when={props.card.pinned}>
+                <Icon name="pin" size="sm" tone="fg-4" />
+              </If>
+              <View class="flex-1" />
+              <Trailing card={props.card} />
             </View>
+            <If
+              when={props.card.lead && props.card.tray.length > 0}
+              else={
+                <Text class={`line-clamp-1 text-sm ${props.card.detailIsLabel ? 'text-fg-2' : 'text-fg-3'}`}>
+                  {props.card.detail}
+                </Text>
+              }
+            >
+              <View class="flex-row items-center gap-2">
+                <Tray card={props.card} />
+                <Text class="line-clamp-1 flex-1 text-sm text-fg-3">{props.card.teamSummary ?? ''}</Text>
+              </View>
+            </If>
+          </View>
+          <If when={props.card.lead && props.card.members > 0}>
+            <BaseButton
+              onPress={() => Core.toggleTeam(props.card.hostId, props.card.sessionId)}
+              accessibilityLabel={props.card.teamExpanded ? 'Show only active team members' : 'Show the whole team'}
+              hitSlop={8}
+              class="size-7 items-center justify-center"
+            >
+              <Icon name={props.card.teamExpanded ? 'chevron-down' : 'chevron-right'} size="sm" tone="fg-4" />
+            </BaseButton>
           </If>
-        </View>
-        <If when={props.card.lead && props.card.members > 0}>
-          <BaseButton
-            onPress={() => Core.toggleTeam(props.card.hostId, props.card.sessionId)}
-            accessibilityLabel={props.card.teamExpanded ? 'Show only active team members' : 'Show the whole team'}
-            hitSlop={8}
-            class="size-7 items-center justify-center"
-          >
-            <Icon name={props.card.teamExpanded ? 'chevron-down' : 'chevron-right'} size="sm" tone="fg-4" />
-          </BaseButton>
-        </If>
-      </BaseButton>
+        </BaseButton>
+      </AgentMenu>
       <If when={!props.last}>
         <View class={`h-px bg-card ${member() ? 'ps-[86px]' : 'ps-[68px]'}`}>
           <View class="h-px bg-border" />

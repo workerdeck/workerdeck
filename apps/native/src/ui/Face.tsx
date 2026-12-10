@@ -5,6 +5,7 @@ import {
   colorScheme,
   computed,
   effect,
+  untracked,
   Path2D,
   reduceMotion,
   type AnimatedNode,
@@ -36,6 +37,10 @@ function pose(move: FaceMove, progress: AnimatedNode): Pose {
     channels[c.channel] = progress.interpolate({ inputRange: c.offsets, outputRange: values })
   }
   return { tx: channels[0], ty: channels[1], sx: channels[2], sy: channels[3], turn: channels[4], alpha: channels[5] }
+}
+
+function moveKey(m: FaceMove) {
+  return `${m.kind}/${m.duration}/${m.delay}/${m.iterations}/${m.reverse}/${m.originX}/${m.originY}`
 }
 
 function times(a: CanvasNumber, b: CanvasNumber): CanvasNumber {
@@ -125,13 +130,23 @@ function draw(cx: CanvasRenderingContext2D, picture: FacePicture, poses: Map<num
 // frame). `quiet` greys out a face with nothing for the reader, so the ones that want attention stand out.
 export function Face(props: { face: FaceRecipe; size: number; context?: boolean; quiet?: boolean; class?: string }) {
   const picture = computed(() => Faces.drawing(props.face, props.size, colorScheme() === 'dark', props.context ?? false))
+  // The motion clock survives redraws (a poll, the context fill, the appearance): only a new set of motions (a state
+  // change) restarts it, as the Swift renderer keeps its start time.
+  const motionKey = computed(() =>
+    reduceMotion()
+      ? ''
+      : picture()
+          .steps.map((step, i) => (step.moves.length === 0 ? '' : `${i}:${step.moves.map(moveKey).join(',')}`))
+          .join('|'),
+  )
   const poses = computed(() => {
+    const key = motionKey()
     const map = new Map<number, Pose[]>()
-    if (reduceMotion()) {
-      return { map, runs: [] as ReturnType<typeof Animated.keyframes>[] }
-    }
     const runs: ReturnType<typeof Animated.keyframes>[] = []
-    picture().steps.forEach((step, index) => {
+    if (!key) {
+      return { map, runs }
+    }
+    untracked(picture).steps.forEach((step, index) => {
       if (step.op !== 'push' || step.moves.length === 0) {
         return
       }
