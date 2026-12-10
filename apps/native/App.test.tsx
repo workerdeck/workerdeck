@@ -362,3 +362,39 @@ test('the MCP servers sheet: a row opens its facts, an action answers the list a
   await app.waitFor('Could not connect to linear')
   expect(calls).toEqual(['reconnect linear'])
 })
+
+test('New project: browse to a folder, name it, and the gateway is asked to register it', async () => {
+  let created: unknown = null
+  const app = await open('./App.tsx', {
+    network: {
+      'GET http://localhost:9999/v1/sessions': { body: { sessions: [lead] } },
+      'GET http://localhost:9999/v1/meta': { body: {} },
+      'GET http://localhost:9999/v1/fs/roots': { body: { roots: [{ path: '/work', name: 'work' }], canWrite: false } },
+      'GET http://localhost:9999/v1/fs/list?path=%2Fwork': {
+        body: { path: '/work', entries: [{ name: 'shop', path: '/work/shop', type: 'dir' }, { name: 'notes.md', path: '/work/notes.md', type: 'file' }] },
+      },
+      'GET http://localhost:9999/v1/fs/list?path=%2Fwork%2Fshop': { body: { path: '/work/shop', entries: [] } },
+      'POST http://localhost:9999/v1/projects': (request: StubRequest) => {
+        created = JSON.parse(request.body ?? 'null')
+        return { body: { project: { root: '/work/shop', name: 'Shop' } } }
+      },
+    },
+  })
+  await app.press('role:button[Add gateway]')
+  await app.type('label:Address', 'http://localhost:9999')
+  await app.press('role:button[Save]')
+  await app.waitFor('WD-Lead')
+  await app.press('id:new-project')
+  await app.press('id:project-browse')
+  await app.press('id:folder-work')
+  await app.waitFor('shop')
+  expect(app.shows('notes.md')).toBe(false)
+  await app.press('id:folder-shop')
+  await app.waitFor('No folders in here.')
+  await app.press('id:folder-choose')
+  await app.waitUntil(() => app.value('id:project-folder') === '/work/shop')
+  await app.type('id:project-name', 'Shop')
+  await app.press('id:project-create')
+  await app.waitFor('WD-Lead')
+  expect(created).toEqual({ dir: '/work/shop', name: 'Shop' })
+})

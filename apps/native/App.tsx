@@ -5,6 +5,7 @@ import { nav, type Route } from './src/nav'
 import { Gallery } from './src/pages/Gallery'
 import { Gateway } from './src/pages/Gateway'
 import { Gateways } from './src/pages/Gateways'
+import { NewProject } from './src/pages/NewProject'
 import { Scan } from './src/pages/Scan'
 import { Session } from './src/pages/Session'
 import { Sessions } from './src/pages/Sessions'
@@ -28,6 +29,9 @@ function screen(route: Route) {
     }
     case 'gallery': {
       return <Gallery />
+    }
+    case 'new-project': {
+      return <NewProject />
     }
   }
 }

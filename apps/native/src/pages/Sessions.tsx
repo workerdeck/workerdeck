@@ -18,6 +18,7 @@ import {
   Hero,
   Page,
   SearchBar,
+  GlassButton,
   Spinner,
   Submenu,
 } from '../ui'
@@ -306,6 +307,10 @@ function addGateway() {
   nav.push({ name: 'gateway', id: null })
 }
 
+function newProject() {
+  nav.push({ name: 'new-project' })
+}
+
 const STATES: [string, string][] = [
   ['attention', 'Needs you'],
   ['working', 'Working'],
@@ -476,6 +481,7 @@ export function Sessions() {
               }}
             >
               <SearchBar value={query()} onChange={search} placeholder="Search agents" testID="search" />
+              <GlassButton icon="folder-plus" label="New project" onPress={newProject} testID="new-project" />
             </View>
           </View>
         </If>

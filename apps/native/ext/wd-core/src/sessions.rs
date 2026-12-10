@@ -7,10 +7,14 @@ use std::{cell::RefCell, rc::Rc, sync::Arc, time::Duration};
 use nsh_core::{prelude::*, storage::Storage};
 use wd_native::{
     rest::calls::{
-        get_session, list_sessions, meta, new_conversation, reroll_avatar, retire_agent, sleep_session, update_agent, AgentPatch, HttpCall,
+        create_project, get_session, list_sessions, meta, new_conversation, reroll_avatar, retire_agent, sleep_session, update_agent, AgentPatch, HttpCall,
         GENERATION_HEADER,
     },
-    vm::gateway::answer_error,
+    rest::error::Answer,
+    vm::{
+        gateway::answer_error,
+        host_files::{Availability, HostBrowser},
+    },
 };
 use wdffi::{ListFacet, ListGroup, ListRow, ListSortBy, Mark, RowState, SessionList};
 
@@ -442,6 +446,47 @@ pub(crate) fn forget(host_id: &str) {
     redraw(probes, true);
 }
 
+/// One step of the folder picker: the gateway's roots (`path` null) or a folder's subfolders.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct Folder {
+    pub path: Option<String>,
+    pub entries: Vec<FolderEntry>,
+    /// The gateway serves no files (started without a file root).
+    pub unavailable: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct FolderEntry {
+    pub name: String,
+    pub path: String,
+}
+
+async fn folder(record: &Record, path: Option<String>) -> Result<Folder, String> {
+    let mut browser = HostBrowser::folders();
+    let roots = browser.load().ok_or("The folder picker did not start")?;
+    let (status, kind, body) = answer(record, roots).await?;
+    browser.roots_answered(Answer::new(status, kind.as_deref(), &body));
+    match browser.availability() {
+        Availability::Unavailable => return Ok(Folder { unavailable: true, ..Folder::default() }),
+        Availability::Failed(message) => return Err(message.clone()),
+        _ => {}
+    }
+    let Some(path) = path else {
+        let entries = browser.roots().iter().map(|r| FolderEntry { name: r.name.clone(), path: r.path.clone() }).collect();
+        return Ok(Folder { path: None, entries, unavailable: false });
+    };
+    if let Some(list) = browser.list(&path, true) {
+        let (status, kind, body) = answer(record, list).await?;
+        browser.listed(&path, Answer::new(status, kind.as_deref(), &body));
+    }
+    if let Some(error) = browser.error() {
+        return Err(error.to_owned());
+    }
+    let listing = browser.listing(&path).ok_or("The folder could not be read")?;
+    let entries = listing.entries.iter().map(|e| FolderEntry { name: e.name.clone(), path: e.path.clone() }).collect();
+    Ok(Folder { path: Some(listing.path.clone()), entries, unavailable: false })
+}
+
 /// The session list across every saved gateway.
 #[module]
 pub struct Sessions;
@@ -525,6 +570,21 @@ impl Sessions {
     /// answers why it failed, if it did.
     pub async fn act(target: ActionTarget, action: String, text: Option<String>) -> Result<(), String> {
         act(target, action, text).await
+    }
+
+    /// The gateway's folder roots (`path` null), or the subfolders of `path`, for the New project picker.
+    pub async fn folders(host_id: String, path: Option<String>) -> Result<Folder, String> {
+        let record = records().into_iter().find(|r| r.id == host_id).ok_or("That gateway is gone")?;
+        folder(&record, path).await
+    }
+
+    /// Registers the project at `dir` (a `.workerdeck.json` is written when the folder has none); an empty `name`
+    /// takes the folder's.
+    pub async fn create_project(host_id: String, dir: String, name: String) -> Result<(), String> {
+        let record = records().into_iter().find(|r| r.id == host_id).ok_or("That gateway is gone")?;
+        call(&record, create_project(&dir, Some(&name), None)).await?;
+        poll_once().await;
+        Ok(())
     }
 
     /// The reader left a session: its mark trues up from a fresh read of it, so what came in while it was on screen
