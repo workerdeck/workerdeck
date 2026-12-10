@@ -1,4 +1,4 @@
-import { Text, View, type JSX } from 'nsh'
+import { Text, token, View, type JSX } from 'nsh'
 import { NavPage } from 'nsh/base'
 import type { HeaderItem } from 'nsh'
 import { IconButton } from './Button'
@@ -23,6 +23,7 @@ export function Page(props: {
       title={props.title}
       headerTitle={props.titleView}
       headerClass="bg-background text-foreground tint-primary"
+      headerStyle={{ color: token('foreground') }}
       headerRight={props.actions}
       headerLeft={props.leading}
       headerLargeTitle={props.largeTitle}

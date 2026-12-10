@@ -2,6 +2,7 @@
 
 use nsh_core::prelude::*;
 
+mod face;
 mod gateways;
 mod pickers;
 mod prompt;
@@ -14,7 +15,7 @@ mod sessions;
 /// What `wd-core` exports to TSX.
 #[native_module("wd-core")]
 fn native(registry: &mut Registry) {
-    registry.module::<Core>().module::<gateways::Gateways>().module::<sessions::Sessions>().module::<session::Session>().module::<prompt::Answers>();
+    registry.module::<Core>().module::<face::Faces>().module::<gateways::Gateways>().module::<sessions::Sessions>().module::<session::Session>().module::<prompt::Answers>();
 }
 
 /// The shared Rust core: wire rules, view models and the session controller.

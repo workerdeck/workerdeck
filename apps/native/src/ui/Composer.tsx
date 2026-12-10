@@ -1,9 +1,9 @@
 import { keyboardFrame, View } from 'nsh'
 import { Button as BaseButton, Input } from 'nsh/base'
+import { Glass } from './Glass'
 import { Icon } from './Icon'
 import { base, pressIcon } from './motion'
 
-const GLASS = { glassEffect: 'regular interactive', backdropFilter: 'blur(24px)' } as const
 const glyph = `absolute transition ${base} ease-in-out motion-reduce:transition-none`
 const shown = 'opacity-100 scale-100'
 const hidden = 'opacity-0 scale-50'
@@ -26,11 +26,7 @@ export function Composer(props: {
   const stops = () => Boolean(props.busy && props.onStop && empty())
   return (
     <View class="px-3 pt-2" style={{ paddingBottom: keyboardFrame().height > 0 ? 8 : 'calc(env(safe-area-inset-bottom) + 8px)' }}>
-      <View
-        class="flex-row items-end gap-1 overflow-hidden rounded-[22px] bg-elevated p-1"
-        style={GLASS}
-        ios={{ backdropMaterial: 'regular' }}
-      >
+      <Glass class="flex-row items-end gap-1 rounded-[22px] p-1">
         <BaseButton
           onPress={props.onAttach}
           disabled={!props.onAttach}
@@ -65,7 +61,7 @@ export function Composer(props: {
             <Icon name="square" size="sm" tone="primary-foreground" />
           </View>
         </BaseButton>
-      </View>
+      </Glass>
     </View>
   )
 }

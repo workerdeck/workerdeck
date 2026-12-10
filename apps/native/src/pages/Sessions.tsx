@@ -1,46 +1,235 @@
-import { List, signal, Text, View } from 'nsh'
-import { Sessions as Core, type SessionCard } from 'wd-core'
+import { List, signal, Text, View, type HeaderItem } from 'nsh'
+import { Button as BaseButton } from 'nsh/base'
+import { platform } from 'os'
+import { Sessions as Core, type SessionCard, type SessionGroup } from 'wd-core'
 import { nav } from '../nav'
 import { gateways, sessions } from '../store'
-import { Badge, Banner, Button, Empty, Icon, IconButton, ListRow, Menu, MenuItem, Page, SectionHeader, Spinner } from '../ui'
+import {
+  Banner,
+  Button,
+  Empty,
+  Face,
+  Icon,
+  IconButton,
+  Menu,
+  MenuItem,
+  MenuSeparator,
+  ModelBadge,
+  Page,
+  SearchBar,
+  Spinner,
+  Submenu,
+} from '../ui'
+import { wash } from '../ui/motion'
 
-type Item = { kind: 'heading'; key: string; label: string; gateway: string | null } | { kind: 'card'; key: string; card: SessionCard }
+type Edge = { first: boolean; last: boolean }
+type Item =
+  | { kind: 'heading'; key: string; group: SessionGroup; spans: boolean }
+  | ({ kind: 'card'; key: string; card: SessionCard } & Edge)
+  | { kind: 'folded'; key: string; group: SessionGroup }
 
 function items(): Item[] {
-  const spans = new Set(sessions().groups.map((g) => g.hostId)).size > 1
-  return sessions().groups.flatMap((group): Item[] => [
-    { kind: 'heading', key: `h:${group.key}`, label: group.label, gateway: spans ? (group.gateway ?? null) : null },
-    ...group.cards.map((card): Item => ({ kind: 'card', key: card.key, card })),
+  const groups = sessions().groups
+  const spans = new Set(groups.map((g) => g.hostId)).size > 1
+  return groups.flatMap((group): Item[] => [
+    { kind: 'heading', key: `h:${group.key}`, group, spans },
+    ...(group.collapsed
+      ? [{ kind: 'folded', key: `f:${group.key}`, group } as Item]
+      : group.cards.map(
+          (card, i): Item => ({ kind: 'card', key: card.key, card, first: i === 0, last: i === group.cards.length - 1 }),
+        )),
   ])
 }
 
-function StateMark(props: { state: string }) {
+function open(card: SessionCard) {
+  Core.markSeen(card.hostId, card.sessionId)
+  nav.push({ name: 'session', hostId: card.hostId, sessionId: card.sessionId, title: card.title })
+}
+
+// Nothing here for the reader right now: the face greys out so the cards that want attention stand out.
+function quiet(card: SessionCard) {
+  return !card.needsYou && card.unseen === 0 && (card.state === 'idle' || card.state === 'ended')
+}
+
+function Trailing(props: { card: SessionCard }) {
   return (
-    <>
-      {props.state === 'working' ? (
-        <Spinner tone="primary" />
-      ) : props.state === 'attention' ? (
-        <Icon name="circle-alert" size="md" tone="warning" />
-      ) : (
-        <View class={`size-2 rounded-full ${props.state === 'idle' ? 'bg-fg-3' : 'bg-fg-4 opacity-50'}`} />
-      )}
-    </>
+    <If
+      when={props.card.reasons.length > 0}
+      else={
+        <If when={props.card.unseen > 0 && props.card.state !== 'working'}>
+          <View class="h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5">
+            <Text class="text-xs font-semibold tabular-nums text-primary-foreground">
+              {props.card.unseen > 99 ? '99+' : String(props.card.unseen)}
+            </Text>
+          </View>
+        </If>
+      }
+    >
+      <View class="flex-row gap-1">
+        <Each of={props.card.reasons} key={(r) => r.label}>
+          {(reason) => (
+            <View class={`h-5 items-center justify-center rounded-full px-2 ${reason().danger ? 'bg-danger-bg' : 'bg-warning-bg'}`}>
+              <Text class={`text-[11px] font-semibold ${reason().danger ? 'text-danger' : 'text-warning'}`}>{reason().label}</Text>
+            </View>
+          )}
+        </Each>
+      </View>
+    </If>
   )
 }
 
-function Card(props: { card: SessionCard }) {
+function Tray(props: { card: SessionCard }) {
   return (
-    <ListRow
-      title={props.card.title}
-      subtitle={props.card.detail}
-      indent={props.card.depth > 0}
-      leading={<StateMark state={props.card.state} />}
-      trailing={props.card.unseen > 0 ? <Badge label={String(props.card.unseen)} tone="primary" /> : undefined}
-      onPress={() =>
-        nav.push({ name: 'session', hostId: props.card.hostId, sessionId: props.card.sessionId, title: props.card.title })
-      }
-      testID={`card-${props.card.key}`}
-    />
+    <View class="flex-row items-center gap-1.5">
+      <View class="flex-row">
+        <Each of={props.card.tray} key={(m) => m.key}>
+          {(member, index) => (
+            <View class={`size-[18px] items-center justify-center rounded-full bg-card ${index() > 0 ? '-ms-1' : ''}`}>
+              <If when={member().face}>{(face) => <Face face={face()} size={16} />}</If>
+            </View>
+          )}
+        </Each>
+      </View>
+      <If when={props.card.trayOverflow > 0}>
+        <Text class="text-xs font-medium text-fg-3">+{props.card.trayOverflow}</Text>
+      </If>
+    </View>
+  )
+}
+
+function Card(props: { card: SessionCard; first: boolean; last: boolean }) {
+  const member = () => props.card.depth > 0
+  const label = () =>
+    [props.card.title, props.card.modelLabel, props.card.stateLabel, props.card.detail].filter(Boolean).join(', ')
+  return (
+    <View class="px-4">
+      <BaseButton
+        onPress={() => open(props.card)}
+        accessibilityLabel={label()}
+        testID={`card-${props.card.key}`}
+        class={`flex-row items-center gap-3 bg-card pe-4 active:bg-row-hover ${wash} ${props.first ? 'rounded-t-2xl' : ''} ${
+          props.last ? 'rounded-b-2xl' : ''
+        } ${member() ? 'min-h-[52px] ps-10' : 'min-h-16 ps-3.5'} ${props.card.needsYou ? 'bg-warning-bg' : ''}`}
+      >
+        <View class={`items-center justify-center ${member() ? 'size-7' : 'size-10'}`}>
+          <If
+            when={props.card.face}
+            else={<View class="size-2.5 rounded-full bg-fg-4" />}
+          >
+            {(face) => <Face face={face()} size={member() ? 28 : 40} context={!member()} quiet={quiet(props.card)} />}
+          </If>
+        </View>
+        <View class={`min-w-0 flex-1 gap-0.5 py-2.5 ${props.card.asleep ? 'opacity-60' : ''}`}>
+          <View class="flex-row items-center gap-2">
+            <Text
+              class={`line-clamp-1 shrink font-semibold ${member() ? 'text-[15px]' : 'text-base'} ${
+                props.card.agent ? 'text-fg-name' : 'text-foreground'
+              }`}
+            >
+              {props.card.title}
+            </Text>
+            <If when={props.card.modelLetter}>
+              {(letter) => (
+                <ModelBadge
+                  mark={props.card.mark}
+                  letter={letter()}
+                  version={props.card.modelVersion}
+                  label={props.card.modelLabel}
+                  tinted={props.card.markTinted}
+                />
+              )}
+            </If>
+            <If when={props.card.pinned}>
+              <Icon name="pin" size="sm" tone="fg-4" />
+            </If>
+            <View class="flex-1" />
+            <Trailing card={props.card} />
+          </View>
+          <If
+            when={props.card.lead && props.card.tray.length > 0}
+            else={
+              <Text class={`line-clamp-1 text-sm ${props.card.detailIsLabel ? 'text-fg-2' : 'text-fg-3'}`}>
+                {props.card.detail}
+              </Text>
+            }
+          >
+            <View class="flex-row items-center gap-2">
+              <Tray card={props.card} />
+              <Text class="line-clamp-1 flex-1 text-sm text-fg-3">{props.card.teamSummary ?? ''}</Text>
+            </View>
+          </If>
+        </View>
+        <If when={props.card.lead && props.card.members > 0}>
+          <BaseButton
+            onPress={() => Core.toggleTeam(props.card.hostId, props.card.sessionId)}
+            accessibilityLabel={props.card.teamExpanded ? 'Show only active team members' : 'Show the whole team'}
+            hitSlop={8}
+            class="size-7 items-center justify-center"
+          >
+            <Icon name={props.card.teamExpanded ? 'chevron-down' : 'chevron-right'} size="sm" tone="fg-4" />
+          </BaseButton>
+        </If>
+      </BaseButton>
+      <If when={!props.last}>
+        <View class={`h-px bg-card ${member() ? 'ps-[86px]' : 'ps-[68px]'}`}>
+          <View class="h-px bg-border" />
+        </View>
+      </If>
+    </View>
+  )
+}
+
+function Glyph(props: { group: SessionGroup }) {
+  const letter = () => props.group.glyph ?? props.group.label.slice(0, 1).toUpperCase()
+  return (
+    <View class="size-6 items-center justify-center rounded-md bg-muted">
+      <Text class="text-[13px] font-semibold text-fg-2">{letter()}</Text>
+    </View>
+  )
+}
+
+function Heading(props: { group: SessionGroup; spans: boolean }) {
+  return (
+    <BaseButton
+      onPress={() => Core.toggleGroup(props.group.key)}
+      accessibilityLabel={`${props.group.label}, ${props.group.collapsed ? 'folded' : 'unfolded'}`}
+      role="header"
+      class="flex-row items-center gap-2.5 px-5 pb-2 pt-6"
+    >
+      <Glyph group={props.group} />
+      <Text class="line-clamp-1 shrink text-[15px] font-semibold text-foreground">{props.group.label}</Text>
+      <If when={props.spans ? props.group.gateway : null}>
+        {(gateway) => (
+          <View class="h-5 justify-center rounded-md border border-border px-1.5">
+            <Text class="line-clamp-1 text-[11px] font-medium text-fg-3">{gateway()}</Text>
+          </View>
+        )}
+      </If>
+      <View class="flex-1" />
+      <If when={props.group.working > 0}>
+        <View class="flex-row items-center gap-1">
+          <Spinner tone="primary" size="sm" />
+          <Text class="text-xs font-medium tabular-nums text-fg-3">{String(props.group.working)}</Text>
+        </View>
+      </If>
+      <Icon name={props.group.collapsed ? 'chevron-right' : 'chevron-down'} size="sm" tone="fg-4" />
+    </BaseButton>
+  )
+}
+
+function Folded(props: { group: SessionGroup }) {
+  return (
+    <View class="px-4">
+      <BaseButton
+        onPress={() => Core.toggleGroup(props.group.key)}
+        accessibilityLabel={`Unfold ${props.group.label}`}
+        class={`min-h-11 flex-row items-center rounded-2xl bg-card px-4 active:bg-row-hover ${wash}`}
+      >
+        <Text class={`line-clamp-1 flex-1 text-sm ${props.group.foldAttention ? 'text-warning' : 'text-fg-3'}`}>
+          {props.group.foldSummary ?? `${props.group.sessions} agents`}
+        </Text>
+      </BaseButton>
+    </View>
   )
 }
 
@@ -50,18 +239,24 @@ function Row(props: { item: () => Item }) {
     const it = props.item()
     return it.kind === 'heading' ? it : null
   }
+  const folded = () => {
+    const it = props.item()
+    return it.kind === 'folded' ? it : null
+  }
   const card = () => {
     const it = props.item()
-    return it.kind === 'card' ? it.card : null
+    return it.kind === 'card' ? it : null
   }
   return (
-    <If when={heading()} else={<If when={card()}>{(c) => <Card card={c()} />}</If>}>
-      {(h) => (
-        <SectionHeader
-          title={h().label}
-          trailing={<If when={h().gateway}>{(g) => <Text class="line-clamp-1 text-xs text-fg-4">{g()}</Text>}</If>}
-        />
-      )}
+    <If
+      when={heading()}
+      else={
+        <If when={card()} else={<If when={folded()}>{(f) => <Folded group={f().group} />}</If>}>
+          {(c) => <Card card={c().card} first={c().first} last={c().last} />}
+        </If>
+      }
+    >
+      {(h) => <Heading group={h().group} spans={h().spans} />}
     </If>
   )
 }
@@ -72,7 +267,7 @@ function Probes() {
       <Each of={sessions().probes.filter((p) => p.error)} key={(p) => p.id}>
         {(probe) => (
           <Banner
-            tone="danger"
+            tone="warning"
             title={`${probe().name} does not answer`}
             description={probe().error ?? undefined}
             action={<Button label="Edit" size="sm" variant="ghost" onPress={() => nav.push({ name: 'gateway', id: probe().id })} />}
@@ -87,23 +282,124 @@ function addGateway() {
   nav.push({ name: 'gateway', id: null })
 }
 
+const STATES: [string, string][] = [
+  ['attention', 'Needs you'],
+  ['working', 'Working'],
+  ['idle', 'Idle'],
+  ['ended', 'Ended'],
+]
+const SORTS: [string, string][] = [
+  ['recent', 'Recent'],
+  ['name', 'Name'],
+  ['state', 'State'],
+]
+
+// The filter menu as iOS bar-button menu items: inline sections of checkable rows.
+function filterItems(): HeaderItem[] {
+  const f = sessions().filter
+  return [
+    {
+      key: 'filter',
+      symbol: f.engaged ? 'line.3.horizontal.decrease.circle.fill' : 'line.3.horizontal.decrease.circle',
+      label: 'Filter',
+      menu: [
+        {
+          label: 'State',
+          inline: true,
+          submenu: STATES.map(([value, label]) => ({
+            label,
+            checked: f.states.includes(value),
+            onSelect: () => Core.toggleState(value),
+          })),
+        },
+        f.gateways.length > 1 && {
+          label: 'Gateway',
+          symbol: 'server.rack',
+          submenu: f.gateways.map((g) => ({ label: g.label, checked: g.selected, onSelect: () => Core.toggleFacet('gateway', g.value) })),
+        },
+        f.projects.length > 1 && {
+          label: 'Project',
+          symbol: 'folder',
+          submenu: f.projects.map((p) => ({ label: p.label, checked: p.selected, onSelect: () => Core.toggleFacet('project', p.value) })),
+        },
+        {
+          label: 'Sort by',
+          symbol: 'arrow.up.arrow.down',
+          submenu: SORTS.map(([value, label]) => ({ label, checked: f.sortBy === value, onSelect: () => Core.sortBy(value) })),
+        },
+        f.engaged && { label: 'Clear filters', symbol: 'xmark.circle', onSelect: () => Core.clearFilters() },
+      ].filter(Boolean) as NonNullable<HeaderItem['menu']>,
+    },
+  ]
+}
+
+const LEADING: HeaderItem[] = [
+  {
+    key: 'more',
+    symbol: 'server.rack',
+    label: 'Gateways',
+    menu: [
+      { label: 'Gateways', symbol: 'server.rack', onSelect: () => nav.push({ name: 'gateways' }) },
+      { label: 'Add gateway', symbol: 'plus', onSelect: addGateway },
+      { label: 'Gallery', symbol: 'sparkles', onSelect: () => nav.push({ name: 'gallery' }) },
+    ],
+  },
+]
+
+function FilterMenu() {
+  const f = () => sessions().filter
+  return (
+    <Menu label="Filter" trigger={(open) => <IconButton icon="list-filter" label="Filter" selected={open() || f().engaged} />}>
+      <Each of={STATES} key={([value]) => value}>
+        {(entry) => (
+          <MenuItem label={entry()[1]} checked={f().states.includes(entry()[0])} onSelect={() => Core.toggleState(entry()[0])} />
+        )}
+      </Each>
+      <MenuSeparator />
+      <Submenu label="Sort by">
+        <Each of={SORTS} key={([value]) => value}>
+          {(entry) => <MenuItem label={entry()[1]} checked={f().sortBy === entry()[0]} onSelect={() => Core.sortBy(entry()[0])} />}
+        </Each>
+      </Submenu>
+      <If when={f().engaged}>
+        <MenuItem label="Clear filters" icon="x" onSelect={() => Core.clearFilters()} />
+      </If>
+    </Menu>
+  )
+}
+
+function MoreMenu() {
+  return (
+    <Menu label="More" trigger={(open) => <IconButton icon="server" label="More" selected={open()} testID="more" />}>
+      <MenuItem label="Gateways" icon="server" onSelect={() => nav.push({ name: 'gateways' })} />
+      <MenuItem label="Add gateway" icon="plus" onSelect={addGateway} />
+      <MenuItem label="Gallery" icon="sparkles" onSelect={() => nav.push({ name: 'gallery' })} />
+    </Menu>
+  )
+}
+
 // Every saved gateway's agents, grouped by project as the core's session list orders them.
 export function Sessions() {
   const refreshing = signal(false)
+  const query = signal('')
   const refresh = () => {
     refreshing.set(true)
     Core.refresh()
     setTimeout(() => refreshing.set(false), 600)
   }
+  const search = (text: string) => {
+    query.set(text)
+    Core.search(text)
+  }
+  const ios = platform() === 'ios'
   return (
     <Page
       title="Agents"
-      actions={
-        <Menu label="More" trigger={(open) => <IconButton icon="ellipsis" label="More" selected={open()} />}>
-          <MenuItem label="Gateways" icon="server" onSelect={() => nav.push({ name: 'gateways' })} />
-          <MenuItem label="Gallery" icon="sparkles" onSelect={() => nav.push({ name: 'gallery' })} />
-        </Menu>
-      }
+      largeTitle
+      items={ios ? filterItems() : undefined}
+      leadingItems={ios ? LEADING : undefined}
+      actions={<FilterMenu />}
+      leading={<MoreMenu />}
     >
       <If
         when={gateways()?.length !== 0}
@@ -124,20 +420,40 @@ export function Sessions() {
             </View>
           }
         >
-          <List
-            each={items()}
-            keyExtractor={(item) => item.key}
-            estimatedItemSize={56}
-            refreshing={refreshing()}
-            onRefresh={refresh}
-            header={<Probes />}
-            empty={<Empty icon="bot" title="No agents" description="Agents you create on a gateway show here." />}
-            class="flex-1 bg-background"
-            contentClass="pb-[env(safe-area-inset-bottom)]"
-            testID="sessions"
-          >
-            {(item) => <Row item={item} />}
-          </List>
+          <View class="flex-1">
+            <List
+              each={items()}
+              keyExtractor={(item) => item.key}
+              estimatedItemSize={64}
+              refreshing={refreshing()}
+              onRefresh={refresh}
+              header={<Probes />}
+              keyboardDismissMode="interactive"
+              keyboardShouldPersistTaps="handled"
+              empty={
+                <Empty
+                  icon={query() ? 'search' : 'bot'}
+                  title={query() ? 'No matches' : 'No agents'}
+                  description={query() ? `Nothing matches "${query()}".` : 'Agents you create on a gateway show here.'}
+                />
+              }
+              class="flex-1 bg-background"
+              contentClass="pb-[calc(env(safe-area-inset-bottom)+88px)]"
+              testID="sessions"
+            >
+              {(item) => <Row item={item} />}
+            </List>
+            <View
+              class="absolute inset-x-0 bottom-0 flex-row items-center gap-3 px-4"
+              style={{
+                pointerEvents: 'box-none',
+                paddingBottom: 'calc(env(safe-area-inset-bottom) + 8px)',
+                marginBottom: 'env(keyboard-inset-height)',
+              }}
+            >
+              <SearchBar value={query()} onChange={search} placeholder="Search agents" testID="search" />
+            </View>
+          </View>
         </If>
       </If>
     </Page>

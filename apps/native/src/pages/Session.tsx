@@ -4,8 +4,8 @@ import { Session as Core, type Meter, type SessionView } from 'wd-core'
 import { nav } from '../nav'
 import { pickerMenu, PickerButton } from './Pickers'
 import { PromptCard } from './Prompt'
-import { sessionView } from '../store'
-import { Banner, Button, Composer, Empty, IconButton, Menu, MenuItem, MenuSeparator, Page, Ring, Spinner, type Tone } from '../ui'
+import { sessions, sessionView } from '../store'
+import { Banner, Button, Composer, Empty, Face, IconButton, Menu, MenuItem, MenuSeparator, Page, Ring, Spinner, type Tone } from '../ui'
 
 const Transcript = nativeComponent<{ session: number; inset: number }, {}>('wd.transcript', { props: ['session', 'inset'] })
 
@@ -79,7 +79,7 @@ function Title(props: { name: string; state: string; face?: JSX.Element }) {
   return (
     <View class="flex-row items-center gap-2">
       {props.face}
-      <View class="items-center">
+      <View class="items-start">
         <Text role="header" class="line-clamp-1 text-base font-semibold text-foreground">
           {props.name}
         </Text>
@@ -138,6 +138,10 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
       void Core.interrupt(opened)
     }
   }
+  const card = () =>
+    sessions()
+      .groups.flatMap((group) => group.cards)
+      .find((c) => c.hostId === props.hostId && c.sessionId === props.sessionId)
   const attached = () => handle() !== null && view() !== null
   const items = (): HeaderItem[] => {
     const opened = handle()
@@ -170,7 +174,13 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
   return (
     <Page
       title={props.title}
-      titleView={<Title name={props.title} state={view()?.status ?? ''} />}
+      titleView={
+        <Title
+          name={props.title}
+          state={view()?.status ?? ''}
+          face={<If when={card()?.face}>{(face) => <Face face={face()} size={28} />}</If>}
+        />
+      }
       onBack={() => nav.pop()}
       items={items()}
       actions={
