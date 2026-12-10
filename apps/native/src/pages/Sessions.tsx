@@ -440,7 +440,7 @@ export function Sessions() {
                   description={query() ? `Nothing matches "${query()}".` : 'Agents you create on a gateway show here.'}
                 />
               }
-              class="flex-1 bg-background"
+              class="flex-1"
               contentClass="pb-[calc(env(safe-area-inset-bottom)+88px)]"
               testID="sessions"
             >

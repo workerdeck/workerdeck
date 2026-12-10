@@ -112,7 +112,7 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
   )
   cleanup(() => {
     gone = true
-    void Sessions.markRead(props.hostId, props.sessionId)
+    void Sessions.markRead(props.hostId, props.sessionId, null, null)
     const opened = handle()
     if (opened !== null) {
       void Core.close(opened)

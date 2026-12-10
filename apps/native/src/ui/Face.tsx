@@ -127,7 +127,7 @@ function draw(cx: CanvasRenderingContext2D, picture: FacePicture, poses: Map<num
 }
 
 // An agent's face: the core's drawing on a Canvas, its motions running as native keyframe animations (no JS per
-// frame). `quiet` greys out a face with nothing for the reader, so the ones that want attention stand out.
+// frame). `quiet` mutes a face with nothing for the reader, so the ones that want attention stand out.
 export function Face(props: { face: FaceRecipe; size: number; context?: boolean; quiet?: boolean; class?: string }) {
   const picture = computed(() => Faces.drawing(props.face, props.size, colorScheme() === 'dark', props.context ?? false))
   // The motion clock survives redraws (a poll, the context fill, the appearance): only a new set of motions (a state
@@ -192,8 +192,8 @@ export function Face(props: { face: FaceRecipe; size: number; context?: boolean;
         width: outer(),
         height: outer(),
         margin: -(outer() - props.size) / 2,
-        opacity: picture().opacity * (props.quiet ? 0.5 : 1),
-        filter: props.quiet ? 'grayscale(1)' : undefined,
+        opacity: picture().opacity * (props.quiet ? 0.7 : 1),
+        filter: props.quiet ? 'saturate(0.45)' : undefined,
       }}
       draw={(cx, { width }) => {
         cx.scale(width / (32 + 2 * MARGIN), width / (32 + 2 * MARGIN))

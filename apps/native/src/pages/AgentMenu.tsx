@@ -25,9 +25,16 @@ function items(card: SessionCard): MenuButtonItem[] {
   ]
 }
 
-async function run(card: SessionCard, action: string, text?: string) {
+type Target = { hostId: string; sessionId: string; agentId: string | null; conversation: number; title: string }
+
+function target(card: SessionCard): Target {
+  return { hostId: card.hostId, sessionId: card.sessionId, agentId: card.agentId ?? null, conversation: card.conversation, title: card.title }
+}
+
+async function run(held: Target, action: string, text?: string) {
   try {
-    await Core.act(card.hostId, card.sessionId, action, text ?? null)
+    const { title: _title, ...on } = held
+    await Core.act(on, action, text ?? null)
   } catch (error) {
     await AlertDialog.show({ title: "That didn't work", description: String(error), actions: [{ id: 'ok', label: 'OK', role: 'cancel' }] })
   }
@@ -68,32 +75,35 @@ function Peek(props: { card: SessionCard }) {
 
 // A card's long-press menu: the system's context menu with the agent's peek on iOS, the drawn menu elsewhere.
 export function AgentMenu(props: { card: SessionCard; onOpen: () => void; children: JSX.Element }) {
-  const renaming = signal(false)
+  // The card a choice was made on, held: the cell is recycled and polls move cards while a dialog is open.
+  const renaming = signal<Target | null>(null)
   const name = signal('')
   const choose = async (id: string) => {
+    const held = target(props.card)
     if (id === 'open') {
       props.onOpen()
     } else if (id === 'rename') {
-      name.set(props.card.title)
-      renaming.set(true)
+      name.set(held.title)
+      renaming.set(held)
     } else if (id === 'delete') {
       const sure = await confirm({
-        title: `Delete ${props.card.title}?`,
+        title: `Delete ${held.title}?`,
         description: 'The agent and its conversations go. This cannot be undone.',
         action: 'Delete',
         destructive: true,
       })
       if (sure) {
-        await run(props.card, id)
+        await run(held, id)
       }
     } else {
-      await run(props.card, id)
+      await run(held, id)
     }
   }
   const rename = async () => {
-    renaming.set(false)
-    if (name().trim() && name().trim() !== props.card.title) {
-      await run(props.card, 'rename', name())
+    const held = renaming()
+    renaming.set(null)
+    if (held && name().trim() && name().trim() !== held.title) {
+      await run(held, 'rename', name())
     }
   }
   return (
@@ -123,12 +133,12 @@ export function AgentMenu(props: { card: SessionCard; onOpen: () => void; childr
         </Each>
       </ContextMenu>
       <Dialog
-        open={renaming()}
-        onOpenChange={renaming.set}
+        open={renaming() !== null}
+        onOpenChange={(open) => !open && renaming.set(null)}
         title="Rename agent"
         footer={
           <>
-            <Button label="Cancel" variant="ghost" onPress={() => renaming.set(false)} />
+            <Button label="Cancel" variant="ghost" onPress={() => renaming.set(null)} />
             <Button label="Rename" variant="primary" disabled={!name().trim()} onPress={() => void rename()} />
           </>
         }

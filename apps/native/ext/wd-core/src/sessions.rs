@@ -367,30 +367,33 @@ async fn poll_once() {
     redraw(probes, true);
 }
 
-fn action_call(action: &str, session_id: &str, card: &SessionCard, text: Option<&str>) -> Option<HttpCall> {
-    let agent = card.agent_id.as_deref();
+/// What a card action acts on, held from the moment the reader chose it: a poll that moves the list or a cut that
+/// moves the agent to its next conversation does not retarget it.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct ActionTarget {
+    pub host_id: String,
+    pub session_id: String,
+    pub agent_id: Option<String>,
+    pub conversation: i64,
+}
+
+fn action_call(action: &str, target: &ActionTarget, text: Option<&str>) -> Option<HttpCall> {
+    let (session, conversation, agent) = (target.session_id.as_str(), target.conversation, target.agent_id.as_deref());
     match action {
-        "new-conversation" => Some(new_conversation(session_id, card.conversation, None)),
-        "sleep" => Some(sleep_session(session_id, card.conversation)),
+        "new-conversation" => Some(new_conversation(session, conversation, None)),
+        "sleep" => Some(sleep_session(session, conversation)),
         "new-face" => agent.map(|id| reroll_avatar(id, None)),
         "rename" => agent.zip(text.map(str::trim).filter(|t| !t.is_empty())).map(|(id, name)| {
             update_agent(id, &AgentPatch { name: Some(name.to_owned()), ..AgentPatch::default() })
         }),
-        "delete" => agent.map(|id| retire_agent(id, None, card.conversation)),
+        "delete" => agent.map(|id| retire_agent(id, None, conversation)),
         _ => None,
     }
 }
 
-async fn act(host_id: String, session_id: String, action: String, text: Option<String>) -> Result<(), String> {
-    let card = global::<SessionsView>()
-        .get()
-        .groups
-        .into_iter()
-        .flat_map(|g| g.cards)
-        .find(|c| c.host_id == host_id && c.session_id == session_id)
-        .ok_or("That agent is gone")?;
-    let record = records().into_iter().find(|r| r.id == host_id).ok_or("That gateway is gone")?;
-    let request = action_call(&action, &session_id, &card, text.as_deref()).ok_or("Not available for this agent")?;
+async fn act(target: ActionTarget, action: String, text: Option<String>) -> Result<(), String> {
+    let record = records().into_iter().find(|r| r.id == target.host_id).ok_or("That gateway is gone")?;
+    let request = action_call(&action, &target, text.as_deref()).ok_or("Not available for this agent")?;
     let outcome = call(&record, request).await.map(|_| ());
     poll_once().await;
     outcome
@@ -486,18 +489,19 @@ impl Sessions {
         redraw_now();
     }
 
-    /// Runs a card's action: `new-conversation`, `sleep`, `new-face`, `rename` (to `text`) or `delete`; answers why
-    /// it failed, if it did.
-    pub async fn act(host_id: String, session_id: String, action: String, text: Option<String>) -> Result<(), String> {
-        act(host_id, session_id, action, text).await
+    /// Runs a card's action on `target`: `new-conversation`, `sleep`, `new-face`, `rename` (to `text`) or `delete`;
+    /// answers why it failed, if it did.
+    pub async fn act(target: ActionTarget, action: String, text: Option<String>) -> Result<(), String> {
+        act(target, action, text).await
     }
 
     /// The reader left a session: its mark trues up from a fresh read of it, so what came in while it was on screen
-    /// does not read unread.
-    pub async fn mark_read(host_id: String, session_id: String) {
+    /// does not read unread. `conversation` and `items` are what the screen last rendered: after a cut the fresh
+    /// read counts the next conversation, which was never on screen.
+    pub async fn mark_read(host_id: String, session_id: String, conversation: Option<u32>, items: Option<u32>) {
         let Some(record) = records().into_iter().find(|r| r.id == host_id) else { return };
         if let Ok(body) = call(&record, get_session(&session_id)).await {
-            list().mark_session(host_id, session_id, None, None, body, nsh_core::time::unix_ms() as f64);
+            list().mark_session(host_id, session_id, items, conversation, body, nsh_core::time::unix_ms() as f64);
             redraw_now();
         }
     }
