@@ -2,7 +2,7 @@ import { expect, open, test, type StubRequest } from 'nsh/test'
 
 async function gallery() {
   const app = await open('./App.tsx')
-  await app.press('role:button[More] >> nth=0')
+  await app.press('id:more >> nth=1')
   await app.press('Gallery')
   await app.waitFor('WorkerDeck, protocol 2')
   return app
@@ -66,7 +66,7 @@ test('a pasted pairing link fills the address and the key the gateway is asked w
   await app.press('role:button[Save]')
   await app.waitFor('WD-Lead')
   expect(seen[0]).toBe('Bearer abcdef123456abcdef')
-  await app.press('role:button[More] >> nth=0')
+  await app.press('id:more >> nth=1')
   await app.press('Gateways')
   await app.waitFor('text:https://mac.example.ts.net')
 })
@@ -78,7 +78,7 @@ test('adding a gateway at a saved address updates that one instead of adding ano
   await app.type('label:Name', 'Studio')
   await app.press('role:button[Save]')
   await app.waitFor('WD-Lead')
-  await app.press('role:button[More] >> nth=0')
+  await app.press('id:more >> nth=1')
   await app.press('Gateways')
   await app.press('role:button[Add gateway] >> nth=1')
   await app.type('label:Address', 'https://mac.example.ts.net/#pair=fedcba654321fedcba')
@@ -96,7 +96,9 @@ test('a gateway that fails shows a banner, and the editor removes it', async () 
   await app.press('role:button[Save]')
   await app.waitFor('Studio does not answer')
   await app.waitFor('No agents')
-  await app.press('role:button[Edit]')
+  await app.press('id:more >> nth=1')
+  await app.press('Gateways')
+  await app.press('Studio')
   app.onDialog(() => 'Remove')
   await app.press('role:button[Remove gateway]')
   await app.waitFor('No gateways')
@@ -187,7 +189,7 @@ test('an approval: Deny opens the reason, Allow and Stop reach the session', asy
       },
     },
   })
-  await app.press('role:button[More] >> nth=0')
+  await app.press('id:more >> nth=1')
   await app.press('Gallery')
   await app.waitFor('pnpm --filter @workerdeck/web run build')
   await app.waitFor('+1 waiting')
@@ -204,7 +206,7 @@ test('a question: one step each, a multi-select, then the review submits every a
   const app = await open('./App.tsx', {
     modules: { 'wd-core': { 'Session.answer': (_handle: number, _id: string, answers: unknown) => void (sent = answers) } },
   })
-  await app.press('role:button[More] >> nth=0')
+  await app.press('id:more >> nth=1')
   await app.press('Gallery')
   await app.press('id:sample-question')
   await app.waitFor('Which order for the next steps?')
@@ -233,7 +235,7 @@ test('the model and mode sheet: a pick reaches the session and closes it, a grey
       },
     },
   })
-  await app.press('role:button[More] >> nth=0')
+  await app.press('id:more >> nth=1')
   await app.press('Gallery')
   await app.press('id:pickers')
   await app.waitFor('More models')

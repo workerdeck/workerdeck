@@ -9,7 +9,12 @@ function lazy<T>(load: () => Promise<Accessor<T>>) {
 }
 
 const view = lazy(() => Sessions.view())
-const EMPTY: SessionsView = { loaded: false, groups: [], probes: [] }
+const EMPTY: SessionsView = {
+  loaded: false,
+  groups: [],
+  probes: [],
+  filter: { search: '', states: [], gateways: [], projects: [], sortBy: 'recent', engaged: false },
+}
 
 export function sessions() {
   return view() ?? EMPTY

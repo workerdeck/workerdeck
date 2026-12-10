@@ -81,6 +81,11 @@ export const lucide = {
     { tag: 'path', d: 'M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5' },
     { tag: 'path', d: 'M12 17h.01' },
   ],
+  'circle-x': [
+    { tag: 'circle', cx: 12, cy: 12, r: 10 },
+    { tag: 'path', d: 'm15 9-6 6' },
+    { tag: 'path', d: 'm9 9 6 6' },
+  ],
   'clipboard-paste': [
     { tag: 'path', d: 'M12 14h8' },
     { tag: 'path', d: 'M16 4h2a2 2 0 0 1 2 2v2.37' },
@@ -115,6 +120,11 @@ export const lucide = {
     { tag: 'path', d: 'M15 6a9 9 0 0 0-9 9V3' },
     { tag: 'circle', cx: 18, cy: 6, r: 3 },
     { tag: 'circle', cx: 6, cy: 18, r: 3 },
+  ],
+  globe: [
+    { tag: 'circle', cx: 12, cy: 12, r: 10 },
+    { tag: 'path', d: 'M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20' },
+    { tag: 'path', d: 'M2 12h20' },
   ],
   history: [
     { tag: 'path', d: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8' },
@@ -152,6 +162,11 @@ export const lucide = {
   moon: [
     { tag: 'path', d: 'M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401' },
   ],
+  'moon-star': [
+    { tag: 'path', d: 'M18 5h4' },
+    { tag: 'path', d: 'M20 3v4' },
+    { tag: 'path', d: 'M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401' },
+  ],
   paperclip: [
     {
       tag: 'path',
@@ -164,6 +179,13 @@ export const lucide = {
       d: 'M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z',
     },
     { tag: 'path', d: 'm15 5 4 4' },
+  ],
+  pin: [
+    { tag: 'path', d: 'M12 17v5' },
+    {
+      tag: 'path',
+      d: 'M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z',
+    },
   ],
   plus: [
     { tag: 'path', d: 'M5 12h14' },
@@ -262,6 +284,12 @@ export const lucide = {
   user: [
     { tag: 'path', d: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2' },
     { tag: 'circle', cx: 12, cy: 7, r: 4 },
+  ],
+  users: [
+    { tag: 'path', d: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2' },
+    { tag: 'path', d: 'M16 3.128a4 4 0 0 1 0 7.744' },
+    { tag: 'path', d: 'M22 21v-2a4 4 0 0 0-3-3.87' },
+    { tag: 'circle', cx: 9, cy: 7, r: 4 },
   ],
   'wifi-off': [
     { tag: 'path', d: 'M12 20h.01' },

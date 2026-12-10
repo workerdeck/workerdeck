@@ -9,7 +9,9 @@ use wd_native::{
     rest::calls::{list_sessions, meta, HttpCall},
     vm::gateway::answer_error,
 };
-use wdffi::{ListGroup, ListRow, RowState, SessionList};
+use wdffi::{ListFacet, ListGroup, ListRow, ListSortBy, Mark, RowState, SessionList};
+
+use crate::face::Face;
 
 use crate::gateways::{records, Record};
 
@@ -45,6 +47,25 @@ fn list() -> Arc<SessionList> {
     Arc::clone(&poll().list)
 }
 
+/// Why a card needs a person: "Approval", "Failed" or "Blocked".
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct CardReason {
+    pub label: String,
+    pub title: String,
+    /// A failure (the danger colour), else a wait (the warning one).
+    pub danger: bool,
+}
+
+/// A team member's picture in its lead's tray.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct TrayFace {
+    pub key: String,
+    pub host_id: String,
+    pub session_id: String,
+    pub title: String,
+    pub face: Option<Face>,
+}
+
 /// One card of the list.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct SessionCard {
@@ -54,18 +75,48 @@ pub struct SessionCard {
     pub session_id: String,
     /// The agent's name, else the session's title.
     pub title: String,
-    /// What it is doing, in a few words.
+    /// An agent (named, with a face) rather than a plain session.
+    pub agent: bool,
+    /// What it is doing, in a few words: an agent's own status, else its goal, task, title or state.
     pub detail: String,
+    /// `detail` is the agent's own status label or goal (drawn a step brighter than the fallbacks).
+    pub detail_is_label: bool,
     /// `attention`, `working`, `idle` or `ended`.
     pub state: String,
+    /// The state in words ("Working", "Needs approval").
+    pub state_label: String,
     /// `claude`, `codex` or another engine name.
     pub engine: String,
+    /// The vendor mark to draw (`claude`, `codex`), null for none.
+    pub mark: Option<String>,
+    /// The model badge in the vendor colour.
+    pub mark_tinted: bool,
+    /// The model's letter and its raised version ("O", "5.5"), and its full name.
+    pub model_letter: Option<String>,
+    pub model_version: Option<String>,
+    pub model_label: Option<String>,
+    pub face: Option<Face>,
+    pub asleep: bool,
     /// Turns the reader has not seen.
     pub unseen: u32,
     /// It waits on the reader.
     pub needs_you: bool,
+    pub reasons: Vec<CardReason>,
     /// Nesting under its team lead (0 for a top-level card).
     pub depth: u32,
+    pub lead: bool,
+    pub members: u32,
+    pub team_expanded: bool,
+    /// A lead's reading of its team ("2 need you · 3 working").
+    pub team_summary: Option<String>,
+    pub tray: Vec<TrayFace>,
+    pub tray_overflow: u32,
+    pub pinned: bool,
+    /// Context used, 0 to 100.
+    pub context_percent: Option<f64>,
+    pub cost: Option<String>,
+    /// Unix ms.
+    pub last_activity_at: f64,
 }
 
 /// One heading of the list (a project) and its cards.
@@ -78,7 +129,41 @@ pub struct SessionGroup {
     pub gateway: Option<String>,
     pub host_id: Option<String>,
     pub cwd: Option<String>,
+    /// The project's emoji or letter glyph, when it has one.
+    pub glyph: Option<String>,
+    pub collapsed: bool,
+    /// A folded heading's reading ("2 need you · 1 working").
+    pub fold_summary: Option<String>,
+    pub fold_attention: bool,
+    pub sessions: u32,
+    pub working: u32,
+    pub attention: u32,
+    pub unseen: u32,
+    /// Its folder is gone: the heading can only be removed.
+    pub missing: bool,
     pub cards: Vec<SessionCard>,
+}
+
+/// One choice of a filter facet.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct FilterChoice {
+    pub value: String,
+    pub label: String,
+    pub selected: bool,
+}
+
+/// The filter menu's reading.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct ListFilterView {
+    pub search: String,
+    /// The states shown (`attention`, `working`, `idle`, `ended`); empty shows all.
+    pub states: Vec<String>,
+    pub gateways: Vec<FilterChoice>,
+    pub projects: Vec<FilterChoice>,
+    /// `recent`, `name` or `state`.
+    pub sort_by: String,
+    /// Something filters (the funnel fills).
+    pub engaged: bool,
 }
 
 /// How one gateway answered the last poll.
@@ -97,6 +182,7 @@ pub struct SessionsView {
     pub loaded: bool,
     pub groups: Vec<SessionGroup>,
     pub probes: Vec<GatewayProbe>,
+    pub filter: ListFilterView,
 }
 
 fn state_name(state: RowState) -> &'static str {
@@ -108,19 +194,62 @@ fn state_name(state: RowState) -> &'static str {
     }
 }
 
+fn state_of(name: &str) -> Option<RowState> {
+    match name {
+        "attention" => Some(RowState::Attention),
+        "working" => Some(RowState::Working),
+        "idle" => Some(RowState::Idle),
+        "ended" => Some(RowState::Ended),
+        _ => None,
+    }
+}
+
+fn mark_name(mark: Mark) -> &'static str {
+    match mark {
+        Mark::Claude => "claude",
+        Mark::Codex => "codex",
+    }
+}
+
 fn card(row: ListRow) -> SessionCard {
-    let detail = row.status_text.clone().or(row.status.clone()).unwrap_or_else(|| row.state_label.clone());
+    let agent = row.agent.is_some();
+    let detail = if agent { row.card_status.clone() } else { row.status_text.clone().or(row.status.clone()).unwrap_or_else(|| row.state_label.clone()) };
     SessionCard {
         key: row.key,
         host_id: row.host_id,
         session_id: row.session_id,
         title: row.agent.unwrap_or(row.title),
+        agent,
         detail,
+        detail_is_label: agent && row.card_status_is_label,
         state: state_name(row.state).into(),
+        state_label: row.state_label,
         engine: row.engine,
+        mark: row.mark.map(|m| mark_name(m).into()),
+        mark_tinted: row.mark_tinted,
+        model_letter: row.model_badge.as_ref().map(|b| b.letter.clone()),
+        model_version: row.model_badge.and_then(|b| b.version),
+        model_label: row.model_label,
+        face: row.face.map(Face::from),
+        asleep: row.asleep,
         unseen: row.unseen,
         needs_you: row.needs_you,
+        reasons: row.reasons.into_iter().map(|r| CardReason { label: r.label, title: r.title, danger: r.danger }).collect(),
         depth: u32::from(row.depth),
+        lead: row.lead,
+        members: row.members,
+        team_expanded: row.team_expanded,
+        team_summary: row.team_summary,
+        tray: row
+            .tray
+            .into_iter()
+            .map(|m| TrayFace { key: m.key, host_id: m.host_id, session_id: m.session_id, title: m.title, face: m.face.map(Face::from) })
+            .collect(),
+        tray_overflow: row.tray_overflow,
+        pinned: row.pinned,
+        context_percent: row.context_percent,
+        cost: row.cost_text,
+        last_activity_at: row.last_activity_at,
     }
 }
 
@@ -131,13 +260,55 @@ fn group(group: ListGroup) -> SessionGroup {
         gateway: group.gateway,
         host_id: group.host_id,
         cwd: group.cwd,
+        glyph: group.project_glyph,
+        collapsed: group.collapsed,
+        fold_summary: group.fold_summary,
+        fold_attention: group.fold_attention,
+        sessions: group.sessions,
+        working: group.working,
+        attention: group.attention,
+        unseen: group.unseen,
+        missing: group.missing,
         cards: group.rows.into_iter().map(card).collect(),
     }
 }
 
+fn filter_view(list: &SessionList, probes: &[GatewayProbe]) -> ListFilterView {
+    let filter = list.filter();
+    let gateways = probes
+        .iter()
+        .map(|p| FilterChoice { value: p.id.clone(), label: p.name.clone(), selected: filter.gateways.contains(&p.id) })
+        .collect();
+    let projects = list
+        .projects()
+        .into_iter()
+        .map(|p| FilterChoice { selected: filter.projects.contains(&p.key), value: p.key, label: p.label })
+        .collect();
+    ListFilterView {
+        search: filter.search,
+        states: filter.states.into_iter().map(|s| state_name(s).to_owned()).collect(),
+        gateways,
+        projects,
+        sort_by: match filter.sort_by {
+            ListSortBy::Recent => "recent",
+            ListSortBy::Name => "name",
+            ListSortBy::State => "state",
+        }
+        .into(),
+        engaged: filter.engaged,
+    }
+}
+
 fn redraw(probes: Vec<GatewayProbe>, loaded: bool) {
-    let groups = list().groups(nsh_core::time::unix_ms() as f64).into_iter().map(group).collect();
-    global::<SessionsView>().set(SessionsView { loaded, groups, probes });
+    let list = list();
+    let groups = list.groups(nsh_core::time::unix_ms() as f64).into_iter().map(group).collect();
+    let filter = filter_view(&list, &probes);
+    global::<SessionsView>().set(SessionsView { loaded, groups, probes, filter });
+}
+
+fn redraw_now() {
+    let view = global::<SessionsView>().get();
+    redraw(view.probes, view.loaded);
 }
 
 async fn call(record: &Record, call: HttpCall) -> Result<String, String> {
@@ -214,5 +385,67 @@ impl Sessions {
     /// Polls every gateway now (pull to refresh, a gateway saved).
     pub fn refresh(_cx: &mut ModuleCx) {
         refresh_soon();
+    }
+
+    /// Shows only the cards matching `text` (name, status, project).
+    pub fn search(text: String, _cx: &mut ModuleCx) {
+        list().set_search(text);
+        redraw_now();
+    }
+
+    /// Folds a project heading, or unfolds it.
+    pub fn toggle_group(key: String, _cx: &mut ModuleCx) {
+        list().toggle_group(key);
+        redraw_now();
+    }
+
+    /// Shows a lead's whole team, or only its active members.
+    pub fn toggle_team(host_id: String, session_id: String, _cx: &mut ModuleCx) {
+        list().toggle_team(host_id, session_id);
+        redraw_now();
+    }
+
+    /// Shows or hides cards in a state (`attention`, `working`, `idle`, `ended`).
+    pub fn toggle_state(state: String, _cx: &mut ModuleCx) {
+        if let Some(state) = state_of(&state) {
+            list().toggle_state(state);
+            redraw_now();
+        }
+    }
+
+    /// Shows or hides a gateway's cards (`facet` `gateway`) or a project's (`project`).
+    pub fn toggle_facet(facet: String, value: String, _cx: &mut ModuleCx) {
+        let facet = match facet.as_str() {
+            "gateway" => ListFacet::Gateway,
+            "project" => ListFacet::Project,
+            _ => ListFacet::Adapter,
+        };
+        list().toggle_facet(facet, value);
+        redraw_now();
+    }
+
+    /// Orders cards by `recent`, `name` or `state`.
+    pub fn sort_by(by: String, _cx: &mut ModuleCx) {
+        list().set_sort_by(match by.as_str() {
+            "name" => ListSortBy::Name,
+            "state" => ListSortBy::State,
+            _ => ListSortBy::Recent,
+        });
+        redraw_now();
+    }
+
+    /// Drops every filter but the search.
+    pub fn clear_filters(_cx: &mut ModuleCx) {
+        list().clear_filters();
+        redraw_now();
+    }
+
+    /// The reader opened a session: its unseen turns are read.
+    pub fn mark_seen(host_id: String, session_id: String, _cx: &mut ModuleCx) {
+        let list = list();
+        list.select(host_id.clone(), session_id.clone());
+        if list.mark_seen(host_id, session_id, nsh_core::time::unix_ms() as f64) {
+            redraw_now();
+        }
     }
 }
