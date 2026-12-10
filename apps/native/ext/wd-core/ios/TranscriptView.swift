@@ -157,7 +157,10 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     tap.cancelsTouchesInView = false
     cv.addGestureRecognizer(tap)
     // A terminal ends at a hard edge under the status line: no fade over the pinned prompt.
-    if #available(iOS 26.0, *) { cv.topEdgeEffect.isHidden = true }
+    // `#available` needs compiler-rt's `__isPlatformVersionAtLeast`, which the nsh link lacks: ask the runtime instead.
+    if cv.responds(to: NSSelectorFromString("topEdgeEffect")), let edge = cv.value(forKey: "topEdgeEffect") as? NSObject {
+      edge.setValue(true, forKey: "hidden")
+    }
     NotificationCenter.default.addObserver(
       self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
     addSubview(cv)
