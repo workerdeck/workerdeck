@@ -292,6 +292,8 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
       parent_tool_use_id: null,
       session_id: this.#sdkSessionId,
       uuid,
+      // The CLI keeps only a human origin from stdin; a peer or coordinator one needs the Desktop client identity.
+      ...(options?.origin || options?.synthetic ? {} : { origin: { kind: 'human' } }),
     })
     if (!this.wake() && !command) {
       void this.#healMcpServers()

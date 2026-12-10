@@ -61,6 +61,7 @@ describe('SessionRunner: peer tools', () => {
     const content = harness.captured.inputs[0]!.message.content as string
     expect(content).toContain('<peer-message from-session="src-1" from-name="Auth fix" from-engine="codex">')
     expect(content).toContain('please look at auth.ts')
+    expect(harness.captured.inputs[0]!.origin).toBeUndefined()
     const user = events.find((event) => event.type === 'user_message')!
     expect(user).toMatchObject({
       type: 'user_message',
@@ -86,5 +87,15 @@ describe('SessionRunner: peer tools', () => {
     const user = events.find((event) => event.type === 'user_message')!
     expect(user).toMatchObject({ message: { role: 'user', content: 'commit what #Astra did' } })
     expect(JSON.stringify(user)).not.toContain('peer-mentions')
+  })
+
+  it('stamps a typed message with the human SDK origin, a gateway wake with none', async () => {
+    const harness = fakeHarness()
+    const runner = new SessionRunner({ cwd: '/tmp/p', queryFn: harness.queryFn })
+    void runner.start()
+    runner.sendMessage('hello')
+    runner.sendMessage('shell 3 ended', undefined, { synthetic: true })
+    await eventually(() => expect(harness.captured.inputs).toHaveLength(2))
+    expect(harness.captured.inputs.map((input) => input.origin)).toEqual([{ kind: 'human' }, undefined])
   })
 })
