@@ -1,6 +1,6 @@
 # WorkerDeck native app
 
-The iOS and Android app, built with [Native Shell](https://nsh.dev) (nsh 0.8.0, pinned: the CLI and the `nsh-*`
+The iOS and Android app, built with [Native Shell](https://nsh.dev) (nsh 0.9.0, pinned: the CLI and the `nsh-*`
 crates move in lockstep). It replaces `apps/ios` and `apps/android` screen by screen. Outside pnpm and turbo, like
 Android.
 

@@ -1441,9 +1441,9 @@ dependencies = [
 
 [[package]]
 name = "nsh-base"
-version = "0.8.0"
+version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3b10a3d1c9d55fb34516d7d7d32d0c5b97f4c6822501d53a165f905c691a6631"
+checksum = "4f3ae811d476a63b86f9f72e9faeb79fb5142905aa56fc1a1226dc3cacb9225f"
 dependencies = [
  "chrono",
  "html5ever",
@@ -1453,6 +1453,8 @@ dependencies = [
  "markup5ever_rcdom",
  "nsh-core",
  "regex",
+ "regex-cursor",
+ "regex-syntax",
  "ropey",
  "rustc-hash",
  "serde",
@@ -1467,9 +1469,9 @@ dependencies = [
 
 [[package]]
 name = "nsh-core"
-version = "0.8.0"
+version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1b66be38948f3ac337e4caef469810de9eb0b61e58baf2caaf1f4aa5b19ddd3b"
+checksum = "d347b52ef47ca3de1bbc95f616f3409116e7bc710b8ad2bd2f6865f7e12d599f"
 dependencies = [
  "cap-std",
  "crc32fast",
@@ -1486,7 +1488,6 @@ dependencies = [
  "serde_json",
  "sha2",
  "skrifa",
- "slab",
  "taffy",
  "tokio",
  "unicode-linebreak",
@@ -1498,9 +1499,9 @@ dependencies = [
 
 [[package]]
 name = "nsh-engine"
-version = "0.8.0"
+version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1b836b8d08c986b5ca47093517d2e28268d94335acebe87b11f81fc830c73b94"
+checksum = "519774552341f7d9a400e0d23448dd8af9f888209a1e91c884a80f0550979aa7"
 dependencies = [
  "crossbeam-channel",
  "env_filter",
@@ -1517,9 +1518,9 @@ dependencies = [
 
 [[package]]
 name = "nsh-macros"
-version = "0.8.1"
+version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "17f709be388ca04b7ea856357b3ebbfb7f3970b655ed0793439a28be4b08553d"
+checksum = "c0c99d951535ff1554c865dc365a898223e0217af97f6b0449cc44a5aff9aaef"
 dependencies = [
  "imagesize",
  "proc-macro2",
@@ -1531,9 +1532,9 @@ dependencies = [
 
 [[package]]
 name = "nsh-platform-android"
-version = "0.8.0"
+version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "966ad8d4dc57904f46f2a0e08e54a73656d391cc99aad081226c0d14e1d4ab64"
+checksum = "e240772e6249019b0b6a900803326262e86dcabfe9c6616b2bfd1d7dbd3af55f"
 dependencies = [
  "jni 0.21.1",
  "libc",
@@ -1550,9 +1551,9 @@ dependencies = [
 
 [[package]]
 name = "nsh-platform-apple"
-version = "0.8.0"
+version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "83ce76b7900d0ed22324a4f4eb5c015fe624bc17548f12138d3be819fed7f7c7"
+checksum = "b6499f0437b58202835b7406a95abc5bb6297de35f6e854b41745ed1a4b3938a"
 dependencies = [
  "block2",
  "cc",
@@ -1576,9 +1577,9 @@ dependencies = [
 
 [[package]]
 name = "nsh-platform-ios"
-version = "0.8.0"
+version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a0e10afa1a2d7cf285adb8e4fdcf4bab1408979bfd38a7559b7564d4570581f2"
+checksum = "b5c3830e58c3af4f202e429f36f591ec7bdced92b1aaba8752c3488c73ce13d3"
 dependencies = [
  "block2",
  "dispatch2",
@@ -2088,6 +2089,19 @@ dependencies = [
  "aho-corasick",
  "memchr",
  "regex-syntax",
+]
+
+[[package]]
+name = "regex-cursor"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0497c781d2f982ae8284d2932aee6a877e58a4541daa5e8fadc18cc75c23a61d"
+dependencies = [
+ "log",
+ "memchr",
+ "regex-automata",
+ "regex-syntax",
+ "ropey",
 ]
 
 [[package]]

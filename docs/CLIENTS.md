@@ -1645,7 +1645,9 @@ The Android app's Gradle root (outside pnpm and turbo): **`:core`**, an Android 
 The Native Shell app that replaces `apps/ios` and `apps/android`, in progress on branch `feat/native-app`. Rules so
 far:
 
-- nsh is pinned: the CLI and the `nsh-*` crates (`=0.8.0` in `ext/wd-core/Cargo.toml`) move together.
+- nsh is pinned: the CLI and the `nsh-*` crates (`=0.9.0` in `ext/wd-core/Cargo.toml`) move together. A `brew upgrade`
+  can move the CLI ahead of the crates; then `nsh check` fails with unresolved `wdffi` imports. Compare `nsh --version`
+  with the pin first, and move both in one change.
 - `theme.json` is generated from `packages/ui/src/styles/theme.css` and `terminal.css`: edit the web tokens, then run
   `node scripts/theme.mjs` (`--check` fails on drift). shadcn names map onto ours: `primary` is our accent blue,
   `accent` is shadcn's hover wash.
@@ -1699,6 +1701,6 @@ far:
   gateway at the same normalized address (new key, its name kept unless one is given), so a code scanned or pasted
   twice never adds a second one. The QR itself comes from `workerdeck pair-link`
   or the VS Code remote access page; both encode the plain pairing link.
-- A physical iPhone has no hot-reload host in nsh 0.8.0 (`nsh run --target ios` is the simulator): build a signed
+- A physical iPhone has no hot-reload host in nsh 0.9.0 (`nsh run --target ios` is the simulator): build a signed
   `.ipa` with `nsh package --target ios --sign "Apple Development: …" --profile <team wildcard .mobileprovision>`
   (about 4 to 7 min, the release runner) and install it with `xcrun devicectl device install app`.

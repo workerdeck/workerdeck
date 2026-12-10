@@ -53,7 +53,7 @@ Detail for every one of these is in `docs/PACKAGES.md` / `docs/CLIENTS.md`.
 | `apps/ios` | Native iOS remote control (iOS 18+). `WorkerDeckKit/` hand-mirrors protocol, the transcript runs on the Rust core. |
 | `apps/docs` | Astro site → Pages. Keep in sync with README. |
 | `apps/android` | Android (Gradle, outside pnpm/turbo). `:core` wraps `crates/ffi`: snapshot decoders and the session thread, no logic; `:app` is the Compose app over it. |
-| `apps/native` | The coming iOS + Android app in [Native Shell](https://nsh.dev) (nsh 0.8.0, pinned): TSX screens over `ext/wd-core`, an nshm crate wrapping `crates/core`; the transcript stays a native renderer (Swift on iOS, a Kotlin View on Android) wrapped as an nsh native component. Outside pnpm/turbo. Replaces `apps/ios` + `apps/android` when it reaches parity. |
+| `apps/native` | The coming iOS + Android app in [Native Shell](https://nsh.dev) (nsh 0.9.0, pinned): TSX screens over `ext/wd-core`, an nshm crate wrapping `crates/core`; the transcript stays a native renderer (Swift on iOS, a Kotlin View on Android) wrapped as an nsh native component. Outside pnpm/turbo. Replaces `apps/ios` + `apps/android` when it reaches parity. |
 | `crates/` | Rust core shared by the **native** clients only (iOS and Android): decode, reducer, planner, VT, and every piece of app logic both apps need (view models, controllers); Kotlin never mirrors Swift. Ports the Swift kit; TS stays the source of truth, checked by `pnpm fixtures:golden` goldens. Cargo, outside pnpm/turbo. |
 
 **Dependency direction:** `protocol ← core ← queue ← server ← cli`, `protocol ← relay-client ← {server, relay ← cli}`,
