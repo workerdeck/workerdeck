@@ -61,11 +61,26 @@ function FolderPicker(props: { hostId: string; onPick: (path: string) => void; o
           </View>
         )}
       </If>
-      <If when={folder()} else={<If when={!failure()}><View class="items-center py-10"><Spinner size="lg" /></View></If>}>
+      <If
+        when={folder()}
+        else={
+          <If when={!failure()}>
+            <View class="items-center py-10">
+              <Spinner size="lg" />
+            </View>
+          </If>
+        }
+      >
         {(f) => (
           <If
             when={!f().unavailable}
-            else={<Empty icon="folder" title="No folders to browse" description="This gateway serves no files. Type the folder's path instead." />}
+            else={
+              <Empty
+                icon="folder"
+                title="No folders to browse"
+                description="This gateway serves no files. Type the folder's path instead."
+              />
+            }
           >
             <If when={f().path}>{(path) => <Text class="px-4 pt-2 font-mono text-xs text-fg-3">{path()}</Text>}</If>
             <Scroll class="flex-1">
@@ -146,7 +161,14 @@ export function NewProject() {
             returnKeyType="next"
             testID="project-folder"
           />
-          <Button label="Browse folders" variant="outline" icon="folder" disabled={!host()} onPress={() => picking.set(true)} testID="project-browse" />
+          <Button
+            label="Browse folders"
+            variant="outline"
+            icon="folder"
+            disabled={!host()}
+            onPress={() => picking.set(true)}
+            testID="project-browse"
+          />
           <Field
             label="Name"
             value={name()}
@@ -157,12 +179,18 @@ export function NewProject() {
             testID="project-name"
           />
         </View>
-        <Button label="Create project" variant="primary" size="lg" loading={busy()} disabled={!host() || !folder().startsWith('/')} onPress={() => void create()} testID="project-create" />
+        <Button
+          label="Create project"
+          variant="primary"
+          size="lg"
+          loading={busy()}
+          disabled={!host() || !folder().startsWith('/')}
+          onPress={() => void create()}
+          testID="project-create"
+        />
         <Text class="text-sm text-muted-foreground">Add agents from the project's heading once it shows in the list.</Text>
       </Scroll>
-      <If when={picking() ? host() : null}>
-        {(id) => <FolderPicker hostId={id()} onPick={dir.set} onClose={() => picking.set(false)} />}
-      </If>
+      <If when={picking() ? host() : null}>{(id) => <FolderPicker hostId={id()} onPick={dir.set} onClose={() => picking.set(false)} />}</If>
     </Page>
   )
 }

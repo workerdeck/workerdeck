@@ -5,6 +5,7 @@ import { nav, type Route } from './src/nav'
 import { Gallery } from './src/pages/Gallery'
 import { Gateway } from './src/pages/Gateway'
 import { Gateways } from './src/pages/Gateways'
+import { NewAgent } from './src/pages/NewAgent'
 import { NewProject } from './src/pages/NewProject'
 import { Scan } from './src/pages/Scan'
 import { Session } from './src/pages/Session'
@@ -32,6 +33,9 @@ function screen(route: Route) {
     }
     case 'new-project': {
       return <NewProject />
+    }
+    case 'new-agent': {
+      return <NewAgent hostId={route.hostId} cwd={route.cwd} project={route.project} />
     }
   }
 }

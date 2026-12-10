@@ -75,7 +75,15 @@ export function McpSheet(props: { open: boolean; onClose: () => void; handle: nu
       open={props.open}
       onOpenChange={(open) => !open && props.onClose()}
       title="MCP servers"
-      footer={<Button label="Refresh" variant="ghost" icon="refresh-cw" loading={busy()} onPress={() => void run(() => Core.mcpServers(props.handle))} />}
+      footer={
+        <Button
+          label="Refresh"
+          variant="ghost"
+          icon="refresh-cw"
+          loading={busy()}
+          onPress={() => void run(() => Core.mcpServers(props.handle))}
+        />
+      }
     >
       <If when={failure() ?? (list()?.sections.length ? list()!.error : null)}>
         {(text) => (
@@ -100,7 +108,8 @@ export function McpSheet(props: { open: boolean; onClose: () => void; handle: nu
                 icon="server"
                 title={l().supported && !l().error ? 'No MCP servers' : 'Not reported'}
                 description={
-                  l().error ?? (l().supported ? 'This session has no MCP servers configured.' : "This session's engine does not report its MCP servers.")
+                  l().error ??
+                  (l().supported ? 'This session has no MCP servers configured.' : "This session's engine does not report its MCP servers.")
                 }
               />
             }

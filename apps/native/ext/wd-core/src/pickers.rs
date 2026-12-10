@@ -48,9 +48,11 @@ fn rows(rows: Vec<wdffi::PickerRow>) -> Vec<PickerRow> {
 }
 
 pub(crate) fn pickers(core: &wdffi::Session, model_label: Option<String>, mode_label: Option<String>) -> Pickers {
-    let model = core.model_picker();
-    let modes: Vec<ModeRow> = core
-        .mode_picker()
+    of(core.model_picker(), core.mode_picker(), model_label, mode_label)
+}
+
+pub(crate) fn of(model: wdffi::ModelPicker, modes: wdffi::ModePicker, model_label: Option<String>, mode_label: Option<String>) -> Pickers {
+    let modes: Vec<ModeRow> = modes
         .rows
         .into_iter()
         .map(|row| ModeRow {

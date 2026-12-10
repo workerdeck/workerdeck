@@ -2,6 +2,7 @@
 
 use nsh_core::prelude::*;
 
+mod agent_form;
 mod face;
 mod gateways;
 mod mcp;

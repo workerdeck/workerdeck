@@ -28,7 +28,13 @@ export function GoalSheet(props: { open: boolean; onClose: () => void; handle: n
       footer={
         <>
           <Button label="Cancel" variant="ghost" onPress={props.onClose} />
-          <Button label={props.replacing ? 'Replace' : 'Set goal'} loading={saving()} disabled={!text().trim()} onPress={() => void save()} testID="goal-save" />
+          <Button
+            label={props.replacing ? 'Replace' : 'Set goal'}
+            loading={saving()}
+            disabled={!text().trim()}
+            onPress={() => void save()}
+            testID="goal-save"
+          />
         </>
       }
     >

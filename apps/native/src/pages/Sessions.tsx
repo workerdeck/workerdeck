@@ -197,31 +197,44 @@ function Glyph(props: { group: SessionGroup }) {
 }
 
 function Heading(props: { group: SessionGroup; spans: boolean }) {
+  const add = () => {
+    const { hostId, cwd } = props.group
+    if (hostId && cwd) {
+      nav.push({ name: 'new-agent', hostId, cwd, project: props.group.label })
+    }
+  }
   return (
-    <BaseButton
-      onPress={() => Core.toggleGroup(props.group.key)}
-      accessibilityLabel={`${props.group.label}, ${props.group.collapsed ? 'folded' : 'unfolded'}`}
-      role="header"
-      class="flex-row items-center gap-2.5 px-5 pb-2 pt-6"
-    >
-      <Glyph group={props.group} />
-      <Text class="line-clamp-1 shrink text-[15px] font-semibold text-foreground">{props.group.label}</Text>
-      <If when={props.spans ? props.group.gateway : null}>
-        {(gateway) => (
-          <View class="h-5 justify-center rounded-md border border-border px-1.5">
-            <Text class="line-clamp-1 text-[11px] font-medium text-fg-3">{gateway()}</Text>
+    <View class="flex-row items-center pe-2">
+      <BaseButton
+        onPress={() => Core.toggleGroup(props.group.key)}
+        accessibilityLabel={`${props.group.label}, ${props.group.collapsed ? 'folded' : 'unfolded'}`}
+        role="header"
+        class="flex-1 flex-row items-center gap-2.5 pb-2 pe-1 ps-5 pt-6"
+      >
+        <Glyph group={props.group} />
+        <Text class="line-clamp-1 shrink text-[15px] font-semibold text-foreground">{props.group.label}</Text>
+        <If when={props.spans ? props.group.gateway : null}>
+          {(gateway) => (
+            <View class="h-5 justify-center rounded-md border border-border px-1.5">
+              <Text class="line-clamp-1 text-[11px] font-medium text-fg-3">{gateway()}</Text>
+            </View>
+          )}
+        </If>
+        <View class="flex-1" />
+        <If when={props.group.working > 0}>
+          <View class="flex-row items-center gap-1">
+            <Spinner tone="primary" size="sm" />
+            <Text class="text-xs font-medium tabular-nums text-fg-3">{String(props.group.working)}</Text>
           </View>
-        )}
-      </If>
-      <View class="flex-1" />
-      <If when={props.group.working > 0}>
-        <View class="flex-row items-center gap-1">
-          <Spinner tone="primary" size="sm" />
-          <Text class="text-xs font-medium tabular-nums text-fg-3">{String(props.group.working)}</Text>
+        </If>
+        <Icon name={props.group.collapsed ? 'chevron-right' : 'chevron-down'} size="sm" tone="fg-4" />
+      </BaseButton>
+      <If when={props.group.hostId && props.group.cwd && !props.group.missing}>
+        <View class="pt-4">
+          <IconButton icon="plus" label={`New agent in ${props.group.label}`} onPress={add} testID="heading-add" />
         </View>
       </If>
-      <Icon name={props.group.collapsed ? 'chevron-right' : 'chevron-down'} size="sm" tone="fg-4" />
-    </BaseButton>
+    </View>
   )
 }
 
@@ -380,9 +393,7 @@ function FilterMenu() {
   return (
     <Menu label="Filter" trigger={(open) => <IconButton icon="list-filter" label="Filter" selected={open() || f().engaged} />}>
       <Each of={STATES} key={([value]) => value}>
-        {(entry) => (
-          <MenuItem label={entry()[1]} checked={f().states.includes(entry()[0])} onSelect={() => Core.toggleState(entry()[0])} />
-        )}
+        {(entry) => <MenuItem label={entry()[1]} checked={f().states.includes(entry()[0])} onSelect={() => Core.toggleState(entry()[0])} />}
       </Each>
       <MenuSeparator />
       <Submenu label="Sort by">

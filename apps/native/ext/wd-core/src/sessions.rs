@@ -60,7 +60,7 @@ fn poll() -> Rc<Poll> {
     current.0
 }
 
-fn list() -> Arc<SessionList> {
+pub(crate) fn list() -> Arc<SessionList> {
     Arc::clone(&poll().list)
 }
 
@@ -355,7 +355,7 @@ fn redraw_now() {
     redraw(view.probes, view.loaded);
 }
 
-pub(crate) async fn call(record: &Record, call: HttpCall) -> Result<String, String> {
+pub(crate) async fn call(record: &Record, call: impl Into<Req>) -> Result<String, String> {
     let (status, kind, body) = answer(record, call).await?;
     match answer_error(status, kind.as_deref(), &body) {
         Some(error) => Err(error),
@@ -364,7 +364,27 @@ pub(crate) async fn call(record: &Record, call: HttpCall) -> Result<String, Stri
 }
 
 // The raw answer: status, content type and body; only a request that never got one fails.
-pub(crate) async fn answer(record: &Record, call: HttpCall) -> Result<(u16, Option<String>, String), String> {
+pub(crate) struct Req {
+    method: String,
+    path: String,
+    body: Option<String>,
+    generation: Option<i64>,
+}
+
+impl From<HttpCall> for Req {
+    fn from(call: HttpCall) -> Self {
+        Self { method: call.method.to_owned(), path: call.path, body: call.body, generation: call.generation }
+    }
+}
+
+impl From<wdffi::HttpCall> for Req {
+    fn from(call: wdffi::HttpCall) -> Self {
+        Self { method: call.method, path: call.path, body: call.body, generation: call.generation }
+    }
+}
+
+pub(crate) async fn answer(record: &Record, call: impl Into<Req>) -> Result<(u16, Option<String>, String), String> {
+    let call: Req = call.into();
     let mut request = HttpRequest::new(call.method, format!("{}{}", record.api(), call.path));
     if !record.auth_key.is_empty() {
         request = request.header("authorization", format!("Bearer {}", record.auth_key));
@@ -380,7 +400,7 @@ pub(crate) async fn answer(record: &Record, call: HttpCall) -> Result<(u16, Opti
     Ok((response.status(), kind, response.text()))
 }
 
-async fn poll_once() {
+pub(crate) async fn poll_once() {
     let records = records();
     let list = list();
     let mut probes = Vec::new();
@@ -585,6 +605,26 @@ impl Sessions {
         call(&record, create_project(&dir, Some(&name), None)).await?;
         poll_once().await;
         Ok(())
+    }
+
+    /// Opens the New agent form for a project at `cwd` on a gateway.
+    pub async fn agent_form(host_id: String, cwd: String) -> Result<crate::agent_form::AgentForm, String> {
+        crate::agent_form::open(host_id, cwd).await
+    }
+
+    /// Sets one field of a New agent form (`name`, `prompt`, `profile`, `model`, `effort`, `mode`); answers the form.
+    pub fn agent_form_set(id: u32, field: String, value: Option<String>) -> Result<crate::agent_form::AgentForm, String> {
+        crate::agent_form::set(id, &field, value)
+    }
+
+    /// Drops a New agent form left without creating.
+    pub fn agent_form_close(id: u32) {
+        crate::agent_form::close(id);
+    }
+
+    /// Creates the agent the form describes.
+    pub async fn create_agent(id: u32) -> Result<(), String> {
+        crate::agent_form::create(id).await
     }
 
     /// The reader left a session: its mark trues up from a fresh read of it, so what came in while it was on screen

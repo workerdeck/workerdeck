@@ -398,3 +398,29 @@ test('New project: browse to a folder, name it, and the gateway is asked to regi
   await app.waitFor('WD-Lead')
   expect(created).toEqual({ dir: '/work/shop', name: 'Shop' })
 })
+
+test('a project heading adds an agent: the form takes a name and a mode, and the gateway is asked for it', async () => {
+  let created: Record<string, unknown> | null = null
+  const app = await open('./App.tsx', {
+    network: {
+      'GET http://localhost:9999/v1/sessions': { body: { sessions: [lead] } },
+      'GET http://localhost:9999/v1/meta': { body: {} },
+      'GET http://localhost:9999/v1/profiles': { body: { profiles: [{ name: 'default', engine: 'claude' }] } },
+      'POST http://localhost:9999/v1/agents': (request: StubRequest) => {
+        created = JSON.parse(request.body ?? 'null')
+        return { body: { session: { ...lead, id: 's2', agent: { id: 'R', name: 'Reviewer' } } } }
+      },
+    },
+  })
+  await app.press('role:button[Add gateway]')
+  await app.type('label:Address', 'http://localhost:9999')
+  await app.press('role:button[Save]')
+  await app.waitFor('WD-Lead')
+  await app.press('id:heading-add')
+  await app.waitFor('In app')
+  expect(app.enabled('id:agent-create')).toBe(false)
+  await app.type('id:agent-name', 'Reviewer')
+  await app.press('id:agent-create')
+  await app.waitFor('WD-Lead')
+  expect(created).toMatchObject({ name: 'Reviewer', config: { cwd: '/work/app' } })
+})
