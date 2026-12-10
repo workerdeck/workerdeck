@@ -10,7 +10,7 @@ use std::{
         Arc, Mutex, OnceLock,
         atomic::{AtomicU32, Ordering},
     },
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use futures_channel::mpsc::{UnboundedReceiver as UiReceiver, UnboundedSender as UiSender, unbounded as ui_channel};
@@ -27,7 +27,7 @@ use wd_native::{
     rest::calls::{GENERATION_HEADER, session_request_path},
     vm::gateway::{host_image_base64, normalize_base_url, result_image_path, socket_url},
 };
-use wdffi::{Changed, ConnectionState, Effect, Metrics, Session as Core};
+use wdffi::{Changed, ConnectionState, Effect, Metrics, Session as Core, SessionUsageView, Severity};
 
 pub(crate) trait Sink: Send {
     fn layout(&self, bytes: &[u8]);
@@ -91,6 +91,75 @@ pub struct SessionView {
     /// The approval or question the agent waits on.
     pub prompt: Option<crate::prompt::Prompt>,
     pub pickers: crate::pickers::Pickers,
+    /// The session's status as the wire names it (`running`, `idle`, ...), for the state's tone.
+    pub state: String,
+    /// Prompts waiting behind the running turn.
+    pub queued: u32,
+    /// How long the open took, from the tap to the replayed log, as the status line shows it.
+    pub timing: Option<String>,
+    pub meters: Meters,
+}
+
+/// One ring of the status line: the context window or a plan window.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct Meter {
+    pub key: String,
+    /// The used share, 0 to 1.
+    pub fill: f64,
+    /// What the ring holds in its middle: the percentage for the context, the window's initial for a plan window.
+    pub label: String,
+    /// `none`, `warning` or `error`.
+    pub severity: String,
+    /// The reading is old: drawn dimmed.
+    pub stale: bool,
+    pub accessibility_label: String,
+}
+
+/// The status line's meters: the context ring, then the plan windows, or the session's cost when no window reports.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct Meters {
+    pub context: Option<Meter>,
+    pub windows: Vec<Meter>,
+    pub cost: Option<String>,
+}
+
+fn severity_name(severity: Severity) -> &'static str {
+    match severity {
+        Severity::None => "none",
+        Severity::Warning => "warning",
+        Severity::Error => "error",
+    }
+}
+
+fn meters(usage: SessionUsageView) -> Meters {
+    Meters {
+        context: usage.context.map(|context| Meter {
+            key: "context".into(),
+            fill: context.fill,
+            label: context.ring_label,
+            severity: severity_name(context.severity).into(),
+            stale: false,
+            accessibility_label: context.accessibility_label,
+        }),
+        windows: usage
+            .windows
+            .into_iter()
+            .take(3)
+            .map(|window| Meter {
+                accessibility_label: format!("{} {}", window.label, window.percent_text),
+                key: window.key,
+                fill: window.fill,
+                label: window.initial,
+                severity: severity_name(window.bar_severity).into(),
+                stale: window.stale,
+            })
+            .collect(),
+        cost: usage.hud_cost_text,
+    }
+}
+
+fn wall_ms() -> f64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |since| since.as_secs_f64() * 1000.0)
 }
 
 pub(crate) fn runtime() -> &'static Runtime {
@@ -256,6 +325,7 @@ struct Worker {
     wake: Option<tokio::time::Instant>,
     sinks: Vec<(u64, Box<dyn Sink>)>,
     view: SessionView,
+    started: Instant,
 }
 
 impl Worker {
@@ -458,8 +528,11 @@ impl Worker {
             view.connection = connection_name(self.core.connection()).into();
             view.error = self.core.take_protocol_error().or(view.error);
             view.status = chrome.status_label;
+            view.state = chrome.status;
+            view.queued = chrome.queued;
             view.busy = chrome.busy;
             view.enabled = chrome.enabled;
+            view.meters = meters(self.core.usage(wall_ms()));
             view.pickers = crate::pickers::pickers(&self.core, chrome.model_label, chrome.mode_label);
         }
         if changed.prompt || changed.chrome {
@@ -468,6 +541,9 @@ impl Worker {
         if changed.progress || changed.transcript {
             view.replay = self.core.replay_progress().map(|p| if p.target > 0 { p.seq as f64 / p.target as f64 } else { 0.0 });
             view.items = self.core.item_count();
+        }
+        if view.timing.is_none() && view.connection == "live" && view.replay.is_none() && view.items > 0 {
+            view.timing = Some(format!("{:.2} s", self.started.elapsed().as_secs_f64()));
         }
         if view != self.view {
             self.view = view.clone();
@@ -601,6 +677,7 @@ impl Session {
             wake: None,
             sinks: Vec::new(),
             view,
+            started: Instant::now(),
         };
         registry().lock().unwrap_or_else(|p| p.into_inner()).insert(handle, tx);
         let now_ms = nsh_core::time::unix_ms() as f64;

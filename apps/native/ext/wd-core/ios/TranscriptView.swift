@@ -124,6 +124,8 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
 
   private var bleed: CGFloat { typography.cell }
 
+  private var dock: CGFloat = 0
+
   private let sticky = StickyStrip()
   private var stickyLine: (row: Int, key: String, line: TranscriptLine)?
   private var stickyAsked: String?
@@ -150,12 +152,45 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     cv.dataSource = self
     cv.delegate = self
     cv.onGeometryChange = { [weak self] in self?.geometryChanged() }
+    let tap = UITapGestureRecognizer(target: self, action: #selector(dismissKeyboard))
+    tap.cancelsTouchesInView = false
+    cv.addGestureRecognizer(tap)
     addSubview(cv)
     sticky.onTap = { [weak self] in self?.goToSticky() }
     addSubview(sticky)
   }
 
   @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+  @objc private func dismissKeyboard() {
+    window?.endEditing(true)
+  }
+
+  // What floats over the bottom of the transcript (the composer, a prompt card, the keyboard), from the view's bottom
+  // edge. The safe area under it is already in the adjusted inset, so only what stands above it is added.
+  func setDock(_ height: CGFloat) {
+    guard height != dock else { return }
+    let keyboard = abs(height - dock) > 100
+    dock = height
+    if keyboard, window != nil, !UIAccessibility.isReduceMotionEnabled {
+      UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) { self.applyDock() }
+    } else {
+      applyDock()
+    }
+  }
+
+  override func safeAreaInsetsDidChange() {
+    super.safeAreaInsetsDidChange()
+    applyDock()
+  }
+
+  private func applyDock() {
+    let above = max(0, dock - safeAreaInsets.bottom)
+    let bottom = typography.line + above
+    guard collectionView.contentInset.bottom != bottom else { return }
+    collectionView.contentInset.bottom = bottom
+    collectionView.verticalScrollIndicatorInsets.bottom = above
+  }
 
   func setSession(_ handle: UInt64) {
     guard handle != self.handle else { return }

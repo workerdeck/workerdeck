@@ -1,8 +1,36 @@
-import { Scroll, signal, Text, View } from 'nsh'
-import { Button as BaseButton } from 'nsh/base'
-import { Session as Core, type ModeRow, type PickerRow, type Pickers } from 'wd-core'
-import { Icon, ListRow, SectionHeader, Sheet } from '../ui'
-import { focusRing, wash } from '../ui/motion'
+import { Scroll, signal, View, type HeaderItem } from 'nsh'
+import { Session as Core, type PickerRow, type Pickers } from 'wd-core'
+import { Icon, IconButton, ListRow, SectionHeader, Sheet } from '../ui'
+
+type MenuItems = NonNullable<HeaderItem['menu']>
+
+function title(row: { title: string; isDefault: boolean }) {
+  return row.isDefault ? `${row.title} (default)` : row.title
+}
+
+// The model, effort and mode of a session as a native menu: the header's options item on iOS.
+export function pickerMenu(handle: number, pickers: Pickers): MenuItems {
+  const rows = (list: PickerRow[], pick: (value: string | null) => void): MenuItems =>
+    list.map((row) => ({ label: title(row), checked: row.selected, onSelect: () => pick(row.value ?? null) }))
+  const model = (value: string | null) => void Core.setModel(handle, value)
+  const menu: MenuItems = [{ label: pickers.title, inline: true, submenu: rows(pickers.models, model) }]
+  if (pickers.moreModels.length > 0) {
+    menu.push({ label: 'More models', submenu: rows(pickers.moreModels, model) })
+  }
+  if (pickers.efforts.length > 0) {
+    menu.push({ label: 'Effort', inline: true, submenu: rows(pickers.efforts, (value) => void Core.setEffort(handle, value)) })
+  }
+  if (pickers.modes.length > 0) {
+    const modes = pickers.modes.map((row) => ({
+      label: title(row),
+      checked: row.selected,
+      disabled: row.disabled,
+      onSelect: () => void Core.setMode(handle, row.mode),
+    }))
+    menu.push({ label: 'Mode', inline: true, submenu: modes })
+  }
+  return menu
+}
 
 function Check(props: { on: boolean }) {
   return (
@@ -17,7 +45,7 @@ function Rows(props: { rows: PickerRow[]; testID: string; onPick: (value: string
     <Each of={props.rows} key={(row) => `${row.value}`}>
       {(row) => (
         <ListRow
-          title={row().isDefault ? `${row().title} (default)` : row().title}
+          title={title(row())}
           subtitle={row().summary ?? undefined}
           selected={row().selected}
           trailing={<Check on={row().selected} />}
@@ -29,34 +57,31 @@ function Rows(props: { rows: PickerRow[]; testID: string; onPick: (value: string
   )
 }
 
-// The model, effort and mode of a session: a line over the composer, a sheet to change them.
-export function PickerBar(props: { handle: number; pickers: Pickers; disabled?: boolean }) {
+// The same pickers where the header has no native menu: an options button, a sheet to change them.
+export function PickerButton(props: { handle: number; pickers: Pickers; disabled?: boolean }) {
   const open = signal(false)
-  const label = () => [props.pickers.modelLabel, props.pickers.modeLabel].filter(Boolean).join(' · ')
   const pick = (run: () => void) => {
     run()
     open.set(false)
   }
-  const mode = (row: ModeRow) => pick(() => void Core.setMode(props.handle, row.mode))
+  const model = (value: string | null) => pick(() => void Core.setModel(props.handle, value))
   return (
-    <If when={label()}>
-      <BaseButton
+    <>
+      <IconButton
+        icon="sliders-horizontal"
+        label="Model and mode"
         onPress={() => open.set(true)}
         disabled={props.disabled}
-        accessibilityLabel={`Model and mode: ${label()}`}
+        selected={open()}
         testID="pickers"
-        class={`min-h-8 flex-row items-center gap-1 self-start rounded-(--radius-sm) px-1 disabled:opacity-50 active:bg-row-hover ${wash} ${focusRing}`}
-      >
-        <Text class="line-clamp-1 text-sm text-fg-3">{label()}</Text>
-        <Icon name="chevron-down" size="sm" tone="fg-4" />
-      </BaseButton>
+      />
       <Sheet open={open()} onOpenChange={open.set} title={props.pickers.title}>
         <Scroll class="flex-1">
           <View class="pb-6">
-            <Rows rows={props.pickers.models} testID="model" onPick={(value) => pick(() => void Core.setModel(props.handle, value))} />
+            <Rows rows={props.pickers.models} testID="model" onPick={model} />
             <If when={props.pickers.moreModels.length > 0}>
               <SectionHeader title="More models" />
-              <Rows rows={props.pickers.moreModels} testID="model" onPick={(value) => pick(() => void Core.setModel(props.handle, value))} />
+              <Rows rows={props.pickers.moreModels} testID="model" onPick={model} />
             </If>
             <If when={props.pickers.efforts.length > 0}>
               <SectionHeader title="Effort" />
@@ -67,12 +92,12 @@ export function PickerBar(props: { handle: number; pickers: Pickers; disabled?: 
               <Each of={props.pickers.modes} key={(row) => row.mode}>
                 {(row) => (
                   <ListRow
-                    title={row().isDefault ? `${row().title} (default)` : row().title}
+                    title={title(row())}
                     subtitle={row().summary}
                     selected={row().selected}
                     disabled={row().disabled}
                     trailing={<Check on={row().selected} />}
-                    onPress={() => mode(row())}
+                    onPress={() => pick(() => void Core.setMode(props.handle, row().mode))}
                     testID={`mode-${row().mode}`}
                   />
                 )}
@@ -81,6 +106,6 @@ export function PickerBar(props: { handle: number; pickers: Pickers; disabled?: 
           </View>
         </Scroll>
       </Sheet>
-    </If>
+    </>
   )
 }

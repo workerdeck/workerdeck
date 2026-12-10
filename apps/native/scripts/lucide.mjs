@@ -50,6 +50,7 @@ const NAMES = [
   'server',
   'settings',
   'shield-alert',
+  'sliders-horizontal',
   'sparkles',
   'square',
   'square-check',
