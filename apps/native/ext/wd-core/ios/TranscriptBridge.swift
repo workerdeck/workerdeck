@@ -52,6 +52,13 @@ public func wdTranscriptViewSetSession(_ view: UnsafeMutableRawPointer, _ handle
   }
 }
 
+@_cdecl("wd_transcript_view_set_inset")
+public func wdTranscriptViewSetInset(_ view: UnsafeMutableRawPointer, _ bottom: Double) {
+  MainActor.assumeIsolated {
+    (Unmanaged<UIView>.fromOpaque(view).takeUnretainedValue() as? TranscriptHostView)?.setDock(CGFloat(bottom))
+  }
+}
+
 @_cdecl("wd_transcript_sink_new")
 public func wdTranscriptSinkNew(_ view: UnsafeMutableRawPointer) -> UnsafeMutableRawPointer {
   let host = Unmanaged<UIView>.fromOpaque(view).takeUnretainedValue() as? TranscriptHostView

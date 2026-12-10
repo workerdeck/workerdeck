@@ -23,6 +23,7 @@ unsafe extern "C" {
     fn wd_transcript_names(tones: *const c_char, bands: *const c_char);
     fn wd_transcript_view_new() -> *mut c_void;
     fn wd_transcript_view_set_session(view: *mut c_void, handle: u64);
+    fn wd_transcript_view_set_inset(view: *mut c_void, bottom: f64);
     fn wd_transcript_sink_new(view: *mut c_void) -> *mut c_void;
     fn wd_transcript_sink_layout(sink: *mut c_void, bytes: *const u8, len: isize);
     fn wd_transcript_sink_lines(sink: *mut c_void, bytes: *const u8, len: isize);
@@ -190,6 +191,10 @@ impl NativeComponent for Transcript {
         if name == "session" {
             let handle = value.and_then(JsonValue::as_u64).and_then(|h| u32::try_from(h).ok()).filter(|h| *h > 0);
             self.bind(handle);
+        }
+        if name == "inset" {
+            let bottom = value.and_then(JsonValue::as_f64).unwrap_or(0.0).max(0.0);
+            unsafe { wd_transcript_view_set_inset(ptr(&self.view), bottom) };
         }
     }
 }

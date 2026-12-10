@@ -25,7 +25,7 @@ import {
 } from '../ui'
 import { Core } from 'wd-core'
 import { nav } from '../nav'
-import { PickerBar } from './Pickers'
+import { PickerButton } from './Pickers'
 import { PICKERS } from './PromptSamples'
 import { PromptSamples } from './PromptSamples'
 
@@ -75,7 +75,7 @@ export function Gallery() {
         </Section>
 
         <Section title="Model and mode">
-          <PickerBar handle={0} pickers={PICKERS} />
+          <PickerButton handle={0} pickers={PICKERS} />
         </Section>
 
         <Section title="Buttons">

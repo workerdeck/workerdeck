@@ -17,7 +17,7 @@ screen; add each screen's motion inventory here before writing its code.
   `terminal.css` (`node scripts/theme.mjs`). Quiet, near-monochrome surfaces; one accent blue (`primary`); status
   colors (`success`, `warning`, `danger`, `info`, each with a `*-bg`) only for their meanings.
 - Colors only through tokens (`bg-primary`, `text-fg-3`, `token("fg-2")`); raw values live in `theme.json`.
-- Type: the platform UI font. Steps `text-xs` (badges only), `text-sm` (labels, metadata), `text-base` (body, controls),
+- Type: the platform UI font. Steps `text-xs` (badges and the session's status line), `text-sm` (labels, metadata), `text-base` (body, controls),
   `text-lg` (sheet and dialog titles), `text-xl` (rare). Weights: normal, `font-medium` for labels and buttons,
   `font-semibold` for titles. Monospace only inside the transcript renderer and the prompt card docked under it, which speaks the transcript's terminal vocabulary (`Term*`).
 - Spacing: Tailwind's 4pt scale. Screen inset `p-4`; sections `gap-6`; groups `gap-3`/`gap-4`; parts of a control
@@ -62,6 +62,8 @@ Features import from `src/ui` only, never from `nsh/base`, and never write color
 | `Page` | `NavPage` | system header in app colors on phones, drawn header on the desktop; `actions` slot |
 | `ListRow`, `SectionHeader`, `Separator` | `Button` | leading slot, title, subtitle, trailing slot, chevron, `selected` |
 | `TermText`, `TermRow`, `TermInput`, `TermChip`, `TermRule`, `TermBlank` | `Text`, `Button`, `Input` | the transcript's terminal vocabulary for TSX docked beside it: its monospace size and line, `term-*` tones, numbered rows (`❯ 1.`) that take taps where the terminal takes keys |
+| `Composer` | `Input`, `Button` | the glass capsule docked over a transcript: attach (off without `onAttach`), the field, Send that is Stop while `busy` with an empty field |
+| `Ring` | `Canvas` | a 20pt progress ring with a one or two character label: `fraction`, `tone`, `dim` |
 | `Badge`, `Banner`, `Empty`, `Spinner`, `Icon` | | tones by meaning only |
 
 `src/pages/Gallery.tsx` shows every control in its variants, sizes and states; the sun/moon button flips the
@@ -115,24 +117,31 @@ trailing, native UIMenus); elsewhere the drawn `Menu`s. Search floats at the bot
 | Scan pairing code | Page push; the camera picture fills the page, the hint under it swaps to an error in place for a QR that is not a pairing link; a pairing link saves and pops past the editor | Same |
 | Camera refused or missing | The empty state replaces the picture, no motion | Same |
 
-## Motion inventory: Session screen (step (d), first slice)
+## Motion inventory: Session screen
 
 The transcript is the native renderer (`wd.transcript`: the iOS Swift `UICollectionView` renderer; Android's Canvas View
-comes in step (e) and shows an empty state until then). Its motion is the renderer's own, carried over unchanged.
+comes in step (e) and shows an empty state until then). Its motion is the renderer's own, carried over unchanged. It
+fills the page under the status line and runs under the dock (prompt card and composer), which floats over its bottom:
+the `inset` prop tells it how much the dock and the keyboard cover.
 
 | Change | Motion | Reduced motion |
 |---|---|---|
 | Card tap opens the session | The platform's navigation push, back gesture pops | Platform's |
+| Header title | The face (its own motions, see Agents), the name and the state under it; the state's text swaps in place | Face rests |
+| Options and More items (iOS) | UIKit bar buttons in one glass capsule; each opens a native menu (model, more models, effort, mode; More). A pick closes the menu, the check moves once the session reports it | Platform's |
+| Options and More (elsewhere) | Icon buttons in the header: options opens the bottom `Sheet`, More the `Menu` (see Gallery) | Sheet's |
+| Status line dot | Green live, amber connecting, red offline; it pulses (`animate-pulse`) while connecting and while a turn runs | Still |
+| Status line text, rings, cost | Values swap in place, no motion; a ring's arc redraws at its new share | Same |
 | New rows while pinned to the bottom | The renderer keeps the tail in view, no animation: the bottom is the scroll position | Same |
 | New rows while scrolled up | None: the row under the top edge holds still (anchored by key) | Same |
-| Replay of a long log | A thin progress bar under the header fills with the replay, then goes without a fade | Same |
-| Connection drops or reconnects | A status line under the header appears or goes, no motion; the spinner turns while connecting | Spinner rests |
+| Replay of a long log | A thin progress bar under the status line fills with the replay, then goes without a fade | Same |
+| Connection drops or reconnects | The status line's dot and label change, Retry appears at its end, no motion | Same |
 | Protocol error | A danger `Banner` appears above the transcript, no motion; Dismiss removes it | Same |
-| A turn starts or ends | The Stop button appears or goes in the header, no motion | Same |
-| Keyboard shows or hides | The composer rides the keyboard inset (the platform's keyboard curve); the safe-area padding under it drops while the keyboard is up, since the keyboard's height spans the home indicator | Platform's |
-| Model and mode line pressed | The bottom `Sheet` slides up with model, more models, effort and mode sections; a pick closes it, and the line shows the new value once the session reports it | Sheet's |
+| A turn starts or ends with an empty field | Send turns into Stop and back: the arrow and the square cross-fade and scale (0.5 to 1), `base` ease-in-out | Instant |
+| Composer press (attach, Send, Stop) | Icon button press (see Gallery); the glass reacts to the touch on iOS 26 | Wash only |
+| Keyboard shows or hides | The dock rides the keyboard inset (the platform's keyboard curve); the safe-area padding under the composer drops while the keyboard is up; the transcript's bottom inset follows in 250ms ease-out and a pinned tail stays in view | Inset changes at once |
+| Transcript dragged or tapped with the keyboard up | A drag takes the keyboard down with the finger (`interactive`), a tap dismisses it | Platform's |
 | Send | The field clears at once; the prompt appears in the transcript when the gateway echoes it | Same |
-| Send button press | Icon button press (see Gallery) | Wash only |
 
 ## Motion inventory: prompt card (step (d), prompts)
 

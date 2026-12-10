@@ -46,9 +46,30 @@ test('a card opens its session: the composer, and the connection while the socke
   await app.press('WD-Lead')
   await app.waitFor('label:Message')
   await app.waitFor('Gateway unreachable')
+  expect(app.enabled('id:composer-attach')).toBe(false)
+  expect(app.enabled('id:composer-send')).toBe(false)
+  await app.type('label:Message', 'hi')
+  expect(app.enabled('id:composer-send')).toBe(true)
   await app.press('role:button[Retry]')
   await app.press('role:button[Back]')
   await app.waitFor('WD-Lead')
+})
+
+test('the session header lists its More menu', async () => {
+  const app = await open('./App.tsx', {
+    network: {
+      'GET http://localhost:9999/v1/sessions': { body: { sessions: [lead] } },
+      'GET http://localhost:9999/v1/meta': { body: {} },
+    },
+  })
+  await app.press('role:button[Add gateway]')
+  await app.type('label:Address', 'http://localhost:9999')
+  await app.press('role:button[Save]')
+  await app.press('WD-Lead')
+  await app.waitFor('label:Message')
+  await app.press(`id:session-more >> nth=${app.count('id:session-more') - 1}`)
+  await app.waitFor('New conversation')
+  await app.waitFor('Delete agent')
 })
 
 test('a pasted pairing link fills the address and the key the gateway is asked with', async () => {

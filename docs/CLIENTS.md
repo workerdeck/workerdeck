@@ -1685,7 +1685,16 @@ far:
   `Scroll` itself: a cap on a wrapper lets the `Scroll` grow to its content and never scroll.
 - The model, effort and mode ride `SessionView.pickers` (`ext/wd-core/src/pickers.rs`: the core's pickers, modes by
   wire name, plus the chrome's labels), refreshed with the chrome; `Session.setMode`/`setModel`/`setEffort` act.
-  `src/pages/Pickers.tsx` is the line over the composer and its sheet.
+  `src/pages/Pickers.tsx` is the header's options: a native menu on iOS (`pickerMenu` under `ios.headerRightItems`), an
+  icon button and a sheet elsewhere. A session that has not reported its mode shows the picker's selected one.
+- The status line reads `SessionView` only: `state`, `queued`, `timing` (tap to replayed log, measured by the worker)
+  and `meters` (the context ring, up to three plan windows, else the cost: `wdffi::Session::usage`, recomputed with
+  the chrome). The profile's own plan reading (`GET /v1/profiles` -> `set_profiles`) is not fetched yet, so the windows
+  are the transcript's.
+- The composer floats: the transcript fills the page and the dock (prompt card, composer) lies over its bottom.
+  `Session.tsx` measures the dock and passes `inset` (dock plus keyboard height) to `wd.transcript`, whose
+  `setDock` turns it into the collection view's bottom inset less the safe area UIKit already adds. A tap on the
+  transcript ends editing; a drag takes the keyboard down (`keyboardDismissMode = .interactive`).
 - Transcript pictures load per box as rows mount: Swift calls `wd_transcript_image(handle, request, …)`, the worker
   resolves the tool-result or host path, nsh `fetch` brings the bytes with the gateway's key (a `/fs/read` answer is
   decoded through `host_image_base64`), and `wd_transcript_image_done` hands them to a shared `NSCache` on main. The

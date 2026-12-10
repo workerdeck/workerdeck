@@ -240,6 +240,17 @@ export const lucide = {
     { tag: 'path', d: 'M12 8v4' },
     { tag: 'path', d: 'M12 16h.01' },
   ],
+  'sliders-horizontal': [
+    { tag: 'path', d: 'M10 5H3' },
+    { tag: 'path', d: 'M12 19H3' },
+    { tag: 'path', d: 'M14 3v4' },
+    { tag: 'path', d: 'M16 17v4' },
+    { tag: 'path', d: 'M21 12h-9' },
+    { tag: 'path', d: 'M21 19h-5' },
+    { tag: 'path', d: 'M21 5h-7' },
+    { tag: 'path', d: 'M8 10v4' },
+    { tag: 'path', d: 'M8 12H3' },
+  ],
   sparkles: [
     {
       tag: 'path',

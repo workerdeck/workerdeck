@@ -2,7 +2,10 @@
 // by their wire names.
 
 use nsh_core::prelude::*;
-use wd_native::{rest::PermissionMode, vm::pickers::mode_wire};
+use wd_native::{
+    rest::PermissionMode,
+    vm::{pickers::mode_wire, session_chrome::mode_short_label},
+};
 use wdffi::Mode;
 
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
@@ -46,7 +49,7 @@ fn rows(rows: Vec<wdffi::PickerRow>) -> Vec<PickerRow> {
 
 pub(crate) fn pickers(core: &wdffi::Session, model_label: Option<String>, mode_label: Option<String>) -> Pickers {
     let model = core.model_picker();
-    let modes = core
+    let modes: Vec<ModeRow> = core
         .mode_picker()
         .rows
         .into_iter()
@@ -64,9 +67,11 @@ pub(crate) fn pickers(core: &wdffi::Session, model_label: Option<String>, mode_l
         models: rows(model.main),
         more_models: rows(model.more),
         efforts: rows(model.efforts),
-        modes,
         model_label,
-        mode_label,
+        // A session that has not reported its mode runs the picker's selected one.
+        mode_label: mode_label
+            .or_else(|| modes.iter().find(|row| row.selected).and_then(|row| mode_short_label(&row.mode)).map(str::to_owned)),
+        modes,
     }
 }
 

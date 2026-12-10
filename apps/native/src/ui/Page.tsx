@@ -8,6 +8,7 @@ import { IconButton } from './Button'
 // glass, native menus); `actions` / `leading` stay the drawn fallback everywhere else.
 export function Page(props: {
   title: string
+  titleView?: JSX.Element
   onBack?: () => void
   actions?: JSX.Element
   leading?: JSX.Element
@@ -20,6 +21,7 @@ export function Page(props: {
   return (
     <NavPage
       title={props.title}
+      headerTitle={props.titleView}
       headerClass="bg-background text-foreground tint-primary"
       headerStyle={{ color: token('foreground') }}
       headerRight={props.actions}
@@ -31,9 +33,16 @@ export function Page(props: {
         <View class="h-12 flex-row items-center gap-1 border-b border-border px-2">
           <If when={props.onBack}>{(back) => <IconButton icon="chevron-left" label="Back" onPress={back()} />}</If>
           {props.leading}
-          <Text role="header" class="line-clamp-1 flex-1 px-2 text-lg font-semibold text-foreground">
-            {props.title}
-          </Text>
+          <If
+            when={props.titleView}
+            else={
+              <Text role="header" class="line-clamp-1 flex-1 px-2 text-lg font-semibold text-foreground">
+                {props.title}
+              </Text>
+            }
+          >
+            <View class="flex-1 flex-row px-2">{props.titleView}</View>
+          </If>
           {props.actions}
         </View>
       }

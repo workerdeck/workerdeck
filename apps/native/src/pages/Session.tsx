@@ -1,36 +1,70 @@
-import { cleanup, nativeComponent, signal, Text, View } from 'nsh'
+import { cleanup, keyboardFrame, nativeComponent, signal, Text, View, type HeaderItem, type JSX } from 'nsh'
 import { platform } from 'os'
-import { Session as Core, Sessions, type SessionView } from 'wd-core'
+import { Session as Core, Sessions, type Meter, type SessionView } from 'wd-core'
 import { nav } from '../nav'
-import { PickerBar } from './Pickers'
+import { pickerMenu, PickerButton } from './Pickers'
 import { PromptCard } from './Prompt'
-import { sessionView } from '../store'
-import { Banner, Button, Composer, Empty, IconButton, Page, Spinner } from '../ui'
+import { sessions, sessionView } from '../store'
+import { Banner, Button, Composer, Empty, Face, IconButton, Menu, MenuItem, MenuSeparator, Page, Ring, Spinner, type Tone } from '../ui'
 
-const Transcript = nativeComponent<{ session: number }, {}>('wd.transcript', { props: ['session'] })
+const Transcript = nativeComponent<{ session: number; inset: number }, {}>('wd.transcript', { props: ['session', 'inset'] })
 
 const CONNECTION: Record<string, string> = {
   connecting: 'Connecting',
+  live: 'Live',
   reconnecting: 'Reconnecting',
   offline: 'Offline',
   unreachable: 'Gateway unreachable',
 }
 
-function Status(props: { view: SessionView; onRetry: () => void }) {
+const DOT: Record<string, string> = {
+  connecting: 'bg-warning',
+  live: 'bg-success',
+  reconnecting: 'bg-warning',
+  offline: 'bg-danger',
+  unreachable: 'bg-danger',
+}
+
+const SEVERITY: Record<string, Tone> = { warning: 'warning', error: 'danger' }
+
+function Gauge(props: { meter: Meter; calm: Tone }) {
+  return (
+    <Ring
+      fraction={props.meter.fill}
+      label={props.meter.label}
+      tone={SEVERITY[props.meter.severity] ?? props.calm}
+      dim={props.meter.stale}
+      accessibilityLabel={props.meter.accessibilityLabel}
+    />
+  )
+}
+
+// Under the header: the connection's dot, what the agent does and runs on, how long the open took, then the meters.
+function StatusLine(props: { view: SessionView; onRetry: () => void }) {
+  const live = () => props.view.connection === 'live'
   const waiting = () => props.view.connection === 'connecting' || props.view.connection === 'reconnecting'
+  const facts = () => {
+    const { status, pickers, queued } = props.view
+    return [status, pickers.modelLabel, pickers.modeLabel, queued > 0 ? `${queued} queued` : null].filter(Boolean).join(' \u00B7 ')
+  }
   return (
     <>
-      <If when={props.view.connection !== 'live'}>
-        <View class="h-9 flex-row items-center gap-2 border-b border-border px-4">
-          <If when={waiting()}>
-            <Spinner />
-          </If>
-          <Text class="flex-1 text-sm text-fg-3">{CONNECTION[props.view.connection] ?? props.view.connection}</Text>
-          <If when={!waiting()}>
-            <Button label="Retry" size="sm" variant="ghost" onPress={props.onRetry} />
-          </If>
-        </View>
-      </If>
+      <View class="h-8 flex-row items-center gap-2 px-4" testID="status-line">
+        <View
+          class={`size-2 rounded-full ${DOT[props.view.connection] ?? 'bg-fg-4'} ${waiting() || (live() && props.view.busy) ? 'animate-pulse motion-reduce:animate-none' : ''}`}
+        />
+        <Text class="text-xs font-medium text-fg-2">{CONNECTION[props.view.connection] ?? props.view.connection}</Text>
+        <Text class="line-clamp-1 flex-1 text-xs text-fg-3">{facts()}</Text>
+        <If when={props.view.timing}>{(timing) => <Text class="text-xs text-fg-4">{timing()}</Text>}</If>
+        <If when={!live() && !waiting()}>
+          <Button label="Retry" size="sm" variant="ghost" onPress={props.onRetry} />
+        </If>
+        <If when={props.view.meters.context}>{(meter) => <Gauge meter={meter()} calm="fg-3" />}</If>
+        <Each of={props.view.meters.windows} key={(meter) => meter.key}>
+          {(meter) => <Gauge meter={meter()} calm="primary" />}
+        </Each>
+        <If when={props.view.meters.cost}>{(cost) => <Text class="text-xs text-fg-3">{cost()}</Text>}</If>
+      </View>
       <If when={props.view.replay !== null}>
         <View class="h-0.5 bg-muted">
           <View class="h-full bg-primary" style={{ width: `${Math.round((props.view.replay ?? 0) * 100)}%` }} />
@@ -39,6 +73,31 @@ function Status(props: { view: SessionView; onRetry: () => void }) {
     </>
   )
 }
+
+// The header's title: the agent's face, its name, and its state under it.
+function Title(props: { name: string; state: string; face?: JSX.Element }) {
+  return (
+    <View class="flex-row items-center gap-2">
+      {props.face}
+      <View class="items-start">
+        <Text role="header" class="line-clamp-1 text-base font-semibold text-foreground">
+          {props.name}
+        </Text>
+        <If when={props.state}>
+          <Text class="line-clamp-1 text-xs text-fg-3">{props.state}</Text>
+        </If>
+      </View>
+    </View>
+  )
+}
+
+// What the More menu will hold; each waits for its call in wd-core.
+const MORE = [
+  { label: 'New conversation', symbol: 'square.and.pencil', icon: 'pencil' },
+  { label: 'Context', symbol: 'chart.pie', icon: 'circle' },
+  { label: 'Usage', symbol: 'gauge', icon: 'history' },
+  { label: 'Session info', symbol: 'info.circle', icon: 'info' },
+] as const
 
 // One session: the native transcript renderer over the Rust session worker, and a composer under it.
 export function Session(props: { hostId: string; sessionId: string; title: string }) {
@@ -80,6 +139,32 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
       void Core.interrupt(opened)
     }
   }
+  const card = () =>
+    sessions()
+      .groups.flatMap((group) => group.cards)
+      .find((c) => c.hostId === props.hostId && c.sessionId === props.sessionId)
+  const attached = () => handle() !== null && view() !== null
+  const items = (): HeaderItem[] => {
+    const opened = handle()
+    const v = view()
+    const more: HeaderItem = {
+      key: 'more',
+      symbol: 'ellipsis',
+      label: 'More',
+      menu: [
+        ...MORE.map((item) => ({ label: item.label, symbol: item.symbol, disabled: true })),
+        { label: 'Delete agent', symbol: 'trash', destructive: true, disabled: true },
+      ],
+    }
+    if (opened === null || v === null) {
+      return [more]
+    }
+    return [
+      more,
+      { key: 'options', symbol: 'slider.horizontal.3', label: 'Model and mode', disabled: !v.enabled, menu: pickerMenu(opened, v.pickers) },
+    ]
+  }
+  const dock = signal(0)
   const retry = () => {
     const opened = handle()
     if (opened !== null) {
@@ -90,15 +175,32 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
   return (
     <Page
       title={props.title}
+      titleView={
+        <Title
+          name={props.title}
+          state={view()?.status ?? ''}
+          face={<If when={card()?.face}>{(face) => <Face face={face()} size={28} />}</If>}
+        />
+      }
       onBack={() => nav.pop()}
+      items={items()}
       actions={
-        <If when={view()?.busy}>
-          <IconButton icon="square" label="Stop" onPress={stop} testID="session-stop" />
-        </If>
+        <View class="flex-row items-center">
+          <If when={attached()}>
+            <PickerButton handle={handle()!} pickers={view()!.pickers} disabled={!view()!.enabled} />
+          </If>
+          <Menu label="More" trigger={(open) => <IconButton icon="ellipsis" label="More" selected={open()} testID="session-more" />}>
+            <Each of={MORE} key={(item) => item.label}>
+              {(item) => <MenuItem label={item().label} icon={item().icon} disabled onSelect={() => {}} />}
+            </Each>
+            <MenuSeparator />
+            <MenuItem label="Delete agent" icon="trash-2" destructive disabled onSelect={() => {}} />
+          </Menu>
+        </View>
       }
     >
       <View class="flex-1 bg-background">
-        <If when={view()}>{(v) => <Status view={v()} onRetry={retry} />}</If>
+        <If when={view()}>{(v) => <StatusLine view={v()} onRetry={retry} />}</If>
         <If when={error()}>
           {(text) => (
             <View class="px-4 pt-2">
@@ -111,58 +213,59 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
             </View>
           )}
         </If>
-        <If
-          when={handle()}
-          else={
-            <If
-              when={failure()}
-              else={
-                <View class="flex-1 items-center justify-center">
-                  <Spinner size="lg" />
-                </View>
-              }
-            >
-              {(text) => <Empty icon="circle-alert" title="Could not open this session" description={text()} />}
-            </If>
-          }
-        >
-          {(opened) => (
-            <If
-              when={platform() === 'ios'}
-              else={
-                <Empty
-                  icon="terminal"
-                  title="No transcript renderer yet"
-                  description={`${view()?.items ?? 0} items received. The transcript on this platform comes next.`}
-                />
-              }
-            >
-              <Transcript session={opened()} class="flex-1" testID="transcript" />
-            </If>
-          )}
-        </If>
-        <If when={handle()}>
-          {(opened) => (
-            <Each of={view()?.prompt ? [view()!.prompt!] : []} key={(p) => p.requestId}>
-              {(prompt) => <PromptCard handle={opened()} prompt={prompt()} />}
-            </Each>
-          )}
-        </If>
-        <Composer
-          value={draft()}
-          onChange={draft.set}
-          onSend={send}
-          placeholder="Message"
-          disabled={!view()?.enabled}
-          accessory={
-            <If when={handle()}>
-              {(opened) => (
-                <If when={view()}>{(v) => <PickerBar handle={opened()} pickers={v().pickers} disabled={!v().enabled} />}</If>
-              )}
-            </If>
-          }
-          testID="composer"
-        />
+        <View class="flex-1 justify-end">
+          <If
+            when={handle()}
+            else={
+              <If
+                when={failure()}
+                else={
+                  <View class="flex-1 items-center justify-center">
+                    <Spinner size="lg" />
+                  </View>
+                }
+              >
+                {(text) => <Empty icon="circle-alert" title="Could not open this session" description={text()} />}
+              </If>
+            }
+          >
+            {(opened) => (
+              <If
+                when={platform() === 'ios'}
+                else={
+                  <Empty
+                    icon="terminal"
+                    title="No transcript renderer yet"
+                    description={`${view()?.items ?? 0} items received. The transcript on this platform comes next.`}
+                  />
+                }
+              >
+                <Transcript session={opened()} inset={dock() + keyboardFrame().height} class="absolute inset-0" testID="transcript" />
+              </If>
+            )}
+          </If>
+          <View style={{ marginBottom: 'env(keyboard-inset-height)' }}>
+            <View class={view()?.prompt ? 'bg-background' : ''} onLayout={(e) => dock.set(e.bounds.size.height)}>
+              <If when={handle()}>
+                {(opened) => (
+                  <Each of={view()?.prompt ? [view()!.prompt!] : []} key={(p) => p.requestId}>
+                    {(prompt) => <PromptCard handle={opened()} prompt={prompt()} />}
+                  </Each>
+                )}
+              </If>
+              <Composer
+                value={draft()}
+                onChange={draft.set}
+                onSend={send}
+                onStop={stop}
+                busy={view()?.busy}
+                placeholder="Message"
+                disabled={!view()?.enabled}
+                testID="composer"
+              />
+            </View>
+          </View>
+        </View>
       </View>
     </Page>
   )
