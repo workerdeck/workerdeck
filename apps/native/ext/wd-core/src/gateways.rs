@@ -117,7 +117,7 @@ impl Gateways {
         global::<Vec<Gateway>>()
     }
 
-    /// Saves a gateway (`id` null: a new one) and answers its id. `authKey` null keeps the saved key. Refuses an
+    /// Saves a gateway (`id` null: a new one, or the saved one at the same address) and answers its id. `authKey` null keeps the saved key. Refuses an
     /// address that does not parse, and plain http to a public host.
     pub fn save(id: Option<String>, name: String, address: String, auth_key: Option<String>, _cx: &mut ModuleCx) -> Result<String, String> {
         let base = normalize_base_url(&address);
@@ -129,7 +129,13 @@ impl Gateways {
         }
         load();
         let mut records = records();
-        let id = id.unwrap_or_else(fresh_id);
+        let same_address = records.iter().find(|r| normalize_base_url(&r.base_url) == base);
+        let (id, name) = match (id, same_address) {
+            (Some(id), _) => (id, name),
+            (None, Some(old)) if name.trim().is_empty() => (old.id.clone(), old.name.clone()),
+            (None, Some(old)) => (old.id.clone(), name),
+            (None, None) => (fresh_id(), name),
+        };
         let key = match (auth_key, records.iter().find(|r| r.id == id)) {
             (Some(key), _) => key.trim().to_owned(),
             (None, Some(old)) => old.auth_key.clone(),

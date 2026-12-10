@@ -94,6 +94,8 @@ Verified on the Android emulator (menu, submenu, sheet, both appearances) and th
 | Save in the editor | Loading button (see Gallery), then the page pops | Same |
 | Remove gateway | Platform alert (`confirm`), then the page pops | Same |
 | Pairing link typed or pasted | The key field fills, no motion; a typed link stays as typed and is cut to its address on save | Same |
+| Scan pairing code | Page push; the camera picture fills the page, the hint under it swaps to an error in place for a QR that is not a pairing link; a pairing link saves and pops past the editor | Same |
+| Camera refused or missing | The empty state replaces the picture, no motion | Same |
 
 ## Motion inventory: Session screen (step (d), first slice)
 

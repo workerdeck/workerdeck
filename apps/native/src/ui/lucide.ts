@@ -55,6 +55,12 @@ export const lucide = {
     { tag: 'path', d: 'M15 13v2' },
     { tag: 'path', d: 'M9 13v2' },
   ],
+  'camera-off': [
+    { tag: 'path', d: 'M14.564 14.558a3 3 0 1 1-4.122-4.121' },
+    { tag: 'path', d: 'm2 2 20 20' },
+    { tag: 'path', d: 'M20 20H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 .819-.175' },
+    { tag: 'path', d: 'M9.695 4.024A2 2 0 0 1 10.004 4h3.993a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v7.344' },
+  ],
   check: [{ tag: 'path', d: 'M20 6 9 17l-5-5' }],
   'chevron-down': [{ tag: 'path', d: 'm6 9 6 6 6-6' }],
   'chevron-left': [{ tag: 'path', d: 'm15 18-6-6 6-6' }],
@@ -172,6 +178,16 @@ export const lucide = {
   'rotate-ccw': [
     { tag: 'path', d: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8' },
     { tag: 'path', d: 'M3 3v5h5' },
+  ],
+  'scan-qr-code': [
+    { tag: 'path', d: 'M17 12v4a1 1 0 0 1-1 1h-4' },
+    { tag: 'path', d: 'M17 3h2a2 2 0 0 1 2 2v2' },
+    { tag: 'path', d: 'M17 8V7' },
+    { tag: 'path', d: 'M21 17v2a2 2 0 0 1-2 2h-2' },
+    { tag: 'path', d: 'M3 7V5a2 2 0 0 1 2-2h2' },
+    { tag: 'path', d: 'M7 17h.01' },
+    { tag: 'path', d: 'M7 21H5a2 2 0 0 1-2-2v-2' },
+    { tag: 'rect', x: 7, y: 7, width: 5, height: 5, rx: 1 },
   ],
   search: [
     { tag: 'path', d: 'm21 21-4.34-4.34' },

@@ -71,6 +71,23 @@ test('a pasted pairing link fills the address and the key the gateway is asked w
   await app.waitFor('text:https://mac.example.ts.net')
 })
 
+test('adding a gateway at a saved address updates that one instead of adding another', async () => {
+  const app = await open('./App.tsx', { network: { 'GET https://mac.example.ts.net/v1/sessions': { body: { sessions: [lead] } }, 'GET https://mac.example.ts.net/v1/meta': { body: {} } } })
+  await app.press('role:button[Add gateway]')
+  await app.type('label:Address', 'https://mac.example.ts.net/#pair=abcdef123456abcdef')
+  await app.type('label:Name', 'Studio')
+  await app.press('role:button[Save]')
+  await app.waitFor('WD-Lead')
+  await app.press('role:button[More] >> nth=0')
+  await app.press('Gateways')
+  await app.press('role:button[Add gateway] >> nth=1')
+  await app.type('label:Address', 'https://mac.example.ts.net/#pair=fedcba654321fedcba')
+  await app.press('role:button[Save]')
+  await app.waitFor('text:Studio')
+  expect(app.count('text:Studio')).toBe(1)
+  expect(app.count('text:https://mac.example.ts.net')).toBe(1)
+})
+
 test('a gateway that fails shows a banner, and the editor removes it', async () => {
   const app = await open('./App.tsx', { network: { 'GET http://localhost:9999/v1/sessions': { status: 500, body: 'boom' } } })
   await app.press('role:button[Add gateway]')
@@ -92,6 +109,15 @@ test('a public plain-http address is refused', async () => {
   await app.press('role:button[Save]')
   await app.waitFor('Use https for a gateway outside your LAN or tailnet: plain http would send the auth key in the clear')
   expect(app.shows('No gateways')).toBe(false)
+})
+
+test('the editor opens the pairing scanner and comes back from it', async () => {
+  const app = await open('./App.tsx')
+  await app.press('role:button[Add gateway]')
+  await app.press('role:button[Scan pairing code]')
+  await app.waitFor('Point the camera at the QR code from `workerdeck pair-link` or the VS Code remote access page.')
+  await app.press('role:button[Back]')
+  await app.waitFor('Paste pairing link')
 })
 
 test('the app links the Rust core', async () => {

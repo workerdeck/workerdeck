@@ -4,7 +4,7 @@ use std::{
     os::raw::{c_char, c_void},
     rc::Rc,
     sync::{
-        Once,
+        Mutex, Once,
         atomic::{AtomicU64, Ordering},
     },
 };
@@ -29,6 +29,47 @@ unsafe extern "C" {
     fn wd_transcript_sink_pinned(sink: *mut c_void, bytes: *const u8, len: isize);
     fn wd_transcript_sink_release(sink: *mut c_void);
     fn wd_transcript_image_done(request: u64, bytes: *const u8, len: isize, ok: bool);
+    fn wd_scanner_view_new(id: u64) -> *mut c_void;
+}
+
+static SCANNERS: Mutex<Vec<(u64, ComponentContext)>> = Mutex::new(Vec::new());
+
+fn scanner_emit(id: u64, name: &str, data: JsonValue) {
+    let context = SCANNERS.lock().ok().and_then(|list| list.iter().find(|(key, _)| *key == id).map(|(_, cx)| cx.clone()));
+    if let Some(context) = context {
+        context.emit(name, data);
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn wd_scanner_found(id: u64, text: *const c_char) {
+    scanner_emit(id, "scan", serde_json::json!({ "text": owned(text) }));
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn wd_scanner_failed(id: u64, reason: *const c_char) {
+    scanner_emit(id, "fail", serde_json::json!({ "reason": owned(reason) }));
+}
+
+struct Scanner {
+    view: Retained<UIView>,
+    id: u64,
+}
+
+impl NativeComponent for Scanner {
+    fn view(&self) -> &UIView {
+        &self.view
+    }
+
+    fn set_prop(&mut self, _name: &str, _value: Option<&JsonValue>) {}
+}
+
+impl Drop for Scanner {
+    fn drop(&mut self) {
+        if let Ok(mut list) = SCANNERS.lock() {
+            list.retain(|(key, _)| *key != self.id);
+        }
+    }
 }
 
 pub(crate) fn image_done(request: u64, bytes: Option<&[u8]>) {
@@ -185,6 +226,18 @@ pub(crate) fn register(components: &Components) {
             names();
             let view = unsafe { Retained::from_raw(wd_transcript_view_new().cast::<UIView>()) }.expect("Swift returned a view");
             Box::new(Transcript { view, id: NEXT.fetch_add(1, Ordering::Relaxed), session: None })
+        }),
+    );
+    components.register(
+        "wd.scanner",
+        Rc::new(|context: ComponentContext| -> Box<dyn NativeComponent> {
+            static NEXT: AtomicU64 = AtomicU64::new(1);
+            let id = NEXT.fetch_add(1, Ordering::Relaxed);
+            if let Ok(mut list) = SCANNERS.lock() {
+                list.push((id, context));
+            }
+            let view = unsafe { Retained::from_raw(wd_scanner_view_new(id).cast::<UIView>()) }.expect("Swift returned a view");
+            Box::new(Scanner { view, id })
         }),
     );
 }

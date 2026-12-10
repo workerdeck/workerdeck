@@ -97,6 +97,7 @@ export function Gateway(props: { id: string | null }) {
             returnKeyType="done"
             onSubmit={save}
           />
+          <Button label="Scan pairing code" variant="outline" icon="scan-qr-code" onPress={() => nav.push({ name: 'scan', id: props.id })} />
           <Button label="Paste pairing link" variant="outline" icon="clipboard-paste" onPress={paste} />
         </View>
         <Button label="Save" variant="primary" size="lg" loading={busy()} onPress={save} />

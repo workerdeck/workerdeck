@@ -5,6 +5,8 @@ use nsh_core::prelude::*;
 mod gateways;
 mod pickers;
 mod prompt;
+#[cfg(any(target_os = "android", test))]
+mod qr;
 mod secrets;
 mod session;
 mod sessions;

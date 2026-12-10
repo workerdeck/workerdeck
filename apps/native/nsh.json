@@ -12,6 +12,7 @@
   "ios": {
     "infoPlist": {
       "MinimumOSVersion": "18.0",
+      "NSCameraUsageDescription": "WorkerDeck scans a gateway's pairing QR code with the camera.",
       "NSAppTransportSecurity": {
         "NSAllowsArbitraryLoads": true
       }
@@ -28,6 +29,9 @@
     }
   },
   "android": {
-    "usesCleartextTraffic": true
+    "usesCleartextTraffic": true,
+    "permissions": [
+      "android.permission.CAMERA"
+    ]
   }
 }

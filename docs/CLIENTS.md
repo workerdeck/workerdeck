@@ -1689,6 +1689,16 @@ far:
   decoded through `host_image_base64`), and `wd_transcript_image_done` hands them to a shared `NSCache` on main. The
   sticky prompt's line, for a row outside the held window, is read on its own (`wd_transcript_pin` -> the sink's
   `pinned`).
+- Pairing by QR code: `wd.scanner` is the back camera reading QR codes, emitting `scan` (`{ text }`, each code once in
+  a row) and `fail` (`{ reason: 'denied' | 'unavailable' }`). iOS uses AVFoundation's metadata output
+  (`ios/ScannerView.swift`, `NSCameraUsageDescription` in `nsh.json`). Android has no QR decoder in the framework and the
+  jar takes no Gradle deps, so `ScannerView.java` streams Camera2's luma plane into Rust (`RegisterNatives` on the
+  class), which decodes it with `rqrr` (`src/qr.rs`); the component asks for `CAMERA` (`nsh.json` `android.permissions`)
+  through `nsh::permissions` before `start()`. `src/pages/Scan.tsx`, opened from the gateway editor, reads the link with
+  `Gateways.parsePairing`, saves the gateway and pops past the editor. `Gateways.save` with no id updates the saved
+  gateway at the same normalized address (new key, its name kept unless one is given), so a code scanned or pasted
+  twice never adds a second one. The QR itself comes from `workerdeck pair-link`
+  or the VS Code remote access page; both encode the plain pairing link.
 - A physical iPhone has no hot-reload host in nsh 0.8.0 (`nsh run --target ios` is the simulator): build a signed
   `.ipa` with `nsh package --target ios --sign "Apple Development: …" --profile <team wildcard .mobileprovision>`
   (about 4 to 7 min, the release runner) and install it with `xcrun devicectl device install app`.
