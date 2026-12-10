@@ -1,4 +1,4 @@
-import { cleanup, keyboardFrame, nativeComponent, signal, Text, View, type HeaderItem, type JSX } from 'nsh'
+import { cleanup, nativeComponent, signal, Text, View, type HeaderItem, type JSX } from 'nsh'
 import { platform } from 'os'
 import { Session as Core, Sessions, type Meter, type SessionView } from 'wd-core'
 import { nav } from '../nav'
@@ -6,7 +6,7 @@ import { ContextSheet, InfoSheet, UsageSheet, type Panel } from './Meters'
 import { pickerMenu, PickerButton } from './Pickers'
 import { PromptCard } from './Prompt'
 import { sessions, sessionView } from '../store'
-import { Banner, Button, Composer, Empty, Face, IconButton, Menu, MenuItem, MenuSeparator, Page, Ring, Spinner, type Tone } from '../ui'
+import { Banner, Button, Composer, confirm, Empty, Face, IconButton, Menu, MenuItem, MenuSeparator, Page, Ring, Spinner, type Tone } from '../ui'
 
 const Transcript = nativeComponent<{ session: number; inset: number }, {}>('wd.transcript', { props: ['session', 'inset'] })
 
@@ -105,6 +105,7 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
   const handle = signal<number | null>(null)
   const failure = signal<string | null>(null)
   const dismissed = signal<string | null>(null)
+  const failed = signal<string | null>(null)
   const draft = signal('')
   let gone = false
   void Core.open(props.hostId, props.sessionId).then(
@@ -113,7 +114,8 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
   )
   cleanup(() => {
     gone = true
-    void Sessions.markRead(props.hostId, props.sessionId, null, null)
+    const last = view()
+    void Sessions.markRead(props.hostId, props.sessionId, last?.conversation ?? null, last?.items ?? null)
     const opened = handle()
     if (opened !== null) {
       void Core.close(opened)
@@ -122,7 +124,7 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
 
   const view = () => sessionView(handle())
   const error = () => {
-    const text = view()?.error ?? null
+    const text = failed() ?? view()?.error ?? null
     return text !== dismissed() ? text : null
   }
   const send = () => {
@@ -145,6 +147,33 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
       .groups.flatMap((group) => group.cards)
       .find((c) => c.hostId === props.hostId && c.sessionId === props.sessionId)
   const panel = signal<Panel | null>(null)
+  // The card is held at the choice: polls move cards while the alert is up.
+  const act = async (action: 'new-conversation' | 'delete') => {
+    const held = card()
+    if (!held) {
+      return
+    }
+    const target = { hostId: held.hostId, sessionId: held.sessionId, agentId: held.agentId ?? null, conversation: held.conversation }
+    if (action === 'delete') {
+      const sure = await confirm({
+        title: `Delete ${held.title}?`,
+        description: 'The agent and its conversations go. This cannot be undone.',
+        action: 'Delete',
+        destructive: true,
+      })
+      if (!sure) {
+        return
+      }
+    }
+    try {
+      await Sessions.act(target, action, null)
+      if (action === 'delete') {
+        nav.pop()
+      }
+    } catch (error) {
+      failed.set(String(error))
+    }
+  }
   const attached = () => handle() !== null && view() !== null
   const items = (): HeaderItem[] => {
     const opened = handle()
@@ -154,9 +183,9 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
       symbol: 'ellipsis',
       label: 'More',
       menu: [
-        { label: 'New conversation', symbol: 'square.and.pencil', disabled: true },
+        { label: 'New conversation', symbol: 'square.and.pencil', disabled: !card()?.canNewConversation, onSelect: () => void act('new-conversation') },
         ...SHEETS.map((item) => ({ label: item.label, symbol: item.symbol, disabled: v === null, onSelect: () => panel.set(item.panel) })),
-        { label: 'Delete agent', symbol: 'trash', destructive: true, disabled: true },
+        { label: 'Delete agent', symbol: 'trash', destructive: true, disabled: !card()?.agentId, onSelect: () => void act('delete') },
       ],
     }
     if (opened === null || v === null) {
@@ -193,12 +222,12 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
             <PickerButton handle={handle()!} pickers={view()!.pickers} disabled={!view()!.enabled} />
           </If>
           <Menu label="More" trigger={(open) => <IconButton icon="ellipsis" label="More" selected={open()} testID="session-more" />}>
-            <MenuItem label="New conversation" icon="pencil" disabled onSelect={() => {}} />
+            <MenuItem label="New conversation" icon="pencil" disabled={!card()?.canNewConversation} onSelect={() => void act('new-conversation')} />
             <Each of={SHEETS} key={(item) => item.panel}>
               {(item) => <MenuItem label={item().label} icon={item().icon} disabled={!view()} onSelect={() => panel.set(item().panel)} />}
             </Each>
             <MenuSeparator />
-            <MenuItem label="Delete agent" icon="trash-2" destructive disabled onSelect={() => {}} />
+            <MenuItem label="Delete agent" icon="trash-2" destructive disabled={!card()?.agentId} onSelect={() => void act('delete')} />
           </Menu>
         </View>
       }
@@ -210,9 +239,9 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
             <View class="px-4 pt-2">
               <Banner
                 tone="danger"
-                title="The gateway reported an error"
+                title={failed() ? "That didn't work" : 'The gateway reported an error'}
                 description={text()}
-                action={<Button label="Dismiss" size="sm" variant="ghost" onPress={() => dismissed.set(text())} />}
+                action={<Button label="Dismiss" size="sm" variant="ghost" onPress={() => (failed() ? failed.set(null) : dismissed.set(text()))} />}
               />
             </View>
           )}
@@ -244,7 +273,7 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
                   />
                 }
               >
-                <Transcript session={opened()} inset={dock() + keyboardFrame().height} class="absolute inset-0" testID="transcript" />
+                <Transcript session={opened()} inset={dock()} class="absolute inset-0" testID="transcript" />
               </If>
             )}
           </If>

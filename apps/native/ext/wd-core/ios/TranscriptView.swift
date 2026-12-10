@@ -125,6 +125,7 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
   private var bleed: CGFloat { typography.cell }
 
   private var dock: CGFloat = 0
+  private var keyboardFrame: CGRect?
 
   private let sticky = StickyStrip()
   private var stickyLine: (row: Int, key: String, line: TranscriptLine)?
@@ -155,6 +156,10 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     let tap = UITapGestureRecognizer(target: self, action: #selector(dismissKeyboard))
     tap.cancelsTouchesInView = false
     cv.addGestureRecognizer(tap)
+    // A terminal ends at a hard edge under the status line: no fade over the pinned prompt.
+    if #available(iOS 26.0, *) { cv.topEdgeEffect.isHidden = true }
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
     addSubview(cv)
     sticky.onTap = { [weak self] in self?.goToSticky() }
     addSubview(sticky)
@@ -166,17 +171,25 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     window?.endEditing(true)
   }
 
-  // What floats over the bottom of the transcript (the composer, a prompt card, the keyboard), from the view's bottom
-  // edge. The safe area under it is already in the adjusted inset, so only what stands above it is added.
+  // What the app floats over the bottom of the transcript (the composer, a prompt card), from the view's bottom edge
+  // or from the keyboard's top while it is up.
   func setDock(_ height: CGFloat) {
     guard height != dock else { return }
-    let keyboard = abs(height - dock) > 100
     dock = height
-    if keyboard, window != nil, !UIAccessibility.isReduceMotionEnabled {
-      UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) { self.applyDock() }
-    } else {
+    applyDock()
+  }
+
+  @objc private func keyboardChanged(_ note: Notification) {
+    guard let end = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else { return }
+    keyboardFrame = end
+    let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber)?.doubleValue ?? 0.25
+    let curve = (note.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? NSNumber)?.uintValue ?? 7
+    guard window != nil, duration > 0, !UIAccessibility.isReduceMotionEnabled else {
       applyDock()
+      return
     }
+    let options: UIView.AnimationOptions = [UIView.AnimationOptions(rawValue: curve << 16), .beginFromCurrentState]
+    UIView.animate(withDuration: duration, delay: 0, options: options) { self.applyDock() }
   }
 
   override func safeAreaInsetsDidChange() {
@@ -184,12 +197,28 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     applyDock()
   }
 
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    applyDock()
+  }
+
+  // The keyboard's part of the view, measured, not assumed: zero while it is down or the view is off screen.
+  private func keyboardOverlap() -> CGFloat {
+    guard let window, let frame = keyboardFrame else { return 0 }
+    let top = convert(frame, from: window.screen.coordinateSpace).minY
+    return min(bounds.height, max(0, bounds.maxY - top))
+  }
+
+  // The last row rests one line above whatever covers the bottom. UIKit adds its own share to the adjusted inset (the
+  // safe area); that share is read back, so the two never count the same points twice.
   private func applyDock() {
-    let above = max(0, dock - safeAreaInsets.bottom)
-    let bottom = typography.line + above
-    guard collectionView.contentInset.bottom != bottom else { return }
-    collectionView.contentInset.bottom = bottom
-    collectionView.verticalScrollIndicatorInsets.bottom = above
+    let cv = collectionView
+    let system = cv.adjustedContentInset.bottom - cv.contentInset.bottom
+    let covered = dock + keyboardOverlap()
+    let bottom = typography.line + max(0, covered - system)
+    guard cv.contentInset.bottom != bottom else { return }
+    cv.contentInset.bottom = bottom
+    cv.verticalScrollIndicatorInsets.bottom = max(0, covered - system)
   }
 
   func setSession(_ handle: UInt64) {
