@@ -78,6 +78,27 @@ test('the session header lists its More menu, which opens the info and context s
   await app.waitFor('No reading yet')
 })
 
+test('folds, filters and read marks are kept in the app storage, and a relaunch starts from them', async () => {
+  const network = {
+    'GET http://localhost:9999/v1/sessions': { body: { sessions: [lead] } },
+    'GET http://localhost:9999/v1/meta': { body: {} },
+  }
+  const app = await open('./App.tsx', { network })
+  await app.press('role:button[Add gateway]')
+  await app.type('label:Address', 'http://localhost:9999')
+  await app.press('role:button[Save]')
+  await app.press('label:app, unfolded')
+  await app.waitUntil(() => (app.storage()['sessions.config'] ?? '').includes('collapsedGroups'))
+  const config = JSON.parse(app.storage()['sessions.config']!) as { collapsedGroups: string[] }
+  expect(config.collapsedGroups.length).toBe(1)
+  await app.press('label:app, folded')
+  await app.press('WD-Lead')
+  await app.waitUntil(() => (app.storage()['sessions.marks'] ?? '{}') !== '{}')
+  const again = await open('./App.tsx', { network, storage: { 'sessions.config': JSON.stringify({ ...config, search: 'zzz' }) } })
+  await again.waitUntil(() => !again.storage()['sessions.config']!.includes('zzz'))
+  expect(again.storage()['sessions.config']).toContain('collapsedGroups')
+})
+
 test('a pasted pairing link fills the address and the key the gateway is asked with', async () => {
   const seen: string[] = []
   const answer = (request: StubRequest) => {

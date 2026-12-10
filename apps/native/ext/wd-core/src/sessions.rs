@@ -4,7 +4,7 @@
 
 use std::{cell::RefCell, rc::Rc, sync::Arc, time::Duration};
 
-use nsh_core::prelude::*;
+use nsh_core::{prelude::*, storage::Storage};
 use wd_native::{
     rest::calls::{
         get_session, list_sessions, meta, new_conversation, reroll_avatar, retire_agent, sleep_session, update_agent, AgentPatch, HttpCall,
@@ -23,14 +23,24 @@ struct Poll {
     list: Arc<SessionList>,
     started: RefCell<bool>,
     meta_read: RefCell<Vec<String>>,
+    saved: RefCell<(String, String)>,
 }
+
+// Folds, filters, order and read marks outlive the app, in the device's app storage.
+const CONFIG_KEY: &str = "sessions.config";
+const MARKS_KEY: &str = "sessions.marks";
 
 #[derive(Clone)]
 struct PollState(Rc<Poll>);
 
 impl Default for PollState {
     fn default() -> Self {
-        Self(Rc::new(Poll { list: SessionList::new(None, None), started: RefCell::new(false), meta_read: RefCell::new(Vec::new()) }))
+        let (config, marks) = (Storage::get_item(CONFIG_KEY), Storage::get_item(MARKS_KEY));
+        let list = SessionList::new(config.clone(), marks.clone());
+        list.set_search(String::new());
+        let saved = RefCell::new((config.unwrap_or_default(), marks.unwrap_or_default()));
+        save_into(&list, &saved);
+        Self(Rc::new(Poll { list, started: RefCell::new(false), meta_read: RefCell::new(Vec::new()), saved }))
     }
 }
 
@@ -318,6 +328,22 @@ fn redraw(probes: Vec<GatewayProbe>, loaded: bool) {
     let groups = list.groups(nsh_core::time::unix_ms() as f64).into_iter().map(group).collect();
     let filter = filter_view(&list, &probes);
     global::<SessionsView>().set(SessionsView { loaded, groups, probes, filter });
+    save(&list);
+}
+
+fn save(list: &SessionList) {
+    save_into(list, &poll().saved);
+}
+
+fn save_into(list: &SessionList, saved: &RefCell<(String, String)>) {
+    let mut saved = saved.borrow_mut();
+    let (config, marks) = (list.config_json(), list.marks_json());
+    if config != saved.0 && Storage::set_item(CONFIG_KEY, config.clone()).is_ok() {
+        saved.0 = config;
+    }
+    if marks != saved.1 && Storage::set_item(MARKS_KEY, marks.clone()).is_ok() {
+        saved.1 = marks;
+    }
 }
 
 fn redraw_now() {
