@@ -1,4 +1,5 @@
 import { Scroll, View } from 'nsh'
+import { platform } from 'os'
 import { nav } from '../nav'
 import { gateways } from '../store'
 import { Button, Empty, IconButton, Icon, ListRow, Page, Separator } from '../ui'
@@ -10,7 +11,12 @@ function add() {
 // The saved gateways: a row opens its editor, the + adds one.
 export function Gateways() {
   return (
-    <Page title="Gateways" onBack={() => nav.pop()} actions={<IconButton icon="plus" label="Add gateway" onPress={add} />}>
+    <Page
+      title="Gateways"
+      onBack={() => nav.pop()}
+      items={platform() === 'ios' ? [{ key: 'add', symbol: 'plus', label: 'Add gateway', onPress: add }] : undefined}
+      actions={platform() === 'ios' ? undefined : <IconButton icon="plus" label="Add gateway" onPress={add} />}
+    >
       <If
         when={gateways()?.length !== 0}
         else={

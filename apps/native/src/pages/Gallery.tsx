@@ -24,6 +24,7 @@ import {
   Switch,
 } from '../ui'
 import { Core, type Goal } from 'wd-core'
+import { platform } from 'os'
 import { nav } from '../nav'
 import { GoalSheet } from './Goal'
 import { PickerButton } from './Pickers'
@@ -73,12 +74,26 @@ export function Gallery() {
     <Page
       title="Gallery"
       onBack={() => nav.pop()}
+      items={
+        platform() === 'ios'
+          ? [
+              {
+                key: 'appearance',
+                symbol: dark() ? 'sun.max' : 'moon',
+                label: dark() ? 'Light appearance' : 'Dark appearance',
+                onPress: () => setColorScheme(dark() ? 'light' : 'dark'),
+              },
+            ]
+          : undefined
+      }
       actions={
-        <IconButton
-          icon={dark() ? 'sun' : 'moon'}
-          label={dark() ? 'Light appearance' : 'Dark appearance'}
-          onPress={() => setColorScheme(dark() ? 'light' : 'dark')}
-        />
+        platform() === 'ios' ? undefined : (
+          <IconButton
+            icon={dark() ? 'sun' : 'moon'}
+            label={dark() ? 'Light appearance' : 'Dark appearance'}
+            onPress={() => setColorScheme(dark() ? 'light' : 'dark')}
+          />
+        )
       }
     >
       <Scroll class="flex-1 bg-background" contentClass="gap-6 p-4 pb-[env(safe-area-inset-bottom)]">
