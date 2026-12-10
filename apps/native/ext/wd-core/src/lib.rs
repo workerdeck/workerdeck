@@ -4,6 +4,7 @@ use nsh_core::prelude::*;
 
 mod face;
 mod gateways;
+mod mcp;
 mod pickers;
 mod prompt;
 #[cfg(any(target_os = "android", test))]

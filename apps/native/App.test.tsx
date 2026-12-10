@@ -322,3 +322,43 @@ test('the goal sheet: a replaced goal opens prefilled, a refusal shows under the
   await app.waitUntil(() => !app.shows('id:goal-save'))
   expect(calls).toEqual(['All tests in packages/core pass | 5000012', 'All tests in packages/core pass | 5000012'])
 })
+
+test('the MCP servers sheet: a row opens its facts, an action answers the list and its refusal', async () => {
+  const server = (status: string) => ({
+    name: 'linear',
+    status,
+    tint: status === 'connected' ? 'connected' : 'failed',
+    tools: status === 'connected' ? '3 tools' : null,
+    facts: [{ label: 'Transport', value: 'http', alert: false }],
+    actions: ['reconnect', 'disable'],
+  })
+  const calls: string[] = []
+  const app = await open('./App.tsx', {
+    network: {
+      'GET http://localhost:9999/v1/sessions': { body: { sessions: [lead] } },
+      'GET http://localhost:9999/v1/meta': { body: {} },
+    },
+    modules: {
+      'wd-core': {
+        'Session.mcpServers': async () => ({ supported: true, sections: [{ title: 'Project', servers: [server('connected')] }], error: null }),
+        'Session.mcpAction': async (_handle: number, name: string, action: string) => {
+          calls.push(`${action} ${name}`)
+          return { supported: true, sections: [{ title: 'Project', servers: [server('failed')] }], error: 'Could not connect to linear' }
+        },
+      },
+    },
+  })
+  await app.press('role:button[Add gateway]')
+  await app.type('label:Address', 'http://localhost:9999')
+  await app.press('role:button[Save]')
+  await app.press('WD-Lead')
+  await app.waitFor('label:Message')
+  await app.press(`id:session-more >> nth=${app.count('id:session-more') - 1}`)
+  await app.press('MCP servers')
+  await app.waitFor('3 tools')
+  await app.press('id:mcp-linear')
+  await app.waitFor('Transport')
+  await app.press('id:mcp-reconnect')
+  await app.waitFor('Could not connect to linear')
+  expect(calls).toEqual(['reconnect linear'])
+})

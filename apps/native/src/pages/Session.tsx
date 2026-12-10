@@ -3,6 +3,7 @@ import { platform } from 'os'
 import { Session as Core, Sessions, type Meter, type SessionView } from 'wd-core'
 import { nav } from '../nav'
 import { GoalSheet } from './Goal'
+import { McpSheet } from './Mcp'
 import { ContextSheet, InfoSheet, UsageSheet, type Panel } from './Meters'
 import { pickerMenu, PickerButton } from './Pickers'
 import { PromptCard } from './Prompt'
@@ -99,6 +100,7 @@ const SHEETS = [
   { panel: 'context', label: 'Context', symbol: 'chart.pie', icon: 'circle' },
   { panel: 'usage', label: 'Usage', symbol: 'gauge', icon: 'history' },
   { panel: 'info', label: 'Session info', symbol: 'info.circle', icon: 'info' },
+  { panel: 'mcp', label: 'MCP servers', symbol: 'server.rack', icon: 'server' },
 ] as const
 
 // One session: the native transcript renderer over the Rust session worker, and a composer under it.
@@ -337,6 +339,9 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
               <ContextSheet open={panel() === 'context'} onClose={() => panel.set(null)} usage={v().usage} />
               <UsageSheet open={panel() === 'usage'} onClose={() => panel.set(null)} usage={v().usage} />
               <InfoSheet open={panel() === 'info'} onClose={() => panel.set(null)} title={props.title} facts={v().info} />
+              <If when={panel() === 'mcp'}>
+                <McpSheet open onClose={() => panel.set(null)} handle={v().handle} />
+              </If>
               <If when={panel() === 'goal' ? v().goals : null}>
                 {(caps) => (
                   <GoalSheet

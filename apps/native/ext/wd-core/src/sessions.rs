@@ -352,6 +352,15 @@ fn redraw_now() {
 }
 
 pub(crate) async fn call(record: &Record, call: HttpCall) -> Result<String, String> {
+    let (status, kind, body) = answer(record, call).await?;
+    match answer_error(status, kind.as_deref(), &body) {
+        Some(error) => Err(error),
+        None => Ok(body),
+    }
+}
+
+// The raw answer: status, content type and body; only a request that never got one fails.
+pub(crate) async fn answer(record: &Record, call: HttpCall) -> Result<(u16, Option<String>, String), String> {
     let mut request = HttpRequest::new(call.method, format!("{}{}", record.api(), call.path));
     if !record.auth_key.is_empty() {
         request = request.header("authorization", format!("Bearer {}", record.auth_key));
@@ -363,11 +372,8 @@ pub(crate) async fn call(record: &Record, call: HttpCall) -> Result<String, Stri
         request = request.header("content-type", "application/json").body(body.into_bytes());
     }
     let response = fetch(request).await?;
-    let body = response.text();
-    match answer_error(response.status(), response.header("content-type"), &body) {
-        Some(error) => Err(error),
-        None => Ok(body),
-    }
+    let kind = response.header("content-type").map(str::to_owned);
+    Ok((response.status(), kind, response.text()))
 }
 
 async fn poll_once() {

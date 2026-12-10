@@ -725,11 +725,16 @@ impl Worker {
     }
 }
 
+fn session_of(handle: u32) -> Result<(crate::gateways::Record, SessionView), String> {
+    let view = global::<Vec<SessionView>>().get().into_iter().find(|v| v.handle == handle).ok_or("That session is closed")?;
+    let record = crate::gateways::records().into_iter().find(|r| r.id == view.host_id).ok_or("That gateway is gone")?;
+    Ok((record, view))
+}
+
 // A goal call names the conversation on screen; the change comes back over the socket.
 async fn goal_call(handle: u32, make: impl FnOnce(&str, i64, &SessionView) -> Result<HttpCall, String>) -> Result<(), String> {
-    let view = global::<Vec<SessionView>>().get().into_iter().find(|v| v.handle == handle).ok_or("That session is closed")?;
+    let (record, view) = session_of(handle)?;
     let generation = i64::from(view.conversation.ok_or("The session is not attached")?);
-    let record = crate::gateways::records().into_iter().find(|r| r.id == view.host_id).ok_or("That gateway is gone")?;
     let request = make(&view.session_id, generation, &view)?;
     crate::sessions::call(&record, request).await.map(|_| ())
 }
@@ -968,6 +973,19 @@ impl Session {
     /// Pauses the goal, or resumes it.
     pub async fn pause_goal(handle: u32, paused: bool) -> Result<(), String> {
         goal_call(handle, |id, generation, _| Ok(pause_goal(id, paused, generation))).await
+    }
+
+    /// The session's MCP servers, read now.
+    pub async fn mcp_servers(handle: u32) -> Result<crate::mcp::McpList, String> {
+        let (record, view) = session_of(handle)?;
+        crate::mcp::servers(&record, &view, None).await
+    }
+
+    /// Runs `action` (`reconnect`, `enable`, `disable`) on a server; answers the list after it, its refusal included.
+    pub async fn mcp_action(handle: u32, server: String, action: String) -> Result<crate::mcp::McpList, String> {
+        let action = crate::mcp::action_of(&action).ok_or_else(|| format!("Unknown action {action}"))?;
+        let (record, view) = session_of(handle)?;
+        crate::mcp::servers(&record, &view, Some((server, action))).await
     }
 
     /// Clears the goal.
