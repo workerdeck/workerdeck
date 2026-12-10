@@ -23,8 +23,9 @@ import {
   Submenu,
   Switch,
 } from '../ui'
-import { Core } from 'wd-core'
+import { Core, type Goal } from 'wd-core'
 import { nav } from '../nav'
+import { GoalSheet } from './Goal'
 import { PickerButton } from './Pickers'
 import { PICKERS } from './PromptSamples'
 import { PromptSamples } from './PromptSamples'
@@ -47,7 +48,20 @@ function Section(props: { title: string; children: JSX.Element }) {
 }
 
 // Every ui control in its variants, sizes and states: review a control here before a feature uses it.
+const GOAL: Goal = {
+  text: 'All tests in packages/core pass',
+  state: 'active',
+  stateText: 'Active',
+  setBy: 'You',
+  tokensText: '12.0k of 50.0k',
+  timeText: null,
+  lastReason: null,
+  tokenBudget: 50000,
+  hint: null,
+}
+
 export function Gallery() {
+  const goal = signal(false)
   const name = signal('')
   const tried = signal(false)
   const live = signal(true)
@@ -76,6 +90,13 @@ export function Gallery() {
 
         <Section title="Model and mode">
           <PickerButton handle={0} pickers={PICKERS} />
+        </Section>
+
+        <Section title="Goal">
+          <Button label="Replace goal" variant="secondary" icon="target" onPress={() => goal.set(true)} testID="sample-goal" />
+          <If when={goal()}>
+            <GoalSheet open onClose={() => goal.set(false)} handle={0} caps={{ pause: true, budget: true }} replacing={GOAL} />
+          </If>
         </Section>
 
         <Section title="Buttons">

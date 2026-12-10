@@ -295,3 +295,30 @@ test('the model and mode sheet: a pick reaches the session and closes it, a grey
   await app.press('id:mode-default')
   expect(calls).toEqual(['model claude-haiku-5-5', 'effort null', 'mode default'])
 })
+
+test('the goal sheet: a replaced goal opens prefilled, a refusal shows under the field, a save closes it', async () => {
+  const calls: string[] = []
+  const app = await open('./App.tsx', {
+    modules: {
+      'wd-core': {
+        'Session.setGoal': async (_handle: number, text: string, budget: string) => {
+          calls.push(`${text} | ${budget}`)
+          if (calls.length === 1) {
+            throw new Error('The token budget must be at least 1000')
+          }
+        },
+      },
+    },
+  })
+  await app.press('id:more >> nth=1')
+  await app.press('Gallery')
+  await app.press('id:sample-goal')
+  await app.waitUntil(() => app.value('id:goal-text') === 'All tests in packages/core pass')
+  expect(app.value('id:goal-budget')).toBe('50000')
+  await app.type('id:goal-budget', '12k')
+  await app.press('id:goal-save')
+  await app.waitFor('The token budget must be at least 1000')
+  await app.press('id:goal-save')
+  await app.waitUntil(() => !app.shows('id:goal-save'))
+  expect(calls).toEqual(['All tests in packages/core pass | 5000012', 'All tests in packages/core pass | 5000012'])
+})

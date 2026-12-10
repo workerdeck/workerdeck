@@ -351,7 +351,7 @@ fn redraw_now() {
     redraw(view.probes, view.loaded);
 }
 
-async fn call(record: &Record, call: HttpCall) -> Result<String, String> {
+pub(crate) async fn call(record: &Record, call: HttpCall) -> Result<String, String> {
     let mut request = HttpRequest::new(call.method, format!("{}{}", record.api(), call.path));
     if !record.auth_key.is_empty() {
         request = request.header("authorization", format!("Bearer {}", record.auth_key));

@@ -173,6 +173,10 @@ export const lucide = {
       d: 'm16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551',
     },
   ],
+  pause: [
+    { tag: 'rect', x: 14, y: 3, width: 5, height: 18, rx: 1 },
+    { tag: 'rect', x: 5, y: 3, width: 5, height: 18, rx: 1 },
+  ],
   pencil: [
     {
       tag: 'path',
@@ -187,6 +191,7 @@ export const lucide = {
       d: 'M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z',
     },
   ],
+  play: [{ tag: 'path', d: 'M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z' }],
   plus: [
     { tag: 'path', d: 'M5 12h14' },
     { tag: 'path', d: 'M12 5v14' },
@@ -275,6 +280,11 @@ export const lucide = {
     { tag: 'path', d: 'M20 12h2' },
     { tag: 'path', d: 'm6.34 17.66-1.41 1.41' },
     { tag: 'path', d: 'm19.07 4.93-1.41 1.41' },
+  ],
+  target: [
+    { tag: 'circle', cx: 12, cy: 12, r: 10 },
+    { tag: 'circle', cx: 12, cy: 12, r: 6 },
+    { tag: 'circle', cx: 12, cy: 12, r: 2 },
   ],
   terminal: [
     { tag: 'path', d: 'M12 19h8' },

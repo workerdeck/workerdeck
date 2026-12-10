@@ -24,7 +24,9 @@ use tokio_tungstenite::tungstenite::{
     Message, client::IntoClientRequest, http::HeaderValue, protocol::WebSocketConfig,
 };
 use wd_native::{
-    rest::calls::{GENERATION_HEADER, session_request_path},
+    rest::GoalCapabilities as CoreGoalCaps,
+    rest::calls::{GENERATION_HEADER, HttpCall, clear_goal, pause_goal, session_request_path, set_goal},
+    vm::goal::{GOAL_HOLDS_ENGINE_HINT, goal_dialog_input},
     vm::gateway::{host_image_base64, normalize_base_url, result_image_path, socket_url},
 };
 use wdffi::{Changed, ConnectionState, Effect, Metrics, Session as Core, SessionUsageView, Severity};
@@ -72,6 +74,8 @@ enum Ui {
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct SessionView {
     pub handle: u32,
+    pub host_id: String,
+    pub session_id: String,
     /// The session's title, once the gateway named it.
     pub title: Option<String>,
     /// `connecting`, `live`, `reconnecting`, `offline` or `unreachable`.
@@ -103,6 +107,31 @@ pub struct SessionView {
     pub conversation: Option<u32>,
     /// The session's facts for its info sheet, label and value.
     pub info: Vec<Fact>,
+    /// What the engine's goals take; `null` when it has none or the session cannot change one now.
+    pub goals: Option<GoalCaps>,
+    pub goal: Option<Goal>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct GoalCaps {
+    pub pause: bool,
+    pub budget: bool,
+}
+
+/// The session's goal, spelled out by the core.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct Goal {
+    pub text: String,
+    /// `active`, `paused`, `blocked`, `met`, `failed` or `limited`.
+    pub state: String,
+    pub state_text: String,
+    pub set_by: String,
+    pub tokens_text: Option<String>,
+    pub time_text: Option<String>,
+    pub last_reason: Option<String>,
+    pub token_budget: Option<f64>,
+    /// Said under an active goal that keeps the engine awake.
+    pub hint: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
@@ -646,7 +675,32 @@ impl Worker {
                 ("Directory", chrome.cwd.clone()),
                 ("Gateway", Some(self.base.clone())),
             ];
-            view.info = facts.into_iter().filter_map(|(label, value)| Some(Fact { label: label.into(), value: value? })).collect();
+            let goal = chrome.goal.as_ref();
+            let goal_facts = [
+                ("Goal", goal.map(|g| g.text.clone())),
+                ("Goal state", goal.map(|g| g.state_text.clone())),
+                ("Goal set by", goal.map(|g| g.set_by.clone())),
+                ("Goal tokens", goal.and_then(|g| g.tokens_text.clone())),
+                ("Goal time", goal.and_then(|g| g.time_text.clone())),
+            ];
+            view.info = facts
+                .into_iter()
+                .chain(goal_facts)
+                .filter_map(|(label, value)| Some(Fact { label: label.into(), value: value? }))
+                .collect();
+            let open = chrome.enabled && !chrome.historical && chrome.conversation.is_some();
+            view.goals = chrome.goals.filter(|_| open).map(|g| GoalCaps { pause: g.pause, budget: g.budget });
+            view.goal = chrome.goal.map(|g| Goal {
+                state: format!("{:?}", g.state).to_lowercase(),
+                text: g.text,
+                state_text: g.state_text,
+                set_by: g.set_by,
+                tokens_text: g.tokens_text,
+                time_text: g.time_text,
+                last_reason: g.last_reason,
+                token_budget: g.token_budget.map(|n| n as f64),
+                hint: g.holds_engine.then(|| GOAL_HOLDS_ENGINE_HINT.to_owned()),
+            });
             view.pickers = crate::pickers::pickers(&self.core, chrome.model_label, chrome.mode_label);
         }
         if changed.prompt || changed.chrome {
@@ -669,6 +723,15 @@ impl Worker {
             let _ = self.ui.unbounded_send(Ui::View(view));
         }
     }
+}
+
+// A goal call names the conversation on screen; the change comes back over the socket.
+async fn goal_call(handle: u32, make: impl FnOnce(&str, i64, &SessionView) -> Result<HttpCall, String>) -> Result<(), String> {
+    let view = global::<Vec<SessionView>>().get().into_iter().find(|v| v.handle == handle).ok_or("That session is closed")?;
+    let generation = i64::from(view.conversation.ok_or("The session is not attached")?);
+    let record = crate::gateways::records().into_iter().find(|r| r.id == view.host_id).ok_or("That gateway is gone")?;
+    let request = make(&view.session_id, generation, &view)?;
+    crate::sessions::call(&record, request).await.map(|_| ())
 }
 
 #[derive(Clone, Default)]
@@ -779,7 +842,13 @@ impl Session {
         let base = normalize_base_url(&record.base_url);
         let core = Core::new(0, true, nonce(), DEFAULT_METRICS, None, Some(format!("{base} {session_id}")));
         let (tx, rx) = unbounded_channel();
-        let view = SessionView { handle, connection: "connecting".into(), ..SessionView::default() };
+        let view = SessionView {
+            handle,
+            host_id: host_id.clone(),
+            session_id: session_id.clone(),
+            connection: "connecting".into(),
+            ..SessionView::default()
+        };
         set_view(view.clone());
         let mut worker = Worker {
             handle,
@@ -882,5 +951,27 @@ impl Session {
     /// Reconnects now instead of waiting for the next attempt.
     pub fn reconnect(handle: u32) {
         act(handle, |core| core.reconnect_now());
+    }
+
+    /// Sets the goal, or replaces it; `budget` is the token budget field's text ("" for none). Answers why it was
+    /// refused, as a sentence.
+    pub async fn set_goal(handle: u32, text: String, budget: String) -> Result<(), String> {
+        goal_call(handle, |id, generation, view| {
+            let caps = view.goals.as_ref().map(|g| CoreGoalCaps { pause: g.pause, budget: g.budget });
+            let shown = view.goal.as_ref().and_then(|g| g.token_budget).map(|n| n as u64);
+            let input = goal_dialog_input(&text, &budget, shown, caps)?;
+            Ok(set_goal(id, &input, generation))
+        })
+        .await
+    }
+
+    /// Pauses the goal, or resumes it.
+    pub async fn pause_goal(handle: u32, paused: bool) -> Result<(), String> {
+        goal_call(handle, |id, generation, _| Ok(pause_goal(id, paused, generation))).await
+    }
+
+    /// Clears the goal.
+    pub async fn clear_goal(handle: u32) -> Result<(), String> {
+        goal_call(handle, |id, generation, _| Ok(clear_goal(id, generation))).await
     }
 }

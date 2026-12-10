@@ -2,6 +2,7 @@ import { cleanup, nativeComponent, signal, Text, View, type HeaderItem, type JSX
 import { platform } from 'os'
 import { Session as Core, Sessions, type Meter, type SessionView } from 'wd-core'
 import { nav } from '../nav'
+import { GoalSheet } from './Goal'
 import { ContextSheet, InfoSheet, UsageSheet, type Panel } from './Meters'
 import { pickerMenu, PickerButton } from './Pickers'
 import { PromptCard } from './Prompt'
@@ -175,6 +176,35 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
     }
   }
   const attached = () => handle() !== null && view() !== null
+  const goalCall = async (call: (opened: number) => Promise<void>) => {
+    const opened = handle()
+    if (opened === null) {
+      return
+    }
+    try {
+      await call(opened)
+    } catch (error) {
+      failed.set(String(error))
+    }
+  }
+  // Set (or Replace) stays in the menu from the first frame; Pause, Resume and Clear follow the goal.
+  const goalItems = () => {
+    const v = view()
+    const goal = v?.goal ?? null
+    const open = goal !== null && goal.state !== 'met'
+    const pausable = !!v?.goals?.pause && (goal?.state === 'active' || goal?.state === 'paused')
+    return [
+      { label: open ? 'Replace goal' : 'Set goal', symbol: 'target', icon: 'target' as const, disabled: !v?.goals, onSelect: () => panel.set('goal') },
+      ...(pausable
+        ? [
+            goal!.state === 'active'
+              ? { label: 'Pause goal', symbol: 'pause', icon: 'pause' as const, disabled: false, onSelect: () => void goalCall((h) => Core.pauseGoal(h, true)) }
+              : { label: 'Resume goal', symbol: 'play', icon: 'play' as const, disabled: false, onSelect: () => void goalCall((h) => Core.pauseGoal(h, false)) },
+          ]
+        : []),
+      ...(goal && v?.goals ? [{ label: 'Clear goal', symbol: 'xmark.circle', icon: 'circle-x' as const, disabled: false, onSelect: () => void goalCall(Core.clearGoal) }] : []),
+    ]
+  }
   const items = (): HeaderItem[] => {
     const opened = handle()
     const v = view()
@@ -184,6 +214,7 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
       label: 'More',
       menu: [
         { label: 'New conversation', symbol: 'square.and.pencil', disabled: !card()?.canNewConversation, onSelect: () => void act('new-conversation') },
+        ...goalItems().map(({ icon: _, ...item }) => item),
         ...SHEETS.map((item) => ({ label: item.label, symbol: item.symbol, disabled: v === null, onSelect: () => panel.set(item.panel) })),
         { label: 'Delete agent', symbol: 'trash', destructive: true, disabled: !card()?.agentId, onSelect: () => void act('delete') },
       ],
@@ -221,6 +252,9 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
           </If>
           <Menu label="More" trigger={(open) => <IconButton icon="ellipsis" label="More" selected={open()} testID="session-more" />}>
             <MenuItem label="New conversation" icon="pencil" disabled={!card()?.canNewConversation} onSelect={() => void act('new-conversation')} />
+            <Each of={goalItems()} key={(item) => item.label}>
+              {(item) => <MenuItem label={item().label} icon={item().icon} disabled={item().disabled} onSelect={item().onSelect} />}
+            </Each>
             <Each of={SHEETS} key={(item) => item.panel}>
               {(item) => <MenuItem label={item().label} icon={item().icon} disabled={!view()} onSelect={() => panel.set(item().panel)} />}
             </Each>
@@ -303,6 +337,17 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
               <ContextSheet open={panel() === 'context'} onClose={() => panel.set(null)} usage={v().usage} />
               <UsageSheet open={panel() === 'usage'} onClose={() => panel.set(null)} usage={v().usage} />
               <InfoSheet open={panel() === 'info'} onClose={() => panel.set(null)} title={props.title} facts={v().info} />
+              <If when={panel() === 'goal' ? v().goals : null}>
+                {(caps) => (
+                  <GoalSheet
+                    open
+                    onClose={() => panel.set(null)}
+                    handle={v().handle}
+                    caps={caps()}
+                    replacing={v().goal && v().goal!.state !== 'met' ? v().goal! : null}
+                  />
+                )}
+              </If>
             </>
           )}
         </If>

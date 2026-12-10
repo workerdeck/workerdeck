@@ -2,7 +2,7 @@ import { Scroll, Text, View } from 'nsh'
 import type { Bar, Fact, Usage } from 'wd-core'
 import { Badge, Empty, SectionHeader, Sheet } from '../ui'
 
-export type Panel = 'context' | 'usage' | 'info'
+export type Panel = 'context' | 'usage' | 'info' | 'goal'
 
 const FILL: Record<string, string> = { warning: 'bg-warning', error: 'bg-danger' }
 
