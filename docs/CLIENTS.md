@@ -1692,12 +1692,17 @@ far:
   the chrome). The profile's own plan reading (`GET /v1/profiles` -> `set_profiles`) is not fetched yet, so the windows
   are the transcript's.
   `SessionView.usage` and `info` carry the same reading spelled out for the Context, Usage and Session info sheets
-  (`src/pages/Meters.tsx`), opened from the header's More menu and the rings. New conversation and Delete agent are
-  listed there but off: wd-core has no call for them yet.
+  (`src/pages/Meters.tsx`), opened from the header's More menu and the rings. New conversation and Delete agent
+  go through `Sessions.act` on the session's card (delete asks first, then pops); leaving the screen marks the card
+  read with `SessionView.conversation` and `items`. The meters refresh with the chrome and with every transcript
+  change outside a replay, since a turn's cost lands after the status that ends it.
 - The composer floats: the transcript fills the page and the dock (prompt card, composer) lies over its bottom.
-  `Session.tsx` measures the dock and passes `inset` (dock plus keyboard height) to `wd.transcript`, whose
-  `setDock` turns it into the collection view's bottom inset less the safe area UIKit already adds. A tap on the
-  transcript ends editing; a drag takes the keyboard down (`keyboardDismissMode = .interactive`).
+  `Session.tsx` measures the dock and passes its height as `inset` to `wd.transcript`; the view adds the keyboard's
+  overlap itself (`keyboardWillChangeFrame`, converted into its own coordinates) and subtracts whatever UIKit already
+  put into the adjusted inset, read back, never assumed: a first cut that did the sum in TSX from `keyboardFrame()` and
+  the safe area came out one home indicator short with the keyboard up. A tap on the transcript ends editing; a drag
+  takes the keyboard down (`keyboardDismissMode = .interactive`). The top scroll edge effect is off (iOS 26), so rows
+  do not fade under the pinned prompt.
 - Transcript pictures load per box as rows mount: Swift calls `wd_transcript_image(handle, request, …)`, the worker
   resolves the tool-result or host path, nsh `fetch` brings the bytes with the gateway's key (a `/fs/read` answer is
   decoded through `host_image_base64`), and `wd_transcript_image_done` hands them to a shared `NSCache` on main. The

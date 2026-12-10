@@ -99,6 +99,8 @@ pub struct SessionView {
     pub timing: Option<String>,
     pub meters: Meters,
     pub usage: Usage,
+    /// The conversation on screen, for the list's read mark.
+    pub conversation: Option<u32>,
     /// The session's facts for its info sheet, label and value.
     pub info: Vec<Fact>,
 }
@@ -636,9 +638,7 @@ impl Worker {
             view.queued = chrome.queued;
             view.busy = chrome.busy;
             view.enabled = chrome.enabled;
-            let reading = self.core.usage(wall_ms());
-            view.usage = usage(&reading);
-            view.meters = meters(reading);
+            view.conversation = chrome.conversation.and_then(|n| u32::try_from(n).ok());
             let facts = [
                 ("Agent", chrome.agent_name.clone()),
                 ("Session", Some(self.session_id.clone())),
@@ -655,6 +655,11 @@ impl Worker {
         if changed.progress || changed.transcript {
             view.replay = self.core.replay_progress().map(|p| if p.target > 0 { p.seq as f64 / p.target as f64 } else { 0.0 });
             view.items = self.core.item_count();
+        }
+        if changed.chrome || (changed.transcript && view.replay.is_none()) {
+            let reading = self.core.usage(wall_ms());
+            view.usage = usage(&reading);
+            view.meters = meters(reading);
         }
         if view.timing.is_none() && view.connection == "live" && view.replay.is_none() && view.items > 0 {
             view.timing = Some(format!("{:.2} s", self.started.elapsed().as_secs_f64()));

@@ -140,8 +140,9 @@ the `inset` prop tells it how much the dock and the keyboard cover.
 | Protocol error | A danger `Banner` appears above the transcript, no motion; Dismiss removes it | Same |
 | A turn starts or ends with an empty field | Send turns into Stop and back: the arrow and the square cross-fade and scale (0.5 to 1), `base` ease-in-out | Instant |
 | Composer press (attach, Send, Stop) | Icon button press (see Gallery); the glass reacts to the touch on iOS 26 | Wash only |
-| Keyboard shows or hides | The dock rides the keyboard inset (the platform's keyboard curve); the safe-area padding under the composer drops while the keyboard is up; the transcript's bottom inset follows in 250ms ease-out and a pinned tail stays in view | Inset changes at once |
+| Keyboard shows or hides | The dock rides the keyboard inset (the platform's keyboard curve); the safe-area padding under the composer drops while the keyboard is up; the transcript's bottom inset follows on the keyboard's own duration and curve and a pinned tail stays in view | Inset changes at once |
 | Transcript dragged or tapped with the keyboard up | A drag takes the keyboard down with the finger (`interactive`), a tap dismisses it | Platform's |
+| New conversation, Delete agent in More | Delete asks in a platform alert (`confirm`), then the page pops; a failure shows the danger `Banner` | Same |
 | Send | The field clears at once; the prompt appears in the transcript when the gateway echoes it | Same |
 
 ## Motion inventory: prompt card (step (d), prompts)
