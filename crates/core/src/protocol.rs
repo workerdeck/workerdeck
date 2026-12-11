@@ -251,6 +251,7 @@ pub struct UserMessage {
     pub uuid: Option<String>,
     pub attachments: Option<Arc<Value>>,
     pub origin: Option<Arc<Value>>,
+    pub author: Option<Arc<Value>>,
     pub shell: Option<Arc<Value>>,
     pub patch: Option<Arc<Value>>,
 }
@@ -312,7 +313,7 @@ pub enum Body {
     ConversationReset { agent_reason: Option<String>, sdk_session_id: Option<String> },
     ContextCompacted(Compaction),
     PermissionRequested(Arc<Value>),
-    PermissionResolved(String),
+    PermissionResolved { request_id: String, behavior: Option<String>, author: Option<Arc<Value>> },
     ToolOutput { tool_use_id: String, tail: String },
     ExecutionDispatched { execution_id: String, backend: Option<String> },
     ExecutionResult { execution_id: String, text: String, logs: Option<Vec<String>> },
@@ -460,6 +461,8 @@ struct RawEvent<'a> {
     attachments: Option<&'a RawValue>,
     #[serde(borrow, default)]
     origin: Option<&'a RawValue>,
+    #[serde(borrow, default)]
+    author: Option<&'a RawValue>,
     #[serde(borrow, default)]
     shell: Option<&'a RawValue>,
     #[serde(borrow, default)]
@@ -646,6 +649,7 @@ fn decode_body(ty: &str, raw: RawEvent) -> Option<Body> {
                 uuid: raw.uuid.0,
                 attachments: object(raw.attachments),
                 origin: object(raw.origin),
+                author: object(raw.author),
                 shell: object(raw.shell),
                 patch: object(raw.patch),
             }))
@@ -806,7 +810,11 @@ fn decode_cold(ty: &str, e: &Value) -> Option<Body> {
             request.get("id")?.as_str()?;
             Body::PermissionRequested(request)
         }
-        "permission_resolved" => Body::PermissionResolved(text(e, "requestId")?),
+        "permission_resolved" => Body::PermissionResolved {
+            request_id: text(e, "requestId")?,
+            behavior: text(e, "behavior"),
+            author: e.get("author").filter(|author| author.is_object()).cloned().map(Arc::new),
+        },
         "tool_output" => Body::ToolOutput { tool_use_id: text(e, "toolUseId")?, tail: text(e, "tail")? },
         "execution_dispatched" => Body::ExecutionDispatched {
             execution_id: text(e, "executionId")?,

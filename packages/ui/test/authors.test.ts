@@ -23,6 +23,20 @@ describe('othersAuthors', () => {
     expect(othersAuthors(plain, toby)).toBe(plain)
   })
 
+  it("keeps only someone else's approval answer", () => {
+    const tool = (id: string, author: typeof toby): TranscriptItem => ({
+      kind: 'tool_call',
+      id,
+      name: 'Bash',
+      input: {},
+      parentToolUseId: null,
+      status: 'settled',
+      answeredBy: { author, behavior: 'allow' },
+    })
+    const shown = othersAuthors([tool('a', toby), tool('b', ruli)], toby)
+    expect(shown.map((item) => (item.kind === 'tool_call' ? item.answeredBy?.author : undefined))).toEqual([undefined, ruli])
+  })
+
   it('gives a person the same tone every time', () => {
     expect(personTone(ruli)).toBe(personTone({ name: 'Other name', login: 'ruli@example.com' }))
   })

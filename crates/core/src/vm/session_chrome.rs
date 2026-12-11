@@ -193,11 +193,12 @@ mod tests {
             execution_id: None,
             backend: None,
             logs: None,
+            answered_by: None,
         }))
     }
 
     fn prompt() -> Item {
-        Item::User { id: "u".into(), text: "go".into(), parent_tool_use_id: None, attachments: None, origin: None }
+        Item::User { id: "u".into(), text: "go".into(), parent_tool_use_id: None, attachments: None, origin: None, author: None }
     }
 
     #[test]

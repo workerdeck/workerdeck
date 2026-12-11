@@ -77,12 +77,13 @@ pub fn canonical(value: &Value) -> Option<Value> {
 fn item(item: &Item) -> Value {
     let mut out = Map::new();
     match item {
-        Item::User { id, text, parent_tool_use_id, attachments, origin } => {
+        Item::User { id, text, parent_tool_use_id, attachments, origin, author } => {
             out.insert("kind".into(), json!("user"));
             out.insert("id".into(), json!(id.as_ref()));
             out.insert("text".into(), json!(text.as_ref()));
             put(&mut out, "attachments", attachments.as_deref().and_then(canonical));
             put(&mut out, "origin", origin.as_deref().and_then(canonical));
+            put(&mut out, "author", author.as_deref().and_then(canonical));
             put(&mut out, "parentToolUseId", parent_tool_use_id.as_deref().map(Value::from));
         }
         Item::AssistantText { id, text, streaming, parent_tool_use_id } => {
@@ -136,6 +137,7 @@ fn item(item: &Item) -> Value {
             put(&mut out, "executionId", call.execution_id.as_deref().map(Value::from));
             put(&mut out, "backend", call.backend.as_deref().map(Value::from));
             put(&mut out, "logs", call.logs.as_ref().map(|logs| json!(logs.as_ref())));
+            put(&mut out, "answeredBy", call.answered_by.as_deref().and_then(canonical));
             put(&mut out, "liveTail", call.live_tail.as_deref().map(Value::from));
         }
         Item::TurnResult { id, subtype, is_error, duration_ms, total_cost_usd, cost_usd, errors } => {

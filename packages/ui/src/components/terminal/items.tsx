@@ -260,6 +260,13 @@ export function ToolRow({ item }: { item: ToolCallItem }) {
                 {elapsed}
               </Ink>
             ) : null}
+            {item.answeredBy ? (
+              <Ink tone="faint">
+                {' '}
+                · {item.answeredBy.behavior === 'allow' ? 'allowed' : 'denied'} by{' '}
+                <Ink tone={personTone(item.answeredBy.author)}>{item.answeredBy.author.name}</Ink>
+              </Ink>
+            ) : null}
             {title && open ? <Ink tone="faint"> · {item.name}</Ink> : null}
             {item.backend && item.backend !== 'server' ? <Ink tone="faint"> · {item.backend}</Ink> : null}
           </Row>

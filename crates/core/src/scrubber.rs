@@ -466,6 +466,7 @@ mod tests {
             execution_id: None,
             backend: None,
             logs: None,
+            answered_by: None,
         }))
     }
 

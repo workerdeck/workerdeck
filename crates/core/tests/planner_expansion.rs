@@ -35,6 +35,7 @@ fn tool(id: &str, name: &str, parent: Option<&str>, input: Value, status: ToolCa
         execution_id: None,
         backend: None,
         logs: None,
+        answered_by: None,
     }
 }
 
@@ -59,7 +60,7 @@ fn nested_text(id: &str, body: &str, parent: &str) -> Item {
 }
 
 fn user(id: &str, body: &str, parent: Option<&str>) -> Item {
-    Item::User { id: id.into(), text: body.into(), parent_tool_use_id: parent.map(Into::into), attachments: None, origin: None }
+    Item::User { id: id.into(), text: body.into(), parent_tool_use_id: parent.map(Into::into), attachments: None, origin: None, author: None }
 }
 
 fn thinking(id: &str, body: &str, parent: &str) -> Item {

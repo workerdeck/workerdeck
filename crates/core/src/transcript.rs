@@ -77,6 +77,7 @@ pub struct ToolCall {
     pub execution_id: Option<Str>,
     pub backend: Option<Str>,
     pub logs: Option<Arc<Vec<String>>>,
+    pub answered_by: Option<Arc<Value>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -114,6 +115,7 @@ pub enum Item {
         parent_tool_use_id: Option<Str>,
         attachments: Option<Arc<Value>>,
         origin: Option<Arc<Value>>,
+        author: Option<Arc<Value>>,
     },
     AssistantText {
         id: Str,
@@ -676,6 +678,7 @@ pub fn apply_event(state: &mut TranscriptState, event: Event) {
                                 parent_tool_use_id: payload.parent_tool_use_id.as_deref().map(Str::from),
                                 attachments: payload.attachments.clone(),
                                 origin: payload.origin.clone(),
+                                author: payload.author.clone(),
                             };
                             upsert(&mut state.items, item);
                         }
@@ -730,6 +733,7 @@ pub fn apply_event(state: &mut TranscriptState, event: Event) {
                             execution_id: None,
                             backend: None,
                             logs: None,
+                            answered_by: None,
                         }));
                         upsert(&mut state.items, item);
                     }
@@ -803,8 +807,23 @@ pub fn apply_event(state: &mut TranscriptState, event: Event) {
             });
         }
         Body::PermissionRequested(request) => state.pending_approvals.push(request),
-        Body::PermissionResolved(id) => {
-            state.pending_approvals.retain(|request| request.get("id").and_then(Value::as_str) != Some(id.as_str()));
+        Body::PermissionResolved { request_id, behavior, author } => {
+            let tool_use_id = state
+                .pending_approvals
+                .iter()
+                .find(|request| request.get("id").and_then(Value::as_str) == Some(request_id.as_str()))
+                .and_then(|request| request.get("toolUseId").and_then(Value::as_str).map(str::to_owned));
+            state.pending_approvals.retain(|request| request.get("id").and_then(Value::as_str) != Some(request_id.as_str()));
+            if let (Some(author), Some(behavior), Some(tool_use_id)) = (author, behavior, tool_use_id) {
+                let answered = Arc::new(serde_json::json!({ "author": *author, "behavior": behavior }));
+                for item in state.items.iter_mut() {
+                    if let Item::ToolCall(call) = item
+                        && *call.id == *tool_use_id
+                    {
+                        Arc::make_mut(call).answered_by = Some(answered.clone());
+                    }
+                }
+            }
         }
         Body::ToolOutput { tool_use_id, tail } => {
             let target = state.items.iter_mut().find(|item| matches!(item, Item::ToolCall(call) if *call.id == *tool_use_id));

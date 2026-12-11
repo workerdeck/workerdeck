@@ -23,6 +23,11 @@ export function othersAuthors(items: TranscriptItem[], you: MessageAuthor | unde
       const { author: _own, ...rest } = item
       changed[index] = rest
     }
+    if (item.kind === 'tool_call' && item.answeredBy && (you === undefined || sameAuthor(item.answeredBy.author, you))) {
+      changed ??= items.slice()
+      const { answeredBy: _own, ...rest } = item
+      changed[index] = rest
+    }
   })
   return changed ?? items
 }

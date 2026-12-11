@@ -160,6 +160,24 @@ describe('transcript reducer', () => {
     expect(resolved.pendingApprovals).toHaveLength(0)
   })
 
+  it('stamps who answered an approval on its tool row', () => {
+    seq = 0
+    const request = { id: 'req-1', toolName: 'Bash', input: { command: 'ls' }, toolUseId: 'tool-1' }
+    const ben = { name: 'Ben' }
+    const state = run(initialTranscriptState, [
+      {
+        type: 'assistant_message',
+        message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tool-1', name: 'Bash', input: { command: 'ls' } }] },
+        parentToolUseId: null,
+        uuid: 'a1',
+      },
+      { type: 'permission_requested', request },
+      { type: 'permission_resolved', requestId: 'req-1', behavior: 'allow', resolvedBy: 'client', author: ben },
+    ])
+    const tool = state.items.find((item) => item.kind === 'tool_call')
+    expect(tool?.kind === 'tool_call' ? tool.answeredBy : undefined).toEqual({ author: ben, behavior: 'allow' })
+  })
+
   it('accumulates thinking deltas and supersedes them with the full message', () => {
     seq = 0
     const state = run(initialTranscriptState, [

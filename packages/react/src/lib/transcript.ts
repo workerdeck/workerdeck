@@ -73,6 +73,8 @@ export type TranscriptItem =
       backend?: ToolExecutionBackend
       logs?: string[]
       liveTail?: string
+      // The person who answered its approval, when the gateway names people.
+      answeredBy?: { author: MessageAuthor; behavior: 'allow' | 'deny' }
     }
   | {
       kind: 'turn_result'
@@ -734,9 +736,17 @@ export function applyEvent(state: TranscriptState, event: SessionEvent): Transcr
     }
 
     case 'permission_resolved': {
+      const pendingApprovals = base.pendingApprovals.filter((r) => r.id !== event.requestId)
+      const toolUseId = base.pendingApprovals.find((r) => r.id === event.requestId)?.toolUseId
+      const author = event.author
+      if (!author || toolUseId === undefined) {
+        return { ...base, pendingApprovals }
+      }
+      const answeredBy = { author, behavior: event.behavior }
       return {
         ...base,
-        pendingApprovals: base.pendingApprovals.filter((r) => r.id !== event.requestId),
+        pendingApprovals,
+        items: base.items.map((item) => (item.kind === 'tool_call' && item.id === toolUseId ? { ...item, answeredBy } : item)),
       }
     }
 
