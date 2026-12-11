@@ -140,6 +140,7 @@ fn session_list(fn_name: &str, a: &Args) -> Value {
         "toggleMemberPinned" => out(sl::toggle_member_pinned(&a.get(0), &a.get(1))),
         "isMemberPinned" => out(sl::is_member_pinned(&a.get(0), &a.get(1))),
         "teamView" => out(sl::team_view(&a.get(0), &a.get(1), a.str(2).as_deref())),
+        "foldedRows" => out(sl::folded_rows(&serde_json::from_value::<Vec<SessionRow>>(a.raw(0)["rows"].clone()).unwrap())),
         "groupFoldSummary" => out(sl::group_fold_summary(&serde_json::from_value::<Vec<SessionRow>>(a.raw(0)["rows"].clone()).unwrap())),
         "stepChips" => {
             let steps: Vec<wd_native::vm::steps::FoldStep> = a.get(0);

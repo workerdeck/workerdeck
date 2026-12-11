@@ -29,6 +29,7 @@ import {
   teamView,
   toggleTeamExpanded,
   groupSummary,
+  foldedRows,
   isGroupCollapsed,
   toggleGroupCollapsed,
   toggleStepsExpanded,
@@ -531,6 +532,14 @@ describe('agent teams in the list', () => {
   it('gives a team its most urgent state', () => {
     const [group] = groupRows(all, DEFAULT_VIEW_CONFIG)
     expect(group!.rows[0]!.teamState).toBe('attention')
+  })
+
+  it('keeps drawing what needs a person in a folded group, a team by its lead, until it no longer does', () => {
+    const [group] = groupRows(all, DEFAULT_VIEW_CONFIG)
+    expect(foldedRows(group!).map((r) => r.info.id)).toEqual(['s-lead'])
+    const settled = agentRow('s-pip', { id: 'P', name: 'Pip', lead: 'A', team: 'Atlas', order: 1 })
+    const [calm] = groupRows([lead, settled, juno, solo, oneOff], DEFAULT_VIEW_CONFIG)
+    expect(foldedRows(calm!)).toEqual([])
   })
 
   it('keeps the lead as a dimmed context row when a filter matches only a member', () => {

@@ -1,4 +1,4 @@
-import { DEFAULT_VIEW_CONFIG, ENGINE_CAPABILITIES, sessionState, unseenCount } from '@workerdeck/protocol'
+import { DEFAULT_VIEW_CONFIG, ENGINE_CAPABILITIES, sessionState, teamState, unseenCount } from '@workerdeck/protocol'
 import type {
   AgentInfo,
   HostProject,
@@ -616,6 +616,17 @@ const SESSION_LIST: VmCase[] = [
     calls: [
       [TEAM.members!, config({ states: ['attention'] })],
       [[...TEAM.members!, ...ROWS], config({ states: ['ended'] })],
+    ],
+  },
+  {
+    module: 'session-list',
+    name: 'folded-rows',
+    fn: 'foldedRows',
+    calls: [
+      [{ rows: ROWS }],
+      [{ rows: [] }],
+      [{ rows: pick('s-solo-0004') }],
+      [{ rows: [{ ...BY_ID.get('s-lead-0001')!, members: pick('s-review-02', 's-art-0003'), teamState: teamState(pick('s-review-02', 's-art-0003')) }] }],
     ],
   },
   {

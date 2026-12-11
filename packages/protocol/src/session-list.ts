@@ -731,6 +731,12 @@ export function groupFoldSummary(group: Pick<SessionGroup, 'rows'>): { text: str
   return parts.length ? { text: parts.join(' · '), attention: summary.attention } : undefined
 }
 
+// What a folded group still draws: the units that need a person (a team by its lead, whose Auto view shows the
+// member). The Team Auto rule, list-wide; a unit goes back into the fold once it no longer needs anyone.
+export function foldedRows(group: Pick<SessionGroup, 'rows'>): SessionRow[] {
+  return group.rows.filter((row) => unitState(row) === 'attention')
+}
+
 export type FoldableStep = { key: string; fold: FoldableStepKind; state: 'done' | 'running' | 'failed' | 'pending' }
 
 export type StepChip = {

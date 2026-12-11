@@ -911,6 +911,11 @@ pub struct GroupFoldSummary {
 }
 
 // A folded group heading's reading: "2 need you · 1 working · 3 unread", None when there is nothing to say.
+// What a folded group still draws: the units that need a person (a team by its lead), the Team Auto rule list-wide.
+pub fn folded_rows(rows: &[SessionRow]) -> Vec<SessionRow> {
+    rows.iter().filter(|row| unit_state(row) == SessionState::Attention).cloned().collect()
+}
+
 pub fn group_fold_summary(rows: &[SessionRow]) -> Option<GroupFoldSummary> {
     let summary = group_summary(rows);
     let parts: Vec<String> = [

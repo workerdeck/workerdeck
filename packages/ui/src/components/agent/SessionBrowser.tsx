@@ -19,6 +19,7 @@ import {
   toggleMemberPinned,
   toggleTeamExpanded,
   expandedStepsOf,
+  foldedRows,
   isGroupCollapsed,
   orderGroups,
   isWorktreesOpen,
@@ -300,6 +301,7 @@ export function SessionBrowser({
   const groupDrag = drag.active?.kind === 'group'
   const sessionDrag = drag.active?.kind === 'session' ? drag.active : undefined
   const folded = (group: SessionGroup) => groupDrag || (!group.earlier && isGroupCollapsed(config, group))
+  const drawnRows = (group: SessionGroup, hidden: boolean) => (!hidden ? group.rows : groupDrag ? [] : foldedRows(group))
   const headingDrag = (group: SessionGroup): HTMLAttributes<HTMLElement> => {
     if (sessionDrag) {
       return {}
@@ -470,9 +472,9 @@ export function SessionBrowser({
                 <div {...drag.box(groupDragKey(group))} className={cn('flex flex-col gap-1 rounded-md', LIFTED)}>
                   {heading(group)}
                   {rollout(group, hidden)}
-                  {hidden || group.rows.length === 0 ? null : (
+                  {drawnRows(group, hidden).length === 0 ? null : (
                     <div data-drag-fold="" className="flex flex-col gap-1">
-                      {group.rows.map((row) => {
+                      {drawnRows(group, hidden).map((row) => {
                         const key = sessionKey(row)
                         if (!row.members?.length) {
                           return (
