@@ -207,7 +207,7 @@ export class GatewaysViewProvider extends WebviewViewHost<GatewaysToHost, HostTo
     const pair = this.#mesh[hostId]?.pairs.find((p) => p.gatewayId === gatewayId)
     const label = pair ? `${pair.name} (${pair.gatewayId})` : gatewayId
     const confirmed = await vscode.window.showWarningMessage(
-      `Unpair ${label} from ${host.name}? Agents on the two gateways stop seeing each other, and pairing again needs a new link.`,
+      `Unpair ${label} from ${host.name}? Agents on the two gateways can no longer message or peek at each other. Team links across them stay and show as unavailable until the gateways pair again, which needs a new pairing link.`,
       { modal: true },
       'Unpair',
     )
