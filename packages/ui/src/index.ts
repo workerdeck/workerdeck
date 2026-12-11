@@ -37,6 +37,7 @@ export { TerminalTranscript, Transcript, type TerminalTranscriptProps, type Tran
 export { TerminalSurface, type TerminalSurfaceProps } from './components/terminal/surface.tsx'
 export { TerminalPermissionPrompt, type TerminalPermissionPromptProps } from './components/terminal/PermissionPrompt.tsx'
 export { TerminalShellProposalPrompt, type TerminalShellProposalPromptProps } from './components/terminal/ShellProposalPrompt.tsx'
+export { TerminalAgentCreatePrompt, type TerminalAgentCreatePromptProps } from './components/terminal/AgentCreatePrompt.tsx'
 export { TerminalQuestionPrompt, type TerminalQuestionPromptProps } from './components/terminal/QuestionPrompt.tsx'
 export { TerminalDiff } from './components/terminal/diff.tsx'
 export { Band, Blank, Ink, Row, type RowProps, type Tone } from './components/terminal/row.tsx'

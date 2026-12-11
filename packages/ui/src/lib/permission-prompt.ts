@@ -1,4 +1,5 @@
-import type { PermissionRequest } from '@workerdeck/protocol'
+import type { AgentCreateProposal, PermissionRequest } from '@workerdeck/protocol'
+import { agentCreateProposalOf, agentCreateTitle } from './agent-create.ts'
 import { planFromRequest } from './plan-request.ts'
 import { shellRequestPayload, shellRequestTitle, type ShellRequestPayload } from './shell-request.ts'
 
@@ -14,6 +15,7 @@ export type PermissionChoice = {
 export type PermissionPromptModel = {
   plan?: string
   shell?: ShellRequestPayload
+  agent?: AgentCreateProposal
   heading: string
   question: string
   description?: string
@@ -40,6 +42,21 @@ export function permissionPromptModel(request: PermissionRequestLike): Permissio
         { key: 'stop', button: 'Stop the turn', option: 'No, and stop the turn', danger: true },
       ],
       denyPlaceholder: 'What should change? (optional) - the agent keeps planning and reads this',
+    }
+  }
+  const agent = plan || shell ? undefined : agentCreateProposalOf(request)
+  if (agent) {
+    return {
+      agent,
+      heading: agentCreateTitle(agent),
+      question: 'Create this agent and send it the prompt?',
+      ...context,
+      choices: [
+        { key: 'allow', button: 'Create', option: 'Yes, create it' },
+        { key: 'deny', button: "Don't create", option: 'No, and tell the lead why' },
+        { key: 'stop', button: "Don't create & stop", option: 'No, and stop the turn', danger: true },
+      ],
+      denyPlaceholder: 'Reason (optional) - the lead reads this',
     }
   }
   if (shell?.kind === 'propose') {

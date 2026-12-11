@@ -3,6 +3,8 @@ import { parseUserQuestions, type PermissionRequest } from '@workerdeck/protocol
 import { TerminalPermissionPrompt } from '../terminal/PermissionPrompt.tsx'
 import { TerminalShellProposalPrompt } from '../terminal/ShellProposalPrompt.tsx'
 import { shellProposalOf } from '../../lib/shell-request.ts'
+import { TerminalAgentCreatePrompt } from '../terminal/AgentCreatePrompt.tsx'
+import { agentCreateProposalOf } from '../../lib/agent-create.ts'
 import { TerminalQuestionPrompt } from '../terminal/QuestionPrompt.tsx'
 import { TerminalSurface } from '../terminal/surface.tsx'
 import type { TerminalAffordances } from '../terminal/affordances.tsx'
@@ -38,6 +40,9 @@ export function ApprovalPrompts({ requests, fontSize, lineHeight, affordances, h
           }
           if (shellProposalOf(request)) {
             return <TerminalShellProposalPrompt key={request.id} request={request} onApprove={onApprove} onDeny={onDeny} />
+          }
+          if (agentCreateProposalOf(request)) {
+            return <TerminalAgentCreatePrompt key={request.id} request={request} onApprove={onApprove} onDeny={onDeny} />
           }
           const isQuestion = request.toolName === 'AskUserQuestion' && parseUserQuestions(request.input).length > 0
           return isQuestion ? (
