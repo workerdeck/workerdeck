@@ -880,6 +880,15 @@ server option carries `canConnect`, `claudeExecutable`, `codexExecutable`, `code
 `defaults.sharing` on a profile, are refused with the reason (`lib/removed-fields.ts`); peers follow scope and
 `teamReaches` only.
 
+**The mesh** (paired gateways) is the `mesh` option: `{ identity, pairs }` (the CLI passes `loadGatewayIdentity` and
+`createFileMeshPairStore` over the state dir, plus `rename` and `publicUrl`). Routes, all operator: `POST /v1/mesh/pair
+{ link }`, `POST /v1/mesh/join` (the far side of pairing, called with the link's key), `GET /v1/mesh/pairs` (no
+secrets, link state), `DELETE /v1/mesh/pairs/:gatewayId`, `GET /v1/mesh/rows` (the cached fan-out as `MeshRow`s),
+`GET|PATCH /v1/gateway { name }`; `GatewayMeta` carries `gatewayId` and `name` for operators. The link is the
+`GET /v1/mesh` upgrade. Methods: `list`, `peek`, `send`, `join`, `leave`, `isMember`, `reset`, `goal`, plus the
+`unpair` frame. Remote peers are addressed `gatewayId:sessionId`; `WorkerServer.mesh` and `WorkerServer.peers` expose
+the service and the directory. The rules are in `docs/GOTCHAS.md` § The mesh.
+
 **Agents** (named sessions) live in `services/agents.ts` (`AgentService`: the in-memory identity
 index over an `AgentStore`, keyed by the session id, the decorator, the one-level team rule, name
 suggestions), `services/agent-store.ts` (memory and JSON-file stores, `agentStore` option; the CLI

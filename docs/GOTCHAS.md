@@ -1908,11 +1908,9 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
   anything joining a member, and self-leading, as 409s whose `error` is drawn as the drop tooltip,
   so the strings are UI copy. A team is only "some agent has `lead` = me"; there is no team record.
   Every top-level agent is a lead; there is no lead role.
-- **Teams live on one gateway.** The relay's cross-gateway teams (invitations, rosters, vouches,
-  `remoteLead`, `remoteMembers`, `pendingJoin`) were removed in 5.0 (Mesh phase 3, step 4).
-  `runTeamMove` and `teamDropRefusal` refuse a drop across gateways with `CROSS_GATEWAY_TEAMS`
-  until paired gateways bring them back. A stored record that still carries the removed fields
-  loads as it is (unknown fields are kept, never read); the store migration is its own step.
+- **Teams span paired gateways through the mover's gateway** (§ The mesh). `PATCH /agents/:id { lead:
+  "gatewayId:agentId" }` on the member's gateway runs `joinRemoteLead`; the lead's gateway records
+  `remoteMembers` on the lead. `hasMembers` counts them, so a lead with only remote members still cannot join.
 - **The peers rule is `teamReaches(from.agent, to.agent)` after the scope rule**, a pure function in
   `protocol`. Refusals read as "no such session", the scope rule's posture. `qualifyAgent` stays
   for gateway-qualified ids (`gateway:agentId`), which the mesh compares across gateways.
@@ -1989,8 +1987,8 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
 
 ## Dialed links (`server/src/lib/link.ts`)
 
-The relay was removed in 5.0; `connectLink` is the dialing half of its connection, kept for paired
-gateways. `docs/ARCHITECTURE.md` §Across gateways has the shape.
+The relay was removed in 5.0; `connectLink` is the dialing half of its connection and `acceptLink`
+the accepting half, both used by the mesh. `docs/ARCHITECTURE.md` §Across gateways has the shape.
 
 - **A config that still carries `relay` refuses to start**, naming the file (`resolveInstanceConfig`
   in the CLI), and `createWorkerServer` throws on a `relay` option (`RELAY_REMOVED`). No migration.
@@ -2006,6 +2004,40 @@ gateways. `docs/ARCHITECTURE.md` §Across gateways has the shape.
   ping every 15 s with the drop at two missed intervals: a half-open socket clears within about 45 s.
 - **Every pending request fails on a drop** (`LinkUnavailableError`); `generation()` counts
   welcomes, so a caller can tell an answer from a connection that is gone.
+- **An inbound request is answered on the socket it arrived on, or not at all.** A reconnect while
+  the handler runs drops the answer: the new connection may reuse the id for an unrelated request.
+
+## The mesh (`server/src/mesh/`, `/v1/mesh`)
+
+Paired gateways (MESH.md 5.3/5.4): `gateway.json` holds the identity, `mesh.json` (0600) the pairs,
+`MeshService` the links, `mesh/local.ts` this gateway's answers. Absent `mesh` option, no mesh.
+
+- **A pair secret is a `mesh` principal, valid on the `/v1/mesh` upgrade only.** Any other request
+  carrying `x-workerdeck-gateway` plus a valid secret gets 403 before the host's authenticator runs.
+  The pairing link's operator key is spent on one `POST /v1/mesh/join` and never stored.
+- **Exactly one side dials, decided at pairing and stored as `dial`.** The side holding the other's
+  url dials; when both do, the smaller `gatewayId`. Two dialers would replace each other forever.
+- **A second link for a pair replaces the first (generation + 1)**; frames from a replaced link are
+  refused, and its pending requests fail.
+- **Three outcomes, never conflated.** `MeshUnreachableError`: nothing was sent (pair offline).
+  `LinkUnavailableError` after the send: outcome unknown, reported to the model as such and never
+  retried (`OUTCOME_UNKNOWN`). A plain `Error`: the far side refused, with its reason.
+- **Every inbound frame is re-checked on the target gateway** from its own records
+  (`meshTargetReaches`: its edges are authoritative, the sender's exposure and lead are attested),
+  and once more on the woken runner inside `deliver`. Peer guards apply unchanged; the rate key and
+  the hop chain use the qualified sender id `gatewayId:sessionId`.
+- **`list` answers for the asking gateway, not per session**; the asker filters per sender with
+  `meshReaches` (teammates always, otherwise both exposed, `full` both for send). It is fanned out
+  with a 1.5 s timeout and a 3 s cache, falling back to the last answer.
+- **Joins reserve the mover** (`reserveJoining`): while it asks, it neither joins nor is joined
+  locally, and the lead's gateway refuses a lead that is joining. Simultaneous mutual joins therefore
+  both refuse. An unknown join outcome sends `leave` best effort; the mover stays unjoined.
+- **Reconcile clears an edge only on an authoritative `no` / `unknown-agent`**, on every link up and
+  every 5 minutes; silence clears nothing. `isMember` answers `no` while either agent is joining.
+- **Leaving is announced, never awaited.** A lead change, release or retire sends `leave` to the
+  other gateway; reconcile repairs a lost one.
+- **`/v1/mesh/rows` de-qualifies this gateway's own ids** so a remote member's `lead` matches the
+  local lead row; stored `remoteMembers` whose rows are missing come back `online: false`.
 
 ## Remote mode (`tailscale serve`)
 
