@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import WebSocket from 'ws'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { EngineAdapter, SessionRunnerConfig } from '@workerdeck/core'
 import { ENGINE_CAPABILITIES, type AgentInfo, type ProfileEngine, type ProfileInfo, type SessionInfo } from '@workerdeck/protocol'
 import {

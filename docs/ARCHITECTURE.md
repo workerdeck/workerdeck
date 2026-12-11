@@ -325,15 +325,15 @@ A gateway session's id is stable for its whole life, and every session has one d
 `SessionRecord` (`services/session-records.ts`) from create on, written and read back before the
 runner registers:
 
-- `owner` and `scope`, on every session;
+- `scope`, on every session;
 - `requested`, what the next conversation starts from (Edit settings, `PATCH /sessions/:id
   { config }`, writes here, and so do the composer's WS `set_permission_mode`/`set_model`, which also switch the
   running conversation), and `running`, what the current one runs with;
 - `conversation`, the current conversation number n, from 1, never reused;
 - `runtime`, the dormant or live record (`SessionParkManager` writes it through an adapter);
 - `conversations[]`, one history entry per ended conversation: engine, profile, engine home, cwd,
-  engine conversation id (or a provider snapshot), title, cost, times, and the `auth` (owner,
-  scope) frozen at its end;
+  engine conversation id (or a provider snapshot), title, cost, times, and the `auth` (scope)
+  frozen at its end;
 - `cut`, `pendingPrompt` and `startFailed` while a conversation is being started.
 
 **The conversation cut** ends n and starts n+1 under the same id: "New conversation" (`POST
@@ -513,15 +513,9 @@ published at all, which operations it accepts) and the relay's rules (default de
 `allow` grants `send` and `peek`; optional `scope.projects`). The relay stamps the sender half of
 every request from the authenticated connection, so a gateway cannot speak for another.
 
-**Owners** are labels for the party an agent answers to (a person or an organisation), never
-credentials. Each session and agent carries one, resolved from its profile (or the gateway's
-`--owner`, or its one enrolled owner) and persisted on the agent. The relay enrolls the set each
-gateway may claim (`enroll <name> --owners a,b`) and drops anything outside it. One peer rule
-(`peerOps` in `protocol`) answers list, send and peek for every pair, locally and across the
-relay: same-owner pairs follow the team rule, different owners meet only through a team or as two
-**shared** independent leads (a card and messages, never a peek). Sharing is set per agent,
-Private by default, with a per-gateway default and ceiling (`--agent-sharing`). The relay is
-trusted: the gateways' checks stop other gateways' false claims, not a lying relay
+One peer rule (`peerOps` in `protocol`) answers list, send, peek and reset for every pair, locally and across
+the relay: scope, then the team rule. There are no owners and no sharing (removed in 5.0). The relay still
+enrolls each gateway under an owner it checks team frames against. The relay is trusted: the gateways' checks stop other gateways' false claims, not a lying relay
 (`docs/GOTCHAS.md` §Relay).
 
 Design choices that stand until real use argues otherwise. The transport is WebSocket with JSON
@@ -537,7 +531,7 @@ the sender's gateway and only a remote session's id and title travel into the en
 ## Agents and teams
 
 An **agent** is a named session: the session's record plus an identity row (`AgentInfo`: name,
-avatar, sharing, team) in the agent index (`agents.json`) under the **same id**.
+avatar, team) in the agent index (`agents.json`) under the **same id**.
 The record owns everything about conversations, so naming changes none of it: an agent cuts, wakes
 and sleeps like any session, and `SessionInfo.agent` (`AgentRef`) is decoration. An unnamed session
 is a plain card with no avatar. `POST /agents` and `POST /sessions { agent }` create a named session
@@ -551,7 +545,7 @@ sessions.
 
 A **team** is a lead and the agents whose `lead` names it, one level deep. Teams gate peer
 messaging: a member reaches only its lead and teammates, and nobody outside a team reaches its
-members. A team may span gateways (and owners). Then **the lead's gateway owns the canonical
+members. A team may span gateways. Then **the lead's gateway owns the canonical
 roster** (epoch and revision, sent on `team.status`), and **the member's gateway owns that
 agent's consent and current binding** (the join's op, which nothing read from a lead ever sets).
 Authorization needs both, plus local policy: a member is published to the relay only once its

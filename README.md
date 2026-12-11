@@ -222,9 +222,7 @@ stay in step, because there is one ordered, seq-numbered stream and everything r
   adds an agent there with a name, and an agent keeps it until it is deleted. Drag one agent onto another to form a team (one level
   deep): members sit under their lead in every client, reach only their lead and teammates through the peer tools, and sleep
   when idle (`--agent-sleep-after`, 15 minutes by default). `#` in the composer finds an agent by
-  name. Over a relay a team can span machines and owners: every agent answers to an owner
-  (`--owner`, per profile, enrolled with `--owners`), and agents of different owners meet only in a
-  team or as two agents marked Shared (`--agent-sharing`; Private by default).
+  name. Over a relay a team can span machines.
 - **Projects, not folder basenames.** A `.workerdeck.json` at the root of a repo gives it a name
   and an icon, found by an ancestor walk from the session's cwd - so a list of sessions reads as
   a list of projects: grouped by project, and filterable by one. The gateway resolves it

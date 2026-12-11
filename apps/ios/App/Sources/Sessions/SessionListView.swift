@@ -29,7 +29,6 @@ struct SessionListView: View {
   @State private var pendingDelete: ListItem?
   @State private var history: ConversationsTarget?
   @State private var pendingDiscard: PendingDiscard?
-  @State private var pendingCrossing: Crossing?
   @State private var dragging: ListDragSession?
   // Where the dragged card lands, as the core resolved it; the list draws its gap there.
   @State private var dropTarget: ListDragTarget?
@@ -45,12 +44,6 @@ struct SessionListView: View {
     self.defaults = defaults
   }
 
-  // A team move between two owners, waiting on the person: the lead's name and owner, and the move itself.
-  private struct Crossing {
-    let lead: String
-    let owner: String
-    let run: () -> Void
-  }
   /// The search bar is shown on request, like the dashboard's; closing it
   /// clears the query, so a hidden search can never be what empties the list.
   @State private var searchOpen = false
@@ -288,19 +281,6 @@ struct SessionListView: View {
         history = nil
         path.append(route)
       }
-    }
-    .alert(
-      "Join another owner's team?",
-      isPresented: Binding(get: { pendingCrossing != nil }, set: { if !$0 { pendingCrossing = nil } })
-    ) {
-      Button("Join") {
-        pendingCrossing?.run()
-        pendingCrossing = nil
-      }
-      Button("Cancel", role: .cancel) { pendingCrossing = nil }
-    } message: {
-      Text(
-        "\(pendingCrossing?.lead ?? "This lead") belongs to \(pendingCrossing?.owner ?? "another owner"). Its team will be able to message and read this agent.")
     }
     .alert(
       "Something went wrong",
@@ -668,14 +648,8 @@ struct SessionListView: View {
 
   private func apply(_ drop: ListDrop, to source: ListItem, sections: [ListSection], model: SessionListModel) {
     switch drop {
-    case .team(let leadSessionId, let leadAgentId, let order, let siblings, let crossOwner, let confirmOwner):
-      let move = { Task { await model.teamMove(source, leadAgentId: leadAgentId, order: order, siblings: siblings, crossOwner: crossOwner) } }
-      if let owner = confirmOwner {
-        let lead = sections.flatMap(\.items).first { $0.sessionId == leadSessionId && $0.row.hostId == source.row.hostId }
-        pendingCrossing = Crossing(lead: lead?.row.agent ?? "This lead", owner: owner) { _ = move() }
-      } else {
-        _ = move()
-      }
+    case .team(_, let leadAgentId, let order, let siblings):
+      Task { await model.teamMove(source, leadAgentId: leadAgentId, order: order, siblings: siblings) }
     case .leave:
       Task { await model.leave(source) }
     case .nothing:
@@ -803,13 +777,7 @@ struct SessionListView: View {
       Menu {
         ForEach(leads, id: \.agentId) { lead in
           Button(lead.name) {
-            if let owner = model.crossedOwner(row, into: lead) {
-              pendingCrossing = Crossing(lead: lead.name, owner: owner) {
-                Task { await model.join(row, lead: lead, crossOwner: true) }
-              }
-            } else {
-              Task { await model.join(row, lead: lead) }
-            }
+            Task { await model.join(row, lead: lead) }
           }
         }
       } label: {
@@ -833,21 +801,6 @@ struct SessionListView: View {
         Task { await model.dissolve(row) }
       } label: {
         Label("Dissolve team", systemImage: "person.2.slash")
-      }
-    }
-    if agent != nil, !row.row.member, let hostId = row.hostUUID {
-      if row.row.shared {
-        Button {
-          Task { await model.setSharing(row, .private) }
-        } label: {
-          Label("Make private", systemImage: "lock")
-        }
-      } else if model.agentSeed(for: hostId)?.allowShared == true {
-        Button {
-          Task { await model.setSharing(row, .shared) }
-        } label: {
-          Label("Share with other owners", systemImage: "globe")
-        }
       }
     }
     if let target = ConversationsTarget(row) {

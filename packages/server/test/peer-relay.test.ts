@@ -42,7 +42,6 @@ async function gateway(
   await relay.reload()
   const registry = new SessionRegistry()
   const projects = new ProjectInfoService({ decorate: (info) => (agents[info.id] ? { ...info, agent: agents[info.id] } : info) })
-  let link: RelayLink | undefined
   const service = createPeerService({
     refs: { registry },
     projects,
@@ -84,7 +83,6 @@ async function gateway(
     () => {},
     () => handler,
   )
-  link = created
   cleanups.push(() => created.close())
   const published = runners.filter(
     (runner) =>

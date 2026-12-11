@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
-import type { AttachmentInput, EngineAdapter, SendMessageOptions, SessionRunnerConfig } from '@workerdeck/core'
+import type { AttachmentInput, EngineAdapter, SendMessageOptions } from '@workerdeck/core'
 import { ENGINE_CAPABILITIES, type AgentInfo, type ProfileInfo, type SessionInfo } from '@workerdeck/protocol'
 import {
   createFileAgentStore,
@@ -514,7 +514,7 @@ describe('review probes', () => {
 
   it('refuses owner, sharing and crossOwner on every create and edit door with a reason, writing nothing', async () => {
     const dir = await fixture.stateDir()
-    const { server, base } = await gateway(dir)
+    const { base } = await gateway(dir)
     const session = await createNamed(base, 'Wren')
     const removed = /owners and agent sharing were removed in WorkerDeck 5\.0/
     const refusals = [

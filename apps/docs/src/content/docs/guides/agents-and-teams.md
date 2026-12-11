@@ -5,7 +5,7 @@ order: 14
 ---
 
 An **agent** is a session with a name. Every session keeps one id for its whole life; an agent
-adds an identity to that session: a name, an avatar, its team and its sharing, kept by the gateway in `<state-dir>/agents.json`. An agent's id is its session's id.
+adds an identity to that session: a name, an avatar and its team, kept by the gateway in `<state-dir>/agents.json`. An agent's id is its session's id.
 The clients create agents only, and an agent keeps its name until it is deleted; plain unnamed
 sessions come from the API, embedded hosts and job runs.
 
@@ -75,9 +75,8 @@ name to open that member. A member whose new conversation failed to start gets a
 A row leaves the strip as soon as its reason clears.
 
 Teams also scope peer messaging: a member reaches only its lead and teammates, and nobody outside
-the team reaches a member. With a [relay](/workerdeck/docs/guides/cross-gateway-peers/) a team can
-span gateways, and agents of different owners meet only in a team or as two shared agents (see
-[Owners](/workerdeck/docs/guides/cross-gateway-peers/#owners-sharing-a-relay-with-colleagues)).
+the team reaches a member. Inside one gateway every top-level session reaches every other. With a
+[relay](/workerdeck/docs/guides/cross-gateway-peers/) a team can span gateways.
 In the composer, `#` finds an agent by its name.
 
 ### One repository, one persona per folder
@@ -95,12 +94,6 @@ file. The change applies from the agent's next session start or wake. Claude Cod
 not follow an `@`-import that points outside the session's folder (for example
 `@../../docs/CONVENTIONS.md`) unless you approve it, with or without this setting, and Codex
 does not follow imports at all, so keep shared text inside each member's folder.
-
-## Private and shared
-
-An agent is Private unless you choose Shared in *New agent* or its `⋯` menu. Sharing only matters
-toward other owners: a shared agent is listed for their shared agents, which can message it but
-never peek at it. Sharing is set on the lead; members are never shared on their own.
 
 ## Status
 

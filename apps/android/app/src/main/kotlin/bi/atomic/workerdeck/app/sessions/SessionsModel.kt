@@ -248,7 +248,7 @@ class SessionsModel(app: Application) : AndroidViewModel(app) {
     fun fleet(hostId: String, sessionId: String): List<FleetMember> = list.fleet(hostId, sessionId)
 
     // Nil seed until the gateway has said it runs agents.
-    fun canCreateAgent(hostId: String): Boolean = list.agentSeed(hostId, null, null) != null
+    fun canCreateAgent(hostId: String): Boolean = list.agentSeed(hostId, null) != null
 
     // The form seeds itself from the list's gateway meta, so it is built here.
     fun createModel(hostId: String, cwd: String): CreateModel? {
@@ -275,18 +275,10 @@ class SessionsModel(app: Application) : AndroidViewModel(app) {
 
     fun teamLeads(row: ListRow): List<TeamLead> = list.teamLeads(row.hostId, row.sessionId)
 
-    // The lead's owner when it differs from the row's; the gateway refuses a cross-owner join without `crossOwner`.
-    fun crossedOwner(row: ListRow, lead: TeamLead): String? {
-        val mine = row.owner ?: return null
-        val theirs = lead.owner ?: return null
-        return theirs.takeIf { it != mine }
-    }
-
     // An agent moves under the lead; an unnamed session never joins a team.
-    fun join(row: ListRow, lead: TeamLead, crossOwner: Boolean = false) {
+    fun join(row: ListRow, lead: TeamLead) {
         val agentId = row.agentId ?: return
-        val crossing = if (crossOwner) true else null
-        act(row, "Could not join the team") { it.perform(updateAgentCall(agentId, AgentPatch(lead = TextEdit.Set(lead.agentId), crossOwner = crossing))) }
+        act(row, "Could not join the team") { it.perform(updateAgentCall(agentId, AgentPatch(lead = TextEdit.Set(lead.agentId)))) }
     }
 
     fun leave(row: ListRow) {

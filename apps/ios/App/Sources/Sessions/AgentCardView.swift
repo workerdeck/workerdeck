@@ -52,12 +52,6 @@ struct SessionCard: View {
         if let badge = row.modelBadge, let label = row.modelLabel {
           ModelBadgeView(badge: badge, name: label, mark: row.mark, tinted: row.markTinted, size: 13)
         }
-        if row.shared {
-          Image(systemName: "globe")
-            .font(.system(size: 10))
-            .foregroundStyle(ListPalette.fg4)
-            .accessibilityLabel("Shared with other owners")
-        }
         status
           .font(ListType.label())
           .tracking(ListType.tracking * ListType.labelSize)

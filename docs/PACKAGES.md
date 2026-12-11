@@ -905,17 +905,9 @@ hang off `routes/profiles.ts` as `/profiles/:name/account{,/connect,/complete}`;
 server option carries `canConnect`, `claudeExecutable`, `codexExecutable`, `codexWaitMs` and a
 `pty` override. Rules in `docs/GOTCHAS.md` §Profile accounts.
 
-**Owners** resolve in `services/owners.ts` (`OwnerService`: profile `owner`, the `owner` server
-option, the relay's sole enrolled owner; `multi()` when more than one is configured). The result is
-stamped on the runner config (durable host-only key `owner`), the session record and a named
-session's index row; nothing re-resolves a stamped owner. A relay-defaulted owner is read (`ownerFor`, `defaultOwner`) but
-never stamped (`forProfile`, `stampOwner`). `routes/owners.ts` is the operator-only
-`POST /owners/rename`, over `AgentService.renameOwner`, `SessionParkManager.renameOwner` and
-`withOwnerRenamed` on each session record under its lifecycle lock with parking wakes fenced (live runner,
-stored config and index row move in the same step), then parking's pass (a rename, so past
-conversations' frozen owner follows; a `to` that already names someone merges the two).
-The record is the owner authority: a startup stamp on the index lands on the record too
-(`adoptIndexOwners`), and a record that already has one puts it back on the index.
+**No owners, no sharing** (5.0, Mesh phase 3 step 1): `owner`, `sharing` and `crossOwner` on a request, and `owner` or
+`defaults.sharing` on a profile, are refused with the reason (`lib/removed-fields.ts`); peers follow scope and
+`teamReaches` only.
 
 **Agents** (named sessions) live in `services/agents.ts` (`AgentService`: the in-memory identity
 index over an `AgentStore`, keyed by the session id, the decorator, the one-level team rule, name
@@ -1354,9 +1346,7 @@ definite refusal (an HTTP answer below 500) withdraws its own invitation by the 
 (`withdrawInvitation`, a conditional `DELETE ?invite=`); an unknown join leaves it open (an invite
 that got no answer is reported as `state: 'unknown'` with no id, so nothing is withdrawn), and the
 host offers `withdrawTeamInvitation` as the next action, which a committed join answers with 409.
-Across gateways the invitation carries the mover's owner (`plan.mover.owner`), else the lead's
-gateway expects its own owner and refuses the join; `plan.crossOwner` carries the person's
-confirmation on one gateway. `teamMoveMessage` is the sentence both hosts show.
+`teamMoveMessage` is the sentence both hosts show.
 ## `packages/react`
 
 **Queued messages.** A `user_message` echo with `queued: true` (sent behind a running turn) draws a user item with
@@ -2090,10 +2080,7 @@ slides from where the pointer left it. Rules that bite: hit-testing reads layout
 pointer over no row keeps the last answer, so moving the spacer can never flip its own decision
 back; a join leaves the spacer where it was for the same reason. Reordering exists only where an
 order is stored: project heading order and team order; a top-level card never reorders. Escape cancels;
-the click that ends a drag is swallowed. Two owners are a question, not a
-refusal: `crossOwnerDrop(dragged, lead, relays)` (owner from `info.owner`, else the row's relay
-`owner`, `rowOwner`) tells the host to confirm before it moves. A shared top-level agent
-(`AgentRef.shared`) draws a globe after its name; the owner shows only in the name's tooltip. `AgentHeading` is the panel title
+the click that ends a drag is swallowed. `AgentHeading` is the panel title
 for an agent (avatar, name, LEAD or team, `conversation n` from `AgentRef.conversation`, the
 record's current conversation, sent from the second on). A card whose own state is
 `attention` fills with `--row-attention` (a lead never fills for its team: a member that needs a person is always
@@ -2140,7 +2127,7 @@ out; the dashboard never scopes, so it never sees it.
 A rename and a team move draw at once (`useHeldEdits`, `lib/held-edits.ts`): the browser holds the edited
 fields over the incoming `rows` until the list shows them, the row is gone, or 15 s pass, so a host's
 callback stays fire-and-forget and a failure surfaces as the host's own error plus a revert. A move holds
-only when it stays on one gateway and one owner, because a cross-owner confirmation can still refuse it.
+only when it stays on one gateway.
 **New conversation** in a card menu has
 two gates: the row must be live (`clearContextOffered`) and cuttable
 now (`newConversationGate`). It is the one cut entry on a card: there is no separate Clear context. Hosts run it through `startNewConversation` with `useDiscardConfirmation` (or their own modal), which turns
@@ -2148,7 +2135,7 @@ an `unconfirmed_input` refusal into a confirmed `discardAndCut` and asks again o
 `SessionPanel`'s typed `/clear` stays a socket command (it queues for idle); a refusal there is plain protocol-error
 text, never inferred into a REST cut, because a `protocol_error` frame names no command and a guess could cut a
 later conversation.
-Which state-dependent items a card menu offers (goal, new conversation, sleep, team, sharing, avatar) is one
+Which state-dependent items a card menu offers (goal, new conversation, sleep, team, avatar) is one
 protocol rule, `sessionCardActions(info, hasLeads)`; the web `SessionCardMenu` and VS Code's `sessionActions` add
 their own surface items around it and never re-derive a condition.
 **Sleep** in a card menu is gated by `canSleep`: the row's
@@ -2483,16 +2470,11 @@ that project's name and the button lists it; one whose project file cannot be re
 loads. The menu holds New project and Past agents. `useSessions` reads `listSessionsAndProjects`, and the sidebar
 passes the projects to `SessionBrowser`, so an empty project gets a heading with a remove X (`DELETE
 /v1/projects`). A project heading's `+` opens `NewAgentDialog`, its gateway and folder fixed (a required name,
-profile, permission mode, model, effort, first prompt, the context-reset and sleep toggles, join a team, Private
-or Shared). The
-sharing select defaults the way the gateway would (`newAgentSharing`: profile `defaults.sharing`,
-then `GatewayMeta.agents.sharing`) and is greyed when the gateway disallows sharing or a team is
-chosen; joining a lead of another owner needs a ticked "Join across owners" (`crossOwner`).
-`useHostMeta` reads each gateway's `/meta` once a minute for both `relays` and `agentDefaults`. `CwdField` and `EffortField` are shared with `RunForm`. Card verbs live in
+profile, permission mode, model, effort, first prompt, the context-reset and sleep toggles, join a team).
+`useHostMeta` reads each gateway's `/meta` once a minute for `relays` and `keepAwake`. `CwdField` and `EffortField` are shared with `RunForm`. Card verbs live in
 `SessionCardMenu`, the card's context menu (`SessionBrowser`'s `rowMenu`: right click, or a touch long press;
-no hover icons and no `⋯`), errors as toasts; it opens with the owner, ends with Delete agent or Close session,
-and a top-level agent gets Share with other owners / Make private. Drag to join and the menu's Join both go through `teamMove` in
-`SessionsSidebar`: a cross-owner join asks first (`CrossOwnerDialog`), the outcome's message is
+no hover icons and no `⋯`), errors as toasts; it ends with Delete agent or Close session. Drag to join and the menu's Join both go through `teamMove` in
+`SessionsSidebar`: the outcome's message is
 drawn under the card, and an open invitation adds a toast with a Withdraw invitation action. The session header draws `AgentHeading` for an agent.
 
 - **Conversations.** The session route takes `conversation=<n>` for a past conversation (read-only);
@@ -2694,8 +2676,7 @@ a mode, a catalog or provider model, or an effort the new engine lacks back to w
 model to the profile's default; the web's `engineFormOptions` rule). `state()` is everything else the form draws; `call()` is the create.
 The request rules: trimmed strings, empty ones omitted (the model falls back to the profile's default); `cwd` omitted when the record says
 `hostCwd: false`; bypass sends `allowDangerouslySkipPermissions`. It creates agents only (`POST /agents`), and
-`can_submit` needs a trimmed name. An agent sends `sharing` only for an explicit choice outside a team,
-and `crossOwner` when its lead belongs to another owner. With no record of its own, a profile reads
+`can_submit` needs a trimmed name. With no record of its own, a profile reads
 the static `ENGINE_CAPABILITIES` table (`ProfileEngine::capabilities`).
 
 The scrubber (`scrubber.rs`, goldens below), prompt completion (`vm::composer_tokens`) and unread

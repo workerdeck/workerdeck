@@ -1467,7 +1467,7 @@ A goal is engine state (Claude `/goal`, codex thread goals) the runner normalize
 - **Reach.** No `target` is the caller. A target is accepted only as a local member of the team the caller leads
   (`agents.members`, by id or name), and only where the peer rule lets the lead send to it (`scopeMatches` +
   `peerOps(...).send`). Anything else, a member aiming at its lead included, is refused with the same line. The check
-  runs again inside the lock on the captured target id: a member that left the team, or whose scope or owner rule
+  runs again inside the lock on the captured target id: a member that left the team, or whose scope
   changed, during the wait is refused there.
 - **Dormant sessions are woken** (`parking.ensureLive`, then the attach's `restored` wait), like a peer send: the change
   needs the engine. Two exceptions answer from the record: a clear with no goal is a no-op, a pause with none is 409.
@@ -1620,9 +1620,8 @@ has the shape; these are the ways to get it wrong.
   live sessions list": the rule binds *substitution* - `peerSendTarget` drawing a name where an id
   was - and here the characters on screen are `#Astra` either way. Never render a resolved title
   in place of a typed token.
-- **`peers_reset` is the lead's, for its own members, within one owner.** `peerOps(...).reset` is
-  true only when the target's `agent.lead` is the sender's agent id and both share an owner (the
-  `ALL_OPS` branch); a cross-owner team, a teammate, a shared card and anything relayed get
+- **`peers_reset` is the lead's, for its own members.** `peerOps(...).reset` is
+  true only when the target's `agent.lead` is the sender's agent id; a teammate and anything relayed get
   `false`, and `peer-relay.ts` refuses every `gateway:session` id outright. It needs no grant on the
   member (`agentContextReset` is the member's permission to reset *itself*), but it is gone when
   the gateway turns agent resets off (`agentContextReset: false`), since it runs on that service.
@@ -1797,17 +1796,14 @@ A named session ("agent") is a session record plus an identity row in the agent 
 (`agents.json` in the CLI) under the same id. Naming changes nothing about conversations: every
 session, named or not, cuts the same way (§ Conversation cut).
 
-- **Field authority.** The record owns `conversation`, `owner`/`scope`, `requested` (what the next
+- **Field authority.** The record owns `conversation`, `scope`, `requested` (what the next
   conversation starts from), `running`, `runtime` and the history. The index owns name, avatar,
-  sharing, lead, order, remote team state and roster. `PATCH /agents/:id` takes the
+  lead, order, remote team state and roster. `PATCH /agents/:id` takes the
   lifecycle lock, validates the whole patch (`previewUpdate` plus the settings' create ladder)
-  before any write, writes the record (`requested`, `owner` and the runtime's copy) first, then the
+  before any write, writes the record (`requested`) first, then the
   index. Engine settings are always merged from the record's `requested`, never from the index,
-  which keeps only a cache for the synchronous readers (owner stamping, the permission-mode check
-  of a team across owners); `syncSettingsCache` reconciles settings and owner from the record
-  before every update, after an index write that refused or threw, and at startup. An owner
-  transfer rewrites `owner` in the record, `requested`, `running`, the runtime's info and config,
-  parking's remembered config and the live runner, so a wake, a cut or a restart keep it. `AgentInfo.config`
+  which keeps only a cache for the synchronous readers; `syncSettingsCache` reconciles settings from
+  the record before every update, after an index write that refused or threw, and at startup. `AgentInfo.config`
   reads set and cleared engine settings from `requested`, so it shows the profile the create pinned.
 - **Create named: record, index row, start.** `POST /agents` and `POST /sessions { agent }` open
   the record (read back), write the index row in `createRunner`'s `beforeStart`, then start the
@@ -1864,10 +1860,10 @@ session, named or not, cuts the same way (§ Conversation cut).
   (`config.engineHome`), so an entry reads the store it was written to.
 - **Past conversations are read-only on every path.** `GET /sessions/:id/conversations[/n]` and the
   WS `?conversation=n` replay bypass `resolveSession` and authorize on the entry's frozen `auth`
-  (owner and scope as they were at the cut), so a later scope or owner change neither leaks old
+  (scope as it was at the cut), so a later scope change neither leaks old
   history nor locks out its readers. A history socket accepts no command and never falls through
   to the current runner, and its info is never decorated from the live session (no current name,
-  team, shells or owner). Erase (`DELETE .../conversations/:n`, operator) forgets the gateway's
+  team or shells). Erase (`DELETE .../conversations/:n`, operator) forgets the gateway's
   pointer, keeps n, times, executions and `auth`, and reads as `unavailable`; the current
   conversation is refused (409) and n is never reused.
 - **Closing an unnamed session keeps its history.** `DELETE /sessions/:id` appends the current
@@ -1948,7 +1944,7 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
   `relayPeek` in `services/peers.ts`). Refusals read as "no such session", the scope rule's posture.
 - **A peer message is captioned with the sender's agent name**, not its session title, both locally
   and across the relay (the relay's `originOf` uses `agent.name ?? title`). Remote rows carry
-  `agent`, `role`, `team` and `owner`; a remote member's `team` is resolved from the visible lead row
+  `agent`, `role` and `team`; a remote member's `team` is resolved from the visible lead row
   or, when the lead is local, from this gateway's own agents.
 - **A cross-gateway edge has two halves, each written only by its own gateway** (`TeamLinks`,
   `services/team-links.ts`). The member's gateway holds `lead` as a qualified `gateway:agentId`
@@ -1993,74 +1989,24 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
   absence is never a wildcard. `acceptFrom` waives the invitation only when the
   joining agent's owner is the lead agent's. An accepted member that rejoins under another owner
   than the one stored on its entry needs a new invitation.
-- **Owners are per session and per agent, stamped once** (R3 workstream F,
-  `_docs/plans/R3-F-OWNERS.md`). A session's `SessionInfo.owner` is the runner config's durable
-  `owner` (agent's owner > profile `owner` > server option `owner` / CLI `--owner` > the relay's one
-  enrolled owner), echoed by `baseInfo`; an agent's `owner` is resolved at create or naming and
-  persisted, and an agent still without one is stamped from its profile at hydrate and at each
-  welcome once an owner is known, never re-resolved. A gateway is multi-owner when its profiles and default, the owners
-  its records still carry (seeded at hydrate, added as sessions resolve and as snapshots go out),
-  and every owner the relay ever enrolled it with in this process come to more than one: counting
-  config alone forgets a session kept from before a profile edit. There a session or agent that
-  resolves to no owner is refused (409), and
-  `peerOps` matches a missing owner with nobody. Profile and enrollment edits never move an
-  existing agent; `PATCH /agents/:id { owner }` does, and only outside teams (no lead, members,
-  invitations or pending join).
 - **Agent names are unique per gateway, ignoring case** (`AgentService.nameRefusal`, 409 on
   create, naming and rename, re-checked inside the create transition). Names address agents in `#`
   mentions and `peers_send`, so a twin would be unreachable by name. Naming without a name takes
   the session title through `freeName` ("Title 2") instead of refusing.
-- **A relay-defaulted owner is read, never stamped.** A gateway enrolled without an owner gets the
-  relay's placeholder (`operator`) with `defaulted: true` on `welcome`/`owners`. `OwnerService`
-  keeps it out of the enrolled set and out of `multi()`: `stampOwner`/`forProfile` (create, naming,
-  `stampOwners`, session-factory) answer only explicit owners and may leave a record unstamped;
-  `defaultOwner`/`ownerFor` (`decorate`, meta, peers, team links) fall back to the placeholder while
-  nothing else names an owner. So on the wire nothing changes, and the first explicit enrollment
-  stamps every unstamped agent once (`stampOwners` on `online` and on `ownersChanged`). This is the
-  laptop incident of 2026-10-08: 10 agents persisted `owner: operator` and could no longer team
-  with MAGWIN's `tobias`.
-- **Renaming an owner is `POST /owners/rename { from, to }`** (operator; CLI `workerdeck owners
-  rename`). A rename, not a transfer: whole teams move together, live sessions get
-  `Runner.setOwner` plus parking's live config, and stored records are rewritten in place. `to`
-  must be `known`. Refused (409, nothing written) while an agent of `from` holds an edge to another
-  gateway (`remoteLead`, `remoteMembers`, `pendingJoin`, a join in flight, or frozen): the other
-  side stored `from` for it. The retained owner set is rebuilt afterwards so a renamed-away owner
-  stops making the gateway look multi. A profile still naming `from` keeps stamping new sessions
-  with it; that is configuration, edit it. Never hand-edit `agents.json` under a running gateway.
-  Parking's rename rewrites live sessions' stored records too (else a restart restores `from`),
-  after draining queued writes (a first save in flight is not listed yet), and no wake overlaps it: it awaits wakes in flight, and a wake asked for meanwhile waits on
-  `#renaming`, because a runner factory still building from the old record would register `from`
-  after the rewrite (`parking-rename.test.ts`).
-- **One peer rule, local and remote: `peerOps`** (`protocol/agents.ts`), answered per operation (list, send, peek). The team rule, and sessions of different
-  owners reach each other only through a team (lead and member, or teammates), or as two
-  **shared** top-level agents: a card (no paths, profile, context or checklist) and messages,
-  never a peek. Both sides must be shared; members and plain sessions never are. Nothing of
-  another owner is sent to a session in `bypassPermissions` or `dontAsk`, team or not, and such a
-  session is never published as shared. The relay's `teamAllows` + `accessOps` mirror it with
-  team claims checked against the lead's accepts; the target gateway re-checks every inbound
-  frame against the current record, and checks a send once more on the woken runner right before
-  `sendMessage` (a wake is asynchronous), so lowering sharing blocks the next frame. A target that
-  names no owner takes this gateway's one owner (`OwnerService.defaultOwner`, which counts profile
-  owners and the relay's enrolled owners too), never the sender's. A team across owners refuses, at
-  join on both gateways, an agent whose effective mode (live session, config, profile default) is
-  `bypassPermissions` or `dontAsk`; a later switch is caught at delivery. `PATCH
-  /agents/:id { sharing }` republishes at once. `AgentInfo.sharing` is stored at create (the
-  request, else profile `defaults.sharing`, else `agentSharing.default` / `--agent-sharing`, else
-  private), absent
-  reads as private, and a gateway with `agentSharing.allowShared: false` (`--agent-sharing never`)
-  publishes no agent as shared without rewriting records (R3 workstream G,
-  `_docs/plans/R3-G-SHARING.md`). Private never cuts a team: lending a member works whatever
-  either side's sharing says. A local join to a lead of another owner needs
-  `crossOwner: true` on the request (create, naming, PATCH); `crossOwnerDrop` in `ui` tells a
-  client when to ask. Owners separate agents, not people: everyone holding a shared gateway's key
-  is a co-administrator of every owner on it.
+- **One peer rule, local and remote: `peerOps`** (`protocol/agents.ts`), answered per operation (list, send,
+  peek, reset): scope first, then the team rule (`teamReaches`), nothing else. Inside one gateway every top-level
+  session reaches every other; a member reaches only its lead and teammates; only a lead resets its own member.
+  Owners and sharing were removed in 5.0 (Mesh phase 3, step 1): `owner`, `sharing` and `crossOwner` on a create,
+  PATCH or `SessionAgentRequest` answer 400 with the reason (`lib/removed-fields.ts`), and so does a profile or a
+  server option naming them. The target gateway re-checks every inbound relay frame against the current record, and a
+  send once more on the woken runner right before `sendMessage` (a wake is asynchronous). Team frames carry the
+  gateway's relay-enrolled owner (`TeamLinks` `relayOwner`), which the relay still checks until it goes.
 - **Clients join leads across gateways through each gateway's `GatewayMeta.relay`.** `groupRows` takes
   `relayHosts` (relay gateway name to client host id, `relayHostsOf`), and a member whose
   `AgentRef.leadGateway` names an unconfigured gateway draws top-level. A drop across gateways is two
   operator calls in `runTeamMove` (`@workerdeck/client`, shared by web and VS Code): invite on the
   lead's gateway, then PATCH the qualified lead on the mover's; `teamDropRefusal` refuses it without
-  both relay identities online with `teams`, or between two agents of different owners (their
-  `SessionInfo.owner`, falling back to the host's relay owner for an older gateway).
+  both relay identities online with `teams`.
   VS Code reads the relay identity on the same `/meta` poll as locality (`relayOfCached`).
 - **No team-change notice.** Telling a member it joined would be a message, and a message starts a
   paid turn on an idle session; members learn their team from `peers_list` (`agent`, `role`, `team`). `agent` (the agent's name)

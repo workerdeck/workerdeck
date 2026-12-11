@@ -153,7 +153,7 @@ history socket is read-only.
   CLI refuses to *switch into* bypass unless the process was spawned for it, so a picker can
   disable the mode rather than offer a refusal), `apiKeySource`, `lastSeq`,
   `pendingPermissionCount`, `title`, cumulative `totalCostUsd` / `numTurns`, `activityCount`,
-  `lastActivityAt`, `scope`, `owner`, `subagents`, `conversation` (the current conversation's
+  `lastActivityAt`, `scope`, `subagents`, `conversation` (the current conversation's
   number, the token every mutation names), `agent` (present on a named session), and `project` - the `.workerdeck.json` name/root/icon
   the *gateway* resolved by an ancestor walk from the session's realpath'd cwd, since no client
   can see that filesystem. Its icon is an **address** (a glyph name, or a media type plus a
@@ -163,8 +163,8 @@ history socket is read-only.
 - `UpdateSessionRequest` - the `PATCH /sessions/:id` body. `title` is **three-state**: a string
   sets `meta.title`, an explicit `null` clears it so the derived title (the first prompt) comes
   back, and omitting it leaves the name alone. A rename never reaches the model. `statusLabel`
-  sets or clears the one-line status. `agent` (`SessionAgentRequest`: name, lead, owner,
-  sharing, ...) updates an agent's identity (operator only; 409 on an unnamed session, 400 for
+  sets or clears the one-line status. `agent` (`SessionAgentRequest`: name, lead,
+  instructionScope, sleepAfterMs) updates an agent's identity (operator only; 409 on an unnamed session, 400 for
   `agent: null`). `config` (`SessionSettingsPatch`:
   `cwd`, `profile`, `model`, `reasoningEffort`, `permissionMode`, `agentContextReset`) sets what the
   **next** conversation starts from, never the running one; the response then carries `settings`.

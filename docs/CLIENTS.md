@@ -594,14 +594,8 @@ never touched and a remote gateway works the same. `jsonValidation` binds
 refused on save with the reason. After a save, an idle agent is offered *New
 conversation now*, since the config (the record's `requested`) applies at the next conversation. Drag to join posts
 `wd-team-move` (session ids; `runTeamMove` refuses a plain session, then patches `order` for the mover and its siblings).
-Drag and Add to team share `#moveIntoTeam`: a join between two owners asks in a modal first, and
-the `TeamMoveOutcome` (`packages/client`) comes back as one message, with a Withdraw invitation
-button while an invitation stays open. The QuickPick title carries the owner; a top-level agent
-gets Share with other owners / Make private (marked "turned off on this gateway" when the gateway
-refuses sharing, since QuickPick rows cannot be disabled). Both create flows ask Private or Shared only
-for a gateway that allows sharing and dials a relay or hosts several owners (`meta.agents.multiOwner`), defaulting as the gateway would. The host setting
-`workerdeck.host.agentSharing` (`private`, `shared`, `never`) reaches the server as
-`--agent-sharing` when not `private`, and is a restart-offer key. `refreshLocality` reads `/meta`
+Drag and Add to team share `#moveIntoTeam`: the `TeamMoveOutcome` (`packages/client`) comes back as one message, with a Withdraw invitation
+button while an invitation stays open. `refreshLocality` reads `/meta`
 for loopback hosts too (their locality needs no answer, their relay identity does) and forgets a
 cached relay when the read fails.
 
@@ -1377,8 +1371,8 @@ group (`Default` plus the running model's levels) that sends `set_effort`. The g
 the effort is unknown, so a gateway too old to know `set_effort` is never sent one.
 
 **Agents and teams** (Agent Teams phase 5). The kit mirrors `AgentRef`, `AgentInfo`,
-`StatusLabel`, `SessionInfo.agent`/`owner`/`statusLabel`, `GatewayMeta`, the `/agents` routes and
-`/meta` (`Agents.swift`), and the team half of the list view model (team units, `teamState`, the context lead, `teamView`, `teamLeads`/`teamMembers`) is the core's `SessionList`. The app draws agents with
+`StatusLabel`, `SessionInfo.agent`/`statusLabel`, `GatewayMeta`, the `/agents` routes and
+`/meta`, and the team half of the list view model (team units, `teamState`, the context lead, `teamView`, `teamLeads`/`teamMembers`) is the core's `SessionList`. The app draws agents with
 `SessionCard`, the web's single-line row for every card (4.7 redesign, `docs/PACKAGES.md` § ui SessionItem): one 36pt
 line (4 padding, 28 avatar, 6pt corners) of name (an agent's never truncates, a plain title truncates after its status),
 `ModelBadgeView` (core `model_badge`), then the status that gives way first (an agent's `card_status`; a plain session's
@@ -1405,13 +1399,13 @@ folds every group over 220 ms. A lead's session screen draws the fleet strip (`C
 its header: one line per Member that needs you, a tap opens it, Retry start on a failed start (disabled while one is in flight); the list's poll keeps running while a session that
 may lead (`SessionList.mayLead`, over the unfiltered rows: an agent that is no one's member, or one not read yet) is on
 top of the stack so the strip stays current. Verbs follow the web menu (rename, status, avatar, add to
-team (agents only), leave, dissolve, sharing, new conversation, conversations, delete agent), from a long
+team (agents only), leave, dissolve, new conversation, conversations, delete agent), from a long
 press and swipes (leading rename and new conversation). A project heading's `+` (and its long-press menu) starts New
 agent there (only when the gateway runs agents); an empty heading (a registered project with no agents, from the
 sessions list's `projects` through `SessionList.set_host`) also draws an X that removes it (`removeProjectCall`). The docked approval or question (`CorePromptCard`) draws in the terminal vocabulary of the web's
 `TerminalPermissionPrompt` / `TerminalQuestionPrompt`: numbered `❯ 1.` choice rows, a tab strip with a Submit tab and
 a review step for questions (`UIPREVIEW=core UIPREVIEW_CORE=question|permission`). The toolbar `+` is New project (`NewProjectView`: folder,
-browse, optional name; `createProjectCall`); agents come from a heading's `+` (a required name, team, sharing); there is no New session, no Resume tab and no Make agent, and an unnamed
+browse, optional name; `createProjectCall`); agents come from a heading's `+` (a required name, team); there is no New session, no Resume tab and no Make agent, and an unnamed
 row never joins a team. Team moves are **same-gateway only** on the phone;
 cross-gateway invitations stay on the web and VS Code. `UIPREVIEW=teams`
 draws every state from canned rows.
@@ -1428,8 +1422,7 @@ them (`move_group` on release). A lifted card leaves the list and a gap as tall 
 the web's list drag on the core: `SessionList.begin_drag` folds every team to its lead but the dragged member's own
 (all members shown), `drag_move` resolves the finger over the frames drawn now (the card's lift frame and `spacer`) through `vm::list_drag` (the port of `row-drag.ts`, goldens `list-drag.*`), and `end_drag` reads
 what the drop asks for (`ListDrop`: a join or a reorder inside the team with the renumbered siblings, or a leave). The middle half of an agent's card joins its team (ringed); a Member
-reorders inside its team or shows "Leave" outside it; a top-level card never reorders. A new join across
-owners asks first (`confirm_owner`); a reorder inside the team it is already in sends `crossOwner` without asking. A
+reorders inside its team or shows "Leave" outside it; a top-level card never reorders. A
 still hold is the long-press menu, a sideways move the swipe.
 - SwiftUI's `.contextMenu` makes every gesture on its row, and every `UILongPressGestureRecognizer` around it, wait for
   the menu to fail, which never happens once its press preview starts; that is why `.draggable` never ran on a
