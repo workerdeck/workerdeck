@@ -67,6 +67,43 @@ describe('migrateStateTo5', () => {
     expect(readFileSync(join(dir, 'sessions', 'broken.json'), 'utf8')).toBe('{"version":1,"rec')
   })
 
+  it('clears exposure on every converted agent, so a dropped member is not left visible', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wd-migrate5-'))
+    dirs.push(dir)
+    const agents = [
+      { id: 'a', name: 'A', schema: 1, lead: 'gw:b', exposure: 'full', config: {} },
+      { id: 'c', name: 'C', schema: 1, lead: 'a', order: 1, exposure: 'peek', config: {} },
+    ]
+    writeFileSync(join(dir, 'agents.json'), JSON.stringify(agents))
+    migrateStateTo5(dir)
+    expect(read(join(dir, 'agents.json'))).toEqual([
+      { id: 'a', name: 'A', schema: 2, config: {} },
+      { id: 'c', name: 'C', schema: 2, lead: 'a', order: 1, config: {} },
+    ])
+  })
+
+  it('leaves a corrupt agents or profiles file untouched and still migrates the rest', () => {
+    const dir = state()
+    writeFileSync(join(dir, 'profiles.json'), '{')
+    const result = migrateStateTo5(dir)!
+    expect(result.agents).toBe(3)
+    expect(readFileSync(join(dir, 'profiles.json'), 'utf8')).toBe('{')
+    expect(readFileSync(join(result.backup, 'profiles.json'), 'utf8')).toBe('{')
+    writeFileSync(join(dir, 'agents.json'), '{')
+    expect(migrateStateTo5(dir)).toBeUndefined()
+  })
+
+  it('reports the links of a pending identity with no index row and of a pending join', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wd-migrate5-'))
+    dirs.push(dir)
+    mkdirSync(join(dir, 'sessions'))
+    writeFileSync(join(dir, 'agents.json'), JSON.stringify([{ id: 'j', name: 'J', schema: 1, lead: 'l', order: 0, pendingJoin: { op: 'o', lead: 'gw:x', at: 1 }, config: {} }]))
+    writeFileSync(join(dir, 'sessions', 'p.json'), JSON.stringify({ version: 1, record: { id: 'p', identity: { agent: { id: 'p', name: 'P', schema: 1, lead: 'gw:b' } } } }))
+    const result = migrateStateTo5(dir)!
+    expect(result.droppedLinks).toEqual(['J from its lead on another gateway', 'P from its lead on another gateway'])
+    expect(read(join(dir, 'agents.json'))).toEqual([{ id: 'j', name: 'J', schema: 2, lead: 'l', order: 0, config: {} }])
+  })
+
   it('leaves an empty state dir alone', () => {
     const dir = mkdtempSync(join(tmpdir(), 'wd-migrate5-'))
     dirs.push(dir)

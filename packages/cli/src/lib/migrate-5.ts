@@ -6,7 +6,7 @@ export const RECORD_FORMAT_5 = 2
 
 export type Migration5 = { backup: string; agents: number; records: number; shared: string[]; droppedLinks: string[] }
 
-const AGENT_DROPS = ['owner', 'sharing', 'roster', 'pendingJoin', 'remoteLead', 'remoteMembers', 'avatarRecipe', 'archivedAt'] as const
+const AGENT_DROPS = ['owner', 'sharing', 'roster', 'pendingJoin', 'remoteLead', 'remoteMembers', 'avatarRecipe', 'archivedAt', 'exposure'] as const
 
 // 4.x state to 5.0, once, before any store opens: owners and sharing go, cross-gateway team links are dropped (the
 // team re-joins after pairing), and the bumped versions keep a 4.x gateway from reading the result. Everything it
@@ -15,12 +15,12 @@ export function migrateStateTo5(stateDir: string, now = Date.now()): Migration5 
   const agentsPath = join(stateDir, 'agents.json')
   const profilesPath = join(stateDir, 'profiles.json')
   const sessionsDir = join(stateDir, 'sessions')
-  const agents = readJson(agentsPath)
+  const agents = readJsonOrSkip(agentsPath)
   const recordFiles = existsSync(sessionsDir) ? readdirSync(sessionsDir).filter((name) => name.endsWith('.json')) : []
   const records = recordFiles.map((name) => ({ path: join(sessionsDir, name), value: readJsonOrSkip(join(sessionsDir, name)) }))
   const oldAgents = Array.isArray(agents) && agents.some((agent) => isObject(agent) && schemaOf(agent) < AGENT_SCHEMA_5)
   const oldRecords = records.filter((entry) => isObject(entry.value) && entry.value.version === 1)
-  const profiles = readJson(profilesPath)
+  const profiles = readJsonOrSkip(profilesPath)
   const oldProfiles = Array.isArray(profiles) && profiles.some((profile) => isObject(profile) && hasProfilePolicy(profile))
   if (!oldAgents && oldRecords.length === 0 && !oldProfiles) {
     return undefined
@@ -35,7 +35,7 @@ export function migrateStateTo5(stateDir: string, now = Date.now()): Migration5 
     cpSync(sessionsDir, join(backup, 'sessions'), { recursive: true })
   }
   const shared: string[] = []
-  const droppedLinks: string[] = []
+  const dropped = new Set<string>()
   let migratedAgents = 0
   if (Array.isArray(agents)) {
     const next = agents.map((agent) => {
@@ -46,17 +46,19 @@ export function migrateStateTo5(stateDir: string, now = Date.now()): Migration5 
       if (agent.sharing === 'shared' && agent.retiredAt === undefined) {
         shared.push(String(agent.name))
       }
-      return convertAgent(agent, droppedLinks)
+      return convertAgent(agent, dropped)
     })
     writeJson(agentsPath, next)
   }
+  const indexed = new Set(Array.isArray(agents) ? agents.filter(isObject).map((agent) => agent.id) : [])
   for (const entry of oldRecords) {
     const envelope = entry.value as { record?: unknown }
     const record = isObject(envelope.record) ? { ...envelope.record } : envelope.record
     if (isObject(record)) {
       delete record.owner
       if (isObject(record.identity) && isObject(record.identity.agent)) {
-        record.identity = { ...record.identity, agent: convertAgent(record.identity.agent, []) }
+        const pending = record.identity.agent
+        record.identity = { ...record.identity, agent: convertAgent(pending, indexed.has(pending.id) ? new Set() : dropped) }
       }
     }
     writeJson(entry.path, { version: RECORD_FORMAT_5, record })
@@ -77,24 +79,28 @@ export function migrateStateTo5(stateDir: string, now = Date.now()): Migration5 
       }),
     )
   }
-  return { backup, agents: migratedAgents, records: oldRecords.length, shared, droppedLinks }
+  return { backup, agents: migratedAgents, records: oldRecords.length, shared, droppedLinks: [...dropped] }
 }
 
 // A named create's pending identity carries the same agent shape, so it converts the same way: a crash between the
-// create's intent and its index row would otherwise restore the removed fields later.
-function convertAgent(agent: Record<string, unknown>, droppedLinks: string[]): Record<string, unknown> {
+// create's intent and its index row would otherwise restore the removed fields later. Exposure goes too: dropping a
+// team edge must not leave a former member visible to paired gateways.
+function convertAgent(agent: Record<string, unknown>, dropped: Set<string>): Record<string, unknown> {
   const name = String(agent.name)
   const out: Record<string, unknown> = { ...agent, schema: AGENT_SCHEMA_5 }
   for (const key of AGENT_DROPS) {
     delete out[key]
   }
   for (const member of Array.isArray(agent.remoteMembers) ? agent.remoteMembers : []) {
-    droppedLinks.push(`${isObject(member) && typeof member.name === 'string' ? member.name : 'a remote member'} from ${name}`)
+    dropped.add(`${isObject(member) && typeof member.name === 'string' ? member.name : 'a remote member'} from ${name}`)
   }
   if (typeof out.lead === 'string' && out.lead.includes(':')) {
-    droppedLinks.push(`${name} from its lead on another gateway`)
+    dropped.add(`${name} from its lead on another gateway`)
     delete out.lead
     delete out.order
+  }
+  if (isObject(agent.pendingJoin) && typeof agent.pendingJoin.lead === 'string' && agent.pendingJoin.lead.includes(':')) {
+    dropped.add(`${name} from its lead on another gateway`)
   }
   return out
 }
@@ -114,7 +120,7 @@ function claimBackupDir(stateDir: string, now: number): string {
   }
 }
 
-// A record file that does not parse is left for the record store, which reports and skips it as it always has.
+// A file that does not parse is left untouched (and copied into any backup) for its store, which reports it.
 function readJsonOrSkip(path: string): unknown {
   try {
     return readJson(path)
