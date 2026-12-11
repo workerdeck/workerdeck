@@ -5,9 +5,17 @@ All notable changes to the WorkerDeck VS Code extension are documented here. The
 with the `@workerdeck/*` packages it is built from, so a version here is the same release as the
 gateway and protocol it talks to.
 
-## [Unreleased]
+## [5.0.0] - 2026-12-11
 
 ### Added
+
+- **Paired gateways.** The Gateways view pairs this gateway with another one from its pairing link
+  (*Pair Gateway...*), renames it, lists each pair with its link state, and unpairs. Agents on a
+  paired gateway draw under their leads, and an agent can join a lead on a paired gateway by drag
+  or *Add to team*.
+- **Exposure.** *Paired Gateways...* on an agent sets who on paired gateways may see it: not
+  exposed, peek, or full (asks first on a bypass or dontAsk agent).
+- **Your name.** `workerdeck.person` names you in sessions other people join.
 
 - **Projects stand on their own.** *New Project* (the `+` in the Agents title bar) picks a gateway
   and a folder and optionally names the project (written to the folder's `.workerdeck.json` when it

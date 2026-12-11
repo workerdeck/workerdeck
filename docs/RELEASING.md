@@ -330,6 +330,7 @@ it did not. Protocol is `PROTOCOL_VERSION` at the release (the relay wire is 2 f
 
 | Version | Published | Protocol | Highlights | Notes |
 | --- | --- | --- | --- | --- |
+| 5.0.0 | 2026-12-11 | 1 | Paired gateways (mesh) replace the relay, per-agent exposure, people in sessions, standalone projects, project archive, worktrees | major; boot migration with backup drops cross-gateway links; `PROTOCOL_VERSION` reset to 1 |
 | 4.8.0 | 2026-11-27, `cd14a527` | 2 | Remote mode, `workerdeck remote`, pair-link QR and `#pair=` links on every client | Mesh phase 1a; devices and editors re-pair; decks upgraded same day |
 | 4.7.0 | 2026-11-25, `cfab85ee` | 2 | Gemini engine via `agy acp`, keep-awake shells, single-line session list | nine packages staged up to about four minutes |
 | 4.6.0 | 2026-11-20, `36dae6b2` | 2 | `shell_propose` cards, `peers_reset`, SDK 0.3.328, codex 0.170, GPT-6.2 Sol | `engines.vscode ^1.146.0` |
