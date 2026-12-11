@@ -37,9 +37,14 @@ export function InfoSection({ info }: { info: SessionInfo }) {
   )
 }
 
-type McpSectionProps = { client: WorkerDeckClient | undefined; sessionId: string; canManageServers: boolean }
+type McpSectionProps = {
+  client: WorkerDeckClient | undefined
+  sessionId: string
+  canManageServers: boolean
+  onOpenUrl: (url: string) => boolean
+}
 
-export function McpSection({ client, sessionId, canManageServers }: McpSectionProps) {
+export function McpSection({ client, sessionId, canManageServers, onOpenUrl }: McpSectionProps) {
   const mcp = useMcpPanel(client, sessionId)
   return (
     <div className="flex flex-col gap-1">
@@ -47,7 +52,7 @@ export function McpSection({ client, sessionId, canManageServers }: McpSectionPr
         <span className="min-w-0 truncate text-body-sm text-fg-2">{mcp.title}</span>
         <McpPanelActions model={mcp} />
       </div>
-      <McpPanel model={mcp} canManageServers={canManageServers} />
+      <McpPanel model={mcp} canManageServers={canManageServers} onOpenUrl={onOpenUrl} />
     </div>
   )
 }

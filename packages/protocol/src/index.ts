@@ -750,7 +750,20 @@ export type McpServerStatusInfo = {
 
 export type McpServersResponse = { servers: McpServerStatusInfo[] }
 
-export type McpServerActionRequest = { action: 'reconnect' | 'enable' | 'disable' }
+// `sign-in` starts the Claude CLI's own OAuth flow for the server and answers with its link; `sign-out` clears the
+// CLI's stored token. `callback` hands the CLI the redirect URL the browser landed on, for a browser not on the
+// gateway's machine (the CLI's localhost listener never sees it there).
+export type McpServerActionRequest =
+  | { action: 'reconnect' | 'enable' | 'disable' | 'sign-in' | 'sign-out' }
+  | { action: 'callback'; url: string }
+
+export type McpSignIn = {
+  authUrl: string
+  // False for a claude.ai connector, whose redirect goes to claude.ai rather than back to the CLI.
+  callbackExpected: boolean
+}
+
+export type McpServerActionResponse = McpServersResponse & { signIn?: McpSignIn }
 
 export type UploadAttachmentResponse = { attachment: MessageAttachment }
 

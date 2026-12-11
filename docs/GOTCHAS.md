@@ -3224,6 +3224,18 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
   dispatches through `runner.reconnectMcpServer?.(...)`, optional chaining, so a missing method
   would otherwise no-op and answer 200 with the unchanged list, a button reporting success having
   done nothing.
+- **MCP sign-in is the Claude CLI's own OAuth flow; WorkerDeck relays two strings (2026-12-11).**
+  The SDK's `Query` carries three untyped control requests, `mcpAuthenticate(name)`,
+  `mcpSubmitOAuthCallbackUrl(name, url)` and `mcpClearAuth(name)`, which `SessionRunner`
+  feature-detects. `sign-in` answers `{authUrl, callbackExpected}`: the CLI opens its own localhost
+  listener, takes the redirect, stores the token in the profile's config dir and reconnects the
+  server, so the dialog just polls the list until it reads `connected`. A browser on another machine
+  lands on a dead `localhost` page; the user pastes that address and `callback` hands it to the
+  CLI. WorkerDeck never sees a token, never talks to the authorization server and never logs the
+  pasted address (it carries the code). claude.ai connectors answer `callbackExpected: false` and
+  finish on claude.ai. Same posture as the setup-token broker: a sanctioned relay, not our OAuth.
+  The route only takes `http(s)` callback URLs. The SDK also has `claudeAuthenticate`: never wire
+  it, that one is the account login.
 - **Codex answers MCP status before the session has connected, over a throwaway child**, same
   device as the skill list: the session spawns nothing until it has work, and a panel reading "No
   MCP servers configured" until the first turn states something false. `mcpServerStatus/list`

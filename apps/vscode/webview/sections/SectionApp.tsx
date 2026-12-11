@@ -83,7 +83,15 @@ export function SectionApp({ bridge, kind }: { bridge: Bridge; kind: SectionKind
       }
       return (
         <Pad>
-          <McpSection client={client} sessionId={info.id} canManageServers={caps.mcpServerActions} />
+          <McpSection
+            client={client}
+            sessionId={info.id}
+            canManageServers={caps.mcpServerActions}
+            onOpenUrl={(url) => {
+              bridge.post({ kind: 'wd-open-url', url })
+              return true
+            }}
+          />
         </Pad>
       )
     }

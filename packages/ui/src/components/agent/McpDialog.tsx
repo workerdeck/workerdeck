@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import type { WorkerDeckClient } from '@workerdeck/client'
 import { useAsync } from '@workerdeck/react'
-import { errorMessage, type McpServerActionRequest, type McpServerStatusInfo, type McpServerToolInfo } from '@workerdeck/protocol'
-import { ChevronLeft, ChevronRight, Power, PowerOff, RotateCw } from 'lucide-react'
+import { errorMessage, type McpServerStatusInfo, type McpServerToolInfo, type McpSignIn } from '@workerdeck/protocol'
+import { ChevronLeft, ChevronRight, ExternalLink, KeyRound, LogOut, Power, PowerOff, RotateCw } from 'lucide-react'
+import { CopyLink } from './AccountConnectDialog.tsx'
 import { Badge, type BadgeProps } from '../ui/Badge.tsx'
 import { Button } from '../ui/Button.tsx'
+import { Input } from '../ui/Input.tsx'
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogRow } from '../ui/Dialog.tsx'
 import { Spinner } from '../ui/Spinner.tsx'
 import { cn } from '../../lib/utils.ts'
@@ -15,8 +17,14 @@ export interface McpDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   canManageServers?: boolean
+  // Opens a sign-in link where the host can (VS Code: the system browser); false or absent falls back to `window.open`.
+  onOpenUrl?: (url: string) => boolean | void
   className?: string
 }
+
+export type McpAction = 'reconnect' | 'enable' | 'disable' | 'sign-out'
+
+export type McpPendingSignIn = McpSignIn & { server: string }
 
 export interface McpPanelModel {
   servers: McpServerStatusInfo[] | undefined
@@ -31,13 +39,21 @@ export interface McpPanelModel {
   selectTool: (name: string | undefined) => void
   back: (() => void) | undefined
   reload: () => void
-  act: (name: string, action: McpServerActionRequest['action']) => Promise<void>
+  act: (name: string, action: McpAction) => Promise<void>
+  signIn: McpPendingSignIn | undefined
+  startSignIn: (name: string) => Promise<void>
+  finishSignIn: (name: string, url: string) => Promise<void>
+  cancelSignIn: () => void
 }
 
 export interface McpPanelProps {
   model: McpPanelModel
   canManageServers?: boolean
+  onOpenUrl?: (url: string) => boolean | void
 }
+
+const SIGN_IN_POLL_MS = 2000
+const SIGN_IN_WAIT_MS = 10 * 60_000
 
 const STATUS_VARIANT: Record<string, NonNullable<BadgeProps['variant']>> = {
   connected: 'success',
@@ -47,14 +63,14 @@ const STATUS_VARIANT: Record<string, NonNullable<BadgeProps['variant']>> = {
   disabled: 'neutral',
 }
 
-export function McpDialog({ client, sessionId, open, onOpenChange, canManageServers = true, className }: McpDialogProps) {
+export function McpDialog({ client, sessionId, open, onOpenChange, canManageServers = true, onOpenUrl, className }: McpDialogProps) {
   const mcp = useMcpPanel(client, sessionId, open)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className={className}>
         <DialogHeader title={mcp.title} description={mcp.description} actions={<McpPanelActions model={mcp} />} />
         <DialogBody>
-          <McpPanel model={mcp} canManageServers={canManageServers} />
+          <McpPanel model={mcp} canManageServers={canManageServers} onOpenUrl={onOpenUrl} />
         </DialogBody>
       </DialogContent>
     </Dialog>
@@ -67,14 +83,41 @@ export function useMcpPanel(client: WorkerDeckClient | undefined, sessionId: str
   const [busyServer, setBusyServer] = useState<string | undefined>()
   const [selectedServer, setSelectedServer] = useState<string | undefined>()
   const [selectedTool, setSelectedTool] = useState<string | undefined>()
+  const [signIn, setSignIn] = useState<McpPendingSignIn | undefined>()
 
   useEffect(() => {
     if (active) {
       setSelectedServer(undefined)
       setSelectedTool(undefined)
       setActError(undefined)
+      setSignIn(undefined)
     }
   }, [active, client, sessionId])
+
+  // The CLI finishes a sign-in on its own once the browser reaches its localhost listener, so watch for the connect.
+  const setData = listed.setData
+  useEffect(() => {
+    if (!signIn || !client || !sessionId) {
+      return
+    }
+    const until = Date.now() + SIGN_IN_WAIT_MS
+    const timer = setInterval(() => {
+      if (Date.now() > until) {
+        clearInterval(timer)
+        return
+      }
+      void client
+        .listMcpServers(sessionId)
+        .then((fresh) => {
+          setData(fresh)
+          if (fresh.find((s) => s.name === signIn.server)?.status === 'connected') {
+            setSignIn(undefined)
+          }
+        })
+        .catch(() => undefined)
+    }, SIGN_IN_POLL_MS)
+    return () => clearInterval(timer)
+  }, [signIn, client, sessionId, setData])
 
   const servers = listed.data
   const server = servers?.find((s) => s.name === selectedServer)
@@ -114,6 +157,39 @@ export function useMcpPanel(client: WorkerDeckClient | undefined, sessionId: str
         setBusyServer(undefined)
       }
     },
+    signIn,
+    startSignIn: async (name) => {
+      if (!client || !sessionId) {
+        return
+      }
+      setBusyServer(name)
+      setActError(undefined)
+      try {
+        const answer = await client.startMcpSignIn(sessionId, name)
+        listed.setData(answer.servers)
+        setSignIn(answer.signIn ? { ...answer.signIn, server: name } : undefined)
+      } catch (e) {
+        setActError(errorMessage(e, `Could not start the sign-in for ${name}`))
+      } finally {
+        setBusyServer(undefined)
+      }
+    },
+    finishSignIn: async (name, url) => {
+      if (!client || !sessionId) {
+        return
+      }
+      setBusyServer(name)
+      setActError(undefined)
+      try {
+        listed.setData(await client.finishMcpSignIn(sessionId, name, url))
+        setSignIn(undefined)
+      } catch (e) {
+        setActError(errorMessage(e, `Could not finish the sign-in for ${name}`))
+      } finally {
+        setBusyServer(undefined)
+      }
+    },
+    cancelSignIn: () => setSignIn(undefined),
   }
 }
 
@@ -134,7 +210,7 @@ export function McpPanelActions({ model }: { model: McpPanelModel }) {
   )
 }
 
-export function McpPanel({ model, canManageServers = true }: McpPanelProps) {
+export function McpPanel({ model, canManageServers = true, onOpenUrl }: McpPanelProps) {
   const { error, servers, server, tool } = model
   return (
     <>
@@ -148,6 +224,11 @@ export function McpPanel({ model, canManageServers = true }: McpPanelProps) {
           canManage={canManageServers}
           onAct={(action) => void model.act(server.name, action)}
           onSelectTool={model.selectTool}
+          signIn={model.signIn?.server === server.name ? model.signIn : undefined}
+          onStartSignIn={() => void model.startSignIn(server.name)}
+          onFinishSignIn={(url) => void model.finishSignIn(server.name, url)}
+          onCancelSignIn={model.cancelSignIn}
+          onOpenUrl={onOpenUrl}
         />
       ) : error && !servers ? null : (
         <ServerList servers={servers} loading={model.loading} onSelect={model.selectServer} />
@@ -213,14 +294,26 @@ function ServerView({
   canManage,
   onAct,
   onSelectTool,
+  signIn,
+  onStartSignIn,
+  onFinishSignIn,
+  onCancelSignIn,
+  onOpenUrl,
 }: {
   server: McpServerStatusInfo
   busy: boolean
   canManage: boolean
-  onAct: (action: McpServerActionRequest['action']) => void
+  onAct: (action: McpAction) => void
   onSelectTool: (name: string) => void
+  signIn: McpPendingSignIn | undefined
+  onStartSignIn: () => void
+  onFinishSignIn: (url: string) => void
+  onCancelSignIn: () => void
+  onOpenUrl?: (url: string) => boolean | void
 }) {
   const disabled = server.status === 'disabled'
+  const needsAuth = server.status === 'needs-auth'
+  const remote = server.transport === 'http' || server.transport === 'sse'
   return (
     <div className="flex flex-col gap-4">
       <div>
@@ -250,16 +343,22 @@ function ServerView({
 
       {server.error ? <div className="rounded-md bg-danger-bg px-3 py-2 text-body-sm break-words text-danger">{server.error}</div> : null}
 
-      {server.status === 'needs-auth' ? (
+      {signIn ? (
+        <SignInSteps signIn={signIn} busy={busy} onFinish={onFinishSignIn} onCancel={onCancelSignIn} onOpenUrl={onOpenUrl} />
+      ) : needsAuth ? (
         <div className="rounded-md bg-warning-bg px-3 py-2 text-body-sm text-fg-2">
-          This server needs a sign-in, which only an interactive Claude Code can run. Start <code>claude</code> in a terminal
-          with this agent’s profile (<code>CLAUDE_CONFIG_DIR</code>), sign in under <code>/mcp</code>, then press Reconnect
-          here.
+          This server needs a sign-in.{canManage ? ' Sign in runs Claude Code’s own sign-in for it on the gateway.' : ''}
         </div>
       ) : null}
 
       {canManage ? (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {needsAuth && !signIn ? (
+            <Button size="sm" disabled={busy} onClick={onStartSignIn}>
+              {busy ? <Spinner className="size-3 text-current" /> : <KeyRound className="size-3" />}
+              Sign in
+            </Button>
+          ) : null}
           <Button variant="outline" size="sm" disabled={busy} onClick={() => onAct('reconnect')}>
             {busy ? <Spinner className="size-3 text-current" /> : <RotateCw className="size-3" />}
             Reconnect
@@ -268,6 +367,12 @@ function ServerView({
             {disabled ? <Power className="size-3" /> : <PowerOff className="size-3" />}
             {disabled ? 'Enable' : 'Disable'}
           </Button>
+          {remote && !needsAuth ? (
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => onAct('sign-out')}>
+              <LogOut className="size-3" />
+              Sign out
+            </Button>
+          ) : null}
         </div>
       ) : null}
 
@@ -296,6 +401,83 @@ function ServerView({
         )}
       </div>
     </div>
+  )
+}
+
+function SignInSteps({
+  signIn,
+  busy,
+  onFinish,
+  onCancel,
+  onOpenUrl,
+}: {
+  signIn: McpPendingSignIn
+  busy: boolean
+  onFinish: (url: string) => void
+  onCancel: () => void
+  onOpenUrl?: (url: string) => boolean | void
+}) {
+  const [opened, setOpened] = useState(false)
+  const [url, setUrl] = useState('')
+  const open = () => {
+    setOpened(true)
+    if (!onOpenUrl?.(signIn.authUrl)) {
+      window.open(signIn.authUrl, '_blank', 'noopener,noreferrer')
+    }
+  }
+  return (
+    <form
+      className="flex flex-col gap-3 rounded-md border border-border px-3 py-3"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (url.trim() !== '') {
+          onFinish(url.trim())
+        }
+      }}
+    >
+      <p className="text-label text-fg-3">1. Open the sign-in page and sign in to {signIn.server}.</p>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" variant={opened ? 'outline' : 'default'} onClick={open}>
+          <ExternalLink className="size-3" />
+          Open sign-in page
+        </Button>
+        <CopyLink url={signIn.authUrl} />
+      </div>
+      {signIn.callbackExpected ? (
+        <>
+          <div className="flex items-center gap-2 text-label text-fg-4">
+            <Spinner className="size-3" />
+            Waiting for the server to connect
+          </div>
+          <label className="flex flex-col gap-1 text-label text-fg-3">
+            2. Browser not on the gateway’s machine? Its last page fails to load: paste that page’s address here.
+            <Input
+              value={url}
+              onChange={(event) => setUrl(event.target.value)}
+              placeholder="http://localhost:…/callback?code=…"
+              autoComplete="off"
+              spellCheck={false}
+              disabled={busy}
+              className="font-mono"
+            />
+          </label>
+        </>
+      ) : (
+        <p className="text-label text-fg-3">2. This connector finishes its sign-in on claude.ai; press Reconnect afterwards.</p>
+      )}
+      <p className="text-label text-fg-4">Claude Code keeps the token on the gateway; WorkerDeck only passes the link and the address along.</p>
+      <div className="flex justify-end gap-2">
+        <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onCancel}>
+          Cancel
+        </Button>
+        {signIn.callbackExpected ? (
+          <Button type="submit" size="sm" disabled={busy || url.trim() === ''}>
+            {busy ? <Spinner className="size-3 text-current" /> : null}
+            Finish sign-in
+          </Button>
+        ) : null}
+      </div>
+    </form>
   )
 }
 

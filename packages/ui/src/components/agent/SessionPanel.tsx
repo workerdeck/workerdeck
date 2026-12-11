@@ -801,7 +801,7 @@ export function SessionPanel({
                 updatedAt={usageUpdatedAt}
                 {...dialog('usage')}
               />
-              <McpDialog client={client} sessionId={sessionId} canManageServers={capabilities.mcpServerActions} {...dialog('mcp')} />
+              <McpDialog client={client} sessionId={sessionId} canManageServers={capabilities.mcpServerActions} onOpenUrl={onLinkClick} {...dialog('mcp')} />
               <SkillsDialog
                 skills={state.skills}
                 {...dialog('skills')}

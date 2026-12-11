@@ -6,6 +6,7 @@ import type {
   InstructionScope,
   MessageOrigin,
   McpServerStatusInfo,
+  McpSignIn,
   PermissionMode,
   PermissionRequest,
   PricingTable,
@@ -128,6 +129,11 @@ export interface Runner {
   mcpServers?(): Promise<McpServerStatusInfo[] | undefined>
   reconnectMcpServer?(name: string): Promise<void>
   setMcpServerEnabled?(name: string, enabled: boolean): Promise<void>
+  // The CLI runs the OAuth flow, keeps the token and reconnects; the runner only relays the link and the redirect URL.
+  // Undefined when the CLI signed in without a browser.
+  startMcpSignIn?(name: string): Promise<McpSignIn | undefined>
+  finishMcpSignIn?(name: string, callbackUrl: string): Promise<void>
+  signOutMcpServer?(name: string): Promise<void>
   setTitle(title: string | undefined): void
   // Null clears. Emits `status_label`; the label shows on `info().statusLabel`.
   setStatusLabel?(label: StatusLabelInput | null): StatusLabel | null
