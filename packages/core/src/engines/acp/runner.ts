@@ -181,7 +181,7 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
       context: (used, size) => this.#observeContext(used, size),
       checklist: (items) => this.#emitChecklist(items),
       gatewayOutput: (tool) => this.#gatewayOutputs.get(tool)?.shift(),
-    })
+    }, config.firstAuthor)
   }
 
   protected override coreHooks(): RunnerCoreHooks {

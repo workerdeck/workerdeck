@@ -254,7 +254,7 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
     }
     this.#started = true
     if (this.config.prompt) {
-      this.sendMessage(this.config.prompt)
+      this.sendMessage(this.config.prompt, undefined, this.config.promptAuthor ? { author: this.config.promptAuthor } : undefined)
     }
     this.#runPromise = this.#run()
     return this.#runPromise
@@ -874,7 +874,7 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
       if (this.core.closed) {
         return
       }
-      const body = claudeHistoryEvent(m, this.#addressed)
+      const body = claudeHistoryEvent(m, this.#addressed, this.config.firstAuthor)
       if (body) {
         this.core.emit(body)
       }

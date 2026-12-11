@@ -15,7 +15,8 @@ import {
 import type { ServerContext } from '../context.ts'
 import type { AuthContext } from '../services/auth.ts'
 import { editSettings } from './named-sessions.ts'
-import { bypassDisabled, permissionDecision, refuseJobInput, refusePermissionMode } from '../lib/permissions.ts'
+import { bypassDisabled, permissionDecision, refuseJobInput, refusePermissionMode, withAuthor } from '../lib/permissions.ts'
+import { attribute } from '../services/people.ts'
 import { engineOf } from '../lib/profile-env.ts'
 import { CUT_IN_PROGRESS } from '../services/lifecycle-locks.ts'
 import { CONVERSATION_ENDED, type CutOutcome } from '../services/conversation-cuts.ts'
@@ -64,6 +65,7 @@ export function attachClient(ctx: ServerContext, ws: WebSocket, runner: Runner, 
     replayingFrom: afterSeq,
     ...(shellPermitted(ctx.shells, runner, access.operator) ? { shell: true } : {}),
     ...(ctx.pricingOverrides ? { pricingOverrides: ctx.pricingOverrides } : {}),
+    ...(access.auth.person ? { you: access.auth.person } : {}),
   })
   let live = false
   const unsubscribe = runner.subscribe(
@@ -303,13 +305,15 @@ async function handleCommand(ctx: ServerContext, frame: ClientFrame, bound: Boun
       // matched on the whole message by the CLI, so nothing may be appended to one, and a failure
       // to resolve is silent - a hint must never lose the text it was a hint about.
       const mentions = ctx.peers && !isSlashCommand(frame.text) ? await mentionsFor(ctx.peers, runner.id, frame.text).catch(() => []) : []
+      const person = access.auth.person
+      const attributed = person ? await attribute(ctx.records, runner.id, person, frame.text) : undefined
       if (ctx.locks.gated(runner.id) || ctx.registry.get(runner.id) !== runner) {
         throw new NotDelivered(CUT_IN_PROGRESS)
       }
       if (tokenRefusal(ctx, frame, bound)) {
         throw new NotDelivered(CONVERSATION_ENDED)
       }
-      const options = mentions.length > 0 ? { mentions } : undefined
+      const options = mentions.length > 0 || attributed ? { ...attributed, ...(mentions.length > 0 ? { mentions } : {}) } : undefined
       if (!frame.attachmentIds?.length) {
         runner.sendMessage(frame.text, undefined, options)
         answerWaiting(runner)
@@ -327,7 +331,7 @@ async function handleCommand(ctx: ServerContext, frame: ClientFrame, bound: Boun
       if (proposalRefusal(ctx.shells, runner, frame.requestId, frame.behavior, access.operator)) {
         throw new Error(SHELL_REFUSAL)
       }
-      if (runner.resolvePermission(frame.requestId, permissionDecision(frame))) {
+      if (runner.resolvePermission(frame.requestId, withAuthor(permissionDecision(frame), access.auth.person))) {
         answerWaiting(runner)
       }
       return

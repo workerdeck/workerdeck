@@ -8,6 +8,7 @@ import {
   goalActive,
   isJobRun,
   type ConversationTarget,
+  type MessageAuthor,
   type SessionInfo,
   type UncertainPromptRefusal,
   type UnconfirmedInputRefusal,
@@ -26,6 +27,8 @@ export type CutReason = 'user' | 'clear' | 'context_reset' | 'peer_reset'
 export type CutRequest = {
   expectedGeneration: number
   prompt?: string
+  // The person who wrote `prompt`; none for a reset's, which a model wrote.
+  author?: MessageAuthor
   // A `context_reset`'s or `peer_reset`'s own reason, shown as the notice opening the new conversation.
   agentReason?: string
   reason: CutReason
@@ -457,7 +460,7 @@ export class ConversationCuts {
           fail(409, 'the conversation it was for has ended')
         }
         await ctx.records.transactDurable(id, (current) => ({ ...current!, pendingPrompt: { ...prompt, state: 'sending' } }))
-        runner.sendMessage(prompt.text)
+        runner.sendMessage(prompt.text, undefined, prompt.author ? { author: prompt.author } : undefined)
       }
       await ctx.records.transactDurable(id, (current) => withoutPendingPrompt(current!))
     })
@@ -514,7 +517,10 @@ export class ConversationCuts {
       runtime: this.#freshRuntime(current.id, cut, info),
       cut: { ...cut, phase: 'committed' },
       ...(cut.counters ? { counters: cut.counters } : {}),
-      ...(request.prompt ? { pendingPrompt: { text: request.prompt, n: next, state: 'pending' as const } } : {}),
+      ...(request.prompt
+        ? { pendingPrompt: { text: request.prompt, n: next, state: 'pending' as const, ...(request.author ? { author: request.author } : {}) } }
+        : {}),
+      ...(request.prompt && request.author ? { people: { n: next, first: request.author } } : {}),
     }
   }
 
@@ -617,6 +623,7 @@ export class ConversationCuts {
       return { session: ctx.projects.withProject(record.runtime.info), conversation: cut.to }
     }
     const prompt = !live && intent?.state === 'pending' ? intent.text : undefined
+    const author = prompt === undefined ? undefined : intent?.author
     const uncertain = intent !== undefined && prompt === undefined
     let runner = live
     if (!runner) {
@@ -630,7 +637,7 @@ export class ConversationCuts {
       this.#refuseClosed()
       try {
         this.#fault('start')
-        runner = await this.#startFresh(id, cut, prompt)
+        runner = await this.#startFresh(id, cut, prompt, author)
       } catch (error) {
         if (generationEnded(error)) {
           throw error
@@ -793,10 +800,15 @@ export class ConversationCuts {
   }
 
   // An explicit fresh constructor: no resume, no fork, no restore, the target's own engine home, the committed epoch.
-  async #startFresh(id: string, cut: SessionCut, prompt: string | undefined): Promise<Runner> {
+  async #startFresh(id: string, cut: SessionCut, prompt: string | undefined, author?: MessageAuthor): Promise<Runner> {
     const ctx = this.#ctx
     const built = ctx.factory.buildRunnerConfig({ ...cut.target, prompt, resume: undefined, forkSession: undefined })
-    const config: SessionRunnerConfig = { ...built, epoch: cut.epoch, ...(cut.counters ? { counterBase: cut.counters } : {}) }
+    const config: SessionRunnerConfig = {
+      ...built,
+      epoch: cut.epoch,
+      ...(cut.counters ? { counterBase: cut.counters } : {}),
+      ...(author ? { promptAuthor: author, firstAuthor: author } : {}),
+    }
     const runner = await ctx.factory.buildRunner(cut.agentReason ? { ...config, agentResetReason: cut.agentReason } : config, undefined, id)
     if (this.#closed) {
       runner.close('server')

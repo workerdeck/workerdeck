@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import type { ChecklistItem, ContentBlock, FilePatch, SessionEventBody } from '@workerdeck/protocol'
+import type { ApiMessage, ChecklistItem, ContentBlock, FilePatch, MessageAuthor, SessionEventBody } from '@workerdeck/protocol'
+import { replayedAuthor } from '../../lib/authors.ts'
 import { checklistFromPlan } from '../../lib/checklist.ts'
+import { isSyntheticUserText } from '../../lib/normalize.ts'
+import { withoutPeerContext } from '../../lib/peers.ts'
 import { filePatchFromTexts } from '../../lib/patch.ts'
 import type { AcpCommand, AcpConfigOption, AcpContentBlock, AcpPlanEntry, AcpSessionUpdate, AcpToolCall } from './types.ts'
 import { gatewayToolOf, mcpCallOf } from './tool-server.ts'
@@ -93,8 +96,11 @@ export class AcpTranscript {
   #tools = new Map<string, ToolState>()
   #replaying = false
 
-  constructor(sink: AcpSink) {
+  readonly #firstAuthor: MessageAuthor | undefined
+
+  constructor(sink: AcpSink, firstAuthor?: MessageAuthor) {
     this.#sink = sink
+    this.#firstAuthor = firstAuthor
   }
 
   beginTurn(nonce: string): void {
@@ -237,9 +243,20 @@ export class AcpTranscript {
     if (!this.#user) {
       return
     }
-    const text = this.#user
+    const restored = withoutPeerContext(this.#user)
     this.#user = ''
-    this.#sink.emit({ type: 'user_message', message: { role: 'user', content: text }, parentToolUseId: null, uuid: randomUUID() })
+    const message: ApiMessage = { role: 'user', content: restored.text }
+    const synthetic = isSyntheticUserText(message)
+    const author = synthetic ? undefined : replayedAuthor(message, restored, this.#firstAuthor)
+    this.#sink.emit({
+      type: 'user_message',
+      message,
+      parentToolUseId: null,
+      uuid: randomUUID(),
+      ...(restored.origin ? { origin: restored.origin } : {}),
+      ...(author ? { author } : {}),
+      ...(synthetic ? { synthetic: true } : {}),
+    })
   }
 
   #delta(delta: { type: 'text_delta'; text: string } | { type: 'thinking_delta'; thinking: string }): void {

@@ -37,6 +37,8 @@ const HOST_ONLY_KEY_TABLE: Record<HostOnlyKey, 'durable' | 'transient'> = {
   goals: 'transient',
   goalStatusFn: 'transient',
   counterBase: 'transient',
+  promptAuthor: 'transient',
+  firstAuthor: 'transient',
   connectFn: 'transient',
   codexHome: 'durable',
   codexPathOverride: 'durable',

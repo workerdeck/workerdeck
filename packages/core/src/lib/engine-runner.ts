@@ -167,6 +167,7 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
       uuid,
       ...(options?.origin ? { origin: options.origin } : {}),
       ...(options?.synthetic ? { synthetic: true } : {}),
+      ...(options?.author && !options.origin && !options.synthetic ? { author: options.author } : {}),
       ...(queued ? { queued: true as const } : {}),
     })
     return uuid
@@ -364,7 +365,7 @@ export abstract class SleepingEngineRunner<C extends EngineRunnerConfig & { back
     }
     steps.beforePrompt?.()
     if (this.config.prompt) {
-      this.sendMessage(this.config.prompt)
+      this.sendMessage(this.config.prompt, undefined, this.config.promptAuthor ? { author: this.config.promptAuthor } : undefined)
     }
     steps.last?.()
     return this.turnChain

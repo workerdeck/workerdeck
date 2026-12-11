@@ -5,6 +5,7 @@ import type { JobQueue, QueueAdapter } from '@workerdeck/queue'
 import type {
   CreateSessionRequest,
   JobEvent,
+  MessageAuthor,
   ModelRate,
   ProfileEngine,
   ProfileInfo,
@@ -33,10 +34,15 @@ import type { SpendStore } from './services/spend-ledger.ts'
 
 export type Authenticator = (req: IncomingMessage) => unknown | Promise<unknown>
 
+export type PeopleOptions = { identityHeaders?: boolean; default?: MessageAuthor }
+
 export type WorkerServerOptions = {
   authenticate?: Authenticator
   allowUnauthenticated?: boolean
   authorizeSession?: (principal: unknown, session: SessionInfo) => boolean
+  // Who wrote a message or approved a tool: attribution only, never authorization. `identityHeaders` trusts
+  // `tailscale serve`'s `Tailscale-User-*` headers (remote mode); `default` is the person of a request that names none.
+  people?: PeopleOptions
   allowedCwdRoots?: string[]
   hostFiles?: {
     roots?: string[]

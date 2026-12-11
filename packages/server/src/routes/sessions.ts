@@ -15,7 +15,7 @@ import {
 } from '@workerdeck/protocol'
 import { contentTypeFor, fail, json, readJsonBody, requireMethod, sendUntrusted } from '../lib/http.ts'
 import type { SessionItemRoute, SessionRoute } from '../lib/parse-route.ts'
-import { permissionDecision } from '../lib/permissions.ts'
+import { permissionDecision, withAuthor } from '../lib/permissions.ts'
 import { engineOf } from '../lib/profile-env.ts'
 import type { AuthContext } from '../services/auth.ts'
 import { isDormant } from '../services/session-store.ts'
@@ -189,7 +189,7 @@ async function handleCollection(ctx: ServerContext, req: IncomingMessage, res: S
   if (!vetted.ok) {
     fail(vetted.status, vetted.error)
   }
-  const runner = await factory.createRunner(factory.buildRunnerConfig(vetted.request, { operator: authSvc.isOperator(auth) }))
+  const runner = await factory.createRunner(factory.buildRunnerConfig(vetted.request, { operator: authSvc.isOperator(auth), person: auth.person }))
   json(res, 201, { session: projects.withProject(runner.info()) })
 }
 
@@ -406,7 +406,7 @@ async function handlePermission({ ctx, req, res, route, runner, auth }: SessionC
   if (proposalRefusal(ctx.shells, live, route.permissionId, body.behavior, ctx.auth.isOperator(auth))) {
     fail(403, SHELL_REFUSAL)
   }
-  if (!live.resolvePermission(route.permissionId, permissionDecision(body))) {
+  if (!live.resolvePermission(route.permissionId, withAuthor(permissionDecision(body), auth.person))) {
     fail(404, 'permission request not found (already resolved or expired)')
   }
   answerWaiting(live)

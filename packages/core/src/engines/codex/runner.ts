@@ -1297,7 +1297,7 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
         read = false
         turns = await this.#resumeLostThread()
       }
-      replayTurns(this.#sink, turns)
+      replayTurns(this.#sink, turns, this.config.firstAuthor)
       if (read) {
         await this.#hydrateGoal(connection)
       }

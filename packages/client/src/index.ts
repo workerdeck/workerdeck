@@ -69,6 +69,8 @@ import type {
 import {
   GENERATION_HEADER,
   INPUT_CHANGED_CODE,
+  PERSON_HEADER,
+  PERSON_QUERY,
   UNCONFIRMED_INPUT_CODE,
 } from '@workerdeck/protocol'
 import { SessionHandle, type AttachOptions } from './session-handle.ts'
@@ -86,6 +88,8 @@ export type ClientOptions = {
   buildQueueWsUrl?: () => string
   WebSocketImpl?: typeof WebSocket
   fetchImpl?: typeof fetch
+  // "Your name": who this client's messages and approvals are from, when the gateway has no better source.
+  person?: string
 }
 
 export class WorkerDeckError extends Error {
@@ -133,7 +137,8 @@ export class WorkerDeckClient {
   #WebSocketImpl: typeof WebSocket
 
   constructor(options: ClientOptions) {
-    this.#options = options
+    const person = options.person?.trim()
+    this.#options = person ? { ...options, headers: { ...options.headers, [PERSON_HEADER]: encodeURIComponent(person) } } : options
     this.#fetch = options.fetchImpl ?? fetch.bind(globalThis)
     this.#WebSocketImpl = options.WebSocketImpl ?? WebSocket
   }
@@ -581,7 +586,8 @@ export class WorkerDeckClient {
     const url =
       this.#options.buildWsUrl?.(sessionId, afterSeq, truncateResults, imageRefs, conversation) ??
       sessionWsUrl(this.#options.baseUrl, sessionId, afterSeq, truncateResults, imageRefs, conversation)
-    return new this.#WebSocketImpl(url)
+    const person = this.#options.person?.trim()
+    return new this.#WebSocketImpl(person ? `${url}${url.includes('?') ? '&' : '?'}${PERSON_QUERY}=${encodeURIComponent(person)}` : url)
   }
 
   async toolResult(sessionId: string, seq: number, toolUseId: string, options?: { imageRefs?: boolean }): Promise<ToolResultResponse> {

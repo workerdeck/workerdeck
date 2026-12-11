@@ -640,7 +640,7 @@ export function itemHeight(item: TranscriptItem, m: CellMetrics): ComputedHeight
         acc = add(acc, rowH(item.attachments.map((a) => a.name).join(', '), m, { extraPx }))
       }
       if (item.text) {
-        const who = item.origin ? `${peerName(item.origin)}: ` : ''
+        const who = item.origin ? `${peerName(item.origin)}: ` : item.author ? `${item.author.name}: ` : ''
         for (const [index, line] of item.text.split('\n').entries()) {
           acc = add(acc, rowH((index === 0 ? who : '') + (line || ' '), m, { extraPx }))
         }

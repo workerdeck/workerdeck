@@ -189,7 +189,7 @@ export class AiSdkRunner extends EngineRunner<AiSdkRunnerConfig> implements Runn
     }
     this.core.setStatus('idle')
     if (this.config.prompt) {
-      this.sendMessage(this.config.prompt)
+      this.sendMessage(this.config.prompt, undefined, this.config.promptAuthor ? { author: this.config.promptAuthor } : undefined)
     }
     return this.#turnChain
   }

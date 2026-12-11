@@ -3,6 +3,7 @@ import type {
   ConversationSummary,
   ConversationsResponse,
   EraseConversationResponse,
+  MessageAuthor,
   NewConversationRequest,
   SessionEvent,
   SessionInfo,
@@ -143,7 +144,7 @@ export async function handleConversations(
     json(
       res,
       200,
-      await cuts.cut(id, { expectedGeneration: expected, reason: 'user', discard, ...(body.prompt ? { prompt: body.prompt } : {}) }, guard),
+      await cuts.cut(id, { expectedGeneration: expected, reason: 'user', discard, ...promptOf(body.prompt, auth.person) }, guard),
     )
     return
   }
@@ -170,7 +171,7 @@ export async function handleConversations(
       {
         expectedGeneration: expected,
         reason: 'user',
-        ...(body.prompt ? { prompt: body.prompt } : {}),
+        ...promptOf(body.prompt, auth.person),
         ...(body.target ? { target: pickTarget(body.target) } : {}),
       },
       guard,
@@ -271,4 +272,8 @@ export async function historyEvents(ctx: ServerContext, id: string, entry: Conve
       return undefined
     }
   }
+}
+
+function promptOf(prompt: string | undefined, author: MessageAuthor | undefined): { prompt?: string; author?: MessageAuthor } {
+  return prompt ? { prompt, ...(author ? { author } : {}) } : {}
 }

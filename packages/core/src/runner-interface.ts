@@ -4,6 +4,7 @@ import type {
   GoalInput,
   GoalSetter,
   InstructionScope,
+  MessageAuthor,
   MessageOrigin,
   McpServerStatusInfo,
   McpSignIn,
@@ -24,7 +25,7 @@ import type { ContextResetDirectory } from './lib/context-reset.ts'
 import type { CostLedgerState } from './lib/cost-ledger.ts'
 import type { SessionInstructions } from './lib/instructions.ts'
 import type { LocalCommandResult, LocalShellSource } from './lib/local-command.ts'
-import type { PeerDirectory, PeerMention } from './lib/peers.ts'
+import type { PeerDirectory, PeerMention, PersonAttribution } from './lib/peers.ts'
 import type { ShellAgentWrite, ShellDirectory } from './lib/shells.ts'
 import type { GoalDirectory } from './lib/goal-tool.ts'
 
@@ -72,6 +73,10 @@ export type EngineRunnerConfig = CreateSessionRequest & {
   // Host-only: the session's lifetime counts when this conversation began, added to the log's own so
   // `activityCount` and `proseCount` never fall back across a cut.
   counterBase?: CounterBase
+  // Host-only: the person who wrote `prompt`, and the first person to write in this conversation. History replay
+  // stamps the second on a person's unwrapped message, since wrapping starts only once a second person writes.
+  promptAuthor?: MessageAuthor
+  firstAuthor?: MessageAuthor
 }
 
 export type CounterBase = { activity: number; prose: number }
@@ -94,6 +99,9 @@ export type SendMessageOptions = {
   // Gateway-only, never from a client frame: text the gateway wrote to wake the agent (a shell it waited on ended).
   // The echo is a synthetic user message, so it scores no unread and draws no user row.
   synthetic?: boolean
+  // Gateway-only: the person who typed this. `attribution` wraps the model text in their `<from>` envelope.
+  author?: MessageAuthor
+  attribution?: PersonAttribution
 }
 
 export type ClearContextOptions = { agentReason?: string }
@@ -102,9 +110,10 @@ export type InputSnapshot = { revision: string; pending: number; peer: boolean }
 
 export type SleepResult = { ok: true } | { ok: false; reason: string }
 
+// `author` is the gateway's, for the `permission_resolved` event; it never reaches an engine.
 export type PermissionDecision =
-  | { behavior: 'allow'; updatedInput?: Record<string, unknown> }
-  | { behavior: 'deny'; message?: string; interrupt?: boolean }
+  | { behavior: 'allow'; updatedInput?: Record<string, unknown>; author?: MessageAuthor }
+  | { behavior: 'deny'; message?: string; interrupt?: boolean; author?: MessageAuthor }
 
 export interface Runner {
   readonly id: string

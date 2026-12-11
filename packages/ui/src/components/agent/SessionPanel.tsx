@@ -269,6 +269,7 @@ export function SessionPanel({
     replaying,
     protocolMismatch,
     shell,
+    you,
     pricing,
     models,
     effectiveModel,
@@ -737,6 +738,7 @@ export function SessionPanel({
                   emptyState={emptyState}
                   jumpToRecapRef={jumpToRecap}
                   repinRef={repinTranscript}
+                  you={you}
                 />
               </TaskControlProvider>
             </BookmarkProvider>

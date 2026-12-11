@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { recapLine, summarizeSince, type TranscriptState } from '@workerdeck/react'
 import { cn } from '../../lib/utils.ts'
+import { othersAuthors } from '../../lib/authors.ts'
+import type { MessageAuthor } from '@workerdeck/protocol'
 import { Conversation, ConversationContent, ConversationScrollButton } from './Conversation.tsx'
 import { SessionEmptyState } from './SessionEmptyState.tsx'
 import { type TerminalAffordances } from '../terminal/affordances.tsx'
@@ -65,6 +67,8 @@ export interface TranscriptProps {
   onOpenSubagent?: (toolUseId: string) => void
   emptyState?: ReactNode
   className?: string
+  // Who this client is: a user row by anyone else draws their name.
+  you?: MessageAuthor
 }
 
 const SETTLE_MAX_MS = 300
@@ -128,9 +132,13 @@ export function Transcript({
   onOpenSubagent,
   emptyState,
   className,
+  you,
 }: TranscriptProps) {
   const { hidden, holdRef } = useSettledReveal(replaying)
-  const items = useMemo(() => (frame ? subagentItems(state.items, frame.parentToolUseId) : state.items), [state.items, frame])
+  const items = useMemo(
+    () => othersAuthors(frame ? subagentItems(state.items, frame.parentToolUseId) : state.items, you),
+    [state.items, frame, you],
+  )
   const frameTask = useMemo(
     () =>
       frame ? state.items.find((item): item is ToolCallItem => item.kind === 'tool_call' && item.id === frame.parentToolUseId) : undefined,

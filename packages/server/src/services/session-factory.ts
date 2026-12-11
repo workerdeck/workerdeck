@@ -4,6 +4,7 @@ import {
   type CreateSessionRequest,
   type EngineCapabilities,
   type InstructionScope,
+  type MessageAuthor,
   type PermissionMode,
   type PricingTable,
   type ProfileEngine,
@@ -80,7 +81,7 @@ export type BuildOptions = {
 export type CreateRequestWithPrincipal = CreateSessionRequest & { createdByOperator?: boolean; owner?: string }
 
 // `owner`: an agent's, which its session takes whatever its profile says.
-export type SessionPrincipal = { operator: boolean; owner?: string }
+export type SessionPrincipal = { operator: boolean; owner?: string; person?: MessageAuthor }
 
 export type SessionFactory = ReturnType<typeof createSessionFactory>
 
@@ -241,13 +242,14 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
       ...(model === undefined ? {} : { model }),
       ...(profile ? { permissionMode: req.permissionMode ?? profile.defaults?.permissionMode } : {}),
     }
-    const config = withApprovalDefault(
+    const principled = withApprovalDefault(
       withPrincipal(
         withScope(deps.hostBuildRunnerConfig(effective), req.scope),
         principal?.operator ?? req.createdByOperator,
         principal?.owner ?? req.owner ?? deps.owners?.forProfile(req.profile),
       ),
     )
+    const config = principled.prompt && principal?.person ? { ...principled, promptAuthor: principal.person } : principled
     const sessionEnv = profile ? adapterFor(profile.engine).sessionEnv : undefined
     if (!profile || !sessionEnv) {
       return withEngineHome(config, profile, config.env ?? process.env)

@@ -3,6 +3,7 @@ export type {
   Authenticator,
   DiagnosticSink,
   EngineRunnerContext,
+  PeopleOptions,
   QueueServerOptions,
   ShellAgentWriteOption,
   WorkerServer,

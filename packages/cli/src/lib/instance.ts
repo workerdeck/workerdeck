@@ -8,10 +8,11 @@ import {
   createFileSessionRecordStore,
   createFileSpendStore,
   createWorkerServer,
+  type PeopleOptions,
   type WorkerServer,
   type WorkerServerOptions,
 } from '@workerdeck/server'
-import type { ShellInfo } from '@workerdeck/protocol'
+import { boundedAuthor, type ShellInfo } from '@workerdeck/protocol'
 import { dashboardDir } from '@workerdeck/web'
 import { materializeAuthKey, type MaterializedAuthKey } from '../auth/auth-key.ts'
 import { createAuthSessionStore } from '../auth/auth-sessions.ts'
@@ -20,7 +21,7 @@ import { hostnameOf, isLoopbackHostname, type ResolvedConfig } from '../config.t
 import { renderLoginPage } from '../auth/login-page.ts'
 import { createWakeLock, driveWakeLock, sessionsNeedTheMachine, type WakeLock } from './keep-awake.ts'
 import { looksLikeAsset, resolveWithinRoot, sendHtml, serveFile } from './static.ts'
-import { gatewayRoute, type RouteState } from './tailscale.ts'
+import { gatewayRoute, tailnetOwner, type RouteState } from './tailscale.ts'
 
 // The backstop, not the mechanism: the lock is driven by session transitions, and this only has to catch a release
 // that no event announced. Long, because holding a laptop awake for one extra minute is the cheap failure.
@@ -181,8 +182,10 @@ export async function startInstance(config: ResolvedConfig, options: StartOption
   const { agentStore, profileStore, projectArchiveStore, projectStore, sessions: sessionRecords, shell, spend } = stateDirDefaults(config)
 
   let wake: WakeLock | undefined
+  const people = peopleFor(config)
   const server = createWorkerServer({
     ...config.options,
+    people,
     keepsAwake: () => (wake?.available === true ? config.keepAwake : false),
     ...(profileStore ? { profileStore } : {}),
     agentStore,
@@ -376,4 +379,18 @@ export function bannerLines({ url, config, generated, authEnabled, route }: Bann
 function routeWithin(port: number, ms: number): Promise<RouteState | undefined> {
   const late = new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), ms).unref())
   return Promise.race([gatewayRoute(port).catch(() => undefined), late])
+}
+
+// Read per request, so the tailnet owner fills in once `tailscale status` answers, without holding the start up.
+function peopleFor(config: ResolvedConfig): PeopleOptions {
+  const configured = config.options.people
+  const people: PeopleOptions = { ...configured, identityHeaders: configured?.identityHeaders ?? config.remote }
+  if (configured?.default?.login === undefined) {
+    void tailnetOwner().then((owner) => {
+      if (owner) {
+        people.default = boundedAuthor(configured?.default?.name ?? owner.name, owner.login) ?? people.default
+      }
+    })
+  }
+  return people
 }

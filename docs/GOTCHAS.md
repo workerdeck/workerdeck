@@ -2278,6 +2278,29 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
 - **The node's own requests to its ts.net name go through `serve`** and carry its own tailnet IP and
   login, which makes a local end-to-end probe possible without a second device.
 
+## People in sessions (`author`, the `<from>` envelope)
+
+- **Attribution only, never authorization.** `resolvePerson` (`server/src/lib/person.ts`) takes `Tailscale-User-Login`
+  / `-Name` only when `people.identityHeaders` (the CLI sets it in remote mode), then the client's `person` (WS query,
+  `x-workerdeck-person` header, self-asserted), then `people.default` (the CLI fills in the tailnet node owner from
+  `tailscale status --json` in the background), then "local operator". A gateway without `people` (the library
+  default) names nobody: no `author`, no `you`, no envelope, so embeddings see no change.
+- **A solo conversation reaches the model byte for byte as before.** `attribute` (`server/src/services/people.ts`)
+  records the conversation's first author on the record (`people`, keyed by conversation `n`, so a cut resets it
+  without a write); only from the second distinct person on is a person's text wrapped in
+  `<from name=".." login="..">`, the first wrapped one with a framing paragraph. Slash commands and attachment-only
+  messages are never counted or wrapped; peer, synthetic and reset prompts carry no author.
+- **The envelope goes through `withPeerContext`, never around `sendMessage`**, so the echo (`user_message`) keeps the
+  bare text and `author`. `withoutPeerContext` inverts it on replay (claude, codex, and the ACP user-chunk flush,
+  which before this inverted nothing); an unwrapped human prompt on replay takes `config.firstAuthor`, since wrapping
+  starts at the second person. The provider engine restores its own event log, so it needs no inverse.
+- **Create and cut prompts carry the person who wrote them** (`promptAuthor`, `pendingPrompt.author`) and set the new
+  conversation's first author. `permission_resolved` names the winning client decision's `author`; the author is
+  stripped before the decision reaches an engine.
+- Not in v1: unread and notifications ignore authors (another person's message does not count as unread); a resolved
+  approval draws no "by" line; native clients (Rust) do not decode `author` yet; no "Your name" setting in web or
+  VS Code (`ClientOptions.person` exists).
+
 ## Server, profiles & auth
 
 - **`watchAuthSource` rides the registry's `onRegister`, so every door gets it.** It used to be

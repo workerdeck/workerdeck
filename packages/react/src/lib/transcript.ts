@@ -8,6 +8,7 @@ import type {
   EngineCapabilities,
   FilePatch,
   MessageAttachment,
+  MessageAuthor,
   MessageOrigin,
   ModelOption,
   PermissionMode,
@@ -36,6 +37,7 @@ export type TranscriptItem =
       text: string
       attachments?: MessageAttachment[]
       origin?: MessageOrigin
+      author?: MessageAuthor
       // Optional, not `string | null` like the other kinds: there forgetting to stamp it must not typecheck; here almost every prompt has no parent.
       parentToolUseId?: string
       // Sent while a turn ran and not yet taken by the engine; cleared by `input_consumed`.
@@ -593,6 +595,7 @@ export function applyEvent(state: TranscriptState, event: SessionEvent): Transcr
               text: slashCommandText(text) ?? text,
               attachments: event.attachments,
               ...(event.origin && { origin: event.origin }),
+              ...(event.author && { author: event.author }),
               ...(event.parentToolUseId != null && {
                 parentToolUseId: event.parentToolUseId,
               }),

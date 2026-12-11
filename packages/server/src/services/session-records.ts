@@ -1,7 +1,7 @@
 import { readFile, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { CounterBase, RunnerSnapshot, SessionRunnerConfig } from '@workerdeck/core'
-import type { PendingPromptInfo, ProfileEngine, SessionFailure } from '@workerdeck/protocol'
+import type { MessageAuthor, PendingPromptInfo, ProfileEngine, SessionFailure } from '@workerdeck/protocol'
 import { isMissing, writeFileAtomic } from '../lib/atomic-file.ts'
 import type { StoredAgent } from './agent-store.ts'
 import {
@@ -42,7 +42,11 @@ export type SessionCut = {
   counters?: CounterBase
 }
 
-export type PendingPrompt = PendingPromptInfo
+export type PendingPrompt = PendingPromptInfo & { author?: MessageAuthor }
+
+// The people of conversation `n`: its first author, and whether a second person has written since. Another `n` reads
+// as absent, so a cut resets it without a write.
+export type ConversationPeople = { n: number; first: MessageAuthor; multi?: true }
 
 export type StartFailure = { n: number; error: string }
 
@@ -66,6 +70,7 @@ export type SessionRecord = {
   // The lifetime counts when the current conversation began. Kept here, not in a runtime, so no sleep, wake or
   // restart drops it: every runtime read hands it to the config a runner is rebuilt from.
   counters?: CounterBase
+  people?: ConversationPeople
   closedAt?: number
   createdAt: number
 }
@@ -134,7 +139,7 @@ export class MemorySessionRecordStore implements SessionRecordStore {
 
 // `firstStart`: the create's start intent (and its first message) land with the record, so no crash loses either.
 export type SessionOpening = Pick<SessionRecord, 'owner' | 'scope' | 'requested'> & {
-  firstStart?: { epoch: number; target: SessionRunnerConfig; prompt?: string; identity?: PendingIdentity }
+  firstStart?: { epoch: number; target: SessionRunnerConfig; prompt?: string; author?: MessageAuthor; identity?: PendingIdentity }
 }
 
 export class SessionRecords {
@@ -215,7 +220,10 @@ export class SessionRecords {
       if (first && next.conversation === 1 && next.conversations.length === 0 && next.runtime === undefined) {
         next.cut = { from: 0, to: 1, phase: 'committed', epoch: first.epoch, target: first.target }
         if (first.prompt) {
-          next.pendingPrompt = { text: first.prompt, n: 1, state: 'pending' }
+          next.pendingPrompt = { text: first.prompt, n: 1, state: 'pending', ...(first.author ? { author: first.author } : {}) }
+          if (first.author) {
+            next.people = { n: 1, first: first.author }
+          }
         }
         if (first.identity) {
           next.identity = first.identity
@@ -395,12 +403,20 @@ export function disposable(record: SessionRecord): boolean {
   )
 }
 
+export function peopleOf(record: SessionRecord | null | undefined): ConversationPeople | undefined {
+  return record?.people !== undefined && record.people.n === record.conversation ? record.people : undefined
+}
+
 function runtimeOf(record: SessionRecord | null): StoredSessionRecord | null {
   const runtime = record?.runtime
-  if (!runtime || !record.counters) {
+  const first = peopleOf(record)?.first
+  if (!runtime || (!record.counters && !first)) {
     return runtime ?? null
   }
-  return { ...runtime, config: { ...runtime.config, counterBase: record.counters } }
+  return {
+    ...runtime,
+    config: { ...runtime.config, ...(record.counters ? { counterBase: record.counters } : {}), ...(first ? { firstAuthor: first } : {}) },
+  }
 }
 
 function durableView(record: SessionRecord): string {

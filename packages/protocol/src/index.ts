@@ -1,3 +1,4 @@
+import type { MessageAuthor } from './authors.ts'
 import type { AgentConfig, AgentRef, SessionAgentRequest, Sharing } from './agents.ts'
 import type { StatusLabel, StatusLabelInput } from './status-label.ts'
 import type { GoalCapabilities, GoalInput, GoalNotice, SessionGoal } from './goal.ts'
@@ -285,6 +286,7 @@ export type SessionEventBody =
       patch?: FilePatch
       uuid?: string
       origin?: MessageOrigin
+      author?: MessageAuthor
       shell?: ShellInfo
       // Sent while a turn ran: the engine holds it until an `input_consumed` names this `uuid`.
       queued?: true
@@ -318,6 +320,7 @@ export type SessionEventBody =
       behavior: 'allow' | 'deny'
       resolvedBy: PermissionDecisionSource
       message?: string
+      author?: MessageAuthor
     }
   | {
       type: 'execution_dispatched'
@@ -493,6 +496,7 @@ export type AttachedFrame = {
   // `DEFAULT_PRICING` so what it prices for itself matches what this gateway priced. Additive, and an
   // older gateway omits it, which is the same thing as having no overrides.
   pricingOverrides?: PricingOverrides
+  you?: MessageAuthor
 }
 
 export type ServerFrame =
@@ -1475,6 +1479,7 @@ export type ListJobsResponse = { jobs: JobInfo[] }
 export type QueueStatsResponse = { stats: QueueStats }
 
 export * from './accounts.ts'
+export * from './authors.ts'
 export * from './agents.ts'
 export * from './faces.ts'
 export * from './checklist.ts'

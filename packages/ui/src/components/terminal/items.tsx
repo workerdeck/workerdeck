@@ -3,6 +3,7 @@ import { peerShortId, type MessageOrigin } from '@workerdeck/protocol'
 import type { ShellItem, TranscriptItem } from '@workerdeck/react'
 import { compactionText, formatBytes, formatCost, formatDuration, toolInputPreview } from '../../lib/format.ts'
 import { isMutatingTool } from '../../lib/tool-icon.ts'
+import { personTone } from '../../lib/authors.ts'
 import { usePulse } from '../agent/pulse.tsx'
 import { PromptTokenText } from '../agent/PromptTokenText.tsx'
 import { ActionPlacementProvider, BackgroundAction, BookmarkAction, CopyAction, WithActions } from './affordances.tsx'
@@ -140,6 +141,14 @@ export function UserRow({
                   glyphTone="dim"
                   tone={item.origin ? 'peer' : 'fg'}
                 >
+                  {item.author && index === 0 ? (
+                    <>
+                      <Ink tone={personTone(item.author)} bold>
+                        {item.author.name}
+                      </Ink>
+                      {': '}
+                    </>
+                  ) : null}
                   {line ? <PromptTokenText text={line} /> : ' '}
                 </Row>
               ),

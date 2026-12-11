@@ -1,5 +1,6 @@
 import type { IncomingMessage } from 'node:http'
-import type { JobInfo, SessionInfo } from '@workerdeck/protocol'
+import type { JobInfo, MessageAuthor, SessionInfo } from '@workerdeck/protocol'
+import { resolvePerson } from '../lib/person.ts'
 import { readScope, scopeMatches } from '../lib/scope.ts'
 import type { WorkerServerOptions } from '../options.ts'
 import type { SessionRegistry } from './registry.ts'
@@ -11,19 +12,23 @@ export type AuthContext = {
   principal?: unknown
   scope?: Record<string, string>
   operator?: boolean
+  person?: MessageAuthor
 }
 
 export type AuthService = ReturnType<typeof createAuthService>
 
 export function createAuthService(deps: {
-  options: Pick<WorkerServerOptions, 'authenticate' | 'authorizeSession'>
+  options: Pick<WorkerServerOptions, 'authenticate' | 'authorizeSession' | 'people'>
   registry: SessionRegistry
 }) {
   const { options, registry } = deps
 
+  // A gateway without `people` names nobody, so an embedding that never asked for attribution sees no change.
+  const personOf = (req: IncomingMessage): { person?: MessageAuthor } => (options.people ? { person: resolvePerson(req, options.people) } : {})
+
   const authenticate = async (req: IncomingMessage): Promise<AuthContext> => {
     if (!options.authenticate) {
-      return { ok: true }
+      return { ok: true, ...personOf(req) }
     }
     const principal = await options.authenticate(req)
     if (principal === null || principal === undefined || principal === false) {
@@ -39,6 +44,7 @@ export function createAuthService(deps: {
         typeof (principal as { operator?: unknown }).operator === 'boolean' ? (principal as { operator: boolean }).operator : undefined,
       allowedProfiles: Array.isArray(allowed) && allowed.every((p) => typeof p === 'string') ? (allowed as string[]) : undefined,
       canManageProfiles: (principal as { canManageProfiles?: unknown }).canManageProfiles === true,
+      ...personOf(req),
     }
   }
 

@@ -62,7 +62,7 @@ export async function createNamedSession(
   if (!vetted.ok) {
     fail(vetted.status, vetted.error)
   }
-  const config = ctx.factory.buildRunnerConfig(vetted.request, { operator: ctx.auth.isOperator(auth), ...(owner === undefined ? {} : { owner }) })
+  const config = ctx.factory.buildRunnerConfig(vetted.request, { operator: ctx.auth.isOperator(auth), person: auth.person, ...(owner === undefined ? {} : { owner }) })
   const remoteLead = remoteLeadOf(ctx, identity.lead)
   let agent: StoredAgent | undefined
   let stamped = draft
@@ -353,7 +353,7 @@ async function requestedFrom(
   if (!vetted.ok) {
     return { status: vetted.status, error: vetted.error }
   }
-  return requestedConfig(ctx.factory.buildRunnerConfig(vetted.request, { operator: ctx.auth.isOperator(auth), ...(owner ? { owner } : {}) }))
+  return requestedConfig(ctx.factory.buildRunnerConfig(vetted.request, { operator: ctx.auth.isOperator(auth), person: auth.person, ...(owner ? { owner } : {}) }))
 }
 
 // `PATCH /sessions/:id { config }`, for every session; a named one goes through its agent's edit. The caller holds the
