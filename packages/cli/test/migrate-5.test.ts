@@ -21,7 +21,7 @@ function state(): string {
     { id: 'b', name: 'BOX-Mini', schema: 1, owner: 'operator', lead: 'sw-toby-macbook:abc', order: 2, remoteLead: { name: 'Box' }, config: {} },
   ]
   writeFileSync(join(dir, 'agents.json'), JSON.stringify(agents))
-  writeFileSync(join(dir, 'sessions', 'z.json'), JSON.stringify({ version: 1, record: { id: 'z', conversation: 1, owner: 'tobias' } }))
+  writeFileSync(join(dir, 'sessions', 'z.json'), JSON.stringify({ version: 1, record: { id: 'z', conversation: 1, owner: 'tobias', identity: { agent: { id: 'z', name: 'Zigby', schema: 1, owner: 'tobias', lead: 'gw:x', remoteLead: { name: 'X' } } } } }))
   writeFileSync(join(dir, 'profiles.json'), JSON.stringify([{ name: 'default', owner: 'tobias', defaults: { model: 'm', sharing: 'shared' } }]))
   return dir
 }
@@ -40,7 +40,7 @@ describe('migrateStateTo5', () => {
       { id: 'w', name: 'WD-Work', schema: 2, lead: 'z', order: 0, config: {} },
       { id: 'b', name: 'BOX-Mini', schema: 2, config: {} },
     ])
-    expect(read(join(dir, 'sessions', 'z.json'))).toEqual({ version: 2, record: { id: 'z', conversation: 1 } })
+    expect(read(join(dir, 'sessions', 'z.json'))).toEqual({ version: 2, record: { id: 'z', conversation: 1, identity: { agent: { id: 'z', name: 'Zigby', schema: 2 } } } })
     expect(read(join(dir, 'profiles.json'))).toEqual([{ name: 'default', defaults: { model: 'm' } }])
     expect(migrateStateTo5(dir)).toBeUndefined()
   })
@@ -51,8 +51,18 @@ describe('migrateStateTo5', () => {
     writeFileSync(join(dir, 'profiles.json'), JSON.stringify([{ name: 'default', owner: 'tobias' }]))
     const again = migrateStateTo5(dir)!
     expect(again).toMatchObject({ agents: 0, records: 0 })
-    expect(again.backup).toMatch(/backup-5\.0-\d+$/)
+    expect(again.backup).toMatch(/backup-5\.0-\d+-1$/)
     expect(read(join(dir, 'profiles.json'))).toEqual([{ name: 'default' }])
+  })
+
+  it('skips a record file that does not parse and never reuses a backup directory', () => {
+    const dir = state()
+    writeFileSync(join(dir, 'sessions', 'broken.json'), '{"version":1,"rec')
+    mkdirSync(join(dir, 'backup-5.0'))
+    mkdirSync(join(dir, 'backup-5.0-7-1'))
+    const result = migrateStateTo5(dir, 7)!
+    expect(result.backup).toMatch(/backup-5\.0-7-2$/)
+    expect(readFileSync(join(dir, 'sessions', 'broken.json'), 'utf8')).toBe('{"version":1,"rec')
   })
 
   it('leaves an empty state dir alone', () => {

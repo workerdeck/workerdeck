@@ -17,7 +17,7 @@ export function migrateStateTo5(stateDir: string, now = Date.now()): Migration5 
   const sessionsDir = join(stateDir, 'sessions')
   const agents = readJson(agentsPath)
   const recordFiles = existsSync(sessionsDir) ? readdirSync(sessionsDir).filter((name) => name.endsWith('.json')) : []
-  const records = recordFiles.map((name) => ({ path: join(sessionsDir, name), value: readJson(join(sessionsDir, name)) }))
+  const records = recordFiles.map((name) => ({ path: join(sessionsDir, name), value: readJsonOrSkip(join(sessionsDir, name)) }))
   const oldAgents = Array.isArray(agents) && agents.some((agent) => isObject(agent) && schemaOf(agent) < AGENT_SCHEMA_5)
   const oldRecords = records.filter((entry) => isObject(entry.value) && entry.value.version === 1)
   const profiles = readJson(profilesPath)
@@ -25,8 +25,7 @@ export function migrateStateTo5(stateDir: string, now = Date.now()): Migration5 
   if (!oldAgents && oldRecords.length === 0 && !oldProfiles) {
     return undefined
   }
-  const backup = freeBackupDir(stateDir, now)
-  mkdirSync(backup, { recursive: true, mode: 0o700 })
+  const backup = claimBackupDir(stateDir, now)
   for (const path of [agentsPath, profilesPath]) {
     if (existsSync(path)) {
       cpSync(path, join(backup, path.slice(stateDir.length + 1)))
@@ -44,23 +43,10 @@ export function migrateStateTo5(stateDir: string, now = Date.now()): Migration5 
         return agent
       }
       migratedAgents++
-      const name = String(agent.name)
       if (agent.sharing === 'shared' && agent.retiredAt === undefined) {
-        shared.push(name)
+        shared.push(String(agent.name))
       }
-      const out: Record<string, unknown> = { ...agent, schema: AGENT_SCHEMA_5 }
-      for (const key of AGENT_DROPS) {
-        delete out[key]
-      }
-      for (const member of Array.isArray(agent.remoteMembers) ? agent.remoteMembers : []) {
-        droppedLinks.push(`${isObject(member) && typeof member.name === 'string' ? member.name : 'a remote member'} from ${name}`)
-      }
-      if (typeof out.lead === 'string' && out.lead.includes(':')) {
-        droppedLinks.push(`${name} from its lead on another gateway`)
-        delete out.lead
-        delete out.order
-      }
-      return out
+      return convertAgent(agent, droppedLinks)
     })
     writeJson(agentsPath, next)
   }
@@ -69,6 +55,9 @@ export function migrateStateTo5(stateDir: string, now = Date.now()): Migration5 
     const record = isObject(envelope.record) ? { ...envelope.record } : envelope.record
     if (isObject(record)) {
       delete record.owner
+      if (isObject(record.identity) && isObject(record.identity.agent)) {
+        record.identity = { ...record.identity, agent: convertAgent(record.identity.agent, []) }
+      }
     }
     writeJson(entry.path, { version: RECORD_FORMAT_5, record })
   }
@@ -91,9 +80,47 @@ export function migrateStateTo5(stateDir: string, now = Date.now()): Migration5 
   return { backup, agents: migratedAgents, records: oldRecords.length, shared, droppedLinks }
 }
 
-function freeBackupDir(stateDir: string, now: number): string {
-  const plain = join(stateDir, 'backup-5.0')
-  return existsSync(plain) ? `${plain}-${now}` : plain
+// A named create's pending identity carries the same agent shape, so it converts the same way: a crash between the
+// create's intent and its index row would otherwise restore the removed fields later.
+function convertAgent(agent: Record<string, unknown>, droppedLinks: string[]): Record<string, unknown> {
+  const name = String(agent.name)
+  const out: Record<string, unknown> = { ...agent, schema: AGENT_SCHEMA_5 }
+  for (const key of AGENT_DROPS) {
+    delete out[key]
+  }
+  for (const member of Array.isArray(agent.remoteMembers) ? agent.remoteMembers : []) {
+    droppedLinks.push(`${isObject(member) && typeof member.name === 'string' ? member.name : 'a remote member'} from ${name}`)
+  }
+  if (typeof out.lead === 'string' && out.lead.includes(':')) {
+    droppedLinks.push(`${name} from its lead on another gateway`)
+    delete out.lead
+    delete out.order
+  }
+  return out
+}
+
+// Never reuses a directory: an earlier backup is the only copy of the state before it.
+function claimBackupDir(stateDir: string, now: number): string {
+  for (let attempt = 0; ; attempt++) {
+    const dir = join(stateDir, attempt === 0 ? 'backup-5.0' : `backup-5.0-${now}-${attempt}`)
+    try {
+      mkdirSync(dir, { mode: 0o700 })
+      return dir
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+        throw error
+      }
+    }
+  }
+}
+
+// A record file that does not parse is left for the record store, which reports and skips it as it always has.
+function readJsonOrSkip(path: string): unknown {
+  try {
+    return readJson(path)
+  } catch {
+    return undefined
+  }
 }
 
 function readJson(path: string): unknown {
