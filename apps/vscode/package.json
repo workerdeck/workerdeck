@@ -105,7 +105,7 @@
           "id": "workerdeck.usage",
           "type": "webview",
           "name": "Usage",
-          "contextualTitle": "WorkerDeck",
+          "contextualTitle": "Usage",
           "icon": "media/sidebar.svg",
           "when": "workerdeck.hasSession"
         },
@@ -113,7 +113,7 @@
           "id": "workerdeck.context",
           "type": "webview",
           "name": "Context",
-          "contextualTitle": "WorkerDeck",
+          "contextualTitle": "Context",
           "icon": "media/sidebar.svg",
           "when": "workerdeck.hasSession"
         },
@@ -121,7 +121,7 @@
           "id": "workerdeck.mcp",
           "type": "webview",
           "name": "MCP Servers",
-          "contextualTitle": "WorkerDeck",
+          "contextualTitle": "MCP Servers",
           "icon": "media/sidebar.svg",
           "when": "workerdeck.hasSession"
         },
@@ -129,7 +129,7 @@
           "id": "workerdeck.sessionInfo",
           "type": "webview",
           "name": "Session Info",
-          "contextualTitle": "WorkerDeck",
+          "contextualTitle": "Session Info",
           "icon": "media/sidebar.svg",
           "when": "workerdeck.hasSession",
           "visibility": "collapsed"
@@ -138,7 +138,7 @@
           "id": "workerdeck.profiles",
           "type": "webview",
           "name": "Profiles",
-          "contextualTitle": "WorkerDeck",
+          "contextualTitle": "Profiles",
           "icon": "media/sidebar.svg",
           "visibility": "collapsed"
         },
@@ -146,7 +146,7 @@
           "id": "workerdeck.gateways",
           "type": "webview",
           "name": "Gateways",
-          "contextualTitle": "WorkerDeck",
+          "contextualTitle": "Gateways",
           "icon": "media/sidebar.svg",
           "visibility": "collapsed"
         }

@@ -1103,6 +1103,21 @@ describe('status after a turn ends under a standing approval', () => {
     expect(runner.status).toBe('idle')
   })
 
+  it('settles back to idle when the CLI asked between turns', async () => {
+    const { harness, runner } = makeRunner()
+    void runner.start()
+    harness.emit(initMessage)
+    harness.emit(resultMessage)
+    await tick()
+    expect(runner.status).toBe('idle')
+
+    askApproval(harness, 'creq-idle')
+    expect(runner.status).toBe('awaiting_approval')
+    runner.resolvePermission(runner.pendingApprovals[0]!.id, { behavior: 'allow' })
+    await tick()
+    expect(runner.status).toBe('idle')
+  })
+
   it('still resumes to running when the turn did not end - the common case', async () => {
     const { harness, runner } = makeRunner()
     void runner.start()

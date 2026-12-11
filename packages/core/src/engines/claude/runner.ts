@@ -1355,6 +1355,10 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
       options.signal.addEventListener('abort', () => {
         this.core.resolveApproval(id, { behavior: 'deny', message: 'Turn aborted' }, 'policy')
       })
+      // The CLI can ask between turns (a plugin or settings change); answering that must land back on idle.
+      if (this.core.status === 'idle') {
+        this.#turnOverWhileBlocked = true
+      }
       this.core.setStatus('awaiting_approval')
     })
   }

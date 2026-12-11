@@ -250,6 +250,14 @@ function ServerView({
 
       {server.error ? <div className="rounded-md bg-danger-bg px-3 py-2 text-body-sm break-words text-danger">{server.error}</div> : null}
 
+      {server.status === 'needs-auth' ? (
+        <div className="rounded-md bg-warning-bg px-3 py-2 text-body-sm text-fg-2">
+          This server needs a sign-in, which only an interactive Claude Code can run. Start <code>claude</code> in a terminal
+          with this agent’s profile (<code>CLAUDE_CONFIG_DIR</code>), sign in under <code>/mcp</code>, then press Reconnect
+          here.
+        </div>
+      ) : null}
+
       {canManage ? (
         <div className="flex gap-2">
           <Button variant="outline" size="sm" disabled={busy} onClick={() => onAct('reconnect')}>

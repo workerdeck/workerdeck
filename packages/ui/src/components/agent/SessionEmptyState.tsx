@@ -1,4 +1,3 @@
-import { AtSign, MessageSquareText, SlashSquare, Sparkles, Terminal } from 'lucide-react'
 import { cn } from '../../lib/utils.ts'
 
 export interface SessionEmptyStateProps {
@@ -9,24 +8,31 @@ export interface SessionEmptyStateProps {
   className?: string
 }
 
+const LOGO = ['█ █ █ █▀▀▄', '█ █ █ █  █', '▀▄▀▄▀ █▄▄▀']
+
 export function SessionEmptyState({ cwd, hasCommands, hasSkills, canBrowseFiles, className }: SessionEmptyStateProps) {
   const hints = [
-    { icon: MessageSquareText, text: 'Tell the agent what to do.' },
-    ...(hasCommands ? [{ icon: SlashSquare, text: 'Type / for the CLI’s slash commands.' }] : []),
-    ...(hasSkills ? [{ icon: Sparkles, text: 'Type $ to draft a message for one of the agent’s skills.' }] : []),
-    ...(canBrowseFiles ? [{ icon: AtSign, text: 'Type @ to search this project’s files.' }] : []),
+    { key: '›', text: 'tell the agent what to do' },
+    ...(hasCommands ? [{ key: '/', text: 'slash commands' }] : []),
+    ...(hasSkills ? [{ key: '$', text: 'draft a message for one of the agent’s skills' }] : []),
+    ...(canBrowseFiles ? [{ key: '@', text: 'search this project’s files' }] : []),
   ]
   return (
-    <div className={cn('flex flex-col items-center gap-4 py-10', className)}>
-      <div className="flex size-12 items-center justify-center rounded-xl bg-surface text-fg-3">
-        <Terminal className="size-5" />
+    <div className={cn('flex flex-col gap-3 py-4', className)}>
+      <div className="flex items-center gap-[2ch]">
+        <pre aria-hidden className="m-0 font-[inherit] leading-none whitespace-pre text-accent">
+          {LOGO.join('\n')}
+        </pre>
+        <div className="flex min-w-0 flex-col">
+          <span className="font-semibold text-fg">WorkerDeck</span>
+          {cwd ? <span className="truncate text-fg-4">{cwd}</span> : null}
+        </div>
       </div>
-      {cwd ? <p className="max-w-full truncate font-mono text-label text-fg-4">{cwd}</p> : null}
-      <ul className="w-full max-w-sm divide-y divide-border overflow-hidden rounded-lg bg-surface">
+      <ul className="flex flex-col text-fg-3">
         {hints.map((hint) => (
-          <li key={hint.text} className="flex items-center gap-3 px-3.5 py-2.5">
-            <hint.icon className="size-4 shrink-0 text-fg-4" />
-            <span className="text-body-sm text-fg-3">{hint.text}</span>
+          <li key={hint.key} className="flex gap-[1ch]">
+            <span className="text-fg-4">{hint.key}</span>
+            <span>{hint.text}</span>
           </li>
         ))}
       </ul>
