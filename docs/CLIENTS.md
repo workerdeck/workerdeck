@@ -593,11 +593,10 @@ never touched and a remote gateway works the same. `jsonValidation` binds
 `media/agent-settings.schema.json` to `*.agent.json` for completion and hovers; unknown keys are
 refused on save with the reason. After a save, an idle agent is offered *New
 conversation now*, since the config (the record's `requested`) applies at the next conversation. Drag to join posts
-`wd-team-move` (session ids; `runTeamMove` refuses a plain session, then patches `order` for the mover and its siblings).
-Drag and Add to team share `#moveIntoTeam`: the `TeamMoveOutcome` (`packages/client`) comes back as one message, with a Withdraw invitation
-button while an invitation stays open. `refreshLocality` reads `/meta`
-for loopback hosts too (their locality needs no answer, their relay identity does) and forgets a
-cached relay when the read fails.
+`wd-team-move` (session ids; `runTeamMove` refuses a plain session and a move across gateways, then patches `order` for the
+mover and its siblings). Drag and Add to team share `#moveIntoTeam`: the `TeamMoveOutcome` (`packages/client`) comes back as
+one message. `refreshLocality` reads `/meta` for loopback hosts too (their locality needs no answer, their keep-awake state
+does) and forgets it when the read fails.
 
 What is left extension-shaped after the card moved out is exactly **two** things, and they are the
 two `SessionItem` takes as props. First, **the overflow is a native menu**: a right-click on a card
@@ -1406,8 +1405,7 @@ sessions list's `projects` through `SessionList.set_host`) also draws an X that 
 `TerminalPermissionPrompt` / `TerminalQuestionPrompt`: numbered `❯ 1.` choice rows, a tab strip with a Submit tab and
 a review step for questions (`UIPREVIEW=core UIPREVIEW_CORE=question|permission`). The toolbar `+` is New project (`NewProjectView`: folder,
 browse, optional name; `createProjectCall`); agents come from a heading's `+` (a required name, team); there is no New session, no Resume tab and no Make agent, and an unnamed
-row never joins a team. Team moves are **same-gateway only** on the phone;
-cross-gateway invitations stay on the web and VS Code. `UIPREVIEW=teams`
+row never joins a team. Team moves are **same-gateway only**, as on every client. `UIPREVIEW=teams`
 draws every state from canned rows.
 
 **Project groups on iOS.** The list always groups by project, like the web and VS Code: a heading carries the

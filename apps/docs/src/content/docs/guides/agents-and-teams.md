@@ -75,8 +75,8 @@ name to open that member. A member whose new conversation failed to start gets a
 A row leaves the strip as soon as its reason clears.
 
 Teams also scope peer messaging: a member reaches only its lead and teammates, and nobody outside
-the team reaches a member. Inside one gateway every top-level session reaches every other. With a
-[relay](/workerdeck/docs/guides/cross-gateway-peers/) a team can span gateways.
+the team reaches a member. Inside one gateway every top-level session reaches every other. A team
+lives on one gateway; teams across gateways come with paired gateways (WorkerDeck mesh).
 In the composer, `#` finds an agent by its name.
 
 ### One repository, one persona per folder

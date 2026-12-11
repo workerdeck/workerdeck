@@ -40,8 +40,6 @@ Detail for every one of these is in `docs/PACKAGES.md` / `docs/CLIENTS.md`.
 | `packages/core` | The engines, shipped as adapters: `SessionRunner` (Claude SDK), `CodexRunner` (codex app-server), `AiSdkRunner` (provider), `AcpRunner` (`agy acp`, Gemini). No transport. |
 | `packages/sandbox` | Untrusted-code boundary: QuickJS-NG WASM guest, map VFS, by-value host bridge. Leaf. |
 | `packages/queue` | `JobQueue` + `QueueAdapter`. `claimNext` must stay atomic. |
-| `packages/relay-client` | Gateway side of the cross-gateway relay: wire frames, `connectRelay`, the registry publisher. Server-to-server; not in `protocol`. |
-| `packages/relay` | The relay itself (`workerdeck-relay`, also `workerdeck relay`): enrollment, rules, registry, routing. |
 | `packages/server` | HTTP + WS gateway, session registry, profiles, parking/dormancy, scope enforcement, host-filesystem routes. |
 | `packages/client` | REST + WS client on platform `fetch`/`WebSocket`. Zero runtime deps. |
 | `packages/react` | Headless: `useClaudeSession`, the pure transcript reducer, the replay hold, the companion hooks. |
@@ -55,7 +53,7 @@ Detail for every one of these is in `docs/PACKAGES.md` / `docs/CLIENTS.md`.
 | `apps/android` | Android (Gradle, outside pnpm/turbo). `:core` wraps `crates/ffi`: snapshot decoders and the session thread, no logic; `:app` is the Compose app over it. |
 | `crates/` | Rust core shared by the **native** clients only (iOS and Android): decode, reducer, planner, VT, and every piece of app logic both apps need (view models, controllers); Kotlin never mirrors Swift. Ports the Swift kit; TS stays the source of truth, checked by `pnpm fixtures:golden` goldens. Cargo, outside pnpm/turbo. |
 
-**Dependency direction:** `protocol ← core ← queue ← server ← cli`, `protocol ← relay-client ← {server, relay ← cli}`,
+**Dependency direction:** `protocol ← core ← queue ← server ← cli`,
 `protocol ← client ← react ← ui ← web`, `sandbox` a leaf either side may use. `crates/` depends on nothing in the TS tree and nothing TS loads it. The browser side
 (client/react/ui/apps) must never import core/server, the Agent SDK, or any model SDK;
 `client` must never devDep on `react` - that edge is the build-graph cycle turbo refuses.

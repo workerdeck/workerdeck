@@ -226,7 +226,7 @@ and `docs/CLIENTS.md`, with the release that taught them as evidence.
 - **Judge `pnpm lint` by exit code, not by a filtered read** (`v3.9.0`: control characters in a
   parser and a module-level arrow in a fixture, missed locally because the output was filtered).
 - **A new package cannot go out through trusted publishing on its first version.** Publish it by
-  hand from Tobias's terminal first (dependency order: relay-client before relay in 3.3.0), set
+  hand from Tobias's terminal first (dependency order, as relay-client before relay in 3.3.0), set
   trusted publishing, then push the tag; the workflow skips versions already on the registry.
 - **A package stuck Validating for 45+ minutes needs a new number for every package** (3.12.0:
   `@workerdeck/core` hung while 11 of 12 went live; 3.12.1 republished with no code change, since
@@ -237,8 +237,8 @@ and `docs/CLIENTS.md`, with the release that taught them as evidence.
   fault; see `VSCE_PAT` under `- marketplace:`). The first listing (2.7.0) was uploaded by hand
   through the web form on purpose. `engines.vscode` is a floor (`^1.145.0` from 4.5.0, `^1.146.0`
   from 4.6.0); Cursor and Windsurf are not supported targets.
-- **Gateway, relay and clients must upgrade in step.** Upgrade the relay before the gateways in
-  3.7.0 (a multi-owner gateway on an old relay publishes nothing). 4.0.0 bumped relay wire to 2 and
+- **Gateway and clients must upgrade in step.** 3.7.0 needed the relay upgraded before the gateways,
+  and 5.0 removed the relay (a config with `relay` refuses to start). 4.0.0 bumped relay wire to 2 and
   a gateway refuses pre-4.0 state on boot (`UnsupportedStateError`); installs migrate once with the
   uncommitted one-off tool. 4.8.0 changed the auth key and removed the migration: devices pair again.
 - **Release notes must name what can change a working setup** (3.1.0: refused host-authority create
@@ -249,8 +249,8 @@ and `docs/CLIENTS.md`, with the release that taught them as evidence.
 
 - **`PROTOCOL_VERSION` is locked.** 1.0.0 collapsed 7 to 1 as the last free reset; every breaking
   wire change since costs a bump and a mismatch banner (protocol 2 in 4.0.0). Every breaking change
-  to the published API costs a major. The relay wire is its own `RELAY_WIRE_VERSION` in
-  `relay-client` (3.3.0; 2 since 4.0.0), never the client protocol.
+  to the published API costs a major. The relay wire was its own `RELAY_WIRE_VERSION` (3.3.0 to
+  4.8.x, removed with the relay in 5.0), never the client protocol.
 - **Additive, optional wire fields do not bump.** Check against the strictest reader: iOS's
   hand-mirrored decoder maps an unknown event `type` to `.unknown`, which is what made
   `context_compacted` affordable (1.2.0). A rule with no wire shape (`replayRetains`, the

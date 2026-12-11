@@ -23,8 +23,7 @@ no serverless hosting, no multi-tenant SaaS, no claude.ai auth - see
                prebuilt dashboard)
 ```
 
-The cross-gateway relay sits beside the server side: `protocol ← relay-client ← {server, relay ← cli}`
-(§ Across gateways: the relay). `crates/` depends on nothing in the TS tree.
+`crates/` depends on nothing in the TS tree.
 
 `@workerdeck/protocol` depends on nothing and everything depends on it. The browser side
 (client / react / ui / apps) must never import core, server, or the Agent SDK - the wire
@@ -270,9 +269,6 @@ boundary: anything a client needs must be expressible as protocol events and com
   `workerdeck guard`, the restart guard, and remote mode: `--remote`, `workerdeck remote
   enable|disable|status` (`tailscale serve` around a loopback gateway), `--public-url` for any other
   proxy, `workerdeck pair-link`, and `workerdeck service` (the gateway as a macOS LaunchAgent).
-- **`packages/relay-client`** and **`packages/relay`** - the gateway side of the cross-gateway
-  relay (wire frames, `connectRelay`, the registry publisher) and the relay itself
-  (`workerdeck-relay`, also `workerdeck relay`); see § Across gateways: the relay below.
 
 ## Session lifecycle
 
@@ -492,41 +488,14 @@ an unattended exchange: a per-pair rate limit, a size cap that points at a file 
 chain that a human turn resets (`docs/GOTCHAS.md` §Peer messaging). Delegation with an
 accept/reject/fulfil contract is the next layer, not this one.
 
-### Across gateways: the relay
+### Across gateways
 
-Several gateways (one operator or a small trusted group, several machines) reach each other's sessions through one
-**relay** every gateway dials out to (`packages/relay`, run as `workerdeck relay serve`). The relay
-holds a registry of every published session, authenticates each gateway by an enrolled key,
-applies its rules file, and routes `peek` and `send` to the owning gateway. Gateways never talk to
-each other and never accept inbound connections for this.
-
-On the gateway, `createRelayLink` (`server/src/services/peer-relay.ts`) wraps the local peer
-service in a composed `PeerDirectory`: bare ids stay local, `gateway:session` ids go over the
-relay, `list` appends the relay's rows. `relay-client` publishes by **diffing a full snapshot every
-2 s** rather than listening for session events, so a session gone by any path (close, eviction,
-delete) disappears on the next tick; `seq` gaps and a 30 s digest trigger a resync. A dropped
-connection clears that gateway's rows at the relay at once, and every reconnect opens with a
-snapshot.
-
-Two policy layers, the narrower wins: the gateway's own ceiling (`relay.expose`: which sessions are
-published at all, which operations it accepts) and the relay's rules (default deny; a rule without
-`allow` grants `send` and `peek`; optional `scope.projects`). The relay stamps the sender half of
-every request from the authenticated connection, so a gateway cannot speak for another.
-
-One peer rule (`peerOps` in `protocol`) answers list, send, peek and reset for every pair, locally and across
-the relay: scope, then the team rule. There are no owners and no sharing (removed in 5.0). The relay still
-enrolls each gateway under an owner it checks team frames against. The relay is trusted: the gateways' checks stop other gateways' false claims, not a lying relay
-(`docs/GOTCHAS.md` §Relay).
-
-Design choices that stand until real use argues otherwise. The transport is WebSocket with JSON
-frames, not gRPC: the repo speaks WS everywhere, it passes through tailnets and reverse proxies,
-and the volume is tiny. A flapping gateway gets no grace window; clearing and re-snapshotting a
-few dozen rows costs nothing, so a grace period is added only if list churn shows up in practice.
-The relay is server-to-server only: dashboards and the phone never talk to it, push does not go
-through it, and it serves one operator or a few trusted colleagues on one tailnet, never tenants. A `#Name` mention does reach
-across gateways, because the picker and the resolver both read the composed directory
-(`GET /v1/sessions/:id/peers`, the same rows `peers_list` answers), but the resolution happens on
-the sender's gateway and only a remote session's id and title travel into the envelope.
+Peer messaging and teams stay on one gateway. The relay that reached sessions on other gateways
+(`packages/relay`, `packages/relay-client`) was removed in 5.0; paired gateways (WorkerDeck mesh)
+replace it. What stays for the mesh is the dialing half of its connection,
+`server/src/lib/link.ts` (`connectLink`): hello until welcomed, a ping heartbeat, request and
+response frames correlated by id, a generation counted per welcome, and reconnect with jittered
+backoff that waits the full ceiling after a close the far end means as final.
 
 ## Agents and teams
 
@@ -545,12 +514,8 @@ sessions.
 
 A **team** is a lead and the agents whose `lead` names it, one level deep. Teams gate peer
 messaging: a member reaches only its lead and teammates, and nobody outside a team reaches its
-members. A team may span gateways. Then **the lead's gateway owns the canonical
-roster** (epoch and revision, sent on `team.status`), and **the member's gateway owns that
-agent's consent and current binding** (the join's op, which nothing read from a lead ever sets).
-Authorization needs both, plus local policy: a member is published to the relay only once its
-team spans gateways, and a third-gateway teammate is admitted only against a fresh cached roster
-of the lead. The relay routes and filters team frames but never owns membership. An agent's avatar is a
+members. Every top-level agent is a lead; a member cannot lead and an agent with members cannot
+join, and a team lives on one gateway. An agent's avatar is a
 `face` recipe the gateway rolls and stores and every client draws as SVG; the gateway serves no image. Invariants: `docs/GOTCHAS.md` §Agents and teams.
 
 ## Version numbers
@@ -564,7 +529,7 @@ Four independent numbers, each bumped only by a breaking change to what it versi
 | `AGENT_SCHEMA` | `server` `services/agent-store.ts` | one `agents.json` row; a row from a newer schema is loaded frozen, never written | 1 |
 | `FORMAT_VERSION` | `cli` `auth/auth-sessions.ts` | the dashboard login sessions file | 1 |
 
-The `/v1/` REST prefix and the `v1:` prefix of derived team op ids are names, not any of these.
+The `/v1/` REST prefix is a name, not any of these.
 
 A record file in another format number refuses the start (`UnsupportedStateError`) rather than being skipped,
 so a mismatched install fails loudly instead of looking empty. The check is `WorkerServer.preflight()`: read

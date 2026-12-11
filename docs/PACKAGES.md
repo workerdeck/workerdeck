@@ -803,35 +803,6 @@ optional `nextRunAt()` so an idle pump need not `list()` to find its next wake-u
 projects the stored `session` block through protocol's `pickCreateSessionRequest` before
 `buildRunnerConfig` sees it: the HTTP door stores a projected block, but a durable adapter can
 hold one written before it did, and the record is the second place a smuggled key can live.
-## `packages/relay-client`
-
-The gateway half of the cross-gateway relay, and the one place its wire format lives: frames and
-codec (`frames.ts`), the diffing publisher and the digest (`registry.ts`), and `connectRelay`
-(`connection.ts`: dial, `hello`, heartbeat by WS ping, jittered reconnect, request correlation,
-inbound `peer.peek`/`peer.send` checked against the ceiling ops and handed to a `RelayHost`).
-**Depends on `protocol` and `ws` only, never on `core` or `server`**: the server implements
-`RelayHost` and composes the result into its `PeerDirectory` (`services/peer-relay.ts`). The wire
-types stay out of `@workerdeck/protocol` on purpose, because relay traffic is server-to-server and
-`protocol` is the client contract; bumping `RELAY_WIRE_VERSION` never touches `PROTOCOL_VERSION`.
-`RelaySessionEntry` carries the full session picture (cwd, project name and root, model, context
-usage, checklist progress, status): exposure is decided by the gateway ceiling, not by trimming
-rows. Invariants in `docs/GOTCHAS.md` §Relay.
-
-## `packages/relay`
-
-The relay server, published with its own `workerdeck-relay` bin and lazily imported by the CLI as
-`workerdeck relay` (same argv). `startRelay` is one `http`/`https` server with a `ws` endpoint (every plain HTTP request
-404s), plus `GET /status` on a unix socket, `<state-dir>/relay.sock` (0600, `status.ts`), which is
-also what refuses a second relay on the same state dir and what `status` reads; `enrollment.ts` keeps `gateways.json` (name to SHA-256 of the key,
-0600, written atomically), `rules.ts` parses `rules.json` and computes `allowedOps`. Both files
-are **watched and reloaded** (`watchFile`, 2 s), so `enroll` and `revoke` take effect on a running
-relay; a revoked gateway is disconnected, an invalid rules file keeps the previous rules and logs.
-The relay enforces its own copy of the guards (16k chars, 12 hops, 10 per minute per session
-pair) in front of the gateways' own. An enrollment names one owner or a set (`enroll --owners`,
-`owners <name> a,b`); every policy decision uses the owners of the two entries, never of the two
-sockets (§Relay in GOTCHAS). State lives in `~/.workerdeck/relay` unless `--state-dir` or
-`WORKERDECK_RELAY_STATE_DIR` says otherwise.
-
 ## `packages/server`
 
 **Project identity** is the operator-only `GET /v1/projects/identity`; New project posts to the
@@ -1340,13 +1311,9 @@ waits in the outbox until the socket's `attached` names one. The client does not
 The conversation lifecycle is session-level only: `/agents` carries identity and team operations,
 and `POST /agents` refuses any field outside `CreateAgentRequest` (400 `unsupported field: ...`).
 `runTeamMove` (`src/team-move.ts`) is the one drop-to-join for every host. It throws only before
-its first change (an unnamed mover is refused there); after that it returns a `TeamMoveOutcome`: `committed` (`yes`, `no`, or `unknown`
-when the join got no answer and may still commit), the invitation it opened across gateways, and siblings whose `order` failed. A
-definite refusal (an HTTP answer below 500) withdraws its own invitation by the invitation's id
-(`withdrawInvitation`, a conditional `DELETE ?invite=`); an unknown join leaves it open (an invite
-that got no answer is reported as `state: 'unknown'` with no id, so nothing is withdrawn), and the
-host offers `withdrawTeamInvitation` as the next action, which a committed join answers with 409.
-`teamMoveMessage` is the sentence both hosts show.
+its first change (an unnamed mover and a move across gateways, `CROSS_GATEWAY_TEAMS`, are refused there); after that it returns
+a `TeamMoveOutcome`: `committed` (`yes`, `no`, or `unknown` when the join got no answer and may still commit) and the siblings
+whose `order` failed. `teamMoveMessage` is the sentence both hosts show.
 ## `packages/react`
 
 **Queued messages.** A `user_message` echo with `queued: true` (sent behind a running turn) draws a user item with
@@ -1557,7 +1524,7 @@ whole session surface - transcript, composer (attachments; `/` for commands, cli
 skills, a skill resolving to a `$name` chip whose serialisation sigil differs from the `/` that
 opened the menu, via the prompt-area's per-suggestion `chipOptions` and `ChipSegment.sigil`, with
 the default prompt's remainder as editable text after it; `skillPrompt`'s fallback is the bare
-`$name`; `@` for files; **`#` for another session it may address**, relay rows included - a pill
+`$name`; `@` for files; **`#` for another session it may address** - a pill
 whose text is `peerMentionSlug(title, id)` (an untitled remote one falls back to the session half
 of its `gateway:session` id), drawn from `usePeerSessions` (`client.listPeers`), which the panel reads itself the way it
 reads host-file search, so no host has to wire it, and which the gateway resolves at send into a
@@ -2475,11 +2442,11 @@ loads. The menu holds New project and Past agents. `useSessions` reads `listSess
 passes the projects to `SessionBrowser`, so an empty project gets a heading with a remove X (`DELETE
 /v1/projects`). A project heading's `+` opens `NewAgentDialog`, its gateway and folder fixed (a required name,
 profile, permission mode, model, effort, first prompt, the context-reset and sleep toggles, join a team).
-`useHostMeta` reads each gateway's `/meta` once a minute for `relays` and `keepAwake`. `CwdField` and `EffortField` are shared with `RunForm`. Card verbs live in
+`useHostMeta` reads each gateway's `/meta` once a minute for `keepAwake`. `CwdField` and `EffortField` are shared with `RunForm`. Card verbs live in
 `SessionCardMenu`, the card's context menu (`SessionBrowser`'s `rowMenu`: right click, or a touch long press;
 no hover icons and no `⋯`), errors as toasts; it ends with Delete agent or Close session. Drag to join and the menu's Join both go through `teamMove` in
 `SessionsSidebar`: the outcome's message is
-drawn under the card, and an open invitation adds a toast with a Withdraw invitation action. The session header draws `AgentHeading` for an agent.
+drawn under the card. The session header draws `AgentHeading` for an agent.
 
 - **Conversations.** The session route takes `conversation=<n>` for a past conversation (read-only);
   without it the route is the current one, which a stable id makes reload-safe. Sub-agent and shell frames carry
@@ -2587,7 +2554,7 @@ unexpected response) - 2 is **never** treated as safe.
 
 One Rust core for the native apps: iOS and Android over the same UniFFI bindings, so Kotlin never
 becomes a third hand mirror of the protocol and the reducer. **TypeScript stays the source of
-truth** for the wire and the shared rules; the web, VS Code, the gateway and the relay never load
+truth** for the wire and the shared rules; the web, VS Code and the gateway never load
 Rust (V8 replays the spike fixture in 72 ms, so there is nothing to win there). Why Rust and not
 the Swift kit cross-compiled: `docs/NATIVE-CORE-SPIKE.md`.
 

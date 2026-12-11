@@ -205,9 +205,7 @@ stay in step, because there is one ordered, seq-numbered stream and everything r
   `peers_list`, `peers_peek` (status, checklist, the last few lines, without interrupting) and
   `peers_send`, and a team lead gets `peers_reset` to start one of its members on a fresh context. A message lands as a peer-stamped message that never cuts into a running turn, so a
   Claude session in one repo can ask a Codex session in another to do something and read how far
-  it got. Scope-bounded, rate-limited, and loop-guarded by a hop chain a human turn resets. With a
-  `workerdeck relay` running on one always-on machine, sessions on your other gateways show up too,
-  as `gateway:session`, behind rules the relay and each gateway enforce. In the
+  it got. Scope-bounded, rate-limited, and loop-guarded by a hop chain a human turn resets. In the
   composer, `#` names one of them: it completes from the sessions this gateway shows and sends a
   hint, not an order - "commit what #Astra left unstaged" tells the agent which session to go and
   read, and the transcript keeps the bare text you typed.
@@ -222,7 +220,7 @@ stay in step, because there is one ordered, seq-numbered stream and everything r
   adds an agent there with a name, and an agent keeps it until it is deleted. Drag one agent onto another to form a team (one level
   deep): members sit under their lead in every client, reach only their lead and teammates through the peer tools, and sleep
   when idle (`--agent-sleep-after`, 15 minutes by default). `#` in the composer finds an agent by
-  name. Over a relay a team can span machines.
+  name.
 - **Projects, not folder basenames.** A `.workerdeck.json` at the root of a repo gives it a name
   and an icon, found by an ancestor walk from the session's cwd - so a list of sessions reads as
   a list of projects: grouped by project, and filterable by one. The gateway resolves it
@@ -279,8 +277,6 @@ Each package has its own README, with the code for using it.
 | [`@workerdeck/client`](packages/client) | Typed client for browsers and Node: REST + WS attach with auto-reconnect and replay-from-last-seq. Zero runtime deps. |
 | [`@workerdeck/react`](packages/react) | Headless React: the session hook, attachment and host-file hooks, and pure reducers for the transcript and the sessions list. No styling opinion. |
 | [`@workerdeck/ui`](packages/ui) | Styled agent-control components: the session panel (transcript, tool-call cards, permission prompts, composer with attachments and `@file` / `/command` / `#session` completion), the sessions browser, and the workspace around them. Tailwind v4 + Base UI. |
-| [`@workerdeck/relay-client`](packages/relay-client) | The gateway side of the cross-gateway relay: wire frames, the connection, the registry publisher. Server-to-server. |
-| [`@workerdeck/relay`](packages/relay) | The relay itself (`workerdeck-relay`, also `workerdeck relay`): enrollment, rules, registry, routing. |
 | [`@workerdeck/web`](packages/web) | The dashboard as prebuilt static files, for serving from your own host. Zero runtime deps. |
 
 The apps - [`apps/ios`](apps/ios), [`apps/android`](apps/android), [`apps/vscode`](apps/vscode), the
@@ -335,10 +331,12 @@ pooling or rate-limit circumvention. The OAuth itself stays 100% provider-owned 
   are tighter by construction: MCP is declared on the profile, never by the caller.)
 - **Session records are single-host either way.** The file store survives a restart, but two servers over
   one directory would race to rebuild the same sessions.
-- **4.0.0 changed the stored state and the relay wire.** A gateway on 4.0.0 refuses state written
+- **4.0.0 changed the stored state.** A gateway on 4.0.0 refuses state written
   by an earlier release, with an error naming the file: migrate an install from before 4.0.0 once
-  before 4.0.0 starts on it. 3.x and 4.0 cannot be mixed on one relay; upgrade the relay and every
-  gateway on it together.
+  before 4.0.0 starts on it.
+- **5.0 removes the relay.** `@workerdeck/relay`, `@workerdeck/relay-client` and `workerdeck relay` are
+  gone, and a config that still carries `relay` refuses to start. Gateways will pair directly instead
+  (WorkerDeck mesh, coming in 5.0).
 - **The VS Code extension can run the server for you.** Turn on `workerdeck.host.enabled` and it
   supervises a `workerdeck` process on your machine (an installed `workerdeck`) with
   start/stop/restart in the palette and the dashboard on the same port. One server per machine, not
@@ -373,7 +371,7 @@ Dev never builds: apps and tests resolve packages straight to TS source via the
 ## Status
 
 **4.3.0**. Three engines, the protocol, server, client, headless React layer, styled UI,
-dashboard, VS Code extension, relay, job queue and sandbox are all in and
+dashboard, VS Code extension, job queue and sandbox are all in and
 tested, with [`apps/embedded`](apps/embedded) as the reference embedding. 4.0.0 made an agent a
 session with a name: one record per session id, conversations under it, past conversations read
 from the engine's own store, and a generation token on every mutation. 4.1.0 drew agents as
