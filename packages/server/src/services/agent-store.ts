@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import type { AgentInfo } from '@workerdeck/protocol'
+import type { AgentHandoff, AgentInfo } from '@workerdeck/protocol'
 import { readJsonOrSync, writeJsonAtomicSync } from '../lib/atomic-file.ts'
 
 // Store-only fields, stripped from every `AgentInfo`: `schema` marks the record layout (`AGENT_SCHEMA`). The row's id is
@@ -10,6 +10,7 @@ export type StoredAgent = Omit<AgentInfo, 'undelivered' | 'startFailed'> & {
   // Set on a retired agent's tombstone: kept for its conversation history, outside every active lookup.
   retiredAt?: number
   schema?: number
+  handoff?: AgentHandoff
 }
 
 export const AGENT_SCHEMA = 2

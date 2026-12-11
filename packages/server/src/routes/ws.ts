@@ -328,8 +328,9 @@ async function handleCommand(ctx: ServerContext, frame: ClientFrame, bound: Boun
       return
     }
     case 'permission_decision': {
-      if (proposalRefusal(ctx.shells, runner, frame.requestId, frame.behavior, access.operator)) {
-        throw new Error(SHELL_REFUSAL)
+      const refused = proposalRefusal(ctx.shells, runner, frame.requestId, frame.behavior, access.operator)
+      if (refused) {
+        throw new Error(refused)
       }
       if (runner.resolvePermission(frame.requestId, withAuthor(permissionDecision(frame), access.auth.person))) {
         answerWaiting(runner)

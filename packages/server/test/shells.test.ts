@@ -4,7 +4,7 @@ import { StringDecoder } from 'node:string_decoder'
 import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ttyText, type Runner } from '@workerdeck/core'
+import { SHELL_REFUSAL, ttyText, type Runner } from '@workerdeck/core'
 import { SHELL_LINGER_MS, type SessionEvent, type SessionEventBody, type ShellInfo, type ShellOwner } from '@workerdeck/protocol'
 import {
   clampSize,
@@ -12,6 +12,7 @@ import {
   loadPty,
   loginShell,
   shellChildEnv,
+  AGENT_CREATE_REFUSAL,
   proposalRefusal,
   shellPermitted,
   type ShellRegistry,
@@ -778,16 +779,20 @@ describe('shellPermitted', () => {
     expect(shellPermitted(shells, provider, true)).toBe(false)
     expect(shellPermitted(shells, fakeRunner('anon', { cwd: '/tmp' }), true)).toBe(false)
   })
-  it('lets only an operator allow a proposal card, lets anyone decline it, and leaves every other card alone', () => {
+  it('lets only an operator allow a proposal or agent_create card, lets anyone decline it, and leaves every other card alone', () => {
     const shells = createShellRegistry({ generation: 'g', artifactDir: null })
     const card = (toolName: string) => ({ id: 'p-1', toolName, input: {}, toolUseId: 'p-1' })
     const proposing = { ...claude, pendingApprovals: [card('shell_propose')] }
-    expect(proposalRefusal(shells, proposing, 'p-1', 'allow', false)).toBe(true)
-    expect(proposalRefusal(shells, proposing, 'p-1', 'allow', true)).toBe(false)
-    expect(proposalRefusal(shells, proposing, 'p-1', 'deny', false)).toBe(false)
-    expect(proposalRefusal(null, proposing, 'p-1', 'allow', true)).toBe(true)
-    expect(proposalRefusal(shells, { ...claude, pendingApprovals: [card('Bash')] }, 'p-1', 'allow', false)).toBe(false)
-    expect(proposalRefusal(shells, proposing, 'p-2', 'allow', false)).toBe(false)
+    expect(proposalRefusal(shells, proposing, 'p-1', 'allow', false)).toBe(SHELL_REFUSAL)
+    expect(proposalRefusal(shells, proposing, 'p-1', 'allow', true)).toBeUndefined()
+    expect(proposalRefusal(shells, proposing, 'p-1', 'deny', false)).toBeUndefined()
+    expect(proposalRefusal(null, proposing, 'p-1', 'allow', true)).toBe(SHELL_REFUSAL)
+    expect(proposalRefusal(shells, { ...claude, pendingApprovals: [card('Bash')] }, 'p-1', 'allow', false)).toBeUndefined()
+    expect(proposalRefusal(shells, proposing, 'p-2', 'allow', false)).toBeUndefined()
+    const creating = { ...claude, pendingApprovals: [card('agent_create')] }
+    expect(proposalRefusal(null, creating, 'p-1', 'allow', false)).toBe(AGENT_CREATE_REFUSAL)
+    expect(proposalRefusal(null, creating, 'p-1', 'allow', true)).toBeUndefined()
+    expect(proposalRefusal(null, creating, 'p-1', 'deny', false)).toBeUndefined()
   })
 })
 

@@ -228,7 +228,7 @@ describe('SessionRunner: shell tools', () => {
     await eventually(() => expect(harness.captured.options).toBeDefined())
     expect(harness.captured.options!.allowedTools).toBeUndefined()
     const [allow] = harness.captured.options!.hooks!.PreToolUse!
-    expect(allow!.matcher).toBe('^mcp__workerdeck__shell_propose$')
+    expect(allow!.matcher).toBe('^mcp__workerdeck__(shell_propose)$')
     expect(await allow!.hooks[0]!({} as never, undefined, { signal: new AbortController().signal })).toMatchObject({
       hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow' },
     })

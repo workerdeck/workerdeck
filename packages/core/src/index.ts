@@ -79,6 +79,16 @@ export {
   type GoalToolName,
   type GoalToolTarget,
 } from './lib/goal-tool.ts'
+export {
+  AGENT_TOOL_NAMES,
+  AGENT_TOOL_REFUSAL,
+  agentToolDirectoryHandle,
+  isAgentToolName,
+  type AgentCreateInput,
+  type AgentDoneInput,
+  type AgentToolDirectory,
+  type AgentToolName,
+} from './lib/agent-tools.ts'
 export { MCP_RECONNECT_TOOL, MCP_RELOAD_TOOL, type McpControl } from './lib/mcp-tool.ts'
 export { AVATAR_SEED_MAX, CHANGE_AVATAR_TOOL, avatarDirectoryHandle } from './lib/avatar-tool.ts'
 export type { AvatarDirectory } from './lib/avatar-tool.ts'

@@ -28,6 +28,7 @@ import type { LocalCommandResult, LocalShellSource } from './lib/local-command.t
 import type { PeerDirectory, PeerMention, PersonAttribution } from './lib/peers.ts'
 import type { ShellAgentWrite, ShellDirectory } from './lib/shells.ts'
 import type { GoalDirectory } from './lib/goal-tool.ts'
+import type { AgentToolDirectory } from './lib/agent-tools.ts'
 
 export type SessionEventListener = (event: SessionEvent) => void
 
@@ -68,6 +69,11 @@ export type EngineRunnerConfig = CreateSessionRequest & {
   goal?: SessionGoal | null
   // Set by the gateway; its presence is what offers the `goal_*` tools.
   goals?: GoalDirectory
+  // Set by the gateway: the directory behind `agent_create` (offered with `agentCreate`, a lead an operator created) and
+  // `agent_done` (offered with `agentDone`, a temporary member).
+  agentTools?: AgentToolDirectory
+  agentCreate?: boolean
+  agentDone?: boolean
   // Host-only: the session's lifetime counts when this conversation began, added to the log's own so
   // `activityCount` and `proseCount` never fall back across a cut.
   counterBase?: CounterBase

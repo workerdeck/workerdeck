@@ -19,7 +19,7 @@ import { permissionDecision, withAuthor } from '../lib/permissions.ts'
 import { engineOf } from '../lib/profile-env.ts'
 import type { AuthContext } from '../services/auth.ts'
 import { isDormant } from '../services/session-store.ts'
-import { proposalRefusal, SHELL_REFUSAL } from '../services/shells.ts'
+import { proposalRefusal } from '../services/shells.ts'
 import type { ServerContext } from '../context.ts'
 import { CUT_IN_PROGRESS } from '../services/lifecycle-locks.ts'
 import { vetCreateRequest } from './create-vet.ts'
@@ -403,8 +403,9 @@ async function handlePermission({ ctx, req, res, route, runner, auth }: SessionC
     fail(400, "behavior must be 'allow' or 'deny'")
   }
   const live = requireLive(runner, 'it has no pending permission requests')
-  if (proposalRefusal(ctx.shells, live, route.permissionId, body.behavior, ctx.auth.isOperator(auth))) {
-    fail(403, SHELL_REFUSAL)
+  const refused = proposalRefusal(ctx.shells, live, route.permissionId, body.behavior, ctx.auth.isOperator(auth))
+  if (refused) {
+    fail(403, refused)
   }
   if (!live.resolvePermission(route.permissionId, withAuthor(permissionDecision(body), auth.person))) {
     fail(404, 'permission request not found (already resolved or expired)')

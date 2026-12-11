@@ -157,6 +157,7 @@ export class AgentService {
       ...(agent.face === undefined ? {} : { face: agent.face }),
       retiredAt: agent.retiredAt ?? agent.updatedAt,
       conversations,
+      ...(agent.handoff === undefined ? {} : { handoff: agent.handoff }),
     }
   }
 
@@ -188,7 +189,7 @@ export class AgentService {
   }
 
   public(agent: StoredAgent): AgentInfo {
-    const { avatarSeed: _seed, schema: _schema, retiredAt: _retired, leadOp: _leadOp, ...rest } = agent
+    const { avatarSeed: _seed, schema: _schema, retiredAt: _retired, leadOp: _leadOp, handoff: _handoff, ...rest } = agent
     return rest
   }
 
@@ -197,7 +198,7 @@ export class AgentService {
     return model === undefined ? config : { ...config, model }
   }
 
-  draft(input: { id?: string; name?: unknown; config?: unknown; lead?: unknown }): StoredAgent | AgentRefusal {
+  draft(input: { id?: string; name?: unknown; config?: unknown; lead?: unknown; temporary?: boolean }): StoredAgent | AgentRefusal {
     const read = readConfig(input.config)
     if ('error' in read) {
       return read
@@ -235,6 +236,12 @@ export class AgentService {
         return refused
       }
       agent.lead = input.lead
+    }
+    if (input.temporary === true) {
+      if (agent.lead === undefined) {
+        return { status: 400, error: 'a temporary agent needs a lead' }
+      }
+      agent.temporary = true
     }
     return agent
   }
@@ -400,10 +407,17 @@ export class AgentService {
       }
       next.config = this.#withModel(config)
     }
+    if (patch.temporary !== undefined) {
+      if (patch.temporary !== false) {
+        return { status: 400, error: 'temporary can only be cleared (false), which keeps the agent' }
+      }
+      delete next.temporary
+    }
     if (patch.lead === null) {
       delete next.lead
       delete next.leadOp
       delete next.remoteLead
+      delete next.temporary
     } else if (patch.lead !== undefined) {
       if (typeof patch.lead !== 'string') {
         return { status: 400, error: 'lead must be an agent id or null' }
@@ -445,9 +459,10 @@ export class AgentService {
         return { status: 409, error: `${agent.name} was written by a newer WorkerDeck; this one leaves it as it is` }
       }
       const crew = this.members(id).filter((member) => !this.#frozen.has(member.id))
-      const retired = [agent, ...(members === 'retire' ? crew : [])]
+      const leaving = crew.filter((member) => members === 'retire' || member.temporary === true)
+      const retired = [agent, ...leaving]
       const at = this.#now()
-      const released = members === 'release' ? crew.map(({ lead: _lead, ...rest }) => ({ ...rest, updatedAt: at })) : []
+      const released = crew.filter((member) => !leaving.includes(member)).map(({ lead: _lead, ...rest }) => ({ ...rest, updatedAt: at }))
       const tombstones = retired.map((gone) => tombstoneOf(gone, at))
       await this.#apply([...tombstones, ...released], [])
       for (const gone of retired) {

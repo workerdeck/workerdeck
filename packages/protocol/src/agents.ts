@@ -136,6 +136,9 @@ export function agentRef(agent: AgentInfo, team: { leadName?: string; leads?: bo
   if (agent.order !== undefined) {
     ref.order = agent.order
   }
+  if (agent.temporary) {
+    ref.temporary = true
+  }
   if (agent.exposure !== undefined && agent.exposure !== 'off') {
     ref.exposure = agent.exposure
   }
@@ -192,8 +195,8 @@ export const AGENT_HANDOFF_SUMMARY_MAX = 8000
 export const AGENT_HANDOFF_ITEMS_MAX = 50
 export const LEAD_MEMBERS_MAX = 12
 
-// What the card shows and the person approves: every field resolved (the tool's input, then the cwd's
-// `.workerdeck.json`, then the lead's own settings), so nothing the agent left out is decided after the click.
+// What the card shows and the person approves: every field resolved (the tool's input, then the lead's own settings),
+// so nothing the agent left out is decided after the click.
 export type AgentCreateProposal = {
   name: string
   cwd: string

@@ -28,6 +28,7 @@ export type IdentityInput = {
   name?: unknown
   config?: AgentConfig
   lead?: unknown
+  temporary?: boolean
 }
 
 export type NamedSession = { agent: StoredAgent; session: SessionInfo }
@@ -55,6 +56,7 @@ export async function createNamedSession(
       name: identity.name,
       config: { ...configOfRequest(request), ...identity.config },
       lead: identity.lead,
+      temporary: identity.temporary,
     }),
   )
   const vetted = vetCreateRequest(ctx, request, auth)
@@ -70,6 +72,8 @@ export async function createNamedSession(
       name: draft.name,
       instructionScope: draft.config.instructionScope,
       agent: true,
+      member: draft.lead !== undefined,
+      temporary: draft.temporary === true,
       identity: async (built) => {
         stamped = withAvatar(ctx, draft, built.info())
         return { agent: stamped }
@@ -139,7 +143,8 @@ export function retireAgent(
       fail(409, `${agent.name}'s team changed; try again`)
     }
     await guard?.()
-    const leaving = members === 'retire' ? [id, ...crew.filter((member) => !ctx.agents.frozen(member))] : [id]
+    const leaves = (member: string): boolean => members === 'retire' || ctx.agents.get(member)?.temporary === true
+    const leaving = [id, ...crew.filter((member) => !ctx.agents.frozen(member) && leaves(member))]
     for (const gone of leaving) {
       await hold(ctx, gone)
     }

@@ -6,6 +6,7 @@ import {
   avatarDirectoryHandle,
   contextResetDirectoryHandle,
   goalDirectoryHandle,
+  agentToolDirectoryHandle,
   getEngineAdapter,
   peerDirectoryHandle,
   shellDirectoryHandle,
@@ -43,6 +44,7 @@ import { AvailabilityTracker } from './services/availability.ts'
 import { EngineSleepTimers } from './services/engine-sleep.ts'
 import { ContextResetService } from './services/context-resets.ts'
 import { GoalService } from './services/goals.ts'
+import { LeadAgentService } from './services/lead-agents.ts'
 import { AttachedClients } from './services/attached-clients.ts'
 import { PromptAcks } from './services/prompt-acks.ts'
 import { createHostFileRoots } from './services/host-files.ts'
@@ -240,6 +242,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     onError: (error) => diagnose(error, 'goal'),
   })
   let ownGoals: GoalService | undefined = goals
+  let ownLeadAgents: LeadAgentService | undefined = new LeadAgentService(() => ctx, { onError: (error) => diagnose(error, 'agent') })
   // Built first because everything else holds it. The watchers it attaches read the later-built services only when
   // a runner registers, which no code path does before this function returns.
   const registry = new SessionRegistry({
@@ -359,6 +362,11 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     agentInstructionScope: (sessionId) => agents.instructionScopeFor(sessionId),
     isAgent: (sessionId) => sessionId !== undefined && agents.get(sessionId) !== undefined,
     avatar: { directory: avatarDirectoryHandle(() => ownAvatarChanges) },
+    agentTools: agentToolDirectoryHandle(() => ownLeadAgents),
+    agentTeam: (sessionId) => {
+      const agent = sessionId === undefined ? undefined : agents.get(sessionId)
+      return { member: agent?.lead !== undefined, temporary: agent?.temporary === true }
+    },
   })
 
   const availability = new AvailabilityTracker({
@@ -520,6 +528,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
       ownContextResets = undefined
       ownAvatarChanges = undefined
       ownGoals = undefined
+      ownLeadAgents = undefined
       return agentWrites
     },
   })

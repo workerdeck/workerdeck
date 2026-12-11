@@ -12,6 +12,7 @@ import {
 } from '@workerdeck/protocol'
 import { SET_STATUS_GUIDANCE, composeInstructions } from '@workerdeck/core'
 import type {
+  AgentToolDirectory,
   AvatarDirectory,
   ContextResetDirectory,
   GoalDirectory,
@@ -61,6 +62,8 @@ export type SessionFactoryDeps = {
   agentInstructionScope?: (sessionId: string | undefined) => InstructionScope | undefined
   isAgent?: (sessionId: string | undefined) => boolean
   avatar?: { directory: AvatarDirectory }
+  agentTools?: AgentToolDirectory
+  agentTeam?: (sessionId: string | undefined) => { member: boolean; temporary: boolean }
 }
 
 // `agent` marks a named create whose index row is written in `beforeStart`: after the record, before the first event.
@@ -68,6 +71,9 @@ export type BuildOptions = {
   name?: string
   instructionScope?: InstructionScope
   agent?: boolean
+  // A named create's place in a team, before its index row exists for `agentTeam` to read.
+  member?: boolean
+  temporary?: boolean
   id?: string
   // A named create's identity, written with the record's first-start intent before `beforeStart` writes the index row.
   identity?: (runner: Runner) => Promise<PendingIdentity>
@@ -233,7 +239,8 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
   const buildRunnerConfig = (req: CreateRequestWithPrincipal, principal?: SessionPrincipal): SessionRunnerConfig => {
     const profile = req.profile !== undefined ? profiles.get(req.profile) : undefined
     const model = modelFor(adapterFor(profile?.engine), profile, req.model)
-    const offered = profile && (profile.capabilities ?? offeredCapabilities(profile, adapterFor(profile.engine).capabilities)).defaultPermissionMode
+    const offered =
+      profile && (profile.capabilities ?? offeredCapabilities(profile, adapterFor(profile.engine).capabilities)).defaultPermissionMode
     const effective = {
       ...req,
       ...(model === undefined ? {} : { model }),
@@ -277,7 +284,9 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
     if (name !== undefined && !profile) {
       throw new Error(`unknown profile: ${name}`)
     }
-    const capabilities = profile?.capabilities ?? (profile ? offeredCapabilities(profile, adapterFor(profile.engine).capabilities) : adapterFor(undefined).capabilities)
+    const capabilities =
+      profile?.capabilities ??
+      (profile ? offeredCapabilities(profile, adapterFor(profile.engine).capabilities) : adapterFor(undefined).capabilities)
     // Applied here rather than in buildRunnerConfig so a stored record, which keeps its config, gets it too. The shell
     // tools are offered only where a shell of this session's could exist at all: enabled on the gateway, host cwd
     // engine. The write tools need, on top, the gateway's say-so and a session an operator created; both are read
@@ -293,6 +302,9 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
     delete config.shells
     delete config.shellAgentWrite
     delete config.shellPropose
+    delete config.agentTools
+    delete config.agentCreate
+    delete config.agentDone
     delete config.effortDefaults
     if (profile) {
       // Read on every build and never stored: `env` is transient, so a stored record cannot carry the token to disk.
@@ -325,6 +337,21 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
     const agent = options?.agent === true || deps.isAgent?.(id ?? restore?.id) === true
     if (deps.avatar && agent) {
       config.avatar = deps.avatar.directory
+    }
+    if (deps.agentTools && agent) {
+      const team = deps.agentTeam?.(id ?? restore?.id)
+      const temporary = options?.temporary === true || team?.temporary === true
+      const member = options?.member === true || team?.member === true
+      const create = built.createdByOperator === true && !member
+      if (create || temporary) {
+        config.agentTools = deps.agentTools
+        if (create) {
+          config.agentCreate = true
+        }
+        if (temporary) {
+          config.agentDone = true
+        }
+      }
     }
     // Not over a host's own system prompt: the Claude runner refuses `instructions` beside `extraOptions.systemPrompt`.
     const ownPrompt = (config.extraOptions as { systemPrompt?: unknown } | undefined)?.systemPrompt !== undefined

@@ -10,8 +10,10 @@ import type {
   StatusLabel,
   StatusLabelInput,
 } from '@workerdeck/protocol'
+import { AGENT_CREATE_TOOL } from '@workerdeck/protocol'
 import type { EngineRunnerConfig, PermissionDecision, SendMessageOptions, SessionEventListener, SleepResult } from '../runner-interface.ts'
 import { resolveApprovalTimeoutMs } from './approval-timeout.ts'
+import type { AgentCreateGate } from './agent-tools.ts'
 import { SHELL_PROPOSE_TOOL, shellProposalVerdict, type ShellProposalGate } from './shells.ts'
 import { attachmentRef, type AttachmentInput } from './attachments.ts'
 import type { CostLedgerState } from './cost-ledger.ts'
@@ -185,7 +187,44 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
       write: this.config.shellAgentWrite !== undefined,
       propose: this.config.shells && this.config.shellPropose === true ? this.#proposeShell : undefined,
       goals: this.config.goals,
+      agents: this.config.agentTools
+        ? {
+            directory: this.config.agentTools,
+            create: this.config.agentCreate === true ? this.#proposeAgent : undefined,
+            done: this.config.agentDone === true,
+          }
+        : undefined,
     }
+  }
+
+  #proposeAgent: AgentCreateGate = (proposal, signal) => {
+    const id = randomUUID()
+    const { timeoutMs, expiresAt } = this.approvalDeadline()
+    const request: PermissionRequest = {
+      id,
+      toolName: AGENT_CREATE_TOOL,
+      input: { ...proposal },
+      toolUseId: id,
+      title: `Create agent ${proposal.name}?`,
+      description: proposal.prompt,
+      expiresAt,
+    }
+    return new Promise((resolve) => {
+      this.core.requestApproval(request, {
+        timeoutMs,
+        respond: (decision, resolvedBy) => {
+          resolve(decision.behavior === 'allow' ? { allowed: true } : { allowed: false, message: decision.message })
+          return approvalResolution(decision, resolvedBy)
+        },
+        after: () => {
+          if (this.core.pendingCount === 0 && this.core.status === 'awaiting_approval') {
+            this.core.setStatus('running')
+          }
+        },
+      })
+      signal?.addEventListener('abort', () => this.core.resolveApproval(id, { behavior: 'deny', message: 'Turn aborted' }, 'policy'))
+      this.core.setStatus('awaiting_approval')
+    })
   }
 
   // An ordinary approval in every respect but its origin: interrupt, close, clear and the deadline settle it as they
