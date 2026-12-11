@@ -1,6 +1,6 @@
 import * as vscode from 'vscode'
 import { conversationDate, conversationList, conversationRowText } from '@workerdeck/ui/format'
-import { errorMessage, type ConversationRow, type RetiredAgentInfo } from '@workerdeck/protocol'
+import { agentHandoffText, errorMessage, type AgentHandoff, type ConversationRow, type RetiredAgentInfo } from '@workerdeck/protocol'
 import type { GatewayHost, HostStore } from './hosts.ts'
 import { clientFor } from './gateway.ts'
 import type { SelectOptions } from './sidebar.ts'
@@ -11,7 +11,14 @@ export type ConversationsDeps = {
 }
 
 // Any session, named or not; `deleted` is a retired agent from Past agents.
-export type ConversationsTarget = { hostId: string; sessionId: string; name: string; title?: string; deleted?: boolean }
+export type ConversationsTarget = {
+  hostId: string
+  sessionId: string
+  name: string
+  title?: string
+  deleted?: boolean
+  handoff?: AgentHandoff
+}
 
 export function deleteAgentDetail(name: string): string {
   return `${name} leaves your agents. Its conversations stay under Past agents. Team members are released.`
@@ -32,21 +39,41 @@ export async function showConversations(deps: ConversationsDeps, agent: Conversa
     return
   }
   const now = Date.now()
+  const handoff = agent.handoff
+  const handoffItem = handoff
+    ? [
+        {
+          label: '$(note) Handoff',
+          description: conversationDate(handoff.at),
+          detail: firstLine(handoff.summary),
+          row: undefined,
+          current: false,
+        },
+      ]
+    : []
   const picked = await vscode.window.showQuickPick(
-    rows.map((row) => {
-      const text = conversationRowText(row, now)
-      const current = text.current && !agent.deleted
-      return {
-        label: `${current ? '$(circle-filled)' : '$(history)'} ${text.title}`,
-        description: current ? 'current' : undefined,
-        detail: [text.date, text.duration].filter(Boolean).join(' · '),
-        row,
-        current,
-      }
-    }),
+    [
+      ...handoffItem,
+      ...rows.map((row) => {
+        const text = conversationRowText(row, now)
+        const current = text.current && !agent.deleted
+        return {
+          label: `${current ? '$(circle-filled)' : '$(history)'} ${text.title}`,
+          description: current ? 'current' : undefined,
+          detail: [text.date, text.duration].filter(Boolean).join(' · '),
+          row,
+          current,
+        }
+      }),
+    ],
     { title: `${agent.name}: conversations`, placeHolder: rows.length ? 'Past conversations open read-only' : 'No conversations yet' },
   )
   if (!picked) {
+    return
+  }
+  if (!picked.row) {
+    const document = await vscode.workspace.openTextDocument({ content: agentHandoffText(agent.name, handoff!), language: 'markdown' })
+    await vscode.window.showTextDocument(document, { preview: true })
     return
   }
   await deps.selectSession(agent.hostId, agent.sessionId, picked.current ? {} : { target: 'editor', conversation: picked.row.n })
@@ -63,7 +90,13 @@ export async function showPastAgents(deps: ConversationsDeps): Promise<void> {
       return {
         label: `$(person) ${agent.name}`,
         description: many ? host.name : undefined,
-        detail: `Deleted ${conversationDate(agent.retiredAt)} · ${count} conversation${count === 1 ? '' : 's'}`,
+        detail: [
+          `${agent.handoff ? 'Done' : 'Deleted'} ${conversationDate(agent.retiredAt)}`,
+          `${count} conversation${count === 1 ? '' : 's'}`,
+          agent.handoff ? firstLine(agent.handoff.summary) : undefined,
+        ]
+          .filter(Boolean)
+          .join(' · '),
         host,
         agent,
       }
@@ -71,7 +104,14 @@ export async function showPastAgents(deps: ConversationsDeps): Promise<void> {
     { title: 'Past agents', placeHolder: rows.length ? 'Deleted agents keep their conversations here' : 'No deleted agents' },
   )
   if (picked) {
-    await showConversations(deps, { hostId: picked.host.id, sessionId: picked.agent.id, name: picked.agent.name, deleted: true })
+    const { handoff } = picked.agent
+    await showConversations(deps, {
+      hostId: picked.host.id,
+      sessionId: picked.agent.id,
+      name: picked.agent.name,
+      deleted: true,
+      ...(handoff ? { handoff } : {}),
+    })
   }
 }
 
@@ -79,4 +119,8 @@ async function retiredOn(store: HostStore, host: GatewayHost): Promise<{ host: G
   const client = await clientFor(store, host)
   const retired = (await client?.retiredAgents().catch((): RetiredAgentInfo[] => [])) ?? []
   return retired.map((agent) => ({ host, agent }))
+}
+
+function firstLine(text: string): string {
+  return text.trim().split('\n')[0] ?? ''
 }
