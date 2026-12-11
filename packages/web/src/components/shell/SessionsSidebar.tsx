@@ -331,6 +331,12 @@ export function SessionsSidebar() {
         }
         break
       }
+      case 'keep': {
+        if (agent?.temporary) {
+          agentCall(row, 'Could not keep the agent', (client) => client.updateAgent(agent.id, { temporary: false }))
+        }
+        break
+      }
       case 'set-goal': {
         setGoalFor(row)
         break

@@ -11,6 +11,7 @@ import {
 import { MenuItem, MenuSeparator, cn, type ConversationRecovery } from '@workerdeck/ui'
 import {
   BedDouble,
+  BookmarkCheck,
   Check,
   CircleOff,
   History,
@@ -37,6 +38,7 @@ export type CardAction =
   | { kind: 'pause-goal'; paused: boolean }
   | { kind: 'avatar' }
   | { kind: 'expose'; exposure: Exposure }
+  | { kind: 'keep' }
   | { kind: 'sleep' }
   | { kind: 'close' }
   | { kind: 'join'; lead: SessionRow }
@@ -145,6 +147,15 @@ export function SessionCardMenu({
             </Item>
           ))}
         </>
+      ) : null}
+      {agent?.temporary ? (
+        <Item
+          icon={<BookmarkCheck />}
+          title="Keep this agent after it reports back, instead of retiring it"
+          onClick={() => onAction({ kind: 'keep' })}
+        >
+          Keep agent
+        </Item>
       ) : null}
       {card.has('leaveTeam') && agent ? (
         <Item icon={<LogOut />} onClick={() => onAction({ kind: 'leave' })}>

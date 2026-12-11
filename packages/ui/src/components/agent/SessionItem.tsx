@@ -225,6 +225,7 @@ export function SessionItem({
           {nameLabel}
           {model ? <ModelBadge engine={engine} model={info.model} name={model} className="text-label" /> : null}
           <WorktreeChip worktree={info.worktree} />
+          {agent?.temporary ? <TempChip /> : null}
           {remote ? <GatewayChip remote={remote} /> : null}
           {variant === 'card' && row.leadGateway ? <AwayLeadChip team={agent?.team} gateway={row.leadGateway} /> : null}
           {isEditing ? null : unavailable ? (
@@ -274,6 +275,18 @@ function GatewayChip({ remote }: { remote: RemoteGateway }) {
     >
       <Icon className="size-3 shrink-0" />
       <span className="truncate">{remote.gateway}</span>
+    </span>
+  )
+}
+
+function TempChip() {
+  return (
+    <span
+      data-slot="temp-chip"
+      title="Temporary: created by its lead for one task, retires when it reports back"
+      className="flex shrink-0 items-center rounded-[3px] border border-border px-1 text-label leading-4 whitespace-nowrap text-fg-4"
+    >
+      temp
     </span>
   )
 }
