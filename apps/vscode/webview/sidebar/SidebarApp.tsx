@@ -17,7 +17,7 @@ import {
 import { Empty, Key } from '../ui/Empty.tsx'
 import { CardActions } from './CardActions.tsx'
 import { SubsetLine } from './SubsetLine.tsx'
-import { sessionMenuContext, teamLeadsFor } from '../../src/session-menu.ts'
+import { remoteLeadsFor, sessionMenuContext, teamLeadsFor } from '../../src/session-menu.ts'
 import { clearFilters, filterRows, normalizeViewConfig, subsetSummary, type ViewConfig } from '@workerdeck/protocol'
 import { buildListRows, buildProjects, buildRows } from '../../src/view-config.ts'
 
@@ -202,7 +202,9 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
                 : {
                     'data-vscode-context': sessionMenuContext(row.info, row.hostId, {
                       surface: state?.open?.[`${row.hostId}:${row.info.id}`] === 'editor' ? 'editor' : 'panel',
-                      hasLeads: teamLeadsFor(state?.sessions[row.hostId] ?? [], row.info).length > 0,
+                      hasLeads:
+                        teamLeadsFor(state?.sessions[row.hostId] ?? [], row.info).length > 0 ||
+                        remoteLeadsFor(mesh?.[row.hostId]?.rows).length > 0,
                     }),
                   }
             }

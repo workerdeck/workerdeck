@@ -1,4 +1,4 @@
-import { sessionCardActions, type SessionCardAction, type SessionInfo } from '@workerdeck/protocol'
+import { sessionCardActions, type MeshRow, type SessionCardAction, type SessionInfo } from '@workerdeck/protocol'
 
 export const SESSION_ACTIONS = [
   'stop',
@@ -33,6 +33,11 @@ export type SessionMenuContext = { hostId: string; sessionId: string }
 export function teamLeadsFor(sessions: readonly SessionInfo[], info: SessionInfo): SessionInfo[] {
   const agent = info.agent
   return sessions.filter((s) => s.agent && s.agent.lead === undefined && s.agent.id !== agent?.id && s.id !== info.id)
+}
+
+// The leads on paired gateways an agent here can join: online, top-level, reported by this agent's own gateway.
+export function remoteLeadsFor(mesh: readonly MeshRow[] | undefined): MeshRow[] {
+  return (mesh ?? []).filter((row) => row.online && row.agent !== undefined && row.agent.lead === undefined)
 }
 
 export function sessionActions(info: SessionInfo, at: { surface?: 'editor' | 'panel'; hasLeads: boolean }): SessionAction[] {

@@ -13,7 +13,8 @@ import { workspaceScope } from './workspace-scope.ts'
 
 type HostSnapshot = { probe: 'connected'; sessions: SessionInfo[]; projects: ProjectEntry[] } | { probe: 'unauthorized' } | { probe: 'unreachable' }
 
-type MeshRead = { at: number; mesh?: WireMesh; loading?: true }
+// `refused`: the key may not read the mesh (401/403), so nothing asks again until the read is forgotten.
+type MeshRead = { at: number; mesh?: WireMesh; loading?: true; refused?: true }
 
 const POLL_IDLE_MS = 5000
 const POLL_BUSY_MS = 1200
@@ -185,29 +186,33 @@ export class SessionsModel implements vscode.Disposable {
   }
 
   // Beside the session poll, never in it: the gateway's fan-out may wait on a slow pair. Read at most every
-  // MESH_REFRESH_MS. A gateway that refuses (no mesh routes, no operator) reports none; one that did not answer keeps
-  // its last good answer, so a blip does not break up its teams.
+  // MESH_REFRESH_MS. A gateway without the mesh routes reports none; one that did not answer keeps its last good
+  // answer, so a blip does not break up its teams. A key that may not read the mesh is not asked again until the
+  // store changes (a new key) or the window reloads.
   #readMesh(hostId: string, client: WorkerDeckClient): void {
     const last = this.#mesh.get(hostId)
-    if (last && (last.loading || Date.now() - last.at < MESH_REFRESH_MS)) {
+    if (last && (last.loading || last.refused || Date.now() - last.at < MESH_REFRESH_MS)) {
       return
     }
     const read: MeshRead = { at: Date.now(), mesh: last?.mesh, loading: true }
     this.#mesh.set(hostId, read)
     void Promise.all([client.meshPairs(), client.meshRows()])
       .then(
-        ([own, reported]): WireMesh | undefined => ({ gatewayId: own.gatewayId, pairs: own.pairs, rows: reported.rows }),
-        (err: unknown) => {
+        ([own, reported]): MeshRead => ({ at: Date.now(), mesh: { gatewayId: own.gatewayId, pairs: own.pairs, rows: reported.rows } }),
+        (err: unknown): MeshRead => {
           const status = (err as { status?: unknown }).status
-          return typeof status === 'number' && status < 500 ? undefined : read.mesh
+          if (status === 401 || status === 403) {
+            return { at: Date.now(), refused: true }
+          }
+          return { at: Date.now(), mesh: typeof status === 'number' && status < 500 ? undefined : read.mesh }
         },
       )
-      .then((mesh) => {
+      .then((next) => {
         if (this.#mesh.get(hostId) !== read) {
           return
         }
-        const changed = JSON.stringify(mesh) !== JSON.stringify(read.mesh)
-        this.#mesh.set(hostId, { at: Date.now(), mesh })
+        const changed = JSON.stringify(next.mesh) !== JSON.stringify(read.mesh)
+        this.#mesh.set(hostId, next)
         if (changed) {
           this.#onDidChange.fire()
         }
@@ -217,6 +222,10 @@ export class SessionsModel implements vscode.Disposable {
   // Forgets the cached read, so the next refresh asks again: a pair made or dropped shows at once.
   meshChanged(): void {
     this.#mesh.clear()
+  }
+
+  meshOf(hostId: string): WireMesh | undefined {
+    return this.#mesh.get(hostId)?.mesh
   }
 
   sessionsOf(hostId: string): SessionInfo[] {

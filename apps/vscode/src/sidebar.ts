@@ -52,6 +52,7 @@ import {
   sessionActionCommand,
   sessionActions,
   teamLeadsFor,
+  remoteLeadsFor,
   type SessionAction,
   type SessionMenuContext,
 } from './session-menu.ts'
@@ -346,7 +347,8 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
     const sessions = this.#model.sessionsOf(hostId)
     const leads = teamLeadsFor(sessions, info)
     const surface = this.#delegate.surfaceOf(hostId, info.id)
-    return sessionActions(info, { surface, hasLeads: leads.length > 0 }).map((action) => [
+    const hasLeads = leads.length > 0 || remoteLeadsFor(this.#model.meshOf(hostId)?.rows).length > 0
+    return sessionActions(info, { surface, hasLeads }).map((action) => [
       action,
       this.#actionItem(action, hostId, info, sessions, leads),
     ])
@@ -445,12 +447,16 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
           label: '$(organization) Add to team…',
           detail: 'Join another agent as a team member',
           run: async () => {
+            const away = remoteLeadsFor(this.#model.meshOf(hostId)?.rows)
             const target = await vscode.window.showQuickPick(
-              leads.map((lead) => ({ label: lead.agent!.name, description: lead.title, session: lead })),
+              [
+                ...leads.map((lead) => ({ label: lead.agent!.name, description: lead.title, at: { hostId, sessionId: lead.id } })),
+                ...away.map((row) => ({ label: row.agent!.name, description: `on ${row.gateway}`, at: { agentId: row.agent!.id } })),
+              ],
               { title: `Add ${agent?.name ?? info.title ?? 'session'} to a team`, placeHolder: 'Lead' },
             )
             if (target) {
-              await this.#moveIntoTeam({ hostId, sessionId }, { hostId, sessionId: target.session.id })
+              await this.#moveIntoTeam({ hostId, sessionId }, target.at)
             }
           },
         }

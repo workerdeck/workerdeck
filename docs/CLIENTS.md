@@ -411,7 +411,9 @@ session poll (never inside it, and at most every 5 s) and sends them as `Sidebar
 dropped or renamed in the Gateways view clears that cache. The webview draws `buildListRows` (the remote rows
 included) and everything that acts takes `buildRows`. A remote row carries an empty `data-vscode-context`, so
 it has no menu. A drop onto a lead elsewhere sends `leadAgentId` (`gatewayId:agentId`) on `wd-team-move`, and
-the host plans the move against the mover's gateway alone. **Add to team...** still lists local leads only.
+the host plans the move against the mover's gateway alone. **Add to team...** lists the online remote leads
+too (`remoteLeadsFor`), each `on <gateway>`. A gateway that answers the mesh read with 401 or 403 (a key that is
+no operator) is not asked again until the host store changes or the window reloads.
 
 ### Creating a session, the poll & the `+` rule
 
