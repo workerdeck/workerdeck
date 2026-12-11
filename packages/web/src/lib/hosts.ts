@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { WorkerDeckClient, apiUrl, hostAuth, isLoopbackHost } from '@workerdeck/client'
 import { readJson, readPref, writeJson, writePref } from './storage.ts'
 import { createStore } from './store.ts'
+import { getPersonName, writePersonName } from './settings.ts'
 
 export type GatewayHost = {
   id: string
@@ -85,9 +86,18 @@ export function clientFor(hostId: string): WorkerDeckClient | undefined {
   const client = new WorkerDeckClient({
     baseUrl: base,
     ...(host.implicit ? {} : hostAuth({ baseUrl: base, key: keyFor(host.id) })),
+    person: getPersonName(),
   })
   clients.set(hostId, client)
   return client
+}
+
+// A gateway behind `tailscale serve` names you from your tailnet login and ignores this.
+export function setPersonName(name: string): void {
+  writePersonName(name)
+  for (const client of clients.values()) {
+    client.person = name
+  }
 }
 
 export function hostById(id: string): GatewayHost | undefined {

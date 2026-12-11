@@ -1,4 +1,5 @@
 import * as vscode from 'vscode'
+import { PERSON_HEADER } from '@workerdeck/protocol'
 export { apiUrl, isLoopbackHost } from '@workerdeck/client'
 
 export type GatewayHost = {
@@ -64,4 +65,14 @@ export class HostStore {
     const key = await this.authKey(id)
     return key ? { authorization: `Bearer ${key}` } : {}
   }
+}
+
+// A gateway behind `tailscale serve` names you from your tailnet login and ignores this.
+export function personName(): string | undefined {
+  return vscode.workspace.getConfiguration('workerdeck').get<string>('person')?.trim() || undefined
+}
+
+export function personHeaders(): Record<string, string> {
+  const name = personName()
+  return name ? { [PERSON_HEADER]: encodeURIComponent(name) } : {}
 }

@@ -1,7 +1,7 @@
 import { errorMessage } from '@workerdeck/protocol'
 import { WebSocket as NodeWebSocket } from 'ws'
 import type { HostStore, GatewayHost } from './hosts.ts'
-import { apiUrl } from './hosts.ts'
+import { apiUrl, personHeaders } from './hosts.ts'
 import type { TransportToHost, TransportToWebview, WebviewToHost } from './bridge-protocol.ts'
 
 export class WebviewTransportHost {
@@ -64,7 +64,7 @@ export class WebviewTransportHost {
       }
       const wsBase = base.replace(/^http/, 'ws')
       if (url.startsWith(base + '/') || url === base || url.startsWith(wsBase + '/')) {
-        return { host, headers: await this.#store.authHeaders(host.id) }
+        return { host, headers: { ...(await this.#store.authHeaders(host.id)), ...personHeaders() } }
       }
     }
     return undefined

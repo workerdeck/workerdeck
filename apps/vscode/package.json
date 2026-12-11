@@ -1200,6 +1200,12 @@
         "title": "New Agents",
         "order": 2,
         "properties": {
+          "workerdeck.person": {
+            "type": "string",
+            "default": "",
+            "maxLength": 64,
+            "markdownDescription": "Your name, shown on your messages and approvals when others share an agent with you. A gateway behind `tailscale serve` uses your tailnet login instead."
+          },
           "workerdeck.newAgent.permissionMode": {
             "type": "string",
             "enum": [

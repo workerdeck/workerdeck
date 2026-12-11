@@ -2285,6 +2285,10 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
   `x-workerdeck-person` header, self-asserted), then `people.default` (the CLI fills in the tailnet node owner from
   `tailscale status --json` in the background), then "local operator". A gateway without `people` (the library
   default) names nobody: no `author`, no `you`, no envelope, so embeddings see no change.
+- **"Your name"** is the client's `person`: the dashboard's Settings (stored per browser, applied to every cached
+  client at once) and VS Code's `workerdeck.person` (host clients and the webview transports' headers). It is kept out
+  of `WorkerDeckClient.identityKey`, so a rename keeps drafts and caches; open sockets keep the old name until they
+  reconnect.
 - **A solo conversation reaches the model byte for byte as before.** `attribute` (`server/src/services/people.ts`)
   records the conversation's first author on the record (`people`, keyed by conversation `n`, so a cut resets it
   without a write); only from the second distinct person on is a person's text wrapped in

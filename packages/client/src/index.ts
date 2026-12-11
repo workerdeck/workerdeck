@@ -136,11 +136,26 @@ export class WorkerDeckClient {
   #fetch: typeof fetch
   #WebSocketImpl: typeof WebSocket
 
+  #person: string | undefined
+
   constructor(options: ClientOptions) {
-    const person = options.person?.trim()
-    this.#options = person ? { ...options, headers: { ...options.headers, [PERSON_HEADER]: encodeURIComponent(person) } } : options
+    this.#options = options
+    this.#person = options.person?.trim() || undefined
     this.#fetch = options.fetchImpl ?? fetch.bind(globalThis)
     this.#WebSocketImpl = options.WebSocketImpl ?? WebSocket
+  }
+
+  // Not part of `identityKey`: renaming yourself keeps your drafts and caches. Open sockets keep the old name until they reconnect.
+  get person(): string | undefined {
+    return this.#person
+  }
+
+  set person(name: string | undefined) {
+    this.#person = name?.trim() || undefined
+  }
+
+  get #headers(): Record<string, string> | undefined {
+    return this.#person ? { ...this.#options.headers, [PERSON_HEADER]: encodeURIComponent(this.#person) } : this.#options.headers
   }
 
   get identityKey(): string {
@@ -236,7 +251,7 @@ export class WorkerDeckClient {
     return await this.#pick<ListSessionFilesResponse['files']>('GET', this.#sess(sessionId, '/files'), 'files')
   }
   async fetchSessionFile(sessionId: string, path: string): Promise<string> {
-    const res = await this.#callRaw(this.sessionFileUrl(sessionId, path), { headers: this.#options.headers }, 'GET file failed')
+    const res = await this.#callRaw(this.sessionFileUrl(sessionId, path), { headers: this.#headers }, 'GET file failed')
     return await res.text()
   }
 
@@ -248,7 +263,7 @@ export class WorkerDeckClient {
         method: 'POST',
         headers: {
           ...this.#generationHeader('POST', this.#sess(sessionId, '/attachments')),
-          ...this.#options.headers,
+          ...this.#headers,
           'content-type': file.mediaType,
         },
         body: file.data,
@@ -519,7 +534,7 @@ export class WorkerDeckClient {
     const qs = query({ view: options?.view || undefined, tail: options?.tail })
     const res = await this.#callRaw(
       `${this.#options.baseUrl}${this.#shell(sessionId, shellId, `/output${qs}`)}`,
-      { headers: { ...this.#options.headers } },
+      { headers: { ...this.#headers } },
       'shell output request failed',
     )
     return await res.text()
@@ -586,7 +601,7 @@ export class WorkerDeckClient {
     const url =
       this.#options.buildWsUrl?.(sessionId, afterSeq, truncateResults, imageRefs, conversation) ??
       sessionWsUrl(this.#options.baseUrl, sessionId, afterSeq, truncateResults, imageRefs, conversation)
-    const person = this.#options.person?.trim()
+    const person = this.#person
     return new this.#WebSocketImpl(person ? `${url}${url.includes('?') ? '&' : '?'}${PERSON_QUERY}=${encodeURIComponent(person)}` : url)
   }
 
@@ -630,7 +645,7 @@ export class WorkerDeckClient {
   }
 
   async #blob(url: string, failure: string): Promise<Blob> {
-    const res = await this.#callRaw(url, { headers: { ...this.#options.headers } }, failure)
+    const res = await this.#callRaw(url, { headers: { ...this.#headers } }, failure)
     return await res.blob()
   }
 
@@ -645,7 +660,7 @@ export class WorkerDeckClient {
       headers: {
         ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
         ...(conversation === undefined ? this.#generationHeader(method, path) : { [GENERATION_HEADER]: String(conversation) }),
-        ...this.#options.headers,
+        ...this.#headers,
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })

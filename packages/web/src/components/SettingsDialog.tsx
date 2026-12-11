@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react'
-import { Dialog, DialogBody, DialogContent, DialogHeader, OptionSelect } from '@workerdeck/ui'
+import { Dialog, DialogBody, DialogContent, DialogHeader, Input, OptionSelect } from '@workerdeck/ui'
 import { ThemeToggle } from './shell/ThemeToggle.tsx'
 import {
   getActionStyle,
   getFontSize,
   getCatchUp,
+  getPersonName,
   getThinking,
   setActionStyle,
   setFontSize,
@@ -14,6 +15,7 @@ import {
   type CatchUp,
   type ThinkingPref,
 } from '@/lib/settings.ts'
+import { setPersonName } from '@/lib/hosts.ts'
 
 // Reads its stored value on open rather than tracking it live: the panel stamps these at mount, and reshaping every
 // row under a reader is not worth the jump.
@@ -34,6 +36,23 @@ function PrefSelect<T extends string>({
     write(next)
   }
   return <OptionSelect label={label} value={value} options={options} onChange={change} className="min-w-40" />
+}
+
+function PersonField() {
+  const [name, setName] = useState(getPersonName)
+  return (
+    <Input
+      aria-label="Your name"
+      placeholder="Unnamed"
+      value={name}
+      maxLength={64}
+      onChange={(event) => {
+        setName(event.target.value)
+        setPersonName(event.target.value)
+      }}
+      className="w-40"
+    />
+  )
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -105,6 +124,17 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
                   read={getThinking}
                   write={setThinking}
                 />
+              </div>
+            </Section>
+            <Section title="You">
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-body-sm text-fg-2">
+                  Your name
+                  <span className="block text-label text-fg-4">
+                    Shown on your messages and approvals when others share an agent with you. A tailnet login wins.
+                  </span>
+                </span>
+                <PersonField />
               </div>
             </Section>
             <Section title="Sessions">
