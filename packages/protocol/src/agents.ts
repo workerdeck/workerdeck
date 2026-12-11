@@ -15,6 +15,7 @@ export type AgentRef = {
   exposure?: Exposure
   // Which conversation the agent is on, from 1: each restart ("New conversation") starts the next one.
   conversation?: number
+  temporary?: true
 }
 
 export const INSTRUCTION_SCOPES = ['ancestors', 'cwd'] as const
@@ -75,6 +76,8 @@ export type AgentInfo = {
   exposure?: Exposure
   remoteMembers?: RemoteMember[]
   remoteLead?: RemoteLead
+  // A member its lead created for one task: it reports with `agent_done`, then retires. A person promotes it by clearing this.
+  temporary?: true
 }
 
 // The identity a create or a PATCH names a session with; the session's own request carries cwd, profile and model.
@@ -101,6 +104,7 @@ export type UpdateAgentRequest = {
   lead?: string | null
   order?: number
   exposure?: Exposure
+  temporary?: false
 }
 
 export type RetireAgentRequest = { members?: 'release' | 'retire'; expectedGeneration: number }
@@ -177,4 +181,46 @@ export function qualifyAgent(ref: AgentRef | undefined, gateway: string): AgentR
   }
   const qualify = (id: string) => (id.includes(':') ? id : `${gateway}:${id}`)
   return { ...ref, id: qualify(ref.id), ...(ref.lead !== undefined ? { lead: qualify(ref.lead) } : {}) }
+}
+
+// A lead's own team members, created through `agent_create` behind a card a person answers. Engine follows the profile.
+export const AGENT_CREATE_TOOL = 'agent_create'
+export const AGENT_DONE_TOOL = 'agent_done'
+
+export const AGENT_PROMPT_MAX = 20_000
+export const AGENT_HANDOFF_SUMMARY_MAX = 8000
+export const AGENT_HANDOFF_ITEMS_MAX = 50
+export const LEAD_MEMBERS_MAX = 12
+
+// What the card shows and the person approves: every field resolved (the tool's input, then the cwd's
+// `.workerdeck.json`, then the lead's own settings), so nothing the agent left out is decided after the click.
+export type AgentCreateProposal = {
+  name: string
+  cwd: string
+  prompt: string
+  profile?: string
+  engine: string
+  model?: string
+  reasoningEffort?: string
+  permissionMode?: PermissionMode
+  temporary: boolean
+}
+
+// What a temporary member leaves its lead when it is done; kept with the retired agent.
+export type AgentHandoff = {
+  summary: string
+  commits?: string[]
+  open?: string[]
+  at: number
+}
+
+export function agentHandoffText(name: string, handoff: AgentHandoff): string {
+  const lines = [`${name} is done.`, '', handoff.summary]
+  if (handoff.commits && handoff.commits.length > 0) {
+    lines.push('', 'Commits:', ...handoff.commits.map((commit) => `- ${commit}`))
+  }
+  if (handoff.open && handoff.open.length > 0) {
+    lines.push('', 'Open:', ...handoff.open.map((item) => `- ${item}`))
+  }
+  return lines.join('\n')
 }

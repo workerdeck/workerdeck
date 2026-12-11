@@ -1,4 +1,5 @@
 import type { AgentFace } from './faces.ts'
+import type { AgentHandoff } from './agents.ts'
 import type { SessionInfo } from './index.ts'
 
 // One conversation of a session, newest first in a list. `n` counts from 1 and is never reused.
@@ -35,6 +36,7 @@ export type RetiredAgentInfo = {
   face?: AgentFace
   retiredAt: number
   conversations: AgentConversation[]
+  handoff?: AgentHandoff
 }
 
 export type RetiredAgentsResponse = { retired: RetiredAgentInfo[] }
