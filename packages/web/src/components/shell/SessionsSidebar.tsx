@@ -6,6 +6,8 @@ import {
   STATUS_LABEL_TEXT_MAX,
   filterRows,
   sessionLabel,
+  splitArchived,
+  splitArchivedProjects,
   type HostRelays,
   type ProjectRef,
   type SessionRow,
@@ -56,7 +58,7 @@ import {
   useDiscardConfirmation,
   type ConversationRecovery,
 } from '@workerdeck/ui'
-import { ChevronDown, FolderPlus, History, Layers, RefreshCw, Search } from 'lucide-react'
+import { Archive, ArrowLeft, ChevronDown, FolderPlus, History, Layers, RefreshCw, Search } from 'lucide-react'
 import { NewAgentDialog } from '@/components/NewAgentDialog.tsx'
 import { NewProjectDialog } from '@/components/NewProjectDialog.tsx'
 import { ConversationsDialog, PastAgentsDialog, type ConversationsTarget } from '@/components/ConversationsDialog.tsx'
@@ -80,10 +82,16 @@ export function SessionsSidebar() {
   const activeShellId = useSearch({ strict: false }).shell
   const { snapshots, refresh } = useSessions()
   const { relays, agentDefaults, keepAwake } = useHostMeta()
-  const rows = useSessionRows(snapshots)
-  const projects = useHostProjects(snapshots)
+  const allRows = useSessionRows(snapshots)
+  const allProjects = useHostProjects(snapshots)
+  // The archived projects draw in the same list, on their own, while `showArchived` is on.
+  const [showArchived, setShowArchived] = useState(false)
+  const splitRows = useMemo(() => splitArchived(allRows), [allRows])
+  const splitProjects = useMemo(() => splitArchivedProjects(allProjects), [allProjects])
+  const rows = showArchived ? splitRows.archived : splitRows.active
+  const projects = showArchived ? splitProjects.archived : splitProjects.active
   // `clientFor` is module scope and stable, so it is not a dependency that would re-fire the fetch.
-  const projectIcons = useProjectIcons(rows, clientFor)
+  const projectIcons = useProjectIcons(allRows, clientFor)
   const failures = snapshots.filter((s) => s.error !== undefined)
   const primary = primaryHost()
   const [config, setConfig] = useViewConfig()
@@ -265,6 +273,13 @@ export function SessionsSidebar() {
       .catch((e: unknown) => toast.error(errorMessage(e, failure)))
   }
 
+  const archiveProject = ({ hostId, root }: ProjectRef, archived: boolean) => {
+    void clientFor(hostId)
+      ?.archiveProject({ root, archived })
+      .then(() => refresh())
+      .catch((e: unknown) => toast.error(errorMessage(e, archived ? 'Could not archive the project' : 'Could not restore the project')))
+  }
+
   const removeProject = ({ hostId, root }: ProjectRef) => {
     void clientFor(hostId)
       ?.removeProject(root)
@@ -369,7 +384,7 @@ export function SessionsSidebar() {
         break
       }
       case 'dissolve': {
-        const members = teamMembers(row, rows)
+        const members = teamMembers(row, allRows)
         agentCall(row, 'Could not dissolve the team', async (client) => {
           for (const member of members) {
             await client.updateAgent(member.info.agent!.id, { lead: null })
@@ -451,6 +466,9 @@ export function SessionsSidebar() {
           <MenuItem onClick={() => setPastAgents(true)}>
             <History className="size-3.5 text-fg-3" /> Past agents…
           </MenuItem>
+          <MenuItem onClick={() => setShowArchived(true)}>
+            <Archive className="size-3.5 text-fg-3" /> Archived projects
+          </MenuItem>
         </MenuContent>
       </Menu>
     </span>
@@ -504,6 +522,15 @@ export function SessionsSidebar() {
         ))}
 
         <SidebarBody>
+          {showArchived ? (
+            <button
+              type="button"
+              onClick={() => setShowArchived(false)}
+              className="mx-2 mb-1 flex items-center gap-1.5 rounded-md px-1.5 py-1 text-label text-fg-2 hover:bg-row-hover"
+            >
+              <ArrowLeft className="size-3.5" /> Archived projects
+            </button>
+          ) : null}
           <SessionBrowser
             rows={rows}
             config={config}
@@ -523,7 +550,8 @@ export function SessionsSidebar() {
             onKillShell={killShell}
             onShellAgentWrite={shellAgentWrite}
             onShellKeepAwake={shellKeepAwake}
-            onCreateInGroup={(ref) => startAgent({ hostId: ref.hostId, ...(ref.root ? { cwd: ref.root } : {}) })}
+            onArchiveGroup={archiveProject}
+            onCreateInGroup={showArchived ? undefined : (ref) => startAgent({ hostId: ref.hostId, ...(ref.root ? { cwd: ref.root } : {}) })}
             projects={projects}
             onRemoveGroup={removeProject}
             worktreeSource={clientFor}
@@ -536,13 +564,19 @@ export function SessionsSidebar() {
             rowMenu={(row) => (
               <SessionCardMenu
                 row={row}
-                rows={rows}
+                rows={allRows}
                 allowShared={agentDefaults[row.hostId]?.allowShared !== false}
                 loadRecovery={() => loadRecovery(row)}
                 onAction={(action) => onCardAction(row, action)}
               />
             )}
-            emptyState={<Empty icon={<Layers />} title="No projects yet" description={<>Start a project from the button above.</>} />}
+            emptyState={
+              showArchived ? (
+                <Empty icon={<Archive />} title="No archived projects" description={<>Archive a project from its heading to put it aside here.</>} />
+              ) : (
+                <Empty icon={<Layers />} title="No projects yet" description={<>Start a project from the button above.</>} />
+              )
+            }
           />
         </SidebarBody>
       </SidebarFrame>
@@ -550,7 +584,7 @@ export function SessionsSidebar() {
       <NewAgentDialog
         open={creatingAgent}
         onOpenChange={setCreatingAgent}
-        leads={teamLeads(rows, createHostId)}
+        leads={teamLeads(allRows, createHostId)}
         agentDefaults={createHostId ? agentDefaults[createHostId] : undefined}
         target={target}
         gatewayName={createGatewayName}
