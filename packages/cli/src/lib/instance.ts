@@ -6,8 +6,11 @@ import {
   createFileProjectRootsStore,
   createFileProfileStore,
   createFileSessionRecordStore,
+  createFileMeshPairStore,
   createFileSpendStore,
   createWorkerServer,
+  loadGatewayIdentity,
+  renameGateway,
   type PeopleOptions,
   type WorkerServer,
   type WorkerServerOptions,
@@ -183,6 +186,8 @@ export async function startInstance(config: ResolvedConfig, options: StartOption
   const { agentStore, profileStore, projectArchiveStore, projectStore, sessions: sessionRecords, shell, spend } = stateDirDefaults(config)
 
   let wake: WakeLock | undefined
+  let ownUrl: string | undefined = config.publicUrl ?? undefined
+  const mesh = config.options.mesh ?? meshFor(config.stateDir, () => ownUrl)
   const people = peopleFor(config)
   const server = createWorkerServer({
     ...config.options,
@@ -190,6 +195,7 @@ export async function startInstance(config: ResolvedConfig, options: StartOption
     keepsAwake: () => (wake?.available === true ? config.keepAwake : false),
     ...(profileStore ? { profileStore } : {}),
     agentStore,
+    ...(mesh ? { mesh } : {}),
     ...(projectArchiveStore ? { projectArchiveStore } : {}),
     ...(projectStore ? { projectStore } : {}),
     // On by default here, off in the library: a mispointed config dir should say so at startup.
@@ -253,6 +259,9 @@ export async function startInstance(config: ResolvedConfig, options: StartOption
       : config.remote
         ? await routeWithin(port, 3_000)
         : undefined
+    if (route?.published) {
+      ownUrl = route.url
+    }
     process.stdout.write(bannerLines({ url, config, generated, authEnabled: auth.enabled, route }).join('\n') + '\n')
   }
 
@@ -273,6 +282,20 @@ export async function startInstance(config: ResolvedConfig, options: StartOption
       await sessions?.flush?.()
       resolveClosed()
     },
+  }
+}
+
+// The gateway's mesh identity and pairs live in the state dir; without one there is no mesh.
+function meshFor(stateDir: string | null, publicUrl: () => string | undefined): WorkerServerOptions['mesh'] {
+  if (!stateDir) {
+    return undefined
+  }
+  let identity = loadGatewayIdentity(stateDir)
+  return {
+    identity,
+    pairs: createFileMeshPairStore(stateDir),
+    rename: (name) => (identity = renameGateway(stateDir, identity, name)),
+    publicUrl,
   }
 }
 
