@@ -83,7 +83,7 @@
     "@vitejs/plugin-react-swc": "^4.3.3",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
-    "monaco-editor": "^0.57.0",
+    "monaco-editor": "^0.58.0",
     "postcss": "^8.5.34",
     "postcss-selector-parser": "^7.2.1",
     "react": "^19.3.1",
