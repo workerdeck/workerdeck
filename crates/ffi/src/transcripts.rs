@@ -109,7 +109,7 @@ mod tests {
         let mut live = LiveSession::new(0, true, "n".into(), Metrics { cell: 8.0, line: 16.0, width: 800.0, font_size: 13.0 }, None);
         live.opened();
         live.received(
-            r#"{"type":"attached","protocolVersion":2,"replayingFrom":0,"session":{"id":"s1","status":"idle","cwd":"/r","createdAt":1,"lastSeq":1,"epoch":1,"pendingPermissionCount":0}}"#,
+            r#"{"type":"attached","protocolVersion":1,"replayingFrom":0,"session":{"id":"s1","status":"idle","cwd":"/r","createdAt":1,"lastSeq":1,"epoch":1,"pendingPermissionCount":0}}"#,
             0.0,
         );
         live.received(

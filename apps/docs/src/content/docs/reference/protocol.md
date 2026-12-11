@@ -39,7 +39,7 @@ conversation. `addressKey`, `addressOf` and `isHistorical` are the helpers.
 
 ## Versioning and skew detection
 
-`PROTOCOL_VERSION` (currently `2`, since WorkerDeck 4.0.0) is bumped on any breaking change to
+`PROTOCOL_VERSION` (currently `1`, reset in WorkerDeck 5.0) is bumped on any breaking change to
 events, commands, or REST shapes. The server reports it in the `attached` (and `queue_attached`)
 frame so clients can detect skew:
 

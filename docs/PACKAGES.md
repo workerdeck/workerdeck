@@ -20,10 +20,7 @@ against that worktree, so a subfolder marker keeps its position.
 Two helpers ride along because every client needs them to agree:
 `errorMessage(e, fallback?)` (an `Error`'s message, else the fallback, else `String(e)`) and
 `resolvePosix(target, cwd)` (a file link's normalized absolute path, or nothing for a relative one
-before the cwd is known; the dashboard's file links and the extension's both resolve through it). `chunkShellInput(data)` splits shell input into frames the gateway accepts (`SHELL_INPUT_MAX`, measured in UTF-8 bytes so it never undercounts the gateway's UTF-16 check, never inside a grapheme); `SessionHandle.writeShell` sends one `shell_input` per chunk, which is what lets a large paste reach a shell. iOS's `SessionHandle.chunk` is the same rule. Breaking → bump `PROTOCOL_VERSION`, now **2**: the conversation cut changed what a session id
-addresses (`SessionInfo.conversation`, the `conversation_started` frame, close code
-`CONVERSATION_ENDED_CLOSE_CODE` 4011, the `x-workerdeck-generation` token every mutation must
-carry), so an older client would act on the wrong conversation. **It is locked**: a bump is a real
+before the cwd is known; the dashboard's file links and the extension's both resolve through it). `chunkShellInput(data)` splits shell input into frames the gateway accepts (`SHELL_INPUT_MAX`, measured in UTF-8 bytes so it never undercounts the gateway's UTF-16 check, never inside a grapheme); `SessionHandle.writeShell` sends one `shell_input` per chunk, which is what lets a large paste reach a shell. iOS's `SessionHandle.chunk` is the same rule. Breaking → bump `PROTOCOL_VERSION`, now **1** (reset in 5.0, before the official launch). **It is locked**: a bump is a real
 promise to someone else's build, and the version-mismatch banner (`use-session.ts`, `SessionPanel`,
 iOS's `protocolMismatch`) is what makes it visible. An *additive* field never earns a bump (see
 `proseCount`, `contextUsage`, `project`, `epoch`, sub-agents): bumping for one warns every operator

@@ -5,7 +5,7 @@ import type { GoalCapabilities, GoalInput, GoalNotice, SessionGoal } from './goa
 import type { ByModel, PricingOverrides, ProfileSpend } from './pricing.ts'
 import type { SessionWorktree } from './worktrees.ts'
 
-export const PROTOCOL_VERSION = 2
+export const PROTOCOL_VERSION = 1
 
 export const CONVERSATION_ENDED_CLOSE_CODE = 4011
 

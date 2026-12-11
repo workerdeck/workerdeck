@@ -101,7 +101,7 @@ const ACTIONS = [
 ] as const
 
 function attached(lastSeq: number, replayingFrom = 0) {
-  return { type: 'attached', protocolVersion: 2, replayingFrom, session: { id: 's1', status: 'idle', createdAt: 1, lastSeq } }
+  return { type: 'attached', protocolVersion: 1, replayingFrom, session: { id: 's1', status: 'idle', createdAt: 1, lastSeq } }
 }
 
 describe('useClaudeSession', () => {

@@ -565,7 +565,7 @@ Four independent numbers, each bumped only by a breaking change to what it versi
 
 | Number | Where | Versions | Now |
 | --- | --- | --- | --- |
-| `PROTOCOL_VERSION` | `packages/protocol` | the wire between gateway and every client; a mismatch shows the banner | 2 |
+| `PROTOCOL_VERSION` | `packages/protocol` | the wire between gateway and every client; a mismatch shows the banner | 1 |
 | `FORMAT_VERSION` | `server` `services/session-records.ts` | one session record file (`<stateDir>/sessions/`, or a host's `createFileSessionRecordStore` dir) | 1 |
 | `AGENT_SCHEMA` | `server` `services/agent-store.ts` | one `agents.json` row; a row from a newer schema is loaded frozen, never written | 1 |
 | `FORMAT_VERSION` | `cli` `auth/auth-sessions.ts` | the dashboard login sessions file | 1 |

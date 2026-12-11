@@ -224,7 +224,7 @@ describe('SessionHandle framing', () => {
 
     latest().accept()
     expect(latest().sent).toEqual([])
-    latest().deliver({ type: 'attached', protocolVersion: 2, session: { conversation: 3 }, replayingFrom: 0 })
+    latest().deliver({ type: 'attached', protocolVersion: 1, session: { conversation: 3 }, replayingFrom: 0 })
     const sent = latest().sent.map((raw) => JSON.parse(raw) as { text: string; generation: number })
     expect(sent.map((frame) => [frame.text, frame.generation])).toEqual([
       ['first', 3],
@@ -240,7 +240,7 @@ describe('SessionHandle framing', () => {
     const handle = makeClient().attach('s1')
     settle()
     latest().accept()
-    latest().deliver({ type: 'attached', protocolVersion: 2, session: { conversation: 2 }, replayingFrom: 0 })
+    latest().deliver({ type: 'attached', protocolVersion: 1, session: { conversation: 2 }, replayingFrom: 0 })
     handle.setGoal({ text: 'ship it', tokenBudget: 100 })
     handle.pauseGoal(true)
     handle.clearGoal()
@@ -304,7 +304,7 @@ describe('SessionHandle prompt acks', () => {
     latest().accept()
     latest().deliver({
       type: 'attached',
-      protocolVersion: 2,
+      protocolVersion: 1,
       session: { conversation: 1 },
       replayingFrom: 0,
     })
@@ -347,7 +347,7 @@ describe('SessionHandle prompt acks', () => {
     latest().drop()
     vi.advanceTimersByTime(500)
     latest().accept()
-    latest().deliver({ type: 'attached', protocolVersion: 2, session: { conversation: 2 }, replayingFrom: 0 })
+    latest().deliver({ type: 'attached', protocolVersion: 1, session: { conversation: 2 }, replayingFrom: 0 })
     const [resent] = latest().sent.map((raw) => JSON.parse(raw) as { generation: number; clientId: string })
     expect(resent).toMatchObject({ generation: 1, clientId: written!.clientId })
     latest().deliver({ type: 'ack', clientId: written!.clientId, notDelivered: true })
@@ -414,7 +414,7 @@ describe('shell input chunking', () => {
     const handle = makeClient().attach('s1')
     settle()
     latest().accept()
-    latest().deliver({ type: 'attached', protocolVersion: 2, session: { conversation: 1 }, replayingFrom: 0 })
+    latest().deliver({ type: 'attached', protocolVersion: 1, session: { conversation: 1 }, replayingFrom: 0 })
     const paste = 'x'.repeat(SHELL_INPUT_MAX * 2 + 10)
     handle.writeShell('sh1', paste)
     const frames = latest().sent.map((raw) => JSON.parse(raw) as { type: string; shellId: string; data: string })
@@ -589,7 +589,7 @@ describe('stable session address', () => {
     settle()
     expect(latest().url).toBe('ws://host/v1/sessions/s1/ws?afterSeq=0&conversation=1')
     latest().accept()
-    latest().deliver({ type: 'attached', session: { id: 's1', conversation: 1, lastSeq: 0 }, replayingFrom: 0, protocolVersion: 2 })
+    latest().deliver({ type: 'attached', session: { id: 's1', conversation: 1, lastSeq: 0 }, replayingFrom: 0, protocolVersion: 1 })
     expect(handle.conversation).toBe(1)
     expect(client.conversationOf('s1')).toBe(3)
     handle.detach()

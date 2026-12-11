@@ -296,7 +296,7 @@ mod tests {
         ] {
             let info: SessionInfo = serde_json::from_str(&session(goal)).unwrap_or_else(|e| panic!("{goal}: {e}"));
             assert_eq!(info.goal, None, "{goal}");
-            let attached = format!(r#"{{"type":"attached","protocolVersion":2,"replayingFrom":0,"session":{}}}"#, session(goal));
+            let attached = format!(r#"{{"type":"attached","protocolVersion":1,"replayingFrom":0,"session":{}}}"#, session(goal));
             assert!(matches!(decode_frame(attached.as_bytes()), Some(Frame::Attached(_))), "{goal}");
         }
         let info: SessionInfo =
