@@ -1,0 +1,53 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { migrateStateTo5 } from '../src/lib/migrate-5.ts'
+
+const dirs: string[] = []
+afterEach(() => {
+  for (const dir of dirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+function state(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'wd-migrate5-'))
+  dirs.push(dir)
+  mkdirSync(join(dir, 'sessions'))
+  const agents = [
+    { id: 'z', name: 'Zigby', schema: 1, owner: 'tobias', sharing: 'shared', config: {}, remoteMembers: [{ agent: 'mini:1', name: 'ZB-Mini' }], roster: { epoch: 'e' } },
+    { id: 'w', name: 'WD-Work', schema: 1, owner: 'tobias', lead: 'z', order: 0, config: {} },
+    { id: 'b', name: 'BOX-Mini', schema: 1, owner: 'operator', lead: 'sw-toby-macbook:abc', order: 2, remoteLead: { name: 'Box' }, config: {} },
+  ]
+  writeFileSync(join(dir, 'agents.json'), JSON.stringify(agents))
+  writeFileSync(join(dir, 'sessions', 'z.json'), JSON.stringify({ version: 1, record: { id: 'z', conversation: 1, owner: 'tobias' } }))
+  writeFileSync(join(dir, 'profiles.json'), JSON.stringify([{ name: 'default', owner: 'tobias', defaults: { model: 'm', sharing: 'shared' } }]))
+  return dir
+}
+
+const read = (path: string) => JSON.parse(readFileSync(path, 'utf8')) as unknown
+
+describe('migrateStateTo5', () => {
+  it('backs up, drops owners, sharing and cross-gateway links, bumps versions, and runs once', () => {
+    const dir = state()
+    const result = migrateStateTo5(dir)!
+    expect(result).toMatchObject({ agents: 3, records: 1, shared: ['Zigby'] })
+    expect(result.droppedLinks).toEqual(['ZB-Mini from Zigby', 'BOX-Mini from its lead on another gateway'])
+    expect(existsSync(join(result.backup, 'agents.json')) && existsSync(join(result.backup, 'sessions', 'z.json'))).toBe(true)
+    expect(read(join(dir, 'agents.json'))).toEqual([
+      { id: 'z', name: 'Zigby', schema: 2, config: {} },
+      { id: 'w', name: 'WD-Work', schema: 2, lead: 'z', order: 0, config: {} },
+      { id: 'b', name: 'BOX-Mini', schema: 2, config: {} },
+    ])
+    expect(read(join(dir, 'sessions', 'z.json'))).toEqual({ version: 2, record: { id: 'z', conversation: 1 } })
+    expect(read(join(dir, 'profiles.json'))).toEqual([{ name: 'default', defaults: { model: 'm' } }])
+    expect(migrateStateTo5(dir)).toBeUndefined()
+  })
+
+  it('leaves an empty state dir alone', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wd-migrate5-'))
+    dirs.push(dir)
+    expect(migrateStateTo5(dir)).toBeUndefined()
+  })
+})
