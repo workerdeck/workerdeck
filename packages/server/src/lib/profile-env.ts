@@ -7,10 +7,14 @@ export function isProviderProfile(profile: ProfileInfo): boolean {
   return profile.engine === 'provider'
 }
 
-// agy offers Auto only to a Google Cloud sign-in, so a key or cached-login Gemini profile never shows it.
+// agy offers Auto only to a Google Cloud sign-in, so a key or cached-login Gemini profile never shows it. Where it is
+// offered, a new Gemini session starts in it.
 export function offeredCapabilities(profile: ProfileInfo, capabilities: EngineCapabilities): EngineCapabilities {
-  if (engineOf(profile) !== 'gemini' || profile.gcpProject) {
+  if (engineOf(profile) !== 'gemini') {
     return capabilities
+  }
+  if (profile.gcpProject) {
+    return capabilities.permissionModes.includes('auto') ? { ...capabilities, defaultPermissionMode: 'auto' } : capabilities
   }
   return { ...capabilities, permissionModes: capabilities.permissionModes.filter((mode) => mode !== 'auto') }
 }

@@ -272,10 +272,14 @@ describe('profile management', () => {
     const modes = async (body: ProfileInfo) => {
       expect((await post(port, body)).status).toBe(200)
       const read = await fetch(`http://127.0.0.1:${port}/v1/profiles/${body.name}`)
-      return ((await read.json()) as { profile: ProfileInfo }).profile.capabilities?.permissionModes ?? []
+      return ((await read.json()) as { profile: ProfileInfo }).profile.capabilities
     }
-    expect(await modes({ name: 'cloud', engine: 'gemini', gcpProject: 'workerdeck', gcpLocation: 'us-central1' })).toContain('auto')
-    expect(await modes({ name: 'keyed', engine: 'gemini', geminiHome: join(root, 'g') })).not.toContain('auto')
+    const cloud = await modes({ name: 'cloud', engine: 'gemini', gcpProject: 'workerdeck', gcpLocation: 'us-central1' })
+    expect(cloud?.permissionModes).toContain('auto')
+    expect(cloud?.defaultPermissionMode).toBe('auto')
+    const keyed = await modes({ name: 'keyed', engine: 'gemini', geminiHome: join(root, 'g') })
+    expect(keyed?.permissionModes).not.toContain('auto')
+    expect(keyed?.defaultPermissionMode).toBe('default')
   })
 
   it('stores a Gemini key 0600 in the home, never answers it, and removes it', async () => {

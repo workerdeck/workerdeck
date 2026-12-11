@@ -68,7 +68,8 @@ export function useRunForm(kind: DefaultsKind, target: RunTarget = {}) {
   const [effort, setEffort] = useState('')
   const [questions, setQuestions] = useState<QuestionBehavior>(QUESTIONS_FALLBACK[kind])
   const { profiles, profile, selected, select: selectProfile } = useProfileChoice(target.hostId)
-  const mode = modeChoice ?? selected?.defaults?.permissionMode ?? MODE_FALLBACK[kind]
+  const mode =
+    modeChoice ?? selected?.defaults?.permissionMode ?? (kind === 'session' ? selected?.capabilities?.defaultPermissionMode : undefined) ?? MODE_FALLBACK[kind]
   const engine = engineFormOptions(selected, mode, model)
 
   // `allowBypass` is the caller's: an interactive session pre-authorizes `bypassPermissions` because the CLI refuses
