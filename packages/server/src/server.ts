@@ -54,7 +54,9 @@ import { AccountService } from './services/accounts.ts'
 import { ProfileModels } from './services/profile-models.ts'
 import { ProfileUsageTracker } from './services/profile-usage.ts'
 import { SpendLedger } from './services/spend-ledger.ts'
-import { createPeerService } from './services/peers.ts'
+import { createPeerService, type PeerService } from './services/peers.ts'
+import { createMeshLocal } from './mesh/local.ts'
+import { MeshService } from './mesh/service.ts'
 import { ProjectRoots } from './services/project-roots.ts'
 import { linkedWorktreeRoot } from './services/cwd-roots.ts'
 import { ProjectInfoService } from './services/project-info.ts'
@@ -280,7 +282,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     conversationOf: (sessionId) => records.conversationOf(sessionId),
   })
 
-  const peers =
+  const peers: PeerService | undefined =
     options.peers?.enabled === false
       ? undefined
       : createPeerService({
@@ -293,7 +295,17 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
           projects,
           disableBypassPermissions: options.disableBypassPermissions,
           options: options.peers,
+          mesh: () => mesh,
+          agent: (id) => agents.get(id),
         })
+  const mesh: MeshService | undefined = options.mesh
+    ? new MeshService({
+        ...options.mesh,
+        basePath,
+        local: createMeshLocal({ ctx: (): ServerContext => ctx, peers: (): PeerService | undefined => peers }),
+        log: options.mesh.log ?? ((message) => diagnose(new Error(message), 'mesh')),
+      })
+    : undefined
   const shellDirectory = shells ? createShellDirectory(shells, { runnerFor: (id) => registry.get(id) }) : undefined
   let ownPeers: PeerDirectory | undefined = peers
   let ownShells = shellDirectory
@@ -423,6 +435,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     engineSleep,
     goals,
     peers: peers ? peerDirectoryHandle(() => ownPeers) : undefined,
+    mesh,
     attached,
     promptAcks: new PromptAcks(),
     projects,
@@ -447,6 +460,10 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
       return
     }
     const pathname = new URL(req.url ?? '/', 'http://internal').pathname
+    if (mesh?.meshPrincipal(req) !== undefined) {
+      json(res, 403, { error: 'a pair secret is valid on the mesh link only' })
+      return
+    }
     if (fallback && pathname !== basePath && !pathname.startsWith(basePath + '/')) {
       await fallback(req, res)
       return
@@ -470,6 +487,10 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     void (async () => {
       const pathname = new URL(req.url ?? '/', 'http://internal').pathname
+      if (pathname === basePath + '/mesh' && mesh) {
+        mesh.upgrade(req, socket, head)
+        return
+      }
       if (pathname === basePath + '/queue/ws') {
         await queueSockets.upgrade(req, socket, head)
         return
@@ -490,6 +511,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     flushRecords: () => records.flush(),
     diagnose,
     releaseDirectories: () => {
+      mesh?.close()
       accounts.close()
       const agentWrites = agents.close()
       ownPeers = undefined
@@ -518,6 +540,8 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     cuts,
     locks,
     shells,
+    mesh,
+    peers: ctx.peers,
     preflight,
     listen: async (port, host) => {
       await preflight()
@@ -533,6 +557,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
           availability.preflight(profiles.all())
           profileModels.preflight(profiles.all())
           accounts.watchExpiry(() => profiles.all())
+          mesh?.start()
           const address = server.address()
           resolve({ port: typeof address === 'object' && address ? address.port : port })
         })

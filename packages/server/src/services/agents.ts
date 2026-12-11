@@ -92,6 +92,7 @@ export class AgentService {
   #retired = new Set<string>()
   #tombstones = new Map<string, StoredAgent>()
   #frozen = new Set<string>()
+  #joining = new Set<string>()
   #queue: Promise<unknown> = Promise.resolve()
   #closed = false
 
@@ -291,7 +292,27 @@ export class AgentService {
     })
   }
 
+  // An agent asking a paired gateway to join a team there: until the answer, it neither joins nor is joined here.
+  reserveJoining(id: string): boolean {
+    if (this.#joining.has(id)) {
+      return false
+    }
+    this.#joining.add(id)
+    return true
+  }
+
+  releaseJoining(id: string): void {
+    this.#joining.delete(id)
+  }
+
+  joining(id: string): boolean {
+    return this.#joining.has(id)
+  }
+
   hasMembers(id: string): boolean {
+    if ((this.#agents.get(id)?.remoteMembers?.length ?? 0) > 0) {
+      return true
+    }
     for (const agent of this.#agents.values()) {
       if (agent.lead === id) {
         return true
@@ -304,10 +325,20 @@ export class AgentService {
     return [...this.#agents.values()].filter((agent) => agent.lead === id).sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
   }
 
-  // Teams are one level deep: a lead cannot join a team and a member cannot lead one.
+  // Teams are one level deep: a lead cannot join a team and a member cannot lead one. A qualified lead
+  // (`gatewayId:agentId`) lives on a paired gateway, which answered for it when the join went through.
   leadRefusal(mover: StoredAgent, leadId: string): AgentRefusal | null {
     if (leadId === mover.id) {
       return { status: 409, error: 'an agent cannot lead its own team' }
+    }
+    if (this.#joining.has(mover.id)) {
+      return { status: 409, error: `${mover.name} is joining a team on a paired gateway; try again in a moment` }
+    }
+    if (leadId.includes(':')) {
+      return this.hasMembers(mover.id) ? { status: 409, error: `${mover.name} leads a team; teams are one level deep` } : null
+    }
+    if (this.#joining.has(leadId)) {
+      return { status: 409, error: `${this.#agents.get(leadId)?.name ?? leadId} is joining a team on a paired gateway; teams are one level deep` }
     }
     const lead = this.#agents.get(leadId)
     if (!lead) {
@@ -487,7 +518,7 @@ export class AgentService {
 }
 
 function tombstoneOf(agent: StoredAgent, at: number): StoredAgent {
-  const { lead: _lead, ...rest } = agent
+  const { lead: _lead, remoteMembers: _members, ...rest } = agent
   return { ...rest, schema: AGENT_SCHEMA, retiredAt: at, updatedAt: at }
 }
 

@@ -17,6 +17,10 @@ import { engineOf } from '../lib/profile-env.ts'
 import { scopeMatches } from '../lib/scope.ts'
 import { restored } from '../routes/session-upgrade.ts'
 import { CUT_IN_PROGRESS } from './lifecycle-locks.ts'
+import { isUnknownOutcome } from '../mesh/service.ts'
+import type { MeshSender } from '../mesh/policy.ts'
+
+type WireGoalChange = { kind: 'get' } | { kind: 'set'; text: string; tokenBudget?: number | null } | { kind: 'clear' } | { kind: 'pause'; paused: boolean }
 
 export type GoalChange = { kind: 'set'; goal: unknown } | { kind: 'clear' } | { kind: 'pause'; paused: unknown }
 
@@ -99,6 +103,10 @@ export class GoalService implements GoalDirectory {
   }
 
   async get(from: string, request: GoalToolTarget): Promise<string> {
+    const remote = this.#remoteMember(from, request.target)
+    if (remote) {
+      return await this.#remote(from, remote, { kind: 'get' })
+    }
     const ctx = this.#ctx()
     const reach = await this.#reach(from, request.target)
     const info = ctx.registry.get(reach.id)?.info() ?? (await ctx.parking.get(reach.id))?.info
@@ -107,6 +115,10 @@ export class GoalService implements GoalDirectory {
 
   async set(from: string, request: GoalToolTarget & { text: string; tokenBudget?: number | null }): Promise<string> {
     const { text, tokenBudget } = request
+    const remote = this.#remoteMember(from, request.target)
+    if (remote) {
+      return await this.#remote(from, remote, tokenBudget === undefined ? { kind: 'set', text } : { kind: 'set', text, tokenBudget })
+    }
     return await this.#tool(
       from,
       request.target,
@@ -116,14 +128,89 @@ export class GoalService implements GoalDirectory {
   }
 
   async clear(from: string, request: GoalToolTarget): Promise<string> {
+    const remote = this.#remoteMember(from, request.target)
+    if (remote) {
+      return await this.#remote(from, remote, { kind: 'clear' })
+    }
     return await this.#tool(from, request.target, { kind: 'clear' }, (reach) => `Goal cleared on ${reach.label}.`)
   }
 
   async pause(from: string, request: GoalToolTarget & { paused: boolean }): Promise<string> {
     const verb = request.paused ? 'paused' : 'resumed'
+    const remote = this.#remoteMember(from, request.target)
+    if (remote) {
+      return await this.#remote(from, remote, { kind: 'pause', paused: request.paused })
+    }
     return await this.#tool(from, request.target, { kind: 'pause', paused: request.paused }, (reach, goal) =>
       goal ? `Goal ${verb} on ${reach.label}: ${describeGoal(goal)}` : `Goal ${verb} on ${reach.label}.`,
     )
+  }
+
+  // A member on a paired gateway, named `gatewayId:agentId`, by its bare id, or by name.
+  #remoteMember(from: string, target: string | undefined): { gatewayId: string; agentId: string; name: string } | undefined {
+    const wanted = target?.trim().toLowerCase()
+    if (!wanted) {
+      return undefined
+    }
+    const members = this.#ctx().agents.get(from)?.remoteMembers ?? []
+    return members.find(
+      (m) => `${m.gatewayId}:${m.agentId}`.toLowerCase() === wanted || m.agentId.toLowerCase() === wanted || m.name.toLowerCase() === wanted,
+    )
+  }
+
+  async #remote(from: string, member: { gatewayId: string; agentId: string; name: string }, change: WireGoalChange): Promise<string> {
+    const ctx = this.#ctx()
+    if (!ctx.mesh) {
+      throw new Error('this gateway has no paired gateways')
+    }
+    const agent = ctx.agents.get(from)
+    const by: MeshSender = { sessionId: from, ...(agent ? { agentId: agent.id, name: agent.name } : {}) }
+    try {
+      const line = await ctx.mesh.request<unknown>(member.gatewayId, 'goal', { target: member.agentId, by, change })
+      return typeof line === 'string' ? line : `Goal change sent to ${member.name}.`
+    } catch (error) {
+      if (isUnknownOutcome(error)) {
+        return `The gateway of ${member.name} stopped answering after the goal change went out; it may or may not have applied. Check with goal_get.`
+      }
+      throw error
+    }
+  }
+
+  // A lead on a paired gateway changes its member's goal here, authorized by this gateway's own edge.
+  async meshChange(asker: string, target: string, by: MeshSender, raw: Record<string, unknown>): Promise<string> {
+    const ctx = this.#ctx()
+    const edge = (): boolean => by.agentId !== undefined && ctx.agents.get(target)?.lead === `${asker}:${by.agentId}`
+    if (!edge()) {
+      throw new Error(reachRefusal(target))
+    }
+    const label = ctx.agents.get(target)?.name ?? target
+    const kind = raw.kind
+    if (kind === 'get') {
+      const info = ctx.registry.get(target)?.info() ?? (await ctx.parking.get(target))?.info
+      return info?.goal ? `Goal on ${label}: ${describeGoal(info.goal)}` : `No goal on ${label}.`
+    }
+    const change: GoalChange =
+      kind === 'set'
+        ? { kind: 'set', goal: raw.tokenBudget === undefined ? { text: raw.text } : { text: raw.text, tokenBudget: raw.tokenBudget } }
+        : kind === 'pause'
+          ? { kind: 'pause', paused: raw.paused }
+          : kind === 'clear'
+            ? { kind: 'clear' }
+            : fail(400, 'unknown goal change')
+    const setter: GoalSetter = { kind: 'agent', sessionId: `${asker}:${by.sessionId}`, ...(by.name ? { name: by.name } : {}) }
+    const { outcome } = await this.change(target, change, setter, () => {
+      if (!edge()) {
+        fail(403, reachRefusal(target))
+      }
+    })
+    const waited = await this.within(target, outcome)
+    if (!waited.done) {
+      return `Goal change requested on ${label}; it is mid-turn, so the change takes effect when that turn ends.`
+    }
+    if (change.kind === 'clear') {
+      return `Goal cleared on ${label}.`
+    }
+    return waited.goal ? `Goal on ${label}: ${describeGoal(waited.goal)}` : `Goal changed on ${label}.`
   }
 
   async #tool(

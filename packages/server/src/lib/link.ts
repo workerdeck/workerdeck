@@ -32,6 +32,7 @@ export type LinkHandlers = {
 export type LinkOptions = {
   url: string
   ca?: string | Buffer
+  headers?: Record<string, string>
   heartbeatMs?: number
   requestTimeoutMs?: number
   backoffMinMs?: number
@@ -47,7 +48,7 @@ export type Link = {
   generation(): number
   request<T>(t: string, body?: Record<string, unknown>): Promise<T>
   send(frame: LinkFrame): void
-  close(): void
+  close(code?: number, reason?: string): void
 }
 
 export class LinkUnavailableError extends Error {
@@ -129,11 +130,19 @@ export function connectLink(options: LinkOptions, handlers: LinkHandlers): Link 
     }
   }
 
+  // The answer goes back on the socket the request came in on; a reconnect in between drops it, because the new
+  // connection may reuse the id for a request of its own.
   const answer = async (id: string, work: () => Promise<unknown>): Promise<void> => {
+    const origin = socket
+    const reply = (frame: LinkResponse): void => {
+      if (origin !== undefined && socket === origin && origin.readyState === WebSocket.OPEN) {
+        origin.send(encodeFrame(frame))
+      }
+    }
     try {
-      sendFrame({ t: 'res', id, ok: true, result: (await work()) ?? null })
+      reply({ t: 'res', id, ok: true, result: (await work()) ?? null })
     } catch (error) {
-      sendFrame({ t: 'res', id, ok: false, error: error instanceof Error ? error.message : String(error) })
+      reply({ t: 'res', id, ok: false, error: error instanceof Error ? error.message : String(error) })
     }
   }
 
@@ -231,7 +240,7 @@ export function connectLink(options: LinkOptions, handlers: LinkHandlers): Link 
       return
     }
     state = 'connecting'
-    const ws = new WebSocket(options.url, { maxPayload: LINK_FRAME_MAX_BYTES, handshakeTimeout: requestTimeoutMs, ca: options.ca })
+    const ws = new WebSocket(options.url, { maxPayload: LINK_FRAME_MAX_BYTES, handshakeTimeout: requestTimeoutMs, ca: options.ca, headers: options.headers })
     socket = ws
     lastHeard = Date.now()
     ws.on('open', () => {
@@ -284,14 +293,133 @@ export function connectLink(options: LinkOptions, handlers: LinkHandlers): Link 
         sendFrame(frame)
       }
     },
-    close: () => {
+    close: (code = 1000, reason = 'gateway closing') => {
       state = 'stopped'
       clearTimeout(reconnectTimer)
       clearInterval(heartbeatTimer)
       heartbeatTimer = undefined
       failPending('link closed')
-      socket?.close(1000, 'gateway closing')
+      socket?.close(code, reason)
       socket = undefined
+    },
+  }
+}
+
+export type AcceptedLinkOptions = {
+  heartbeatMs?: number
+  requestTimeoutMs?: number
+}
+
+// The accepting side of a link whose hello the caller has already authenticated and welcomed: the same correlation and
+// heartbeat as `connectLink`, on a socket it never redials. `offline` runs once, on close.
+export function acceptLink(ws: WebSocket, handlers: Pick<LinkHandlers, 'request' | 'frame' | 'offline'>, options: AcceptedLinkOptions = {}): Link {
+  const heartbeatMs = options.heartbeatMs ?? 15_000
+  const requestTimeoutMs = options.requestTimeoutMs ?? 10_000
+  let state: LinkState = 'online'
+  let nextId = 0
+  let lastHeard = Date.now()
+  const pending = new Map<string, Pending>()
+
+  const sendFrame = (frame: LinkFrame | LinkResponse): void => {
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(encodeFrame(frame))
+    }
+  }
+
+  const heartbeat = setInterval(() => {
+    if (Date.now() - lastHeard > heartbeatMs * 2 + 1_000) {
+      ws.terminate()
+      return
+    }
+    ws.ping()
+  }, heartbeatMs)
+
+  const finish = (): void => {
+    if (state !== 'online') {
+      return
+    }
+    state = 'offline'
+    clearInterval(heartbeat)
+    for (const [id, entry] of pending) {
+      clearTimeout(entry.timer)
+      entry.reject(new LinkUnavailableError('the link closed'))
+      pending.delete(id)
+    }
+    handlers.offline?.()
+  }
+
+  const answer = async (frame: LinkFrame & { id: string }): Promise<void> => {
+    try {
+      if (!handlers.request) {
+        throw new Error(`unknown request: ${frame.t}`)
+      }
+      sendFrame({ t: 'res', id: frame.id, ok: true, result: (await handlers.request(frame)) ?? null })
+    } catch (error) {
+      sendFrame({ t: 'res', id: frame.id, ok: false, error: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
+  ws.on('message', (raw: RawData) => {
+    lastHeard = Date.now()
+    const frame = decodeFrame(Array.isArray(raw) ? Buffer.concat(raw) : raw instanceof ArrayBuffer ? Buffer.from(raw) : raw)
+    if (!frame || state !== 'online') {
+      return
+    }
+    if (frame.t === 'res') {
+      const entry = pending.get(typeof frame.id === 'string' ? frame.id : '')
+      if (!entry) {
+        return
+      }
+      pending.delete(frame.id as string)
+      clearTimeout(entry.timer)
+      if (frame.ok === true) {
+        entry.resolve(frame.result)
+      } else {
+        entry.reject(new Error(typeof frame.error === 'string' ? frame.error : 'request failed'))
+      }
+      return
+    }
+    if (typeof frame.id === 'string') {
+      void answer(frame as LinkFrame & { id: string })
+      return
+    }
+    handlers.frame?.(frame)
+  })
+  ws.on('pong', () => {
+    lastHeard = Date.now()
+  })
+  ws.on('ping', () => {
+    lastHeard = Date.now()
+  })
+  ws.on('error', () => {})
+  ws.on('close', finish)
+
+  return {
+    state: () => state,
+    generation: () => 1,
+    request: <T>(t: string, body: Record<string, unknown> = {}): Promise<T> => {
+      if (state !== 'online') {
+        return Promise.reject(new LinkUnavailableError('the link is unavailable'))
+      }
+      const id = `a${++nextId}`
+      return new Promise<T>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          pending.delete(id)
+          reject(new LinkUnavailableError('the far gateway did not answer in time'))
+        }, requestTimeoutMs)
+        pending.set(id, { resolve: resolve as (value: unknown) => void, reject, timer })
+        sendFrame({ ...body, t, id })
+      })
+    },
+    send: (frame) => {
+      if (state === 'online') {
+        sendFrame(frame)
+      }
+    },
+    close: (code = 1000, reason = 'gateway closing') => {
+      finish()
+      state = 'stopped'
+      ws.close(code, reason)
     },
   }
 }

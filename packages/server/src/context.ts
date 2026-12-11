@@ -2,6 +2,7 @@ import type { EngineAdapter, PeerDirectory } from '@workerdeck/core'
 import type { JobQueue } from '@workerdeck/queue'
 import type { PricingOverrides, ProfileEngine } from '@workerdeck/protocol'
 import type { WorkerServerOptions } from './options.ts'
+import type { MeshService } from './mesh/service.ts'
 import type { AccountService } from './services/accounts.ts'
 import type { AgentService } from './services/agents.ts'
 import type { AttachmentStore } from './services/attachments.ts'
@@ -51,6 +52,7 @@ export type ServerContext = {
   goals: GoalService
   // Undefined when peer messaging is off; the send path then resolves no `#` mentions.
   peers: PeerDirectory | undefined
+  mesh: MeshService | undefined
   attached: AttachedClients
   promptAcks: PromptAcks
   projects: ProjectInfoService

@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { isMissing, writeJsonAtomicSync } from '../lib/atomic-file.ts'
 import { isGatewayId, readGatewayName } from './identity.ts'
 
-export type MeshPair = { gatewayId: string; name: string; url?: string; secret: string; pairedAt: number }
+// `dial` says this side opens the link: the side holding the other's url, the smaller id when both do.
+export type MeshPair = { gatewayId: string; name: string; url?: string; secret: string; pairedAt: number; dial?: boolean }
 
 export type MeshPairStore = {
   list(): MeshPair[]
@@ -51,20 +52,31 @@ export function createFileMeshPairStore(stateDir: string): MeshPairStore {
   return pairStore(pairs, (all) => writeJsonAtomicSync(path, { pairs: all }, { indent: 2, trailingNewline: true }))
 }
 
+// Each change is persisted as a candidate first and committed to memory only once the write landed, so a failed write
+// leaves memory, disk and a restart agreeing.
 function pairStore(pairs: Map<string, MeshPair>, persist: (all: MeshPair[]) => void): MeshPairStore {
-  const save = () => persist([...pairs.values()])
+  const commit = (next: Map<string, MeshPair>): void => {
+    persist([...next.values()])
+    pairs.clear()
+    for (const [id, pair] of next) {
+      pairs.set(id, pair)
+    }
+  }
   return {
     list: () => [...pairs.values()],
     get: (gatewayId) => pairs.get(gatewayId),
     put: (pair) => {
-      pairs.set(pair.gatewayId, pair)
-      save()
+      const next = new Map(pairs)
+      next.set(pair.gatewayId, pair)
+      commit(next)
     },
     delete: (gatewayId) => {
-      if (!pairs.delete(gatewayId)) {
+      if (!pairs.has(gatewayId)) {
         return false
       }
-      save()
+      const next = new Map(pairs)
+      next.delete(gatewayId)
+      commit(next)
       return true
     },
     verify: (gatewayId, secret) => {
@@ -97,5 +109,6 @@ function readPair(value: unknown): MeshPair | undefined {
     ...(typeof entry.url === 'string' ? { url: entry.url } : {}),
     secret: entry.secret,
     pairedAt: typeof entry.pairedAt === 'number' ? entry.pairedAt : 0,
+    ...(entry.dial === true ? { dial: true } : {}),
   }
 }

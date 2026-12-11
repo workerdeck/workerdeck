@@ -109,4 +109,18 @@ describe('connectLink', () => {
     expect(link.state()).toBe('stopped')
     await expect(link.request('echo')).rejects.toBeInstanceOf(LinkUnavailableError)
   })
+
+  it('drops an answer whose connection was replaced while the handler ran', async () => {
+    const end = await far()
+    let release: (value: unknown) => void = () => {}
+    const link = dial(end.url, { request: () => new Promise((resolve) => (release = resolve)) })
+    await until(() => link.state() === 'online', 'the welcome')
+    end.sockets[0]!.send(encodeFrame({ t: 'join', id: 'r1' }))
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    end.sockets[0]!.terminate()
+    await until(() => link.state() === 'online' && link.generation() === 2, 'the reconnect')
+    release({ late: true })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(end.frames.filter((frame) => frame.t === 'res')).toEqual([])
+  })
 })

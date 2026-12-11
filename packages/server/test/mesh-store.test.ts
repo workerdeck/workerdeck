@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -50,6 +50,24 @@ describe('mesh pair store', () => {
     expect(store.verify('mini', secret)?.name).toBe('Mini')
     expect(store.verify('mini', mintPairSecret())).toBeUndefined()
     expect(store.verify('other', secret)).toBeUndefined()
+    expect(store.delete('mini')).toBe(true)
+    expect(createFileMeshPairStore(dir).list()).toEqual([])
+  })
+
+  it('changes nothing in memory when a write fails, so a retry can still persist it', () => {
+    const dir = stateDir()
+    const secret = mintPairSecret()
+    const store = createFileMeshPairStore(dir)
+    store.put({ gatewayId: 'mini', name: 'Mini', secret, pairedAt: 1 })
+    chmodSync(dir, 0o500)
+    try {
+      expect(() => store.delete('mini')).toThrow()
+      expect(store.verify('mini', secret)?.name).toBe('Mini')
+      expect(() => store.put({ gatewayId: 'pi', name: 'Pi', secret: mintPairSecret(), pairedAt: 2 })).toThrow()
+      expect(store.get('pi')).toBeUndefined()
+    } finally {
+      chmodSync(dir, 0o700)
+    }
     expect(store.delete('mini')).toBe(true)
     expect(createFileMeshPairStore(dir).list()).toEqual([])
   })

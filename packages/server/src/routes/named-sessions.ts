@@ -20,6 +20,7 @@ import type { StoredAgent } from '../services/agent-store.ts'
 import { isAgentRefusal, type AgentRefusal, type RetireOutcome } from '../services/agents.ts'
 import type { AuthContext } from '../services/auth.ts'
 import { requestedConfig, type SessionRecord } from '../services/session-records.ts'
+import { announceLeave, announceRemoteMembersLeft, joinRemoteLead } from '../mesh/local.ts'
 import { entryInfo } from './conversations.ts'
 import { vetCreateRequest } from './create-vet.ts'
 
@@ -140,6 +141,12 @@ export function retireAgent(ctx: ServerContext, id: string, members: 'release' |
       leaving.forEach((gone) => release(ctx, gone))
       fail(outcome.status, outcome.error)
     }
+    for (const gone of outcome.retired) {
+      if (gone.lead !== undefined) {
+        announceLeave(ctx, gone.id, gone.lead)
+      }
+      announceRemoteMembersLeft(ctx.mesh, gone.id, gone.remoteMembers)
+    }
     const retired = new Set(outcome.retired.map((gone) => gone.id))
     leaving.filter((gone) => !retired.has(gone)).forEach((gone) => release(ctx, gone))
     const failures: unknown[] = []
@@ -241,6 +248,24 @@ async function updateAgentLocked(ctx: ServerContext, id: string, patch: UpdateAg
     return { status: 404, error: `no such agent: ${id}` }
   }
   refuseRemovedFields(patch)
+  const own = ctx.mesh?.identity.gatewayId
+  if (typeof patch.lead === 'string' && own !== undefined && patch.lead.startsWith(`${own}:`)) {
+    patch = { ...patch, lead: patch.lead.slice(own.length + 1) }
+  }
+  if (typeof patch.lead === 'string' && patch.lead.includes(':')) {
+    const at = patch.lead.indexOf(':')
+    const { lead: _lead, ...rest } = patch
+    const restRefused = Object.keys(rest).length ? ctx.agents.previewUpdate(id, rest) : null
+    if (restRefused) {
+      return restRefused
+    }
+    const joined = await joinRemoteLead(ctx, id, patch.lead.slice(0, at), patch.lead.slice(at + 1))
+    if (isAgentRefusal(joined) || Object.keys(rest).length === 0) {
+      return joined
+    }
+    return await updateAgentLocked(ctx, id, rest, auth)
+  }
+  const leadBefore = current.lead
   const refused = ctx.agents.previewUpdate(id, patch)
   if (refused) {
     return refused
@@ -263,6 +288,8 @@ async function updateAgentLocked(ctx: ServerContext, id: string, patch: UpdateAg
   }
   if (isAgentRefusal(outcome)) {
     await syncSettingsCache(ctx, id)
+  } else if (leadBefore !== undefined && outcome.lead !== leadBefore) {
+    announceLeave(ctx, id, leadBefore)
   }
   return outcome
 }

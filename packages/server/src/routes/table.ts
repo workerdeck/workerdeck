@@ -12,6 +12,7 @@ import { WorktreeService } from '../services/worktrees.ts'
 import { handleAgents } from './agents.ts'
 import { handleHostFiles } from './fs.ts'
 import { handleJobs } from './jobs.ts'
+import { handleGateway, handleMesh } from './mesh.ts'
 import { handleProfiles } from './profiles.ts'
 import { handleProjectArchive, handleProjectIdentity, handleProjects } from './projects.ts'
 import { handleSessions } from './sessions.ts'
@@ -98,6 +99,16 @@ export function httpRoutes(ctx: ServerContext): HttpRoute[] {
       handler: (req, res) => handleProjectArchive(ctx, req, res),
     }),
     route({
+      match: pathWhere((pathname) => pathname.startsWith(base + '/mesh/')),
+      auth: 'operator',
+      handler: (req, res, pathname) => handleMesh(ctx, req, res, pathname),
+    }),
+    route({
+      match: pathWhere((pathname) => pathname === base + '/gateway'),
+      auth: 'operator',
+      handler: (req, res) => handleGateway(ctx, req, res),
+    }),
+    route({
       match: pathWhere((pathname) => pathname === base + '/meta'),
       auth: 'any',
       // Degrades rather than refusing: the fingerprint is only ever acted on by a client that also means to read this
@@ -109,6 +120,7 @@ export function httpRoutes(ctx: ServerContext): HttpRoute[] {
             ? {
                 machineId: machineId(),
                 ...keepAwakeMeta(ctx.keepsAwake?.()),
+                ...(ctx.mesh ? { gatewayId: ctx.mesh.identity.gatewayId, name: ctx.mesh.identity.name } : {}),
               }
             : {}),
         } satisfies GatewayMeta),

@@ -1,6 +1,6 @@
 import type { HistoryReader } from './services/history-reader.ts'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
-import type { ClaudeAuthProbe, ClaudeModelsProbe, EngineAdapter, Runner, RunnerSnapshot, SessionRunnerConfig } from '@workerdeck/core'
+import type { ClaudeAuthProbe, ClaudeModelsProbe, EngineAdapter, PeerDirectory, Runner, RunnerSnapshot, SessionRunnerConfig } from '@workerdeck/core'
 import type { JobQueue, QueueAdapter } from '@workerdeck/queue'
 import type {
   CreateSessionRequest,
@@ -28,6 +28,7 @@ import type { ShellRegistry } from './services/shells.ts'
 
 export type ShellAgentWriteOption = 'read-only' | 'gated' | 'allow'
 import type { SpendStore } from './services/spend-ledger.ts'
+import type { MeshService, MeshServiceOptions } from './mesh/service.ts'
 
 
 export type Authenticator = (req: IncomingMessage) => unknown | Promise<unknown>
@@ -102,6 +103,8 @@ export type WorkerServerOptions = {
   // Session-to-session messaging (`peers_list` / `peers_peek` / `peers_send` on every engine). On by default; an
   // operator who wants sessions unable to see each other turns it off here.
   peers?: PeerServiceOptions
+  // Paired gateways (`workerdeck mesh`): this gateway's identity and its pair store; absent, there is no mesh.
+  mesh?: Omit<MeshServiceOptions, 'local' | 'basePath'>
   notifications?: SessionNotificationOptions
   // Stop a live session's engine child after it has sat idle with no client attached this long; 0 or omitted: never.
   engineSleepAfterMs?: number
@@ -208,6 +211,9 @@ export type WorkerServer = {
   locks: LifecycleLocks
   // Null unless `shell.enabled`. The CLI's force-shutdown path reaches `killAllSync` through it.
   shells: ShellRegistry | null
+  mesh?: MeshService
+  // The peer directory every session's `peers_*` tools call; undefined with `peers.enabled: false`.
+  peers?: PeerDirectory
   // Rejects stored state this gateway cannot read, writing nothing. `listen` runs it first; a host with startup writes
   // of its own runs it before them. Covers the built-in stores; a custom store validates its own raw data.
   preflight: () => Promise<void>

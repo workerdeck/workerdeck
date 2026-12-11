@@ -63,3 +63,6 @@ export type {
   StoredShellRecord,
 } from './services/shells.ts'
 export type { ProcessRow, ProcessTable } from './services/process-tree.ts'
+export { loadGatewayIdentity, renameGateway, type GatewayIdentity } from './mesh/identity.ts'
+export { createFileMeshPairStore, createMemoryMeshPairStore, type MeshPair, type MeshPairStore } from './mesh/pairs.ts'
+export { MeshService, type MeshServiceOptions } from './mesh/service.ts'
