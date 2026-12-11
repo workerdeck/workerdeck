@@ -263,7 +263,7 @@ export type ProfilesToHost =
 // Like the gateways view, profiles are edited in the dashboard: this bridge carries a list and one verb.
 export type HostToProfiles = { kind: 'wd-profiles'; profiles: WireProfile[]; gateways: number }
 
-export type SectionToHost = TransportToHost | { kind: 'wd-ready' }
+export type SectionToHost = TransportToHost | { kind: 'wd-ready' } | { kind: 'wd-open-url'; url: string }
 
 export type HostToSection =
   | TransportToWebview

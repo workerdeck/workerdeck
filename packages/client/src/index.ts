@@ -35,6 +35,7 @@ import type {
   ListSessionFilesResponse,
   McpServerActionRequest,
   McpServersResponse,
+  McpServerActionResponse,
   McpServerStatusInfo,
   PeerSessionSummary,
   PeerSessionsResponse,
@@ -322,9 +323,26 @@ export class WorkerDeckClient {
     return await this.#pick<McpServersResponse['servers']>('GET', this.#sess(sessionId, '/mcp'), 'servers')
   }
 
-  async mcpServerAction(sessionId: string, serverName: string, action: McpServerActionRequest['action']): Promise<McpServerStatusInfo[]> {
-    const path = this.#sess(sessionId, `/mcp/${encodeURIComponent(serverName)}`)
-    return await this.#pick<McpServersResponse['servers']>('POST', path, 'servers', { action })
+  async mcpServerAction(
+    sessionId: string,
+    serverName: string,
+    action: Exclude<McpServerActionRequest['action'], 'sign-in' | 'callback'>,
+  ): Promise<McpServerStatusInfo[]> {
+    return (await this.#mcpAct(sessionId, serverName, { action })).servers
+  }
+
+  // Starts the Claude CLI's own sign-in for the server. No `signIn` in the answer means it signed in without a browser.
+  async startMcpSignIn(sessionId: string, serverName: string): Promise<McpServerActionResponse> {
+    return await this.#mcpAct(sessionId, serverName, { action: 'sign-in' })
+  }
+
+  // The address the browser landed on after signing in, for a browser the CLI's localhost listener cannot see.
+  async finishMcpSignIn(sessionId: string, serverName: string, url: string): Promise<McpServerStatusInfo[]> {
+    return (await this.#mcpAct(sessionId, serverName, { action: 'callback', url })).servers
+  }
+
+  async #mcpAct(sessionId: string, serverName: string, body: McpServerActionRequest): Promise<McpServerActionResponse> {
+    return await this.#call<McpServerActionResponse>('POST', this.#sess(sessionId, `/mcp/${encodeURIComponent(serverName)}`), body)
   }
 
   sessionFileUrl(sessionId: string, path: string): string {

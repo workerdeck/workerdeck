@@ -227,6 +227,9 @@ describe('session MCP routes', () => {
   function mcpHarness(status: Array<Record<string, unknown>>) {
     const reconnect = vi.fn(async () => {})
     const toggle = vi.fn(async () => {})
+    const authenticate = vi.fn(async () => ({ authUrl: 'https://auth.example/authorize?state=s', callbackExpected: true }))
+    const submitCallback = vi.fn(async () => undefined)
+    const clearAuth = vi.fn(async () => undefined)
     let done = false
     let waiter: ((r: IteratorResult<SDKMessage>) => void) | null = null
     const query = {
@@ -248,9 +251,12 @@ describe('session MCP routes', () => {
       mcpServerStatus: vi.fn(async () => status),
       reconnectMcpServer: reconnect,
       toggleMcpServer: toggle,
+      mcpAuthenticate: authenticate,
+      mcpSubmitOAuthCallbackUrl: submitCallback,
+      mcpClearAuth: clearAuth,
     } as unknown as Query
     const queryFn = () => query
-    return { queryFn, reconnect, toggle }
+    return { queryFn, reconnect, toggle, authenticate, submitCallback, clearAuth }
   }
 
   it('reports servers and their tools without leaking env or headers', async () => {
@@ -336,6 +342,42 @@ describe('session MCP routes', () => {
     expect((await post('enable')).status).toBe(200)
     expect(harness.toggle).toHaveBeenCalledWith('gtm', true)
     expect((await post('explode')).status).toBe(400)
+  })
+
+  it('relays the CLI sign-in link, the pasted redirect address and a sign-out', async () => {
+    const harness = mcpHarness([{ name: 'linear', status: 'needs-auth' }])
+    running = createWorkerServer({
+      allowUnauthenticated: true,
+      allowedCwdRoots: ['/tmp'],
+      buildRunnerConfig: (req) => ({ ...req, queryFn: harness.queryFn }),
+    })
+    const { port } = await running.listen(0, '127.0.0.1')
+    const base = `http://127.0.0.1:${port}/v1`
+    const id = await createSession(base)
+    const post = (body: object) =>
+      fetch(`${base}/sessions/${id}/mcp/linear`, {
+        method: 'POST',
+        headers: { 'x-workerdeck-generation': '1', 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+
+    const started = await post({ action: 'sign-in' })
+    expect(started.status).toBe(200)
+    expect(await started.json()).toMatchObject({
+      servers: [{ name: 'linear' }],
+      signIn: { authUrl: 'https://auth.example/authorize?state=s', callbackExpected: true },
+    })
+    expect(harness.authenticate).toHaveBeenCalledWith('linear')
+
+    expect((await post({ action: 'callback', url: 'javascript:alert(1)' })).status).toBe(400)
+    expect((await post({ action: 'callback' })).status).toBe(400)
+    const landed = 'http://localhost:54321/callback?code=c&state=s'
+    expect((await post({ action: 'callback', url: landed })).status).toBe(200)
+    expect(harness.submitCallback).toHaveBeenCalledWith('linear', landed)
+
+    expect((await post({ action: 'sign-out' })).status).toBe(200)
+    expect(harness.clearAuth).toHaveBeenCalledWith('linear')
+    expect((await post({ action: 'toString' })).status).toBe(400)
   })
 
   it('501s when the session cannot answer for its MCP servers', async () => {

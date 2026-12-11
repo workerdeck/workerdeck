@@ -58,7 +58,17 @@ export { UsageDialog, type UsageDialogProps } from './components/agent/UsageDial
 export { GoalDialog, type GoalDialogProps } from './components/agent/GoalDialog.tsx'
 export { UsageMeters } from './components/agent/UsageMeters.tsx'
 export { SessionInfoDialog, SessionInfoPanel, type SessionInfoDialogProps, type SessionInfoPanelProps } from './components/agent/SessionInfoDialog.tsx'
-export { McpDialog, McpPanel, McpPanelActions, useMcpPanel, type McpDialogProps, type McpPanelProps } from './components/agent/McpDialog.tsx'
+export {
+  McpDialog,
+  McpPanel,
+  McpPanelActions,
+  useMcpPanel,
+  type McpAction,
+  type McpDialogProps,
+  type McpPanelModel,
+  type McpPanelProps,
+  type McpPendingSignIn,
+} from './components/agent/McpDialog.tsx'
 export { SessionBrowser, SessionSearch, rowShapeClass, type GroupTarget, type SessionBrowserProps } from './components/agent/SessionBrowser.tsx'
 export { alreadyInTeam, crossOwnerDrop, rowOwner, teamDropRefusal, type TeamMove } from './lib/team-drop.ts'
 export { SessionFilters, SessionFiltersButton, type SessionFiltersButtonProps, type SessionFiltersProps } from './components/agent/SessionFilters.tsx'

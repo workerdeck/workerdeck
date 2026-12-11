@@ -147,6 +147,12 @@ Codex sessions have `mcp_reload` only, and it works in place: the engine re-read
 configuration mid-turn, which both adopts a new server and brings back one that was down, so the
 agent can use it on its very next step.
 
+A Claude server that reads `needs-auth` has a **Sign in** button in the MCP servers view. It runs
+Claude Code's own sign-in for that server on the gateway and shows its link; once you sign in, the
+CLI stores the token and the server connects. If your browser is on a different machine than the
+gateway, its last page fails to load: paste that page's address into the view and the CLI finishes
+from there. **Sign out** clears the stored token. WorkerDeck never sees the token.
+
 ## Sleep
 
 An idle agent's engine sleeps after 15 minutes by default, freeing its memory; the next message

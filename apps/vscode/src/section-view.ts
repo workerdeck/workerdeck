@@ -1,4 +1,4 @@
-import type * as vscode from 'vscode'
+import * as vscode from 'vscode'
 import { ENGINE_CAPABILITIES } from '@workerdeck/protocol'
 import type { HostStore } from './hosts.ts'
 import { WebviewTransportHost } from './webview-transports.ts'
@@ -54,7 +54,11 @@ export class SectionViewProvider extends WebviewViewHost<SectionToHost, HostToSe
     this.push()
   }
 
-  protected override onMessage(): void {}
+  protected override onMessage(msg: SectionToHost): void {
+    if (msg.kind === 'wd-open-url' && /^https?:\/\//i.test(msg.url)) {
+      void vscode.env.openExternal(vscode.Uri.parse(msg.url))
+    }
+  }
 
   protected override onViewDisposed(): void {
     this.#transports?.dispose()

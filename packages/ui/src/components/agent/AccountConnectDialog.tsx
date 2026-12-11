@@ -245,7 +245,7 @@ function AccountConnectFlow({ client, profile, onClose, onConnected, onOpenUrl, 
 }
 
 // Copies to the clipboard; where that is refused (plain http off localhost), shows the text selected to copy by hand.
-function CopyLink({ url, label = 'Copy link' }: { url: string; label?: string }) {
+export function CopyLink({ url, label = 'Copy link' }: { url: string; label?: string }) {
   const [state, setState] = useState<'idle' | 'copied' | 'manual'>('idle')
   const field = useRef<HTMLInputElement>(null)
   useEffect(() => {

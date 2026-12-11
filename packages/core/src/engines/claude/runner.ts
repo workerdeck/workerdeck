@@ -24,6 +24,7 @@ import {
   type GoalNotice,
   type GoalSetter,
   type McpServerStatusInfo,
+  type McpSignIn,
   type ModelOption,
   type PermissionMode,
   type PermissionRequest,
@@ -390,6 +391,31 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
       throw new Error('this session cannot enable or disable MCP servers')
     }
     await query.toggleMcpServer(name, enabled)
+  }
+
+  async startMcpSignIn(name: string): Promise<McpSignIn | undefined> {
+    const answer = await this.#mcpAuthQuery('mcpAuthenticate').mcpAuthenticate(name)
+    if (typeof answer?.authUrl !== 'string') {
+      return undefined
+    }
+    return { authUrl: answer.authUrl, callbackExpected: answer.callbackExpected !== false }
+  }
+
+  async finishMcpSignIn(name: string, callbackUrl: string): Promise<void> {
+    await this.#mcpAuthQuery('mcpSubmitOAuthCallbackUrl').mcpSubmitOAuthCallbackUrl(name, callbackUrl)
+  }
+
+  async signOutMcpServer(name: string): Promise<void> {
+    await this.#mcpAuthQuery('mcpClearAuth').mcpClearAuth(name)
+  }
+
+  // The SDK ships these three control requests untyped; feature-detect so an SDK without them refuses cleanly.
+  #mcpAuthQuery<K extends keyof McpAuthControls>(method: K): Pick<McpAuthControls, K> {
+    const query = this.#awakeQuery() as (Query & Partial<McpAuthControls>) | undefined
+    if (typeof query?.[method] !== 'function') {
+      throw new Error('this session cannot sign in to MCP servers')
+    }
+    return query as Pick<McpAuthControls, K>
   }
 
   protected override get toolSources(): SessionToolSources {
@@ -1459,4 +1485,10 @@ function recommendedAnswers(input: Record<string, unknown>): Record<string, stri
     }
   }
   return answers
+}
+
+type McpAuthControls = {
+  mcpAuthenticate(serverName: string): Promise<{ authUrl?: string; callbackExpected?: boolean } | undefined>
+  mcpSubmitOAuthCallbackUrl(serverName: string, callbackUrl: string): Promise<unknown>
+  mcpClearAuth(serverName: string): Promise<unknown>
 }

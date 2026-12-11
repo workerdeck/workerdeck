@@ -194,6 +194,9 @@ stay in step, because there is one ordered, seq-numbered stream and everything r
   when the turn ends, so the server is there from your next message, no new session needed. A
   Codex session's `mcp_reload` re-reads its MCP config in place, mid-turn, which also brings back a
   server that was down when it started.
+- **MCP sign-in from any client.** A Claude MCP server that needs a sign-in gets a **Sign in**
+  button in the MCP view: Claude Code runs its own OAuth flow on the gateway, WorkerDeck passes the
+  link (and, from a browser on another machine, the address it landed on) and never sees a token.
 - **Sessions that know their own budget.** Every session, on any engine, gets `session_info`:
   engine, vendor and model, context usage (tokens used, window, percent left), turns, cost and
   the account rate-limit windows. An agent can check it before a big step and wrap up, summarise
