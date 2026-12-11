@@ -9,14 +9,12 @@ import {
   type AgentFacePatch,
   type AgentResponse,
   type CreateAgentRequest,
-  type InviteRemoteMemberRequest,
   type RetireAgentRequest,
   type RetiredAgentsResponse,
   type SessionInfo,
   type UpdateAgentRequest,
 } from '@workerdeck/protocol'
 import type { ServerContext } from '../context.ts'
-import { RELAY_OWNER_NAME } from '@workerdeck/relay-client'
 import { fail, json, readJsonBody, requireMethod } from '../lib/http.ts'
 import { refuseRemovedFields } from '../lib/removed-fields.ts'
 import type { AuthContext } from '../services/auth.ts'
@@ -71,12 +69,8 @@ export async function handleAgents(
     return
   }
   const agent = id === undefined ? undefined : agents.get(id)
-  if (!agent || extra.length > (action === 'remote-members' ? 1 : 0)) {
+  if (!agent || extra.length > 0) {
     fail(404, 'agent not found')
-  }
-  if (action === 'remote-members') {
-    await remoteMembers(ctx, req, res, agent, extra[0])
-    return
   }
   if (action === 'avatar') {
     requireMethod(req, 'POST')
@@ -133,33 +127,6 @@ async function createAgent(ctx: ServerContext, req: IncomingMessage, res: Server
   const prompt = typeof body.prompt === 'string' ? body.prompt : undefined
   const created = await createNamedSession(ctx, { ...body, config }, requestFromConfig(config, prompt), auth)
   await respond(ctx, res, 201, created.agent, created.session)
-}
-
-async function remoteMembers(ctx: ServerContext, req: IncomingMessage, res: ServerResponse, lead: StoredAgent, member?: string) {
-  const teams = ctx.teams
-  if (!teams) {
-    fail(409, 'this gateway is not connected to a relay')
-  }
-  let outcome: StoredAgent | AgentRefusal
-  if (member === undefined) {
-    requireMethod(req, 'POST')
-    const body = (await readJsonBody(req, ctx.maxBodyBytes)) as InviteRemoteMemberRequest
-    if (!isRecord(body) || typeof body.agent !== 'string') {
-      fail(400, 'agent must be an agent id on another gateway (gateway:agentId)')
-    }
-    if (body.owner !== undefined && !RELAY_OWNER_NAME.test(body.owner)) {
-      fail(400, 'owner must be 1 to 32 lowercase letters, digits or dashes')
-    }
-    outcome = await teams.invite(lead, body.agent, body.owner)
-  } else {
-    requireMethod(req, 'DELETE')
-    const invite = new URL(req.url ?? '', 'http://x').searchParams.get('invite') ?? undefined
-    outcome = await teams.removeMember(lead, member, invite)
-  }
-  if (isAgentRefusal(outcome)) {
-    fail(outcome.status, outcome.error)
-  }
-  await respond(ctx, res, 200, outcome)
 }
 
 function readSeed(seed: unknown): string | undefined {

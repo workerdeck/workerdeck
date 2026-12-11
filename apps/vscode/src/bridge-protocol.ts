@@ -1,6 +1,5 @@
 import type {
   CatchUpFrom,
-  GatewayRelayMeta,
   PermissionMode,
   ScopeRoot,
   ProjectEntry,
@@ -20,7 +19,6 @@ export type WireHost = {
   probe: 'connected' | 'unauthorized' | 'unreachable' | 'pending'
   cwdSuggestion?: string
   managed?: boolean
-  relay?: GatewayRelayMeta
 }
 
 export type WireProfile = {

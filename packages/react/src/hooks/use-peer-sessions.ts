@@ -8,7 +8,7 @@ export type PeerSessionOption = {
   // What the composer writes after the `#`, and what the gateway folds to resolve it.
   slug: string
   label: string
-  // Set for a session on another gateway, reached through the relay.
+  // Set for a session on a paired gateway.
   gateway?: string
   engine?: SessionInfo['engine']
   status: SessionInfo['status']
@@ -43,7 +43,7 @@ const EMPTY: UsePeerSessionsResult = { available: false, peers: [], names: [] }
 
 const IDLE_MS = 20_000
 
-// The sessions this one may address, relay included, for the composer's `#` picker: the same
+// The sessions this one may address, for the composer's `#` picker: the same
 // directory the gateway resolves a typed name against. Polled slowly on purpose: a name is not a
 // reading, and this list only has to be right when a menu opens, so a stale row costs nothing
 // worse than a mention that stays plain text.

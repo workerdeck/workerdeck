@@ -19,20 +19,12 @@ import {
   peerMentionKey,
   peerMentionSlug,
   peerOps,
-  qualifyAgent,
   scanPeerMentions,
   type MessageOrigin,
   type PeerOps,
   type SessionEvent,
   type SessionInfo,
 } from '@workerdeck/protocol'
-import {
-  type RelayAgentEntry,
-  type RelayOrigin,
-  type RelayPeek,
-  type RelaySendResult,
-  type RelaySessionEntry,
-} from '@workerdeck/relay-client'
 import { scopeMatches } from '../lib/scope.ts'
 import type { LateBoundRefs } from '../options.ts'
 import type { MemberResetRequest } from './context-resets.ts'
@@ -46,21 +38,9 @@ export type PeerServiceOptions = {
   maxHops?: number
 }
 
-// What the relay half needs to know about agents: the entry each session publishes, and whether a member's team spans
-// gateways (only then is a member published at all).
-export type PeerAgentTeams = {
-  relayAgent(sessionId: string): RelayAgentEntry | undefined
-  spansGateways(sessionId: string): boolean
-  agentName(agentId: string): string | undefined
-  vouches(ref: { id: string; lead?: string }, gateway: string, owner?: string): boolean
-  // A session never published at all, not even as a plain one (its agent record is from a newer schema).
-  withheld?(sessionId: string): boolean
-}
-
 export type PeerServiceDeps = {
   refs: LateBoundRefs
   projects: ProjectInfoService
-  teams?: PeerAgentTeams
   // A job running in bypass under `disableBypassPermissions: 'sessions'` takes no peer message (`refuseJobInput`).
   disableBypassPermissions?: BypassOption
   // A reason to hold a message back from a session for now (a cut or a retirement in flight).
@@ -83,90 +63,9 @@ function opsBetween(from: SessionInfo, to: SessionInfo): PeerOps {
   return to.id !== from.id && scopeMatches(from.scope, to.scope) ? peerOps(from, to) : NO_OPS
 }
 
-// A member is published only to a relay that negotiated teams: an older one would list it to everyone.
-function relayable(
-  info: SessionInfo,
-  exposed: Record<string, string> | undefined,
-  teams: PeerAgentTeams | undefined,
-  teamsOn: boolean,
-): boolean {
-  const member = info.agent?.lead !== undefined
-  return (
-    info.status !== 'closed' &&
-    teams?.withheld?.(info.id) !== true &&
-    (!member || (teamsOn && teams?.spansGateways(info.id) === true)) &&
-    scopeMatches(exposed, info.scope)
-  )
-}
-
-// The gateway's own re-check of the relay's team rule over the relay-stamped origin, after checking that agent's
-// claims against this gateway's records.
-function teamAdmits(info: SessionInfo, origin: RelayOrigin, gateway: string, teams: PeerAgentTeams | undefined, op: 'peek' | 'send'): boolean {
-  const from = origin.agent
-  if (from && teams?.vouches(from, origin.gateway, origin.owner) === false) {
-    return false
-  }
-  return peerOps({ agent: from }, { agent: qualifyAgent(info.agent, gateway) })[op]
-}
-
 export type PeerService = PeerDirectory & {
   reset: NonNullable<PeerDirectory['reset']>
   watch(runner: Runner): () => void
-  // The `#Name` tokens in a message a person typed, resolved to the peers that session can see.
-  // The relay half. `exposed` is the gateway ceiling's scope: a session outside it is never published and never
-  // answers an inbound request, whatever the relay asks.
-  relaySender(from: string): Promise<SessionInfo>
-  relayChain(from: string): string[]
-  relaySpans(sessionId: string): boolean
-  relayAgentName(agentId: string): string | undefined
-  relayVouches(ref: { id: string; lead?: string }, gateway: string, owner?: string): boolean
-  relayEntries(exposed: Record<string, string> | undefined, teamsOn: boolean): Promise<RelaySessionEntry[]>
-  relayPeek(
-    origin: RelayOrigin,
-    sessionId: string,
-    recent: number | undefined,
-    exposed: Record<string, string> | undefined,
-    gateway: string,
-  ): Promise<RelayPeek | undefined>
-  relaySend(
-    origin: RelayOrigin,
-    sessionId: string,
-    text: string,
-    exposed: Record<string, string> | undefined,
-    gateway: string,
-  ): Promise<RelaySendResult>
-}
-
-// A peek answer goes back through the relay as it is, so its ids are qualified here, the way the relay qualifies rows.
-function qualifyEntry(agent: RelayAgentEntry | undefined, gateway: string): RelayAgentEntry | undefined {
-  if (!agent) {
-    return undefined
-  }
-  const qualified = qualifyAgent(agent, gateway)!
-  return { ...agent, id: qualified.id, ...(qualified.lead !== undefined ? { lead: qualified.lead } : {}) }
-}
-
-export function relayEntry(info: SessionInfo, live: boolean, agent?: RelayAgentEntry): RelaySessionEntry {
-  const items = info.checklist
-  return {
-    id: info.id,
-    agent,
-    engine: info.engine,
-    status: info.status,
-    title: info.title,
-    project: info.project ? { name: info.project.name, root: info.project.root } : undefined,
-    cwd: info.cwd,
-    profile: info.profile,
-    model: info.model,
-    permissionMode: info.permissionMode,
-    contextUsage: info.contextUsage,
-    checklist: items?.length ? { done: items.filter((item) => item.status === 'completed').length, total: items.length } : undefined,
-    numTurns: info.numTurns,
-    createdAt: info.createdAt,
-    lastActivityAt: info.lastActivityAt,
-    pendingPermissionCount: info.pendingPermissionCount,
-    live,
-  }
 }
 
 // Session-to-session messaging inside one gateway. Visibility is the session-scope rule the HTTP routes enforce,
@@ -440,81 +339,6 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     return { scheduled: true, sessionId, name: target.agent?.name ?? target.title }
   }
 
-  const exposedInfo = async (
-    sessionId: string,
-    exposed: Record<string, string> | undefined,
-    origin: RelayOrigin,
-    gateway: string,
-    op: 'peek' | 'send',
-  ): Promise<SessionInfo | undefined> => {
-    const info = await infoOf(sessionId)
-    return info &&
-      relayable(info, exposed, deps.teams, true) &&
-      teamAdmits(info, origin, gateway, deps.teams, op)
-      ? info
-      : undefined
-  }
-
-  const relayEntries = async (exposed: Record<string, string> | undefined, teamsOn: boolean): Promise<RelaySessionEntry[]> => {
-    const live = new Set(
-      registry()
-        .list()
-        .map((info) => info.id),
-    )
-    return (await allSessions())
-      .filter((info) => relayable(info, exposed, deps.teams, teamsOn))
-      .map((info) => relayEntry(info, live.has(info.id), deps.teams?.relayAgent(info.id)))
-  }
-
-  const relayPeek = async (
-    origin: RelayOrigin,
-    sessionId: string,
-    recent: number | undefined,
-    exposed: Record<string, string> | undefined,
-    gateway: string,
-  ): Promise<RelayPeek | undefined> => {
-    const info = await exposedInfo(sessionId, exposed, origin, gateway, 'peek')
-    if (!info) {
-      return undefined
-    }
-    const { runner, lines } = recentOf(sessionId, recent)
-    return {
-      ...relayEntry(info, runner !== undefined, qualifyEntry(deps.teams?.relayAgent(info.id), gateway)),
-      checklistItems: info.checklist,
-      pendingApprovals: runner ? runner.pendingApprovals.map((request) => request.title ?? request.toolName) : [],
-      recent: lines,
-    }
-  }
-
-  const relaySend = async (
-    origin: RelayOrigin,
-    sessionId: string,
-    text: string,
-    exposed: Record<string, string> | undefined,
-    gateway: string,
-  ): Promise<RelaySendResult> => {
-    if (text.length === 0 || text.length > maxChars) {
-      return {
-        delivered: false,
-        reason: `message is ${text.length} characters; the limit is ${maxChars}. Write it to a file and send the path.`,
-      }
-    }
-    const target = await exposedInfo(sessionId, exposed, origin, gateway, 'send')
-    if (!target) {
-      return { delivered: false, reason: `no such session: ${sessionId}` }
-    }
-    const from = `${origin.gateway}:${origin.sessionId}`
-    return deliver(
-      target,
-      text,
-      { kind: 'peer', sessionId: from, hostId: origin.gateway, name: origin.name, engine: origin.engine, hops: origin.hops },
-      from,
-      (current) =>
-        relayable(current, exposed, deps.teams, true) &&
-        teamAdmits(current, origin, gateway, deps.teams, 'send'),
-    )
-  }
-
   const watch = (runner: Runner): (() => void) =>
     runner.subscribe((event) => {
       if (event.type === 'user_message' && !event.origin && !event.synthetic && event.parentToolUseId == null && !event.replay) {
@@ -528,19 +352,11 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     send,
     reset,
     watch,
-    relaySender: sender,
-    relayChain: (from) => [...(inbound.get(from) ?? []), from],
-    relaySpans: (sessionId) => deps.teams?.spansGateways(sessionId) === true,
-    relayAgentName: (agentId) => deps.teams?.agentName(agentId),
-    relayVouches: (ref, gateway, owner) => deps.teams?.vouches(ref, gateway, owner) ?? true,
-    relayEntries,
-    relayPeek,
-    relaySend,
   }
 }
 
 // A session id is a handle a person may paste, so a full id and an unambiguous prefix resolve too. `rows` is the
-// sender's whole directory, remote sessions included, newest-first.
+// sender's whole directory, newest-first.
 export function resolvePeerMentions(rows: readonly PeerSessionSummary[], text: string): PeerMention[] {
   const tokens = scanPeerMentions(text)
   if (tokens.length === 0) {

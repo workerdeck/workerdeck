@@ -308,21 +308,6 @@ export class WorkerDeckClient {
     return await this.#call('PATCH', this.#agent(id), patch)
   }
 
-  // Lead side of a cross-gateway join: a 10 minute invitation for `agent` (`gateway:agentId`) to join this lead.
-  // `owner` is the invitee's, when it differs from the lead's: the join is refused unless it matches.
-  async inviteRemoteMember(id: string, agent: string, owner?: string): Promise<AgentResponse> {
-    return await this.#call('POST', this.#agent(id, '/remote-members'), owner === undefined ? { agent } : { agent, owner })
-  }
-
-  // Withdraws only that still-open invitation (409 once the agent joined or a newer invitation replaced it).
-  async withdrawInvitation(id: string, agent: string, invite: string): Promise<AgentResponse> {
-    return await this.#call('DELETE', this.#agent(id, `/remote-members/${encodeURIComponent(agent)}?invite=${encodeURIComponent(invite)}`))
-  }
-
-  async removeRemoteMember(id: string, agent: string): Promise<AgentResponse> {
-    return await this.#call('DELETE', this.#agent(id, `/remote-members/${encodeURIComponent(agent)}`))
-  }
-
   async retireAgent(id: string, request: RetireAgentRequest): Promise<{ retired: string[]; released: string[] }> {
     return await this.#call('DELETE', this.#agent(id), request)
   }
@@ -332,7 +317,7 @@ export class WorkerDeckClient {
     return await this.#call('POST', this.#agent(id, '/avatar'), change)
   }
 
-  // The sessions this one may address, relay included: what its `peers_list` tool answers.
+  // The sessions this one may address: what its `peers_list` tool answers.
   async listPeers(sessionId: string): Promise<PeerSessionSummary[]> {
     return await this.#pick<PeerSessionsResponse['peers']>('GET', this.#sess(sessionId, '/peers'), 'peers')
   }
@@ -684,10 +669,9 @@ export { apiUrl, isLoopbackHost } from './host-url.ts'
 export type { HostUrl } from './host-url.ts'
 export { hostAuth } from './host-auth.ts'
 export {
+  CROSS_GATEWAY_TEAMS,
   runTeamMove,
   teamMoveMessage,
-  withdrawTeamInvitation,
-  type TeamInvitation,
   type TeamMoveOutcome,
   type TeamMovePlan,
 } from './team-move.ts'

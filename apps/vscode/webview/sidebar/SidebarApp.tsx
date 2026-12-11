@@ -100,7 +100,6 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
   )
 
   const hosts = state?.hosts ?? []
-  const relays = useMemo(() => Object.fromEntries(hosts.map((host) => [host.id, host.relay])), [hosts])
   const scope = state?.scope
   const rows = useMemo(() => {
     const split = splitArchived(buildRows(state))
@@ -182,7 +181,6 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
             showSubset={false}
             showTime={false}
             gatewayCount={hosts.length}
-            relays={relays}
             projectIcons={projectIcons}
             isActive={isActive}
             activeSubagentId={selected?.subagentToolUseId}

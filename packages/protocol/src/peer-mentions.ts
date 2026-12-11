@@ -18,7 +18,7 @@ export const PEER_MENTION_SCAN_MAX = 32
 export type PeerMentionToken = { start: number; end: number; body: string }
 
 // A session another session may address. `gateway` is set, and `id` is `gateway:session`, for a
-// session reached through a relay; `allow` says what that relay permits.
+// session on a paired gateway; `allow` says what its exposure permits.
 export type PeerSessionSummary = {
   id: string
   gateway?: string

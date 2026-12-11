@@ -9,7 +9,6 @@ import {
   hostProjectRef,
   projectKey,
   hasFacetFilter,
-  relayHostsOf,
   scopeActive,
   sessionKey,
   sessionLabel,
@@ -28,7 +27,6 @@ import {
 } from '@workerdeck/protocol'
 import type {
   HostProject,
-  HostRelays,
   ProjectRef,
   SessionGroup,
   SessionRow,
@@ -91,8 +89,6 @@ export interface SessionBrowserProps {
   // Makes cards draggable onto each other: the middle of an agent's card joins its team, a member dragged out of its team leaves.
   // Reject with an Error to draw its message under the card.
   onTeamMove?: (move: TeamMove) => Promise<void> | void
-  // Each gateway's `GatewayMeta.relay` by host id: draws a member under a lead on another gateway, and allows the drop.
-  relays?: HostRelays
   // Host ids whose gateway reports `GatewayMeta.keepAwake`: draws `KeepAwakeNote` under the list while one holds.
   keepAwake?: Readonly<Record<string, boolean | 'always' | undefined>>
   // Draws a `+` on each project heading: start an agent on that gateway, in that project's root.
@@ -144,7 +140,6 @@ export function SessionBrowser({
   onShellAgentWrite,
   onShellKeepAwake,
   onTeamMove,
-  relays,
   keepAwake,
   onCreateInGroup,
   onArchiveGroup,
@@ -176,13 +171,12 @@ export function SessionBrowser({
   const rowGateways = useMemo(() => new Set(rows.map((row) => row.hostId)).size, [rows])
   const gateways = gatewayCount ?? rowGateways
   const visible = useMemo(() => filterRows(rows, config, scope), [rows, config, scope])
-  const relayHosts = useMemo(() => relayHostsOf(relays ?? {}), [relays])
   const shownProjects = useMemo(() => filterProjects(projects ?? [], config, scope), [projects, config, scope])
   const entries = useMemo(() => new Map((projects ?? []).map((p) => [projectKey(hostProjectRef(p)), p.entry])), [projects])
   const groups = useMemo(
     () =>
-      orderGroups(groupRows(visible, config, { gatewayCount: gateways, all: rows, relayHosts, projects: shownProjects }), config),
-    [visible, config, gateways, rows, relayHosts, shownProjects],
+      orderGroups(groupRows(visible, config, { gatewayCount: gateways, all: rows, projects: shownProjects }), config),
+    [visible, config, gateways, rows, shownProjects],
   )
   const subset = subsetSummary(config, scope, visible.length, rows.length)
   const views = useMemo(() => {
@@ -238,7 +232,7 @@ export function SessionBrowser({
       if (!onTeamMove || !dragged || !lead?.info.agent) {
         return undefined
       }
-      const result = joinDrop(dragged, lead, relays)
+      const result = joinDrop(dragged, lead)
       return typeof result === 'string' ? result : true
     }
     const leadShown = item.lead !== undefined && rowsAt.some((row) => row.key === item.lead)
@@ -266,7 +260,7 @@ export function SessionBrowser({
     }
     if (target.join) {
       const lead = byKey.get(target.join)
-      const result = lead && joinDrop(dragged, lead, relays)
+      const result = lead && joinDrop(dragged, lead)
       if (result && typeof result !== 'string') {
         move(target.join, result)
       }
@@ -282,7 +276,7 @@ export function SessionBrowser({
     const lead = item.lead ? byKey.get(item.lead) : undefined
     if (lead && target.slot.lane === teamLane(item.lead!)) {
       const before = target.slot.before ? byKey.get(target.slot.before) : undefined
-      const result = memberDrop(dragged, lead, before ?? lead, 'before', relays)
+      const result = memberDrop(dragged, lead, before ?? lead, 'before')
       if (typeof result === 'string') {
         drag.fail(item.key, new Error(result))
       } else {

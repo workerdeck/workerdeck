@@ -54,7 +54,7 @@ export interface PeerDirectory {
   peek(from: string, sessionId: string, options?: { recent?: number }): Promise<PeerPeek | undefined>
   send(from: string, sessionId: string, text: string, options?: PeerSendOptions): Promise<PeerSendResult>
   reset?(from: string, sessionId: string, options?: { prompt?: string }): Promise<PeerResetResult>
-  // A line `peers_list` appends after the rows, for a reach the directory knows it is missing (remote gateways down).
+  // A line `peers_list` appends after the rows, for a reach the directory knows it is missing (paired gateways down).
   notice?(from: string): Promise<string | undefined>
 }
 
@@ -68,8 +68,6 @@ export const PEER_TOOL_SHAPES = {
   peers_list: {
     description:
       'List the other agent sessions you may talk to: id, engine, project, cwd, model, context usage, status and title. ' +
-      'Sessions on this WorkerDeck gateway have bare ids; sessions on another gateway (reached through a relay) carry `gateway` ' +
-      'and an id of the form gateway:session, and `allow` says whether you may send to or peek at them. ' +
       'Call this before peers_send or peers_peek to find the session id.',
     shape: {},
   },

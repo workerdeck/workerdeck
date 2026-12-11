@@ -25,7 +25,7 @@ import type { ServerContext } from './context.ts'
 import { createServerLifecycle } from './lifecycle.ts'
 import { HttpError, fail, httpErrorStatus, json } from './lib/http.ts'
 import { modelFor, withAccountModels } from './lib/models.ts'
-import { OWNERS_REMOVED } from './lib/removed-fields.ts'
+import { OWNERS_REMOVED, RELAY_REMOVED } from './lib/removed-fields.ts'
 import { detectDefaultProfiles } from './lib/profile-env.ts'
 import type { DiagnosticSink, WorkerServer, WorkerServerOptions } from './options.ts'
 import { changeFace } from './routes/agents.ts'
@@ -54,8 +54,6 @@ import { AccountService } from './services/accounts.ts'
 import { ProfileModels } from './services/profile-models.ts'
 import { ProfileUsageTracker } from './services/profile-usage.ts'
 import { SpendLedger } from './services/spend-ledger.ts'
-import { createRelayLink } from './services/peer-relay.ts'
-import { TeamLinks } from './services/team-links.ts'
 import { createPeerService } from './services/peers.ts'
 import { ProjectRoots } from './services/project-roots.ts'
 import { linkedWorktreeRoot } from './services/cwd-roots.ts'
@@ -162,7 +160,6 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
       // No profile to read an engine from: the create itself will refuse, so invent nothing here.
       return profile === undefined ? config.model : modelFor(adapterFor(profile.engine), profile, config.model)
     },
-    gateway: options.relay?.gateway,
   })
   // Every session the gateway hands out names its conversation; a history entry's info already carries its own.
   const withConversation = (info: SessionInfo): SessionInfo =>
@@ -294,47 +291,19 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
           onError: (error) => diagnose(error, 'peer-reset'),
           refs: { registry, parking },
           projects,
-          teams: {
-            relayAgent: (sessionId) => agents.relayAgent(sessionId),
-            spansGateways: (sessionId) => {
-              const agent = agents.get(sessionId)
-              return agent !== undefined && agents.spansGateways(agent)
-            },
-            agentName: (agentId) => agents.get(agentId)?.name,
-            vouches: (ref, gateway, owner) => agents.vouches(ref, gateway, owner),
-            withheld: (sessionId) => {
-              const agent = agents.get(sessionId)
-              return agent !== undefined && agents.frozen(agent.id)
-            },
-          },
           disableBypassPermissions: options.disableBypassPermissions,
           options: options.peers,
         })
   const shellDirectory = shells ? createShellDirectory(shells, { runnerFor: (id) => registry.get(id) }) : undefined
-  const relayLog = options.relay?.log ?? ((message: string) => diagnose(new Error(message), 'relay'))
-  let teamLinks: TeamLinks | undefined
-  const relay = peers && options.relay ? createRelayLink(options.relay, peers, relayLog, () => teamLinks) : undefined
-  if (relay) {
-    teamLinks = new TeamLinks({
-      agents,
-      relayOwner: () => relay.status().owner,
-      transport: {
-        gateway: relay.gateway,
-        ready: relay.teamsUnavailable,
-        team: relay.team,
-        teamStatus: relay.teamStatus,
-        nudge: relay.nudge,
-      },
-      acceptFrom: options.relay?.teams?.acceptFrom,
-      log: relayLog,
-    })
-  }
-  let ownPeers: PeerDirectory | undefined = relay?.directory ?? peers
+  let ownPeers: PeerDirectory | undefined = peers
   let ownShells = shellDirectory
   for (const key of ['owner', 'agentSharing']) {
     if (key in options) {
       throw new Error(`createWorkerServer: \`${key}\`: ${OWNERS_REMOVED}; drop it from the options`)
     }
+  }
+  if ('relay' in options) {
+    throw new Error(`createWorkerServer: \`relay\`: ${RELAY_REMOVED}; drop it from the options`)
   }
   if (options.effortDefaults !== undefined && !isEffortMap(options.effortDefaults)) {
     throw new Error('createWorkerServer: `effortDefaults` must map model names to effort levels')
@@ -444,8 +413,6 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     auth,
     factory,
     agents,
-    teams: teamLinks,
-    relayStatus: relay ? () => relay.status() : undefined,
     keepsAwake: options.keepsAwake,
     registry,
     parking,
@@ -523,10 +490,8 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     flushRecords: () => records.flush(),
     diagnose,
     releaseDirectories: () => {
-      teamLinks?.stop()
       accounts.close()
       const agentWrites = agents.close()
-      relay?.close()
       ownPeers = undefined
       ownShells = undefined
       contextResets?.close()
@@ -559,7 +524,6 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
       await profiles.refreshStored()
       await profiles.seedStore()
       await agents.hydrate()
-      teamLinks?.start()
       await reconcileIdentity(ctx, (error) => diagnose(error, 'agent-index'), options.sessions?.store !== undefined)
       await cuts.recover((error) => diagnose(error, 'conversation-cut'))
       await shells?.hydrate()

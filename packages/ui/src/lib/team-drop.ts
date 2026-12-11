@@ -1,4 +1,5 @@
-import type { HostRelays, SessionRow } from '@workerdeck/protocol'
+import { CROSS_GATEWAY_TEAMS } from '@workerdeck/client'
+import type { SessionRow } from '@workerdeck/protocol'
 
 export type DropZone = 'before' | 'join' | 'after'
 
@@ -14,16 +15,12 @@ export function dropZone(offsetY: number, height: number): DropZone {
   return at < 0.25 ? 'before' : at > 0.75 ? 'after' : 'join'
 }
 
-// Mirrors the gateway's `leadRefusal`, so a drag can say no before it asks; the 409 stays the authority. Across
-// gateways both must dial a relay that routes teams.
-export function teamDropRefusal(dragged: SessionRow, lead: SessionRow, relays: HostRelays = {}): string | undefined {
+// Mirrors the gateway's `leadRefusal`, so a drag can say no before it asks; the 409 stays the authority.
+export function teamDropRefusal(dragged: SessionRow, lead: SessionRow): string | undefined {
   const mover = dragged.info.agent
   const target = lead.info.agent
   if (dragged.hostId !== lead.hostId) {
-    const crossing = crossGatewayRefusal(relays[dragged.hostId], relays[lead.hostId], dragged, lead)
-    if (crossing) {
-      return crossing
-    }
+    return CROSS_GATEWAY_TEAMS
   }
   if (!target) {
     return 'only an agent can lead a team'
@@ -43,33 +40,14 @@ export function teamDropRefusal(dragged: SessionRow, lead: SessionRow, relays: H
   return undefined
 }
 
-function crossGatewayRefusal(from: HostRelays[string], to: HostRelays[string], dragged: SessionRow, lead: SessionRow): string | undefined {
-  if (!from || !to) {
-    return 'a team spans gateways only through a relay both gateways dial'
-  }
-  for (const [relay, row] of [
-    [from, dragged],
-    [to, lead],
-  ] as const) {
-    if (!relay.online) {
-      return `${row.hostName} is not connected to its relay`
-    }
-    if (!relay.features.includes('teams')) {
-      return 'the relay does not route teams yet'
-    }
-  }
-  return undefined
-}
-
 // The move a drop over a member asks for: join (or reorder within) that member's team, at the member's place.
 export function memberDrop(
   dragged: SessionRow,
   lead: SessionRow,
   member: SessionRow,
   zone: DropZone,
-  relays: HostRelays = {},
 ): TeamMove | string {
-  const refusal = teamDropRefusal(dragged, lead, relays)
+  const refusal = teamDropRefusal(dragged, lead)
   if (refusal) {
     return refusal
   }
@@ -79,8 +57,8 @@ export function memberDrop(
   return placeMember(dragged, lead, others, index)
 }
 
-export function joinDrop(dragged: SessionRow, lead: SessionRow, relays: HostRelays = {}): TeamMove | string {
-  const refusal = teamDropRefusal(dragged, lead, relays)
+export function joinDrop(dragged: SessionRow, lead: SessionRow): TeamMove | string {
+  const refusal = teamDropRefusal(dragged, lead)
   if (refusal) {
     return refusal
   }

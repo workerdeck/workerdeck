@@ -3,7 +3,7 @@ import type { ProjectEntry, SessionInfo } from '@workerdeck/protocol'
 import { wakeHolders, wakeSummary } from '@workerdeck/protocol'
 import type { GatewayHost, HostStore } from './hosts.ts'
 import { apiUrl } from './hosts.ts'
-import { forgetLocality, isLocalHostCached, keepAwakeCached, refreshLocality, relayOfCached } from './machine.ts'
+import { forgetLocality, isLocalHostCached, keepAwakeCached, refreshLocality } from './machine.ts'
 import { probeFailure } from './gateway.ts'
 import { HostSnapshots } from './host-snapshots.ts'
 import type { GatewayRow } from './host/status-item.ts'
@@ -218,7 +218,6 @@ export class SessionsModel implements vscode.Disposable {
       }
       const snap = this.#snapshots.get(host.id)
       const local = isLocalHostCached(host)
-      const relay = relayOfCached(host)
       const folder = scope?.roots.find((r) => (r.hostId ? r.hostId.toLowerCase() === host.id.toLowerCase() : local))?.path
       hosts.push({
         id: host.id,
@@ -229,7 +228,6 @@ export class SessionsModel implements vscode.Disposable {
         probe: snap?.probe ?? 'pending',
         cwdSuggestion: folder ?? this.sessionsOf(host.id)[0]?.cwd,
         ...(host.managed ? { managed: true } : {}),
-        ...(relay ? { relay } : {}),
       })
       if (snap?.probe === 'connected') {
         sessions[host.id] = snap.sessions

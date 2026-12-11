@@ -32,7 +32,6 @@
     "@workerdeck/core": "workspace:*",
     "@workerdeck/protocol": "workspace:*",
     "@workerdeck/queue": "workspace:*",
-    "@workerdeck/relay-client": "workspace:*",
     "@xterm/headless": "^6.0.0",
     "ws": "^8.23.1"
   },
@@ -42,7 +41,6 @@
     "@swc/core": "^1.16.30",
     "@types/node": "^26.6.11",
     "@types/ws": "^8.18.2",
-    "@workerdeck/relay": "workspace:*",
     "@workerdeck/sandbox": "workspace:*",
     "rimraf": "^6.1.4",
     "tsdown": "^0.23.9",

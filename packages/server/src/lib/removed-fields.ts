@@ -4,6 +4,8 @@ const REMOVED_FIELDS = ['owner', 'sharing', 'crossOwner'] as const
 
 export const OWNERS_REMOVED = 'owners and agent sharing were removed in WorkerDeck 5.0'
 
+export const RELAY_REMOVED = 'the relay was removed in WorkerDeck 5.0; gateways pair directly instead (workerdeck mesh, coming in 5.0)'
+
 export function refuseRemovedFields(body: unknown): void {
   if (typeof body !== 'object' || body === null) {
     return

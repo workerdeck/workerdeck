@@ -4,8 +4,6 @@ import type { PricingOverrides, ProfileEngine } from '@workerdeck/protocol'
 import type { WorkerServerOptions } from './options.ts'
 import type { AccountService } from './services/accounts.ts'
 import type { AgentService } from './services/agents.ts'
-import type { RelayLinkStatus } from './services/peer-relay.ts'
-import type { TeamLinks } from './services/team-links.ts'
 import type { AttachmentStore } from './services/attachments.ts'
 import type { AuthService } from './services/auth.ts'
 import type { AvailabilityTracker } from './services/availability.ts'
@@ -41,9 +39,6 @@ export type ServerContext = {
   auth: AuthService
   factory: SessionFactory
   agents: AgentService
-  // Present when the gateway dials a relay: the cross-gateway half of teams.
-  teams?: TeamLinks
-  relayStatus?: () => RelayLinkStatus
   keepsAwake?: () => boolean | 'always'
 
   registry: SessionRegistry
@@ -55,7 +50,6 @@ export type ServerContext = {
   engineSleep: EngineSleepTimers
   goals: GoalService
   // Undefined when peer messaging is off; the send path then resolves no `#` mentions.
-  // The composed directory, relay included: what a session's `peers_list` answers.
   peers: PeerDirectory | undefined
   attached: AttachedClients
   promptAcks: PromptAcks

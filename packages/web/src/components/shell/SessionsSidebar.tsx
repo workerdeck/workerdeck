@@ -20,8 +20,6 @@ import {
 import {
   runTeamMove,
   teamMoveMessage,
-  withdrawTeamInvitation,
-  type TeamInvitation,
   type TeamMoveOutcome,
   type WorkerDeckClient,
 } from '@workerdeck/client'
@@ -77,7 +75,7 @@ export function SessionsSidebar() {
   const activeSubagentId = useSearch({ strict: false }).subagent
   const activeShellId = useSearch({ strict: false }).shell
   const { snapshots, refresh } = useSessions()
-  const { relays, keepAwake } = useHostMeta()
+  const { keepAwake } = useHostMeta()
   const allRows = useSessionRows(snapshots)
   const allProjects = useHostProjects(snapshots)
   // The archived projects draw in the same list, on their own, while `showArchived` is on.
@@ -196,19 +194,6 @@ export function SessionsSidebar() {
     }
   }
 
-  const offerWithdraw = (invitation: TeamInvitation) =>
-    toast('The invitation is still open', {
-      duration: 15_000,
-      action: {
-        label: 'Withdraw invitation',
-        onClick: () =>
-          void withdrawTeamInvitation(invitation, clientFor)
-            .then(() => toast.success('Invitation withdrawn'))
-            .catch((e: unknown) => toast.error(errorMessage(e, 'Could not withdraw the invitation')))
-            .finally(() => void refresh()),
-      },
-    })
-
   // Rejects with the gateway's message, which the list draws under the card it was dropped on.
   const teamMove = async (move: TeamMove) => {
     const lead = move.lead?.info.agent?.id ?? null
@@ -229,7 +214,6 @@ export function SessionsSidebar() {
           ),
         },
         clientFor,
-        (hostId) => relays[hostId],
       )
     } catch (e) {
       throw new Error(errorMessage(e, failure), { cause: e })
@@ -237,9 +221,6 @@ export function SessionsSidebar() {
       void refresh()
     }
     const message = teamMoveMessage(outcome)
-    if (outcome.invitation?.state === 'open') {
-      offerWithdraw(outcome.invitation)
-    }
     if (outcome.committed !== 'yes') {
       throw new Error(message ?? failure)
     }
@@ -550,7 +531,6 @@ export function SessionsSidebar() {
             onRename={rename}
             onRenameAgent={renameAgent}
             onTeamMove={teamMove}
-            relays={relays}
             keepAwake={keepAwake}
             onAgentConversations={(row) => setConversationsOf(conversationsTarget(row))}
             rowMenu={(row) => (

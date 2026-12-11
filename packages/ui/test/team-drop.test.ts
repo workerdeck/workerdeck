@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { CROSS_GATEWAY_TEAMS } from '@workerdeck/client'
 import type { AgentRef, SessionInfo, SessionRow } from '@workerdeck/protocol'
 import { dropZone, joinDrop, memberDrop, teamDropRefusal } from '../src/lib/team-drop.ts'
 
@@ -36,19 +37,10 @@ describe('teamDropRefusal', () => {
     expect(teamDropRefusal(row('pip', {}), row('plain'))).toBe('only an agent can lead a team')
   })
 
-  it('allows a drop across gateways only when both dial a relay that routes teams', () => {
+  it('refuses a drop across gateways', () => {
     const far = row('far', {}, { hostId: 'desk', hostName: 'Desk' })
-    const relay = (gateway: string, over = {}) => ({ gateway, online: true, features: ['teams'], ...over })
-    const both = { mac: relay('sw-mac'), desk: relay('sw-desk') }
-    expect(teamDropRefusal(row('pip', {}), far)).toBe('a team spans gateways only through a relay both gateways dial')
-    expect(teamDropRefusal(row('pip', {}), far, both)).toBeUndefined()
-    expect(teamDropRefusal(row('pip', {}), far, { ...both, desk: relay('sw-desk', { online: false }) })).toBe(
-      'Desk is not connected to its relay',
-    )
-    expect(teamDropRefusal(row('pip', {}), far, { ...both, mac: relay('sw-mac', { features: [] }) })).toBe(
-      'the relay does not route teams yet',
-    )
-    expect(joinDrop(row('pip', {}), far, both)).toMatchObject({ lead: { hostId: 'desk' }, order: 0 })
+    expect(teamDropRefusal(row('pip', {}), far)).toBe(CROSS_GATEWAY_TEAMS)
+    expect(joinDrop(row('pip', {}), far)).toBe(CROSS_GATEWAY_TEAMS)
   })
 })
 

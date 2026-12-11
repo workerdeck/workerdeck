@@ -58,7 +58,6 @@ function applyEdit(row: SessionRow, edit: HeldEdit): SessionRow {
     } else if (agent && field === 'lead') {
       agent.lead = (held.value as string | null) ?? undefined
       if (held.value === null) {
-        delete agent.leadGateway
         delete agent.team
       }
     } else if (agent && field === 'order') {
@@ -124,7 +123,7 @@ export function releaseOp(held: HeldEdits, op: number): HeldEdits {
 export function teamMovePatches(move: TeamMove): Array<[string, HeldPatch]> | undefined {
   const { row, lead } = move
   const leadId = lead === null ? null : lead.info.agent?.id
-  if (!row.info.agent || leadId === undefined || row.info.agent.leadGateway !== undefined) {
+  if (!row.info.agent || leadId === undefined) {
     return undefined
   }
   if ((lead && lead.hostId !== row.hostId) || move.siblings?.some((s) => s.row.hostId !== row.hostId)) {

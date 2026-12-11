@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto'
-import type { GatewayRelayMeta } from '@workerdeck/protocol'
 import { arch, homedir, hostname, platform } from 'node:os'
 import { clientFor } from './gateway.ts'
 import { isLoopbackHost, type GatewayHost, type HostStore } from './hosts.ts'
@@ -21,19 +20,11 @@ function localMachineId(): string {
 // different box keeps its id, and the stale answer would open that box's paths as local files.
 const known = new Map<string, { baseUrl: string; local: boolean }>()
 const inFlight = new Map<string, Promise<boolean>>()
-// The relay identity rides the same `/meta` read; a team spanning two configured gateways needs both.
-const relays = new Map<
-  string,
-  { baseUrl: string; relay?: GatewayRelayMeta; keepAwake?: boolean | 'always' }
->()
-
-export function relayOfCached(host: GatewayHost): GatewayRelayMeta | undefined {
-  const hit = relays.get(host.id)
-  return hit?.baseUrl === host.baseUrl ? hit.relay : undefined
-}
+// The keep-awake state rides the same `/meta` read.
+const awake = new Map<string, { baseUrl: string; keepAwake?: boolean | 'always' }>()
 
 export function keepAwakeCached(host: GatewayHost): boolean | 'always' {
-  const hit = relays.get(host.id)
+  const hit = awake.get(host.id)
   return hit?.baseUrl === host.baseUrl ? (hit.keepAwake ?? false) : false
 }
 
@@ -55,8 +46,8 @@ export async function isLocalHost(store: HostStore, host: GatewayHost): Promise<
   return remembered(host) ?? (await refreshLocality(store, host))
 }
 
-// A loopback host is local without asking, but its relay identity still comes from `/meta`. A failed read forgets the
-// relay rather than keeping an online flag nobody can vouch for; the locality answer is remembered on its own.
+// A loopback host is local without asking, but its keep-awake state still comes from `/meta`. A failed read forgets it;
+// the locality answer is remembered on its own.
 export async function refreshLocality(store: HostStore, host: GatewayHost): Promise<boolean> {
   const loopback = isLoopbackHost(host)
   if (loopback) {
@@ -70,7 +61,7 @@ export async function refreshLocality(store: HostStore, host: GatewayHost): Prom
     try {
       const client = await clientFor(store, host)
       const meta = await client?.meta()
-      relays.set(host.id, { baseUrl: host.baseUrl, relay: meta?.relay, keepAwake: meta?.alwaysAwake ? 'always' : meta?.keepAwake })
+      awake.set(host.id, { baseUrl: host.baseUrl, keepAwake: meta?.alwaysAwake ? 'always' : meta?.keepAwake })
       if (loopback) {
         return true
       }
@@ -80,7 +71,7 @@ export async function refreshLocality(store: HostStore, host: GatewayHost): Prom
       known.set(host.id, { baseUrl: host.baseUrl, local })
       return local
     } catch {
-      relays.delete(host.id)
+      awake.delete(host.id)
       return loopback || (remembered(host) ?? false)
     } finally {
       inFlight.delete(host.id)
@@ -92,6 +83,6 @@ export async function refreshLocality(store: HostStore, host: GatewayHost): Prom
 
 export function forgetLocality(hostId: string): void {
   known.delete(hostId)
-  relays.delete(hostId)
+  awake.delete(hostId)
   inFlight.delete(hostId)
 }

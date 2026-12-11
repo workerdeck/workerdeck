@@ -343,6 +343,11 @@ export function resolveInstanceConfig(
   env: NodeJS.ProcessEnv = process.env,
   cwd = process.cwd(),
 ): ResolvedConfig {
+  if ('relay' in loaded.options) {
+    throw new ConfigError(
+      `${loaded.path ?? 'config'}: \`relay\`: the relay was removed in WorkerDeck 5.0; gateways pair directly instead (workerdeck mesh, coming in 5.0). Drop the \`relay\` block`,
+    )
+  }
   const envPort = env.WORKERDECK_PORT ? parsePort(env.WORKERDECK_PORT, 'WORKERDECK_PORT') : undefined
   const port = flags.port ?? envPort ?? loaded.options.port ?? 8787
   const host = flags.host ?? env.WORKERDECK_HOST ?? loaded.options.host ?? '127.0.0.1'
@@ -459,13 +464,6 @@ export function resolveInstanceConfig(
       ...loaded.options.shell,
       ...(flags.shell ? { enabled: true } : {}),
       ...(flags.shellAgentWrite !== undefined ? { agentWrite: flags.shellAgentWrite } : {}),
-    }
-  }
-  if (loaded.options.relay) {
-    options.relay = {
-      ...loaded.options.relay,
-      key: env.WORKERDECK_RELAY_KEY || loaded.options.relay.key || undefined,
-      log: loaded.options.relay.log ?? ((message) => process.stderr.write(`[workerdeck] ${message}\n`)),
     }
   }
   // Flags replace rather than merge: a half-declared profile set is a credential mix-up.

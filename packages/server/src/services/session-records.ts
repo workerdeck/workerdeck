@@ -51,7 +51,7 @@ export type ConversationPeople = { n: number; first: MessageAuthor; multi?: true
 export type StartFailure = { n: number; error: string }
 
 // A named create's identity, kept with its first-start intent: the first conversation never starts without its index row.
-export type PendingIdentity = { agent: StoredAgent; remoteLead?: string }
+export type PendingIdentity = { agent: StoredAgent }
 
 export type SessionRecord = {
   id: string

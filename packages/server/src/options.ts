@@ -16,7 +16,6 @@ import type { AttachedClients } from './services/attached-clients.ts'
 import type { AgentContextResetOptions } from './services/context-resets.ts'
 import type { SessionNotificationOptions } from './services/notifications.ts'
 import type { ParkErrorContext, SessionParkManager } from './services/parking.ts'
-import type { RelayLinkOptions } from './services/peer-relay.ts'
 import type { PeerServiceOptions } from './services/peers.ts'
 import type { ProfileStore } from './services/profile-store.ts'
 import type { AgentStore } from './services/agent-store.ts'
@@ -103,8 +102,6 @@ export type WorkerServerOptions = {
   // Session-to-session messaging (`peers_list` / `peers_peek` / `peers_send` on every engine). On by default; an
   // operator who wants sessions unable to see each other turns it off here.
   peers?: PeerServiceOptions
-  // Dial out to a `workerdeck relay` so sessions can reach peers on other gateways. Needs `peers` on.
-  relay?: RelayLinkOptions
   notifications?: SessionNotificationOptions
   // Stop a live session's engine child after it has sat idle with no client attached this long; 0 or omitted: never.
   engineSleepAfterMs?: number

@@ -108,7 +108,6 @@ export function httpRoutes(ctx: ServerContext): HttpRoute[] {
           ...(ctx.auth.isOperator(auth)
             ? {
                 machineId: machineId(),
-                ...(ctx.relayStatus ? { relay: ctx.relayStatus() } : {}),
                 ...keepAwakeMeta(ctx.keepsAwake?.()),
               }
             : {}),

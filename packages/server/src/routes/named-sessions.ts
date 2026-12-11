@@ -17,7 +17,7 @@ import type { ServerContext } from '../context.ts'
 import { fail } from '../lib/http.ts'
 import { refuseRemovedFields } from '../lib/removed-fields.ts'
 import type { StoredAgent } from '../services/agent-store.ts'
-import { isAgentRefusal, type AgentRefusal, type RemoteJoin, type RetireOutcome } from '../services/agents.ts'
+import { isAgentRefusal, type AgentRefusal, type RetireOutcome } from '../services/agents.ts'
 import type { AuthContext } from '../services/auth.ts'
 import { requestedConfig, type SessionRecord } from '../services/session-records.ts'
 import { entryInfo } from './conversations.ts'
@@ -53,7 +53,6 @@ export async function createNamedSession(
     fail(vetted.status, vetted.error)
   }
   const config = ctx.factory.buildRunnerConfig(vetted.request, { operator: ctx.auth.isOperator(auth), person: auth.person })
-  const remoteLead = remoteLeadOf(ctx, identity.lead)
   let agent: StoredAgent | undefined
   let stamped = draft
   try {
@@ -64,10 +63,10 @@ export async function createNamedSession(
       agent: true,
       identity: async (built) => {
         stamped = withAvatar(ctx, draft, built.info())
-        return { agent: stamped, ...(remoteLead ? { remoteLead } : {}) }
+        return { agent: stamped }
       },
       beforeStart: async () => {
-        agent = await createIdentity(ctx, stamped, remoteLead)
+        agent = settled(await ctx.agents.create(stamped))
       },
     })
     const root = runner.info().cwd ? ctx.projects.rootFor(runner.info().cwd) : undefined
@@ -143,9 +142,6 @@ export function retireAgent(ctx: ServerContext, id: string, members: 'release' |
     }
     const retired = new Set(outcome.retired.map((gone) => gone.id))
     leaving.filter((gone) => !retired.has(gone)).forEach((gone) => release(ctx, gone))
-    for (const gone of outcome.retired) {
-      ctx.teams?.retiring(gone)
-    }
     const failures: unknown[] = []
     for (const gone of outcome.retired) {
       await finishRetired(ctx, gone.id).catch((error: unknown) => failures.push(error))
@@ -227,7 +223,6 @@ export async function reconcileIdentity(ctx: ServerContext, onError: (error: unk
   }
 }
 
-// The rest of the patch lands first, so a bad name or config never leaves a join the lead accepted and this side dropped.
 export function updateAgent(
   ctx: ServerContext,
   agent: StoredAgent,
@@ -246,9 +241,7 @@ async function updateAgentLocked(ctx: ServerContext, id: string, patch: UpdateAg
     return { status: 404, error: `no such agent: ${id}` }
   }
   refuseRemovedFields(patch)
-  const remoteLead = remoteLeadOf(ctx, patch.lead)
-  const { lead: _lead, ...local } = patch
-  const refused = ctx.agents.previewUpdate(id, remoteLead === undefined ? patch : local)
+  const refused = ctx.agents.previewUpdate(id, patch)
   if (refused) {
     return refused
   }
@@ -263,7 +256,7 @@ async function updateAgentLocked(ctx: ServerContext, id: string, patch: UpdateAg
   await writeRequested(ctx, id, requested)
   let outcome: StoredAgent | AgentRefusal
   try {
-    outcome = await patchAgent(ctx, current, patch)
+    outcome = await ctx.agents.update(current.id, patch)
   } catch (error) {
     await syncSettingsCache(ctx, id).catch(() => {})
     throw error
@@ -399,22 +392,6 @@ function withSettings(base: SessionRunnerConfig | undefined, settings: SessionRu
   return next as SessionRunnerConfig
 }
 
-async function patchAgent(ctx: ServerContext, agent: StoredAgent, patch: UpdateAgentRequest): Promise<StoredAgent | AgentRefusal> {
-  const remoteLead = remoteLeadOf(ctx, patch.lead)
-  if (remoteLead === undefined) {
-    return ctx.agents.update(agent.id, patch, {
-      onLeadChanged: (previous) => ctx.teams?.left(agent.id, previous.lead, previous.remoteLead?.op),
-      onJoinCancelled: (lead, op) => ctx.teams?.left(agent.id, lead, op),
-    })
-  }
-  const { lead: _lead, ...rest } = patch
-  const updated = await ctx.agents.update(agent.id, rest)
-  if (isAgentRefusal(updated) || updated.lead === remoteLead) {
-    return updated
-  }
-  return joinRemote(ctx, updated, remoteLead, (joined) => ctx.agents.update(agent.id, { lead: remoteLead }, { joined }))
-}
-
 export function agentInfoOf(ctx: ServerContext, agent: StoredAgent, record: SessionRecord | null): AgentInfo {
   const info = ctx.agents.public(agent)
   const requested = record?.requested ?? record?.running
@@ -447,34 +424,6 @@ export async function pastConversations(ctx: ServerContext, id: string, auth: Au
 
 function withAvatar(ctx: ServerContext, draft: StoredAgent, info: SessionInfo): StoredAgent {
   return { ...draft, face: rollFace(draft.avatarSeed, faceProject(ctx, draft, info)) }
-}
-
-async function createIdentity(ctx: ServerContext, stamped: StoredAgent, remoteLead: string | undefined): Promise<StoredAgent> {
-  return settled(
-    remoteLead
-      ? await joinRemote(ctx, stamped, remoteLead, (joined) => ctx.agents.create(stamped, joined))
-      : await ctx.agents.create(stamped),
-  )
-}
-
-export function remoteLeadOf(ctx: ServerContext, lead: unknown): string | undefined {
-  if (typeof lead !== 'string') {
-    return undefined
-  }
-  const id = ctx.agents.localId(lead)
-  return ctx.agents.remoteGateway(id) ? id : undefined
-}
-
-function joinRemote(
-  ctx: ServerContext,
-  mover: StoredAgent,
-  lead: string,
-  commit: (joined: RemoteJoin) => Promise<StoredAgent | AgentRefusal>,
-): Promise<StoredAgent | AgentRefusal> {
-  if (!ctx.teams) {
-    return Promise.resolve({ status: 409, error: 'this gateway is not connected to a relay' })
-  }
-  return ctx.teams.join(mover, lead, commit)
 }
 
 export function settled<T extends object>(outcome: T | AgentRefusal): T {

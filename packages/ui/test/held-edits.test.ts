@@ -41,7 +41,7 @@ describe('applyHeld', () => {
   it('clears a title, a lead and an order held as null', () => {
     const held: HeldEdits = { 'mac:s1': at({ title: null }), 'mac:pip': at({ lead: null, order: null }) }
     const [s1, pip] = applyHeld(
-      [row('s1', undefined, {}, 'Old'), row('pip', { lead: 'a-atlas', leadGateway: 'g', team: 'atlas', order: 1 })],
+      [row('s1', undefined, {}, 'Old'), row('pip', { lead: 'a-atlas', team: 'atlas', order: 1 })],
       held,
     )
     expect(s1!.info.title).toBeUndefined()

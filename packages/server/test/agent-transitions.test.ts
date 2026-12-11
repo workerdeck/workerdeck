@@ -1,34 +1,11 @@
 import type { AgentFace } from '@workerdeck/protocol'
 import { describe, expect, it } from 'vitest'
-import type { TeamFrameKind, TeamResult, TeamStatusAnswer } from '@workerdeck/relay-client'
 import { createMemoryAgentStore, type AgentStore, type StoredAgent } from '../src/services/agent-store.ts'
 import { AgentService, isAgentRefusal } from '../src/services/agents.ts'
-import { TeamLinks, type TeamTransport } from '../src/services/team-links.ts'
 import { deferred, drained, until } from './helpers.ts'
 
-type Deferred<T> = ReturnType<typeof deferred<T>>
-
-type Frame = { kind: TeamFrameKind; from: string; to: string; op?: string }
-
-function heldTransport(): TeamTransport & { frames: Frame[]; held: Deferred<TeamResult> } {
-  const transport = {
-    gateway: 'win',
-    frames: [] as Frame[],
-    held: deferred<TeamResult>(),
-    ready: () => undefined,
-    owner: () => 'tobias',
-    team: (kind: TeamFrameKind, from: string, to: string, op?: string): Promise<TeamResult> => {
-      transport.frames.push({ kind, from, to, op })
-      return kind === 'team.join' ? transport.held.promise : Promise.resolve({ ok: true })
-    },
-    teamStatus: async (): Promise<TeamStatusAnswer> => ({ edges: [] }),
-    nudge: () => {},
-  }
-  return transport
-}
-
 async function service(store: AgentStore = createMemoryAgentStore()): Promise<AgentService> {
-  const agents = new AgentService({ store, gateway: 'win' })
+  const agents = new AgentService({ store })
   await agents.hydrate()
   return agents
 }
@@ -41,17 +18,6 @@ async function stored(agents: AgentService, name: string, extra: Partial<StoredA
   return created
 }
 
-async function joinRig() {
-  const agents = await service()
-  const transport = heldTransport()
-  const teams = new TeamLinks({ agents, transport })
-  const mover = await stored(agents, 'Scout')
-  const joining = teams.join(mover, 'mac:L1', (joined) => agents.update(mover.id, { lead: 'mac:L1' }, { joined }))
-  await until(() => transport.frames.length > 0, 'the join frame')
-  return { agents, transport, teams, mover, joining }
-}
-
-
 describe('agent mutation transitions', () => {
   it('refuses the second of two concurrent moves that would form a cycle', async () => {
     const agents = await service()
@@ -61,79 +27,6 @@ describe('agent mutation transitions', () => {
     expect(first).toMatchObject({ lead: b.id })
     expect(second).toEqual({ status: 409, error: 'A is a member of a team; teams are one level deep' })
     expect(agents.get(b.id)?.lead).toBeUndefined()
-  })
-
-  it('refuses a local child under an agent while it joins a remote team, and commits the join', async () => {
-    const { agents, transport, mover, joining } = await joinRig()
-    const child = agents.draft({ name: 'Child' }) as StoredAgent
-    expect(await agents.create({ ...child, lead: mover.id })).toEqual({ status: 409, error: 'Scout is joining a team' })
-    expect(await agents.update((await stored(agents, 'Other')).id, { lead: mover.id })).toEqual({
-      status: 409,
-      error: 'Scout is joining a team',
-    })
-    transport.held.resolve({ ok: true, leadName: 'AC-Lead', owner: 'tobias' })
-    expect(await joining).toMatchObject({ lead: 'mac:L1', remoteLead: { name: 'AC-Lead' } })
-    expect(agents.members(mover.id)).toEqual([])
-  })
-
-  it('refuses a join the lead gateway accepted without naming its owner, and withdraws it', async () => {
-    const { agents, transport, mover, joining } = await joinRig()
-    const op = transport.frames[0]!.op!
-    transport.held.resolve({ ok: true, leadName: 'AC-Lead' })
-    expect(await joining).toEqual({ status: 502, error: 'the gateway of mac:L1 accepted without naming its owner' })
-    expect(agents.get(mover.id)?.lead).toBeUndefined()
-    expect(transport.frames.at(-1)).toEqual({ kind: 'team.leave', from: mover.id, to: 'mac:L1', op })
-  })
-
-  it('cancels a join in flight with lead null: the late acceptance is refused and withdrawn', async () => {
-    const { agents, transport, mover, joining } = await joinRig()
-    const cancelled: string[] = []
-    expect(await agents.update(mover.id, { lead: null }, { onJoinCancelled: (_lead, op) => cancelled.push(op) })).toMatchObject({
-      id: mover.id,
-    })
-    const op = transport.frames[0]!.op!
-    expect(cancelled).toEqual([op])
-    transport.held.resolve({ ok: true, leadName: 'AC-Lead', owner: 'tobias' })
-    expect(await joining).toEqual({ status: 409, error: 'a lead on another gateway is joined through the relay' })
-    expect(agents.get(mover.id)?.lead).toBeUndefined()
-    expect(transport.frames.at(-1)).toEqual({ kind: 'team.leave', from: mover.id, to: 'mac:L1', op })
-  })
-
-  it('withdraws the lead acceptance when the agent retires mid-join, and never revives it', async () => {
-    const { agents, transport, mover, joining } = await joinRig()
-    expect(await agents.retire(mover.id, 'release')).toMatchObject({ retired: [{ id: mover.id }] })
-    transport.held.resolve({ ok: true, leadName: 'AC-Lead', owner: 'tobias' })
-    expect(await joining).toEqual({ status: 404, error: `no such agent: ${mover.id}` })
-    expect(agents.get(mover.id)).toBeUndefined()
-    expect(transport.frames.at(-1)).toEqual({ kind: 'team.leave', from: mover.id, to: 'mac:L1', op: transport.frames[0]!.op })
-    expect(await agents.create(mover)).toEqual({ status: 409, error: `agent ${mover.id} already exists` })
-  })
-
-  it('answers known for an unsaved draft while its join is outstanding', async () => {
-    const agents = await service()
-    const transport = heldTransport()
-    const teams = new TeamLinks({ agents, transport })
-    const draft = agents.draft({ name: 'Draft' }) as StoredAgent
-    const joining = teams.join(draft, 'mac:L1', (joined) => agents.create(draft, joined))
-    await until(() => transport.frames.length > 0, 'the join frame')
-    const op = transport.frames[0]!.op
-    const ask = async (from: string, asked = op) =>
-      (await teams.inboundStatus({ gateway: 'mac' }, { edges: [{ from, to: draft.id, op: asked, owner: 'tobias' }] })).edges
-    expect(await ask('mac:L1')).toEqual([{ known: true, name: 'Draft' }])
-    expect(await ask('mac:L2')).toEqual([{ known: false }])
-    expect(await ask('mac:L1', 'another-join')).toEqual([{ known: false }])
-    transport.held.resolve({ ok: true, leadName: 'AC-Lead', owner: 'tobias' })
-    expect(await joining).toMatchObject({ id: draft.id, lead: 'mac:L1', remoteLead: { op } })
-    expect(await ask('mac:L1')).toEqual([{ known: true, name: 'Draft' }])
-  })
-
-  it('refuses an inbound join and an invitation to an agent that is joining', async () => {
-    const { teams, transport, mover, joining } = await joinRig()
-    const origin = { gateway: 'mac', owner: 'tobias', agent: 'mac:X', name: 'X' }
-    expect(await teams.inbound('team.join', origin, mover.id, 'op-1')).toEqual({ ok: false, reason: 'Scout is joining a team' })
-    expect(await teams.invite(mover, 'mac:X')).toEqual({ status: 409, error: 'Scout is joining a team' })
-    transport.held.resolve({ ok: true, leadName: 'AC-Lead', owner: 'tobias' })
-    await joining
   })
 
   it('names one session once under concurrent creates of its id', async () => {
@@ -234,35 +127,6 @@ describe('agent mutation transitions', () => {
     expect((await backing.list()).map((a) => a.name)).toEqual(['New generation'])
   })
 
-  it('ends a reconcile quietly when the generation stops while a status answer is outstanding', async () => {
-    const agents = await service()
-    const transport = heldTransport()
-    const status = deferred<TeamStatusAnswer>()
-    transport.teamStatus = () => status.promise
-    const logged: string[] = []
-    const teams = new TeamLinks({ agents, transport, log: (line) => logged.push(line) })
-    const mover = await stored(agents, 'Scout')
-    const joining = teams.join(mover, 'mac:L1', (joined) => agents.update(mover.id, { lead: 'mac:L1' }, { joined }))
-    transport.held.resolve({ ok: true, leadName: 'AC-Lead', owner: 'tobias' })
-    await joining
-    const unhandled: unknown[] = []
-    const onUnhandled = (reason: unknown) => unhandled.push(reason)
-    process.on('unhandledRejection', onUnhandled)
-    try {
-      const pass = teams.reconcile()
-      await until(() => transport.frames.length > 0, 'the status request')
-      teams.stop()
-      await agents.close()
-      status.resolve({ edges: [] })
-      await pass
-      await drained()
-    } finally {
-      process.off('unhandledRejection', onUnhandled)
-    }
-    expect(unhandled).toEqual([])
-    expect(logged).toEqual([])
-  })
-
   it('refuses every write once its generation has closed, including one already queued', async () => {
     const store = createMemoryAgentStore()
     const gate = deferred<void>()
@@ -287,21 +151,11 @@ describe('agent mutation transitions', () => {
   })
 })
 
-describe('remote team claims', () => {
-  it('vouches for a member of a lead here only with that lead accepted entry, and checks the id names its gateway', async () => {
-    const agents = await service()
-    const transport = heldTransport()
-    const teams = new TeamLinks({ agents, transport, acceptFrom: ['mac'], relayOwner: () => 'tobias' })
-    const lead = await stored(agents, 'Lead')
-    await teams.inbound('team.join', { gateway: 'mac', owner: 'tobias', agent: 'mac:M1', name: 'M1' }, lead.id, 'op-1')
-    const local = `win:${lead.id}`
-    expect(agents.vouches({ id: 'mac:M1', lead: local }, 'mac')).toBe(true)
-    expect(agents.vouches({ id: 'mac:M1', lead: local }, 'mac', 'tobias')).toBe(true)
-    expect(agents.vouches({ id: 'mac:M1', lead: local }, 'mac', 'ruli')).toBe(false)
-    expect(agents.vouches({ id: 'mac:M2', lead: local }, 'mac')).toBe(false)
-    expect(agents.vouches({ id: 'mac:M1', lead: local }, 'evil')).toBe(false)
-    expect(agents.vouches({ id: `win:${lead.id}` }, 'win')).toBe(false)
-    expect(agents.vouches({ id: 'pi:X', lead: 'mac:L9' }, 'pi')).toBe(false)
-    expect(agents.vouches({ id: 'pi:X' }, 'pi')).toBe(true)
+describe('stored records', () => {
+  it('loads a record that still carries fields of the removed relay teams', async () => {
+    const legacy = { id: 'L', name: 'Legacy', createdAt: 1, updatedAt: 1, avatarSeed: 'L', config: {}, remoteMembers: [], pendingJoin: { op: 'o' } }
+    const agents = await service(createMemoryAgentStore([legacy as StoredAgent]))
+    expect(agents.get('L')?.name).toBe('Legacy')
+    expect(await agents.update('L', { name: 'Renamed' })).toMatchObject({ name: 'Renamed' })
   })
 })

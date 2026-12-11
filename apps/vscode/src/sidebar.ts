@@ -27,7 +27,6 @@ import type { HostStore } from './hosts.ts'
 import {
   runTeamMove,
   teamMoveMessage,
-  withdrawTeamInvitation,
   type SessionHandle,
   type TeamMovePlan,
   type WorkerDeckClient,
@@ -41,7 +40,6 @@ import {
 } from '@workerdeck/ui/format'
 import { clientFor } from './gateway.ts'
 import { deleteAgentDetail, showConversations } from './conversations.ts'
-import { relayOfCached } from './machine.ts'
 import type { SessionsModel } from './sessions-model.ts'
 import { WebviewTransportHost } from './webview-transports.ts'
 import type { HostToSidebar, SidebarToHost, SurfaceTarget } from './bridge-protocol.ts'
@@ -745,7 +743,7 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
   }
 
   // One path for a drag and the `Add to team` item: reports what the move left
-  // behind (a kept adoption, an open invitation, an unsaved order) with the one safe next action.
+  // behind (a kept adoption, an unsaved order).
   async #moveIntoTeam(
     mover: { hostId: string; sessionId: string },
     leadAt: { hostId: string; sessionId: string } | null,
@@ -783,35 +781,17 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
     }
     const failure = lead ? 'could not join the team' : 'could not leave the team'
     try {
-      const outcome = await runTeamMove(
-        plan,
-        (id) => clients.get(id),
-        (id) => {
-          const host = this.#store.get(id)
-          return host ? relayOfCached(host) : undefined
-        },
-      )
+      const outcome = await runTeamMove(plan, (id) => clients.get(id))
       await this.#model.refresh()
       const message = teamMoveMessage(outcome)
-      const invitation = outcome.invitation?.state === 'open' ? outcome.invitation : undefined
       if (!message) {
         return
       }
-      if (outcome.committed === 'yes' && !invitation) {
+      if (outcome.committed === 'yes') {
         void vscode.window.showWarningMessage(`WorkerDeck: ${message}`)
         return
       }
-      const action = invitation ? 'Withdraw invitation' : undefined
-      const picked = await vscode.window.showErrorMessage(`WorkerDeck: ${message}`, ...(action ? [action] : []))
-      if (picked && invitation) {
-        try {
-          await withdrawTeamInvitation(invitation, (id) => clients.get(id))
-          void vscode.window.showInformationMessage('WorkerDeck: invitation withdrawn.')
-        } catch (err) {
-          void vscode.window.showErrorMessage(`WorkerDeck: could not withdraw the invitation - ${errorMessage(err)}`)
-        }
-        await this.#model.refresh()
-      }
+      void vscode.window.showErrorMessage(`WorkerDeck: ${message}`)
     } catch (err) {
       void vscode.window.showErrorMessage(`WorkerDeck: ${failure} - ${errorMessage(err)}`)
       await this.#model.refresh()

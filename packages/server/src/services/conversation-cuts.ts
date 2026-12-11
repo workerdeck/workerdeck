@@ -734,9 +734,6 @@ export class ConversationCuts {
     if (ctx.agents.get(record.id)) {
       return undefined
     }
-    if (pending.remoteLead !== undefined) {
-      return 'its join to a team on another gateway did not finish; delete it and create it again'
-    }
     const agent = { ...pending.agent, name: ctx.agents.freeName(pending.agent.name) }
     const created = await ctx.agents.create(agent)
     return 'error' in created && 'status' in created ? created.error : undefined

@@ -6,7 +6,6 @@ export type AgentRef = {
   name: string
   face?: AgentFace
   lead?: string
-  leadGateway?: string
   team?: string
   leads?: true
   order?: number
@@ -57,28 +56,6 @@ export type AgentConfig = {
   sleepAfterMs?: number
 }
 
-// `op` names the join this binding came from; `unconfirmed` is a half carried over from before operation ids, which
-// restricts like a member but reaches nobody until the lead's gateway confirms it.
-export type RemoteLead = {
-  name: string
-  owner?: string
-  state: 'joined' | 'unreachable' | 'unconfirmed'
-  since: number
-  op?: string
-}
-
-export type RemoteMember = {
-  agent: string
-  name?: string
-  owner?: string
-  state: 'invited' | 'accepted' | 'unconfirmed'
-  at: number
-  expiresAt?: number
-  unreachableSince?: number
-  op?: string
-  invite?: string
-}
-
 export type AgentInfo = {
   id: string
   name: string
@@ -93,8 +70,6 @@ export type AgentInfo = {
   lead?: string
   order?: number
   exposure?: Exposure
-  remoteLead?: RemoteLead
-  remoteMembers?: RemoteMember[]
 }
 
 // The identity a create or a PATCH names a session with; the session's own request carries cwd, profile and model.
@@ -104,8 +79,6 @@ export type SessionAgentRequest = {
   sleepAfterMs?: number
   lead?: string
 }
-
-export type InviteRemoteMemberRequest = { agent: string; owner?: string }
 
 export type CreateAgentRequest = {
   name?: string
@@ -133,16 +106,13 @@ export type AgentResponse = { agent: AgentInfo; session?: SessionInfo }
 
 export const AGENT_SLEEP_AFTER_MS_DEFAULT = 15 * 60_000
 
-export function agentRef(agent: AgentInfo, team: { leadName?: string; leadGateway?: string; leads?: boolean } = {}): AgentRef {
+export function agentRef(agent: AgentInfo, team: { leadName?: string; leads?: boolean } = {}): AgentRef {
   const ref: AgentRef = { id: agent.id, name: agent.name }
   if (agent.face !== undefined) {
     ref.face = agent.face
   }
   if (agent.lead !== undefined) {
     ref.lead = agent.lead
-    if (team.leadGateway !== undefined) {
-      ref.leadGateway = team.leadGateway
-    }
     if (team.leadName !== undefined) {
       ref.team = team.leadName
     }

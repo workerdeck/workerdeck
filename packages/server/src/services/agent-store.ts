@@ -2,16 +2,13 @@ import { join } from 'node:path'
 import type { AgentInfo } from '@workerdeck/protocol'
 import { readJsonOrSync, writeJsonAtomicSync } from '../lib/atomic-file.ts'
 
-// Store-only fields, stripped from every `AgentInfo`: `schema` marks the record layout (`AGENT_SCHEMA`), `pendingJoin` is a
-// remote join the lead may already have accepted, and `roster` versions the team this agent leads. The row's id is the
-// session's id.
+// Store-only fields, stripped from every `AgentInfo`: `schema` marks the record layout (`AGENT_SCHEMA`). The row's id is
+// the session's id.
 export type StoredAgent = Omit<AgentInfo, 'undelivered' | 'startFailed'> & {
   avatarSeed: string
   // Set on a retired agent's tombstone: kept for its conversation history, outside every active lookup.
   retiredAt?: number
   schema?: number
-  pendingJoin?: { op: string; lead: string; at: number }
-  roster?: { epoch: string; rev: number; digest: string }
 }
 
 export const AGENT_SCHEMA = 1

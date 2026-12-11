@@ -1,19 +1,17 @@
 import { useEffect, useState } from 'react'
-import type { GatewayMeta, HostRelays } from '@workerdeck/protocol'
+import type { GatewayMeta } from '@workerdeck/protocol'
 import { clientFor, useHosts } from '../lib/hosts.ts'
 
 const REFRESH_MS = 60_000
 
 export type HostMeta = {
-  relays: HostRelays
   keepAwake: Readonly<Record<string, boolean | 'always' | undefined>>
 }
 
-// The operator-only half of each gateway's `/meta`: its relay identity, which lets a team span two configured
-// gateways.
+// The operator-only half of each gateway's `/meta`.
 export function useHostMeta(): HostMeta {
   const { hosts } = useHosts()
-  const [meta, setMeta] = useState<HostMeta>({ relays: {}, keepAwake: {} })
+  const [meta, setMeta] = useState<HostMeta>({ keepAwake: {} })
   const ids = hosts.map((host) => host.id).join('\0')
   useEffect(() => {
     let live = true
@@ -34,7 +32,6 @@ export function useHostMeta(): HostMeta {
       )
       if (live) {
         setMeta({
-          relays: Object.fromEntries(entries.map(([id, answer]) => [id, answer?.relay])),
           keepAwake: Object.fromEntries(entries.map(([id, answer]) => [id, answer?.alwaysAwake ? 'always' : answer?.keepAwake])),
         })
       }
