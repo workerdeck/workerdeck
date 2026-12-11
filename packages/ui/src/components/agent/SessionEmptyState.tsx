@@ -19,7 +19,7 @@ export function SessionEmptyState({ cwd, hasCommands, hasSkills, canBrowseFiles,
     ...(canBrowseFiles ? [{ key: '@', text: 'search this project’s files' }] : []),
   ]
   return (
-    <div className={cn('flex flex-col gap-3 py-4', className)}>
+    <div className={cn('flex flex-col gap-3 px-[2ch] py-4', className)}>
       <div className="flex items-center gap-[2ch]">
         <pre aria-hidden className="m-0 font-[inherit] leading-none whitespace-pre text-accent">
           {LOGO.join('\n')}
