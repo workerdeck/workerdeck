@@ -1595,6 +1595,14 @@ a stray required prop on either would break it silently. A registry also has no 
 sentinel to get wrong: the earlier shape returned `ReactNode | undefined`, where `null`, `false`
 and `''` all render nothing while passing `!== undefined`, so the natural
 `cond ? <Card/> : null` produced an approval nobody could answer.
+**Lead-created agents.** An `agent_create` request (bare or MCP-prefixed) draws
+`TerminalAgentCreatePrompt`, dispatched in `ApprovalPrompts` right after the shell proposal and headed by
+`permissionPromptModel` (`model.agent`, so the scrubber peek says "Create agent <name>?" too). The parsing lives in
+`lib/agent-create.ts`: profile, engine, model and effort on one line, the permission mode in the warning tone for
+`bypassPermissions`/`dontAsk`, the cwd, a temporary marker, and the first prompt folded after 12 lines. There is
+no edit: the proposal is already resolved server-side, so the card only allows or denies. A `temporary` agent
+carries a `temp` chip on `SessionItem`; promoting it ("Keep agent") is a host card action, a
+`PATCH /agents/:id { temporary: false }`, gated on `agent.temporary` because `sessionCardActions` has no entry for it.
 The two themes draw the same prompts from **one model each**, never two copies of the rules:
 `permissionPromptModel` (`lib/permission-prompt.ts`) owns the heading, the question line, the
 description and the three choices (a button label for the card, an option sentence for the
@@ -2470,7 +2478,8 @@ drawn under the card. The session header draws `AgentHeading` for an agent.
   (`useDiscardConfirmation`). The card menu reads `conversations(id)` when it opens, so Retry start
   (`retryConversationStart`) and Send again / Dismiss for an uncertain first message (`settlePendingPrompt`) are
   there for every session (`conversationRecovery`). Past agents in the New dropdown, Delete agent... (confirmed,
-  `expectedGeneration`).
+  `expectedGeneration`). A retired agent with a `handoff` (a temporary member that called `agent_done`) reads
+  "Done", with its summary, commits and open items under its row. A temporary member's card menu has Keep agent.
 
 ## `packages/cli`
 

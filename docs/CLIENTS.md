@@ -811,6 +811,11 @@ re-run on reload or they double-register.
   agents into the same pick. Delete agent... retires a named session (tombstone, then close); the card menu fetches the session's conversations
   when it opens (`conversationRecovery`), for Retry start (`retryConversationStart`) and Send again / Dismiss
   (`settlePendingPrompt`) on any session.
+- **Lead-created agents.** A temporary member's card offers **Keep Agent** (`keepAgent`, gated on `agent.temporary`
+  in `sessionActions`), a `PATCH { temporary: false }`. In Past agents a retired agent with a handoff reads "Done"
+  and its conversation pick starts with a **Handoff** item that opens `agentHandoffText` as an untitled markdown
+  document. The hidden-panel approval toast offers only Open and Deny for an `agent_create` card, so it is never
+  approved without its profile, permission mode and prompt on screen.
 
 ## `apps/embedded`
 
