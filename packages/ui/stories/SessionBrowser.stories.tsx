@@ -299,12 +299,22 @@ const MESH_ROWS = [
     statusLabel: { text: 'Syncing Notes', setAt: 1 },
     agent: agent('marlow', 'Marlow', { lead: 'desk:quill', team: 'Quill' }),
   } as never),
+  {
+    ...makeRow({
+      id: 'm6',
+      title: 'Nightly index',
+      status: 'idle',
+      agent: agent('tansy', 'Tansy', { lead: 'studio:ada', team: 'Ada' }),
+    } as never),
+    leadGateway: 'Studio',
+  },
   ...meshSessionRows(MESH, { hostId: 'local', hostName: 'local', local: true }),
 ]
 
 // Vera (Desk, online) and Ines (Studio, offline, drawn unavailable) are members of the local lead Atlas; Marlow is a
 // local member of Quill, a lead on Desk. Solo is exposed but in no team with this gateway, so it never draws. Drag a
-// local card onto Quill to join it; remote cards have no menu, no selection and no grip.
+// local card onto Quill to join it; remote cards have no menu, no selection and no grip. Tansy's lead runs on Studio,
+// which reports nothing while offline, so Tansy stays top-level with a "Lead unavailable" chip.
 function PairedTeams() {
   const [rows, setRows] = useState(MESH_ROWS)
   return (

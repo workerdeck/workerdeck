@@ -1,6 +1,6 @@
 import { Archive, Layers, Plug } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { DEFAULT_VIEW_CONFIG, splitArchived, splitArchivedProjects, type SessionRow } from '@workerdeck/protocol'
+import { DEFAULT_VIEW_CONFIG, localRows, splitArchived, splitArchivedProjects, type SessionRow } from '@workerdeck/protocol'
 import type { SidebarState, SidebarToHost, SurfaceTarget } from '../../src/bridge-protocol.ts'
 import type { AppHostMessage, Bridge } from '../bridge.ts'
 import { useGatewayClients } from '../gateway-clients.ts'
@@ -10,6 +10,8 @@ import {
   SessionFilters,
   SessionSearch,
   faceProjectOf,
+  teamMoveLead,
+  type MeshLinks,
   type SelectModifiers,
 } from '@workerdeck/ui'
 import { Empty, Key } from '../ui/Empty.tsx'
@@ -17,13 +19,16 @@ import { CardActions } from './CardActions.tsx'
 import { SubsetLine } from './SubsetLine.tsx'
 import { sessionMenuContext, teamLeadsFor } from '../../src/session-menu.ts'
 import { clearFilters, filterRows, normalizeViewConfig, subsetSummary, type ViewConfig } from '@workerdeck/protocol'
-import { buildProjects, buildRows } from '../../src/view-config.ts'
+import { buildListRows, buildProjects, buildRows } from '../../src/view-config.ts'
 
 type Persisted = { config?: ViewConfig }
 
 type RowMessage = Extract<SidebarToHost, { hostId: string; sessionId: string }>
 
 type RowExtra<K extends RowMessage['kind']> = Omit<Extract<RowMessage, { kind: K }>, 'kind' | 'hostId' | 'sessionId'>
+
+// A remote row is no session of this window, so VS Code's menu for one stays empty.
+const NO_MENU = { 'data-vscode-context': JSON.stringify({ preventDefaultContextMenuItems: true }) } as const
 
 // Stamped on #root by the host: the Archived Projects view runs this same app over the archived rows.
 const ARCHIVED = typeof document !== 'undefined' && document.getElementById('root')?.dataset.mode === 'archived'
@@ -101,10 +106,13 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
 
   const hosts = state?.hosts ?? []
   const scope = state?.scope
-  const rows = useMemo(() => {
-    const split = splitArchived(buildRows(state))
-    return ARCHIVED ? split.archived : split.active
-  }, [state])
+  const rows = useMemo(() => (ARCHIVED ? splitArchived(buildRows(state)).archived : splitArchived(buildListRows(state)).active), [state])
+  const held = useMemo(() => localRows(rows), [rows])
+  const mesh = state?.mesh
+  const meshLinks = useCallback<MeshLinks>(
+    (hostId, gatewayId) => mesh?.[hostId]?.pairs.find((pair) => pair.gatewayId === gatewayId)?.link,
+    [mesh],
+  )
   const projects = useMemo(() => {
     const split = splitArchivedProjects(buildProjects(state))
     return ARCHIVED ? split.archived : split.active
@@ -112,7 +120,7 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
   const gateways = useMemo(() => hosts.map((host) => ({ id: host.id, name: host.name })), [hosts])
   const filtered = useMemo(() => filterRows(rows, config, scope), [rows, config, scope])
   const connected = hosts.filter((h) => h.probe === 'connected')
-  const subset = subsetSummary(config, scope, filtered.length, rows.length)
+  const subset = subsetSummary(config, scope, localRows(filtered).length, held.length)
   const selected = state?.selected
   const isActive = (row: SessionRow) => selected?.hostId === row.hostId && selected.sessionId === row.info.id
   const avatarInfo = avatarFor ? state?.sessions[avatarFor.hostId]?.find((s) => s.id === avatarFor.sessionId) : undefined
@@ -150,7 +158,7 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
             }}
             className="fixed top-1 right-1 z-50 max-h-[calc(100vh-0.5rem)] w-[min(20rem,calc(100vw-0.5rem))] overflow-y-auto rounded-md border border-border bg-surface p-2 shadow-(--shadow-lg)"
           >
-            <SessionFilters config={config} onConfigChange={setConfig} rows={rows} scope={scope} gateways={gateways} />
+            <SessionFilters config={config} onConfigChange={setConfig} rows={held} scope={scope} gateways={gateways} />
           </div>
         </>
       ) : null}
@@ -188,12 +196,16 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
             rowActions={(row) => (
               <CardActions inEditor={state?.open?.[`${row.hostId}:${row.info.id}`] === 'editor'} />
             )}
-            rowAttributes={(row) => ({
-              'data-vscode-context': sessionMenuContext(row.info, row.hostId, {
-                surface: state?.open?.[`${row.hostId}:${row.info.id}`] === 'editor' ? 'editor' : 'panel',
-                hasLeads: teamLeadsFor(state?.sessions[row.hostId] ?? [], row.info).length > 0,
-              }),
-            })}
+            rowAttributes={(row) =>
+              row.remote
+                ? NO_MENU
+                : {
+                    'data-vscode-context': sessionMenuContext(row.info, row.hostId, {
+                      surface: state?.open?.[`${row.hostId}:${row.info.id}`] === 'editor' ? 'editor' : 'panel',
+                      hasLeads: teamLeadsFor(state?.sessions[row.hostId] ?? [], row.info).length > 0,
+                    }),
+                  }
+            }
             onSelect={(row, modifiers) => postRow('wd-select-session', row, { target: targetOf(modifiers) })}
             onSelectSubagent={(row, subagentToolUseId) => postRow('wd-select-session', row, { subagentToolUseId })}
             onSelectTask={(row, task) => postRow('wd-select-session', row, { revealToolUseId: task.toolUseId })}
@@ -207,14 +219,19 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
             onTeamMove={
               ARCHIVED
                 ? undefined
-                : (move) =>
+                : (move) => {
+                    const away = move.lead && (move.lead.remote || move.lead.hostId !== move.row.hostId)
+                    const leadAgentId = away ? teamMoveLead(move) : undefined
                     postRow('wd-team-move', move.row, {
                       leadSessionId: move.lead?.info.id ?? null,
                       ...(move.lead && move.lead.hostId !== move.row.hostId ? { leadHostId: move.lead.hostId } : {}),
+                      ...(leadAgentId ? { leadAgentId } : {}),
                       order: move.order,
                       siblings: move.siblings?.map((s) => ({ hostId: s.row.hostId, sessionId: s.row.info.id, order: s.order })),
                     })
+                  }
             }
+            meshLinks={meshLinks}
             onCreateInGroup={ARCHIVED ? undefined : (ref) => bridge.post({ kind: 'wd-new-agent', hostId: ref.hostId, cwd: ref.root || undefined })}
             onArchiveGroup={(ref, archived) =>
               bridge.post({ kind: 'wd-archive-project', hostId: ref.hostId, root: ref.root, archived })

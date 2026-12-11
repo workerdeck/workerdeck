@@ -406,6 +406,13 @@ palette). Pairing asks for the link in a **password input box** and posts it hos
 holds the other gateway's key, never crosses the bridge or lands in a setting. A row whose mesh name differs
 from the local label shows `as <name>`, which is what Rename changes.
 
+**The Agents list reads the mesh on its own.** `SessionsModel` reads `meshPairs` and `meshRows` beside the
+session poll (never inside it, and at most every 5 s) and sends them as `SidebarState.mesh`; a pair made,
+dropped or renamed in the Gateways view clears that cache. The webview draws `buildListRows` (the remote rows
+included) and everything that acts takes `buildRows`. A remote row carries an empty `data-vscode-context`, so
+it has no menu. A drop onto a lead elsewhere sends `leadAgentId` (`gatewayId:agentId`) on `wd-team-move`, and
+the host plans the move against the mover's gateway alone. **Add to team...** still lists local leads only.
+
 ### Creating a session, the poll & the `+` rule
 
 Creating a session is a native multi-step QuickPick

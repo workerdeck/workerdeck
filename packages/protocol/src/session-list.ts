@@ -1,8 +1,8 @@
 import { goalCardText } from './goal.ts'
 import { projectKey, projectRoot, SHELL_PROMOTE_MS } from './index.ts'
 import type { ProjectEntry, ProjectRef, SessionInfo, ShellInfo, SubagentInfo } from './index.ts'
-import { splitQualified } from './mesh.ts'
-import type { MeshRow } from './mesh.ts'
+import { gatewayLabel, splitQualified } from './mesh.ts'
+import type { MeshPairInfo, MeshRow } from './mesh.ts'
 
 export type SessionState = 'attention' | 'working' | 'idle' | 'ended'
 
@@ -185,6 +185,8 @@ export type SessionRow = {
   // A session on a paired gateway (`meshSessionRows`): `hostId` is the gateway that reported it and nothing here can
   // act on it. Drawn only inside a team that reaches a session this client holds.
   remote?: RemoteGateway
+  // The paired gateway this member's lead runs on. A card draws it only while the lead itself is not in the list.
+  leadGateway?: string
 }
 
 export type RemoteGateway = { gateway: string; online: boolean }
@@ -229,6 +231,30 @@ export function meshSessionRows(mesh: readonly MeshRow[], host: MeshHost, held: 
       },
     ]
   })
+}
+
+// What one gateway reports of its mesh; `gatewayId` is its own id.
+export type MeshReport = { gatewayId?: string; pairs: ReadonlyArray<Pick<MeshPairInfo, 'gatewayId' | 'name'>>; rows: readonly MeshRow[] }
+
+// The list a client draws: its own rows, each stamped with what its gateway's mesh says about it, then the rows the
+// paired gateways reported. `mesh` is keyed by host id.
+export function meshListRows(
+  rows: readonly SessionRow[],
+  hosts: readonly MeshHost[],
+  mesh: Readonly<Record<string, MeshReport | undefined>>,
+): SessionRow[] {
+  const held = new Set(hosts.flatMap((host) => mesh[host.hostId]?.gatewayId ?? []))
+  const stamped = rows.map((row) => {
+    const own = mesh[row.hostId]
+    const far = splitQualified(row.info.agent?.lead ?? '')
+    if (!own || (own.gatewayId === undefined && !far)) {
+      return row
+    }
+    const pair = far && own.pairs.find((other) => other.gatewayId === far.gatewayId)
+    const leadGateway = far && (pair ? gatewayLabel(pair.name, pair.gatewayId, own.pairs) : far.gatewayId)
+    return { ...row, ...(own.gatewayId !== undefined ? { gatewayId: own.gatewayId } : {}), ...(leadGateway ? { leadGateway } : {}) }
+  })
+  return [...stamped, ...hosts.flatMap((host) => meshSessionRows(mesh[host.hostId]?.rows ?? [], host, held))]
 }
 
 export function localRows<T extends Pick<SessionRow, 'remote'>>(rows: readonly T[]): T[] {

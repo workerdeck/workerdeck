@@ -8,13 +8,16 @@ import { probeFailure } from './gateway.ts'
 import { HostSnapshots } from './host-snapshots.ts'
 import type { GatewayRow } from './host/status-item.ts'
 import type { WorkerDeckClient } from '@workerdeck/client'
-import type { SidebarState, WireHost } from './bridge-protocol.ts'
+import type { SidebarState, WireHost, WireMesh } from './bridge-protocol.ts'
 import { workspaceScope } from './workspace-scope.ts'
 
 type HostSnapshot = { probe: 'connected'; sessions: SessionInfo[]; projects: ProjectEntry[] } | { probe: 'unauthorized' } | { probe: 'unreachable' }
 
+type MeshRead = { at: number; mesh?: WireMesh; loading?: true }
+
 const POLL_IDLE_MS = 5000
 const POLL_BUSY_MS = 1200
+const MESH_REFRESH_MS = 5000
 
 export class SessionsModel implements vscode.Disposable {
   readonly #store: HostStore
@@ -30,6 +33,7 @@ export class SessionsModel implements vscode.Disposable {
 
   #unseen: ((sessions: SidebarState['sessions']) => Record<string, number>) | undefined
   #open: Record<string, 'editor'> = {}
+  readonly #mesh = new Map<string, MeshRead>()
 
   constructor(store: HostStore) {
     this.#store = store
@@ -37,9 +41,15 @@ export class SessionsModel implements vscode.Disposable {
       load: (host, client) => this.#snapshotOf(host, client),
       silent: { probe: 'unreachable' },
       landed: () => this.#onDidChange.fire(),
-      forget: forgetLocality,
+      forget: (hostId) => {
+        forgetLocality(hostId)
+        this.#mesh.delete(hostId)
+      },
     })
-    store.onDidChange(() => void this.refresh())
+    store.onDidChange(() => {
+      this.#mesh.clear()
+      void this.refresh()
+    })
     this.#folders = vscode.workspace.onDidChangeWorkspaceFolders(() => this.#onDidChange.fire())
   }
 
@@ -167,10 +177,46 @@ export class SessionsModel implements vscode.Disposable {
       // Warms the cache the sidebar reads synchronously; a reachable gateway is the only one
       // that can answer, and a failure just leaves the previous answer standing.
       void refreshLocality(this.#store, host)
+      this.#readMesh(host.id, client)
       return { probe: 'connected', sessions, projects }
     } catch (err) {
       return { probe: probeFailure(err) }
     }
+  }
+
+  // Beside the session poll, never in it: the gateway's fan-out may wait on a slow pair. Read at most every
+  // MESH_REFRESH_MS. A gateway that refuses (no mesh routes, no operator) reports none; one that did not answer keeps
+  // its last good answer, so a blip does not break up its teams.
+  #readMesh(hostId: string, client: WorkerDeckClient): void {
+    const last = this.#mesh.get(hostId)
+    if (last && (last.loading || Date.now() - last.at < MESH_REFRESH_MS)) {
+      return
+    }
+    const read: MeshRead = { at: Date.now(), mesh: last?.mesh, loading: true }
+    this.#mesh.set(hostId, read)
+    void Promise.all([client.meshPairs(), client.meshRows()])
+      .then(
+        ([own, reported]): WireMesh | undefined => ({ gatewayId: own.gatewayId, pairs: own.pairs, rows: reported.rows }),
+        (err: unknown) => {
+          const status = (err as { status?: unknown }).status
+          return typeof status === 'number' && status < 500 ? undefined : read.mesh
+        },
+      )
+      .then((mesh) => {
+        if (this.#mesh.get(hostId) !== read) {
+          return
+        }
+        const changed = JSON.stringify(mesh) !== JSON.stringify(read.mesh)
+        this.#mesh.set(hostId, { at: Date.now(), mesh })
+        if (changed) {
+          this.#onDidChange.fire()
+        }
+      })
+  }
+
+  // Forgets the cached read, so the next refresh asks again: a pair made or dropped shows at once.
+  meshChanged(): void {
+    this.#mesh.clear()
   }
 
   sessionsOf(hostId: string): SessionInfo[] {
@@ -211,6 +257,7 @@ export class SessionsModel implements vscode.Disposable {
     const hosts: WireHost[] = []
     const sessions: SidebarState['sessions'] = {}
     const projects: NonNullable<SidebarState['projects']> = {}
+    const mesh: NonNullable<SidebarState['mesh']> = {}
     for (const host of this.#store.all()) {
       const base = apiUrl(host)
       if (!base) {
@@ -232,9 +279,13 @@ export class SessionsModel implements vscode.Disposable {
       if (snap?.probe === 'connected') {
         sessions[host.id] = snap.sessions
         projects[host.id] = snap.projects
+        const own = this.#mesh.get(host.id)?.mesh
+        if (own) {
+          mesh[host.id] = own
+        }
       }
     }
-    return { hosts, sessions, projects, selected: this.#selected, scope, unseen: this.#unseen?.(sessions), open: this.#open }
+    return { hosts, sessions, projects, mesh, selected: this.#selected, scope, unseen: this.#unseen?.(sessions), open: this.#open }
   }
 
   setUnseenProvider(provider: (sessions: SidebarState['sessions']) => Record<string, number>): void {

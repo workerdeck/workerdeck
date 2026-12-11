@@ -2044,7 +2044,9 @@ Paired gateways (MESH.md 5.3/5.4): `gateway.json` holds the identity, `mesh.json
   first held member's project) and drops every other one. `SessionBrowser` gives it no selection,
   menu, rename or grip; anything that acts on rows takes `localRows`. A client that lists the paired
   gateway itself passes its id in `held`: the copy is left out and a `gatewayId:agentId` lead resolves
-  to the row it holds (`SessionRow.gatewayId`, stamped from `meshPairs().gatewayId`).
+  to the row it holds (`SessionRow.gatewayId`, stamped from `meshPairs().gatewayId`). Both clients build
+  the list with `meshListRows`, which also stamps `leadGateway` on a member of a remote lead: an
+  offline gateway reports no lead row, so the member stays top-level and its card says whose it is.
 - **A cross-gateway drop asks the mover's gateway only.** `teamDropRefusal` allows it where
   `MeshLinks` says the mover's gateway is paired with the lead's and the link is `online`;
   `teamMoveLead` names the lead `gatewayId:agentId`, and the host passes the mover's own `hostId` as

@@ -124,6 +124,10 @@ export function activate(context: vscode.ExtensionContext): void {
     refresh: () => model.refresh(),
     setWatching: (watching) => model.setWatching(GatewaysViewProvider.viewId, watching),
     edit: (hostId) => editGateway(gatewayFlow, hostId),
+    meshChanged: () => {
+      model.meshChanged()
+      void model.refresh()
+    },
     client: async (hostId) => {
       const host = store.get(hostId)
       return host && (await clientFor(store, host))

@@ -11,6 +11,8 @@ export type GatewaysFeed = {
   setWatching: (watching: boolean) => void
   edit: (hostId: string) => Promise<void>
   client: (hostId: string) => Promise<WorkerDeckClient | undefined>
+  // A pair was made or dropped, or the gateway renamed: the session list reads its mesh again.
+  meshChanged: () => void
 }
 
 type MenuContext = { hostId?: string; gatewayId?: string }
@@ -134,6 +136,7 @@ export class GatewaysViewProvider extends WebviewViewHost<GatewaysToHost, HostTo
 
   async #afterMeshChange(): Promise<void> {
     this.#meshAt = 0
+    this.#feed.meshChanged()
     await this.#refreshMesh()
   }
 

@@ -1,6 +1,8 @@
 import type {
   CatchUpFrom,
+  MeshPairInfo,
   MeshPairsResponse,
+  MeshRow,
   PermissionMode,
   ScopeRoot,
   ProjectEntry,
@@ -51,7 +53,11 @@ export type SidebarState = {
   unseen?: Record<string, number>
   // `host:session` keys of the sessions an editor tab holds.
   open?: Record<string, 'editor'>
+  // What each connected gateway reports of its mesh, absent for one without the mesh routes.
+  mesh?: Record<string, WireMesh>
 }
+
+export type WireMesh = { gatewayId: string; pairs: MeshPairInfo[]; rows: MeshRow[] }
 
 // What a session tab persists across a window reload (`bridge.setState`), read back by the panel serializer.
 export type SurfaceState = { hostId: string; sessionId: string; cwd?: string; conversation?: number }
@@ -212,6 +218,8 @@ export type SidebarToHost =
       // The lead's session, or null to leave the team. `leadHostId` is set when the lead lives on another gateway.
       leadSessionId: string | null
       leadHostId?: string
+      // `gatewayId:agentId` when the mover's own gateway has to ask the lead's: the lead is a remote row, or on another host.
+      leadAgentId?: string
       order?: number
       siblings?: { hostId?: string; sessionId: string; order: number }[]
     }

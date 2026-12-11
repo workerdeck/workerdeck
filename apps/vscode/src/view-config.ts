@@ -1,4 +1,4 @@
-import { sessionState } from '@workerdeck/protocol'
+import { meshListRows, sessionState } from '@workerdeck/protocol'
 import type { HostProject, SessionRow } from '@workerdeck/protocol'
 import type { SidebarState } from './bridge-protocol.ts'
 
@@ -21,6 +21,15 @@ export function buildRows(state: SidebarState | undefined): SessionRow[] {
     }
   }
   return rows
+}
+
+// What the list draws: `buildRows` plus the rows paired gateways reported. Everything that acts on a row takes `buildRows`.
+export function buildListRows(state: SidebarState | undefined): SessionRow[] {
+  if (!state) {
+    return []
+  }
+  const hosts = state.hosts.map((host) => ({ hostId: host.id, hostName: host.name, local: host.local }))
+  return meshListRows(buildRows(state), hosts, state.mesh ?? {})
 }
 
 export function buildProjects(state: SidebarState | undefined): HostProject[] {

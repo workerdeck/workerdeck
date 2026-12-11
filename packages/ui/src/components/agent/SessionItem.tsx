@@ -227,6 +227,7 @@ export function SessionItem({
           {model ? <ModelBadge engine={engine} model={info.model} name={model} className="text-label" /> : null}
           <WorktreeChip worktree={info.worktree} />
           {remote ? <GatewayChip remote={remote} /> : null}
+          {variant === 'card' && row.leadGateway ? <AwayLeadChip team={agent?.team} gateway={row.leadGateway} /> : null}
           {isEditing ? null : unavailable ? (
             <span className="min-w-0 truncate text-label tracking-[-0.005em] text-fg-4">Unavailable</span>
           ) : line ? (
@@ -271,6 +272,20 @@ function GatewayChip({ remote }: { remote: RemoteGateway }) {
     >
       <Icon className="size-3 shrink-0" />
       <span className="truncate">{remote.gateway}</span>
+    </span>
+  )
+}
+
+// A member whose lead runs on a paired gateway that is not answering: it draws on its own and says whose it is.
+function AwayLeadChip({ team, gateway }: { team: string | undefined; gateway: string }) {
+  return (
+    <span
+      data-slot="away-lead-chip"
+      title={`Member of ${team ?? 'a team'} on ${gateway}, which is not reachable`}
+      className="flex max-w-32 shrink-0 items-center gap-1 rounded-[3px] border border-border px-1 text-label leading-4 text-fg-4"
+    >
+      <Unplug className="size-3 shrink-0" />
+      <span className="truncate">Lead unavailable · {gateway}</span>
     </span>
   )
 }

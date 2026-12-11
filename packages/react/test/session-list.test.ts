@@ -41,6 +41,7 @@ import {
   filterProjects,
   splitArchivedProjects,
   meshSessionRows,
+  meshListRows,
   localRows,
 } from '@workerdeck/protocol'
 import type { HostProject, MeshRow, SessionInfo, SessionRow, ShellInfo, SubagentInfo, ViewConfig, WorkspaceScope } from '@workerdeck/protocol'
@@ -804,6 +805,31 @@ describe('rows from paired gateways', () => {
     expect(groupRows(rows, DEFAULT_VIEW_CONFIG).flatMap((g) => g.rows.map((r) => r.info.id))).toEqual(['s-atlas'])
     expect(projectsOf(rows).map((p) => p.label)).toEqual(['alpha'])
     expect(localRows(rows)).toEqual([atlas])
+  })
+
+  it('builds the drawn list from what each gateway reports of its mesh', () => {
+    const report = { gatewayId: 'mac-gw', pairs: [{ gatewayId: 'desk', name: 'Desk' }], rows: [vera, orbit] }
+    const rows = meshListRows([atlas, pip], [HOST], { mac: report })
+    expect(rows.map((r) => [r.info.id, r.gatewayId, r.leadGateway])).toEqual([
+      ['s-atlas', 'mac-gw', undefined],
+      ['s-pip', 'mac-gw', 'Desk'],
+      ['desk:s-vera', 'desk', undefined],
+      ['desk:s-orbit', 'desk', undefined],
+    ])
+    expect(meshListRows([atlas, pip], [HOST], {})).toEqual([atlas, pip])
+  })
+
+  it('keeps a member top-level, naming the gateway, while its remote lead is not reported', () => {
+    const clash = [
+      { gatewayId: 'desk', name: 'Desk' },
+      { gatewayId: 'dusk', name: 'desk' },
+    ]
+    const rows = meshListRows([atlas, pip], [HOST], { mac: { gatewayId: 'mac-gw', pairs: clash, rows: [] } })
+    const groups = groupRows(rows, DEFAULT_VIEW_CONFIG)
+    expect(groups.map((g) => g.rows.map((r) => [r.info.id, r.leadGateway]))).toEqual([[['s-atlas', undefined]], [['s-pip', 'Desk (desk)']]])
+    const unpaired = meshListRows([pip], [HOST], { mac: { pairs: [], rows: [] } })
+    expect(unpaired[0]).toMatchObject({ leadGateway: 'desk' })
+    expect(unpaired[0]).not.toHaveProperty('gatewayId')
   })
 
   it('resolves a lead on a gateway the client lists to the row it holds', () => {

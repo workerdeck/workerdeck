@@ -14,6 +14,7 @@ import {
   projectRefOf,
   splitArchived,
   splitArchivedProjects,
+  splitQualified,
   type SessionInfo,
   type StatusLabelInput,
   EXPOSURE_LABELS,
@@ -735,30 +736,32 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
 
   async #teamMove(msg: Extract<SidebarToHost, { kind: 'wd-team-move' }>): Promise<void> {
     const leadHostId = msg.leadHostId ?? msg.hostId
+    const away = msg.leadAgentId !== undefined && splitQualified(msg.leadAgentId) ? msg.leadAgentId : undefined
     await this.#moveIntoTeam(
       { hostId: msg.hostId, sessionId: msg.sessionId },
-      msg.leadSessionId === null ? null : { hostId: leadHostId, sessionId: msg.leadSessionId },
+      msg.leadSessionId === null ? null : away ? { agentId: away } : { hostId: leadHostId, sessionId: msg.leadSessionId },
       { order: msg.order, siblings: msg.siblings },
     )
   }
 
   // One path for a drag and the `Add to team` item: reports what the move left
-  // behind (a kept adoption, an unsaved order).
+  // behind (a kept adoption, an unsaved order). A lead named by `agentId` (`gatewayId:agentId`) runs on a paired
+  // gateway: the mover's own gateway asks it, so the plan names the mover's host for both.
   async #moveIntoTeam(
     mover: { hostId: string; sessionId: string },
-    leadAt: { hostId: string; sessionId: string } | null,
+    leadAt: { hostId: string; sessionId: string } | { agentId: string } | null,
     placement: { order?: number; siblings?: Array<{ hostId?: string; sessionId: string; order: number }> } = {},
   ): Promise<void> {
     const sessionOn = (hostId: string, sessionId: string) => this.#model.sessionsOf(hostId).find((s) => s.id === sessionId)
     const moverInfo = sessionOn(mover.hostId, mover.sessionId)
-    const leadInfo = leadAt === null ? null : sessionOn(leadAt.hostId, leadAt.sessionId)
-    const lead = leadInfo === null ? null : leadInfo?.agent?.id
-    if (!moverInfo || lead === undefined || leadInfo === undefined) {
+    const leadHostId = leadAt === null || 'agentId' in leadAt ? mover.hostId : leadAt.hostId
+    const lead = leadAt === null ? null : 'agentId' in leadAt ? leadAt.agentId : sessionOn(leadAt.hostId, leadAt.sessionId)?.agent?.id
+    if (!moverInfo || lead === undefined) {
       return
     }
     const hostIds = new Set([
       mover.hostId,
-      ...(leadAt ? [leadAt.hostId] : []),
+      leadHostId,
       ...(placement.siblings ?? []).map((s) => s.hostId ?? mover.hostId),
     ])
     const clients = new Map<string, WorkerDeckClient>()
@@ -771,7 +774,7 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
     }
     const plan: TeamMovePlan = {
       mover: { hostId: mover.hostId, sessionId: mover.sessionId, agentId: moverInfo.agent?.id },
-      lead: lead && leadAt ? { hostId: leadAt.hostId, agentId: lead } : null,
+      lead: lead ? { hostId: leadHostId, agentId: lead } : null,
       order: placement.order,
       siblings: (placement.siblings ?? []).flatMap((s) => {
         const hostId = s.hostId ?? mover.hostId

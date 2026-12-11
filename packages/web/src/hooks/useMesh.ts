@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import {
   errorMessage,
-  meshSessionRows,
+  meshListRows,
   type GatewayIdentityResponse,
   type MeshLinkState,
   type MeshPairInfo,
@@ -78,17 +78,12 @@ export function meshLink(mesh: MeshState, hostId: string, gatewayId: string): Me
   return mesh[hostId]?.pairs.find((pair) => pair.gatewayId === gatewayId)?.link
 }
 
-// The rows the list draws: each held row stamped with its gateway's mesh id, then the rows paired gateways reported.
 export function useMeshRows(rows: SessionRow[], snapshots: HostSnapshot[], mesh: MeshState): SessionRow[] {
   return useMemo(() => {
-    const held = new Set(snapshots.flatMap(({ host }) => mesh[host.id]?.identity?.gatewayId ?? []))
-    const stamped = rows.map((row) => {
-      const gatewayId = mesh[row.hostId]?.identity?.gatewayId
-      return gatewayId === undefined ? row : { ...row, gatewayId }
-    })
-    const remote = snapshots.flatMap(({ host }) =>
-      meshSessionRows(mesh[host.id]?.rows ?? [], { hostId: host.id, hostName: host.name, local: isLocal(host) }, held),
+    const hosts = snapshots.map(({ host }) => ({ hostId: host.id, hostName: host.name, local: isLocal(host) }))
+    const reported = Object.fromEntries(
+      Object.entries(mesh).map(([hostId, own]) => [hostId, { gatewayId: own.identity?.gatewayId, pairs: own.pairs, rows: own.rows }]),
     )
-    return [...stamped, ...remote]
+    return meshListRows(rows, hosts, reported)
   }, [rows, snapshots, mesh])
 }
