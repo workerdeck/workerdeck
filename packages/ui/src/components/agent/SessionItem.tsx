@@ -185,7 +185,6 @@ export function SessionItem({
       data-active={active || undefined}
       data-asleep={info.engineAsleep || undefined}
       data-remote={remote ? (unavailable ? 'offline' : 'online') : undefined}
-      aria-disabled={remote ? true : undefined}
       title={remote ? remoteTitle(remote) : info.engineAsleep ? 'Asleep, wakes on your next message' : undefined}
       role="button"
       tabIndex={0}
@@ -282,10 +281,10 @@ function AwayLeadChip({ team, gateway }: { team: string | undefined; gateway: st
     <span
       data-slot="away-lead-chip"
       title={`Member of ${team ?? 'a team'} on ${gateway}, which is not reachable`}
-      className="flex max-w-32 shrink-0 items-center gap-1 rounded-[3px] border border-border px-1 text-label leading-4 text-fg-4"
+      className="flex shrink-0 items-center gap-1 rounded-[3px] border border-border px-1 text-label leading-4 whitespace-nowrap text-fg-4"
     >
       <Unplug className="size-3 shrink-0" />
-      <span className="truncate">Lead unavailable · {gateway}</span>
+      Lead unavailable
     </span>
   )
 }

@@ -589,6 +589,15 @@ describe('teamView', () => {
   }
   const ids = (rows: SessionRow[]) => rows.map((r) => r.info.id)
 
+  it('always draws a held member under a remote lead, and keeps the quiet remote ones in the tray', () => {
+    const far = { gateway: 'Desk', online: true }
+    const guest = { ...member('desk:s-fern'), remote: far }
+    const visiting: SessionRow = { ...lead, remote: far, members: [quiet, guest] }
+    const view = teamView(visiting, config(), undefined)
+    expect(ids(view.shown)).toEqual(['s-quiet'])
+    expect(ids(view.tray)).toEqual(['desk:s-fern'])
+  })
+
   it('shows members that need a person first, then working ones, in Auto; unread and idle members sit in the tray', () => {
     const view = teamView(lead, DEFAULT_VIEW_CONFIG, undefined)
     expect(view.expanded).toBe(false)

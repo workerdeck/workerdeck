@@ -678,7 +678,8 @@ export type TeamView = { expanded: boolean; shown: SessionRow[]; tray: SessionRo
 
 // Auto draws a member that needs a person (`attentionOf`), runs a turn, is pinned or is selected; the rest sit in the lead's
 // tray. An expanded team, or one under a search or facet filter, draws every member. Either way a member that needs a
-// person draws first, and goes back to its place once it no longer does.
+// person draws first, and goes back to its place once it no longer does. Under a remote lead a held member always draws:
+// the lead is a guest here, and a person's own agent must not fold away behind it.
 export function teamView(lead: SessionRow, config: ViewConfig, selected: string | undefined): TeamView {
   const members = lead.members ?? []
   const expanded = isTeamExpanded(config, lead)
@@ -687,9 +688,11 @@ export function teamView(lead: SessionRow, config: ViewConfig, selected: string 
   }
   const shown: SessionRow[] = []
   const tray: SessionRow[] = []
+  const guest = lead.remote !== undefined
   for (const member of members) {
     const state = listState(member)
-    const auto = state === 'attention' || state === 'working' || sessionKey(member) === selected || isMemberPinned(config, member)
+    const own = guest && !member.remote
+    const auto = own || state === 'attention' || state === 'working' || sessionKey(member) === selected || isMemberPinned(config, member)
     ;(auto ? shown : tray).push(member)
   }
   return { expanded, shown: attentionFirst(shown), tray }
