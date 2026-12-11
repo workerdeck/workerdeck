@@ -189,7 +189,8 @@ export type SessionRow = {
   leadGateway?: string
 }
 
-export type RemoteGateway = { gateway: string; online: boolean }
+// `unpaired`: the gateway is no longer paired with the one that reported the row, so it is unavailable, not just offline.
+export type RemoteGateway = { gateway: string; online: boolean; unpaired?: true }
 
 export type MeshHost = Pick<SessionRow, 'hostId' | 'hostName' | 'local'>
 
@@ -227,7 +228,7 @@ export function meshSessionRows(mesh: readonly MeshRow[], host: MeshHost, held: 
         info,
         unseen: 0,
         gatewayId: row.gatewayId,
-        remote: { gateway: row.gateway, online: row.online },
+        remote: { gateway: row.gateway, online: row.online, ...(row.unpaired ? { unpaired: true } : {}) },
       },
     ]
   })
@@ -247,11 +248,14 @@ export function meshListRows(
   const stamped = rows.map((row) => {
     const own = mesh[row.hostId]
     const far = splitQualified(row.info.agent?.lead ?? '')
-    if (!own || (own.gatewayId === undefined && !far)) {
+    if (!own) {
+      return far && row.info.agent?.leadGateway ? { ...row, leadGateway: row.info.agent.leadGateway } : row
+    }
+    if (own.gatewayId === undefined && !far) {
       return row
     }
     const pair = far && own.pairs.find((other) => other.gatewayId === far.gatewayId)
-    const leadGateway = far && (pair ? gatewayLabel(pair.name, pair.gatewayId, own.pairs) : far.gatewayId)
+    const leadGateway = far && (pair ? gatewayLabel(pair.name, pair.gatewayId, own.pairs) : (row.info.agent?.leadGateway ?? far.gatewayId))
     return { ...row, ...(own.gatewayId !== undefined ? { gatewayId: own.gatewayId } : {}), ...(leadGateway ? { leadGateway } : {}) }
   })
   return [...stamped, ...hosts.flatMap((host) => meshSessionRows(mesh[host.hostId]?.rows ?? [], host, held))]

@@ -839,6 +839,17 @@ describe('rows from paired gateways', () => {
     const unpaired = meshListRows([pip], [HOST], { mac: { pairs: [], rows: [] } })
     expect(unpaired[0]).toMatchObject({ leadGateway: 'desk' })
     expect(unpaired[0]).not.toHaveProperty('gatewayId')
+    const named = { ...pip, info: { ...pip.info, agent: { ...pip.info.agent!, leadGateway: 'Desk' } } }
+    expect(meshListRows([named], [HOST], { mac: { pairs: [], rows: [] } })[0]).toMatchObject({ leadGateway: 'Desk' })
+    expect(meshListRows([named], [HOST], {})[0]).toMatchObject({ leadGateway: 'Desk' })
+    expect(meshListRows([named], [HOST], { mac: { pairs: [{ gatewayId: 'desk', name: 'Studio' }], rows: [] } })[0]).toMatchObject({
+      leadGateway: 'Studio',
+    })
+    expect(meshSessionRows([{ ...vera, online: false, unpaired: true }], HOST)[0]!.remote).toEqual({
+      gateway: 'Desk',
+      online: false,
+      unpaired: true,
+    })
   })
 
   it('resolves a lead on a gateway the client lists to the row it holds', () => {

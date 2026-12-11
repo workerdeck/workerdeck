@@ -61,6 +61,7 @@ describe('teamDropRefusal', () => {
     expect(teamDropRefusal(pip, lead)).toBeUndefined()
     expect(teamMoveLead({ row: pip, lead })).toBe('gw-desk:a-far')
     expect(teamDropRefusal(pip, { ...lead, remote: { gateway: 'Desk', online: false } })).toBe('Desk is offline')
+    expect(teamDropRefusal(pip, { ...lead, remote: { gateway: 'Desk', online: false, unpaired: true } })).toBe('Desk is unavailable')
     const visitor = row('gw-desk:vera', { id: 'gw-desk:a-vera', name: 'vera' }, { gatewayId: 'gw-desk', remote: online })
     expect(teamDropRefusal(visitor, row('atlas', { leads: true }))).toBe('vera runs on Desk; move it from there')
   })

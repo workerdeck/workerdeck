@@ -425,6 +425,37 @@ describe('mesh: review regressions', () => {
     spy.mockRestore()
   })
 
+  it('keeps both gateway names on a team edge after the pair is gone, and drops them with the edge', async () => {
+    const [a, b] = await paired()
+    const lead = await agent(b, 'Lead')
+    const member = await agent(a, 'Member')
+    const joined = await call<AgentResponse>(a, `/agents/${member.id}`, 'PATCH', { lead: `bbbb:${lead.id}` })
+    expect(joined.body.agent.remoteLead).toEqual({ gateway: 'BBBB', name: 'Lead' })
+    expect((await agentInfo(b, lead.id)).remoteMembers).toMatchObject([{ gatewayId: 'aaaa', gateway: 'AAAA' }])
+
+    expect((await call(a, '/mesh/pairs/bbbb', 'DELETE')).status).toBe(200)
+    await until(() => b.pairs.list().length === 0, 'the far side to unpair')
+    const rows = (await call<MeshRowsResponse>(b, '/mesh/rows')).body.rows
+    expect(rows).toMatchObject([{ gatewayId: 'aaaa', gateway: 'AAAA', online: false, unpaired: true, session: { gateway: 'AAAA' } }])
+    const listed = (await call<{ sessions: Array<{ id: string; agent?: AgentInfo & { team?: string; leadGateway?: string } }> }>(a, '/sessions')).body
+    expect(listed.sessions.find((s) => s.id === member.id)?.agent).toMatchObject({ lead: `bbbb:${lead.id}`, team: 'Lead', leadGateway: 'BBBB' })
+
+    const left = await call<AgentResponse>(a, `/agents/${member.id}`, 'PATCH', { lead: null })
+    expect(left.body.agent.remoteLead).toBeUndefined()
+  })
+
+  it('draws a paired gateway that is only offline without the unpaired mark', async () => {
+    const [a, b] = await paired()
+    const lead = await agent(b, 'Lead')
+    const member = await agent(a, 'Member')
+    await call(a, `/agents/${member.id}`, 'PATCH', { lead: `bbbb:${lead.id}` })
+    const spy = vi.spyOn(b.server.mesh!, 'rows').mockResolvedValue([])
+    const rows = (await call<MeshRowsResponse>(b, '/mesh/rows')).body.rows
+    expect(rows).toMatchObject([{ gatewayId: 'aaaa', gateway: 'AAAA', online: false }])
+    expect(rows[0]).not.toHaveProperty('unpaired')
+    spy.mockRestore()
+  })
+
   it('deduplicates online and unavailable member rows by agent id', async () => {
     const [a, b] = await paired()
     const lead = await agent(b, 'Lead')

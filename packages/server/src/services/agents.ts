@@ -403,6 +403,7 @@ export class AgentService {
     if (patch.lead === null) {
       delete next.lead
       delete next.leadOp
+      delete next.remoteLead
     } else if (patch.lead !== undefined) {
       if (typeof patch.lead !== 'string') {
         return { status: 400, error: 'lead must be an agent id or null' }
@@ -413,6 +414,7 @@ export class AgentService {
       }
       next.lead = patch.lead
       delete next.leadOp
+      delete next.remoteLead
     }
     if (patch.exposure !== undefined) {
       if (!isExposure(patch.exposure)) {
@@ -520,7 +522,7 @@ export class AgentService {
 }
 
 function tombstoneOf(agent: StoredAgent, at: number): StoredAgent {
-  const { lead: _lead, leadOp: _leadOp, remoteMembers: _members, ...rest } = agent
+  const { lead: _lead, leadOp: _leadOp, remoteLead: _far, remoteMembers: _members, ...rest } = agent
   return { ...rest, schema: AGENT_SCHEMA, retiredAt: at, updatedAt: at }
 }
 

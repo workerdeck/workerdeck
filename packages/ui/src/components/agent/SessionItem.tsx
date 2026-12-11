@@ -228,7 +228,7 @@ export function SessionItem({
           {remote ? <GatewayChip remote={remote} /> : null}
           {variant === 'card' && row.leadGateway ? <AwayLeadChip team={agent?.team} gateway={row.leadGateway} /> : null}
           {isEditing ? null : unavailable ? (
-            <span className="min-w-0 truncate text-label tracking-[-0.005em] text-fg-4">Unavailable</span>
+            <span className="min-w-0 truncate text-label tracking-[-0.005em] text-fg-4">{remote?.unpaired ? 'Unavailable' : 'Offline'}</span>
           ) : line ? (
             <span title={lineTitle} className={cn('min-w-0 truncate text-label tracking-[-0.005em]', lineTone)}>
               {line.text}
@@ -259,7 +259,10 @@ export function SessionItem({
 }
 
 function remoteTitle(remote: RemoteGateway): string {
-  return remote.online ? `Runs on ${remote.gateway}, a paired gateway` : `${remote.gateway} is offline`
+  if (remote.online) {
+    return `Runs on ${remote.gateway}, a paired gateway`
+  }
+  return remote.unpaired ? `${remote.gateway} is unavailable: it is no longer paired with this gateway` : `${remote.gateway} is offline`
 }
 
 function GatewayChip({ remote }: { remote: RemoteGateway }) {
@@ -280,7 +283,7 @@ function AwayLeadChip({ team, gateway }: { team: string | undefined; gateway: st
   return (
     <span
       data-slot="away-lead-chip"
-      title={`Member of ${team ?? 'a team'} on ${gateway}, which is not reachable`}
+      title={`Member of ${team ?? 'a team'} on ${gateway}, which is unavailable`}
       className="flex shrink-0 items-center gap-1 rounded-[3px] border border-border px-1 text-label leading-4 whitespace-nowrap text-fg-4"
     >
       <Unplug className="size-3 shrink-0" />

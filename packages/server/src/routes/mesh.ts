@@ -65,7 +65,7 @@ export async function handleGateway(ctx: ServerContext, req: IncomingMessage, re
 }
 
 // The cached fan-out as session-list rows, plus the remote members a local lead keeps on record whose gateway is not
-// connected: those draw as unavailable. Ids naming this gateway's own agents come back bare, so they match local rows.
+// connected: those draw as offline, or as unavailable under the name they joined with once the pair is gone. Ids naming this gateway's own agents come back bare, so they match local rows.
 export async function meshRows(ctx: ServerContext, mesh: MeshService): Promise<MeshRow[]> {
   const own = mesh.identity.gatewayId
   const bare = (id: string) => (id.startsWith(`${own}:`) ? id.slice(own.length + 1) : id)
@@ -95,11 +95,13 @@ export async function meshRows(ctx: ServerContext, mesh: MeshService): Promise<M
       if (seen.has(id)) {
         continue
       }
-      const gateway = mesh.pairName(member.gatewayId) ?? member.gatewayId
+      const paired = mesh.pairName(member.gatewayId)
+      const gateway = paired ?? member.gateway ?? member.gatewayId
       rows.push({
         gatewayId: member.gatewayId,
         gateway,
         online: false,
+        ...(paired === undefined ? { unpaired: true as const } : {}),
         session: { id, gateway, status: 'idle', cwd: '', pendingPermissionCount: 0, agent: member.name, role: 'member', team: lead.name },
         agent: { id, name: member.name, lead: lead.id },
       })

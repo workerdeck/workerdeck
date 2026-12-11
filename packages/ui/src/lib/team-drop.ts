@@ -27,7 +27,7 @@ export function teamDropRefusal(dragged: SessionRow, lead: SessionRow, links?: M
     return `${mover?.name ?? 'that agent'} runs on ${dragged.remote.gateway}; move it from there`
   }
   if (lead.remote && !lead.remote.online) {
-    return `${lead.remote.gateway} is offline`
+    return `${lead.remote.gateway} is ${lead.remote.unpaired ? 'unavailable' : 'offline'}`
   }
   if (dragged.hostId !== lead.hostId) {
     const link = lead.gatewayId === undefined ? undefined : links?.(dragged.hostId, lead.gatewayId)

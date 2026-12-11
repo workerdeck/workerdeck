@@ -157,7 +157,9 @@ export function createMeshLocal(deps: MeshLocalDeps): MeshLocal {
         return { status: 409, error: `${lead.name} is joining a team itself; teams are one level deep` }
       }
       const others = (lead.remoteMembers ?? []).filter((m) => !(m.gatewayId === asker && m.agentId === agentId))
-      return { ...lead, remoteMembers: [...others, { gatewayId: asker, agentId, name, at: Date.now(), op }] }
+      const gateway = deps.ctx().mesh?.pairName(asker)
+      const joined = { gatewayId: asker, agentId, name, ...(gateway ? { gateway } : {}), at: Date.now(), op }
+      return { ...lead, remoteMembers: [...others, joined] }
     })
     if (isAgentRefusal(outcome)) {
       throw new Error(outcome.status === 404 ? `no such agent: ${params.lead}` : outcome.error)
@@ -229,7 +231,7 @@ export function createMeshLocal(deps: MeshLocalDeps): MeshLocal {
         if (!valid() || member.lead !== `${peer}:${edge.lead}` || member.leadOp !== edge.op) {
           return member
         }
-        const { lead: _lead, leadOp: _op, ...rest } = member
+        const { lead: _lead, leadOp: _op, remoteLead: _far, ...rest } = member
         return rest
       })
     }
@@ -268,8 +270,9 @@ export async function joinRemoteLead(
   const op = randomUUID()
   const generation = mesh.generation(gatewayId)
   try {
+    let leadName: unknown
     try {
-      await mesh.request(gatewayId, 'join', { lead: leadId, op, member: { agentId: id, name: mover.name } })
+      leadName = (await mesh.request<{ lead?: unknown }>(gatewayId, 'join', { lead: leadId, op, member: { agentId: id, name: mover.name } }))?.lead
     } catch (error) {
       if (error instanceof MeshUnreachableError) {
         return { status: 409, error: error.message }
@@ -288,7 +291,12 @@ export async function joinRemoteLead(
         }
         return agents.hasMembers(current.id)
           ? { status: 409, error: `${current.name} leads a team; teams are one level deep` }
-          : { ...current, lead: qualified, leadOp: op }
+          : {
+              ...current,
+              lead: qualified,
+              leadOp: op,
+              remoteLead: { gateway: mesh.pairName(gatewayId) ?? gatewayId, name: typeof leadName === 'string' ? leadName.slice(0, 64) : leadId },
+            }
       })
       .catch((error: unknown) => ({ status: 500, error: error instanceof Error ? error.message : String(error) }))
     if (isAgentRefusal(outcome)) {

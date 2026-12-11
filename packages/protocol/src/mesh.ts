@@ -28,8 +28,12 @@ export type UpdateGatewayRequest = { name: string }
 export type GatewayIdentityResponse = { gatewayId: string; name: string }
 
 // A member on a paired gateway, recorded by its lead's gateway when the join went through. Authoritative for "this lead
-// has members"; draws the member as unavailable while its gateway is offline.
-export type RemoteMember = { gatewayId: string; agentId: string; name: string; at: number; op?: string }
+// has members"; draws the member as unavailable while its gateway is offline. `gateway` is that gateway's name when it
+// joined, which outlives the pair.
+export type RemoteMember = { gatewayId: string; agentId: string; name: string; gateway?: string; at: number; op?: string }
+
+// The other half, kept by the member's gateway beside `lead`: the lead's name and its gateway's, as the join answered.
+export type RemoteLead = { gateway: string; name: string }
 
 // A session on a paired gateway as the session list draws it. `session.id` and the ids in `agent` are qualified
 // (`gatewayId:id`), except ids that name an agent on the gateway answering, which stay bare so they match local rows.
@@ -37,6 +41,8 @@ export type MeshRow = {
   gatewayId: string
   gateway: string
   online: boolean
+  // Set on a member a lead still has on record after its gateway was unpaired: unavailable, where a pair is only offline.
+  unpaired?: true
   session: PeerSessionSummary
   agent?: AgentRef
 }

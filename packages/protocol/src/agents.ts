@@ -1,6 +1,6 @@
 import type { AgentFace } from './faces.ts'
 import type { PermissionMode, SessionInfo } from './index.ts'
-import type { RemoteMember } from './mesh.ts'
+import type { RemoteLead, RemoteMember } from './mesh.ts'
 
 export type AgentRef = {
   id: string
@@ -8,6 +8,8 @@ export type AgentRef = {
   face?: AgentFace
   lead?: string
   team?: string
+  // The name of the paired gateway a remote `lead` runs on, as last known.
+  leadGateway?: string
   leads?: true
   order?: number
   exposure?: Exposure
@@ -72,6 +74,7 @@ export type AgentInfo = {
   order?: number
   exposure?: Exposure
   remoteMembers?: RemoteMember[]
+  remoteLead?: RemoteLead
 }
 
 // The identity a create or a PATCH names a session with; the session's own request carries cwd, profile and model.
@@ -115,8 +118,12 @@ export function agentRef(agent: AgentInfo, team: { leadName?: string; leads?: bo
   }
   if (agent.lead !== undefined) {
     ref.lead = agent.lead
-    if (team.leadName !== undefined) {
-      ref.team = team.leadName
+    const leadName = team.leadName ?? agent.remoteLead?.name
+    if (leadName !== undefined) {
+      ref.team = leadName
+    }
+    if (agent.remoteLead !== undefined) {
+      ref.leadGateway = agent.remoteLead.gateway
     }
   }
   if (team.leads) {
