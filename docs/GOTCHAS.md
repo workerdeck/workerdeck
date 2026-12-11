@@ -2038,6 +2038,18 @@ Paired gateways (MESH.md 5.3/5.4): `gateway.json` holds the identity, `mesh.json
   other gateway; reconcile repairs a lost one.
 - **`/v1/mesh/rows` de-qualifies this gateway's own ids** so a remote member's `lead` matches the
   local lead row; stored `remoteMembers` whose rows are missing come back `online: false`.
+- **A remote row is a guest in the list, never a session.** `meshSessionRows` (`protocol`) turns a
+  `MeshRow` into a `SessionRow` with `remote` set and the reporting gateway's `hostId`, so `teamKey`
+  matches. `groupRows` draws it only inside a team that reaches a held row (a remote lead sits in its
+  first held member's project) and drops every other one. `SessionBrowser` gives it no selection,
+  menu, rename or grip; anything that acts on rows takes `localRows`. A client that lists the paired
+  gateway itself passes its id in `held`: the copy is left out and a `gatewayId:agentId` lead resolves
+  to the row it holds (`SessionRow.gatewayId`, stamped from `meshPairs().gatewayId`).
+- **A cross-gateway drop asks the mover's gateway only.** `teamDropRefusal` allows it where
+  `MeshLinks` says the mover's gateway is paired with the lead's and the link is `online`;
+  `teamMoveLead` names the lead `gatewayId:agentId`, and the host passes the mover's own `hostId` as
+  the lead's in the `runTeamMove` plan. Such a move is never held optimistically (`teamMovePatches`),
+  and a remote sibling is never renumbered.
 
 ## Remote mode (`tailscale serve`)
 

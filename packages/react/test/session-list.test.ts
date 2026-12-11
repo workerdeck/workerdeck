@@ -40,8 +40,10 @@ import {
   splitArchived,
   filterProjects,
   splitArchivedProjects,
+  meshSessionRows,
+  localRows,
 } from '@workerdeck/protocol'
-import type { HostProject, SessionInfo, SessionRow, ShellInfo, SubagentInfo, ViewConfig, WorkspaceScope } from '@workerdeck/protocol'
+import type { HostProject, MeshRow, SessionInfo, SessionRow, ShellInfo, SubagentInfo, ViewConfig, WorkspaceScope } from '@workerdeck/protocol'
 
 function info(over: Partial<SessionInfo> = {}): SessionInfo {
   return {
@@ -731,5 +733,89 @@ describe('splitArchived', () => {
     const { active, archived } = splitArchived(rows)
     expect(archived.map((r) => r.info.id)).toEqual(['a', 'c'])
     expect(active.map((r) => r.info.id)).toEqual(['b'])
+  })
+})
+
+describe('rows from paired gateways', () => {
+  const HOST = { hostId: 'mac', hostName: 'Mac', local: true }
+  const atlas = row({ info: info({ id: 's-atlas', cwd: '/work/alpha', agent: { id: 'a-atlas', name: 'Atlas', leads: true } }) })
+  const pip = row({ info: info({ id: 's-pip', cwd: '/work/beta', agent: { id: 'a-pip', name: 'Pip', lead: 'desk:a-orbit' } }) })
+
+  function mesh(id: string, agent: MeshRow['agent'], over: Partial<MeshRow> = {}): MeshRow {
+    return {
+      gatewayId: 'desk',
+      gateway: 'Desk',
+      online: true,
+      session: { id: `desk:${id}`, status: 'running', cwd: '/srv/far', pendingPermissionCount: 1, lastActivityAt: 5_000 },
+      agent,
+      ...over,
+    }
+  }
+
+  const vera = mesh('s-vera', { id: 'desk:a-vera', name: 'Vera', lead: 'a-atlas' })
+  const orbit = mesh('s-orbit', { id: 'desk:a-orbit', name: 'Orbit', leads: true })
+  const solo = mesh('s-solo', { id: 'desk:a-solo', name: 'Solo' })
+  const nested = mesh('s-fern', { id: 'desk:a-fern', name: 'Fern', lead: 'desk:a-orbit' })
+
+  it('turns a mesh row into a row of the gateway that reported it, and skips sessions without an agent', () => {
+    const [made, ...rest] = meshSessionRows([vera, mesh('s-plain', undefined)], HOST)
+    expect(rest).toEqual([])
+    expect(made).toMatchObject({
+      hostId: 'mac',
+      hostName: 'Mac',
+      gatewayId: 'desk',
+      remote: { gateway: 'Desk', online: true },
+      state: 'attention',
+      unseen: 0,
+      info: { id: 'desk:s-vera', agent: { id: 'desk:a-vera', lead: 'a-atlas' }, lastActivityAt: 5_000 },
+    })
+  })
+
+  it('draws the rows of an offline gateway as idle, asking for nobody', () => {
+    const [made] = meshSessionRows([{ ...vera, online: false }], HOST)
+    expect(made).toMatchObject({ state: 'idle', remote: { online: false }, info: { status: 'idle', pendingPermissionCount: 0 } })
+    expect(listState(made!)).toBe('idle')
+  })
+
+  it('drops a member on record once the same agent answers for itself', () => {
+    const stored = mesh('a-vera', { id: 'desk:a-vera', name: 'Vera', lead: 'a-atlas' }, { online: false })
+    expect(meshSessionRows([vera, stored], HOST).map((r) => r.info.id)).toEqual(['desk:s-vera'])
+    expect(meshSessionRows([stored], HOST).map((r) => r.info.id)).toEqual(['desk:a-vera'])
+  })
+
+  it('leaves out the gateways this client lists itself', () => {
+    expect(meshSessionRows([vera, orbit], HOST, new Set(['desk']))).toEqual([])
+  })
+
+  it('draws a remote member under its local lead and a remote lead over its local member, in the project of that member', () => {
+    const rows = [atlas, pip, ...meshSessionRows([vera, orbit, solo, nested], HOST)]
+    const groups = groupRows(rows, DEFAULT_VIEW_CONFIG)
+    expect(groups.map((g) => [g.label, g.rows.map((r) => r.info.id)])).toEqual([
+      ['alpha', ['s-atlas']],
+      ['beta', ['desk:s-orbit']],
+    ])
+    expect(groups[0]!.rows[0]!.members?.map((r) => r.info.id)).toEqual(['desk:s-vera'])
+    expect(groups[1]!.rows[0]!.members?.map((r) => r.info.id).sort()).toEqual(['desk:s-fern', 's-pip'])
+    expect(groups[1]!.ref).toEqual({ hostId: 'mac', root: '/work/beta' })
+  })
+
+  it('never draws a remote row outside a team that reaches a held session', () => {
+    const rows = [atlas, ...meshSessionRows([orbit, solo, nested], HOST)]
+    expect(groupRows(rows, DEFAULT_VIEW_CONFIG).flatMap((g) => g.rows.map((r) => r.info.id))).toEqual(['s-atlas'])
+    expect(projectsOf(rows).map((p) => p.label)).toEqual(['alpha'])
+    expect(localRows(rows)).toEqual([atlas])
+  })
+
+  it('resolves a lead on a gateway the client lists to the row it holds', () => {
+    const lead = row({
+      hostId: 'desk-host',
+      hostName: 'Desk',
+      gatewayId: 'desk',
+      info: info({ id: 's-orbit', cwd: '/srv/far', agent: { id: 'a-orbit', name: 'Orbit', leads: true } }),
+    })
+    const groups = groupRows([lead, { ...pip, gatewayId: 'mac-gw' }], DEFAULT_VIEW_CONFIG)
+    expect(groups).toHaveLength(1)
+    expect(groups[0]!.rows[0]).toMatchObject({ hostId: 'desk-host', info: { id: 's-orbit' } })
+    expect(groups[0]!.rows[0]!.members?.map((r) => r.info.id)).toEqual(['s-pip'])
   })
 })

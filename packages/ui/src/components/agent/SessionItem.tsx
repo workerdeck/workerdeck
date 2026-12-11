@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CircleX, Hand, Pin, ShieldAlert } from 'lucide-react'
+import { CircleX, Hand, Pin, ShieldAlert, Unplug, Waypoints } from 'lucide-react'
 import type { ReactNode } from 'react'
 import {
   ATTENTION_LABELS,
@@ -13,7 +13,7 @@ import {
   projectSubpath,
   sessionLabel,
 } from '@workerdeck/protocol'
-import type { FoldableStepKind, SessionInfo, SessionRow, SessionTask } from '@workerdeck/protocol'
+import type { FoldableStepKind, RemoteGateway, SessionInfo, SessionRow, SessionTask } from '@workerdeck/protocol'
 import { AgentAvatar } from './AgentAvatar.tsx'
 import { ModelBadge } from './EngineIcon.tsx'
 import { StepChips, StepRow, sessionSteps } from './SessionSteps.tsx'
@@ -116,7 +116,9 @@ export function SessionItem({
   // Nothing here for a person right now: the face greys out so the cards that do want attention stand out.
   const shownState = row.teamState ?? row.state
   const quiet = !active && !needsYou && row.unseen === 0 && (shownState === 'idle' || shownState === 'ended')
-  const quietAvatar = quiet && 'opacity-50 grayscale'
+  const remote = row.remote
+  const unavailable = remote?.online === false
+  const quietAvatar = (quiet || unavailable) && 'opacity-50 grayscale'
   const steps = sessionSteps(
     info,
     (toolUseId) => (onSelectSubagent ? onSelectSubagent(toolUseId) : onSelect?.(NO_MODIFIERS)),
@@ -182,7 +184,9 @@ export function SessionItem({
       data-slot="session-item"
       data-active={active || undefined}
       data-asleep={info.engineAsleep || undefined}
-      title={info.engineAsleep ? 'Asleep, wakes on your next message' : undefined}
+      data-remote={remote ? (unavailable ? 'offline' : 'online') : undefined}
+      aria-disabled={remote ? true : undefined}
+      title={remote ? remoteTitle(remote) : info.engineAsleep ? 'Asleep, wakes on your next message' : undefined}
       role="button"
       tabIndex={0}
       onClick={(e) => {
@@ -201,7 +205,8 @@ export function SessionItem({
         }
       }}
       className={cn(
-        'group group/session flex w-full cursor-pointer flex-col p-1 text-left outline-none',
+        'group group/session flex w-full flex-col p-1 text-left outline-none',
+        remote ? 'cursor-default' : 'cursor-pointer',
         'rounded-[6px]',
         'transition-colors focus-visible:ring-2',
         needsYou
@@ -217,11 +222,14 @@ export function SessionItem({
           context
           className={cn(quietAvatar)}
         />
-        <div className={cn('flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden', info.engineAsleep && 'opacity-60')}>
+        <div className={cn('flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden', (info.engineAsleep || unavailable) && 'opacity-60')}>
           {nameLabel}
           {model ? <ModelBadge engine={engine} model={info.model} name={model} className="text-label" /> : null}
           <WorktreeChip worktree={info.worktree} />
-          {isEditing ? null : line ? (
+          {remote ? <GatewayChip remote={remote} /> : null}
+          {isEditing ? null : unavailable ? (
+            <span className="min-w-0 truncate text-label tracking-[-0.005em] text-fg-4">Unavailable</span>
+          ) : line ? (
             <span title={lineTitle} className={cn('min-w-0 truncate text-label tracking-[-0.005em]', lineTone)}>
               {line.text}
             </span>
@@ -247,6 +255,23 @@ export function SessionItem({
         </div>
       ) : null}
     </div>
+  )
+}
+
+function remoteTitle(remote: RemoteGateway): string {
+  return remote.online ? `Runs on ${remote.gateway}, a paired gateway` : `${remote.gateway} is offline`
+}
+
+function GatewayChip({ remote }: { remote: RemoteGateway }) {
+  const Icon = remote.online ? Waypoints : Unplug
+  return (
+    <span
+      data-slot="gateway-chip"
+      className="flex max-w-24 shrink-0 items-center gap-1 rounded-[3px] border border-border px-1 text-label leading-4 text-fg-3"
+    >
+      <Icon className="size-3 shrink-0" />
+      <span className="truncate">{remote.gateway}</span>
+    </span>
   )
 }
 

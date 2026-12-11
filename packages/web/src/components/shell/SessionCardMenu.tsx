@@ -54,6 +54,7 @@ export function teamLeads(rows: SessionRow[], hostId: string | undefined, exclud
   const open = rows.filter(
     (other) =>
       other.hostId === hostId &&
+      other.remote?.online !== false &&
       other.info.id !== exclude?.info.id &&
       other.info.agent !== undefined &&
       other.info.agent.lead === undefined &&
@@ -137,7 +138,10 @@ export function SessionCardMenu({
           <div className="px-2 pt-1.5 pb-1 text-label text-fg-4">Add to team</div>
           {leads.map((lead) => (
             <Item key={lead.info.id} icon={<Users />} onClick={() => onAction({ kind: 'join', lead })}>
-              <span className="truncate">Join {lead.info.agent?.name}</span>
+              <span className="truncate">
+                Join {lead.info.agent?.name}
+                {lead.remote ? ` (${lead.remote.gateway})` : null}
+              </span>
             </Item>
           ))}
         </>

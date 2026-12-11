@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { CROSS_GATEWAY_TEAMS } from '@workerdeck/client'
 import type { AgentRef, SessionInfo, SessionRow } from '@workerdeck/protocol'
-import { dropZone, joinDrop, memberDrop, teamDropRefusal } from '../src/lib/team-drop.ts'
+import { UNPAIRED_GATEWAYS, dropZone, joinDrop, memberDrop, teamDropRefusal, teamMoveLead, type MeshLinks } from '../src/lib/team-drop.ts'
 
 function row(id: string, agent?: Partial<AgentRef>, over: Partial<SessionRow> = {}): SessionRow {
   const info = {
@@ -37,10 +36,47 @@ describe('teamDropRefusal', () => {
     expect(teamDropRefusal(row('pip', {}), row('plain'))).toBe('only an agent can lead a team')
   })
 
-  it('refuses a drop across gateways', () => {
-    const far = row('far', {}, { hostId: 'desk', hostName: 'Desk' })
-    expect(teamDropRefusal(row('pip', {}), far)).toBe(CROSS_GATEWAY_TEAMS)
-    expect(joinDrop(row('pip', {}), far)).toBe(CROSS_GATEWAY_TEAMS)
+  it('lets a drop cross to a gateway the gateway of the mover is paired with, while the link is up', () => {
+    const far = row('far', {}, { hostId: 'desk', hostName: 'Desk', gatewayId: 'gw-desk' })
+    const pip = row('pip', {})
+    const links =
+      (state: ReturnType<MeshLinks>): MeshLinks =>
+      (hostId, gatewayId) =>
+        hostId === 'mac' && gatewayId === 'gw-desk' ? state : undefined
+    expect(teamDropRefusal(pip, far)).toBe(UNPAIRED_GATEWAYS)
+    expect(joinDrop(pip, far, links(undefined))).toBe(UNPAIRED_GATEWAYS)
+    expect(teamDropRefusal(pip, { ...far, gatewayId: undefined }, links('online'))).toBe(UNPAIRED_GATEWAYS)
+    expect(teamDropRefusal(pip, far, links('offline'))).toBe('Desk is not connected')
+    expect(teamDropRefusal(pip, far, links('connecting'))).toBe('Desk is not connected')
+    expect(teamDropRefusal(pip, far, links('online'))).toBeUndefined()
+    const move = joinDrop(pip, far, links('online'))
+    expect(move).toMatchObject({ row: pip, lead: far, order: 0 })
+    expect(teamMoveLead(move as never)).toBe('gw-desk:a-far')
+  })
+
+  it('joins a lead a paired gateway reported while that gateway is online, and never moves a remote row', () => {
+    const online = { gateway: 'Desk', online: true }
+    const lead = row('gw-desk:far', { id: 'gw-desk:a-far', name: 'far' }, { gatewayId: 'gw-desk', remote: online })
+    const pip = row('pip', {})
+    expect(teamDropRefusal(pip, lead)).toBeUndefined()
+    expect(teamMoveLead({ row: pip, lead })).toBe('gw-desk:a-far')
+    expect(teamDropRefusal(pip, { ...lead, remote: { gateway: 'Desk', online: false } })).toBe('Desk is offline')
+    const visitor = row('gw-desk:vera', { id: 'gw-desk:a-vera', name: 'vera' }, { gatewayId: 'gw-desk', remote: online })
+    expect(teamDropRefusal(visitor, row('atlas', { leads: true }))).toBe('vera runs on Desk; move it from there')
+  })
+
+  it('names the lead by its own id on one gateway, and by nothing on a leave', () => {
+    const atlas = row('atlas', { leads: true })
+    expect(teamMoveLead({ row: row('pip', {}), lead: atlas })).toBe('a-atlas')
+    expect(teamMoveLead({ row: row('pip', {}), lead: null })).toBeNull()
+    expect(teamMoveLead({ row: row('pip', {}), lead: row('plain') })).toBeUndefined()
+  })
+
+  it('leaves a remote member out of the renumbering', () => {
+    const vera = row('gw-desk:vera', { id: 'gw-desk:a-vera', lead: 'a-atlas' }, { remote: { gateway: 'Desk', online: true } })
+    const juno = row('juno', { lead: 'a-atlas' })
+    const atlas = row('atlas', { leads: true }, { members: [vera, juno] })
+    expect(joinDrop(row('pip', {}), atlas)).toMatchObject({ order: 2, siblings: [{ row: juno, order: 1 }] })
   })
 })
 

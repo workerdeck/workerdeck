@@ -1,5 +1,4 @@
-import { CROSS_GATEWAY_TEAMS } from '@workerdeck/client'
-import type { SessionRow } from '@workerdeck/protocol'
+import type { MeshLinkState, SessionRow } from '@workerdeck/protocol'
 
 export type DropZone = 'before' | 'join' | 'after'
 
@@ -15,12 +14,29 @@ export function dropZone(offsetY: number, height: number): DropZone {
   return at < 0.25 ? 'before' : at > 0.75 ? 'after' : 'join'
 }
 
+// The link from the gateway a client calls `hostId` to the paired gateway `gatewayId`; undefined where they are not paired.
+export type MeshLinks = (hostId: string, gatewayId: string) => MeshLinkState | undefined
+
+export const UNPAIRED_GATEWAYS = 'pair the two gateways to team agents across them'
+
 // Mirrors the gateway's `leadRefusal`, so a drag can say no before it asks; the 409 stays the authority.
-export function teamDropRefusal(dragged: SessionRow, lead: SessionRow): string | undefined {
+export function teamDropRefusal(dragged: SessionRow, lead: SessionRow, links?: MeshLinks): string | undefined {
   const mover = dragged.info.agent
   const target = lead.info.agent
+  if (dragged.remote) {
+    return `${mover?.name ?? 'that agent'} runs on ${dragged.remote.gateway}; move it from there`
+  }
+  if (lead.remote && !lead.remote.online) {
+    return `${lead.remote.gateway} is offline`
+  }
   if (dragged.hostId !== lead.hostId) {
-    return CROSS_GATEWAY_TEAMS
+    const link = lead.gatewayId === undefined ? undefined : links?.(dragged.hostId, lead.gatewayId)
+    if (link === undefined) {
+      return UNPAIRED_GATEWAYS
+    }
+    if (link !== 'online') {
+      return `${lead.hostName} is not connected`
+    }
   }
   if (!target) {
     return 'only an agent can lead a team'
@@ -46,8 +62,9 @@ export function memberDrop(
   lead: SessionRow,
   member: SessionRow,
   zone: DropZone,
+  links?: MeshLinks,
 ): TeamMove | string {
-  const refusal = teamDropRefusal(dragged, lead)
+  const refusal = teamDropRefusal(dragged, lead, links)
   if (refusal) {
     return refusal
   }
@@ -57,8 +74,8 @@ export function memberDrop(
   return placeMember(dragged, lead, others, index)
 }
 
-export function joinDrop(dragged: SessionRow, lead: SessionRow): TeamMove | string {
-  const refusal = teamDropRefusal(dragged, lead)
+export function joinDrop(dragged: SessionRow, lead: SessionRow, links?: MeshLinks): TeamMove | string {
+  const refusal = teamDropRefusal(dragged, lead, links)
   if (refusal) {
     return refusal
   }
@@ -69,6 +86,19 @@ export function joinDrop(dragged: SessionRow, lead: SessionRow): TeamMove | stri
 export function placeMember(dragged: SessionRow, lead: SessionRow, others: readonly SessionRow[], index: number): TeamMove {
   const siblings = others
     .map((row, i) => ({ row, order: i < index ? i : i + 1 }))
-    .filter(({ row, order }) => row.info.agent?.order !== order)
+    .filter(({ row, order }) => !row.remote && row.info.agent?.order !== order)
   return { row: dragged, lead, order: index, ...(siblings.length ? { siblings } : {}) }
+}
+
+// The id the mover's own gateway knows the lead by: `gatewayId:agentId` for a lead on another gateway, `null` to leave.
+export function teamMoveLead(move: Pick<TeamMove, 'row' | 'lead'>): string | null | undefined {
+  const lead = move.lead
+  if (lead === null) {
+    return null
+  }
+  const id = lead.info.agent?.id
+  if (id === undefined || lead.hostId === move.row.hostId) {
+    return id
+  }
+  return lead.gatewayId === undefined ? undefined : `${lead.gatewayId}:${id}`
 }

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Dialog, DialogBody, DialogContent, DialogHeader, Input, OptionSelect } from '@workerdeck/ui'
+import { GatewaysSection } from './GatewaysSection.tsx'
 import { ThemeToggle } from './shell/ThemeToggle.tsx'
 import {
   getActionStyle,
@@ -70,7 +71,7 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
       <DialogContent size="md" className="w-[min(30rem,calc(100vw-2rem))]">
         <DialogHeader
           title="Settings"
-          description="Preferences held by this browser. What a run defaults to lives on its profile; server policy lives where the gateway runs."
+          description="Preferences held by this browser, and the gateways this one is paired with. What a run defaults to lives on its profile; server policy lives where the gateway runs."
         />
         <DialogBody>
           <div className="flex flex-col gap-6">
@@ -155,6 +156,9 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
                   write={setCatchUp}
                 />
               </div>
+            </Section>
+            <Section title="Gateways">
+              <GatewaysSection />
             </Section>
           </div>
         </DialogBody>

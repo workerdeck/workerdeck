@@ -1,6 +1,8 @@
 import { goalCardText } from './goal.ts'
 import { projectKey, projectRoot, SHELL_PROMOTE_MS } from './index.ts'
 import type { ProjectEntry, ProjectRef, SessionInfo, ShellInfo, SubagentInfo } from './index.ts'
+import { splitQualified } from './mesh.ts'
+import type { MeshRow } from './mesh.ts'
 
 export type SessionState = 'attention' | 'working' | 'idle' | 'ended'
 
@@ -178,6 +180,59 @@ export type SessionRow = {
   teamState?: SessionState
   // A lead drawn only because a filter matched one of its members.
   context?: true
+  // The mesh id of the gateway the session runs on, where the client knows it.
+  gatewayId?: string
+  // A session on a paired gateway (`meshSessionRows`): `hostId` is the gateway that reported it and nothing here can
+  // act on it. Drawn only inside a team that reaches a session this client holds.
+  remote?: RemoteGateway
+}
+
+export type RemoteGateway = { gateway: string; online: boolean }
+
+export type MeshHost = Pick<SessionRow, 'hostId' | 'hostName' | 'local'>
+
+// The rows one gateway reports for its paired gateways. `held` names the gateways this client lists itself: their
+// sessions are already rows, so a second copy is left out. An offline row is a member its lead keeps on record: never
+// working, never asking for anyone, and dropped once the same agent answers for itself.
+export function meshSessionRows(mesh: readonly MeshRow[], host: MeshHost, held: ReadonlySet<string> = new Set()): SessionRow[] {
+  const online = new Set(mesh.flatMap((row) => (row.online && row.agent ? row.agent.id : [])))
+  return mesh.flatMap((row) => {
+    const { session, agent } = row
+    if (agent === undefined || held.has(row.gatewayId) || (!row.online && online.has(agent.id))) {
+      return []
+    }
+    const at = session.lastActivityAt ?? 0
+    const info: SessionInfo = {
+      id: session.id,
+      status: row.online ? session.status : 'idle',
+      cwd: session.cwd,
+      createdAt: at,
+      lastSeq: 0,
+      pendingPermissionCount: row.online ? session.pendingPermissionCount : 0,
+      agent,
+      ...(session.engine !== undefined ? { engine: session.engine } : {}),
+      ...(session.model !== undefined ? { model: session.model } : {}),
+      ...(session.title !== undefined ? { title: session.title } : {}),
+      ...(session.lastActivityAt !== undefined ? { lastActivityAt: at } : {}),
+      ...(session.contextUsage !== undefined ? { contextUsage: session.contextUsage } : {}),
+      ...(session.project !== undefined ? { project: { name: session.project, root: session.projectRoot ?? session.cwd } } : {}),
+    }
+    return [
+      {
+        ...host,
+        adapter: session.engine ?? 'claude',
+        state: sessionState(info),
+        info,
+        unseen: 0,
+        gatewayId: row.gatewayId,
+        remote: { gateway: row.gateway, online: row.online },
+      },
+    ]
+  })
+}
+
+export function localRows<T extends Pick<SessionRow, 'remote'>>(rows: readonly T[]): T[] {
+  return rows.filter((row) => row.remote === undefined)
 }
 
 export type SessionGroup = {
@@ -290,7 +345,7 @@ export function adaptersOf(rows: readonly SessionRow[]): string[] {
 
 export function projectsOf(rows: readonly SessionRow[]): { key: string; label: string }[] {
   const byKey = new Map<string, string>()
-  for (const row of rows) {
+  for (const row of localRows(rows)) {
     byKey.set(projectKey(projectRefOf(row)), projectLabel(row))
   }
   return [...byKey].map(([key, label]) => ({ key, label })).sort((a, b) => a.label.toLowerCase().localeCompare(b.label.toLowerCase()))
@@ -447,25 +502,27 @@ export function groupRows(rows: readonly SessionRow[], config: ViewConfig, optio
   const groups = new Map<string, SessionGroup>()
   const ranks = new Map<string, string>()
   for (const row of sorted) {
-    const ref = projectRefOf(row)
+    const anchor = groupAnchor(row)
+    const ref = projectRefOf(anchor)
     const key = projectKey(ref)
     const group = groups.get(key)
     if (group) {
       group.rows.push(row)
     } else {
-      ranks.set(key, projectGroupRank(row, multiGateway))
+      ranks.set(key, projectGroupRank(anchor, multiGateway))
       groups.set(key, {
         key,
-        label: projectGroupLabel(row, multiGateway),
+        label: projectGroupLabel(anchor, multiGateway),
         rows: [row],
         ref,
-        ...(multiGateway ? { gateway: row.hostName, project: projectLabel(row) } : {}),
+        ...(multiGateway ? { gateway: anchor.hostName, project: projectLabel(anchor) } : {}),
       })
     }
   }
   // Judged on the unfiltered list: a project whose agents a filter hid, or whose only agent draws under a lead
   // elsewhere, has agents. An ended session outside any agent is not one.
-  const drawn = new Set((options.all ?? rows).filter((row) => !isEarlier(row)).map((row) => projectKey(projectRefOf(row))))
+  const held = localRows(options.all ?? rows)
+  const drawn = new Set(held.filter((row) => !isEarlier(row)).map((row) => projectKey(projectRefOf(row))))
   for (const project of options.projects ?? []) {
     const ref = hostProjectRef(project)
     const key = projectKey(ref)
@@ -490,9 +547,21 @@ export function teamKey(row: Pick<SessionRow, 'hostId' | 'info'>): string | unde
   return agent ? `${row.hostId}:${agent.id}` : undefined
 }
 
-function leadKeyOf(row: SessionRow): string | undefined {
+// A lead on a paired gateway is named `gatewayId:agentId`. Where this client lists that gateway itself, the name
+// resolves to the row it already holds.
+function leadKeyOf(row: SessionRow, hosts: ReadonlyMap<string, string>): string | undefined {
   const lead = row.info.agent?.lead
-  return lead === undefined ? undefined : `${row.hostId}:${lead}`
+  if (lead === undefined) {
+    return undefined
+  }
+  const far = splitQualified(lead)
+  const host = far && hosts.get(far.gatewayId)
+  return host === undefined ? `${row.hostId}:${lead}` : `${host}:${far!.id}`
+}
+
+// A remote lead has no project on a gateway this client holds, so it draws in its first held member's.
+function groupAnchor(row: SessionRow): SessionRow {
+  return (row.remote && row.members?.find((member) => !member.remote)) || row
 }
 
 function isEarlier(row: SessionRow): boolean {
@@ -502,17 +571,21 @@ function isEarlier(row: SessionRow): boolean {
 // A member whose lead is not in the list at all (its session gone) stays top-level rather than vanish.
 function teamUnits(rows: readonly SessionRow[], all: readonly SessionRow[]): SessionRow[] {
   const leads = new Map<string, SessionRow>()
+  const hosts = new Map<string, string>()
   for (const row of all) {
     const key = teamKey(row)
     if (key !== undefined && row.info.agent?.lead === undefined) {
       leads.set(key, row)
+    }
+    if (row.gatewayId !== undefined && !row.remote) {
+      hosts.set(row.gatewayId, row.hostId)
     }
   }
   const shown = new Set(rows.map((row) => sessionKey(row)))
   const members = new Map<string, SessionRow[]>()
   const top: SessionRow[] = []
   for (const row of rows) {
-    const lead = leadKeyOf(row)
+    const lead = leadKeyOf(row, hosts)
     if (lead !== undefined && leads.has(lead)) {
       members.set(lead, [...(members.get(lead) ?? []), row])
     } else {
@@ -525,7 +598,7 @@ function teamUnits(rows: readonly SessionRow[], all: readonly SessionRow[]): Ses
       top.push({ ...leadRow, context: true })
     }
   }
-  return top.map((row) => {
+  const units = top.map((row) => {
     const key = teamKey(row)
     const crew = key === undefined ? undefined : members.get(key)
     if (!crew) {
@@ -534,6 +607,7 @@ function teamUnits(rows: readonly SessionRow[], all: readonly SessionRow[]): Ses
     const ordered = [...crew].sort(byTeamOrder)
     return { ...row, members: ordered, teamState: teamState([row, ...ordered]) }
   })
+  return units.filter((row) => !row.remote || row.members?.some((member) => !member.remote))
 }
 
 function byTeamOrder(a: SessionRow, b: SessionRow): number {

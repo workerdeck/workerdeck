@@ -10,6 +10,7 @@ import {
   projectKey,
   hasFacetFilter,
   scopeActive,
+  localRows,
   sessionKey,
   sessionLabel,
   subsetSummary,
@@ -46,7 +47,7 @@ import { LIFTED, SessionRowItem, TeamBlock, type SessionRowItemProps } from './S
 import { SessionSearch } from './SessionSearch.tsx'
 import { FoldButton, GroupHeading } from './SessionGroups.tsx'
 import { useListDrag, type DragItem } from './use-list-drag.tsx'
-import { joinDrop, memberDrop, type TeamMove } from '../../lib/team-drop.ts'
+import { joinDrop, memberDrop, type MeshLinks, type TeamMove } from '../../lib/team-drop.ts'
 import { teamMovePatches, useHeldEdits } from '../../lib/held-edits.ts'
 import { groupSlot, sameSlot, sessionTarget, type DragTarget, type Slot } from '../../lib/row-drag.ts'
 import { cn } from '../../lib/utils.ts'
@@ -89,6 +90,8 @@ export interface SessionBrowserProps {
   // Makes cards draggable onto each other: the middle of an agent's card joins its team, a member dragged out of its team leaves.
   // Reject with an Error to draw its message under the card.
   onTeamMove?: (move: TeamMove) => Promise<void> | void
+  // Lets a card join a lead on another gateway the client lists, where the two are paired and the link is up.
+  meshLinks?: MeshLinks
   // Host ids whose gateway reports `GatewayMeta.keepAwake`: draws `KeepAwakeNote` under the list while one holds.
   keepAwake?: Readonly<Record<string, boolean | 'always' | undefined>>
   // Draws a `+` on each project heading: start an agent on that gateway, in that project's root.
@@ -140,6 +143,7 @@ export function SessionBrowser({
   onShellAgentWrite,
   onShellKeepAwake,
   onTeamMove,
+  meshLinks,
   keepAwake,
   onCreateInGroup,
   onArchiveGroup,
@@ -178,7 +182,7 @@ export function SessionBrowser({
       orderGroups(groupRows(visible, config, { gatewayCount: gateways, all: rows, projects: shownProjects }), config),
     [visible, config, gateways, rows, shownProjects],
   )
-  const subset = subsetSummary(config, scope, visible.length, rows.length)
+  const subset = subsetSummary(config, scope, localRows(visible).length, localRows(rows).length)
   const views = useMemo(() => {
     const out = new Map<string, TeamView>()
     for (const group of groups) {
@@ -232,7 +236,7 @@ export function SessionBrowser({
       if (!onTeamMove || !dragged || !lead?.info.agent) {
         return undefined
       }
-      const result = joinDrop(dragged, lead)
+      const result = joinDrop(dragged, lead, meshLinks)
       return typeof result === 'string' ? result : true
     }
     const leadShown = item.lead !== undefined && rowsAt.some((row) => row.key === item.lead)
@@ -260,7 +264,7 @@ export function SessionBrowser({
     }
     if (target.join) {
       const lead = byKey.get(target.join)
-      const result = lead && joinDrop(dragged, lead)
+      const result = lead && joinDrop(dragged, lead, meshLinks)
       if (result && typeof result !== 'string') {
         move(target.join, result)
       }
@@ -276,7 +280,7 @@ export function SessionBrowser({
     const lead = item.lead ? byKey.get(item.lead) : undefined
     if (lead && target.slot.lane === teamLane(item.lead!)) {
       const before = target.slot.before ? byKey.get(target.slot.before) : undefined
-      const result = memberDrop(dragged, lead, before ?? lead, 'before')
+      const result = memberDrop(dragged, lead, before ?? lead, 'before', meshLinks)
       if (typeof result === 'string') {
         drag.fail(item.key, new Error(result))
       } else {
@@ -406,11 +410,12 @@ export function SessionBrowser({
               extra: Partial<SessionRowItemProps> = {},
             ) => {
               const key = sessionKey(member)
+              const held = !member.remote
               const handles = onTeamMove
                 ? {
                     ...(lead || member.members?.length ? {} : drag.box(key)),
                     ...drag.row(key, lead ? teamLane(sessionKey(lead)) : lane),
-                    ...drag.grip({ kind: 'session', key, lead: lead && sessionKey(lead) }),
+                    ...(held ? drag.grip({ kind: 'session', key, lead: lead && sessionKey(lead) }) : {}),
                   }
                 : undefined
               const node = (
@@ -429,13 +434,13 @@ export function SessionBrowser({
                   active={isActive(member)}
                   activeSubagentId={activeSubagentId}
                   activeShellId={activeShellId}
-                  actions={rowActions?.(member)}
+                  actions={held ? rowActions?.(member) : undefined}
                   showTime={showTime}
                   rootAttributes={rowAttributes?.(member)}
                   expandedSteps={expandedStepsOf(config, member)}
                   onToggleSteps={(kind) => onConfigChange(toggleStepsExpanded(config, member, kind))}
-                  onSelect={onSelect}
-                  onRename={member.info.agent ? onRenameAgent : onRename}
+                  onSelect={held ? onSelect : undefined}
+                  onRename={!held ? undefined : member.info.agent ? onRenameAgent : onRename}
                   onSelectSubagent={onSelectSubagent}
                   onSelectTask={onSelectTask}
                   onStopTask={onStopTask}
@@ -449,7 +454,7 @@ export function SessionBrowser({
                   {...extra}
                 />
               )
-              return rowMenu ? (
+              return rowMenu && held ? (
                 <ContextMenu key={key}>
                   <ContextMenuTrigger className="contents">{node}</ContextMenuTrigger>
                   <ContextMenuContent onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
@@ -519,7 +524,7 @@ export function SessionBrowser({
           {drag.spacer(GROUPS_LANE, undefined)}
         </div>
       )}
-      {keepAwake ? <KeepAwakeNote rows={rows} awake={keepAwake} /> : null}
+      {keepAwake ? <KeepAwakeNote rows={localRows(rows)} awake={keepAwake} /> : null}
     </div>
   )
 }

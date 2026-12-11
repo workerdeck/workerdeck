@@ -5,6 +5,7 @@ import {
   STATUS_LABEL_EMOJI_MAX,
   STATUS_LABEL_TEXT_MAX,
   filterRows,
+  localRows,
   sessionLabel,
   splitArchived,
   splitArchivedProjects,
@@ -39,6 +40,7 @@ import {
   MenuTrigger,
   SessionBrowser,
   type TeamMove,
+  teamMoveLead,
   SessionFiltersButton,
   SessionStatusIcon,
   cn,
@@ -64,6 +66,7 @@ import { getSearchShown, setSearchShown } from '@/lib/sidebar.ts'
 import { useProjectIcons } from '@workerdeck/react'
 import { useHostProjects, useSessionRows, useSessions, type HostSnapshot } from '@/hooks/useSessions.ts'
 import { useHostMeta } from '@/hooks/useHostMeta.ts'
+import { meshLink, useMesh, useMeshRows } from '@/hooks/useMesh.ts'
 import { useViewConfig } from '@/hooks/useViewConfig.ts'
 
 export function SessionsSidebar() {
@@ -82,7 +85,10 @@ export function SessionsSidebar() {
   const [showArchived, setShowArchived] = useState(false)
   const splitRows = useMemo(() => splitArchived(allRows), [allRows])
   const splitProjects = useMemo(() => splitArchivedProjects(allProjects), [allProjects])
-  const rows = showArchived ? splitRows.archived : splitRows.active
+  const mesh = useMesh()
+  // What the list draws: the held rows plus the ones paired gateways reported. Everything that acts stays on `allRows`.
+  const listRows = useMeshRows(splitRows.active, snapshots, mesh)
+  const rows = showArchived ? splitRows.archived : listRows
   const projects = showArchived ? splitProjects.archived : splitProjects.active
   // `clientFor` is module scope and stable, so it is not a dependency that would re-fire the fetch.
   const projectIcons = useProjectIcons(allRows, clientFor)
@@ -122,7 +128,7 @@ export function SessionsSidebar() {
   }
   const [searchOpen, setSearchOpen] = useState(getSearchShown)
   // The rail renders rows itself, so it has to apply the filter `SessionBrowser` would: collapsing must not widen the list.
-  const visible = useMemo(() => filterRows(rows, config), [rows, config])
+  const visible = useMemo(() => localRows(filterRows(rows, config)), [rows, config])
 
   const open = (row: SessionRow) =>
     void navigate({
@@ -196,7 +202,7 @@ export function SessionsSidebar() {
 
   // Rejects with the gateway's message, which the list draws under the card it was dropped on.
   const teamMove = async (move: TeamMove) => {
-    const lead = move.lead?.info.agent?.id ?? null
+    const lead = teamMoveLead(move) ?? null
     const failure = lead ? 'Could not join the team' : 'Could not leave the team'
     let outcome: TeamMoveOutcome
     try {
@@ -207,10 +213,11 @@ export function SessionsSidebar() {
             sessionId: move.row.info.id,
             agentId: move.row.info.agent?.id,
           },
-          lead: lead && move.lead ? { hostId: move.lead.hostId, agentId: lead } : null,
+          // Always the mover's gateway: it knows a lead elsewhere by `gatewayId:agentId` and asks that gateway itself.
+          lead: lead ? { hostId: move.row.hostId, agentId: lead } : null,
           order: move.order,
           siblings: (move.siblings ?? []).flatMap(({ row, order }) =>
-            row.info.agent ? [{ hostId: row.hostId, agentId: row.info.agent.id, order }] : [],
+            row.info.agent && !row.remote ? [{ hostId: row.hostId, agentId: row.info.agent.id, order }] : [],
           ),
         },
         clientFor,
@@ -464,7 +471,7 @@ export function SessionsSidebar() {
             >
               <Search className={cn('size-3.5', searchOpen && 'text-fg-1')} />
             </Button>
-            <SessionFiltersButton config={config} onConfigChange={setConfig} rows={rows} />
+            <SessionFiltersButton config={config} onConfigChange={setConfig} rows={localRows(rows)} />
             <Button variant="ghost" size="icon-sm" aria-label="Refresh" onClick={() => void refresh()}>
               <RefreshCw className="size-3.5" />
             </Button>
@@ -531,12 +538,13 @@ export function SessionsSidebar() {
             onRename={rename}
             onRenameAgent={renameAgent}
             onTeamMove={teamMove}
+            meshLinks={(hostId, gatewayId) => meshLink(mesh, hostId, gatewayId)}
             keepAwake={keepAwake}
             onAgentConversations={(row) => setConversationsOf(conversationsTarget(row))}
             rowMenu={(row) => (
               <SessionCardMenu
                 row={row}
-                rows={allRows}
+                rows={showArchived ? allRows : listRows}
                 loadRecovery={() => loadRecovery(row)}
                 onAction={(action) => onCardAction(row, action)}
               />

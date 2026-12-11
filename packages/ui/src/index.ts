@@ -70,7 +70,7 @@ export {
   type McpPendingSignIn,
 } from './components/agent/McpDialog.tsx'
 export { SessionBrowser, SessionSearch, rowShapeClass, type SessionBrowserProps } from './components/agent/SessionBrowser.tsx'
-export { teamDropRefusal, type TeamMove } from './lib/team-drop.ts'
+export { UNPAIRED_GATEWAYS, teamDropRefusal, teamMoveLead, type MeshLinks, type TeamMove } from './lib/team-drop.ts'
 export { SessionFilters, SessionFiltersButton, type SessionFiltersButtonProps, type SessionFiltersProps } from './components/agent/SessionFilters.tsx'
 export { WorktreeChip } from './components/worktree/WorktreeChip.tsx'
 export { WorktreeList, type WorktreeListProps } from './components/worktree/WorktreeList.tsx'

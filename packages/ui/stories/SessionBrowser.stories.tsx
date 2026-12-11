@@ -1,8 +1,8 @@
 import { rollFace } from '@workerdeck/protocol'
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { DEFAULT_VIEW_CONFIG } from '@workerdeck/protocol'
-import type { SessionRow, ViewConfig } from '@workerdeck/protocol'
+import { DEFAULT_VIEW_CONFIG, meshSessionRows } from '@workerdeck/protocol'
+import type { MeshRow, SessionRow, ViewConfig } from '@workerdeck/protocol'
 import { SessionBrowser } from '../src/components/agent/SessionBrowser.tsx'
 import { MenuItem, MenuSeparator } from '../src/components/ui/Menu.tsx'
 import { AgentHeading } from '../src/components/agent/AgentAvatar.tsx'
@@ -270,6 +270,56 @@ function DraggableTeams() {
 }
 
 export const TeamsDrag: Story = { render: () => <DraggableTeams /> }
+
+function meshRow(gatewayId: string, gateway: string, online: boolean, id: string, over: Partial<MeshRow['session']>, team: MeshRow['agent']): MeshRow {
+  return {
+    gatewayId,
+    gateway,
+    online,
+    session: { id: `${gatewayId}:${id}`, status: 'idle', cwd: '/srv/deck', pendingPermissionCount: 0, lastActivityAt: Date.now(), ...over },
+    agent: team,
+  }
+}
+
+const MESH: MeshRow[] = [
+  meshRow('desk', 'Desk', true, 'm1', { status: 'running', engine: 'codex', model: 'gpt-6-sol' }, {
+    ...agent('desk:vera', 'Vera', { lead: 'atlas', team: 'Atlas', order: 4 }),
+  }),
+  meshRow('studio', 'Studio', false, 'm2', { status: 'running' }, { ...agent('studio:ines', 'Ines', { lead: 'atlas', team: 'Atlas', order: 5 }) }),
+  meshRow('desk', 'Desk', true, 'm3', { status: 'idle', title: 'Release train' }, { ...agent('desk:quill', 'Quill', { leads: true }) }),
+  meshRow('desk', 'Desk', true, 'm4', { status: 'idle' }, { ...agent('desk:solo', 'Solo') }),
+]
+
+const MESH_ROWS = [
+  ...TEAM_ROWS.slice(0, 5),
+  makeRow({
+    id: 'm5',
+    title: 'Mirror the release notes',
+    status: 'running',
+    statusLabel: { text: 'Syncing Notes', setAt: 1 },
+    agent: agent('marlow', 'Marlow', { lead: 'desk:quill', team: 'Quill' }),
+  } as never),
+  ...meshSessionRows(MESH, { hostId: 'local', hostName: 'local', local: true }),
+]
+
+// Vera (Desk, online) and Ines (Studio, offline, drawn unavailable) are members of the local lead Atlas; Marlow is a
+// local member of Quill, a lead on Desk. Solo is exposed but in no team with this gateway, so it never draws. Drag a
+// local card onto Quill to join it; remote cards have no menu, no selection and no grip.
+function PairedTeams() {
+  const [rows, setRows] = useState(MESH_ROWS)
+  return (
+    <Browser
+      rows={rows}
+      activeId="t1"
+      showControls={false}
+      initial={{ expandedTeams: ['local:atlas', 'local:desk:quill'] }}
+      onRenameAgent={() => {}}
+      onTeamMove={(move) => setRows((held) => applyMove(held, move))}
+    />
+  )
+}
+
+export const PairedGateways: Story = { render: () => <PairedTeams /> }
 
 export const ProjectsDrag: Story = {
   render: () => <Browser rows={GATEWAY_ROWS} showControls={false} />,

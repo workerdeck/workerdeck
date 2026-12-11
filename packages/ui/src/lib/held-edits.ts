@@ -119,14 +119,14 @@ export function releaseOp(held: HeldEdits, op: number): HeldEdits {
   return keep(held, (_key, _field, value) => value.op === op)
 }
 
-// Only a move the list can draw alone: every row on one gateway.
+// Only a move the list can draw alone: every row on one gateway, none of them on a paired one.
 export function teamMovePatches(move: TeamMove): Array<[string, HeldPatch]> | undefined {
   const { row, lead } = move
   const leadId = lead === null ? null : lead.info.agent?.id
   if (!row.info.agent || leadId === undefined) {
     return undefined
   }
-  if ((lead && lead.hostId !== row.hostId) || move.siblings?.some((s) => s.row.hostId !== row.hostId)) {
+  if ((lead && (lead.remote || lead.hostId !== row.hostId)) || move.siblings?.some((s) => s.row.hostId !== row.hostId)) {
     return undefined
   }
   const patches: Array<[string, HeldPatch]> = [
