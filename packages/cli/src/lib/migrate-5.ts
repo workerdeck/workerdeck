@@ -120,7 +120,7 @@ function claimBackupDir(stateDir: string, now: number): string {
   }
 }
 
-// A file that does not parse is left untouched (and copied into any backup) for its store, which reports it.
+// A file that does not parse is left untouched (and copied into any backup); its store decides what to do with it.
 function readJsonOrSkip(path: string): unknown {
   try {
     return readJson(path)
