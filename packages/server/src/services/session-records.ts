@@ -88,7 +88,7 @@ export type FileSessionRecordStoreOptions = {
   onError?: (error: unknown, context: { path: string; op: 'save' | 'read' | 'delete' }) => void
 }
 
-const FORMAT_VERSION = 1
+const FORMAT_VERSION = 2
 
 export class UnsupportedStateError extends Error {
   constructor(

@@ -11,7 +11,7 @@ export type StoredAgent = Omit<AgentInfo, 'undelivered' | 'startFailed'> & {
   schema?: number
 }
 
-export const AGENT_SCHEMA = 1
+export const AGENT_SCHEMA = 2
 
 export type AgentStoreChanges = { saves: StoredAgent[]; deletes: string[] }
 

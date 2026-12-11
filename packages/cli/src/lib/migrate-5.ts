@@ -20,7 +20,9 @@ export function migrateStateTo5(stateDir: string, now = Date.now()): Migration5 
   const records = recordFiles.map((name) => ({ path: join(sessionsDir, name), value: readJson(join(sessionsDir, name)) }))
   const oldAgents = Array.isArray(agents) && agents.some((agent) => isObject(agent) && schemaOf(agent) < AGENT_SCHEMA_5)
   const oldRecords = records.filter((entry) => isObject(entry.value) && entry.value.version === 1)
-  if (!oldAgents && oldRecords.length === 0) {
+  const profiles = readJson(profilesPath)
+  const oldProfiles = Array.isArray(profiles) && profiles.some((profile) => isObject(profile) && hasProfilePolicy(profile))
+  if (!oldAgents && oldRecords.length === 0 && !oldProfiles) {
     return undefined
   }
   const backup = freeBackupDir(stateDir, now)
@@ -70,8 +72,7 @@ export function migrateStateTo5(stateDir: string, now = Date.now()): Migration5 
     }
     writeJson(entry.path, { version: RECORD_FORMAT_5, record })
   }
-  const profiles = readJson(profilesPath)
-  if (Array.isArray(profiles)) {
+  if (oldProfiles) {
     writeJson(
       profilesPath,
       profiles.map((profile) => {
@@ -107,6 +108,10 @@ function writeJson(path: string, value: unknown): void {
   writeFileSync(temp, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 })
   chmodSync(temp, 0o600)
   renameSync(temp, path)
+}
+
+function hasProfilePolicy(profile: Record<string, unknown>): boolean {
+  return 'owner' in profile || (isObject(profile.defaults) && 'sharing' in profile.defaults)
 }
 
 function schemaOf(agent: Record<string, unknown>): number {

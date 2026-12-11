@@ -45,6 +45,16 @@ describe('migrateStateTo5', () => {
     expect(migrateStateTo5(dir)).toBeUndefined()
   })
 
+  it('finishes a migration a crash cut short, profiles included', () => {
+    const dir = state()
+    migrateStateTo5(dir)
+    writeFileSync(join(dir, 'profiles.json'), JSON.stringify([{ name: 'default', owner: 'tobias' }]))
+    const again = migrateStateTo5(dir)!
+    expect(again).toMatchObject({ agents: 0, records: 0 })
+    expect(again.backup).toMatch(/backup-5\.0-\d+$/)
+    expect(read(join(dir, 'profiles.json'))).toEqual([{ name: 'default' }])
+  })
+
   it('leaves an empty state dir alone', () => {
     const dir = mkdtempSync(join(tmpdir(), 'wd-migrate5-'))
     dirs.push(dir)

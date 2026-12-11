@@ -22,6 +22,7 @@ import { renderLoginPage } from '../auth/login-page.ts'
 import { createWakeLock, driveWakeLock, sessionsNeedTheMachine, type WakeLock } from './keep-awake.ts'
 import { looksLikeAsset, resolveWithinRoot, sendHtml, serveFile } from './static.ts'
 import { gatewayRoute, tailnetOwner, type RouteState } from './tailscale.ts'
+import { migrateStateTo5, type Migration5 } from './migrate-5.ts'
 
 // The backstop, not the mechanism: the lock is driven by session transitions, and this only has to catch a release
 // that no event announced. Long, because holding a laptop awake for one extra minute is the cheap failure.
@@ -290,6 +291,7 @@ export function stateDirDefaults(config: ResolvedConfig): StateDirDefaults {
   if (!stateDir) {
     return { sessions, shell, spend }
   }
+  reportMigration(migrateStateTo5(stateDir))
   sessions.store ??= createFileSessionRecordStore({
     dir: join(stateDir, 'sessions'),
     onError: (error, context) => {
@@ -310,6 +312,20 @@ export function stateDirDefaults(config: ResolvedConfig): StateDirDefaults {
   const projectArchiveStore = config.options.projectArchiveStore ?? createFileProjectRootsStore(join(stateDir, 'archived-projects.json'))
   const projectStore = config.options.projectStore ?? createFileProjectRootsStore(join(stateDir, 'projects.json'))
   return { sessions, shell, spend, agentStore, projectArchiveStore, projectStore, ...(profileStore ? { profileStore } : {}) }
+}
+
+function reportMigration(result: Migration5 | undefined): void {
+  if (!result) {
+    return
+  }
+  const lines = [`[workerdeck] state moved to the 5.0 layout (${result.agents} agents, ${result.records} session records); backup in ${result.backup}`]
+  for (const link of result.droppedLinks) {
+    lines.push(`[workerdeck] team link dropped: ${link}; pair the gateways and join it again`)
+  }
+  if (result.shared.length > 0) {
+    lines.push(`[workerdeck] these agents were shared before 5.0 and are now exposed to nobody; review their exposure: ${result.shared.join(', ')}`)
+  }
+  process.stderr.write(`${lines.join('\n')}\n`)
 }
 
 function remoteLine(route: RouteState | undefined): string {
