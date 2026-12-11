@@ -141,6 +141,10 @@ export class MeshService {
       throw new HttpError(400, 'name must be 1 to 64 characters')
     }
     this.#identity = this.#options.rename ? this.#options.rename(next) : { ...this.#identity, name: next }
+    // A link already up said hello under the old name, so the new one goes over it; a link down says it on its next hello.
+    for (const current of this.#current.values()) {
+      current.link.send({ t: 'name', name: next })
+    }
     return this.#identity
   }
 
@@ -473,9 +477,14 @@ export class MeshService {
   }
 
   #onFrame(gatewayId: string, link: Link, frame: LinkFrame): void {
-    if (frame.t === 'unpair' && this.#current.get(gatewayId)?.link === link) {
+    if (this.#current.get(gatewayId)?.link !== link) {
+      return
+    }
+    if (frame.t === 'unpair') {
       this.#log(`mesh: ${this.pairName(gatewayId) ?? gatewayId} unpaired`)
       this.#drop(gatewayId)
+    } else if (frame.t === 'name') {
+      this.#rememberName(gatewayId, frame.name)
     }
   }
 

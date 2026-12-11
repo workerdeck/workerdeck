@@ -116,6 +116,17 @@ describe('mesh: pairing', () => {
     await until(() => b.pairs.list().length === 0, 'the far side to unpair')
   })
 
+  it('tells a linked pair its new name at once, and an invalid one changes nothing', async () => {
+    const [a, b] = await paired()
+    expect((await call(a, '/gateway', 'PATCH', { name: 'Laptop' })).status).toBe(200)
+    await eventually(async () =>
+      expect((await call<MeshPairsResponse>(b, '/mesh/pairs')).body.pairs).toMatchObject([{ gatewayId: 'aaaa', name: 'Laptop', link: 'online' }]),
+    )
+    expect(b.server.mesh!.online('aaaa')).toBe(true)
+    expect((await call(a, '/gateway', 'PATCH', { name: '' })).status).toBe(400)
+    expect(b.pairs.get('aaaa')!.name).toBe('Laptop')
+  })
+
   it('takes a pair secret on /v1/mesh only', async () => {
     const [a, b] = await paired()
     const secret = b.pairs.get('aaaa')!.secret
