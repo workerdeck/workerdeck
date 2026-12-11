@@ -54,7 +54,8 @@ export function GatewaysSection() {
         <AlertDialogContent>
           <AlertDialogTitle>Unpair {unpairing?.label ?? 'this gateway'}?</AlertDialogTitle>
           <AlertDialogDescription>
-            The two gateways stop seeing each other's agents, and teams that span them come apart. Pairing again needs a new pairing link.
+            Agents on the two gateways can no longer message or peek at each other. Team links across them stay and show as unavailable
+            until the gateways pair again, which needs a new pairing link.
           </AlertDialogDescription>
           <div className="mt-4 flex justify-end gap-2">
             <AlertDialogClose render={<Button variant="outline">Cancel</Button>} />
