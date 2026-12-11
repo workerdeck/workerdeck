@@ -1278,6 +1278,9 @@ export type GatewayMeta = {
   keepAwake?: boolean
   // With `keepAwake`: held for the gateway's whole life (`--keep-awake always`), whatever runs.
   alwaysAwake?: boolean
+  // The gateway's mesh identity: `gatewayId` is permanent, `name` is a display name that may change and collide.
+  gatewayId?: string
+  name?: string
 }
 
 export type HostDirEntry = {
@@ -1462,6 +1465,7 @@ export * from './conversations.ts'
 export * from './errors.ts'
 export * from './paths.ts'
 export * from './pairing.ts'
+export * from './mesh.ts'
 export * from './model-menu.ts'
 export * from './pricing.ts'
 export * from './wake.ts'
