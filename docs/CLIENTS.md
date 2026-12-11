@@ -602,8 +602,8 @@ never touched and a remote gateway works the same. `jsonValidation` binds
 `media/agent-settings.schema.json` to `*.agent.json` for completion and hovers; unknown keys are
 refused on save with the reason. After a save, an idle agent is offered *New
 conversation now*, since the config (the record's `requested`) applies at the next conversation. Drag to join posts
-`wd-team-move` (session ids; `runTeamMove` refuses a plain session and a move across gateways, then patches `order` for the
-mover and its siblings). Drag and Add to team share `#moveIntoTeam`: the `TeamMoveOutcome` (`packages/client`) comes back as
+`wd-team-move` (session ids; `runTeamMove` refuses a plain session, joins a lead on another gateway through the mover's gateway
+as `gatewayId:agentId`, then patches `order` for the mover and its siblings). Drag and Add to team share `#moveIntoTeam`: the `TeamMoveOutcome` (`packages/client`) comes back as
 one message. `refreshLocality` reads `/meta` for loopback hosts too (their locality needs no answer, their keep-awake state
 does) and forgets it when the read fails.
 

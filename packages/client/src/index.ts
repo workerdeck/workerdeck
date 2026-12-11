@@ -698,7 +698,6 @@ export { apiUrl, isLoopbackHost } from './host-url.ts'
 export type { HostUrl } from './host-url.ts'
 export { hostAuth } from './host-auth.ts'
 export {
-  CROSS_GATEWAY_TEAMS,
   runTeamMove,
   teamMoveMessage,
   type TeamMoveOutcome,

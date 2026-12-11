@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { CROSS_GATEWAY_TEAMS, WorkerDeckError, runTeamMove, teamMoveMessage, type WorkerDeckClient } from '../src/index.ts'
+import { WorkerDeckError, runTeamMove, teamMoveMessage, type WorkerDeckClient } from '../src/index.ts'
 
-function fakeClient(calls: string[], name: string, fail?: Error): WorkerDeckClient {
+function fakeClient(calls: string[], name: string, fail?: Error, gatewayId?: string): WorkerDeckClient {
   return {
+    meta: () => {
+      calls.push(`${name} meta`)
+      return Promise.resolve({ protocolVersion: 1, ...(gatewayId ? { gatewayId } : {}) })
+    },
     updateAgent: (id: string, patch: unknown) => {
       calls.push(`${name} update ${id} ${JSON.stringify(patch)}`)
       return fail ? Promise.reject(fail) : Promise.resolve({ agent: { id } })
@@ -10,8 +14,11 @@ function fakeClient(calls: string[], name: string, fail?: Error): WorkerDeckClie
   } as unknown as WorkerDeckClient
 }
 
-function pair(calls: string[], desk?: Error, mac?: Error) {
-  const clients: Record<string, WorkerDeckClient> = { mac: fakeClient(calls, 'mac', mac), desk: fakeClient(calls, 'desk', desk) }
+function pair(calls: string[], desk?: Error, mac?: Error, macGatewayId: string | null = 'gw-mac') {
+  const clients: Record<string, WorkerDeckClient> = {
+    mac: fakeClient(calls, 'mac', mac, macGatewayId ?? undefined),
+    desk: fakeClient(calls, 'desk', desk, 'gw-desk'),
+  }
   return (id: string) => clients[id]
 }
 
@@ -31,18 +38,40 @@ describe('runTeamMove', () => {
 
   it('refuses a session that is not an agent before changing anything', async () => {
     const calls: string[] = []
-    await expect(runTeamMove({ mover: { hostId: 'mac', sessionId: 's2' }, lead: { hostId: 'mac', agentId: 'A' } }, pair(calls))).rejects.toThrow(
-      'only an agent can join a team, and this session is not one',
-    )
+    await expect(
+      runTeamMove({ mover: { hostId: 'mac', sessionId: 's2' }, lead: { hostId: 'mac', agentId: 'A' } }, pair(calls)),
+    ).rejects.toThrow('only an agent can join a team, and this session is not one')
     expect(calls).toEqual([])
   })
 
-  it('refuses a move across gateways before changing anything', async () => {
+  it("joins a lead on another gateway through the mover's gateway, by the lead gateway's id", async () => {
     const calls: string[] = []
-    await expect(
-      runTeamMove({ mover: { hostId: 'desk', sessionId: 's9', agentId: 'W' }, lead: { hostId: 'mac', agentId: 'A' } }, pair(calls)),
-    ).rejects.toThrow(CROSS_GATEWAY_TEAMS)
-    expect(calls).toEqual([])
+    const outcome = await runTeamMove(
+      { mover: { hostId: 'desk', sessionId: 's9', agentId: 'W' }, lead: { hostId: 'mac', agentId: 'A' }, order: 1 },
+      pair(calls),
+    )
+    expect(outcome).toEqual({ committed: 'yes' })
+    expect(calls).toEqual(['mac meta', 'desk update W {"lead":"gw-mac:A","order":1}'])
+  })
+
+  it("refuses a move to a gateway without a mesh identity, and passes on the mover's gateway refusing an unpaired one", async () => {
+    const calls: string[] = []
+    const move = { mover: { hostId: 'desk', sessionId: 's9', agentId: 'W' }, lead: { hostId: 'mac', agentId: 'A' } }
+    await expect(runTeamMove(move, pair(calls, undefined, undefined, null))).rejects.toThrow(/cannot pair/)
+    expect(calls).toEqual(['mac meta'])
+    const unpaired = new WorkerDeckError('this gateway is not paired with gw-mac', 404)
+    const no = await runTeamMove(move, pair([], unpaired))
+    expect(teamMoveMessage(no)).toBe('This gateway is not paired with gw-mac.')
+  })
+
+  it('reports a join the paired gateway never answered as withdrawn, in one sentence', async () => {
+    const timedOut = new WorkerDeckError('mac did not answer; the join did not go through', 504)
+    const outcome = await runTeamMove(
+      { mover: { hostId: 'desk', sessionId: 's9', agentId: 'W' }, lead: { hostId: 'mac', agentId: 'A' } },
+      pair([], timedOut),
+    )
+    expect(outcome).toEqual({ committed: 'no', error: timedOut.message })
+    expect(teamMoveMessage(outcome)).toBe('Mac did not answer; the join did not go through.')
   })
 
   it('lets a session that is not an agent leave no team without a call', async () => {
@@ -58,7 +87,7 @@ describe('runTeamMove', () => {
     expect(teamMoveMessage(no)).toBe('Pip is a member of a team; teams are one level deep.')
     const unknown = await runTeamMove(move, pair([], undefined, offline))
     expect(unknown).toEqual({ committed: 'unknown', error: 'fetch failed' })
-    expect(teamMoveMessage(unknown)).toBe('The gateway did not answer, so the join may still go through (fetch failed).')
+    expect(teamMoveMessage(unknown)).toBe('The gateway did not answer, so the move may still have gone through (fetch failed).')
   })
 
   it('collects every sibling whose order failed instead of stopping at the first', async () => {

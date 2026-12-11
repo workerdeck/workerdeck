@@ -1,7 +1,8 @@
 import type { WorkerDeckClient } from './index.ts'
 
 // A drop in a session list, as the gateways see it. `lead: null` leaves the team; only an agent can join one. `hostId` is
-// the client's own name for a gateway.
+// the client's own name for a gateway. A lead on another configured gateway is joined through the mover's gateway as
+// `gatewayId:agentId`, which needs the two gateways paired; a host that already knows that id passes the mover's `hostId`.
 export type TeamMovePlan = {
   mover: { hostId: string; sessionId: string; agentId?: string }
   lead: { hostId: string; agentId: string } | null
@@ -9,14 +10,13 @@ export type TeamMovePlan = {
   siblings?: Array<{ hostId: string; agentId: string; order: number }>
 }
 
-// `committed: 'unknown'` means the gateway never answered the join, so it may still go through.
+// `committed: 'unknown'` means the mover's own gateway never answered, so the move may still have gone through. A paired
+// gateway that never answers a join is the mover's gateway's 504: it withdrew the join, so that is a plain `no`.
 export type TeamMoveOutcome = {
   committed: 'yes' | 'no' | 'unknown'
   error?: string
   unordered?: Array<{ hostId: string; agentId: string }>
 }
-
-export const CROSS_GATEWAY_TEAMS = 'teams across gateways need paired gateways, which come with WorkerDeck mesh'
 
 type Step<T = unknown> = { ok: true; response: T } | { ok: false; definite: boolean; error: string }
 
@@ -36,10 +36,8 @@ export async function runTeamMove(
     outcome = agentId ? settle(await step(client.updateAgent(agentId, { lead: null }))) : { committed: 'yes' }
   } else if (!agentId) {
     throw new Error('only an agent can join a team, and this session is not one')
-  } else if (lead.hostId !== plan.mover.hostId) {
-    throw new Error(CROSS_GATEWAY_TEAMS)
   } else {
-    outcome = await sameGateway(plan, client, agentId, lead.agentId)
+    outcome = await join(plan, client, agentId, await leadIdOf(lead, plan.mover.hostId, clientOf))
   }
   if (outcome.committed !== 'yes') {
     return outcome
@@ -54,7 +52,26 @@ export async function runTeamMove(
   return unordered.length ? { ...outcome, unordered } : outcome
 }
 
-async function sameGateway(move: TeamMovePlan, gateway: WorkerDeckClient, agentId: string, leadId: string): Promise<TeamMoveOutcome> {
+async function leadIdOf(
+  lead: { hostId: string; agentId: string },
+  moverHostId: string,
+  clientOf: (hostId: string) => WorkerDeckClient | undefined,
+): Promise<string> {
+  if (lead.hostId === moverHostId) {
+    return lead.agentId
+  }
+  const gateway = clientOf(lead.hostId)
+  if (!gateway) {
+    throw new Error("the lead's gateway is not configured here")
+  }
+  const { gatewayId } = await gateway.meta()
+  if (!gatewayId) {
+    throw new Error("the lead's gateway cannot pair with other gateways; update it")
+  }
+  return `${gatewayId}:${lead.agentId}`
+}
+
+async function join(move: TeamMovePlan, gateway: WorkerDeckClient, agentId: string, leadId: string): Promise<TeamMoveOutcome> {
   return settle(await step(gateway.updateAgent(agentId, { lead: leadId, ...orderOf(move) })))
 }
 
@@ -64,7 +81,7 @@ export function teamMoveMessage(outcome: TeamMoveOutcome): string | undefined {
   if (outcome.committed === 'no') {
     parts.push(sentence(outcome.error ?? 'The move was refused'))
   } else if (outcome.committed === 'unknown') {
-    parts.push(`The gateway did not answer, so the join may still go through${outcome.error ? ` (${outcome.error})` : ''}.`)
+    parts.push(`The gateway did not answer, so the move may still have gone through${outcome.error ? ` (${outcome.error})` : ''}.`)
   }
   if (outcome.unordered?.length) {
     const count = outcome.unordered.length
@@ -83,7 +100,7 @@ async function step<T>(call: Promise<T> | undefined): Promise<Step<T>> {
     const status = (error as { status?: unknown }).status
     return {
       ok: false,
-      definite: typeof status === 'number' && status < 500,
+      definite: typeof status === 'number' && (status < 500 || status === 504),
       error: error instanceof Error ? error.message : String(error),
     }
   }

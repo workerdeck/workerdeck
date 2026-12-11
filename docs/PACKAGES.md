@@ -1320,9 +1320,15 @@ waits in the outbox until the socket's `attached` names one. The client does not
 The conversation lifecycle is session-level only: `/agents` carries identity and team operations,
 and `POST /agents` refuses any field outside `CreateAgentRequest` (400 `unsupported field: ...`).
 `runTeamMove` (`src/team-move.ts`) is the one drop-to-join for every host. It throws only before
-its first change (an unnamed mover and a move across gateways, `CROSS_GATEWAY_TEAMS`, are refused there); after that it returns
-a `TeamMoveOutcome`: `committed` (`yes`, `no`, or `unknown` when the join got no answer and may still commit) and the siblings
-whose `order` failed. `teamMoveMessage` is the sentence both hosts show.
+its first change (an unnamed mover, or a lead on another configured gateway that has no mesh identity, are refused there).
+A lead on another gateway is always joined through the **mover's** gateway as `gatewayId:agentId`: a host that already
+knows the id (`teamMoveLead`) passes the mover's `hostId` for the lead, and one that passes the lead's own `hostId` has
+`runTeamMove` read that gateway's `meta().gatewayId` first. Whether the two are paired and the link is up is the mover's
+gateway's call, and its refusal comes back as a plain `no`. After that it returns a `TeamMoveOutcome`: `committed`
+(`yes`, `no`, or `unknown` when the mover's own gateway never answered and may still have committed) and the siblings
+whose `order` failed. A **504 is a `no`**: it is the mover's gateway saying the paired gateway never answered the join,
+which it has already withdrawn (`leave`, best effort), so the gateway's one sentence is the whole message.
+`teamMoveMessage` is the sentence both hosts show.
 ## `packages/react`
 
 **Queued messages.** A `user_message` echo with `queued: true` (sent behind a running turn) draws a user item with
