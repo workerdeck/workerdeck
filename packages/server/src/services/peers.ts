@@ -460,7 +460,7 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
         .catch((error: unknown) => lost(error instanceof Error ? error.message : String(error)))
     }
     try {
-      deps.resets.requestMember(sessionId, { reason: `reset by its lead ${name ?? from} (${from})`, guard: refusal, done: handOver })
+      deps.resets.requestMember(sessionId, { reason: `reset by its lead ${name ?? from}`, guard: refusal, done: handOver })
     } catch (error) {
       return { scheduled: false, reason: error instanceof Error ? error.message : String(error) }
     }
