@@ -54,6 +54,17 @@ running; `workerdeck remote disable` removes the route. Behind any other proxy o
 To keep it running without an editor or terminal open, `workerdeck service install -- --remote` (macOS) installs
 it as a LaunchAgent that starts at login and survives a crash.
 
+### Paired gateways
+
+Pair two gateways directly so chosen agents can list, peek at, and message each other, or form teams across machines, with no relay service to run:
+
+```bash
+workerdeck mesh pair   # reads the other gateway's pairing link from stdin or a hidden prompt
+workerdeck mesh list
+```
+
+You can also pair from VS Code (**Pair Gateway...** in the host menu) or the dashboard (**Settings > Gateways**). Each pair uses its own secret valid only on `/v1/mesh`; files, shells and approvals are never shared. Only agents you expose (`peek` or `full`), or teammates in a cross-gateway team, take part. See [Paired gateways](https://workerdeck.github.io/workerdeck/docs/guides/paired-gateways/).
+
 To reach it any other way, bind it and give it a secret:
 
 ```bash
@@ -335,8 +346,8 @@ pooling or rate-limit circumvention. The OAuth itself stays 100% provider-owned 
   by an earlier release, with an error naming the file: migrate an install from before 4.0.0 once
   before 4.0.0 starts on it.
 - **5.0 removes the relay.** `@workerdeck/relay`, `@workerdeck/relay-client` and `workerdeck relay` are
-  gone, and a config that still carries `relay` refuses to start. Gateways will pair directly instead
-  (WorkerDeck mesh, coming in 5.0).
+  gone, and a config that still carries `relay` refuses to start. Gateways pair directly instead; see
+  [Paired gateways](https://workerdeck.github.io/workerdeck/docs/guides/paired-gateways/).
 - **The VS Code extension can run the server for you.** Turn on `workerdeck.host.enabled` and it
   supervises a `workerdeck` process on your machine (an installed `workerdeck`) with
   start/stop/restart in the palette and the dashboard on the same port. One server per machine, not

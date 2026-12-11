@@ -75,8 +75,8 @@ name to open that member. A member whose new conversation failed to start gets a
 A row leaves the strip as soon as its reason clears.
 
 Teams also scope peer messaging: a member reaches only its lead and teammates, and nobody outside
-the team reaches a member. Inside one gateway every top-level session reaches every other. A team
-lives on one gateway; teams across gateways come with paired gateways (WorkerDeck mesh).
+the team reaches a member. Inside one gateway every top-level session reaches every other. Teams
+can also span [paired gateways](/workerdeck/docs/guides/paired-gateways/).
 In the composer, `#` finds an agent by its name.
 
 ### One repository, one persona per folder
@@ -100,7 +100,7 @@ does not follow imports at all, so keep shared text inside each member's folder.
 Every session, agent or not, has a short status. On an agent card it sits after the name and
 the model badge; with no status set, the card shows the checklist item in progress, else the
 session title, else the agent's state ("Idle", "Working…"), slightly dimmer. The agent sets it with
-the `set_status` tool (`text`: Verb Noun, at most three words, no emoji, like "Running Tests" or "Needs Relay
+the `set_status` tool (`text`: Verb Noun, at most three words, no emoji, like "Running Tests" or "Needs API
 Key"; anything else is refused so the agent tries again; an empty text clears it), and you can set or
 clear it from the card menu or with `PATCH /v1/sessions/:id` `{ "statusLabel": { "text": "..." } }`.
 It stays until changed and clears when the conversation resets. Every agent is told to keep it
