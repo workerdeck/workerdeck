@@ -237,10 +237,13 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
   const buildRunnerConfig = (req: CreateRequestWithPrincipal, principal?: SessionPrincipal): SessionRunnerConfig => {
     const profile = req.profile !== undefined ? profiles.get(req.profile) : undefined
     const model = modelFor(adapterFor(profile?.engine), profile, req.model)
+    const offered = profile && (profile.capabilities ?? offeredCapabilities(profile, adapterFor(profile.engine).capabilities)).defaultPermissionMode
     const effective = {
       ...req,
       ...(model === undefined ? {} : { model }),
-      ...(profile ? { permissionMode: req.permissionMode ?? profile.defaults?.permissionMode } : {}),
+      ...(profile
+        ? { permissionMode: req.permissionMode ?? profile.defaults?.permissionMode ?? (offered === 'default' ? undefined : offered) }
+        : {}),
     }
     const principled = withApprovalDefault(
       withPrincipal(
