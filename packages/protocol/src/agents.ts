@@ -1,5 +1,6 @@
 import type { AgentFace } from './faces.ts'
 import type { PermissionMode, SessionInfo } from './index.ts'
+import type { RemoteMember } from './mesh.ts'
 
 export type AgentRef = {
   id: string
@@ -70,6 +71,7 @@ export type AgentInfo = {
   lead?: string
   order?: number
   exposure?: Exposure
+  remoteMembers?: RemoteMember[]
 }
 
 // The identity a create or a PATCH names a session with; the session's own request carries cwd, profile and model.
