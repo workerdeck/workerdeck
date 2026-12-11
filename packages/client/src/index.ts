@@ -26,6 +26,13 @@ import type {
   PauseGoalRequest,
   SetGoalRequest,
   GatewayMeta,
+  GatewayIdentityResponse,
+  MeshPairInfo,
+  MeshPairRequest,
+  MeshPairResponse,
+  MeshPairsResponse,
+  MeshRowsResponse,
+  UpdateGatewayRequest,
   GetProfileResponse,
   ListHostDirResponse,
   ListHostRootsResponse,
@@ -455,6 +462,28 @@ export class WorkerDeckClient {
 
   async meta(): Promise<GatewayMeta> {
     return await this.#call('GET', '/meta')
+  }
+
+  async renameGateway(name: string): Promise<GatewayIdentityResponse> {
+    const body: UpdateGatewayRequest = { name }
+    return await this.#call('PATCH', '/gateway', body)
+  }
+
+  async meshPairs(): Promise<MeshPairsResponse> {
+    return await this.#call('GET', '/mesh/pairs')
+  }
+
+  async pairGateway(link: string): Promise<MeshPairInfo> {
+    const body: MeshPairRequest = { link }
+    return (await this.#call<MeshPairResponse>('POST', '/mesh/pair', body)).pair
+  }
+
+  async unpairGateway(gatewayId: string): Promise<void> {
+    await this.#call('DELETE', `/mesh/pairs/${encodeURIComponent(gatewayId)}`)
+  }
+
+  async meshRows(): Promise<MeshRowsResponse> {
+    return await this.#call('GET', '/mesh/rows')
   }
 
   async listHostDir(path: string): Promise<ListHostDirResponse> {
