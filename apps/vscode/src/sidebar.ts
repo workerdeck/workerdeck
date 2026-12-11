@@ -9,8 +9,9 @@ import {
   canSleep as canSleepRule,
   errorMessage,
   newConversationGate,
-  hostProjectKey,
+  hostProjectRef,
   projectKey,
+  projectRefOf,
   splitArchived,
   splitArchivedProjects,
   type SessionInfo,
@@ -193,7 +194,7 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
     const state = this.#model.sidebarState()
     const rows = splitArchived(buildRows(state)).archived
     const projects = splitArchivedProjects(buildProjects(state)).archived
-    const count = new Set([...rows.map((row) => projectKey(row)), ...projects.map(hostProjectKey)]).size
+    const count = new Set([...rows.map((row) => projectKey(projectRefOf(row))), ...projects.map((project) => projectKey(hostProjectRef(project)))]).size
     this.view.badge = count > 0 ? { value: count, tooltip: `${count} archived project${count === 1 ? '' : 's'}` } : undefined
   }
 

@@ -856,8 +856,10 @@ resolves elsewhere is dropped, a gone folder is `missing`, and roots outside the
 Clients turn them into empty headings via `groupRows({ projects })`.
 
 **Project archive** is the operator-only `PUT /v1/projects/archive { root, archived }` (client
-`archiveProject`). The key is `projectArchiveKey(info)`: the project's root, else the cwd of a project-less
-session, so a folder group archives the same way. The route checks no roots and no folder (a deleted project must
+`archiveProject`). `root` is a `ProjectRef.root`: the project's root, else the cwd of a project-less session,
+through `projectRoot`, so a folder group archives the same way. **`ProjectRef { hostId, root }`** is the one project
+identity: `projectRefOf(row)`, `hostProjectRef(entry)`, `SessionGroup.ref` and the heading callbacks carry it, and
+`projectKey(ref)` is the string form the view config stores. The route checks no roots and no folder (a deleted project must
 still restore); the gateway keeps the sorted list in `archived-projects.json` in the state dir (memory without one,
 `projectArchiveStore` in the options) and stamps `SessionInfo.projectArchived: true` in the `withProject` funnel.
 There is no broadcast: clients refresh after the call. Protocol's `splitArchived` keys on that flag alone, so a team

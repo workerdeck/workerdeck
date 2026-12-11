@@ -1,6 +1,6 @@
 {
   "input": {
-    "fn": "projectKey",
+    "fn": "projectRefOf",
     "calls": [
       [
         {
@@ -496,18 +496,57 @@
     ]
   },
   "output": [
-    "mac:/work/workerdeck",
-    "mac:/work/workerdeck",
-    "mac:/work/workerdeck",
-    "mac:/work/api",
-    "mac:/work/api",
-    "mac:/work/api",
-    "box:/srv/magwin",
-    "box:C:/work/api",
-    "mac:/work/alpha",
-    "pi:",
-    "mac:/work/alpha",
-    "mac:/work/beta",
-    "mac:/work/alpha"
+    {
+      "hostId": "mac",
+      "root": "/work/workerdeck"
+    },
+    {
+      "hostId": "mac",
+      "root": "/work/workerdeck"
+    },
+    {
+      "hostId": "mac",
+      "root": "/work/workerdeck"
+    },
+    {
+      "hostId": "mac",
+      "root": "/work/api"
+    },
+    {
+      "hostId": "mac",
+      "root": "/work/api"
+    },
+    {
+      "hostId": "mac",
+      "root": "/work/api"
+    },
+    {
+      "hostId": "box",
+      "root": "/srv/magwin"
+    },
+    {
+      "hostId": "box",
+      "root": "C:/work/api"
+    },
+    {
+      "hostId": "mac",
+      "root": "/work/alpha"
+    },
+    {
+      "hostId": "pi",
+      "root": ""
+    },
+    {
+      "hostId": "mac",
+      "root": "/work/alpha"
+    },
+    {
+      "hostId": "mac",
+      "root": "/work/beta"
+    },
+    {
+      "hostId": "mac",
+      "root": "/work/alpha"
+    }
   ]
 }

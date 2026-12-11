@@ -290,7 +290,7 @@ const PROJECT_FILTERS: VmCase[] = [
       [PROJECTS, config({ projects: ['mac:/work/empty'] })],
     ],
   },
-  { module: 'session-list', name: 'host-project-key', fn: 'hostProjectKey', calls: PROJECTS.map((p) => [p]) },
+  { module: 'session-list', name: 'host-project-refs', fn: 'hostProjectRef', calls: PROJECTS.map((p) => [p]) },
 ]
 
 const RELAYS = {
@@ -412,7 +412,7 @@ const SESSION_LIST: VmCase[] = [
   { module: 'session-list', name: 'adapters', fn: 'adaptersOf', calls: [[ROWS], [[]]] },
   { module: 'session-list', name: 'projects', fn: 'projectsOf', calls: [[ROWS], [[]]] },
   { module: 'session-list', name: 'session-labels', fn: 'sessionLabel', calls: ROWS.map((r) => [r.info]) },
-  { module: 'session-list', name: 'project-keys', fn: 'projectKey', calls: ROWS.map((r) => [r]) },
+  { module: 'session-list', name: 'project-refs', fn: 'projectRefOf', calls: ROWS.map((r) => [r]) },
   { module: 'session-list', name: 'project-labels', fn: 'projectLabel', calls: ROWS.map((r) => [r]) },
   { module: 'session-list', name: 'project-names', fn: 'projectName', calls: ROWS.map((r) => [r]) },
   {

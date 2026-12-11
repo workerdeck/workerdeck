@@ -17,7 +17,7 @@ import {
   isSharing,
   mergePricing,
   modelMatches,
-  projectArchiveKey,
+  projectRoot,
   type CreateSessionRequest,
   type ProfileEngine,
   type SessionInfo,
@@ -204,7 +204,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
       const decorated = agents.decorate(shells ? shells.decorate(named) : named)
       const owner = decorated.owner ?? owners.ownerFor(decorated.profile)
       const owned = owner === undefined || owner === decorated.owner ? decorated : { ...decorated, owner }
-      return projectArchive.has(projectArchiveKey(owned)) ? { ...owned, projectArchived: true } : owned
+      return projectArchive.has(projectRoot(owned.project?.root ?? owned.cwd)) ? { ...owned, projectArchived: true } : owned
     },
   })
 

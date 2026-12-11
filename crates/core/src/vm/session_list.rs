@@ -140,12 +140,27 @@ pub struct SessionGroup {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
     pub rows: Vec<SessionRow>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub host_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cwd: Option<String>,
+    #[serde(default, rename = "ref", skip_serializing_if = "Option::is_none")]
+    pub project_ref: Option<ProjectRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub earlier: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectRef {
+    pub host_id: String,
+    pub root: String,
+}
+
+pub fn project_root(path: &str) -> String {
+    let path = path.replace('\\', "/");
+    let trimmed = path.trim_end_matches('/');
+    if trimmed.is_empty() && !path.is_empty() { "/".to_owned() } else { trimmed.to_owned() }
+}
+
+pub fn project_key(project: &ProjectRef) -> String {
+    format!("{}:{}", project.host_id, project.root)
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -170,8 +185,8 @@ pub struct HostProject {
     pub entry: ProjectEntry,
 }
 
-pub fn host_project_key(project: &HostProject) -> String {
-    format!("{}:{}", project.host_id, normalize_path(&project.entry.root))
+pub fn host_project_ref(project: &HostProject) -> ProjectRef {
+    ProjectRef { host_id: project.host_id.clone(), root: project_root(&project.entry.root) }
 }
 
 // The registered projects that still draw an empty heading under `config`: none while an adapter or state filter asks
@@ -186,7 +201,7 @@ pub fn filter_projects(projects: &[HostProject], config: &ViewConfig) -> Vec<Hos
         .iter()
         .filter(|project| {
             (config.gateways.is_empty() || config.gateways.contains(&project.host_id))
-                && (keys.is_empty() || keys.contains(&host_project_key(project)))
+                && (keys.is_empty() || keys.contains(&project_key(&host_project_ref(project))))
                 && (needle.is_empty()
                     || project.entry.name.to_lowercase().contains(&needle)
                     || project.entry.shortcode.as_ref().is_some_and(|s| s.to_lowercase().contains(&needle)))
@@ -437,7 +452,7 @@ pub fn adapters_of(rows: &[SessionRow]) -> Vec<String> {
 pub fn projects_of(rows: &[SessionRow]) -> Vec<ProjectOption> {
     let mut by_key: Entries<String> = Entries::new();
     for row in rows {
-        by_key.set(project_key(row), project_label(&row.info));
+        by_key.set(project_key(&project_ref_of(row)), project_label(&row.info));
     }
     let mut out: Vec<ProjectOption> = by_key.0.into_iter().map(|(key, label)| ProjectOption { key, label }).collect();
     out.sort_by(|a, b| locale_compare(&a.label.to_lowercase(), &b.label.to_lowercase()));
@@ -501,9 +516,9 @@ fn normalize_path(path: &str) -> String {
     path.replace('\\', "/").trim_end_matches('/').to_owned()
 }
 
-pub fn project_key(row: &SessionRow) -> String {
+pub fn project_ref_of(row: &SessionRow) -> ProjectRef {
     let root = row.info.project.as_ref().map(|p| p.root.as_str()).unwrap_or(&row.info.cwd);
-    format!("{}:{}", row.host_id, normalize_path(root))
+    ProjectRef { host_id: row.host_id.clone(), root: project_root(root) }
 }
 
 pub fn project_label(info: &SessionInfo) -> String {
@@ -576,7 +591,7 @@ pub fn filter_rows(rows: &[SessionRow], config: &ViewConfig) -> Vec<SessionRow> 
             (config.gateways.is_empty() || config.gateways.contains(&row.host_id))
                 && (config.adapters.is_empty() || config.adapters.contains(&row.adapter))
                 && (config.states.is_empty() || config.states.contains(&list_state(row)))
-                && (projects.is_empty() || projects.contains(&project_key(row)))
+                && (projects.is_empty() || projects.contains(&project_key(&project_ref_of(row))))
                 && matches_search(row, &needle)
         })
         .cloned()
@@ -620,14 +635,6 @@ fn is_earlier(row: &SessionRow) -> bool {
     row.info.agent.is_none() && list_state(row) == SessionState::Ended
 }
 
-fn project_target(row: &SessionRow, group: &mut SessionGroup) {
-    group.host_id = Some(row.host_id.clone());
-    let cwd = row.info.project.as_ref().map(|p| p.root.as_str()).unwrap_or(&row.info.cwd);
-    if !cwd.is_empty() {
-        group.cwd = Some(cwd.to_owned());
-    }
-}
-
 pub fn group_rows(rows: &[SessionRow], config: &ViewConfig, options: &GroupOptions) -> Vec<SessionGroup> {
     let empty = Entries::new();
     let relay_hosts = options.relay_hosts.as_ref().unwrap_or(&empty);
@@ -652,14 +659,19 @@ pub fn group_rows(rows: &[SessionRow], config: &ViewConfig, options: &GroupOptio
     let multi_gateway = gateway_count > 1;
     let mut groups: Vec<(String, SessionGroup)> = Vec::new();
     for row in sorted {
-        let key = project_key(&row);
+        let project_ref = project_ref_of(&row);
+        let key = project_key(&project_ref);
         if let Some((_, group)) = groups.iter_mut().find(|(_, g)| g.key == key) {
             group.rows.push(row);
             continue;
         }
         let rank = project_group_rank(&row, multi_gateway);
-        let mut group = SessionGroup { key: key.clone(), label: Some(project_group_label(&row, multi_gateway)), ..SessionGroup::default() };
-        project_target(&row, &mut group);
+        let mut group = SessionGroup {
+            key: key.clone(),
+            label: Some(project_group_label(&row, multi_gateway)),
+            project_ref: Some(project_ref),
+            ..SessionGroup::default()
+        };
         if multi_gateway {
             group.gateway = Some(row.host_name.clone());
             group.project = Some(project_label(&row.info));
@@ -669,9 +681,10 @@ pub fn group_rows(rows: &[SessionRow], config: &ViewConfig, options: &GroupOptio
     }
     // Judged on the unfiltered list: a project whose agents a filter hid, or whose only agent draws under a lead
     // elsewhere, has agents. An ended session outside any agent is not one.
-    let drawn: HashSet<String> = options.all.as_deref().unwrap_or(rows).iter().filter(|r| !is_earlier(r)).map(project_key).collect();
+    let drawn: HashSet<String> = options.all.as_deref().unwrap_or(rows).iter().filter(|r| !is_earlier(r)).map(|r| project_key(&project_ref_of(r))).collect();
     for project in projects {
-        let key = host_project_key(project);
+        let project_ref = host_project_ref(project);
+        let key = project_key(&project_ref);
         if drawn.contains(&key) || groups.iter().any(|(_, g)| g.key == key) {
             continue;
         }
@@ -681,8 +694,7 @@ pub fn group_rows(rows: &[SessionRow], config: &ViewConfig, options: &GroupOptio
         let mut group = SessionGroup {
             key,
             label: Some(if multi_gateway { format!("{} {label}", project.host_name) } else { label.clone() }),
-            host_id: Some(project.host_id.clone()),
-            cwd: Some(project.entry.root.clone()),
+            project_ref: Some(project_ref),
             ..SessionGroup::default()
         };
         if multi_gateway {

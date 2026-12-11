@@ -1,6 +1,6 @@
 {
   "input": {
-    "fn": "hostProjectKey",
+    "fn": "hostProjectRef",
     "calls": [
       [
         {
@@ -79,11 +79,29 @@
     ]
   },
   "output": [
-    "mac:/work/workerdeck",
-    "mac:/work/empty",
-    "mac:/work/zeta",
-    "box:C:/work/solo",
-    "pi:/work/gone",
-    "mac:/work/api"
+    {
+      "hostId": "mac",
+      "root": "/work/workerdeck"
+    },
+    {
+      "hostId": "mac",
+      "root": "/work/empty"
+    },
+    {
+      "hostId": "mac",
+      "root": "/work/zeta"
+    },
+    {
+      "hostId": "box",
+      "root": "C:/work/solo"
+    },
+    {
+      "hostId": "pi",
+      "root": "/work/gone"
+    },
+    {
+      "hostId": "mac",
+      "root": "/work/api"
+    }
   ]
 }

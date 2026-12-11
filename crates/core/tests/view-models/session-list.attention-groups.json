@@ -618,8 +618,10 @@
             "unseen": 0
           }
         ],
-        "hostId": "mac",
-        "cwd": "/work/alpha"
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/alpha"
+        }
       },
       {
         "key": "mac:/work/workerdeck",
@@ -688,8 +690,10 @@
             "unseen": 1
           }
         ],
-        "hostId": "mac",
-        "cwd": "/work/workerdeck"
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/workerdeck"
+        }
       }
     ],
     [
@@ -949,8 +953,10 @@
             ]
           }
         ],
-        "hostId": "mac",
-        "cwd": "/work/workerdeck"
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/workerdeck"
+        }
       }
     ]
   ]

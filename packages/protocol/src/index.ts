@@ -900,11 +900,18 @@ export type CreateProjectRequest = { dir: string; name?: string; glyph?: string 
 // `created` false: `dir` already belonged to `project` (perhaps as a subfolder), which is now kept as a heading.
 export type CreateProjectResponse = { project: ProjectEntry; created: boolean }
 
-// `root` is a project's root, or the cwd of a project-less session; the folder need not exist.
+// `root` is a `ProjectRef.root` on this gateway; the folder need not exist.
 export type ProjectArchiveRequest = { root: string; archived: boolean }
 
-export function projectArchiveKey(info: Pick<SessionInfo, 'project' | 'cwd'>): string {
-  return (info.project?.root ?? info.cwd).replace(/\\/g, '/').replace(/(.)\/+$/, '$1')
+// One project on one gateway. `root` is the project's root, or a project-less session's cwd, through `projectRoot`.
+export type ProjectRef = { hostId: string; root: string }
+
+export function projectRoot(path: string): string {
+  return path.replace(/\\/g, '/').replace(/(.)\/+$/, '$1')
+}
+
+export function projectKey(ref: ProjectRef): string {
+  return `${ref.hostId}:${ref.root}`
 }
 
 // Who wrote a `user_message` when it was not the person at the keyboard. Absent means the human;

@@ -119,7 +119,7 @@ fn session_list(fn_name: &str, a: &Args) -> Value {
         "adaptersOf" => out(sl::adapters_of(&a.get::<Vec<SessionRow>>(0))),
         "projectsOf" => out(sl::projects_of(&a.get::<Vec<SessionRow>>(0))),
         "sessionLabel" => out(sl::session_label(&a.info(0))),
-        "projectKey" => out(sl::project_key(&a.get(0))),
+        "projectRefOf" => out(sl::project_ref_of(&a.get(0))),
         "projectLabel" => out(sl::project_label(&a.info(0))),
         "projectName" => out(sl::project_name(&a.info(0))),
         "projectSubpath" => out(sl::project_subpath(&a.info(0))),
@@ -132,7 +132,7 @@ fn session_list(fn_name: &str, a: &Args) -> Value {
             let projects: Vec<sl::HostProject> = a.get(0);
             out(sl::filter_projects(&projects, &a.get(1)))
         }
-        "hostProjectKey" => out(sl::host_project_key(&a.get(0))),
+        "hostProjectRef" => out(sl::host_project_ref(&a.get(0))),
         "teamKey" => out(sl::team_key(&a.get(0))),
         "teamState" => out(sl::team_state(&a.get::<Vec<SessionRow>>(0))),
         "toggleTeamExpanded" => out(sl::toggle_team_expanded(&a.get(0), &a.get(1))),

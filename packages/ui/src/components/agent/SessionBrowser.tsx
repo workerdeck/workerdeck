@@ -6,7 +6,8 @@ import {
   filterProjects,
   filterRows,
   groupRows,
-  hostProjectKey,
+  hostProjectRef,
+  projectKey,
   hasFacetFilter,
   relayHostsOf,
   scopeActive,
@@ -27,6 +28,7 @@ import {
 import type {
   HostProject,
   HostRelays,
+  ProjectRef,
   SessionGroup,
   SessionRow,
   SessionTask,
@@ -38,7 +40,7 @@ import { Empty } from '../ui/Empty.tsx'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '../ui/Menu.tsx'
 import { KeepAwakeNote } from './KeepAwakeNote.tsx'
 import { WorktreeRollout, type WorktreeSource } from '../worktree/WorktreeRollout.tsx'
-import { ProjectHeading, worktreeProject, type GroupTarget } from './ProjectHeading.tsx'
+import { ProjectHeading, worktreeProject } from './ProjectHeading.tsx'
 import { SessionFilters } from './SessionFilters.tsx'
 import type { SelectModifiers } from './SessionItem.tsx'
 import { LIFTED, SessionRowItem, TeamBlock, type SessionRowItemProps } from './SessionRows.tsx'
@@ -52,7 +54,6 @@ import { cn } from '../../lib/utils.ts'
 
 export { SessionStatusIcon } from './SessionStatusIcon.tsx'
 export { SessionSearch } from './SessionSearch.tsx'
-export type { GroupTarget } from './ProjectHeading.tsx'
 
 export interface SessionBrowserProps {
   rows: SessionRow[]
@@ -94,13 +95,13 @@ export interface SessionBrowserProps {
   // Host ids whose gateway reports `GatewayMeta.keepAwake`: draws `KeepAwakeNote` under the list while one holds.
   keepAwake?: Readonly<Record<string, boolean | 'always' | undefined>>
   // Draws a `+` on each project heading: start an agent on that gateway, in that project's root.
-  onCreateInGroup?: (target: GroupTarget) => void
+  onCreateInGroup?: (ref: ProjectRef) => void
   // Draws an archive (or, on an archived project, a restore) button on each project heading.
-  onArchiveGroup?: (target: GroupTarget, archived: boolean) => void
+  onArchiveGroup?: (ref: ProjectRef, archived: boolean) => void
   // The registered projects (one archive side only, as `rows`): each one no row draws gets an empty heading.
   projects?: readonly HostProject[]
   // Draws a remove button on an empty project heading.
-  onRemoveGroup?: (target: GroupTarget & { cwd: string }) => void
+  onRemoveGroup?: (ref: ProjectRef) => void
   // Draws a branch on a project heading that holds a git worktree: rolls its worktrees out under the heading.
   worktreeSource?: (hostId: string) => WorktreeSource | undefined
   emptyState?: ReactNode
@@ -176,7 +177,7 @@ export function SessionBrowser({
   const visible = useMemo(() => filterRows(rows, config, scope), [rows, config, scope])
   const relayHosts = useMemo(() => relayHostsOf(relays ?? {}), [relays])
   const shownProjects = useMemo(() => filterProjects(projects ?? [], config, scope), [projects, config, scope])
-  const entries = useMemo(() => new Map((projects ?? []).map((p) => [hostProjectKey(p), p.entry])), [projects])
+  const entries = useMemo(() => new Map((projects ?? []).map((p) => [projectKey(hostProjectRef(p)), p.entry])), [projects])
   const groups = useMemo(
     () =>
       orderGroups(groupRows(visible, config, { gatewayCount: gateways, all: rows, relayHosts, projects: shownProjects }), config),
@@ -320,7 +321,7 @@ export function SessionBrowser({
 
   const rollout = (group: SessionGroup, hidden: boolean) => {
     const project = worktreeProject(group)
-    const source = !hidden && project && group.hostId && isWorktreesOpen(config, group) ? worktreeSource?.(group.hostId) : undefined
+    const source = !hidden && project && group.ref && isWorktreesOpen(config, group) ? worktreeSource?.(group.ref.hostId) : undefined
     return source && project ? <WorktreeRollout source={source} project={project} className="mx-1" /> : null
   }
 

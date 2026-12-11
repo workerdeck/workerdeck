@@ -217,12 +217,12 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
                       siblings: move.siblings?.map((s) => ({ hostId: s.row.hostId, sessionId: s.row.info.id, order: s.order })),
                     })
             }
-            onCreateInGroup={ARCHIVED ? undefined : (target) => bridge.post({ kind: 'wd-new-agent', hostId: target.hostId, cwd: target.cwd })}
-            onArchiveGroup={(target, archived) =>
-              target.cwd ? bridge.post({ kind: 'wd-archive-project', hostId: target.hostId, root: target.cwd, archived }) : undefined
+            onCreateInGroup={ARCHIVED ? undefined : (ref) => bridge.post({ kind: 'wd-new-agent', hostId: ref.hostId, cwd: ref.root || undefined })}
+            onArchiveGroup={(ref, archived) =>
+              bridge.post({ kind: 'wd-archive-project', hostId: ref.hostId, root: ref.root, archived })
             }
             projects={projects}
-            onRemoveGroup={(target) => bridge.post({ kind: 'wd-remove-project', hostId: target.hostId, root: target.cwd })}
+            onRemoveGroup={(ref) => bridge.post({ kind: 'wd-remove-project', hostId: ref.hostId, root: ref.root })}
             worktreeSource={ARCHIVED ? undefined : worktreeClients}
             emptyState={
               ARCHIVED ? (

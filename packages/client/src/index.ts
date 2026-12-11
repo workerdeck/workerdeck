@@ -414,7 +414,7 @@ export class WorkerDeckClient {
     return await this.#call('GET', `/projects/identity${query({ dir })}`)
   }
 
-  // `root` is `projectArchiveKey(info)`: a project's root, or a project-less session's cwd.
+  // `root` is a `ProjectRef.root` on this gateway.
   async archiveProject(request: ProjectArchiveRequest): Promise<ProjectArchiveRequest> {
     return await this.#call('PUT', '/projects/archive', request)
   }

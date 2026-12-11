@@ -2892,8 +2892,10 @@
             "unseen": 0
           }
         ],
-        "hostId": "box",
-        "cwd": "C:\\work\\api\\",
+        "ref": {
+          "hostId": "box",
+          "root": "C:/work/api"
+        },
         "gateway": "Build Box",
         "project": "api"
       },
@@ -2928,8 +2930,10 @@
             "unseen": 0
           }
         ],
-        "hostId": "box",
-        "cwd": "/srv/magwin",
+        "ref": {
+          "hostId": "box",
+          "root": "/srv/magwin"
+        },
         "gateway": "Build Box",
         "project": "magwin"
       },
@@ -3118,8 +3122,10 @@
             "unseen": 0
           }
         ],
-        "hostId": "mac",
-        "cwd": "/work/alpha",
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/alpha"
+        },
         "gateway": "Mac mini",
         "project": "alpha"
       },
@@ -3169,8 +3175,10 @@
             "unseen": 0
           }
         ],
-        "hostId": "mac",
-        "cwd": "/work/api",
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/api"
+        },
         "gateway": "Mac mini",
         "project": "api"
       },
@@ -3203,8 +3211,10 @@
             "unseen": 0
           }
         ],
-        "hostId": "mac",
-        "cwd": "/work/beta",
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/beta"
+        },
         "gateway": "Mac mini",
         "project": "beta"
       },
@@ -3331,8 +3341,10 @@
             "teamState": "attention"
           }
         ],
-        "hostId": "mac",
-        "cwd": "/work/workerdeck",
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/workerdeck"
+        },
         "gateway": "Mac mini",
         "project": "WD"
       },
@@ -3359,7 +3371,10 @@
             "unseen": 0
           }
         ],
-        "hostId": "pi",
+        "ref": {
+          "hostId": "pi",
+          "root": ""
+        },
         "gateway": "pibo",
         "project": "No project"
       },
@@ -3444,8 +3459,10 @@
             "unseen": 0
           }
         ],
-        "hostId": "mac",
-        "cwd": "/work/beta",
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/beta"
+        },
         "gateway": "Mac mini",
         "project": "beta"
       },
@@ -3569,8 +3586,10 @@
             "teamState": "working"
           }
         ],
-        "hostId": "mac",
-        "cwd": "/work/workerdeck",
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/workerdeck"
+        },
         "gateway": "Mac mini",
         "project": "WD"
       },
@@ -3636,8 +3655,10 @@
             "unseen": 0
           }
         ],
-        "hostId": "box",
-        "cwd": "/srv/magwin",
+        "ref": {
+          "hostId": "box",
+          "root": "/srv/magwin"
+        },
         "gateway": "Build Box",
         "project": "magwin"
       },
@@ -3670,8 +3691,10 @@
             "unseen": 0
           }
         ],
-        "hostId": "mac",
-        "cwd": "/work/beta",
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/beta"
+        },
         "gateway": "Mac mini",
         "project": "beta"
       },
@@ -3769,8 +3792,10 @@
             "teamState": "working"
           }
         ],
-        "hostId": "mac",
-        "cwd": "/work/workerdeck",
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/workerdeck"
+        },
         "gateway": "Mac mini",
         "project": "WD"
       },
@@ -3834,8 +3859,10 @@
             "unseen": 0
           }
         ],
-        "hostId": "mac",
-        "cwd": "/work/beta"
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/beta"
+        }
       },
       {
         "key": "box:/srv/magwin",
@@ -3868,8 +3895,10 @@
             "unseen": 0
           }
         ],
-        "hostId": "box",
-        "cwd": "/srv/magwin"
+        "ref": {
+          "hostId": "box",
+          "root": "/srv/magwin"
+        }
       },
       {
         "key": "mac:/work/workerdeck",
@@ -3965,8 +3994,10 @@
             "teamState": "working"
           }
         ],
-        "hostId": "mac",
-        "cwd": "/work/workerdeck"
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/workerdeck"
+        }
       },
       {
         "key": "earlier",
@@ -4091,8 +4122,10 @@
             "teamState": "attention"
           }
         ],
-        "hostId": "mac",
-        "cwd": "/work/workerdeck"
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/workerdeck"
+        }
       }
     ],
     [
@@ -4187,8 +4220,10 @@
             "teamState": "attention"
           }
         ],
-        "hostId": "mac",
-        "cwd": "/work/workerdeck",
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/workerdeck"
+        },
         "gateway": "Mac mini",
         "project": "WD"
       }

@@ -13,7 +13,7 @@ use wd_native::vm::engine_mark::{EngineMark, engine_mark};
 use wd_native::vm::list_drag::{self as drag, DragRow, DragRowKind, DragTarget, Joinable, SessionDragContext, Slot, TeamBlock};
 use wd_native::vm::session_list::{
     self as vm, FoldableStepKind, GroupOptions, HostProject, SessionGroup, SessionRow, SessionState, SortBy, ViewConfig, filter_projects,
-    filter_rows, group_rows, host_project_key, normalize_view_config,
+    filter_rows, group_rows, host_project_ref, normalize_view_config, project_key,
 };
 use wd_native::vm::steps;
 use wd_native::vm::watermarks::{Seen, Watermarks, unseen_count};
@@ -855,7 +855,7 @@ impl SessionList {
                     out.push(list_row(row, 0, &look, Some(&team), steps_of(row, &config, now_ms)));
                     out.extend(team.shown.iter().map(|m| list_row(m, 1, &look, None, steps_of(m, &config, now_ms))));
                 }
-                let entry = if group.rows.is_empty() { projects.iter().find(|p| host_project_key(p) == group.key) } else { None };
+                let entry = if group.rows.is_empty() { projects.iter().find(|p| project_key(&host_project_ref(p)) == group.key) } else { None };
                 let icon = match group.rows.first() {
                     Some(row) => row.info.project.as_ref().and_then(|p| p.icon.clone()),
                     None => entry.and_then(|p| p.entry.icon.clone()),
@@ -863,8 +863,8 @@ impl SessionList {
                 ListGroup {
                     label: group.project.clone().or(group.label.clone()),
                     gateway: group.gateway.clone(),
-                    host_id: group.host_id.clone(),
-                    cwd: group.cwd.clone(),
+                    host_id: group.project_ref.as_ref().map(|r| r.host_id.clone()),
+                    cwd: group.project_ref.as_ref().map(|r| r.root.clone()).filter(|root| !root.is_empty()),
                     earlier,
                     missing: entry.is_some_and(|p| p.entry.missing == Some(true)),
                     project_icon_hash: match &icon {

@@ -7,6 +7,7 @@ import {
   filterRows,
   sessionLabel,
   type HostRelays,
+  type ProjectRef,
   type SessionRow,
   type SessionTask,
   type StatusLabelInput,
@@ -54,7 +55,6 @@ import {
   uncertainPromptOf,
   useDiscardConfirmation,
   type ConversationRecovery,
-  type GroupTarget,
 } from '@workerdeck/ui'
 import { ChevronDown, FolderPlus, History, Layers, RefreshCw, Search } from 'lucide-react'
 import { NewAgentDialog } from '@/components/NewAgentDialog.tsx'
@@ -100,8 +100,8 @@ export function SessionsSidebar() {
   const [pastAgents, setPastAgents] = useState(false)
   const [crossing, setCrossing] = useState<CrossOwnerQuestion>()
   // Kept after close so the dialog does not re-render against another gateway while it fades out.
-  const [target, setTarget] = useState<Partial<GroupTarget>>({})
-  const startAgent = (next: Partial<GroupTarget>) => {
+  const [target, setTarget] = useState<{ hostId?: string; cwd?: string }>({})
+  const startAgent = (next: { hostId?: string; cwd?: string }) => {
     setTarget(next)
     setCreatingAgent(true)
   }
@@ -265,9 +265,9 @@ export function SessionsSidebar() {
       .catch((e: unknown) => toast.error(errorMessage(e, failure)))
   }
 
-  const removeProject = ({ hostId, cwd }: GroupTarget & { cwd: string }) => {
+  const removeProject = ({ hostId, root }: ProjectRef) => {
     void clientFor(hostId)
-      ?.removeProject(cwd)
+      ?.removeProject(root)
       .then(() => refresh())
       .catch((e: unknown) => toast.error(errorMessage(e, 'Could not remove the project')))
   }
@@ -523,7 +523,7 @@ export function SessionsSidebar() {
             onKillShell={killShell}
             onShellAgentWrite={shellAgentWrite}
             onShellKeepAwake={shellKeepAwake}
-            onCreateInGroup={startAgent}
+            onCreateInGroup={(ref) => startAgent({ hostId: ref.hostId, ...(ref.root ? { cwd: ref.root } : {}) })}
             projects={projects}
             onRemoveGroup={removeProject}
             worktreeSource={clientFor}

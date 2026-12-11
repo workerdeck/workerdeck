@@ -1,6 +1,6 @@
 import { goalCardText } from './goal.ts'
-import { SHELL_PROMOTE_MS } from './index.ts'
-import type { GatewayRelayMeta, ProjectEntry, SessionInfo, ShellInfo, SubagentInfo } from './index.ts'
+import { projectKey, projectRoot, SHELL_PROMOTE_MS } from './index.ts'
+import type { GatewayRelayMeta, ProjectEntry, ProjectRef, SessionInfo, ShellInfo, SubagentInfo } from './index.ts'
 
 export type SessionState = 'attention' | 'working' | 'idle' | 'ended'
 
@@ -187,9 +187,8 @@ export type SessionGroup = {
   gateway?: string
   project?: string
   rows: SessionRow[]
-  // Set on a project group: where a session started from its header runs.
-  hostId?: string
-  cwd?: string
+  // Set on a project group: the project, and where a session started from its header runs.
+  ref?: ProjectRef
   // The trailing fold of ended sessions that belong to no agent.
   earlier?: true
 }
@@ -208,8 +207,8 @@ export type GroupOptions = {
 // A gateway's registered project (`GET /v1/projects`), carried with the host it came from.
 export type HostProject = { hostId: string; hostName: string; local: boolean; entry: ProjectEntry }
 
-export function hostProjectKey(project: Pick<HostProject, 'hostId' | 'entry'>): string {
-  return `${project.hostId}:${normalizePath(project.entry.root)}`
+export function hostProjectRef(project: Pick<HostProject, 'hostId' | 'entry'>): ProjectRef {
+  return { hostId: project.hostId, root: projectRoot(project.entry.root) }
 }
 
 export function splitArchivedProjects<T extends Pick<HostProject, 'entry'>>(projects: readonly T[]): { active: T[]; archived: T[] } {
@@ -227,7 +226,7 @@ export function filterProjects(projects: readonly HostProject[], config: ViewCon
   return projects.filter(
     (project) =>
       (config.gateways.length === 0 || config.gateways.includes(project.hostId)) &&
-      (!config.projects?.length || config.projects.includes(hostProjectKey(project))) &&
+      (!config.projects?.length || config.projects.includes(projectKey(hostProjectRef(project)))) &&
       (!scoping ||
         scoping.roots.some(
           (root) =>
@@ -308,7 +307,7 @@ export function adaptersOf(rows: readonly SessionRow[]): string[] {
 export function projectsOf(rows: readonly SessionRow[]): { key: string; label: string }[] {
   const byKey = new Map<string, string>()
   for (const row of rows) {
-    byKey.set(projectKey(row), projectLabel(row))
+    byKey.set(projectKey(projectRefOf(row)), projectLabel(row))
   }
   return [...byKey].map(([key, label]) => ({ key, label })).sort((a, b) => a.label.toLowerCase().localeCompare(b.label.toLowerCase()))
 }
@@ -317,8 +316,8 @@ export function sessionLabel(info: SessionInfo): string {
   return info.title ?? info.id.slice(0, 8)
 }
 
-export function projectKey(row: SessionRow): string {
-  return `${row.hostId}:${normalizePath(row.info.project?.root ?? row.info.cwd)}`
+export function projectRefOf(row: Pick<SessionRow, 'hostId' | 'info'>): ProjectRef {
+  return { hostId: row.hostId, root: projectRoot(row.info.project?.root ?? row.info.cwd) }
 }
 
 export function projectLabel(row: Pick<SessionRow, 'info'>): string {
@@ -415,7 +414,7 @@ export function filterRows(rows: readonly SessionRow[], config: ViewConfig, scop
       (config.gateways.length === 0 || config.gateways.includes(row.hostId)) &&
       (config.adapters.length === 0 || config.adapters.includes(row.adapter)) &&
       (config.states.length === 0 || config.states.includes(listState(row))) &&
-      (!config.projects?.length || config.projects.includes(projectKey(row))) &&
+      (!config.projects?.length || config.projects.includes(projectKey(projectRefOf(row)))) &&
       (!scoping || inScope(row, scoping)) &&
       matchesSearch(row, needle),
   )
@@ -464,7 +463,8 @@ export function groupRows(rows: readonly SessionRow[], config: ViewConfig, optio
   const groups = new Map<string, SessionGroup>()
   const ranks = new Map<string, string>()
   for (const row of sorted) {
-    const key = projectKey(row)
+    const ref = projectRefOf(row)
+    const key = projectKey(ref)
     const group = groups.get(key)
     if (group) {
       group.rows.push(row)
@@ -474,16 +474,17 @@ export function groupRows(rows: readonly SessionRow[], config: ViewConfig, optio
         key,
         label: projectGroupLabel(row, multiGateway),
         rows: [row],
-        ...projectTarget(row),
+        ref,
         ...(multiGateway ? { gateway: row.hostName, project: projectLabel(row) } : {}),
       })
     }
   }
   // Judged on the unfiltered list: a project whose agents a filter hid, or whose only agent draws under a lead
   // elsewhere, has agents. An ended session outside any agent is not one.
-  const drawn = new Set((options.all ?? rows).filter((row) => !isEarlier(row)).map(projectKey))
+  const drawn = new Set((options.all ?? rows).filter((row) => !isEarlier(row)).map((row) => projectKey(projectRefOf(row))))
   for (const project of options.projects ?? []) {
-    const key = hostProjectKey(project)
+    const ref = hostProjectRef(project)
+    const key = projectKey(ref)
     if (groups.has(key) || drawn.has(key)) {
       continue
     }
@@ -493,8 +494,7 @@ export function groupRows(rows: readonly SessionRow[], config: ViewConfig, optio
       key,
       label: multiGateway ? `${project.hostName} ${label}` : label,
       rows: [],
-      hostId: project.hostId,
-      cwd: project.entry.root,
+      ref,
       ...(multiGateway ? { gateway: project.hostName, project: label } : {}),
     })
   }
@@ -827,11 +827,6 @@ export function leadFleet(lead: Pick<SessionRow, 'hostId' | 'info'>, rows: Itera
       { key: sessionKey(row), id: row.info.id, name: row.info.agent!.name, reasons, text: attentionTitle(reasons[0]!, row.info), ...retry },
     ]
   })
-}
-
-function projectTarget(row: SessionRow): { hostId: string; cwd?: string } {
-  const cwd = row.info.project?.root ?? row.info.cwd
-  return cwd ? { hostId: row.hostId, cwd } : { hostId: row.hostId }
 }
 
 export type SubsetSummary = { shown: number; total: number; causes: string[] }

@@ -13,6 +13,7 @@ import {
   isTeamExpanded,
   normalizeViewConfig,
   projectKey,
+  projectRefOf,
   projectLabel,
   projectName,
   projectSubpath,
@@ -208,12 +209,12 @@ describe('groupRows', () => {
 
   it('draws an empty heading for a registered project no agent draws, ranked with the rest', () => {
     const groups = groupRows([zebra, apple], config(), { projects: [project('/work/mango/', 'mango'), project('/work/zebra', 'Zed')] })
-    expect(groups.map((g) => [g.label, g.rows.length, g.cwd])).toEqual([
+    expect(groups.map((g) => [g.label, g.rows.length, g.ref?.root])).toEqual([
       ['apple', 1, '/work/apple'],
-      ['mango', 0, '/work/mango/'],
+      ['mango', 0, '/work/mango'],
       ['zebra', 1, '/work/zebra'],
     ])
-    expect(groups[1]).toMatchObject({ key: 'mac:/work/mango', hostId: 'mac' })
+    expect(groups[1]).toMatchObject({ key: 'mac:/work/mango', ref: { hostId: 'mac', root: '/work/mango' } })
   })
 
   it('judges empty on the unfiltered list, but an ended session outside any agent does not count', () => {
@@ -375,9 +376,9 @@ describe('project facet', () => {
   const nowhere = row({ info: info({ id: 'n1', cwd: '' }) })
 
   it('keys by root per gateway - a name is not a key and a remote twin is not this project', () => {
-    expect(projectKey(declaredUi)).toBe(projectKey(declaredWeb))
-    expect(projectKey(declaredUi)).not.toBe(projectKey(remoteTwin))
-    expect(projectKey(undeclared)).toBe('mac:/work/alpha')
+    expect(projectKey(projectRefOf(declaredUi))).toBe(projectKey(projectRefOf(declaredWeb)))
+    expect(projectKey(projectRefOf(declaredUi))).not.toBe(projectKey(projectRefOf(remoteTwin)))
+    expect(projectKey(projectRefOf(undeclared))).toBe('mac:/work/alpha')
   })
 
   it('labels by the declared name, else the cwd basename, else No project', () => {
@@ -390,7 +391,7 @@ describe('project facet', () => {
     const coded = row({ info: info({ id: 'sc1', cwd: '/work/deck/packages/ui', project: { ...project, shortcode: 'WD' } }) })
     expect(projectLabel(coded)).toBe('WD')
     expect(projectName(coded)).toBe('WorkerDeck')
-    expect(projectKey(coded)).toBe(projectKey(declaredUi))
+    expect(projectKey(projectRefOf(coded))).toBe(projectKey(projectRefOf(declaredUi)))
     expect(projectLabel(declaredUi)).toBe('WorkerDeck')
     expect(projectName(undeclared)).toBe('alpha')
     expect(projectName(nowhere)).toBe('No project')
@@ -425,10 +426,10 @@ describe('project facet', () => {
   it('offers one filter entry per project, keyed by root and labelled by name', () => {
     const options = projectsOf([declaredUi, declaredWeb, undeclared, remoteTwin, nowhere])
     expect(options).toEqual([
-      { key: projectKey(undeclared), label: 'alpha' },
-      { key: projectKey(nowhere), label: 'No project' },
-      { key: projectKey(declaredUi), label: 'WorkerDeck' },
-      { key: projectKey(remoteTwin), label: 'WorkerDeck' },
+      { key: projectKey(projectRefOf(undeclared)), label: 'alpha' },
+      { key: projectKey(projectRefOf(nowhere)), label: 'No project' },
+      { key: projectKey(projectRefOf(declaredUi)), label: 'WorkerDeck' },
+      { key: projectKey(projectRefOf(remoteTwin)), label: 'WorkerDeck' },
     ])
   })
 
@@ -449,14 +450,14 @@ describe('project facet', () => {
 
   it('carries where a session started from a project heading runs', () => {
     const [group] = groupRows([declaredUi], config())
-    expect(group).toMatchObject({ hostId: 'mac', cwd: '/work/deck' })
-    expect(groupRows([undeclared], config())[0]).toMatchObject({ hostId: 'mac', cwd: '/work/alpha' })
-    expect(groupRows([nowhere], config())[0]?.cwd).toBeUndefined()
+    expect(group?.ref).toEqual({ hostId: 'mac', root: '/work/deck' })
+    expect(groupRows([undeclared], config())[0]?.ref).toEqual({ hostId: 'mac', root: '/work/alpha' })
+    expect(groupRows([nowhere], config())[0]?.ref).toEqual({ hostId: 'mac', root: '' })
   })
 
   it('filters by project key, and a config predating the field filters nothing', () => {
     const rows = [declaredUi, undeclared]
-    const filtered = filterRows(rows, config({ scoped: false, projects: [projectKey(declaredUi)] }))
+    const filtered = filterRows(rows, config({ scoped: false, projects: [projectKey(projectRefOf(declaredUi))] }))
     expect(filtered.map((r) => r.info.id)).toEqual(['p1'])
     const legacy = config({ scoped: false })
     delete (legacy as { projects?: string[] }).projects
