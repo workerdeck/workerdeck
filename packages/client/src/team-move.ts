@@ -1,14 +1,13 @@
 import type { GatewayRelayMeta } from '@workerdeck/protocol'
 import type { WorkerDeckClient } from './index.ts'
 
-// A drop in a session list, as the gateways see it. `lead: null` leaves the team; only an agent can join one. `hostId` is the client's own name for a gateway, never its relay name. `crossOwner` carries the
-// person's confirmation that the mover and the lead belong to different owners.
+// A drop in a session list, as the gateways see it. `lead: null` leaves the team; only an agent can join one. `hostId` is
+// the client's own name for a gateway, never its relay name.
 export type TeamMovePlan = {
-  mover: { hostId: string; sessionId: string; agentId?: string; owner?: string }
+  mover: { hostId: string; sessionId: string; agentId?: string }
   lead: { hostId: string; agentId: string } | null
   order?: number
   siblings?: Array<{ hostId: string; agentId: string; order: number }>
-  crossOwner?: true
 }
 
 // `unknown`: the invite got no answer, so the lead's gateway may hold one; with no id there is nothing safe to withdraw.
@@ -80,8 +79,7 @@ export async function runTeamMove(
 }
 
 async function sameGateway(move: TeamMovePlan, gateway: WorkerDeckClient, agentId: string, leadId: string): Promise<TeamMoveOutcome> {
-  const crossOwner = move.crossOwner ? { crossOwner: true } : {}
-  return settle(await step(gateway.updateAgent(agentId, { lead: leadId, ...orderOf(move), ...crossOwner })))
+  return settle(await step(gateway.updateAgent(agentId, { lead: leadId, ...orderOf(move) })))
 }
 
 async function acrossGateways(
@@ -94,7 +92,7 @@ async function acrossGateways(
 ): Promise<TeamMoveOutcome> {
   const order = orderOf(move)
   const member = `${moverRelay.gateway}:${agentId}`
-  const invited = await step(leadGateway.inviteRemoteMember(target.agentId, member, move.mover.owner))
+  const invited = await step(leadGateway.inviteRemoteMember(target.agentId, member))
   if (!invited.ok) {
     const unanswered = invited.definite
       ? {}

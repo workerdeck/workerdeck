@@ -6,9 +6,7 @@ import type {
   AgentResponse,
   CompleteAccountRequest,
   CompleteAccountResponse,
-  RenameOwnerRequest,
   SetGeminiKeyRequest,
-  RenameOwnerResponse,
   ConnectAccountResponse,
   ConversationHistoryResponse,
   ConversationsResponse,
@@ -423,11 +421,6 @@ export class WorkerDeckClient {
 
   async clearGeminiKey(profile: string): Promise<ProfileInfo> {
     return await this.#pick<SaveProfileResponse['profile']>('DELETE', `/profiles/${encodeURIComponent(profile)}/gemini-key`, 'profile')
-  }
-
-  // Operator-only: moves every agent and session stamped `from` to `to` on this gateway.
-  async renameOwner(request: RenameOwnerRequest): Promise<RenameOwnerResponse> {
-    return await this.#call('POST', '/owners/rename', request)
   }
 
   async projectIdentity(dir: string): Promise<ProjectIdentity> {

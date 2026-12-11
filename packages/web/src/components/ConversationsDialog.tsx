@@ -161,7 +161,6 @@ function PastAgentList({ onPick }: { onPick: (target: ConversationsTarget) => vo
                   `Deleted ${conversationDate(agent.retiredAt)}`,
                   `${count} conversation${count === 1 ? '' : 's'}`,
                   many ? hostName : undefined,
-                  agent.owner ? `owner ${agent.owner}` : undefined,
                 ]
                   .filter(Boolean)
                   .join(' · ')}

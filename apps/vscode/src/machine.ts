@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { GatewayAgentDefaults, GatewayRelayMeta } from '@workerdeck/protocol'
+import type { GatewayRelayMeta } from '@workerdeck/protocol'
 import { arch, homedir, hostname, platform } from 'node:os'
 import { clientFor } from './gateway.ts'
 import { isLoopbackHost, type GatewayHost, type HostStore } from './hosts.ts'
@@ -24,7 +24,7 @@ const inFlight = new Map<string, Promise<boolean>>()
 // The relay identity rides the same `/meta` read; a team spanning two configured gateways needs both.
 const relays = new Map<
   string,
-  { baseUrl: string; relay?: GatewayRelayMeta; agents?: GatewayAgentDefaults; keepAwake?: boolean | 'always' }
+  { baseUrl: string; relay?: GatewayRelayMeta; keepAwake?: boolean | 'always' }
 >()
 
 export function relayOfCached(host: GatewayHost): GatewayRelayMeta | undefined {
@@ -35,11 +35,6 @@ export function relayOfCached(host: GatewayHost): GatewayRelayMeta | undefined {
 export function keepAwakeCached(host: GatewayHost): boolean | 'always' {
   const hit = relays.get(host.id)
   return hit?.baseUrl === host.baseUrl ? (hit.keepAwake ?? false) : false
-}
-
-export function agentDefaultsCached(host: GatewayHost): GatewayAgentDefaults | undefined {
-  const hit = relays.get(host.id)
-  return hit?.baseUrl === host.baseUrl ? hit.agents : undefined
 }
 
 function remembered(host: GatewayHost): boolean | undefined {
@@ -75,7 +70,7 @@ export async function refreshLocality(store: HostStore, host: GatewayHost): Prom
     try {
       const client = await clientFor(store, host)
       const meta = await client?.meta()
-      relays.set(host.id, { baseUrl: host.baseUrl, relay: meta?.relay, agents: meta?.agents, keepAwake: meta?.alwaysAwake ? 'always' : meta?.keepAwake })
+      relays.set(host.id, { baseUrl: host.baseUrl, relay: meta?.relay, keepAwake: meta?.alwaysAwake ? 'always' : meta?.keepAwake })
       if (loopback) {
         return true
       }

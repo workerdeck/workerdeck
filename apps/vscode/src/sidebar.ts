@@ -37,7 +37,7 @@ import {
 } from '@workerdeck/ui/format'
 import { clientFor } from './gateway.ts'
 import { deleteAgentDetail, showConversations } from './conversations.ts'
-import { agentDefaultsCached, relayOfCached } from './machine.ts'
+import { relayOfCached } from './machine.ts'
 import type { SessionsModel } from './sessions-model.ts'
 import { WebviewTransportHost } from './webview-transports.ts'
 import type { HostToSidebar, SidebarToHost, SurfaceTarget } from './bridge-protocol.ts'
@@ -319,7 +319,7 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
     // Read here, not from the list: only the session's conversations carry a failed start or an uncertain first message.
     const withRecovery = this.#recovery(hostId, info.id).then((recovery) => [...this.#recoveryItems(hostId, info, recovery), ...items])
     const picked = await vscode.window.showQuickPick(withRecovery, {
-      title: info.owner ? `${name} · owner ${info.owner}` : name,
+      title: name,
       placeHolder: 'Session actions',
     })
     await picked?.run()
@@ -464,10 +464,6 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
               }
             }),
         }
-      }
-      case 'makePrivate':
-      case 'share': {
-        return this.#sharingItem(hostId, agent!.id, action === 'makePrivate')
       }
       case 'changeAvatar': {
         return {
@@ -701,30 +697,6 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
     })
   }
 
-  #sharingItem(hostId: string, agentId: string, shared: boolean): vscode.QuickPickItem & { run: () => Promise<void> } {
-    if (shared) {
-      return {
-        label: '$(lock) Make private',
-        detail: 'Hide this agent from other owners',
-        run: () => this.#agentCall(hostId, 'could not change sharing', (client) => client.updateAgent(agentId, { sharing: 'private' })),
-      }
-    }
-    const host = this.#store.get(hostId)
-    const allowed = (host ? agentDefaultsCached(host)?.allowShared : undefined) !== false
-    return {
-      label: '$(globe) Share with other owners',
-      description: allowed ? undefined : 'turned off on this gateway',
-      detail: 'Other owners see a card and their shared agents can message this one',
-      run: async () => {
-        if (!allowed) {
-          void vscode.window.showInformationMessage('WorkerDeck: this gateway shares no agents (`--agent-sharing never`).')
-          return
-        }
-        await this.#agentCall(hostId, 'could not change sharing', (client) => client.updateAgent(agentId, { sharing: 'shared' }))
-      },
-    }
-  }
-
   async #teamMove(msg: Extract<SidebarToHost, { kind: 'wd-team-move' }>): Promise<void> {
     const leadHostId = msg.leadHostId ?? msg.hostId
     await this.#moveIntoTeam(
@@ -734,7 +706,7 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
     )
   }
 
-  // One path for a drag and the `Add to team` item: asks before a join across owners, then reports what the move left
+  // One path for a drag and the `Add to team` item: reports what the move left
   // behind (a kept adoption, an open invitation, an unsaved order) with the one safe next action.
   async #moveIntoTeam(
     mover: { hostId: string; sessionId: string },
@@ -747,24 +719,6 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
     const lead = leadInfo === null ? null : leadInfo?.agent?.id
     if (!moverInfo || lead === undefined || leadInfo === undefined) {
       return
-    }
-    const moverOwner = this.#ownerOf(mover.hostId, moverInfo)
-    const leadOwner = leadAt && leadInfo ? this.#ownerOf(leadAt.hostId, leadInfo) : undefined
-    const crossOwner = leadInfo !== null && moverOwner !== leadOwner
-    // A reorder inside the team it is already in was confirmed when it joined.
-    if (crossOwner && moverInfo.agent?.lead !== lead) {
-      const leadName = leadInfo.agent?.name ?? 'that lead'
-      const ok = await vscode.window.showWarningMessage(
-        `Join ${leadName}'s team across owners?`,
-        {
-          modal: true,
-          detail: `${moverInfo.agent?.name ?? moverInfo.title ?? 'This session'} belongs to ${moverOwner ?? 'no owner'}, ${leadName} to ${leadOwner ?? 'no owner'}. In one team they can message each other; shells, files and approvals stay on their own gateway.`,
-        },
-        'Join across owners',
-      )
-      if (ok !== 'Join across owners') {
-        return
-      }
     }
     const hostIds = new Set([
       mover.hostId,
@@ -780,7 +734,7 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
       }
     }
     const plan: TeamMovePlan = {
-      mover: { hostId: mover.hostId, sessionId: mover.sessionId, agentId: moverInfo.agent?.id, owner: moverOwner },
+      mover: { hostId: mover.hostId, sessionId: mover.sessionId, agentId: moverInfo.agent?.id },
       lead: lead && leadAt ? { hostId: leadAt.hostId, agentId: lead } : null,
       order: placement.order,
       siblings: (placement.siblings ?? []).flatMap((s) => {
@@ -788,7 +742,6 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
         const agentId = sessionOn(hostId, s.sessionId)?.agent?.id
         return agentId ? [{ hostId, agentId, order: s.order }] : []
       }),
-      ...(crossOwner ? { crossOwner: true as const } : {}),
     }
     const failure = lead ? 'could not join the team' : 'could not leave the team'
     try {
@@ -825,12 +778,6 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
       void vscode.window.showErrorMessage(`WorkerDeck: ${failure} - ${errorMessage(err)}`)
       await this.#model.refresh()
     }
-  }
-
-  // The session's own owner; a gateway from before owners has only its relay's.
-  #ownerOf(hostId: string, info: SessionInfo): string | undefined {
-    const host = this.#store.get(hostId)
-    return info.owner ?? (host ? relayOfCached(host)?.owner : undefined)
   }
 
   async #agentCall(hostId: string, failure: string, call: (client: WorkerDeckClient) => Promise<unknown>): Promise<void> {

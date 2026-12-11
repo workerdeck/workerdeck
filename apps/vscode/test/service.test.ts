@@ -40,7 +40,6 @@ function settings(overrides: Partial<HostSettings> = {}): HostSettings {
     agentSleepAfterMinutes: 15,
     effortDefaults: {},
     agentContextReset: 'off',
-    agentSharing: 'private',
     keepAwake: 'work',
     ...overrides,
   }

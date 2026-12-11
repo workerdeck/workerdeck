@@ -24,7 +24,6 @@ export type HostSettings = {
   agentSleepAfterMinutes: number
   effortDefaults: Record<string, string>
   agentContextReset: AgentContextReset
-  agentSharing: AgentSharing
   keepAwake: KeepAwake
 }
 
@@ -41,10 +40,6 @@ const SHELL_AGENT_WRITE: readonly ShellAgentWrite[] = ['read-only', 'gated', 'al
 export type AgentContextReset = 'off' | 'on' | 'never'
 
 const AGENT_CONTEXT_RESET: readonly AgentContextReset[] = ['off', 'on', 'never']
-
-export type AgentSharing = 'private' | 'shared' | 'never'
-
-const AGENT_SHARING: readonly AgentSharing[] = ['private', 'shared', 'never']
 
 export type KeepAwake = 'work' | 'always' | 'off'
 
@@ -92,7 +87,6 @@ export function readHostSettings(): HostSettings {
     agentSleepAfterMinutes: minutes(config.get<number>('agentSleepAfterMinutes', AGENT_SLEEP_AFTER_MINUTES)),
     effortDefaults: effortDefaults(config.get<Record<string, unknown>>('effortDefaults', {})),
     agentContextReset: agentContextReset(config.get<string>('agentContextReset', 'off')),
-    agentSharing: AGENT_SHARING.find((value) => value === config.get<string>('agentSharing', 'private')) ?? 'private',
     keepAwake: KEEP_AWAKE.find((value) => value === config.get<string>('keepAwake', 'work')) ?? 'work',
   }
 }
@@ -114,7 +108,6 @@ const RESTART_KEYS = [
   'agentSleepAfterMinutes',
   'effortDefaults',
   'agentContextReset',
-  'agentSharing',
   'keepAwake',
 ]
 

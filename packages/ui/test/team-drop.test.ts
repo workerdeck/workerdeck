@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentRef, SessionInfo, SessionRow } from '@workerdeck/protocol'
-import { alreadyInTeam, crossOwnerDrop, dropZone, joinDrop, memberDrop, teamDropRefusal } from '../src/lib/team-drop.ts'
+import { dropZone, joinDrop, memberDrop, teamDropRefusal } from '../src/lib/team-drop.ts'
 
 function row(id: string, agent?: Partial<AgentRef>, over: Partial<SessionRow> = {}): SessionRow {
   const info = {
@@ -38,7 +38,7 @@ describe('teamDropRefusal', () => {
 
   it('allows a drop across gateways only when both dial a relay that routes teams', () => {
     const far = row('far', {}, { hostId: 'desk', hostName: 'Desk' })
-    const relay = (gateway: string, over = {}) => ({ gateway, owner: 'tobias', online: true, features: ['teams'], ...over })
+    const relay = (gateway: string, over = {}) => ({ gateway, online: true, features: ['teams'], ...over })
     const both = { mac: relay('sw-mac'), desk: relay('sw-desk') }
     expect(teamDropRefusal(row('pip', {}), far)).toBe('a team spans gateways only through a relay both gateways dial')
     expect(teamDropRefusal(row('pip', {}), far, both)).toBeUndefined()
@@ -48,43 +48,7 @@ describe('teamDropRefusal', () => {
     expect(teamDropRefusal(row('pip', {}), far, { ...both, mac: relay('sw-mac', { features: [] }) })).toBe(
       'the relay does not route teams yet',
     )
-    expect(teamDropRefusal(row('pip', {}), far, { ...both, desk: relay('sw-desk', { owner: 'dan' }) })).toBeUndefined()
     expect(joinDrop(row('pip', {}), far, both)).toMatchObject({ lead: { hostId: 'desk' }, order: 0 })
-  })
-
-  it('falls back to the relay owner for a gateway from before owners', () => {
-    const far = row('far', {}, { hostId: 'desk', hostName: 'Desk' })
-    const relays = {
-      mac: { gateway: 'sw-mac', owner: 'tobias', online: true, features: ['teams'] },
-      desk: { gateway: 'sw-desk', owner: 'dan', online: true, features: ['teams'] },
-    }
-    expect(crossOwnerDrop(row('pip', {}), far, relays)).toBe(true)
-    expect(crossOwnerDrop(row('pip', {}), far, { ...relays, desk: { ...relays.desk, owner: 'tobias' } })).toBe(false)
-  })
-
-  it('compares the agents owners, not their gateways', () => {
-    const owned = (id: string, owner: string, over: Partial<SessionRow> = {}): SessionRow => {
-      const base = row(id, {}, over)
-      return { ...base, info: { ...base.info, owner } }
-    }
-    const relay = (gateway: string) => ({ gateway, owner: 'silkweave', owners: ['silkweave', 'tobias'], online: true, features: ['teams'] })
-    const relays = { mac: relay('mini'), desk: { ...relay('desk'), owner: 'tobias', owners: ['tobias'] } }
-    const toby = owned('toby', 'tobias', { hostId: 'desk', hostName: 'Desk' })
-    expect(teamDropRefusal(owned('pip', 'tobias'), toby, relays)).toBeUndefined()
-    expect(teamDropRefusal(owned('nova', 'silkweave'), toby, relays)).toBeUndefined()
-    expect(crossOwnerDrop(owned('nova', 'silkweave'), toby, relays)).toBe(true)
-    expect(crossOwnerDrop(owned('pip', 'tobias'), toby, relays)).toBe(false)
-    expect(crossOwnerDrop(owned('nova', 'silkweave'), owned('pip', 'tobias'))).toBe(true)
-    expect(crossOwnerDrop(owned('nova', 'tobias'), owned('pip', 'tobias'))).toBe(false)
-    expect(crossOwnerDrop(owned('nova', 'silkweave'), null)).toBe(false)
-  })
-
-  it('asks nothing for a reorder inside the team the agent is already in', () => {
-    const atlas = row('atlas', { leads: true })
-    expect(alreadyInTeam(row('juno', { lead: 'a-atlas' }), atlas)).toBe(true)
-    expect(alreadyInTeam(row('pip', { lead: 'a-other' }), atlas)).toBe(false)
-    expect(alreadyInTeam(row('pip', {}), atlas)).toBe(false)
-    expect(alreadyInTeam(row('juno', { lead: 'a-atlas' }), null)).toBe(false)
   })
 })
 

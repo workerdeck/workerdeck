@@ -87,16 +87,9 @@ describe('parseArgs', () => {
     expect(resolveInstanceConfig(parseArgs([]), fromFile, {}).options.agentContextReset).toEqual({ maxPerHour: 1 })
   })
 
-  it('maps --agent-sharing onto the gateway default, or turns sharing off', () => {
-    expect(() => parseArgs(['--agent-sharing', 'public'])).toThrow(ConfigError)
-    const fromFile = { path: null, options: { agentSharing: { default: 'shared' as const } } }
-    expect(resolveInstanceConfig(parseArgs(['--agent-sharing', 'private']), fromFile, {}).options.agentSharing).toEqual({
-      default: 'private',
-    })
-    expect(resolveInstanceConfig(parseArgs(['--agent-sharing', 'never']), fromFile, {}).options.agentSharing).toEqual({
-      default: 'shared',
-      allowShared: false,
-    })
+  it('no longer takes --owner or --agent-sharing', () => {
+    expect(() => parseArgs(['--owner', 'tobias'])).toThrow(ConfigError)
+    expect(() => parseArgs(['--agent-sharing', 'shared'])).toThrow(ConfigError)
   })
 
   it('collects repeated --effort-default pairs and lays them over the config file', () => {

@@ -96,22 +96,21 @@ describe('teamMovePatches', () => {
   const juno = row('juno', { lead: 'a-atlas', order: 0 })
 
   it('places the mover and its reordered siblings', () => {
-    expect(teamMovePatches({ row: pip, lead: atlas, order: 0, siblings: [{ row: juno, order: 1 }] }, false)).toEqual([
+    expect(teamMovePatches({ row: pip, lead: atlas, order: 0, siblings: [{ row: juno, order: 1 }] })).toEqual([
       ['mac:pip', { lead: 'a-atlas', order: 0 }],
       ['mac:juno', { order: 1 }],
     ])
   })
 
   it('clears only the lead on a leave, as the gateway does', () => {
-    expect(teamMovePatches({ row: juno, lead: null }, false)).toEqual([['mac:juno', { lead: null }]])
+    expect(teamMovePatches({ row: juno, lead: null })).toEqual([['mac:juno', { lead: null }]])
   })
 
-  it('holds nothing for a move a modal or another gateway may still refuse', () => {
-    expect(teamMovePatches({ row: pip, lead: atlas }, true)).toBeUndefined()
-    expect(teamMovePatches({ row: pip, lead: row('far', {}, { hostId: 'desk' }) }, false)).toBeUndefined()
+  it('holds nothing for a move another gateway may still refuse', () => {
+    expect(teamMovePatches({ row: pip, lead: row('far', {}, { hostId: 'desk' }) })).toBeUndefined()
     expect(
-      teamMovePatches({ row: pip, lead: atlas, siblings: [{ row: row('x', {}, { hostId: 'desk' }), order: 0 }] }, false),
+      teamMovePatches({ row: pip, lead: atlas, siblings: [{ row: row('x', {}, { hostId: 'desk' }), order: 0 }] }),
     ).toBeUndefined()
-    expect(teamMovePatches({ row: row('plain'), lead: atlas }, false)).toBeUndefined()
+    expect(teamMovePatches({ row: row('plain'), lead: atlas })).toBeUndefined()
   })
 })

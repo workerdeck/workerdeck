@@ -120,11 +120,11 @@ export function releaseOp(held: HeldEdits, op: number): HeldEdits {
   return keep(held, (_key, _field, value) => value.op === op)
 }
 
-// Only a move the list can draw alone: every row on one gateway and one owner, so no modal can still refuse it.
-export function teamMovePatches(move: TeamMove, crossOwner: boolean): Array<[string, HeldPatch]> | undefined {
+// Only a move the list can draw alone: every row on one gateway.
+export function teamMovePatches(move: TeamMove): Array<[string, HeldPatch]> | undefined {
   const { row, lead } = move
   const leadId = lead === null ? null : lead.info.agent?.id
-  if (!row.info.agent || leadId === undefined || crossOwner || row.info.agent.leadGateway !== undefined) {
+  if (!row.info.agent || leadId === undefined || row.info.agent.leadGateway !== undefined) {
     return undefined
   }
   if ((lead && lead.hostId !== row.hostId) || move.siblings?.some((s) => s.row.hostId !== row.hostId)) {

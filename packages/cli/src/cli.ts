@@ -13,7 +13,6 @@ const HELP = `workerdeck - run a workerdeck instance: session gateway + dashboar
 Usage
   workerdeck [options]
   workerdeck guard [options]     check whether it is safe to restart an instance
-  workerdeck owners rename <from> <to>   move agents and sessions to another owner
   workerdeck relay <command>     run or manage a cross-gateway peer relay (relay --help)
   workerdeck remote <command>    publish a --remote gateway to your tailnet (remote --help)
   workerdeck pair-link [options] print the pairing link and QR code for a published gateway
@@ -101,9 +100,6 @@ Options
                             the same for an agent's session, unless the agent sets
                             its own sleepAfterMs (30m, 2h, never; config:
                             agentSleepAfterMs). Default 15m.
-      --owner <label>       whom sessions answer to when their profile names no
-                            owner (config: owner; profiles take an owner field).
-                            Needed on a gateway shared by several owners.
       --effort-default <model>=<effort>
                             reasoning effort a session starts at, or switches to,
                             on this model (opus=high, gpt-6-sol=xhigh; repeatable;
@@ -115,12 +111,6 @@ Options
                             and continue from a prompt it wrote (config:
                             agentContextReset). A request or profile may turn it
                             on per session; 'never' forbids it. Default 'off'.
-      --agent-sharing <private|shared|never>
-                            whether a new agent is shared with other owners'
-                            shared agents: a card in their lists and messages,
-                            never a peek (config: agentSharing.default). A
-                            request or profile defaults.sharing wins; 'never'
-                            shares nothing. Default 'private'.
       --state-dir <path>    where session records are persisted
                             (default: beside the config file, else ~/.workerdeck)
       --no-parking-store    keep session records in memory only; a restart drops them
@@ -215,11 +205,6 @@ async function main(argv: string[]): Promise<number> {
   if (argv[0] === 'pair-link') {
     const { runPairLink } = await import('./lib/remote.ts')
     return await runPairLink(argv.slice(1))
-  }
-
-  if (argv[0] === 'owners') {
-    const { runOwners } = await import('./lib/owners.ts')
-    return await runOwners(argv.slice(1))
   }
 
   if (argv[0] === 'guard') {

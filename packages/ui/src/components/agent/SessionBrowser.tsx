@@ -48,7 +48,7 @@ import { LIFTED, SessionRowItem, TeamBlock, type SessionRowItemProps } from './S
 import { SessionSearch } from './SessionSearch.tsx'
 import { FoldButton, GroupHeading } from './SessionGroups.tsx'
 import { useListDrag, type DragItem } from './use-list-drag.tsx'
-import { crossOwnerDrop, joinDrop, memberDrop, type TeamMove } from '../../lib/team-drop.ts'
+import { joinDrop, memberDrop, type TeamMove } from '../../lib/team-drop.ts'
 import { teamMovePatches, useHeldEdits } from '../../lib/held-edits.ts'
 import { groupSlot, sameSlot, sessionTarget, type DragTarget, type Slot } from '../../lib/row-drag.ts'
 import { cn } from '../../lib/utils.ts'
@@ -214,7 +214,7 @@ export function SessionBrowser({
 
   const move = (key: string, next: TeamMove) => {
     drag.clearFailure()
-    const patches = teamMovePatches(next, crossOwnerDrop(next.row, next.lead, relays))
+    const patches = teamMovePatches(next)
     const release = patches && hold(patches)
     void Promise.resolve()
       .then(() => onTeamMove!(next))

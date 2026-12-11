@@ -4,15 +4,12 @@ import {
   newConversationGate,
   sessionCardActions,
   type SessionRow,
-  type Sharing,
 } from '@workerdeck/protocol'
 import { MenuItem, MenuSeparator, cn, type ConversationRecovery } from '@workerdeck/ui'
 import {
   BedDouble,
   CircleOff,
-  Globe,
   History,
-  Lock,
   LogOut,
   MessageSquareText,
   Pause,
@@ -39,7 +36,6 @@ export type CardAction =
   | { kind: 'close' }
   | { kind: 'join'; lead: SessionRow }
   | { kind: 'leave' }
-  | { kind: 'sharing'; sharing: Sharing }
   | { kind: 'dissolve' }
   | { kind: 'new-conversation' }
   | { kind: 'retry-start'; n: number }
@@ -70,13 +66,11 @@ export function teamMembers(row: SessionRow, rows: SessionRow[]): SessionRow[] {
 export function SessionCardMenu({
   row,
   rows,
-  allowShared = true,
   loadRecovery,
   onAction,
 }: {
   row: SessionRow
   rows: SessionRow[]
-  allowShared?: boolean
   // The agent's own record, where this gateway lets the caller list agents: it carries a first message a crash may have kept.
   // Read when the menu opens: a failed start or an uncertain first message, for any session.
   loadRecovery?: () => Promise<ConversationRecovery | undefined>
@@ -100,7 +94,6 @@ export function SessionCardMenu({
 
   return (
     <>
-      {info.owner ? <div className="px-2 pt-1.5 pb-1 text-label text-fg-4">Owner: {info.owner}</div> : null}
       <Item icon={<Pencil />} onClick={() => onAction({ kind: 'rename' })}>
         {agent ? 'Rename agent' : 'Rename session'}
       </Item>
@@ -153,22 +146,6 @@ export function SessionCardMenu({
         <Item icon={<Ungroup />} onClick={() => onAction({ kind: 'dissolve' })}>
           Dissolve team
         </Item>
-      ) : null}
-      {card.has('makePrivate') || card.has('share') ? (
-        card.has('makePrivate') ? (
-          <Item icon={<Lock />} onClick={() => onAction({ kind: 'sharing', sharing: 'private' })}>
-            Make private
-          </Item>
-        ) : (
-          <Item
-            icon={<Globe />}
-            disabled={!allowShared}
-            title={allowShared ? 'Other owners see a card and can message it' : 'This gateway shares no agents'}
-            onClick={() => onAction({ kind: 'sharing', sharing: 'shared' })}
-          >
-            Share with other owners
-          </Item>
-        )
       ) : null}
       <MenuSeparator />
       {card.has('newConversation') ? (

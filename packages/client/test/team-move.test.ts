@@ -49,16 +49,6 @@ describe('runTeamMove', () => {
     expect(calls).toEqual(['mac update P {"lead":"A","order":0}'])
   })
 
-  it('carries the confirmation of a cross-owner join on one gateway', async () => {
-    const calls: string[] = []
-    const mac = fakeClient(calls, 'mac')
-    await runTeamMove(
-      { mover: { hostId: 'mac', sessionId: 's1', agentId: 'P' }, lead: { hostId: 'mac', agentId: 'A' }, crossOwner: true },
-      () => mac,
-    )
-    expect(calls).toEqual(['mac update P {"lead":"A","crossOwner":true}'])
-  })
-
   it('refuses a session that is not an agent, on one gateway or across, before changing anything', async () => {
     const calls: string[] = []
     const mac = fakeClient(calls, 'mac')
@@ -78,11 +68,11 @@ describe('runTeamMove', () => {
     expect(calls).toEqual([])
   })
 
-  it('invites on the lead gateway with the mover owner before the mover joins with the qualified lead', async () => {
+  it('invites on the lead gateway before the mover joins with the qualified lead', async () => {
     const calls: string[] = []
     const outcome = await runTeamMove(
       {
-        mover: { hostId: 'desk', sessionId: 's9', agentId: 'W', owner: 'ruli' },
+        mover: { hostId: 'desk', sessionId: 's9', agentId: 'W' },
         lead: { hostId: 'mac', agentId: 'A' },
         order: 1,
         siblings: [{ hostId: 'mac', agentId: 'J', order: 0 }],
@@ -91,7 +81,7 @@ describe('runTeamMove', () => {
       (id) => relays[id],
     )
     expect(outcome).toEqual({ committed: 'yes' })
-    expect(calls).toEqual(['mac invite A sw-desk:W as ruli', 'desk update W {"lead":"sw-mac:A","order":1}', 'mac update J {"order":0}'])
+    expect(calls).toEqual(['mac invite A sw-desk:W', 'desk update W {"lead":"sw-mac:A","order":1}', 'mac update J {"order":0}'])
   })
 
   it('refuses a move across gateways without both relay identities, before changing anything', async () => {

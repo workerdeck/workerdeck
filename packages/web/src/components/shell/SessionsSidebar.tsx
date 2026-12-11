@@ -8,7 +8,6 @@ import {
   sessionLabel,
   splitArchived,
   splitArchivedProjects,
-  type HostRelays,
   type ProjectRef,
   type SessionRow,
   type SessionTask,
@@ -24,10 +23,6 @@ import {
   type WorkerDeckClient,
 } from '@workerdeck/client'
 import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
   Button,
   Dialog,
   DialogBody,
@@ -49,9 +44,6 @@ import {
   toast,
   AvatarDialog,
   faceProjectOf,
-  alreadyInTeam,
-  crossOwnerDrop,
-  rowOwner,
   conversationRecovery,
   startNewConversation,
   uncertainPromptOf,
@@ -81,7 +73,7 @@ export function SessionsSidebar() {
   const activeSubagentId = useSearch({ strict: false }).subagent
   const activeShellId = useSearch({ strict: false }).shell
   const { snapshots, refresh } = useSessions()
-  const { relays, agentDefaults, keepAwake } = useHostMeta()
+  const { relays, keepAwake } = useHostMeta()
   const allRows = useSessionRows(snapshots)
   const allProjects = useHostProjects(snapshots)
   // The archived projects draw in the same list, on their own, while `showArchived` is on.
@@ -106,7 +98,6 @@ export function SessionsSidebar() {
   const [conversationsOf, setConversationsOf] = useState<ConversationsTarget>()
   const discard = useDiscardConfirmation()
   const [pastAgents, setPastAgents] = useState(false)
-  const [crossing, setCrossing] = useState<CrossOwnerQuestion>()
   // Kept after close so the dialog does not re-render against another gateway while it fades out.
   const [target, setTarget] = useState<{ hostId?: string; cwd?: string }>({})
   const startAgent = (next: { hostId?: string; cwd?: string }) => {
@@ -200,12 +191,6 @@ export function SessionsSidebar() {
     }
   }
 
-  // Asks before a join between two owners' agents, never for a reorder inside a team; false when the person declines.
-  const confirmCrossOwner = (move: TeamMove) =>
-    !crossOwnerDrop(move.row, move.lead, relays) || alreadyInTeam(move.row, move.lead)
-      ? Promise.resolve(true)
-      : new Promise<boolean>((resolve) => setCrossing({ move, resolve }))
-
   const offerWithdraw = (invitation: TeamInvitation) =>
     toast('The invitation is still open', {
       duration: 15_000,
@@ -222,9 +207,6 @@ export function SessionsSidebar() {
   // Rejects with the gateway's message, which the list draws under the card it was dropped on.
   const teamMove = async (move: TeamMove) => {
     const lead = move.lead?.info.agent?.id ?? null
-    if (!(await confirmCrossOwner(move))) {
-      return
-    }
     const failure = lead ? 'Could not join the team' : 'Could not leave the team'
     let outcome: TeamMoveOutcome
     try {
@@ -234,14 +216,12 @@ export function SessionsSidebar() {
             hostId: move.row.hostId,
             sessionId: move.row.info.id,
             agentId: move.row.info.agent?.id,
-            owner: rowOwner(move.row, relays),
           },
           lead: lead && move.lead ? { hostId: move.lead.hostId, agentId: lead } : null,
           order: move.order,
           siblings: (move.siblings ?? []).flatMap(({ row, order }) =>
             row.info.agent ? [{ hostId: row.hostId, agentId: row.info.agent.id, order }] : [],
           ),
-          ...(crossOwnerDrop(move.row, move.lead, relays) ? { crossOwner: true as const } : {}),
         },
         clientFor,
         (hostId) => relays[hostId],
@@ -369,12 +349,6 @@ export function SessionsSidebar() {
       }
       case 'join': {
         teamMove({ row, lead: action.lead }).catch((e: unknown) => toast.error(errorMessage(e, 'Could not join the team')))
-        break
-      }
-      case 'sharing': {
-        if (agent) {
-          agentCall(row, 'Could not change sharing', (client) => client.updateAgent(agent.id, { sharing: action.sharing }))
-        }
         break
       }
       case 'leave': {
@@ -565,7 +539,6 @@ export function SessionsSidebar() {
               <SessionCardMenu
                 row={row}
                 rows={allRows}
-                allowShared={agentDefaults[row.hostId]?.allowShared !== false}
                 loadRecovery={() => loadRecovery(row)}
                 onAction={(action) => onCardAction(row, action)}
               />
@@ -585,7 +558,6 @@ export function SessionsSidebar() {
         open={creatingAgent}
         onOpenChange={setCreatingAgent}
         leads={teamLeads(allRows, createHostId)}
-        agentDefaults={createHostId ? agentDefaults[createHostId] : undefined}
         target={target}
         gatewayName={createGatewayName}
         onCreated={(id) => {
@@ -648,15 +620,6 @@ export function SessionsSidebar() {
         onRename={(row, name) => (row.info.agent ? renameAgent(row, name) : rename(row, name))}
       />
 
-      <CrossOwnerDialog
-        question={crossing}
-        relays={relays}
-        onAnswer={(yes) => {
-          crossing?.resolve(yes)
-          setCrossing(undefined)
-        }}
-      />
-
       {discard.dialog}
       <DeleteAgentDialog target={deleting} onClose={() => setDeleting(undefined)} onDeleted={() => void refresh()} />
 
@@ -678,8 +641,6 @@ export function SessionsSidebar() {
   )
 }
 
-type CrossOwnerQuestion = { move: TeamMove; resolve: (yes: boolean) => void }
-
 async function loadRecovery(row: SessionRow): Promise<ConversationRecovery | undefined> {
   const answer = await clientFor(row.hostId)
     ?.conversations(row.info.id)
@@ -695,39 +656,6 @@ function createGateways(snapshots: HostSnapshot[], selected: string | undefined)
 function conversationsTarget(row: SessionRow): ConversationsTarget {
   const name = row.info.agent?.name ?? row.info.title ?? row.info.id.slice(0, 8)
   return { hostId: row.hostId, sessionId: row.info.id, name, ...(row.info.title ? { title: row.info.title } : {}) }
-}
-
-function CrossOwnerDialog({
-  question,
-  relays,
-  onAnswer,
-}: {
-  question?: CrossOwnerQuestion
-  relays: HostRelays
-  onAnswer: (yes: boolean) => void
-}) {
-  const move = question?.move
-  const mover = move ? (move.row.info.agent?.name ?? sessionLabel(move.row.info)) : ''
-  const lead = move?.lead?.info.agent?.name ?? 'that lead'
-  const moverOwner = move ? (rowOwner(move.row, relays) ?? 'no owner') : ''
-  const leadOwner = move?.lead ? (rowOwner(move.lead, relays) ?? 'no owner') : ''
-  return (
-    <AlertDialog open={question !== undefined} onOpenChange={(next) => !next && onAnswer(false)}>
-      <AlertDialogContent>
-        <AlertDialogTitle>Join {lead}&apos;s team across owners?</AlertDialogTitle>
-        <AlertDialogDescription>
-          {mover} belongs to {moverOwner}, {lead} to {leadOwner}. In one team they can message each other; shells, files and approvals stay
-          on their own gateway.
-        </AlertDialogDescription>
-        <div className="mt-4 flex justify-end gap-2">
-          <Button variant="outline" onClick={() => onAnswer(false)}>
-            Cancel
-          </Button>
-          <Button onClick={() => onAnswer(true)}>Join across owners</Button>
-        </div>
-      </AlertDialogContent>
-    </AlertDialog>
-  )
 }
 
 function RenameDialog({

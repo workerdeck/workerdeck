@@ -14,8 +14,6 @@ export const SESSION_ACTIONS = [
   'leaveTeam',
   'addToTeam',
   'dissolveTeam',
-  'makePrivate',
-  'share',
   'changeAvatar',
   'editSettings',
   'conversations',

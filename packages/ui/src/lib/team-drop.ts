@@ -15,7 +15,7 @@ export function dropZone(offsetY: number, height: number): DropZone {
 }
 
 // Mirrors the gateway's `leadRefusal`, so a drag can say no before it asks; the 409 stays the authority. Across
-// gateways both must dial a relay that routes teams. Two owners are not a refusal but a question (`crossOwnerDrop`).
+// gateways both must dial a relay that routes teams.
 export function teamDropRefusal(dragged: SessionRow, lead: SessionRow, relays: HostRelays = {}): string | undefined {
   const mover = dragged.info.agent
   const target = lead.info.agent
@@ -59,24 +59,6 @@ function crossGatewayRefusal(from: HostRelays[string], to: HostRelays[string], d
     }
   }
   return undefined
-}
-
-// The session's own owner; a gateway from before owners has only its relay's.
-export function rowOwner(row: SessionRow, relays: HostRelays = {}): string | undefined {
-  return row.info.owner ?? relays[row.hostId]?.owner
-}
-
-// A drop between two owners' agents goes through only with the person's confirmation: `crossOwner` on one gateway,
-// the mover's owner on the invitation across gateways. Leaving a team needs none.
-export function crossOwnerDrop(dragged: SessionRow, lead: SessionRow | null, relays: HostRelays = {}): boolean {
-  return lead !== null && rowOwner(dragged, relays) !== rowOwner(lead, relays)
-}
-
-// A reorder inside the team the agent is already in: the gateway still wants `crossOwner`, but the person agreed to
-// that team when it was joined, so nothing asks again.
-export function alreadyInTeam(dragged: SessionRow, lead: SessionRow | null): boolean {
-  const leadId = lead?.info.agent?.id
-  return leadId !== undefined && dragged.info.agent?.lead === leadId
 }
 
 // The move a drop over a member asks for: join (or reorder within) that member's team, at the member's place.

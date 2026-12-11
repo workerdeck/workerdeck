@@ -29,9 +29,9 @@ describe('sessionCardActions', () => {
     expect(sessionCardActions(card({ agent: solo }), false).has('addToTeam')).toBe(false)
     const member = { id: 'b', name: 'B', lead: 'a' } as SessionInfo['agent']
     const m = sessionCardActions(card({ agent: member }), true)
-    expect(m.has('leaveTeam') && !m.has('share') && !m.has('makePrivate')).toBe(true)
-    const lead = { id: 'a', name: 'A', leads: true, shared: true } as SessionInfo['agent']
+    expect(m.has('leaveTeam') && !m.has('addToTeam')).toBe(true)
+    const lead = { id: 'a', name: 'A', leads: true } as SessionInfo['agent']
     const l = sessionCardActions(card({ agent: lead }), true)
-    expect(l.has('dissolveTeam') && l.has('makePrivate') && !l.has('addToTeam') && l.has('changeAvatar')).toBe(true)
+    expect(l.has('dissolveTeam') && !l.has('addToTeam') && l.has('changeAvatar')).toBe(true)
   })
 })

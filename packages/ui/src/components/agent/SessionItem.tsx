@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CircleX, Globe, Hand, Pin, ShieldAlert } from 'lucide-react'
+import { CircleX, Hand, Pin, ShieldAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
 import {
   ATTENTION_LABELS,
@@ -22,7 +22,6 @@ import { cn } from '../../lib/utils.ts'
 import { WorktreeChip } from '../worktree/WorktreeChip.tsx'
 import { formatRelativeTime, friendlyModel } from '../../lib/format.ts'
 
-const SHARED_TITLE = 'Shared with other owners'
 
 export type SelectModifiers = { meta: boolean; ctrl: boolean; alt: boolean }
 
@@ -167,7 +166,7 @@ export function SessionItem({
               }
             : undefined
         }
-        title={agent ? agentTitle(info) : undefined}
+        title={agent ? info.agent?.name : undefined}
         className={cn(
           'text-body-sm font-medium tracking-[-0.005em]',
           agent ? 'shrink-0 whitespace-nowrap' : 'min-w-0 truncate',
@@ -221,11 +220,6 @@ export function SessionItem({
         <div className={cn('flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden', info.engineAsleep && 'opacity-60')}>
           {nameLabel}
           {model ? <ModelBadge engine={engine} model={info.model} name={model} className="text-label" /> : null}
-          {agent?.shared ? (
-            <span title={SHARED_TITLE} aria-label={SHARED_TITLE} className="flex shrink-0 text-fg-4">
-              <Globe className="size-3" />
-            </span>
-          ) : null}
           <WorktreeChip worktree={info.worktree} />
           {isEditing ? null : line ? (
             <span title={lineTitle} className={cn('min-w-0 truncate text-label tracking-[-0.005em]', lineTone)}>
@@ -359,15 +353,4 @@ function NameEditor({
 
 export function statusLine(label: SessionInfo['statusLabel']): string | undefined {
   return label?.text
-}
-
-function agentTitle(info: SessionInfo): string {
-  const parts = [info.agent?.name ?? '']
-  if (info.owner) {
-    parts.push(`owner ${info.owner}`)
-  }
-  if (info.agent?.shared) {
-    parts.push(SHARED_TITLE.toLowerCase())
-  }
-  return parts.join(' · ')
 }
