@@ -81,6 +81,7 @@ describe('agent create card text', () => {
     const model = permissionPromptModel({ toolName: 'mcp__workerdeck__agent_create', input: { ...INPUT, temporary: false } })
     expect(model.agent?.name).toBe('scout')
     expect(model.heading).toBe('Create agent scout?')
+    expect(permissionPromptModel({ toolName: 'agent_create', input: INPUT, description: INPUT.prompt }).description).toBeUndefined()
     expect(model.choices.map((choice) => choice.key)).toEqual(['allow', 'deny', 'stop'])
   })
 

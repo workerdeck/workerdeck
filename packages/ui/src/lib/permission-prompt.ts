@@ -50,7 +50,7 @@ export function permissionPromptModel(request: PermissionRequestLike): Permissio
       agent,
       heading: agentCreateTitle(agent),
       question: 'Create this agent and send it the prompt?',
-      ...context,
+      decisionReason: request.decisionReason,
       choices: [
         { key: 'allow', button: 'Create', option: 'Yes, create it' },
         { key: 'deny', button: "Don't create", option: 'No, and tell the lead why' },
