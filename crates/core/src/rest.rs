@@ -566,8 +566,6 @@ pub struct AgentRef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leads: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub shared: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub order: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conversation: Option<u32>,
@@ -662,8 +660,6 @@ pub struct SessionInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<AgentRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub owner: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status_label: Option<StatusLabel>,
     #[serde(default, deserialize_with = "lenient_goal", skip_serializing_if = "Option::is_none")]
     pub goal: Option<SessionGoal>,
@@ -748,26 +744,6 @@ pub struct GatewayRelayMeta {
     pub features: Vec<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Sharing {
-    Private,
-    Shared,
-    #[serde(other)]
-    Unknown,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GatewayAgentDefaults {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub owner: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub multi_owner: Option<bool>,
-    pub sharing: Sharing,
-    pub allow_shared: bool,
-}
-
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProfileDefaults {
@@ -779,8 +755,6 @@ pub struct ProfileDefaults {
     pub efforts: Option<Entries<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_context_reset: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sharing: Option<Sharing>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -797,8 +771,6 @@ pub struct ProviderConfig {
 #[serde(rename_all = "camelCase")]
 pub struct ProfileInfo {
     pub name: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub owner: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub engine: Option<ProfileEngine>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -900,10 +872,6 @@ pub struct RemoteMember {
 pub struct AgentInfo {
     pub id: String,
     pub name: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub owner: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sharing: Option<Sharing>,
     pub created_at: f64,
     pub updated_at: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1013,8 +981,6 @@ pub struct NewConversationResponse {
 pub struct RetiredAgentInfo {
     pub id: String,
     pub name: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub owner: Option<String>,
     pub retired_at: f64,
     pub conversations: Vec<AgentConversation>,
 }

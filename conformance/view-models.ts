@@ -86,7 +86,6 @@ const ROWS: SessionRow[] = [
       cwd: '/work/workerdeck',
       project: WD,
       agent: lead,
-      owner: 'tobias',
       lastActivityAt: T0 + 5_000,
       proseCount: 12,
       numTurns: 4,
@@ -158,7 +157,7 @@ const ROWS: SessionRow[] = [
     info('s-solo-agent', {
       title: 'Solo agent',
       cwd: '/work/alpha',
-      agent: { id: 'ag-solo', name: 'Solo', shared: true, conversation: 2 },
+      agent: { id: 'ag-solo', name: 'Solo', conversation: 2 },
       engineAsleep: true,
       lastActivityAt: T0 + 4_000,
     }),
@@ -754,54 +753,19 @@ const REFS: Record<string, AgentRef | undefined> = {
   sibling: { id: 'M2', name: 'Two', lead: 'L' },
   stranger: { id: 'M3', name: 'Three', lead: 'X' },
   solo: { id: 'S', name: 'Solo' },
-  shared: { id: 'SH', name: 'Shared', shared: true },
-  sharedOther: { id: 'SH2', name: 'Shared two', shared: true },
-  sharedMember: { id: 'SM', name: 'Shared member', shared: true, lead: 'L' },
+  soloOther: { id: 'S2', name: 'Solo two' },
 }
 
 function partyMatrix(): unknown[][] {
-  const owners = [undefined, 'tobias', 'dan']
-  const modes = [undefined, 'default', 'bypassPermissions', 'dontAsk']
-  const calls: unknown[][] = []
   const keys = Object.keys(REFS)
-  for (const from of keys) {
-    for (const to of keys) {
-      calls.push([{ owner: 'tobias', agent: REFS[from] }, { owner: 'tobias', agent: REFS[to] }, true])
-      calls.push([{ owner: 'tobias', agent: REFS[from] }, { owner: 'dan', agent: REFS[to] }, true])
-    }
-  }
-  for (const a of owners) {
-    for (const b of owners) {
-      for (const mode of modes) {
-        for (const multi of [false, true]) {
-          calls.push([{ owner: a, agent: REFS.shared }, { owner: b, agent: REFS.sharedOther, permissionMode: mode }, multi])
-          calls.push([{ owner: a, agent: REFS.lead }, { owner: b, agent: REFS.member, permissionMode: mode }, multi])
-        }
-      }
-    }
-  }
-  return calls
+  return keys.flatMap((from) => keys.map((to) => [{ agent: REFS[from] }, { agent: REFS[to] }]))
 }
 
 const REF_PAIRS = Object.keys(REFS).flatMap((a) => Object.keys(REFS).map((b) => [REFS[a], REFS[b]]))
 
 const AGENTS: VmCase[] = [
   { module: 'agents', name: 'team-reaches', fn: 'teamReaches', calls: REF_PAIRS },
-  { module: 'agents', name: 'team-related', fn: 'teamRelated', calls: REF_PAIRS },
   { module: 'agents', name: 'peer-ops', fn: 'peerOps', calls: partyMatrix() },
-  {
-    module: 'agents',
-    name: 'new-agent-defaults',
-    fn: 'newAgentDefaults',
-    calls: [
-      [undefined, undefined],
-      [{ owner: 'tobias', sharing: 'shared', allowShared: true }, undefined],
-      [{ owner: 'tobias', sharing: 'shared', allowShared: false }, { name: 'p', owner: 'dan', defaults: { sharing: 'shared' } }],
-      [{ sharing: 'private', allowShared: true, multiOwner: true }, { name: 'p', defaults: { sharing: 'shared' } }],
-      [{ sharing: 'shared', allowShared: true }, { name: 'p', defaults: { sharing: 'private' } }],
-      [undefined, { name: 'p', owner: 'ruli' }],
-    ],
-  },
 ]
 
 const USAGE = { input: 1_000_000, output: 200_000, cacheWrite5m: 50_000, cacheWrite1h: 10_000, cacheRead: 3_000_000 }

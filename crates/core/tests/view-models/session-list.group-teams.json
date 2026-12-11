@@ -28,7 +28,6 @@
                 "name": "WD-Lead",
                 "leads": true
               },
-              "owner": "tobias",
               "lastActivityAt": 1760000005000,
               "proseCount": 12,
               "numTurns": 4,
@@ -415,7 +414,6 @@
               "agent": {
                 "id": "ag-solo",
                 "name": "Solo",
-                "shared": true,
                 "conversation": 2
               },
               "engineAsleep": true,
@@ -622,7 +620,6 @@
                   "name": "WD-Lead",
                   "leads": true
                 },
-                "owner": "tobias",
                 "lastActivityAt": 1760000005000,
                 "proseCount": 12,
                 "numTurns": 4,
@@ -1009,7 +1006,6 @@
                 "agent": {
                   "id": "ag-solo",
                   "name": "Solo",
-                  "shared": true,
                   "conversation": 2
                 },
                 "engineAsleep": true,
@@ -1211,7 +1207,6 @@
                   "name": "WD-Lead",
                   "leads": true
                 },
-                "owner": "tobias",
                 "lastActivityAt": 1760000005000,
                 "proseCount": 12,
                 "numTurns": 4,
@@ -1598,7 +1593,6 @@
                 "agent": {
                   "id": "ag-solo",
                   "name": "Solo",
-                  "shared": true,
                   "conversation": 2
                 },
                 "engineAsleep": true,
@@ -1797,7 +1791,6 @@
                   "name": "WD-Lead",
                   "leads": true
                 },
-                "owner": "tobias",
                 "lastActivityAt": 1760000005000,
                 "proseCount": 12,
                 "numTurns": 4,
@@ -2184,7 +2177,6 @@
                 "agent": {
                   "id": "ag-solo",
                   "name": "Solo",
-                  "shared": true,
                   "conversation": 2
                 },
                 "engineAsleep": true,
@@ -2310,7 +2302,6 @@
                   "name": "WD-Lead",
                   "leads": true
                 },
-                "owner": "tobias",
                 "lastActivityAt": 1760000005000,
                 "proseCount": 12,
                 "numTurns": 4,
@@ -2697,7 +2688,6 @@
                 "agent": {
                   "id": "ag-solo",
                   "name": "Solo",
-                  "shared": true,
                   "conversation": 2
                 },
                 "engineAsleep": true,
@@ -2780,7 +2770,6 @@
                 "name": "WD-Lead",
                 "leads": true
               },
-              "owner": "tobias",
               "lastActivityAt": 1760000005000,
               "proseCount": 12,
               "numTurns": 4,
@@ -3091,7 +3080,6 @@
               "agent": {
                 "id": "ag-solo",
                 "name": "Solo",
-                "shared": true,
                 "conversation": 2
               },
               "engineAsleep": true,
@@ -3246,7 +3234,6 @@
                 "name": "WD-Lead",
                 "leads": true
               },
-              "owner": "tobias",
               "lastActivityAt": 1760000005000,
               "proseCount": 12,
               "numTurns": 4,
@@ -3494,7 +3481,6 @@
                 "name": "WD-Lead",
                 "leads": true
               },
-              "owner": "tobias",
               "lastActivityAt": 1760000005000,
               "proseCount": 12,
               "numTurns": 4,
@@ -3726,7 +3712,6 @@
                 "name": "WD-Lead",
                 "leads": true
               },
-              "owner": "tobias",
               "lastActivityAt": 1760000005000,
               "proseCount": 12,
               "numTurns": 4,
@@ -3928,7 +3913,6 @@
                 "name": "WD-Lead",
                 "leads": true
               },
-              "owner": "tobias",
               "lastActivityAt": 1760000005000,
               "proseCount": 12,
               "numTurns": 4,
@@ -4058,7 +4042,6 @@
                 "name": "WD-Lead",
                 "leads": true
               },
-              "owner": "tobias",
               "lastActivityAt": 1760000005000,
               "proseCount": 12,
               "numTurns": 4,
@@ -4157,7 +4140,6 @@
                 "name": "WD-Lead",
                 "leads": true
               },
-              "owner": "tobias",
               "lastActivityAt": 1760000005000,
               "proseCount": 12,
               "numTurns": 4,

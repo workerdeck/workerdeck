@@ -184,15 +184,7 @@ fn session_list(fn_name: &str, a: &Args) -> Value {
 fn agents_fn(fn_name: &str, a: &Args) -> Value {
     match fn_name {
         "teamReaches" => out(agents::team_reaches(a.opt(0).as_ref(), a.opt(1).as_ref())),
-        "teamRelated" => out(agents::team_related(a.opt(0).as_ref(), a.opt(1).as_ref())),
-        "peerOps" => out(agents::peer_ops(&a.get(0), &a.get(1), a.get(2))),
-        "newAgentDefaults" => {
-            let (defaults, profile) = (a.opt(0), a.opt(1));
-            json!({
-                "owner": agents::new_agent_owner(defaults.as_ref(), profile.as_ref()),
-                "sharing": agents::new_agent_sharing(defaults.as_ref(), profile.as_ref()),
-            })
-        }
+        "peerOps" => out(agents::peer_ops(&a.get(0), &a.get(1))),
         _ => panic!("agents.{fn_name} has no Rust binding"),
     }
 }

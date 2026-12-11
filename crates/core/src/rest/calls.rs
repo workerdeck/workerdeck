@@ -1,4 +1,4 @@
-use super::{AgentConfig, Sharing, encode_component};
+use super::{AgentConfig, encode_component};
 use serde_json::{Map, Value, json};
 
 pub const GENERATION_HEADER: &str = "x-workerdeck-generation";
@@ -56,8 +56,6 @@ pub struct AgentPatch {
     pub name: Option<String>,
     pub lead: Option<Edit<String>>,
     pub order: Option<f64>,
-    pub sharing: Option<Sharing>,
-    pub cross_owner: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -72,8 +70,6 @@ pub struct NewAgent {
     pub config: Option<AgentConfig>,
     pub prompt: Option<String>,
     pub lead: Option<String>,
-    pub sharing: Option<Sharing>,
-    pub cross_owner: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,10 +108,6 @@ pub fn create_agent(request: &NewAgent) -> HttpCall {
     }
     put(&mut body, "prompt", &request.prompt);
     put(&mut body, "lead", &request.lead);
-    if let Some(sharing) = request.sharing.and_then(sharing_name) {
-        body.insert("sharing".to_owned(), json!(sharing));
-    }
-    put(&mut body, "crossOwner", &request.cross_owner);
     HttpCall::with("POST", "/agents".to_owned(), Value::Object(body))
 }
 
@@ -247,19 +239,7 @@ pub fn update_agent(id: &str, patch: &AgentPatch) -> HttpCall {
     put(&mut body, "name", &patch.name);
     put_edit(&mut body, "lead", &patch.lead, |lead| json!(lead));
     put(&mut body, "order", &patch.order);
-    if let Some(sharing) = patch.sharing.and_then(sharing_name) {
-        body.insert("sharing".to_owned(), json!(sharing));
-    }
-    put(&mut body, "crossOwner", &patch.cross_owner);
     HttpCall::with("PATCH", agent(id), Value::Object(body))
-}
-
-fn sharing_name(sharing: Sharing) -> Option<&'static str> {
-    match sharing {
-        Sharing::Private => Some("private"),
-        Sharing::Shared => Some("shared"),
-        Sharing::Unknown => None,
-    }
 }
 
 // `expected_generation` is the conversation the caller is looking at: a delete against one the agent already left is refused.
@@ -447,10 +427,10 @@ mod tests {
     fn an_agent_patch_leaves_a_team_with_null() {
         let leave = AgentPatch { lead: Some(Edit::Clear), ..Default::default() };
         assert_eq!(update_agent("a 1", &leave), call("PATCH", "/agents/a%201", Some(r#"{"lead":null}"#)));
-        let join = AgentPatch { lead: Some(Edit::Set("lead".into())), cross_owner: Some(true), ..Default::default() };
-        assert_eq!(update_agent("a", &join).body.as_deref(), Some(r#"{"lead":"lead","crossOwner":true}"#));
-        let edit = AgentPatch { name: Some("Ada".into()), order: Some(2.5), sharing: Some(Sharing::Shared), ..Default::default() };
-        assert_eq!(update_agent("a", &edit).body.as_deref(), Some(r#"{"name":"Ada","order":2.5,"sharing":"shared"}"#));
+        let join = AgentPatch { lead: Some(Edit::Set("lead".into())), ..Default::default() };
+        assert_eq!(update_agent("a", &join).body.as_deref(), Some(r#"{"lead":"lead"}"#));
+        let edit = AgentPatch { name: Some("Ada".into()), order: Some(2.5), ..Default::default() };
+        assert_eq!(update_agent("a", &edit).body.as_deref(), Some(r#"{"name":"Ada","order":2.5}"#));
     }
 
     #[test]
@@ -490,11 +470,11 @@ mod tests {
 
     #[test]
     fn a_new_agent_carries_its_config_and_team() {
-        let member = NewAgent { lead: Some("a2".into()), cross_owner: Some(true), ..Default::default() };
-        assert_eq!(create_agent(&member), call("POST", "/agents", Some(r#"{"lead":"a2","crossOwner":true}"#)));
+        let member = NewAgent { lead: Some("a2".into()), ..Default::default() };
+        assert_eq!(create_agent(&member), call("POST", "/agents", Some(r#"{"lead":"a2"}"#)));
         let config = AgentConfig { cwd: Some("/w".into()), ..Default::default() };
-        let named = NewAgent { name: Some("Ada".into()), config: Some(config), sharing: Some(Sharing::Shared), ..Default::default() };
-        assert_eq!(create_agent(&named).body.as_deref(), Some(r#"{"name":"Ada","config":{"cwd":"/w"},"sharing":"shared"}"#));
+        let named = NewAgent { name: Some("Ada".into()), config: Some(config), ..Default::default() };
+        assert_eq!(create_agent(&named).body.as_deref(), Some(r#"{"name":"Ada","config":{"cwd":"/w"}}"#));
         assert_eq!(create_project("/w/app", Some(" App "), None), call("POST", "/projects", Some(r#"{"dir":"/w/app","name":"App"}"#)));
         assert_eq!(create_project("/w/app", Some(""), Some("rocket")).body.as_deref(), Some(r#"{"dir":"/w/app","glyph":"rocket"}"#));
         assert_eq!(remove_project("/w/my app"), call("DELETE", "/projects?root=%2Fw%2Fmy%20app", None));

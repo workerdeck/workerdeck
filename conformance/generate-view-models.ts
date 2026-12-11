@@ -235,10 +235,6 @@ const FNS: Record<string, Fn> = {
   },
   defaultPricing: () => protocol.DEFAULT_PRICING,
   pricingAge: (now: number, asOf?: string) => ({ days: protocol.pricingAgeDays(now, asOf), note: protocol.pricingAgeNote(now, asOf) ?? null }),
-  newAgentDefaults: (defaults?: protocol.GatewayAgentDefaults, profile?: protocol.ProfileInfo) => ({
-    owner: protocol.newAgentOwner(defaults, profile) ?? null,
-    sharing: protocol.newAgentSharing(defaults, profile),
-  }),
 }
 
 function render(fn: string, calls: unknown[][]): string {

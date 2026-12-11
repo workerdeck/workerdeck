@@ -4,9 +4,8 @@ use crate::face::{FaceSpec, face_spec};
 use std::sync::Mutex;
 use wd_native::planner::fmt_cost;
 use wd_native::rest::{
-    Entries, GatewayAgentDefaults, GatewayRelayMeta, ProfileEngine, ProfileInfo, ProjectEntry, ProjectIcon, SessionInfo, Sharing,
+    Entries, GatewayRelayMeta, ProfileEngine, ProjectEntry, ProjectIcon, SessionInfo,
 };
-use wd_native::vm::agents::{new_agent_owner, new_agent_sharing};
 use wd_native::vm::conversations::{clear_context_offered, new_conversation_gate};
 use wd_native::vm::create_form::{AgentSeed as FormSeed, SeedLead};
 use wd_native::vm::engine_mark::{EngineMark, engine_mark};
@@ -229,10 +228,8 @@ pub struct ListRow {
     // A Member the operator pinned: drawn while its team is in Auto.
     pub pinned: bool,
     pub team: Option<String>,
-    pub shared: bool,
     // An agent's second line: its team when it is a Member, and which conversation it is on.
     pub agent_detail: Option<String>,
-    pub owner: Option<String>,
     pub profile: Option<String>,
     pub cost_text: Option<String>,
     pub cwd: String,
@@ -347,8 +344,7 @@ pub struct SiblingMove {
 }
 
 // What a drop asks the gateway for. `Team` joins or reorders: the mover's lead and order, then each renumbered
-// sibling; `cross_owner` is sent whenever the owners differ, `confirm_owner` names the lead's owner only when the
-// move is a new join the person has to confirm.
+// sibling.
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum ListDrop {
     Nothing,
@@ -357,8 +353,6 @@ pub enum ListDrop {
         lead_agent_id: String,
         order: f64,
         siblings: Vec<SiblingMove>,
-        cross_owner: bool,
-        confirm_owner: Option<String>,
     },
     Leave,
 }
@@ -419,7 +413,6 @@ pub struct TeamLead {
     pub session_id: String,
     pub agent_id: String,
     pub name: String,
-    pub owner: Option<String>,
 }
 
 // Where this phone had read a session to, and when: the catch-up seam's whole input.
@@ -456,15 +449,11 @@ pub struct ListFilter {
     pub engaged: bool,
 }
 
-// What the create form starts a new agent from on one gateway: the leads it could join, which one is chosen, and
-// what the gateway stamps on an agent that asks for nothing.
+// What the create form starts a new agent from on one gateway: the leads it could join and which one is chosen.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct NewAgentSeed {
     pub leads: Vec<TeamLead>,
     pub lead: Option<String>,
-    pub allow_shared: bool,
-    pub shared: bool,
-    pub owner: Option<String>,
 }
 
 fn sort_by_of(value: SortBy) -> ListSortBy {
@@ -497,8 +486,6 @@ fn toggle<T: PartialEq>(values: &mut Vec<T>, value: T) {
 struct MetaResponse {
     #[serde(default)]
     relay: Option<serde_json::Value>,
-    #[serde(default)]
-    agents: Option<serde_json::Value>,
 }
 
 struct State {
@@ -508,8 +495,7 @@ struct State {
     marks: Watermarks,
     selected: Option<String>,
     drag: Option<Drag>,
-    agent_defaults: Entries<GatewayAgentDefaults>,
-    profiles: Entries<Vec<ProfileInfo>>,
+    metas: Vec<String>,
 }
 
 impl State {
@@ -702,13 +688,11 @@ fn list_row(row: &SessionRow, depth: u8, look: &RowLook, team: Option<&vm::TeamV
         member: info.agent.as_ref().is_some_and(|a| a.lead.is_some()),
         pinned: vm::is_member_pinned(look.config, row),
         team: info.agent.as_ref().and_then(|a| a.team.clone()),
-        shared: info.agent.as_ref().is_some_and(|a| a.shared == Some(true)),
         agent_detail: info.agent.as_ref().map(|a| {
             let team = a.lead.as_ref().and(a.team.as_ref()).map(|t| format!("{t} team"));
             let conversation = format!("conversation {}", a.conversation.map(i64::from).or(info.conversation).unwrap_or(1));
             team.into_iter().chain([conversation]).collect::<Vec<_>>().join(" \u{00B7} ")
         }),
-        owner: info.owner.clone(),
         profile: info.profile.clone(),
         cost_text: info.cost_usd.or(info.total_cost_usd).filter(|usd| *usd > 0.0).map(|usd| fmt_cost(Some(usd))),
         cwd: info.cwd.clone(),
@@ -754,20 +738,10 @@ impl SessionList {
         self.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    // `agent_seed` for the create form, each lead with its owner so a cross-owner join can say so.
-    pub(crate) fn form_seed(&self, host_id: &str, profile: Option<&str>) -> Option<FormSeed> {
-        let seed = self.agent_seed(host_id.to_owned(), None, profile.map(str::to_owned))?;
-        let state = self.state();
-        let leads = seed
-            .leads
-            .into_iter()
-            .map(|lead| SeedLead {
-                owner: state.find(host_id, &lead.session_id).and_then(|info| info.owner.clone()),
-                agent_id: lead.agent_id,
-                name: lead.name,
-            })
-            .collect();
-        Some(FormSeed { leads, allow_shared: seed.allow_shared, shared: seed.shared, owner: seed.owner })
+    pub(crate) fn form_seed(&self, host_id: &str) -> Option<FormSeed> {
+        let seed = self.agent_seed(host_id.to_owned(), None)?;
+        let leads = seed.leads.into_iter().map(|lead| SeedLead { agent_id: lead.agent_id, name: lead.name }).collect();
+        Some(FormSeed { leads })
     }
 }
 
@@ -785,8 +759,7 @@ impl SessionList {
                 marks: Watermarks::from_json(marks_json.as_deref()),
                 selected: None,
                 drag: None,
-                agent_defaults: Entries::new(),
-                profiles: Entries::new(),
+                metas: Vec::new(),
             }),
         })
     }
@@ -819,8 +792,7 @@ impl SessionList {
         let mut state = self.state();
         state.hosts.retain(|h| h.id != host_id);
         state.relay_hosts.0.retain(|(_, host)| *host != host_id);
-        state.agent_defaults.0.retain(|(host, _)| *host != host_id);
-        state.profiles.0.retain(|(host, _)| *host != host_id);
+        state.metas.retain(|host| *host != host_id);
         state.marks.forget_host(&host_id)
     }
 
@@ -1006,8 +978,10 @@ impl SessionList {
         let grouped: Vec<&SessionRow> =
             drawn.iter().flat_map(|g| g.rows.iter()).flat_map(|r| std::iter::once(r).chain(r.members.iter().flatten())).collect();
         let row_of = |k: &str| grouped.iter().copied().find(|r| vm::session_key(&r.host_id, &r.info.id) == k);
-        let Some(dragged) = row_of(&key) else { return ListDrop::Nothing };
-        let team_move = |lead: &SessionRow, before: Option<&str>, joining: bool| -> ListDrop {
+        if row_of(&key).is_none() {
+            return ListDrop::Nothing;
+        }
+        let team_move = |lead: &SessionRow, before: Option<&str>| -> ListDrop {
             let Some(lead_agent) = lead.info.agent.as_ref() else { return ListDrop::Nothing };
             let others: Vec<&SessionRow> =
                 lead.members.iter().flatten().filter(|m| vm::session_key(&m.host_id, &m.info.id) != key).collect();
@@ -1015,7 +989,6 @@ impl SessionList {
                 before.and_then(|b| others.iter().position(|m| vm::session_key(&m.host_id, &m.info.id) == b)).unwrap_or(others.len());
             let orders: Vec<Option<f64>> = others.iter().map(|m| m.info.agent.as_ref().and_then(|a| a.order).map(|o| o as f64)).collect();
             let place = drag::place_member(&orders, index);
-            let crossing = dragged.info.owner != lead.info.owner;
             ListDrop::Team {
                 lead_session_id: lead.info.id.clone(),
                 lead_agent_id: lead_agent.id.clone(),
@@ -1025,12 +998,10 @@ impl SessionList {
                     .iter()
                     .filter_map(|s| Some(SiblingMove { agent_id: others[s.index].info.agent.as_ref()?.id.clone(), order: s.order }))
                     .collect(),
-                cross_owner: crossing,
-                confirm_owner: if crossing && joining { lead.info.owner.clone() } else { None },
             }
         };
         if let Some(join) = &target.join {
-            return row_of(join).map_or(ListDrop::Nothing, |lead| team_move(lead, None, true));
+            return row_of(join).map_or(ListDrop::Nothing, |lead| team_move(lead, None));
         }
         if member_of.is_some() && target.leave == Some(true) {
             return ListDrop::Leave;
@@ -1041,7 +1012,7 @@ impl SessionList {
         if let Some(lead) = member_of.as_deref().and_then(row_of)
             && target.slot.lane == team_lane(member_of.as_deref().unwrap_or_default())
         {
-            return team_move(lead, target.slot.before.as_deref(), false);
+            return team_move(lead, target.slot.before.as_deref());
         }
         ListDrop::Nothing
     }
@@ -1147,35 +1118,25 @@ impl SessionList {
         };
     }
 
-    // The body of `GET /v1/meta`: the relay it names (see `set_relay`) and the new-agent defaults. False when the
-    // body is not a meta answer, which leaves the host's last reading in place.
+    // The body of `GET /v1/meta`: the relay it names (see `set_relay`). False when the body is not a meta answer,
+    // which leaves the host's last reading in place.
     pub fn set_meta(&self, host_id: String, body: String) -> bool {
         let Ok(meta) = serde_json::from_str::<MetaResponse>(&body) else { return false };
         let relay = meta.relay.and_then(|r| serde_json::from_value::<GatewayRelayMeta>(r).ok());
-        let defaults = meta.agents.and_then(|a| serde_json::from_value::<GatewayAgentDefaults>(a).ok());
         self.set_relay(host_id.clone(), relay.map(|r| r.gateway));
         let mut state = self.state();
-        state.agent_defaults.0.retain(|(host, _)| *host != host_id);
-        if let Some(defaults) = defaults {
-            state.agent_defaults.set(host_id, defaults);
+        if !state.metas.contains(&host_id) {
+            state.metas.push(host_id);
         }
         true
     }
 
-    // The body of `GET /v1/profiles`, so a new agent's sharing and owner follow the profile the create form picks.
-    // False when the body is not a profiles answer, which leaves the host's last reading in place.
-    pub fn set_profiles(&self, host_id: String, body: String) -> bool {
-        let Some(rows) = crate::usage::profile_rows(&body) else { return false };
-        let profiles = rows.into_iter().filter_map(|row| serde_json::from_value(row).ok()).collect();
-        self.state().profiles.set(host_id, profiles);
-        true
-    }
-
-    // None while the host has not said it runs agents (no meta yet, or one that predates them).
-    pub fn agent_seed(&self, host_id: String, lead_session_id: Option<String>, profile: Option<String>) -> Option<NewAgentSeed> {
+    // None until the host's meta has been read: an operator's view of a gateway that runs agents.
+    pub fn agent_seed(&self, host_id: String, lead_session_id: Option<String>) -> Option<NewAgentSeed> {
         let state = self.state();
-        let defaults = state.agent_defaults.get(&host_id)?;
-        let profile = profile.and_then(|name| state.profiles.get(&host_id)?.iter().find(|p| p.name == name));
+        if !state.metas.contains(&host_id) {
+            return None;
+        }
         let rows = state.rows();
         let leads = vm::agent_leads(&rows, &host_id)
             .into_iter()
@@ -1185,18 +1146,11 @@ impl SessionList {
                     session_id: lead.info.id.clone(),
                     agent_id: agent.id.clone(),
                     name: agent.name.clone(),
-                    owner: lead.info.owner.clone(),
                 })
             })
             .collect();
         let lead = lead_session_id.and_then(|id| state.find(&host_id, &id)?.agent.as_ref().map(|a| a.id.clone()));
-        Some(NewAgentSeed {
-            leads,
-            lead,
-            allow_shared: defaults.allow_shared,
-            shared: new_agent_sharing(Some(defaults), profile) == Sharing::Shared,
-            owner: new_agent_owner(Some(defaults), profile),
-        })
+        Some(NewAgentSeed { leads, lead })
     }
 
     pub fn subset(&self) -> Option<Subset> {
@@ -1231,7 +1185,6 @@ impl SessionList {
                     session_id: lead.info.id.clone(),
                     agent_id: agent.id.clone(),
                     name: agent.name.clone(),
-                    owner: lead.info.owner.clone(),
                 })
             })
             .collect()

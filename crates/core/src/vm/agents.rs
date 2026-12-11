@@ -1,4 +1,4 @@
-use crate::rest::{AgentRef, GatewayAgentDefaults, ProfileInfo, Sharing};
+use crate::rest::AgentRef;
 use serde::{Deserialize, Serialize};
 
 pub const AGENT_SLEEP_AFTER_MS_DEFAULT: f64 = 15.0 * 60_000.0;
@@ -25,11 +25,7 @@ pub enum TeamRole {
 #[serde(rename_all = "camelCase")]
 pub struct PeerParty {
     #[serde(default)]
-    pub owner: Option<String>,
-    #[serde(default)]
     pub agent: Option<AgentRef>,
-    #[serde(default)]
-    pub permission_mode: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,50 +48,11 @@ pub fn team_reaches(from: Option<&AgentRef>, to: Option<&AgentRef>) -> bool {
     true
 }
 
-pub fn team_related(a: Option<&AgentRef>, b: Option<&AgentRef>) -> bool {
-    let (Some(a), Some(b)) = (a, b) else {
-        return false;
-    };
-    a.lead.as_ref() == Some(&b.id) || b.lead.as_ref() == Some(&a.id) || (a.lead.is_some() && a.lead == b.lead)
-}
-
-fn shared_lead(agent: Option<&AgentRef>) -> bool {
-    agent.is_some_and(|agent| agent.shared == Some(true) && agent.lead.is_none())
-}
-
-fn unprompted(party: &PeerParty) -> bool {
-    matches!(party.permission_mode.as_deref(), Some("bypassPermissions") | Some("dontAsk"))
-}
-
-fn leads_member(from: Option<&AgentRef>, to: Option<&AgentRef>) -> bool {
-    matches!((from, to.and_then(|to| to.lead.as_ref())), (Some(from), Some(lead)) if *lead == from.id)
-}
-
-pub fn peer_ops(from: &PeerParty, to: &PeerParty, multi_owner: bool) -> PeerOps {
-    if !team_reaches(from.agent.as_ref(), to.agent.as_ref()) {
+pub fn peer_ops(from: &PeerParty, to: &PeerParty) -> PeerOps {
+    let (from, to) = (from.agent.as_ref(), to.agent.as_ref());
+    if !team_reaches(from, to) {
         return NO_OPS;
     }
-    if from.owner == to.owner && (from.owner.is_some() || !multi_owner) {
-        return PeerOps { list: true, send: true, peek: true, reset: leads_member(from.agent.as_ref(), to.agent.as_ref()) };
-    }
-    if team_related(from.agent.as_ref(), to.agent.as_ref()) {
-        return PeerOps { list: true, send: !unprompted(to), peek: true, reset: false };
-    }
-    let owned = from.owner.is_some() && to.owner.is_some();
-    if owned && shared_lead(from.agent.as_ref()) && shared_lead(to.agent.as_ref()) && !unprompted(to) {
-        return PeerOps { list: true, send: true, peek: false, reset: false };
-    }
-    NO_OPS
-}
-
-pub fn new_agent_owner(defaults: Option<&GatewayAgentDefaults>, profile: Option<&ProfileInfo>) -> Option<String> {
-    profile.and_then(|p| p.owner.clone()).or_else(|| defaults.and_then(|d| d.owner.clone()))
-}
-
-pub fn new_agent_sharing(defaults: Option<&GatewayAgentDefaults>, profile: Option<&ProfileInfo>) -> Sharing {
-    if defaults.is_some_and(|d| !d.allow_shared) {
-        return Sharing::Private;
-    }
-    let chosen = profile.and_then(|p| p.defaults.as_ref()).and_then(|d| d.sharing).or_else(|| defaults.map(|d| d.sharing));
-    if chosen == Some(Sharing::Shared) { Sharing::Shared } else { Sharing::Private }
+    let reset = matches!((from, to.and_then(|to| to.lead.as_ref())), (Some(from), Some(lead)) if *lead == from.id);
+    PeerOps { list: true, send: true, peek: true, reset }
 }
