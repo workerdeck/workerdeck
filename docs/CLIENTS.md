@@ -397,6 +397,15 @@ the step that asks for it. The first gateway's URL arrives prefilled with
 `http://127.0.0.1:8787` and the name is derived from the URL's hostname, so adding this
 machine's gateway is three `enter`s - the same promise session creation makes.
 
+**The mesh lives under each gateway row.** The host reads `GET /v1/mesh/pairs` for every connected gateway
+(at most every 5 s while the view is visible; a gateway without the routes simply draws no pairs) and sends it
+as `mesh` on `wd-gateways`. Each paired gateway draws indented under its host with its link state and an Unpair
+button; a right-click on a host row offers **Pair Gateway...** and **Rename Gateway...** (`wd_mesh` gates both
+on the gateway answering the mesh routes), on a pair row **Unpair** (`workerdeck.gateway.*`, hidden from the
+palette). Pairing asks for the link in a **password input box** and posts it host-side, so the link, which
+holds the other gateway's key, never crosses the bridge or lands in a setting. A row whose mesh name differs
+from the local label shows `as <name>`, which is what Rename changes.
+
 ### Creating a session, the poll & the `+` rule
 
 Creating a session is a native multi-step QuickPick

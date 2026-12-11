@@ -232,6 +232,21 @@
         "icon": "$(add)"
       },
       {
+        "command": "workerdeck.gateway.pair",
+        "title": "Pair Gateway...",
+        "category": "WorkerDeck"
+      },
+      {
+        "command": "workerdeck.gateway.rename",
+        "title": "Rename Gateway...",
+        "category": "WorkerDeck"
+      },
+      {
+        "command": "workerdeck.gateway.unpair",
+        "title": "Unpair",
+        "category": "WorkerDeck"
+      },
+      {
         "command": "workerdeck.selectModel",
         "title": "Select Model",
         "category": "WorkerDeck"
@@ -731,6 +746,18 @@
       ],
       "commandPalette": [
         {
+          "command": "workerdeck.gateway.pair",
+          "when": "false"
+        },
+        {
+          "command": "workerdeck.gateway.rename",
+          "when": "false"
+        },
+        {
+          "command": "workerdeck.gateway.unpair",
+          "when": "false"
+        },
+        {
           "command": "workerdeck.sleepSession",
           "when": "workerdeck.hasSession"
         },
@@ -912,6 +939,21 @@
         }
       ],
       "webview/context": [
+        {
+          "command": "workerdeck.gateway.pair",
+          "when": "webviewId == 'workerdeck.gateways' && webviewSection == 'gateway' && wd_mesh",
+          "group": "1_mesh@1"
+        },
+        {
+          "command": "workerdeck.gateway.rename",
+          "when": "webviewId == 'workerdeck.gateways' && webviewSection == 'gateway' && wd_mesh",
+          "group": "1_mesh@2"
+        },
+        {
+          "command": "workerdeck.gateway.unpair",
+          "when": "webviewId == 'workerdeck.gateways' && webviewSection == 'pair'",
+          "group": "1_mesh@1"
+        },
         {
           "command": "workerdeck.files.newFile",
           "when": "webviewId == 'workerdeck.files' && webviewSection =~ /^(folder|root)$/",

@@ -5,6 +5,7 @@ import { startDevReload } from './dev-reload.ts'
 import { WorkerdeckFileSystem } from './fsp.ts'
 import { AgentSettingsFileSystem } from './agent-settings.ts'
 import { FilesViewProvider } from './files-view.ts'
+import { clientFor } from './gateway.ts'
 import { GatewaysViewProvider } from './gateways-view.ts'
 import { AgentFaceIcons, peerRowsOf } from './agent-faces.ts'
 import { addGateway, editGateway, type GatewayFlowDeps } from './new-gateway.ts'
@@ -123,6 +124,10 @@ export function activate(context: vscode.ExtensionContext): void {
     refresh: () => model.refresh(),
     setWatching: (watching) => model.setWatching(GatewaysViewProvider.viewId, watching),
     edit: (hostId) => editGateway(gatewayFlow, hostId),
+    client: async (hostId) => {
+      const host = store.get(hostId)
+      return host && (await clientFor(store, host))
+    },
   })
   model.onDidChange(() => gateways.push())
 
@@ -566,6 +571,7 @@ export function activate(context: vscode.ExtensionContext): void {
         'workerdeck.refreshSessions': () => model.refresh(),
       },
       files.commands(),
+      gateways.commands(),
       sidebar.menuCommands(),
     ),
   )

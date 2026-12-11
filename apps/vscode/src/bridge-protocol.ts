@@ -1,5 +1,6 @@
 import type {
   CatchUpFrom,
+  MeshPairsResponse,
   PermissionMode,
   ScopeRoot,
   ProjectEntry,
@@ -249,14 +250,19 @@ export type GatewaysToHost =
       kind: 'wd-edit-gateway'
       hostId: string
     }
+  | { kind: 'wd-unpair-gateway'; hostId: string; gatewayId: string }
 
 // Adding and editing a gateway is a native multi-step input on the host side (`new-gateway.ts`),
 // so nothing about a form crosses this bridge.
-export type HostToGateways = { kind: 'wd-gateways'; hosts: WireHost[]; sessionCounts: Record<string, number> }
+// `mesh` holds each connected gateway's identity and pairs, absent for a gateway without the mesh routes.
+export type HostToGateways = {
+  kind: 'wd-gateways'
+  hosts: WireHost[]
+  sessionCounts: Record<string, number>
+  mesh: Record<string, MeshPairsResponse>
+}
 
-export type ProfilesToHost =
-  | { kind: 'wd-ready' }
-  | { kind: 'wd-open-dashboard'; hostId: string }
+export type ProfilesToHost = { kind: 'wd-ready' } | { kind: 'wd-open-dashboard'; hostId: string }
 
 // Like the gateways view, profiles are edited in the dashboard: this bridge carries a list and one verb.
 export type HostToProfiles = { kind: 'wd-profiles'; profiles: WireProfile[]; gateways: number }
