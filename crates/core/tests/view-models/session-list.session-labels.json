@@ -177,7 +177,6 @@
             "id": "ag-magwin",
             "name": "AC-MagWin",
             "lead": "mini:ag-lead",
-            "leadGateway": "mini",
             "team": "WD-Lead",
             "order": 3
           },

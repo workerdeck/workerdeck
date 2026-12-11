@@ -3,9 +3,7 @@
 use crate::face::{FaceSpec, face_spec};
 use std::sync::Mutex;
 use wd_native::planner::fmt_cost;
-use wd_native::rest::{
-    Entries, GatewayRelayMeta, ProfileEngine, ProjectEntry, ProjectIcon, SessionInfo,
-};
+use wd_native::rest::{ProfileEngine, ProjectEntry, ProjectIcon, SessionInfo};
 use wd_native::vm::conversations::{clear_context_offered, new_conversation_gate};
 use wd_native::vm::create_form::{AgentSeed as FormSeed, SeedLead};
 use wd_native::vm::engine_mark::{EngineMark, engine_mark};
@@ -483,14 +481,10 @@ fn toggle<T: PartialEq>(values: &mut Vec<T>, value: T) {
 }
 
 #[derive(serde::Deserialize)]
-struct MetaResponse {
-    #[serde(default)]
-    relay: Option<serde_json::Value>,
-}
+struct MetaResponse {}
 
 struct State {
     hosts: Vec<Host>,
-    relay_hosts: Entries<String>,
     config: ViewConfig,
     marks: Watermarks,
     selected: Option<String>,
@@ -540,7 +534,6 @@ impl State {
         let options = GroupOptions {
             gateway_count: Some(self.hosts.len()),
             all: Some(rows.to_vec()),
-            relay_hosts: Some(self.relay_hosts.clone()),
             projects: Some(filter_projects(&self.host_projects(), &self.config)),
         };
         vm::order_groups(&group_rows(&filtered, &self.config, &options), &self.config)
@@ -754,7 +747,6 @@ impl SessionList {
         std::sync::Arc::new(SessionList {
             inner: Mutex::new(State {
                 hosts: Vec::new(),
-                relay_hosts: Entries::new(),
                 config: normalize_view_config(stored.as_ref()),
                 marks: Watermarks::from_json(marks_json.as_deref()),
                 selected: None,
@@ -791,7 +783,6 @@ impl SessionList {
     pub fn remove_host(&self, host_id: String) -> bool {
         let mut state = self.state();
         state.hosts.retain(|h| h.id != host_id);
-        state.relay_hosts.0.retain(|(_, host)| *host != host_id);
         state.metas.retain(|host| *host != host_id);
         state.marks.forget_host(&host_id)
     }
@@ -1074,16 +1065,6 @@ impl SessionList {
         state.config = vm::clear_filters(&state.config);
     }
 
-    // The relay gateway name `GET /v1/meta` reports for a host (None without a relay), so a member whose lead lives
-    // on another configured gateway still draws under that lead. `relay_hosts_of`, one host at a time.
-    pub fn set_relay(&self, host_id: String, gateway: Option<String>) {
-        let mut state = self.state();
-        state.relay_hosts.0.retain(|(_, host)| *host != host_id);
-        if let Some(gateway) = gateway {
-            state.relay_hosts.set(gateway, host_id);
-        }
-    }
-
     pub fn filter(&self) -> ListFilter {
         let config = &self.state().config;
         ListFilter {
@@ -1118,12 +1099,12 @@ impl SessionList {
         };
     }
 
-    // The body of `GET /v1/meta`: the relay it names (see `set_relay`). False when the body is not a meta answer,
+    // The body of `GET /v1/meta`, read only as proof the host answered it. False when the body is not a meta answer,
     // which leaves the host's last reading in place.
     pub fn set_meta(&self, host_id: String, body: String) -> bool {
-        let Ok(meta) = serde_json::from_str::<MetaResponse>(&body) else { return false };
-        let relay = meta.relay.and_then(|r| serde_json::from_value::<GatewayRelayMeta>(r).ok());
-        self.set_relay(host_id.clone(), relay.map(|r| r.gateway));
+        if serde_json::from_str::<MetaResponse>(&body).is_err() {
+            return false;
+        }
         let mut state = self.state();
         if !state.metas.contains(&host_id) {
             state.metas.push(host_id);

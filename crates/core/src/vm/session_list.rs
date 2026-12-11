@@ -1,9 +1,9 @@
 use crate::rest::{
-    ChecklistStatus, Entries, GatewayRelayMeta, ProjectEntry, SessionInfo, SessionStatus, SessionWorktree, ShellInfo, ShellStatus,
-    SubagentInfo, SubagentStatus,
+    ChecklistStatus, Entries, ProjectEntry, SessionInfo, SessionStatus, SessionWorktree, ShellInfo, ShellStatus, SubagentInfo,
+    SubagentStatus,
 };
 use crate::vm::collate::{locale_compare, locale_compare_base};
-use crate::vm::text::{js_trim, utf16_len};
+use crate::vm::text::js_trim;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::cmp::Ordering;
@@ -170,8 +170,6 @@ pub struct GroupOptions {
     pub gateway_count: Option<usize>,
     #[serde(default)]
     pub all: Option<Vec<SessionRow>>,
-    #[serde(default)]
-    pub relay_hosts: Option<Entries<String>>,
     #[serde(default)]
     pub projects: Option<Vec<HostProject>>,
 }
@@ -383,16 +381,6 @@ pub fn subagent_label(sub: &SubagentInfo) -> String {
         return format!("{agent} · {description}");
     }
     [agent, description].into_iter().find(|s| !s.is_empty()).unwrap_or("Sub-agent").to_owned()
-}
-
-pub fn relay_hosts_of(relays: &Entries<Option<GatewayRelayMeta>>) -> Entries<String> {
-    let mut hosts = Entries::new();
-    for (host_id, relay) in relays.iter() {
-        if let Some(relay) = relay {
-            hosts.set(relay.gateway.clone(), host_id.clone());
-        }
-    }
-    hosts
 }
 
 pub fn session_key(host_id: &str, session_id: &str) -> String {
@@ -636,9 +624,7 @@ fn is_earlier(row: &SessionRow) -> bool {
 }
 
 pub fn group_rows(rows: &[SessionRow], config: &ViewConfig, options: &GroupOptions) -> Vec<SessionGroup> {
-    let empty = Entries::new();
-    let relay_hosts = options.relay_hosts.as_ref().unwrap_or(&empty);
-    let mut units = team_units(rows, options.all.as_deref().unwrap_or(rows), relay_hosts);
+    let mut units = team_units(rows, options.all.as_deref().unwrap_or(rows));
     units.sort_by(|a, b| compare(a, b, config.sort_by));
     let (earlier, sorted): (Vec<SessionRow>, Vec<SessionRow>) = units.into_iter().partition(is_earlier);
     let trailing: Vec<SessionGroup> = if earlier.is_empty() {
@@ -711,19 +697,12 @@ pub fn team_key(row: &SessionRow) -> Option<String> {
     row.info.agent.as_ref().map(|agent| format!("{}:{}", row.host_id, agent.id))
 }
 
-fn lead_key_of(row: &SessionRow, relay_hosts: &Entries<String>) -> Option<String> {
-    let agent = row.info.agent.as_ref()?;
-    let lead = agent.lead.as_ref()?;
-    let Some(gateway) = &agent.lead_gateway else {
-        return Some(format!("{}:{lead}", row.host_id));
-    };
-    let host = relay_hosts.get(gateway)?;
-    let skip = utf16_len(gateway) + 1;
-    let local: String = String::from_utf16_lossy(&lead.encode_utf16().skip(skip).collect::<Vec<_>>());
-    Some(format!("{host}:{local}"))
+fn lead_key_of(row: &SessionRow) -> Option<String> {
+    let lead = row.info.agent.as_ref()?.lead.as_ref()?;
+    Some(format!("{}:{lead}", row.host_id))
 }
 
-fn team_units(rows: &[SessionRow], all: &[SessionRow], relay_hosts: &Entries<String>) -> Vec<SessionRow> {
+fn team_units(rows: &[SessionRow], all: &[SessionRow]) -> Vec<SessionRow> {
     let mut leads: Entries<&SessionRow> = Entries::new();
     for row in all {
         if let Some(key) = team_key(row).filter(|_| row.info.agent.as_ref().is_some_and(|a| a.lead.is_none())) {
@@ -734,7 +713,7 @@ fn team_units(rows: &[SessionRow], all: &[SessionRow], relay_hosts: &Entries<Str
     let mut members: Entries<Vec<SessionRow>> = Entries::new();
     let mut top: Vec<SessionRow> = Vec::new();
     for row in rows {
-        match lead_key_of(row, relay_hosts).filter(|lead| leads.get(lead).is_some()) {
+        match lead_key_of(row).filter(|lead| leads.get(lead).is_some()) {
             Some(lead) => match members.0.iter_mut().find(|(k, _)| *k == lead) {
                 Some((_, crew)) => crew.push(row.clone()),
                 None => members.0.push((lead, vec![row.clone()])),
@@ -982,10 +961,7 @@ pub fn lead_fleet(lead: &SessionRow, rows: &[SessionRow]) -> Vec<FleetRow> {
     };
     let mut members: Vec<&SessionRow> = rows
         .iter()
-        .filter(|row| {
-            row.host_id == lead.host_id
-                && row.info.agent.as_ref().is_some_and(|a| a.lead.as_deref() == Some(agent.id.as_str()) && a.lead_gateway.is_none())
-        })
+        .filter(|row| row.host_id == lead.host_id && row.info.agent.as_ref().is_some_and(|a| a.lead.as_deref() == Some(agent.id.as_str())))
         .collect();
     members.sort_by(|a, b| by_team_order(a, b));
     members

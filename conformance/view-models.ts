@@ -145,7 +145,7 @@ const ROWS: SessionRow[] = [
     info('s-remote-07', {
       title: 'AC-MagWin',
       cwd: '/srv/magwin',
-      agent: { id: 'ag-magwin', name: 'AC-MagWin', lead: 'mini:ag-lead', leadGateway: 'mini', team: 'WD-Lead', order: 3 },
+      agent: { id: 'ag-magwin', name: 'AC-MagWin', lead: 'mini:ag-lead', team: 'WD-Lead', order: 3 },
       lastActivityAt: T0 + 6_000,
     }),
   ),
@@ -226,7 +226,7 @@ function groupCases(): VmCase[] {
   const calls: unknown[][] = []
   const cases: VmCase[] = []
   for (const sortBy of ['recent', 'name', 'state'] as const) {
-    calls.push([ROWS, config({ sortBy }), { relayHosts: { mini: 'mac' } }])
+    calls.push([ROWS, config({ sortBy })])
   }
   cases.push({ module: 'session-list', name: 'group-matrix', fn: 'groupRows', calls })
   const filtered = pick('s-review-02', 's-remote-07', 's-orphan-12', 's-solo-0004')
@@ -236,7 +236,7 @@ function groupCases(): VmCase[] {
     fn: 'groupRows',
     calls: [
       [ROWS, config()],
-      [filtered, config(), { all: ROWS, relayHosts: { mini: 'mac' } }],
+      [filtered, config(), { all: ROWS }],
       [filtered, config({ sortBy: 'state' }), { all: ROWS }],
       [filtered, config(), { all: ROWS, gatewayCount: 1 }],
       [pick('s-art-0003'), config({ sortBy: 'name' }), { all: ROWS }],
@@ -291,12 +291,6 @@ const PROJECT_FILTERS: VmCase[] = [
   },
   { module: 'session-list', name: 'host-project-refs', fn: 'hostProjectRef', calls: PROJECTS.map((p) => [p]) },
 ]
-
-const RELAYS = {
-  mac: { gateway: 'mini', owner: 'tobias', online: true, features: ['owners', 'teams'] },
-  box: undefined,
-  pi: { gateway: 'pibo', owners: ['dan', 'ruli'], ownersDefaulted: true, online: false, features: [] },
-}
 
 const SESSION_LIST: VmCase[] = [
   ...groupCases(),
@@ -389,7 +383,6 @@ const SESSION_LIST: VmCase[] = [
     fn: 'isAgentRecord',
     calls: [[sub('a', { agentType: 'Explore' })], [sub('b', { isAgent: true })], [sub('c', { agentType: '   ' })], [sub('d', { description: 'x' })]],
   },
-  { module: 'session-list', name: 'relay-hosts', fn: 'relayHostsOf', calls: [[RELAYS], [{}]] },
   { module: 'session-list', name: 'session-keys', fn: 'sessionKey', calls: ROWS.slice(0, 4).map((r) => [r]) },
   {
     module: 'session-list',

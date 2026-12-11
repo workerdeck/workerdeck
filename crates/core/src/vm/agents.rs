@@ -9,8 +9,6 @@ pub struct TeamContext {
     #[serde(default)]
     pub lead_name: Option<String>,
     #[serde(default)]
-    pub lead_gateway: Option<String>,
-    #[serde(default)]
     pub leads: Option<bool>,
 }
 

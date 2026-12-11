@@ -220,7 +220,6 @@
                 "id": "ag-magwin",
                 "name": "AC-MagWin",
                 "lead": "mini:ag-lead",
-                "leadGateway": "mini",
                 "team": "WD-Lead",
                 "order": 3
               },
@@ -476,11 +475,6 @@
           "projects": [],
           "scoped": true,
           "sortBy": "recent"
-        },
-        {
-          "relayHosts": {
-            "mini": "mac"
-          }
         }
       ],
       [
@@ -701,7 +695,6 @@
                 "id": "ag-magwin",
                 "name": "AC-MagWin",
                 "lead": "mini:ag-lead",
-                "leadGateway": "mini",
                 "team": "WD-Lead",
                 "order": 3
               },
@@ -957,11 +950,6 @@
           "projects": [],
           "scoped": true,
           "sortBy": "name"
-        },
-        {
-          "relayHosts": {
-            "mini": "mac"
-          }
         }
       ],
       [
@@ -1182,7 +1170,6 @@
                 "id": "ag-magwin",
                 "name": "AC-MagWin",
                 "lead": "mini:ag-lead",
-                "leadGateway": "mini",
                 "team": "WD-Lead",
                 "order": 3
               },
@@ -1438,11 +1425,6 @@
           "projects": [],
           "scoped": true,
           "sortBy": "state"
-        },
-        {
-          "relayHosts": {
-            "mini": "mac"
-          }
         }
       ]
     ]
@@ -1480,6 +1462,43 @@
         "project": "api"
       },
       {
+        "key": "box:/srv/magwin",
+        "label": "Build Box magwin",
+        "rows": [
+          {
+            "hostId": "box",
+            "hostName": "Build Box",
+            "local": false,
+            "adapter": "claude",
+            "state": "idle",
+            "info": {
+              "id": "s-remote-07",
+              "status": "idle",
+              "cwd": "/srv/magwin",
+              "createdAt": 1760000000000,
+              "lastSeq": 0,
+              "pendingPermissionCount": 0,
+              "title": "AC-MagWin",
+              "agent": {
+                "id": "ag-magwin",
+                "name": "AC-MagWin",
+                "lead": "mini:ag-lead",
+                "team": "WD-Lead",
+                "order": 3
+              },
+              "lastActivityAt": 1760000006000
+            },
+            "unseen": 0
+          }
+        ],
+        "ref": {
+          "hostId": "box",
+          "root": "/srv/magwin"
+        },
+        "gateway": "Build Box",
+        "project": "magwin"
+      },
+      {
         "key": "mac:/work/alpha",
         "label": "Mac mini alpha",
         "rows": [
@@ -1876,32 +1895,6 @@
                   "proseCount": 3
                 },
                 "unseen": 1
-              },
-              {
-                "hostId": "box",
-                "hostName": "Build Box",
-                "local": false,
-                "adapter": "claude",
-                "state": "idle",
-                "info": {
-                  "id": "s-remote-07",
-                  "status": "idle",
-                  "cwd": "/srv/magwin",
-                  "createdAt": 1760000000000,
-                  "lastSeq": 0,
-                  "pendingPermissionCount": 0,
-                  "title": "AC-MagWin",
-                  "agent": {
-                    "id": "ag-magwin",
-                    "name": "AC-MagWin",
-                    "lead": "mini:ag-lead",
-                    "leadGateway": "mini",
-                    "team": "WD-Lead",
-                    "order": 3
-                  },
-                  "lastActivityAt": 1760000006000
-                },
-                "unseen": 0
               }
             ],
             "teamState": "attention"
@@ -2027,6 +2020,43 @@
         "project": "api"
       },
       {
+        "key": "box:/srv/magwin",
+        "label": "Build Box magwin",
+        "rows": [
+          {
+            "hostId": "box",
+            "hostName": "Build Box",
+            "local": false,
+            "adapter": "claude",
+            "state": "idle",
+            "info": {
+              "id": "s-remote-07",
+              "status": "idle",
+              "cwd": "/srv/magwin",
+              "createdAt": 1760000000000,
+              "lastSeq": 0,
+              "pendingPermissionCount": 0,
+              "title": "AC-MagWin",
+              "agent": {
+                "id": "ag-magwin",
+                "name": "AC-MagWin",
+                "lead": "mini:ag-lead",
+                "team": "WD-Lead",
+                "order": 3
+              },
+              "lastActivityAt": 1760000006000
+            },
+            "unseen": 0
+          }
+        ],
+        "ref": {
+          "hostId": "box",
+          "root": "/srv/magwin"
+        },
+        "gateway": "Build Box",
+        "project": "magwin"
+      },
+      {
         "key": "mac:/work/alpha",
         "label": "Mac mini alpha",
         "rows": [
@@ -2423,32 +2453,6 @@
                   "proseCount": 3
                 },
                 "unseen": 1
-              },
-              {
-                "hostId": "box",
-                "hostName": "Build Box",
-                "local": false,
-                "adapter": "claude",
-                "state": "idle",
-                "info": {
-                  "id": "s-remote-07",
-                  "status": "idle",
-                  "cwd": "/srv/magwin",
-                  "createdAt": 1760000000000,
-                  "lastSeq": 0,
-                  "pendingPermissionCount": 0,
-                  "title": "AC-MagWin",
-                  "agent": {
-                    "id": "ag-magwin",
-                    "name": "AC-MagWin",
-                    "lead": "mini:ag-lead",
-                    "leadGateway": "mini",
-                    "team": "WD-Lead",
-                    "order": 3
-                  },
-                  "lastActivityAt": 1760000006000
-                },
-                "unseen": 0
               }
             ],
             "teamState": "attention"
@@ -2574,6 +2578,43 @@
         "project": "api"
       },
       {
+        "key": "box:/srv/magwin",
+        "label": "Build Box magwin",
+        "rows": [
+          {
+            "hostId": "box",
+            "hostName": "Build Box",
+            "local": false,
+            "adapter": "claude",
+            "state": "idle",
+            "info": {
+              "id": "s-remote-07",
+              "status": "idle",
+              "cwd": "/srv/magwin",
+              "createdAt": 1760000000000,
+              "lastSeq": 0,
+              "pendingPermissionCount": 0,
+              "title": "AC-MagWin",
+              "agent": {
+                "id": "ag-magwin",
+                "name": "AC-MagWin",
+                "lead": "mini:ag-lead",
+                "team": "WD-Lead",
+                "order": 3
+              },
+              "lastActivityAt": 1760000006000
+            },
+            "unseen": 0
+          }
+        ],
+        "ref": {
+          "hostId": "box",
+          "root": "/srv/magwin"
+        },
+        "gateway": "Build Box",
+        "project": "magwin"
+      },
+      {
         "key": "mac:/work/alpha",
         "label": "Mac mini alpha",
         "rows": [
@@ -2970,32 +3011,6 @@
                   "proseCount": 3
                 },
                 "unseen": 1
-              },
-              {
-                "hostId": "box",
-                "hostName": "Build Box",
-                "local": false,
-                "adapter": "claude",
-                "state": "idle",
-                "info": {
-                  "id": "s-remote-07",
-                  "status": "idle",
-                  "cwd": "/srv/magwin",
-                  "createdAt": 1760000000000,
-                  "lastSeq": 0,
-                  "pendingPermissionCount": 0,
-                  "title": "AC-MagWin",
-                  "agent": {
-                    "id": "ag-magwin",
-                    "name": "AC-MagWin",
-                    "lead": "mini:ag-lead",
-                    "leadGateway": "mini",
-                    "team": "WD-Lead",
-                    "order": 3
-                  },
-                  "lastActivityAt": 1760000006000
-                },
-                "unseen": 0
               }
             ],
             "teamState": "attention"

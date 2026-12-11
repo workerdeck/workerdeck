@@ -110,7 +110,6 @@ fn session_list(fn_name: &str, a: &Args) -> Value {
         "runningSubagents" => out(sl::running_subagents(&a.info(0))),
         "subagentLabel" => out(sl::subagent_label(&a.get(0))),
         "isAgentRecord" => out(sl::is_agent_record(&a.get(0))),
-        "relayHostsOf" => out(sl::relay_hosts_of(&a.get(0))),
         "sessionKey" => {
             let row: SessionRow = a.get(0);
             out(sl::session_key(&row.host_id, &row.info.id))

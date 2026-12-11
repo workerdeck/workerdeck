@@ -251,19 +251,6 @@ fn a_lead_pulled_in_by_a_filter_is_a_context_row() {
 }
 
 #[test]
-fn a_member_whose_lead_is_behind_a_relay_draws_under_it() {
-    let list = SessionList::new(None, None);
-    list.set_host("h1".into(), "mac".into(), true, body(&[idle("lead", r#","agent":{"id":"L","name":"Lead","leads":true}"#)])).unwrap();
-    let member = idle("m", r#","agent":{"id":"M","name":"M","lead":"mac/L","leadGateway":"mac"}"#);
-    list.set_host("h2".into(), "box".into(), false, body(&[member])).unwrap();
-    let depth = |list: &SessionList| list.groups(0.0).into_iter().flat_map(|g| g.rows).find(|r| r.session_id == "m").map(|r| r.depth);
-    list.toggle_team("h1".into(), "lead".into());
-    assert_eq!(depth(&list), Some(0));
-    list.set_relay("h1".into(), Some("mac".into()));
-    assert_eq!(depth(&list), Some(1));
-}
-
-#[test]
 fn a_session_screen_mark_keeps_rows_for_the_catch_up_seam() {
     let list = SessionList::new(None, None);
     assert!(list.since("h1".into(), "s1".into()).is_none());

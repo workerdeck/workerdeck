@@ -560,8 +560,6 @@ pub struct AgentRef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lead: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub lead_gateway: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub team: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leads: Option<bool>,
@@ -728,20 +726,6 @@ pub struct SessionGoal {
     pub token_budget: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time_used_seconds: Option<f64>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GatewayRelayMeta {
-    pub gateway: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub owner: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub owners: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub owners_defaulted: Option<bool>,
-    pub online: bool,
-    pub features: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
