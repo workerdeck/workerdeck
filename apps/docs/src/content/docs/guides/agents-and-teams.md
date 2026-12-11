@@ -79,6 +79,20 @@ the team reaches a member. Inside one gateway every top-level session reaches ev
 can also span [paired gateways](/workerdeck/docs/guides/paired-gateways/).
 In the composer, `#` finds an agent by its name.
 
+### Leads create their own members
+
+A lead (an agent with no lead of its own) can create members itself with the `agent_create` tool:
+a name, a first prompt, and optionally a folder, profile, model, effort and permission mode.
+Anything it leaves out comes from the lead's own session; the profile decides the engine. Every
+create shows you a card with the resolved settings first, and nothing starts until someone with
+operator access allows it. Allowing it on a shared gateway is how you decide which account the
+member runs on.
+
+`temporary: true` creates a member for one task. Its card carries a *temp* chip. When it is done
+it calls `agent_done` with a summary, its commits and any open items: the lead gets that handoff as
+a message, and the member retires, with the handoff kept under *Past agents*. *Keep agent* on its
+card makes it a permanent member. Deleting a lead deletes its temporary members along with it.
+
 ### One repository, one persona per folder
 
 Claude Code and Codex both read instruction files from the session's folder **and every folder

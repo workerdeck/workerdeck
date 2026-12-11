@@ -36,6 +36,7 @@ export type RetiredAgentInfo = {
   face?: AgentFace
   retiredAt: number
   conversations: AgentConversation[]
+  temporary?: true
   handoff?: AgentHandoff
 }
 

@@ -1985,6 +1985,30 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
   `.wd-face[data-paused]` stay frozen.
   Every agent row, team members included, fills the backdrop to context use: amber from `CONTEXT_CAUTION` (30%), coral from `CONTEXT_CRITICAL` (50%), one `contextWarning` rule in TS and Rust.
 
+## Lead-created agents (`agent_create`, `agent_done`, `services/lead-agents.ts`)
+
+- **Every create is a card a person answers.** `agent_create` raises its own approval inside the
+  tool (`EngineRunner.#proposeAgent`, the `shell_propose` pattern), so no engine mode, classifier
+  or `bypassPermissions` skips it; the Claude runner pre-allows the tool with a PreToolUse hook so
+  the engine's own step is not a second gate. Only an operator may allow it (`proposalRefusal`,
+  403 `AGENT_CREATE_REFUSAL`); anyone who sees it may decline. The create then runs as an operator
+  (`createNamedSession` with an operator `AuthContext`), so the child is `createdByOperator`.
+- **`plan` resolves before the card, `create` runs what was shown.** Omitted fields come from the
+  lead's live session; model and effort are inherited only when the profile is the lead's, since a
+  model id rarely crosses engines. `plan` vets everything a create would refuse (name taken, cwd
+  roots, unknown profile, bypass disabled) so a person never approves a card that then fails.
+  The engine follows the profile; there is no `engine` field.
+- **Leads only, decided at build and again at call.** The factory offers `agent_create` to an
+  operator-created agent that is not a member (`agentTeam`) and `agent_done` to a temporary one;
+  tool lists are fixed at engine start, so a lead dragged into a team keeps the tool until its next
+  build, and `LeadAgentService.#leadOf` refuses it at call time. Cap: `LEAD_MEMBERS_MAX`.
+- **Temporary is a team member with `temporary: true`, not a second relation.** `agent_done`
+  stores the handoff on the agent, sends `agentHandoffText` to the lead as a peer message, and
+  retires the agent on its next idle (the tool is called mid-turn; retiring inside the call would
+  close the session under its own tool). The tombstone keeps `temporary` and `handoff` for
+  `GET /agents?retired=1`. Retiring the lead retires its temporary members even under `release`;
+  clearing the lead or `PATCH { temporary: false }` (Keep agent) makes it a permanent member.
+
 ## Dialed links (`server/src/lib/link.ts`)
 
 The relay was removed in 5.0; `connectLink` is the dialing half of its connection and `acceptLink`

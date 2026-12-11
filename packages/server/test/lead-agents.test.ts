@@ -160,6 +160,7 @@ describe('lead-created agents', () => {
       summary: 'It works.',
       open: ['docs'],
     })
+    expect(retired.body.retired.find((row: { id: string }) => row.id === temp.id).temporary).toBe(true)
     expect(await exists(base, lead)).toBe(true)
   })
 

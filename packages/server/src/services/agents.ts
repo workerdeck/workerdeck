@@ -157,6 +157,7 @@ export class AgentService {
       ...(agent.face === undefined ? {} : { face: agent.face }),
       retiredAt: agent.retiredAt ?? agent.updatedAt,
       conversations,
+      ...(agent.temporary ? { temporary: true as const } : {}),
       ...(agent.handoff === undefined ? {} : { handoff: agent.handoff }),
     }
   }
