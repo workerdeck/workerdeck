@@ -29,7 +29,7 @@ export type GatewayIdentityResponse = { gatewayId: string; name: string }
 
 // A member on a paired gateway, recorded by its lead's gateway when the join went through. Authoritative for "this lead
 // has members"; draws the member as unavailable while its gateway is offline.
-export type RemoteMember = { gatewayId: string; agentId: string; name: string; at: number }
+export type RemoteMember = { gatewayId: string; agentId: string; name: string; at: number; op?: string }
 
 // A session on a paired gateway as the session list draws it. `session.id` and the ids in `agent` are qualified
 // (`gatewayId:id`), except ids that name an agent on the gateway answering, which stay bare so they match local rows.

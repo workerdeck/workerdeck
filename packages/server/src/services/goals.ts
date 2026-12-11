@@ -20,7 +20,11 @@ import { CUT_IN_PROGRESS } from './lifecycle-locks.ts'
 import { isUnknownOutcome } from '../mesh/service.ts'
 import type { MeshSender } from '../mesh/policy.ts'
 
-type WireGoalChange = { kind: 'get' } | { kind: 'set'; text: string; tokenBudget?: number | null } | { kind: 'clear' } | { kind: 'pause'; paused: boolean }
+type WireGoalChange =
+  | { kind: 'get' }
+  | { kind: 'set'; text: string; tokenBudget?: number | null }
+  | { kind: 'clear' }
+  | { kind: 'pause'; paused: boolean }
 
 export type GoalChange = { kind: 'set'; goal: unknown } | { kind: 'clear' } | { kind: 'pause'; paused: unknown }
 
@@ -154,7 +158,8 @@ export class GoalService implements GoalDirectory {
     }
     const members = this.#ctx().agents.get(from)?.remoteMembers ?? []
     return members.find(
-      (m) => `${m.gatewayId}:${m.agentId}`.toLowerCase() === wanted || m.agentId.toLowerCase() === wanted || m.name.toLowerCase() === wanted,
+      (m) =>
+        `${m.gatewayId}:${m.agentId}`.toLowerCase() === wanted || m.agentId.toLowerCase() === wanted || m.name.toLowerCase() === wanted,
     )
   }
 
@@ -177,9 +182,15 @@ export class GoalService implements GoalDirectory {
   }
 
   // A lead on a paired gateway changes its member's goal here, authorized by this gateway's own edge.
-  async meshChange(asker: string, target: string, by: MeshSender, raw: Record<string, unknown>): Promise<string> {
+  async meshChange(
+    asker: string,
+    target: string,
+    by: MeshSender,
+    raw: Record<string, unknown>,
+    valid: () => boolean = () => true,
+  ): Promise<string> {
     const ctx = this.#ctx()
-    const edge = (): boolean => by.agentId !== undefined && ctx.agents.get(target)?.lead === `${asker}:${by.agentId}`
+    const edge = (): boolean => valid() && by.agentId !== undefined && ctx.agents.get(target)?.lead === `${asker}:${by.agentId}`
     if (!edge()) {
       throw new Error(reachRefusal(target))
     }

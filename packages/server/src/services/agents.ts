@@ -188,7 +188,7 @@ export class AgentService {
   }
 
   public(agent: StoredAgent): AgentInfo {
-    const { avatarSeed: _seed, schema: _schema, retiredAt: _retired, ...rest } = agent
+    const { avatarSeed: _seed, schema: _schema, retiredAt: _retired, leadOp: _leadOp, ...rest } = agent
     return rest
   }
 
@@ -197,12 +197,7 @@ export class AgentService {
     return model === undefined ? config : { ...config, model }
   }
 
-  draft(input: {
-    id?: string
-    name?: unknown
-    config?: unknown
-    lead?: unknown
-  }): StoredAgent | AgentRefusal {
+  draft(input: { id?: string; name?: unknown; config?: unknown; lead?: unknown }): StoredAgent | AgentRefusal {
     const read = readConfig(input.config)
     if ('error' in read) {
       return read
@@ -231,6 +226,9 @@ export class AgentService {
     if (input.lead !== undefined && input.lead !== null) {
       if (typeof input.lead !== 'string') {
         return { status: 400, error: 'lead must be an agent id' }
+      }
+      if (input.lead.includes(':')) {
+        return { status: 409, error: 'create the agent first, then join its team on the paired gateway' }
       }
       const refused = this.leadRefusal(agent, input.lead)
       if (refused) {
@@ -338,7 +336,10 @@ export class AgentService {
       return this.hasMembers(mover.id) ? { status: 409, error: `${mover.name} leads a team; teams are one level deep` } : null
     }
     if (this.#joining.has(leadId)) {
-      return { status: 409, error: `${this.#agents.get(leadId)?.name ?? leadId} is joining a team on a paired gateway; teams are one level deep` }
+      return {
+        status: 409,
+        error: `${this.#agents.get(leadId)?.name ?? leadId} is joining a team on a paired gateway; teams are one level deep`,
+      }
     }
     const lead = this.#agents.get(leadId)
     if (!lead) {
@@ -401,6 +402,7 @@ export class AgentService {
     }
     if (patch.lead === null) {
       delete next.lead
+      delete next.leadOp
     } else if (patch.lead !== undefined) {
       if (typeof patch.lead !== 'string') {
         return { status: 400, error: 'lead must be an agent id or null' }
@@ -410,6 +412,7 @@ export class AgentService {
         return refused
       }
       next.lead = patch.lead
+      delete next.leadOp
     }
     if (patch.exposure !== undefined) {
       if (!isExposure(patch.exposure)) {
@@ -442,8 +445,7 @@ export class AgentService {
       const crew = this.members(id).filter((member) => !this.#frozen.has(member.id))
       const retired = [agent, ...(members === 'retire' ? crew : [])]
       const at = this.#now()
-      const released =
-        members === 'release' ? crew.map(({ lead: _lead, ...rest }) => ({ ...rest, updatedAt: at })) : []
+      const released = members === 'release' ? crew.map(({ lead: _lead, ...rest }) => ({ ...rest, updatedAt: at })) : []
       const tombstones = retired.map((gone) => tombstoneOf(gone, at))
       await this.#apply([...tombstones, ...released], [])
       for (const gone of retired) {
@@ -518,7 +520,7 @@ export class AgentService {
 }
 
 function tombstoneOf(agent: StoredAgent, at: number): StoredAgent {
-  const { lead: _lead, remoteMembers: _members, ...rest } = agent
+  const { lead: _lead, leadOp: _leadOp, remoteMembers: _members, ...rest } = agent
   return { ...rest, schema: AGENT_SCHEMA, retiredAt: at, updatedAt: at }
 }
 

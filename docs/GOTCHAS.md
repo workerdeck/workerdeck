@@ -2014,6 +2014,8 @@ Paired gateways (MESH.md 5.3/5.4): `gateway.json` holds the identity, `mesh.json
 
 - **A pair secret is a `mesh` principal, valid on the `/v1/mesh` upgrade only.** Any other request
   carrying `x-workerdeck-gateway` plus a valid secret gets 403 before the host's authenticator runs.
+  This includes non-mesh WebSocket upgrades, before any custom authenticator runs. A pending hello
+  is bound to the secret that authenticated its upgrade and is closed on unpair or secret rotation.
   The pairing link's operator key is spent on one `POST /v1/mesh/join` and never stored.
 - **Exactly one side dials, decided at pairing and stored as `dial`.** The side holding the other's
   url dials; when both do, the smaller `gatewayId`. Two dialers would replace each other forever.
@@ -2024,16 +2026,25 @@ Paired gateways (MESH.md 5.3/5.4): `gateway.json` holds the identity, `mesh.json
   retried (`OUTCOME_UNKNOWN`). A plain `Error`: the far side refused, with its reason.
 - **Every inbound frame is re-checked on the target gateway** from its own records
   (`meshTargetReaches`: its edges are authoritative, the sender's exposure and lead are attested),
-  and once more on the woken runner inside `deliver`. Peer guards apply unchanged; the rate key and
+  and once more on the woken runner inside `deliver`, including the current link generation.
+  The sender refreshes its own exposure and team after the remote directory lookup. Peer guards apply unchanged; the rate key and
   the hop chain use the qualified sender id `gatewayId:sessionId`.
 - **`list` answers for the asking gateway, not per session**; the asker filters per sender with
   `meshReaches` (teammates always, otherwise both exposed, `full` both for send). It is fanned out
-  with a 1.5 s timeout and a 3 s cache, falling back to the last answer.
+  with a 1.5 s timeout and a 3 s cache, falling back to the last answer. All members of a spanning
+  team are offered to its participating gateways, including local siblings and siblings on a third
+  gateway. A member gateway asks its lead for `teamGateways`, with its current membership operation id.
+  An offline lead cannot attest third-gateway membership, so that lookup fails closed.
 - **Joins reserve the mover** (`reserveJoining`): while it asks, it neither joins nor is joined
   locally, and the lead's gateway refuses a lead that is joining. Simultaneous mutual joins therefore
   both refuse. An unknown join outcome sends `leave` best effort; the mover stays unjoined.
+  Creating an agent with a remote lead is refused: create first, then join with a PATCH.
 - **Reconcile clears an edge only on an authoritative `no` / `unknown-agent`**, on every link up and
-  every 5 minutes; silence clears nothing. `isMember` answers `no` while either agent is joining.
+  every 5 minutes; silence clears nothing. `isMember` answers `joining` while either agent is joining.
+  Each join mints an operation id, stored on the member as `leadOp` and on the lead in its
+  `remoteMembers` entry. Reconcile and leave compare that operation before clearing, so an old
+  answer or delayed leave cannot remove a later join between the same agents. Mesh protocol 1
+  requires the operation on join and carries it on `isMember` and `leave`.
 - **Leaving is announced, never awaited.** A lead change, release or retire sends `leave` to the
   other gateway; reconcile repairs a lost one.
 - **`/v1/mesh/rows` de-qualifies this gateway's own ids** so a remote member's `lead` matches the

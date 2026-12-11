@@ -12,7 +12,17 @@ import {
   type PeerSessionSummary,
 } from '@workerdeck/protocol'
 import { HttpError } from '../lib/http.ts'
-import { acceptLink, connectLink, decodeFrame, encodeFrame, LINK_CLOSE, LINK_FRAME_MAX_BYTES, LinkUnavailableError, type Link, type LinkFrame } from '../lib/link.ts'
+import {
+  acceptLink,
+  connectLink,
+  decodeFrame,
+  encodeFrame,
+  LINK_CLOSE,
+  LINK_FRAME_MAX_BYTES,
+  LinkUnavailableError,
+  type Link,
+  type LinkFrame,
+} from '../lib/link.ts'
 import { isGatewayId, readGatewayName, type GatewayIdentity } from './identity.ts'
 import { mintPairSecret, type MeshPair, type MeshPairStore } from './pairs.ts'
 
@@ -22,12 +32,12 @@ export const MESH_GATEWAY_HEADER = 'x-workerdeck-gateway'
 // A row one gateway answers `list` with: ids bare, the asker qualifies them.
 export type MeshListRow = { session: PeerSessionSummary; agent?: AgentRef }
 
-export type MeshEdge = { lead: string; member: string }
+export type MeshEdge = { lead: string; member: string; op?: string }
 
 // The gateway's own side of every method, answered for itself; `asker` is the paired gateway the link authenticated.
 export type MeshLocal = {
   list(asker: string): Promise<MeshListRow[]>
-  answer(asker: string, method: string, params: Record<string, unknown>): Promise<unknown>
+  answer(asker: string, method: string, params: Record<string, unknown>, valid?: () => boolean): Promise<unknown>
   // The team edges this gateway holds with `peer`, in the ids `isMember` takes; and the clear for one `peer` denied.
   edges(peer: string): MeshEdge[]
   clearEdge(peer: string, edge: MeshEdge): Promise<void>
@@ -79,6 +89,7 @@ export class MeshService {
   #wss = new WebSocketServer({ noServer: true, maxPayload: LINK_FRAME_MAX_BYTES })
   #timer: NodeJS.Timeout | undefined
   #closed = false
+  #handshakes = new Map<WebSocket, string>()
 
   constructor(options: MeshServiceOptions) {
     this.#options = options
@@ -95,11 +106,14 @@ export class MeshService {
     for (const pair of this.#pairs.list()) {
       this.#dial(pair)
     }
-    this.#timer = setInterval(() => {
-      for (const gatewayId of this.#current.keys()) {
-        void this.reconcile(gatewayId)
-      }
-    }, this.#options.reconcileMs ?? 5 * 60_000)
+    this.#timer = setInterval(
+      () => {
+        for (const gatewayId of this.#current.keys()) {
+          void this.reconcile(gatewayId)
+        }
+      },
+      this.#options.reconcileMs ?? 5 * 60_000,
+    )
     this.#timer.unref()
   }
 
@@ -114,6 +128,10 @@ export class MeshService {
       current.link.close(1001, 'gateway closing')
     }
     this.#current.clear()
+    for (const ws of this.#handshakes.keys()) {
+      ws.terminate()
+    }
+    this.#handshakes.clear()
     this.#wss.close()
   }
 
@@ -229,7 +247,8 @@ export class MeshService {
       socket.destroy()
       return
     }
-    this.#wss.handleUpgrade(req, socket, head, (ws) => this.#accepted(gatewayId, ws))
+    const pair = this.#pairs.get(gatewayId)!
+    this.#wss.handleUpgrade(req, socket, head, (ws) => this.#accepted(pair, ws))
   }
 
   // Throws `MeshUnreachableError` when nothing went out, `LinkUnavailableError` when the outcome is unknown (the link
@@ -245,7 +264,9 @@ export class MeshService {
   // Every live pair's `list`, each bounded by a short timeout and cached for a few seconds. Offline pairs answer nothing.
   async rows(): Promise<Array<{ gatewayId: string; name: string; rows: MeshListRow[] }>> {
     const ids = [...this.#current.keys()]
-    return await Promise.all(ids.map(async (gatewayId) => ({ gatewayId, name: this.pairName(gatewayId) ?? gatewayId, rows: await this.#rowsOf(gatewayId) })))
+    return await Promise.all(
+      ids.map(async (gatewayId) => ({ gatewayId, name: this.pairName(gatewayId) ?? gatewayId, rows: await this.#rowsOf(gatewayId) })),
+    )
   }
 
   offlinePairs(): MeshPair[] {
@@ -269,12 +290,14 @@ export class MeshService {
     for (const edge of this.#local.edges(gatewayId)) {
       let answer: unknown
       try {
-        answer = await this.request(gatewayId, 'isMember', { lead: edge.lead, member: edge.member })
+        answer = await this.request(gatewayId, 'isMember', { ...edge })
       } catch {
         return
       }
       if (answer === 'no' || answer === 'unknown-agent') {
-        await this.#local.clearEdge(gatewayId, edge).catch((error: unknown) => this.#log(`mesh: clearing a team edge with ${gatewayId} failed: ${String(error)}`))
+        await this.#local
+          .clearEdge(gatewayId, edge)
+          .catch((error: unknown) => this.#log(`mesh: clearing a team edge with ${gatewayId} failed: ${String(error)}`))
       }
     }
   }
@@ -324,6 +347,12 @@ export class MeshService {
   }
 
   #drop(gatewayId: string): boolean {
+    for (const [ws, peer] of this.#handshakes) {
+      if (peer === gatewayId) {
+        ws.terminate()
+        this.#handshakes.delete(ws)
+      }
+    }
     this.#dialers.get(gatewayId)?.close()
     this.#dialers.delete(gatewayId)
     const current = this.#current.get(gatewayId)
@@ -362,10 +391,17 @@ export class MeshService {
     this.#dialers.set(pair.gatewayId, link)
   }
 
-  #accepted(gatewayId: string, ws: WebSocket): void {
+  #accepted(pair: MeshPair, ws: WebSocket): void {
+    const gatewayId = pair.gatewayId
+    this.#handshakes.set(ws, gatewayId)
     const timer = setTimeout(() => ws.close(LINK_CLOSE.timeout, 'no hello'), 10_000)
+    ws.once('close', () => {
+      clearTimeout(timer)
+      this.#handshakes.delete(ws)
+    })
     ws.once('message', (raw) => {
       clearTimeout(timer)
+      this.#handshakes.delete(ws)
       const hello = decodeFrame(Array.isArray(raw) ? Buffer.concat(raw) : raw instanceof ArrayBuffer ? Buffer.from(raw) : raw)
       if (!hello || hello.t !== 'hello' || hello.gatewayId !== gatewayId) {
         ws.close(LINK_CLOSE.badHello, 'bad hello')
@@ -375,7 +411,7 @@ export class MeshService {
         ws.close(LINK_CLOSE.versionMismatch, `mesh protocol ${MESH_PROTOCOL}`)
         return
       }
-      if (!this.#pairs.get(gatewayId) || this.#closed) {
+      if (!this.#pairs.verify(gatewayId, pair.secret) || this.#closed) {
         ws.close(LINK_CLOSE.revoked, 'not paired')
         return
       }
@@ -427,11 +463,13 @@ export class MeshService {
     if (this.#current.get(gatewayId)?.link !== link) {
       throw new Error('this link was replaced')
     }
+    const generation = this.generation(gatewayId)
+    const valid = () => this.#current.get(gatewayId)?.link === link && this.generation(gatewayId) === generation
     const { t, id: _id, ...params } = frame
     if (t === 'list') {
       return await this.#local.list(gatewayId)
     }
-    return await this.#local.answer(gatewayId, t, params)
+    return await this.#local.answer(gatewayId, t, params, valid)
   }
 
   #onFrame(gatewayId: string, link: Link, frame: LinkFrame): void {

@@ -79,10 +79,16 @@ export async function meshRows(ctx: ServerContext, mesh: MeshService): Promise<M
   for (const { gatewayId, name, rows: answered } of await mesh.rows()) {
     for (const row of answered) {
       const agent = local(qualifyAgent(row.agent, gatewayId))
-      rows.push({ gatewayId, gateway: name, online: true, session: { ...row.session, id: `${gatewayId}:${row.session.id}`, gateway: name }, ...(agent ? { agent } : {}) })
+      rows.push({
+        gatewayId,
+        gateway: name,
+        online: true,
+        session: { ...row.session, id: `${gatewayId}:${row.session.id}`, gateway: name },
+        ...(agent ? { agent } : {}),
+      })
     }
   }
-  const seen = new Set(rows.map((row) => row.session.id))
+  const seen = new Set(rows.flatMap((row) => (row.agent ? [row.agent.id] : [])))
   for (const lead of ctx.agents.list()) {
     for (const member of lead.remoteMembers ?? []) {
       const id = `${member.gatewayId}:${member.agentId}`

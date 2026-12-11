@@ -67,13 +67,7 @@ import { MemorySessionRecordStore, SessionRecords, requestedConfig } from './ser
 import { ConversationCuts } from './services/conversation-cuts.ts'
 import { isDormant, type StoredSessionRecord } from './services/session-store.ts'
 
-export type {
-  Authenticator,
-  EngineRunnerContext,
-  QueueServerOptions,
-  WorkerServer,
-  WorkerServerOptions,
-} from './options.ts'
+export type { Authenticator, EngineRunnerContext, QueueServerOptions, WorkerServer, WorkerServerOptions } from './options.ts'
 
 // How old the account-level rate-limit reading may be before a profiles read asks a live session for a newer one.
 // Generous: the windows move over hours, and the point is to bound staleness at minutes rather than at days.
@@ -489,6 +483,11 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
       const pathname = new URL(req.url ?? '/', 'http://internal').pathname
       if (pathname === basePath + '/mesh' && mesh) {
         mesh.upgrade(req, socket, head)
+        return
+      }
+      if (mesh?.meshPrincipal(req) !== undefined) {
+        socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
+        socket.destroy()
         return
       }
       if (pathname === basePath + '/queue/ws') {

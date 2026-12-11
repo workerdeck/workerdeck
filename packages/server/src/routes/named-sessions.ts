@@ -32,7 +32,15 @@ export type IdentityInput = {
 
 export type NamedSession = { agent: StoredAgent; session: SessionInfo }
 
-const REQUESTED_KEYS = ['cwd', 'profile', 'model', 'reasoningEffort', 'permissionMode', 'allowDangerouslySkipPermissions', 'agentContextReset'] as const
+const REQUESTED_KEYS = [
+  'cwd',
+  'profile',
+  'model',
+  'reasoningEffort',
+  'permissionMode',
+  'allowDangerouslySkipPermissions',
+  'agentContextReset',
+] as const
 
 // Record, then index row, then engine start: a team member never runs a turn unnamed (docs/PACKAGES.md, server).
 export async function createNamedSession(
@@ -115,7 +123,12 @@ export async function updateIdentity(ctx: ServerContext, info: SessionInfo, inpu
 
 // Every leaving session is gated and fenced first, then the tombstones land, then each record closes. A close that
 // fails keeps its session gated and fenced (no work, no wake) for the retry or the startup pass to finish.
-export function retireAgent(ctx: ServerContext, id: string, members: 'release' | 'retire', guard?: () => Promise<void>): Promise<RetireOutcome> {
+export function retireAgent(
+  ctx: ServerContext,
+  id: string,
+  members: 'release' | 'retire',
+  guard?: () => Promise<void>,
+): Promise<RetireOutcome> {
   const crew = ctx.agents.members(id).map((member) => member.id)
   return ctx.locks.run([id, ...crew], async () => {
     const agent = ctx.agents.get(id)
@@ -143,7 +156,7 @@ export function retireAgent(ctx: ServerContext, id: string, members: 'release' |
     }
     for (const gone of outcome.retired) {
       if (gone.lead !== undefined) {
-        announceLeave(ctx, gone.id, gone.lead)
+        announceLeave(ctx, gone.id, gone.lead, gone.leadOp)
       }
       announceRemoteMembersLeft(ctx.mesh, gone.id, gone.remoteMembers)
     }
@@ -241,7 +254,12 @@ export function updateAgent(
 
 // The whole patch is validated before anything is written; the record (settings) is written first, then the
 // index. An index write that still refuses leaves the record as the authority and the cache reconciled from it.
-async function updateAgentLocked(ctx: ServerContext, id: string, patch: UpdateAgentRequest, auth?: AuthContext): Promise<StoredAgent | AgentRefusal> {
+async function updateAgentLocked(
+  ctx: ServerContext,
+  id: string,
+  patch: UpdateAgentRequest,
+  auth?: AuthContext,
+): Promise<StoredAgent | AgentRefusal> {
   await syncSettingsCache(ctx, id)
   const current = ctx.agents.get(id)
   if (!current) {
@@ -289,7 +307,7 @@ async function updateAgentLocked(ctx: ServerContext, id: string, patch: UpdateAg
   if (isAgentRefusal(outcome)) {
     await syncSettingsCache(ctx, id)
   } else if (leadBefore !== undefined && outcome.lead !== leadBefore) {
-    announceLeave(ctx, id, leadBefore)
+    announceLeave(ctx, id, leadBefore, current.leadOp)
   }
   return outcome
 }
@@ -330,7 +348,12 @@ async function requestedFrom(
 
 // `PATCH /sessions/:id { config }`, for every session; a named one goes through its agent's edit. The caller holds the
 // session's lifecycle lock.
-export async function editSettings(ctx: ServerContext, info: SessionInfo, patch: Record<string, unknown>, auth: AuthContext): Promise<SessionSettings> {
+export async function editSettings(
+  ctx: ServerContext,
+  info: SessionInfo,
+  patch: Record<string, unknown>,
+  auth: AuthContext,
+): Promise<SessionSettings> {
   if (ctx.agents.get(info.id)) {
     settled(await updateAgentLocked(ctx, info.id, { config: patch as AgentConfig }, auth))
   } else {

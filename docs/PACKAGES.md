@@ -885,7 +885,7 @@ server option carries `canConnect`, `claudeExecutable`, `codexExecutable`, `code
 { link }`, `POST /v1/mesh/join` (the far side of pairing, called with the link's key), `GET /v1/mesh/pairs` (no
 secrets, link state), `DELETE /v1/mesh/pairs/:gatewayId`, `GET /v1/mesh/rows` (the cached fan-out as `MeshRow`s),
 `GET|PATCH /v1/gateway { name }`; `GatewayMeta` carries `gatewayId` and `name` for operators. The link is the
-`GET /v1/mesh` upgrade. Methods: `list`, `peek`, `send`, `join`, `leave`, `isMember`, `reset`, `goal`, plus the
+`GET /v1/mesh` upgrade. Methods: `list`, `peek`, `send`, `join`, `leave`, `isMember`, `teamGateways`, `reset`, `goal`, plus the
 `unpair` frame. Remote peers are addressed `gatewayId:sessionId`; `WorkerServer.mesh` and `WorkerServer.peers` expose
 the service and the directory. The rules are in `docs/GOTCHAS.md` § The mesh.
 

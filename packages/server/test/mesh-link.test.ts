@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { HttpError } from '../src/lib/http.ts'
 import { LinkUnavailableError } from '../src/lib/link.ts'
 import { createMemoryMeshPairStore, type MeshPairStore } from '../src/mesh/pairs.ts'
-import { isUnknownOutcome, MeshService, MeshUnreachableError, type MeshLocal } from '../src/mesh/service.ts'
+import { isUnknownOutcome, MESH_PROTOCOL, MeshService, MeshUnreachableError, type MeshLocal } from '../src/mesh/service.ts'
 import { until } from './helpers.ts'
 
 type End = { mesh: MeshService; pairs: MeshPairStore; root: string; server: Server; answers: Array<{ asker: string; method: string }> }
@@ -97,7 +97,11 @@ describe('mesh links', () => {
     const b = await end('bbbb')
     await expect(a.mesh.pair(`${b.root}/#pair=wrong-key-123456`)).rejects.toThrow(/refused to pair/)
     await expect(a.mesh.pair(`${a.root}/#pair=operator-key-123`)).rejects.toThrow(/cannot pair with itself|names this gateway/)
-    const strict = new MeshService({ identity: { gatewayId: 'cccc', name: 'C' }, pairs: createMemoryMeshPairStore(), local: local([], { on: false }) })
+    const strict = new MeshService({
+      identity: { gatewayId: 'cccc', name: 'C' },
+      pairs: createMemoryMeshPairStore(),
+      local: local([], { on: false }),
+    })
     await expect(strict.pair('http://example.com/#pair=operator-key-123')).rejects.toThrow(/must be https/)
   })
 
@@ -133,8 +137,12 @@ describe('mesh links', () => {
     const pair = a.pairs.get('bbbb')!
     const { connectLink } = await import('../src/lib/link.ts')
     const second = connectLink(
-      { url: `${b.root.replace('http', 'ws')}/v1/mesh`, headers: { authorization: `Bearer ${pair.secret}`, 'x-workerdeck-gateway': 'aaaa' }, backoffMinMs: 5000 },
-      { hello: () => ({ gatewayId: 'aaaa', name: 'AAAA', protocol: 1 }) },
+      {
+        url: `${b.root.replace('http', 'ws')}/v1/mesh`,
+        headers: { authorization: `Bearer ${pair.secret}`, 'x-workerdeck-gateway': 'aaaa' },
+        backoffMinMs: 5000,
+      },
+      { hello: () => ({ gatewayId: 'aaaa', name: 'AAAA', protocol: MESH_PROTOCOL }) },
     )
     opened.push(() => second.close())
     await until(() => second.state() === 'online' && b.mesh.generation('aaaa') === first + 1, 'the second link')
@@ -147,8 +155,13 @@ describe('mesh links', () => {
     await a.mesh.pair(`${b.root}/#pair=operator-key-123`)
     const { connectLink } = await import('../src/lib/link.ts')
     const forged = connectLink(
-      { url: `${b.root.replace('http', 'ws')}/v1/mesh`, headers: { authorization: `Bearer ${a.pairs.get('bbbb')!.secret}`, 'x-workerdeck-gateway': 'zzzz' }, backoffMinMs: 5000, backoffMaxMs: 5000 },
-      { hello: () => ({ gatewayId: 'zzzz', name: 'Z', protocol: 1 }) },
+      {
+        url: `${b.root.replace('http', 'ws')}/v1/mesh`,
+        headers: { authorization: `Bearer ${a.pairs.get('bbbb')!.secret}`, 'x-workerdeck-gateway': 'zzzz' },
+        backoffMinMs: 5000,
+        backoffMaxMs: 5000,
+      },
+      { hello: () => ({ gatewayId: 'zzzz', name: 'Z', protocol: MESH_PROTOCOL }) },
     )
     opened.push(() => forged.close())
     await new Promise((resolve) => setTimeout(resolve, 150))

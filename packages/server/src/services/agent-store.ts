@@ -5,6 +5,7 @@ import { readJsonOrSync, writeJsonAtomicSync } from '../lib/atomic-file.ts'
 // Store-only fields, stripped from every `AgentInfo`: `schema` marks the record layout (`AGENT_SCHEMA`). The row's id is
 // the session's id.
 export type StoredAgent = Omit<AgentInfo, 'undelivered' | 'startFailed'> & {
+  leadOp?: string
   avatarSeed: string
   // Set on a retired agent's tombstone: kept for its conversation history, outside every active lookup.
   retiredAt?: number

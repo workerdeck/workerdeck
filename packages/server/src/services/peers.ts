@@ -74,8 +74,8 @@ export type PeerService = PeerDirectory & {
   reset: NonNullable<PeerDirectory['reset']>
   watch(runner: Runner): () => void
   meshPeek(asker: string, target: string, sender: MeshSender, recent?: number): Promise<PeerPeek | undefined>
-  meshSend(asker: string, target: string, sender: MeshSender, text: string, hops: string[]): Promise<PeerSendResult>
-  meshReset(asker: string, target: string, by: MeshSender, prompt?: string): Promise<PeerResetResult>
+  meshSend(asker: string, target: string, sender: MeshSender, text: string, hops: string[], valid?: () => boolean): Promise<PeerSendResult>
+  meshReset(asker: string, target: string, by: MeshSender, prompt?: string, valid?: () => boolean): Promise<PeerResetResult>
 }
 
 export const OUTCOME_UNKNOWN =
@@ -171,7 +171,9 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
   const findRemote = async (me: SessionInfo, gatewayId: string, id: string) => {
     const own = deps.mesh?.()?.identity.gatewayId ?? ''
     const found = (await remoteRows(me)).find((entry) => entry.gatewayId === gatewayId && entry.row.session.id === id)
-    return found ? { ...found, peek: remoteReach(me, gatewayId, found.row, 'peek', own), send: remoteReach(me, gatewayId, found.row, 'send', own) } : undefined
+    return found
+      ? { ...found, peek: remoteReach(me, gatewayId, found.row, 'peek', own), send: remoteReach(me, gatewayId, found.row, 'send', own) }
+      : undefined
   }
 
   const list = async (from: string): Promise<PeerSessionSummary[]> => {
@@ -200,27 +202,59 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
       return undefined
     }
     const down = mesh.offlinePairs().map((pair) => pair.name)
-    return down.length ? `Paired gateways not connected right now: ${down.join(', ')}. Their sessions are missing from this list.` : undefined
+    return down.length
+      ? `Paired gateways not connected right now: ${down.join(', ')}. Their sessions are missing from this list.`
+      : undefined
   }
 
-  const remotePeek = async (me: SessionInfo, target: { mesh: MeshService; gatewayId: string; id: string }, recent?: number): Promise<PeerPeek | undefined> => {
+  const remotePeek = async (
+    me: SessionInfo,
+    target: { mesh: MeshService; gatewayId: string; id: string },
+    recent?: number,
+  ): Promise<PeerPeek | undefined> => {
     const found = await findRemote(me, target.gatewayId, target.id)
-    if (!found?.peek) {
+    const fresh = await infoOf(me.id)
+    if (
+      !found ||
+      !fresh ||
+      fresh.scope !== undefined ||
+      !remoteReach(fresh, target.gatewayId, found.row, 'peek', target.mesh.identity.gatewayId)
+    ) {
       return undefined
     }
     try {
-      const answer = await target.mesh.request<PeerPeek | null>(target.gatewayId, 'peek', { target: target.id, sender: attest(me), recent })
+      const answer = await target.mesh.request<PeerPeek | null>(target.gatewayId, 'peek', {
+        target: target.id,
+        sender: attest(fresh),
+        recent,
+      })
       return answer ? { ...answer, id: `${target.gatewayId}:${answer.id}`, gateway: found.name } : undefined
     } catch {
       return undefined
     }
   }
 
-  const remoteSend = async (me: SessionInfo, target: { mesh: MeshService; gatewayId: string; id: string }, text: string, options?: PeerSendOptions): Promise<PeerSendResult> => {
+  const remoteSend = async (
+    me: SessionInfo,
+    target: { mesh: MeshService; gatewayId: string; id: string },
+    text: string,
+    options?: PeerSendOptions,
+  ): Promise<PeerSendResult> => {
     const qualified = `${target.gatewayId}:${target.id}`
     const found = await findRemote(me, target.gatewayId, target.id)
-    if (!found?.send) {
-      return { delivered: false, reason: found ? `${found.row.session.agent ?? qualified} takes no messages from this session (exposure)` : `no such session: ${qualified}` }
+    const fresh = await infoOf(me.id)
+    if (
+      !found ||
+      !fresh ||
+      fresh.scope !== undefined ||
+      !remoteReach(fresh, target.gatewayId, found.row, 'send', target.mesh.identity.gatewayId)
+    ) {
+      return {
+        delivered: false,
+        reason: found
+          ? `${found.row.session.agent ?? qualified} takes no messages from this session (exposure)`
+          : `no such session: ${qualified}`,
+      }
     }
     if (!underRateLimit(me.id, qualified)) {
       return { delivered: false, reason: `rate limit: at most ${perMinute} messages a minute to one session. Batch what you have to say.` }
@@ -228,13 +262,21 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     const own = target.mesh.identity.gatewayId
     const hops = [...(options?.hops ?? inbound.get(me.id) ?? [])].map((hop) => (hop.includes(':') ? hop : `${own}:${hop}`))
     try {
-      const result = await target.mesh.request<PeerSendResult>(target.gatewayId, 'send', { target: target.id, sender: attest(me), text, hops })
+      const result = await target.mesh.request<PeerSendResult>(target.gatewayId, 'send', {
+        target: target.id,
+        sender: attest(fresh),
+        text,
+        hops,
+      })
       return result.delivered ? { ...result, sessionId: qualified } : result
     } catch (error) {
       if (error instanceof MeshUnreachableError) {
         return { delivered: false, reason: error.message }
       }
-      return { delivered: false, reason: isUnknownOutcome(error) ? OUTCOME_UNKNOWN : error instanceof Error ? error.message : String(error) }
+      return {
+        delivered: false,
+        reason: isUnknownOutcome(error) ? OUTCOME_UNKNOWN : error instanceof Error ? error.message : String(error),
+      }
     }
   }
 
@@ -261,12 +303,22 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     }
   }
 
-  const meshSend = async (asker: string, target: string, from: MeshSender, text: string, hops: string[]): Promise<PeerSendResult> => {
+  const meshSend = async (
+    asker: string,
+    target: string,
+    from: MeshSender,
+    text: string,
+    hops: string[],
+    valid: () => boolean = () => true,
+  ): Promise<PeerSendResult> => {
     if (text.length > maxChars) {
-      return { delivered: false, reason: `message is ${text.length} characters; the limit is ${maxChars}. Write it to a file and send the path.` }
+      return {
+        delivered: false,
+        reason: `message is ${text.length} characters; the limit is ${maxChars}. Write it to a file and send the path.`,
+      }
     }
     const info = await infoOf(target)
-    if (!info || !targetReach('send', info, asker, from)) {
+    if (!valid() || !info || !targetReach('send', info, asker, from)) {
       return { delivered: false, reason: `no such session: ${target}` }
     }
     const qualified = `${asker}:${from.sessionId}`
@@ -275,10 +327,14 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
       sessionId: qualified,
       ...(from.name ? { name: from.name } : {}),
       ...(isEngine(from.engine) ? { engine: from.engine } : {}),
-      hostId: deps.mesh?.()?.pairs().find((pair) => pair.gatewayId === asker)?.name ?? asker,
+      hostId:
+        deps
+          .mesh?.()
+          ?.pairs()
+          .find((pair) => pair.gatewayId === asker)?.name ?? asker,
       hops: [...hops, qualified],
     }
-    return deliver(info, text, origin, qualified, (current) => targetReach('send', current, asker, from))
+    return deliver(info, text, origin, qualified, (current) => valid() && targetReach('send', current, asker, from))
   }
 
   const peek = async (from: string, sessionId: string, options?: { recent?: number }): Promise<PeerPeek | undefined> => {
@@ -405,7 +461,10 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     }
     const prompt = options?.prompt
     if (prompt !== undefined && prompt.length > maxChars) {
-      return { scheduled: false, reason: `the prompt is ${prompt.length} characters; the limit is ${maxChars}. Write it to a file and send the path.` }
+      return {
+        scheduled: false,
+        reason: `the prompt is ${prompt.length} characters; the limit is ${maxChars}. Write it to a file and send the path.`,
+      }
     }
     const remote = remoteOf(sessionId)
     if (remote) {
@@ -449,8 +508,7 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
         return 'its lead has ended'
       }
       return (
-        deps.refuse?.(sessionId) ??
-        (opsBetween(lead, current()).reset ? keptForHuman(current(), runner) : `no such session: ${sessionId}`)
+        deps.refuse?.(sessionId) ?? (opsBetween(lead, current()).reset ? keptForHuman(current(), runner) : `no such session: ${sessionId}`)
       )
     }
     const now = await refusal()
@@ -464,7 +522,8 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
         return
       }
       const origin: MessageOrigin = { kind: 'peer', sessionId: from, name, engine: me.engine, hops }
-      const lost = (why: string): void => deps.onError?.(new Error(`the prompt for the reset of ${sessionId} was not delivered: ${why}`), from)
+      const lost = (why: string): void =>
+        deps.onError?.(new Error(`the prompt for the reset of ${sessionId} was not delivered: ${why}`), from)
       void Promise.all([infoOf(from), infoOf(sessionId)])
         .then(async ([lead, fresh]) => {
           if (!lead || lead.status === 'closed' || lead.status === 'failed' || !fresh) {
@@ -486,31 +545,51 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     return { scheduled: true, sessionId, name: target.agent?.name ?? target.title }
   }
 
-  const remoteReset = async (me: SessionInfo, target: { mesh: MeshService; gatewayId: string; id: string }, prompt?: string): Promise<PeerResetResult> => {
+  const remoteReset = async (
+    me: SessionInfo,
+    target: { mesh: MeshService; gatewayId: string; id: string },
+    prompt?: string,
+  ): Promise<PeerResetResult> => {
     const qualified = `${target.gatewayId}:${target.id}`
     const leads = deps.agent?.(me.id)?.remoteMembers?.some((m) => m.gatewayId === target.gatewayId && m.agentId === target.id) === true
     if (!leads) {
       return { scheduled: false, reason: `only its own team lead can reset ${qualified}` }
     }
     try {
-      const result = await target.mesh.request<PeerResetResult>(target.gatewayId, 'reset', { target: target.id, by: attest(me), ...(prompt === undefined ? {} : { prompt }) })
+      const result = await target.mesh.request<PeerResetResult>(target.gatewayId, 'reset', {
+        target: target.id,
+        by: attest(me),
+        ...(prompt === undefined ? {} : { prompt }),
+      })
       return result.scheduled ? { ...result, sessionId: qualified } : result
     } catch (error) {
       if (error instanceof MeshUnreachableError) {
         return { scheduled: false, reason: error.message }
       }
-      return { scheduled: false, reason: isUnknownOutcome(error) ? OUTCOME_UNKNOWN : error instanceof Error ? error.message : String(error) }
+      return {
+        scheduled: false,
+        reason: isUnknownOutcome(error) ? OUTCOME_UNKNOWN : error instanceof Error ? error.message : String(error),
+      }
     }
   }
 
   // A lead on a paired gateway resets its member here: authorized by this gateway's own edge, read again before the cut.
-  const meshReset = async (asker: string, target: string, by: MeshSender, prompt?: string): Promise<PeerResetResult> => {
-    const edge = (): boolean => by.agentId !== undefined && deps.agent?.(target)?.lead === `${asker}:${by.agentId}`
+  const meshReset = async (
+    asker: string,
+    target: string,
+    by: MeshSender,
+    prompt?: string,
+    valid: () => boolean = () => true,
+  ): Promise<PeerResetResult> => {
+    const edge = (): boolean => valid() && by.agentId !== undefined && deps.agent?.(target)?.lead === `${asker}:${by.agentId}`
     if (!deps.resets) {
       return { scheduled: false, reason: 'agent context resets are turned off on that gateway' }
     }
     if (prompt !== undefined && prompt.length > maxChars) {
-      return { scheduled: false, reason: `the prompt is ${prompt.length} characters; the limit is ${maxChars}. Write it to a file and send the path.` }
+      return {
+        scheduled: false,
+        reason: `the prompt is ${prompt.length} characters; the limit is ${maxChars}. Write it to a file and send the path.`,
+      }
     }
     const info = await infoOf(target)
     if (!info || !edge()) {
@@ -528,7 +607,8 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
       return { scheduled: false, reason: `session ${target} could not be woken` }
     }
     const current = (): SessionInfo => deps.projects.withProject(runner.info())
-    const refusal = async (): Promise<string | undefined> => (edge() ? (deps.refuse?.(target) ?? keptForHuman(current(), runner)) : 'its lead left the team')
+    const refusal = async (): Promise<string | undefined> =>
+      edge() ? (deps.refuse?.(target) ?? keptForHuman(current(), runner)) : 'its lead left the team'
     const qualified = `${asker}:${by.sessionId}`
     const handOver = (): void => {
       if (prompt === undefined) {
@@ -543,7 +623,10 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
       }
       void infoOf(target)
         .then(async (fresh) => {
-          const result = fresh && edge() ? await deliver(fresh, prompt, origin, undefined, () => edge()) : { delivered: false as const, reason: 'its lead left the team' }
+          const result =
+            fresh && edge()
+              ? await deliver(fresh, prompt, origin, undefined, () => edge())
+              : { delivered: false as const, reason: 'its lead left the team' }
           if (!result.delivered) {
             deps.onError?.(new Error(`the prompt for the reset of ${target} was not delivered: ${result.reason}`), target)
           }
@@ -577,7 +660,6 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     meshReset,
   }
 }
-
 
 function attest(me: SessionInfo): MeshSender {
   const agent = me.agent

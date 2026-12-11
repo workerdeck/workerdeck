@@ -2,11 +2,13 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { WebSocket } from 'ws'
+import { MESH_PROTOCOL } from '../src/mesh/service.ts'
 import type { AgentInfo, AgentResponse, MeshPairsResponse, MeshRowsResponse, PeerSessionSummary, SessionEvent } from '@workerdeck/protocol'
 import { createWorkerServer, type WorkerServer } from '../src/index.ts'
 import { createMemoryMeshPairStore, type MeshPairStore } from '../src/mesh/pairs.ts'
 import { AgentService } from '../src/services/agents.ts'
-import { eventually, fakeHarness, gatewayFixture, listenOn, until } from './helpers.ts'
+import { deferred, eventually, fakeHarness, gatewayFixture, listenOn, until } from './helpers.ts'
 
 const KEY = 'operator-key-123'
 const { servers, cleanup } = gatewayFixture('wd-mesh-')
@@ -26,24 +28,43 @@ afterAll(() => {
 
 type Gateway = { id: string; server: WorkerServer; base: string; root: string; pairs: MeshPairStore }
 
-async function gateway(id: string): Promise<Gateway> {
+async function gateway(id: string, open = false): Promise<Gateway> {
   const pairs = createMemoryMeshPairStore()
   const server = createWorkerServer({
-    authenticate: (req) => (req.headers.authorization === `Bearer ${KEY}` ? { operator: true } : null),
+    authenticate: (req) => (open || req.headers.authorization === `Bearer ${KEY}` ? { operator: true } : null),
     allowedCwdRoots: ['/tmp'],
     profiles: [{ name: 'default', configDir: CLAUDE_CONFIG }],
     buildRunnerConfig: (req) => ({ ...req, queryFn: (params) => fakeHarness().queryFn(params) }),
-    mesh: { identity: { gatewayId: id, name: id.toUpperCase() }, pairs, allowInsecure: true, backoffMinMs: 20, backoffMaxMs: 40, requestTimeoutMs: 2_000, log: () => {} },
+    mesh: {
+      identity: { gatewayId: id, name: id.toUpperCase() },
+      pairs,
+      allowInsecure: true,
+      backoffMinMs: 20,
+      backoffMaxMs: 40,
+      requestTimeoutMs: 2_000,
+      log: () => {},
+    },
   })
   servers.push(server)
   const { base } = await listenOn(server)
   return { id, server, base, root: base.replace(/\/v1$/, ''), pairs }
 }
 
-async function call<T>(gw: Gateway, path: string, method = 'GET', body?: unknown, headers: Record<string, string> = {}): Promise<{ status: number; body: T }> {
+async function call<T>(
+  gw: Gateway,
+  path: string,
+  method = 'GET',
+  body?: unknown,
+  headers: Record<string, string> = {},
+): Promise<{ status: number; body: T }> {
   const res = await fetch(`${gw.base}${path}`, {
     method,
-    headers: { authorization: `Bearer ${KEY}`, 'x-workerdeck-generation': '1', ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers },
+    headers: {
+      authorization: `Bearer ${KEY}`,
+      'x-workerdeck-generation': '1',
+      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      ...headers,
+    },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
   return { status: res.status, body: (await res.json()) as T }
@@ -98,7 +119,10 @@ describe('mesh: pairing', () => {
   it('takes a pair secret on /v1/mesh only', async () => {
     const [a, b] = await paired()
     const secret = b.pairs.get('aaaa')!.secret
-    const res = await call<{ error: string }>(b, '/sessions', 'GET', undefined, { authorization: `Bearer ${secret}`, 'x-workerdeck-gateway': 'aaaa' })
+    const res = await call<{ error: string }>(b, '/sessions', 'GET', undefined, {
+      authorization: `Bearer ${secret}`,
+      'x-workerdeck-gateway': 'aaaa',
+    })
     expect(res.status).toBe(403)
     expect((await call(b, '/mesh/pairs', 'GET', undefined, { authorization: `Bearer ${secret}` })).status).toBe(401)
     expect(a.pairs.get('bbbb')!.secret).toBe(secret)
@@ -133,7 +157,13 @@ describe('mesh: peers', () => {
       expect(got).toHaveLength(1)
       return got[0]
     })) as Extract<SessionEvent, { type: 'user_message' }>
-    expect(origin.origin).toMatchObject({ kind: 'peer', sessionId: `aaaa:${ace.id}`, name: 'Ace', hostId: 'AAAA', hops: [`aaaa:${ace.id}`] })
+    expect(origin.origin).toMatchObject({
+      kind: 'peer',
+      sessionId: `aaaa:${ace.id}`,
+      name: 'Ace',
+      hostId: 'AAAA',
+      hops: [`aaaa:${ace.id}`],
+    })
     expect(received(b, bee.id)).toEqual([])
     expect(await a.server.peers!.send(ace.id, `bbbb:${cid.id}`, 'x'.repeat(16_001))).toMatchObject({ delivered: false })
   })
@@ -156,7 +186,9 @@ describe('mesh: teams', () => {
 
     b.server.mesh!.invalidate()
     const rows = (await call<MeshRowsResponse>(b, '/mesh/rows')).body.rows
-    expect(rows).toMatchObject([{ gatewayId: 'aaaa', online: true, session: { id: `aaaa:${member.id}` }, agent: { id: `aaaa:${member.id}`, lead: lead.id } }])
+    expect(rows).toMatchObject([
+      { gatewayId: 'aaaa', online: true, session: { id: `aaaa:${member.id}` }, agent: { id: `aaaa:${member.id}`, lead: lead.id } },
+    ])
 
     const left = await call<AgentResponse>(a, `/agents/${member.id}`, 'PATCH', { lead: null })
     expect(left.body.agent.lead).toBeUndefined()
@@ -200,7 +232,11 @@ describe('mesh: teams', () => {
     const member = await agent(a, 'Member')
     expect((await call(a, `/agents/${member.id}`, 'PATCH', { lead: `bbbb:${lead.id}` })).status).toBe(200)
 
-    await a.server.mesh!.request('bbbb', 'leave', { lead: lead.id, member: member.id })
+    await a.server.mesh!.request('bbbb', 'leave', {
+      lead: lead.id,
+      member: member.id,
+      op: (await agentInfo(b, lead.id)).remoteMembers?.[0]?.op,
+    })
     expect((await agentInfo(b, lead.id)).remoteMembers).toBeUndefined()
     expect((await agentInfo(a, member.id)).lead).toBe(`bbbb:${lead.id}`)
 
@@ -216,7 +252,11 @@ describe('mesh: teams', () => {
     const lead = await agent(b, 'Lead')
     const member = await agent(a, 'Member')
     expect((await call(a, `/agents/${member.id}`, 'PATCH', { lead: `bbbb:${lead.id}` })).status).toBe(200)
-    await a.server.mesh!.request('bbbb', 'leave', { lead: lead.id, member: member.id })
+    await a.server.mesh!.request('bbbb', 'leave', {
+      lead: lead.id,
+      member: member.id,
+      op: (await agentInfo(b, lead.id)).remoteMembers?.[0]?.op,
+    })
     const joining = vi.spyOn(AgentService.prototype, 'joining').mockImplementation((id) => id === lead.id)
     await a.server.mesh!.reconcile('bbbb')
     joining.mockRestore()
@@ -228,8 +268,170 @@ describe('mesh: teams', () => {
     const lead = await agent(b, 'Lead')
     const member = await agent(a, 'Member')
     expect((await call(a, `/agents/${member.id}`, 'PATCH', { lead: `bbbb:${lead.id}` })).status).toBe(200)
-    await a.server.mesh!.request('bbbb', 'leave', { lead: lead.id, member: member.id })
+    await a.server.mesh!.request('bbbb', 'leave', {
+      lead: lead.id,
+      member: member.id,
+      op: (await agentInfo(b, lead.id)).remoteMembers?.[0]?.op,
+    })
     await a.server.mesh!.reconcile('bbbb')
     expect((await agentInfo(a, member.id)).lead).toBeUndefined()
+  })
+})
+
+describe('mesh: review regressions', () => {
+  it('closes a pending hello when its pair secret is replaced', async () => {
+    const b = await gateway('bbbb')
+    const first = b.server.mesh!.join({ gatewayId: 'aaaa', name: 'A' })
+    const ws = new WebSocket(`${b.root.replace('http', 'ws')}/v1/mesh`, {
+      headers: { authorization: `Bearer ${first.secret}`, 'x-workerdeck-gateway': 'aaaa' },
+    })
+    const frames: string[] = []
+    ws.on('message', (raw) => frames.push(raw.toString()))
+    await new Promise<void>((resolve) => ws.once('open', resolve))
+    const closed = new Promise<void>((resolve) => ws.once('close', () => resolve()))
+    b.server.mesh!.join({ gatewayId: 'aaaa', name: 'A' })
+    ws.send(JSON.stringify({ t: 'hello', gatewayId: 'aaaa', name: 'A', protocol: MESH_PROTOCOL }))
+    await closed
+    expect(frames).toEqual([])
+    expect(b.server.mesh!.online('aaaa')).toBe(false)
+  })
+
+  it('rejects a pair principal on non-mesh upgrades before a permissive authenticator', async () => {
+    const b = await gateway('bbbb', true)
+    const pair = b.server.mesh!.join({ gatewayId: 'aaaa', name: 'A' })
+    for (const path of ['/queue/ws', '/sessions/missing/ws']) {
+      const ws = new WebSocket(`${b.root.replace('http', 'ws')}/v1${path}`, {
+        headers: { authorization: `Bearer ${pair.secret}`, 'x-workerdeck-gateway': 'aaaa' },
+      })
+      const status = await new Promise<number | undefined>((resolve, reject) => {
+        ws.on('unexpected-response', (_req, res) => {
+          resolve(res.statusCode)
+          res.resume()
+          ws.terminate()
+        })
+        ws.on('open', () => reject(new Error('unexpected upgrade')))
+        ws.on('error', () => {})
+      })
+      expect(status).toBe(403)
+    }
+  })
+
+  it('refuses a remote lead on create instead of recording an unaccepted edge', async () => {
+    const a = await gateway('aaaa')
+    const result = await call<{ error: string }>(a, '/agents', 'POST', {
+      name: 'Member',
+      lead: 'unpaired:missing',
+      config: { cwd: '/tmp/project' },
+    })
+    expect(result.status).toBe(409)
+    expect(result.body.error).toMatch(/create the agent first/)
+  })
+
+  it('preserves a rejoined edge when an old reconcile or leave arrives', async () => {
+    const [a, b] = await paired()
+    const lead = await agent(b, 'Lead')
+    const member = await agent(a, 'Member')
+    await call(a, `/agents/${member.id}`, 'PATCH', { lead: `bbbb:${lead.id}` })
+    const oldOp = (await agentInfo(b, lead.id)).remoteMembers![0]!.op
+    const answer = deferred<unknown>()
+    const requested = deferred()
+    const original = b.server.mesh!.request.bind(b.server.mesh!)
+    const spy = vi
+      .spyOn(b.server.mesh!, 'request')
+      .mockImplementation(async <T>(gatewayId: string, method: string, params?: Record<string, unknown>): Promise<T> => {
+        if (method === 'isMember') {
+          requested.resolve()
+          return (await answer.promise) as T
+        }
+        return await original<T>(gatewayId, method, params)
+      })
+    const reconcile = b.server.mesh!.reconcile('aaaa')
+    await requested.promise
+    await call(a, `/agents/${member.id}`, 'PATCH', { lead: null })
+    await call(a, `/agents/${member.id}`, 'PATCH', { lead: `bbbb:${lead.id}` })
+    const newOp = (await agentInfo(b, lead.id)).remoteMembers![0]!.op
+    expect(newOp).not.toBe(oldOp)
+    answer.resolve('no')
+    await reconcile
+    spy.mockRestore()
+    await a.server.mesh!.request('bbbb', 'leave', { lead: lead.id, member: member.id, op: oldOp })
+    await b.server.mesh!.request('aaaa', 'leave', { lead: lead.id, member: member.id, op: oldOp })
+    expect((await agentInfo(b, lead.id)).remoteMembers![0]!.op).toBe(newOp)
+    expect((await agentInfo(a, member.id)).lead).toBe(`bbbb:${lead.id}`)
+  })
+
+  it('publishes local and third-gateway siblings to their teammates', async () => {
+    const [a, b] = await paired()
+    const c = await gateway('cccc')
+    for (const gw of [a, b]) {
+      expect((await call(gw, '/mesh/pair', 'POST', { link: `${c.root}/#pair=${KEY}` })).status).toBe(200)
+      await until(() => gw.server.mesh!.online('cccc') && c.server.mesh!.online(gw.id), 'the third gateway link')
+    }
+    const lead = await agent(b, 'Lead')
+    const member = await agent(a, 'Member')
+    const local = await agent(b, 'Local sibling')
+    const remote = await agent(c, 'Remote sibling')
+    await call(b, `/agents/${local.id}`, 'PATCH', { lead: lead.id })
+    await call(a, `/agents/${member.id}`, 'PATCH', { lead: `bbbb:${lead.id}` })
+    await call(c, `/agents/${remote.id}`, 'PATCH', { lead: `bbbb:${lead.id}` })
+    const listed = (await peers(a, member.id)).map((row) => row.id)
+    expect(listed).toContain(`bbbb:${local.id}`)
+    expect(listed).toContain(`cccc:${remote.id}`)
+    expect(await a.server.peers!.send(member.id, `bbbb:${local.id}`, 'hello local')).toMatchObject({ delivered: true })
+    expect(await a.server.peers!.send(member.id, `cccc:${remote.id}`, 'hello remote')).toMatchObject({ delivered: true })
+  })
+
+  it('refreshes sender exposure after the remote directory answers', async () => {
+    const [a, b] = await paired()
+    const ace = await agent(a, 'Ace', 'full')
+    const bee = await agent(b, 'Bee', 'full')
+    const rows = await a.server.mesh!.rows()
+    const gate = deferred<typeof rows>()
+    const spy = vi.spyOn(a.server.mesh!, 'rows').mockReturnValue(gate.promise)
+    const sending = a.server.peers!.send(ace.id, `bbbb:${bee.id}`, 'revoked')
+    await until(() => spy.mock.calls.length > 0, 'the directory request')
+    await call(a, `/agents/${ace.id}`, 'PATCH', { exposure: 'off' })
+    gate.resolve(rows)
+    expect(await sending).toMatchObject({ delivered: false })
+    expect(received(b, bee.id)).toEqual([])
+    spy.mockRestore()
+  })
+
+  it('does not deliver an accepted send after unpairing during the wake', async () => {
+    const [a, b] = await paired()
+    const ace = await agent(a, 'Ace', 'full')
+    const bee = await agent(b, 'Bee', 'full')
+    const runner = b.server.registry.get(bee.id)!
+    const gate = deferred<typeof runner>()
+    const spy = vi.spyOn(b.server.parking, 'ensureLive').mockReturnValue(gate.promise)
+    const sending = a.server.peers!.send(ace.id, `bbbb:${bee.id}`, 'revoked')
+    await until(() => spy.mock.calls.length > 0, 'the target wake')
+    b.server.mesh!.unpair('aaaa')
+    gate.resolve(runner)
+    expect(await sending).toMatchObject({ delivered: false })
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(received(b, bee.id)).toEqual([])
+    spy.mockRestore()
+  })
+
+  it('deduplicates online and unavailable member rows by agent id', async () => {
+    const [a, b] = await paired()
+    const lead = await agent(b, 'Lead')
+    const member = await agent(a, 'Member')
+    await call(a, `/agents/${member.id}`, 'PATCH', { lead: `bbbb:${lead.id}` })
+    const original = await b.server.mesh!.rows()
+    const rows = original.map((peer) => ({
+      ...peer,
+      rows: peer.rows.map((row) => ({ ...row, session: { ...row.session, id: 'different-session' } })),
+    }))
+    const spy = vi.spyOn(b.server.mesh!, 'rows').mockResolvedValue(rows)
+    const result = await call<MeshRowsResponse>(b, '/mesh/rows')
+    expect(result.body.rows).toHaveLength(1)
+    expect(result.body.rows[0]).toMatchObject({
+      online: true,
+      session: { id: 'aaaa:different-session' },
+      agent: { id: `aaaa:${member.id}` },
+    })
+    spy.mockRestore()
   })
 })
