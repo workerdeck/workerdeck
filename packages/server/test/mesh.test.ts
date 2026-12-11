@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type { AgentInfo, AgentResponse, MeshPairsResponse, MeshRowsResponse, PeerSessionSummary, SessionEvent } from '@workerdeck/protocol'
 import { createWorkerServer, type WorkerServer } from '../src/index.ts'
 import { createMemoryMeshPairStore, type MeshPairStore } from '../src/mesh/pairs.ts'
+import { AgentService } from '../src/services/agents.ts'
 import { eventually, fakeHarness, gatewayFixture, listenOn, until } from './helpers.ts'
 
 const KEY = 'operator-key-123'
@@ -207,6 +208,18 @@ describe('mesh: teams', () => {
     await b.server.close()
     await until(() => !a.server.mesh!.online('bbbb'), 'the link to drop')
     await a.server.mesh!.reconcile('bbbb')
+    expect((await agentInfo(a, member.id)).lead).toBe(`bbbb:${lead.id}`)
+  })
+
+  it('reconcile leaves an edge alone while either side is joining', async () => {
+    const [a, b] = await paired()
+    const lead = await agent(b, 'Lead')
+    const member = await agent(a, 'Member')
+    expect((await call(a, `/agents/${member.id}`, 'PATCH', { lead: `bbbb:${lead.id}` })).status).toBe(200)
+    await a.server.mesh!.request('bbbb', 'leave', { lead: lead.id, member: member.id })
+    const joining = vi.spyOn(AgentService.prototype, 'joining').mockImplementation((id) => id === lead.id)
+    await a.server.mesh!.reconcile('bbbb')
+    joining.mockRestore()
     expect((await agentInfo(a, member.id)).lead).toBe(`bbbb:${lead.id}`)
   })
 

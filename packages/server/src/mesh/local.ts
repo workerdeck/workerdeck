@@ -126,13 +126,14 @@ export function createMeshLocal(deps: MeshLocalDeps): MeshLocal {
     return 'ok'
   }
 
-  const isMember = (asker: string, params: Record<string, unknown>): 'yes' | 'no' | 'unknown-agent' => {
+  // `joining` is neither answer: a reconcile mid-join must not clear the edge the join is about to commit.
+  const isMember = (asker: string, params: Record<string, unknown>): 'yes' | 'no' | 'unknown-agent' | 'joining' => {
     const { lead, member } = params
     if (typeof lead !== 'string' || typeof member !== 'string') {
       throw new Error('isMember names a lead and a member')
     }
     if (agents().joining(lead) || agents().joining(member)) {
-      return 'no'
+      return 'joining'
     }
     const localLead = agents().get(lead)
     if (localLead) {
