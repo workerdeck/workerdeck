@@ -40,7 +40,7 @@ function historyEntry(n: number, endedAt: number): ConversationEntry {
 }
 
 function ledger(id: string, conversation = 1): SessionRecord {
-  return { id, owner: 'tobias', conversation, conversations: [historyEntry(1, 5)], createdAt: 1 }
+  return { id, conversation, conversations: [historyEntry(1, 5)], createdAt: 1 }
 }
 
 describe('SessionRecords', () => {
@@ -50,14 +50,14 @@ describe('SessionRecords', () => {
 
     await records.saveRuntime(dormant('s1', { model: 'opus' }), 1)
     const saved = await records.get('s1')
-    expect(saved).toMatchObject({ owner: 'tobias', conversation: 1, conversations: [{ n: 1, endedAt: 5 }], createdAt: 1 })
+    expect(saved).toMatchObject({ conversation: 1, conversations: [{ n: 1, endedAt: 5 }], createdAt: 1 })
     expect(saved?.runtime?.kind).toBe('dormant')
     expect(saved?.running).toEqual({ cwd: '/tmp/project', model: 'opus' })
 
     expect(await records.clearRuntime('s1', 1)).toBe(true)
     const cleared = await records.get('s1')
     expect(cleared?.runtime).toBeUndefined()
-    expect(cleared).toMatchObject({ owner: 'tobias', conversations: [{ n: 1, endedAt: 5 }] })
+    expect(cleared).toMatchObject({ conversations: [{ n: 1, endedAt: 5 }] })
     expect(await records.clearRuntime('s1', 1)).toBe(false)
   })
 
@@ -198,7 +198,7 @@ describe('createFileSessionRecordStore', () => {
     expect(read?.runtime?.config).toEqual({ cwd: '/tmp/project', model: 'opus' })
     expect(read?.running).toEqual({ cwd: '/tmp/project', model: 'opus' })
     expect(read?.requested).toEqual({ cwd: '/tmp/project', model: 'opus' })
-    expect(read).toMatchObject({ owner: 'tobias', conversation: 1, conversations: [{ n: 1, endedAt: 5 }] })
+    expect(read).toMatchObject({ conversation: 1, conversations: [{ n: 1, endedAt: 5 }] })
     expect((await store.list()).map((entry) => entry.id)).toEqual(['s1'])
 
     expect(await store.delete('s1')).toBe(true)

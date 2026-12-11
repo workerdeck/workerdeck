@@ -1,5 +1,5 @@
 import type { MessageAuthor } from './authors.ts'
-import type { AgentConfig, AgentRef, SessionAgentRequest, Sharing } from './agents.ts'
+import type { AgentConfig, AgentRef, SessionAgentRequest } from './agents.ts'
 import type { StatusLabel, StatusLabelInput } from './status-label.ts'
 import type { GoalCapabilities, GoalInput, GoalNotice, SessionGoal } from './goal.ts'
 import type { ByModel, PricingOverrides, ProfileSpend } from './pricing.ts'
@@ -523,8 +523,6 @@ export type ProfileDefaults = {
   permissionMode?: PermissionMode
   efforts?: Record<string, string>
   agentContextReset?: boolean
-  // Whether a new agent under this profile starts shared with other owners; the gateway default otherwise.
-  sharing?: Sharing
 }
 
 export type ProfileEngine = 'claude' | 'codex' | 'provider' | 'gemini'
@@ -681,7 +679,6 @@ export type ProfileUsage = Record<string, ProfileUsageWindow>
 
 export type ProfileInfo = {
   name: string
-  owner?: string
   engine?: ProfileEngine
   configDir?: string
   codexHome?: string
@@ -1005,8 +1002,6 @@ export type SessionInfo = {
   // The agent holds `context_reset` and may clear its own conversation between turns.
   agentContextReset?: true
   agent?: AgentRef
-  // Whom the session answers to: its agent's owner, or the owner stamped at create.
-  owner?: string
   statusLabel?: StatusLabel
   goal?: SessionGoal
   // Why the session stopped working: kept on the record until a runner for it runs again, a cut or a close.
@@ -1286,18 +1281,10 @@ export type GatewayRelayMeta = {
   features: string[]
 }
 
-export type GatewayAgentDefaults = {
-  owner?: string
-  multiOwner?: true
-  sharing: Sharing
-  allowShared: boolean
-}
-
 export type GatewayMeta = {
   protocolVersion: number
   machineId?: string
   relay?: GatewayRelayMeta
-  agents?: GatewayAgentDefaults
   // The gateway holds its machine awake while `wakeHolders` says so (`--no-keep-awake` turns it off).
   keepAwake?: boolean
   // With `keepAwake`: held for the gateway's whole life (`--keep-awake always`), whatever runs.
@@ -1361,8 +1348,6 @@ export type RenameHostEntryRequest = { from: string; to: string }
 export type HostEntryResponse = { path: string }
 
 export type SaveProfileResponse = { profile: ProfileInfo }
-export type RenameOwnerRequest = { from: string; to: string }
-export type RenameOwnerResponse = { agents: number; sessions: number }
 export type ConnectAccountResponse = { attemptId: string; authorizeUrl: string; expiresAt: string; userCode?: string }
 export type CompleteAccountRequest = { attemptId: string; code?: string }
 export type CompleteAccountResponse = { profile: ProfileInfo; pending?: boolean }

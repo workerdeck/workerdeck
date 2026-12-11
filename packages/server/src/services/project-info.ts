@@ -54,7 +54,7 @@ export class ProjectInfoService {
     return this.#decorate(withResolution(info, this.#resolve(info.cwd)))
   }
 
-  // The project lookup alone, for a past conversation: no decoration from the live session (agent, shells, owner).
+  // The project lookup alone, for a past conversation: no decoration from the live session (agent, shells).
   withProjectOnly(info: SessionInfo): SessionInfo {
     return info.cwd ? withResolution(info, this.#resolve(info.cwd)) : info
   }

@@ -13,7 +13,7 @@ import {
   type StoredSessionRecord,
 } from './session-store.ts'
 
-export type FrozenAuth = { owner?: string; scope?: Record<string, string>; originalSessionId?: string }
+export type FrozenAuth = { scope?: Record<string, string>; originalSessionId?: string }
 
 export type ConversationEntry = {
   n: number
@@ -51,11 +51,10 @@ export type ConversationPeople = { n: number; first: MessageAuthor; multi?: true
 export type StartFailure = { n: number; error: string }
 
 // A named create's identity, kept with its first-start intent: the first conversation never starts without its index row.
-export type PendingIdentity = { agent: StoredAgent; crossOwner?: boolean; remoteLead?: string }
+export type PendingIdentity = { agent: StoredAgent; remoteLead?: string }
 
 export type SessionRecord = {
   id: string
-  owner?: string
   scope?: Record<string, string>
   conversation: number
   running?: SessionRunnerConfig
@@ -138,7 +137,7 @@ export class MemorySessionRecordStore implements SessionRecordStore {
 }
 
 // `firstStart`: the create's start intent (and its first message) land with the record, so no crash loses either.
-export type SessionOpening = Pick<SessionRecord, 'owner' | 'scope' | 'requested'> & {
+export type SessionOpening = Pick<SessionRecord, 'scope' | 'requested'> & {
   firstStart?: { epoch: number; target: SessionRunnerConfig; prompt?: string; author?: MessageAuthor; identity?: PendingIdentity }
 }
 
@@ -209,7 +208,7 @@ export class SessionRecords {
     return this.transactDurable(id, (current) => {
       const { closedAt: _closed, ...base } = current ?? freshRecord(id)
       const next: SessionRecord = { ...base }
-      for (const key of ['owner', 'scope', 'requested'] as const) {
+      for (const key of ['scope', 'requested'] as const) {
         if (opening[key] === undefined) {
           delete next[key]
         } else {
@@ -343,39 +342,6 @@ export function requestedConfig(config: SessionRunnerConfig): SessionRunnerConfi
   return rest
 }
 
-// An owner rename, not a transfer: the same person under a new name, so every copy follows, past conversations too.
-export function withOwnerRenamed(record: SessionRecord, from: string, to: string): SessionRecord | undefined {
-  let changed = false
-  const owned = <T extends { owner?: string }>(value: T): T => {
-    if (value.owner !== from) {
-      return value
-    }
-    changed = true
-    return { ...value, owner: to }
-  }
-  const next: SessionRecord = { ...owned(record) }
-  for (const key of ['requested', 'running'] as const) {
-    if (next[key]) {
-      next[key] = owned(next[key])
-    }
-  }
-  if (next.runtime) {
-    next.runtime = { ...next.runtime, info: owned(next.runtime.info), config: owned(next.runtime.config) }
-  }
-  if (next.cut) {
-    next.cut = { ...next.cut, target: owned(next.cut.target) }
-  }
-  if (next.identity) {
-    next.identity = { ...next.identity, agent: owned(next.identity.agent) }
-  }
-  next.conversations = next.conversations.map((entry) => {
-    const auth = owned(entry.auth)
-    const running = entry.running && owned(entry.running)
-    return auth === entry.auth && running === entry.running ? entry : { ...entry, auth, ...(running ? { running } : {}) }
-  })
-  return changed ? next : undefined
-}
-
 export function freshRecord(id: string): SessionRecord {
   return { id, conversation: 1, conversations: [], createdAt: Date.now() }
 }
@@ -390,7 +356,7 @@ function checkConversation(id: string, current: SessionRecord | null, conversati
   }
 }
 
-// Owner, scope and config are the session's own: they go with it. Anything a cut or a close wrote keeps the record.
+// Scope and config are the session's own: they go with it. Anything a cut or a close wrote keeps the record.
 export function disposable(record: SessionRecord): boolean {
   return (
     record.conversation === 1 &&
@@ -420,7 +386,7 @@ function runtimeOf(record: SessionRecord | null): StoredSessionRecord | null {
 }
 
 function durableView(record: SessionRecord): string {
-  const { conversation, cut, pendingPrompt, startFailed, failure, closedAt, conversations, owner, scope, counters } = toDurableSessionRecord(record)
+  const { conversation, cut, pendingPrompt, startFailed, failure, closedAt, conversations, scope, counters } = toDurableSessionRecord(record)
   return JSON.stringify({
     conversation,
     counters,
@@ -430,7 +396,6 @@ function durableView(record: SessionRecord): string {
     failure,
     closedAt,
     entries: conversations.map((entry) => entry.n),
-    owner,
     scope,
   })
 }

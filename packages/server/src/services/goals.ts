@@ -158,7 +158,7 @@ export class GoalService implements GoalDirectory {
   }
 
   // An agent reaches its own session, and a lead reaches its members, by session id or name, under the peer rule
-  // (scope, owners, a member running without prompts). Anything else is refused.
+  // (scope and team). Anything else is refused.
   async #reach(from: string, target: string | undefined): Promise<Reach> {
     const ctx = this.#ctx()
     const caller = ctx.registry.get(from)
@@ -181,7 +181,7 @@ export class GoalService implements GoalDirectory {
   }
 
   // Membership and the peer rule, read afresh: the lead check runs again inside the lock, where a member that left the
-  // team, or a scope or owner change, must refuse the call.
+  // team, or a scope change, must refuse the call.
   async #reaches(caller: Runner, memberId: string): Promise<boolean> {
     const ctx = this.#ctx()
     if (ctx.agents.get(memberId)?.lead !== caller.id) {
@@ -193,7 +193,7 @@ export class GoalService implements GoalDirectory {
     }
     const fromInfo = ctx.projects.withProject(caller.info())
     const toInfo = ctx.projects.withProject(stored)
-    return scopeMatches(fromInfo.scope, toInfo.scope) && peerOps(fromInfo, toInfo, ctx.owners.multi()).send
+    return scopeMatches(fromInfo.scope, toInfo.scope) && peerOps(fromInfo, toInfo).send
   }
 
   #vet(info: SessionInfo, change: GoalChange, setter: GoalSetter): VettedChange {

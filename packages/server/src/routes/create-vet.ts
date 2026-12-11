@@ -16,13 +16,11 @@ export type VettedCreateRequest = { ok: true; request: CreateSessionRequest } | 
 // drift. The body is untrusted JSON: it is projected onto the wire type, never cast to it, and
 // the projected object is what the ladder mutates (inert fields stripped, profile name pinned)
 // and what the caller must hand on.
-// `owner` is set when the session's owner is already settled (an agent's), so its profile need not name one.
 // `job` marks the `POST /jobs` door, the one `disableBypassPermissions: 'sessions'` leaves open to bypass.
 export function vetCreateRequest(
   ctx: ServerContext,
   body: unknown,
   auth: AuthContext,
-  owner?: string,
   origin: { job?: boolean } = {},
 ): VettedCreateRequest {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
@@ -52,19 +50,13 @@ export function vetCreateRequest(
     refusal(403, refuseHostAuthority(ctx, req, resolved.profile, auth)) ??
     availability.checkAvailable(resolved.profile) ??
     factory.checkCwd(req, resolved.profile) ??
-    refusal(400, factory.checkPermissionMode(req.permissionMode, resolved.profile) ?? factory.checkEngineGrants(req, resolved.profile)) ??
-    (owner === undefined ? ownerRefusal(ctx, resolved.profile?.name) : null)
+    refusal(400, factory.checkPermissionMode(req.permissionMode, resolved.profile) ?? factory.checkEngineGrants(req, resolved.profile))
   if (refused) {
     return { ok: false, ...refused }
   }
   factory.stripInertFields(req, resolved.profile)
   req.profile = resolved.profile?.name
   return { ok: true, request: req }
-}
-
-function ownerRefusal(ctx: ServerContext, profile: string | undefined): Refusal | null {
-  const resolved = ctx.owners.resolve(profile)
-  return 'error' in resolved ? resolved : null
 }
 
 function refusal(status: number, error: string | null): Refusal | null {

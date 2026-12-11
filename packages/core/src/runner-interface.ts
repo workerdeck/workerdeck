@@ -53,8 +53,6 @@ export type EngineRunnerConfig = CreateSessionRequest & {
   // Stamped by the gateway at create time from the principal that asked, and persisted with the record: the shell
   // write tools are offered only to a session an operator created.
   createdByOperator?: boolean
-  // Stamped by the gateway at create time and persisted with the record; an agent's owner overrides it in `decorate`.
-  owner?: string
   // Stamped by the gateway at create time and persisted with the record: where the engine keeps this conversation.
   engineHome?: { claudeConfigDir?: string; codexHome?: string }
   // The title a woken session last showed, ranked below the host's and the engine's, so it never freezes as a rename.
@@ -166,8 +164,6 @@ export interface Runner {
   setPermissionMode(mode: PermissionMode): Promise<void>
   setModel(model?: string): Promise<void>
   setEffort?(effort?: string): Promise<void>
-  // An owner rename on the gateway, never a transfer: the session keeps everything else.
-  setOwner?(owner: string | undefined): void
   // Messages the engine took in and has not consumed yet: a conversation cut waits until this is 0.
   pendingInput?(): number
   // False when the engine cannot tell consumed input from queued input; a cut then refuses rather than guess.

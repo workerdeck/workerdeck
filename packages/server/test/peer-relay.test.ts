@@ -46,7 +46,6 @@ async function gateway(
   const service = createPeerService({
     refs: { registry },
     projects,
-    defaultOwner: () => link?.status().owner,
     teams: {
       relayAgent: (id) => {
         const ref = agents[id]

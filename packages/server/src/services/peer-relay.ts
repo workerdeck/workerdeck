@@ -50,11 +50,7 @@ export type RelayLinkStatus = {
   features: string[]
 }
 
-// `multiOwner`: this gateway runs sessions of several owners, so no single connection owner stands in for a missing one.
 export type RelayLinkHooks = {
-  multiOwner?(): boolean
-  // Counts the owners records carry as stamped; never the decorated entries, whose owner may be a read-time placeholder.
-  retainStamped?(): void
   online?(): void
   ownersChanged?(): void
 }
@@ -84,7 +80,6 @@ function remoteRef(agent: RelayAgentEntry | undefined): AgentRef | undefined {
         id: agent.id,
         name: agent.name,
         ...(agent.lead !== undefined ? { lead: agent.lead } : {}),
-        ...(agent.shared === true && agent.lead === undefined ? { shared: true as const } : {}),
       }
     : undefined
 }
@@ -109,7 +104,6 @@ function remoteSummary(row: RelayPeerRow, names: TeamNames = NO_NAMES): PeerSess
   return {
     id: `${row.gateway}:${row.id}`,
     gateway: row.gateway,
-    ...(row.owner !== undefined ? { owner: row.owner } : {}),
     engine: row.engine,
     status: row.status,
     title: row.title,
@@ -165,16 +159,9 @@ export function createRelayLink(
   let closed = false
 
   const teamsAgreed = (): boolean => connection?.features().includes('teams') === true
-  const multiOwner = (): boolean => hooks.multiOwner?.() === true
 
   const host: RelayHost = {
-    // The owners of what is about to go out count before it goes: a record kept from before a profile edit makes
-    // this gateway one of several owners even when its config names one.
-    snapshot: async () => {
-      const entries = await peers.relayEntries(exposed, teamsAgreed())
-      hooks.retainStamped?.()
-      return entries
-    },
+    snapshot: async () => peers.relayEntries(exposed, teamsAgreed()),
     peek: async (origin, sessionId, recent) => peers.relayPeek(origin, sessionId, recent, exposed, options.gateway),
     send: async (origin, sessionId, text) => peers.relaySend(origin, sessionId, text, exposed, options.gateway),
     team: async (kind, origin, to, op) => (await teams?.()?.inbound(kind, origin, to, op)) ?? { ok: false, reason: 'no such agent' },
@@ -226,7 +213,6 @@ export function createRelayLink(
 
   // The relay already applied the team rule; the gateway applies it again to every row, after checking the row's team
   // claims against its own records, so a row the relay attributes to a team here must be one of that team's members.
-  // A gateway of one owner that names none of its own speaks for the owner the relay enrolled it with.
   const admits = (
     me: SessionInfo,
     gateway: string,
@@ -235,11 +221,7 @@ export function createRelayLink(
     op: 'list' | 'peek' = 'list',
   ): boolean =>
     (agent === undefined || peers.relayVouches(agent, gateway, owner)) &&
-    peerOps(
-      { owner: me.owner ?? (multiOwner() ? undefined : connection?.owner()), agent: qualifyAgent(me.agent, options.gateway) },
-      { owner, agent },
-      true,
-    )[op]
+    peerOps({ agent: qualifyAgent(me.agent, options.gateway) }, { agent })[op]
 
   const teamRows = async (me: SessionInfo, from: string): Promise<{ rows: RelayPeerRow[]; names: TeamNames }> => {
     const rows = (await connection!.list(from)).filter((row) => admits(me, row.gateway, row.owner, remoteRef(row.agent)))

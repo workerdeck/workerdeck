@@ -61,10 +61,6 @@ export type PeerServiceDeps = {
   refs: LateBoundRefs
   projects: ProjectInfoService
   teams?: PeerAgentTeams
-  // Whether this gateway runs sessions of several owners; then a session with no owner matches nobody.
-  multiOwner?: () => boolean
-  // The owner a session that names none answers to on a gateway of one owner; never taken from a sender.
-  defaultOwner?: () => string | undefined
   // A job running in bypass under `disableBypassPermissions: 'sessions'` takes no peer message (`refuseJobInput`).
   disableBypassPermissions?: BypassOption
   // A reason to hold a message back from a session for now (a cut or a retirement in flight).
@@ -83,14 +79,8 @@ const WINDOW_MS = 60_000
 
 const NO_OPS: PeerOps = { list: false, send: false, peek: false, reset: false }
 
-function opsBetween(from: SessionInfo, to: SessionInfo, multiOwner: boolean): PeerOps {
-  return to.id !== from.id && scopeMatches(from.scope, to.scope) ? peerOps(from, to, multiOwner) : NO_OPS
-}
-
-// A shared agent of another owner outside the asker's team shows its card: no paths, profile or work in progress.
-function cardOf(summary: PeerSessionSummary): PeerSessionSummary {
-  const { cwd: _cwd, projectRoot: _root, profile: _profile, contextUsage: _context, ...rest } = summary
-  return { ...rest, cwd: '', pendingPermissionCount: 0 }
+function opsBetween(from: SessionInfo, to: SessionInfo): PeerOps {
+  return to.id !== from.id && scopeMatches(from.scope, to.scope) ? peerOps(from, to) : NO_OPS
 }
 
 // A member is published only to a relay that negotiated teams: an older one would list it to everyone.
@@ -109,25 +99,14 @@ function relayable(
   )
 }
 
-// The gateway's own re-check of the relay's owner and team rule over the relay-stamped origin, after checking that
-// agent's claims against this gateway's records.
-// A session that names no owner on a gateway of one owner is that owner's; an unknown owner never borrows the sender's.
-function teamAdmits(
-  info: SessionInfo,
-  origin: RelayOrigin,
-  gateway: string,
-  teams: PeerAgentTeams | undefined,
-  multiOwner: boolean,
-  op: 'peek' | 'send',
-  defaultOwner: string | undefined,
-): boolean {
+// The gateway's own re-check of the relay's team rule over the relay-stamped origin, after checking that agent's
+// claims against this gateway's records.
+function teamAdmits(info: SessionInfo, origin: RelayOrigin, gateway: string, teams: PeerAgentTeams | undefined, op: 'peek' | 'send'): boolean {
   const from = origin.agent
   if (from && teams?.vouches(from, origin.gateway, origin.owner) === false) {
     return false
   }
-  const owner = info.owner ?? (multiOwner ? undefined : defaultOwner)
-  const to = { owner, agent: qualifyAgent(info.agent, gateway), permissionMode: info.permissionMode }
-  return peerOps({ owner: origin.owner, agent: from }, to, multiOwner)[op]
+  return peerOps({ agent: from }, { agent: qualifyAgent(info.agent, gateway) })[op]
 }
 
 export type PeerService = PeerDirectory & {
@@ -167,15 +146,11 @@ function qualifyEntry(agent: RelayAgentEntry | undefined, gateway: string): Rela
   return { ...agent, id: qualified.id, ...(qualified.lead !== undefined ? { lead: qualified.lead } : {}) }
 }
 
-// A session that runs without prompts is never published as shared: it takes nothing from other owners.
 export function relayEntry(info: SessionInfo, live: boolean, agent?: RelayAgentEntry): RelaySessionEntry {
   const items = info.checklist
-  const unprompted = info.permissionMode === 'bypassPermissions' || info.permissionMode === 'dontAsk'
-  const { shared: _shared, ...plain } = agent ?? {}
   return {
     id: info.id,
-    ...(info.owner === undefined ? {} : { owner: info.owner }),
-    agent: agent && unprompted ? (plain as RelayAgentEntry) : agent,
+    agent,
     engine: info.engine,
     status: info.status,
     title: info.title,
@@ -201,7 +176,6 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
   const maxChars = deps.options?.maxMessageChars ?? PEER_MESSAGE_MAX_CHARS
   const maxHops = deps.options?.maxHops ?? DEFAULT_MAX_HOPS
   const sent = new Map<string, number[]>()
-  const multiOwner = (): boolean => deps.multiOwner?.() === true
   // The chain of sessions that led to the last peer message each session received, cleared when a human speaks to
   // it: two agents answering each other without a person in the loop is the loop this bounds.
   const inbound = new Map<string, string[]>()
@@ -267,17 +241,16 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     const me = await sender(from)
     return (await allSessions())
       .flatMap((info) => {
-        const ops = opsBetween(me, info, multiOwner())
-        return ops.list ? [{ info, card: !ops.peek }] : []
+        return opsBetween(me, info).list ? [info] : []
       })
-      .sort((a, b) => (b.info.lastActivityAt ?? b.info.createdAt) - (a.info.lastActivityAt ?? a.info.createdAt))
-      .map(({ info, card }) => (card ? cardOf(peerSummary(info)) : peerSummary(info)))
+      .sort((a, b) => (b.lastActivityAt ?? b.createdAt) - (a.lastActivityAt ?? a.createdAt))
+      .map(peerSummary)
   }
 
   const peek = async (from: string, sessionId: string, options?: { recent?: number }): Promise<PeerPeek | undefined> => {
     const me = await sender(from)
     const info = await infoOf(sessionId)
-    if (!info || !opsBetween(me, info, multiOwner()).peek) {
+    if (!info || !opsBetween(me, info).peek) {
       return undefined
     }
     const { runner, lines } = recentOf(sessionId, options?.recent)
@@ -302,15 +275,15 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
       }
     }
     const target = await infoOf(sessionId)
-    if (!target || !opsBetween(me, target, multiOwner()).send) {
+    if (!target || !opsBetween(me, target).send) {
       return { delivered: false, reason: `no such session: ${sessionId}` }
     }
     const hops = [...(options?.hops ?? inbound.get(from) ?? []), from]
     const origin: MessageOrigin = { kind: 'peer', sessionId: from, name: me.agent?.name ?? me.title, engine: me.engine, hops }
-    return deliver(target, text, origin, from, (current) => opsBetween(me, current, multiOwner()).send)
+    return deliver(target, text, origin, from, (current) => opsBetween(me, current).send)
   }
 
-  // `allowed` runs again on the woken session, right before the message lands: sharing, team or permission mode may have
+  // `allowed` runs again on the woken session, right before the message lands: its team may have
   // changed while it woke.
   const deliver = async (
     target: SessionInfo,
@@ -393,7 +366,7 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
       return { scheduled: false, reason: `the prompt is ${prompt.length} characters; the limit is ${maxChars}. Write it to a file and send the path.` }
     }
     const target = await infoOf(sessionId)
-    const ops = target ? opsBetween(me, target, multiOwner()) : NO_OPS
+    const ops = target ? opsBetween(me, target) : NO_OPS
     if (!target || !ops.reset) {
       return { scheduled: false, reason: ops.list ? `only its own team lead can reset ${sessionId}` : `no such session: ${sessionId}` }
     }
@@ -431,7 +404,7 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
       }
       return (
         deps.refuse?.(sessionId) ??
-        (opsBetween(lead, current(), multiOwner()).reset ? keptForHuman(current(), runner) : `no such session: ${sessionId}`)
+        (opsBetween(lead, current()).reset ? keptForHuman(current(), runner) : `no such session: ${sessionId}`)
       )
     }
     const now = await refusal()
@@ -452,7 +425,7 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
             lost('its lead or the member has ended')
             return
           }
-          const result = await deliver(fresh, prompt, origin, undefined, (info) => opsBetween(lead, info, multiOwner()).send)
+          const result = await deliver(fresh, prompt, origin, undefined, (info) => opsBetween(lead, info).send)
           if (!result.delivered) {
             lost(result.reason)
           }
@@ -477,7 +450,7 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     const info = await infoOf(sessionId)
     return info &&
       relayable(info, exposed, deps.teams, true) &&
-      teamAdmits(info, origin, gateway, deps.teams, multiOwner(), op, deps.defaultOwner?.())
+      teamAdmits(info, origin, gateway, deps.teams, op)
       ? info
       : undefined
   }
@@ -538,7 +511,7 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
       from,
       (current) =>
         relayable(current, exposed, deps.teams, true) &&
-        teamAdmits(current, origin, gateway, deps.teams, multiOwner(), 'send', deps.defaultOwner?.()),
+        teamAdmits(current, origin, gateway, deps.teams, 'send'),
     )
   }
 

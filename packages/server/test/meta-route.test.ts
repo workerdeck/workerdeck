@@ -32,21 +32,12 @@ describe('gateway meta', () => {
     expect(await res.json()).toEqual({
       protocolVersion: PROTOCOL_VERSION,
       machineId: machineId(),
-      agents: { sharing: 'private', allowShared: true },
     })
   })
 
-  it('tells an operator what a new agent defaults to, and that a gateway sharing nothing defaults to private', async () => {
-    running = createWorkerServer({ allowUnauthenticated: true, owner: 'tobias', agentSharing: { default: 'shared' } })
-    const { port } = await running.listen(0, '127.0.0.1')
-    const shared = (await (await fetch(`http://127.0.0.1:${port}/v1/meta`)).json()) as GatewayMeta
-    expect(shared.agents).toEqual({ owner: 'tobias', sharing: 'shared', allowShared: true })
-    await running.close()
-
-    running = createWorkerServer({ allowUnauthenticated: true, agentSharing: { default: 'shared', allowShared: false } })
-    const closed = await running.listen(0, '127.0.0.1')
-    const refused = (await (await fetch(`http://127.0.0.1:${closed.port}/v1/meta`)).json()) as GatewayMeta
-    expect(refused.agents).toEqual({ sharing: 'private', allowShared: false })
+  it('refuses the removed owner and agentSharing options with a reason', () => {
+    expect(() => createWorkerServer({ allowUnauthenticated: true, owner: 'tobias' } as never)).toThrow(/`owner`: owners and agent sharing were removed/)
+    expect(() => createWorkerServer({ allowUnauthenticated: true, agentSharing: {} } as never)).toThrow(/`agentSharing`/)
   })
 
   it('reports whether the host holds the machine awake, and whether it always does', async () => {

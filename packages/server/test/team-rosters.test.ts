@@ -72,7 +72,7 @@ class Mesh {
     await agents.hydrate()
     const teams = new TeamLinks({
       agents,
-      owners: { defaultOwner: () => 'tobias' },
+      relayOwner: () => 'tobias',
       transport: this.transport(gateway),
       acceptFrom: ['mac', 'win', 'pi'],
       now: () => this.clock.now,

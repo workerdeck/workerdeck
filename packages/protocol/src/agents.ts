@@ -1,5 +1,5 @@
 import type { AgentFace } from './faces.ts'
-import type { GatewayAgentDefaults, PermissionMode, ProfileInfo, SessionInfo } from './index.ts'
+import type { PermissionMode, SessionInfo } from './index.ts'
 
 export type AgentRef = {
   id: string
@@ -9,8 +9,6 @@ export type AgentRef = {
   leadGateway?: string
   team?: string
   leads?: true
-  // A top-level agent its owner shares with other owners' shared agents: a card in their lists and messages, no more.
-  shared?: true
   order?: number
   // Which conversation the agent is on, from 1: each restart ("New conversation") starts the next one.
   conversation?: number
@@ -56,19 +54,9 @@ export type RemoteMember = {
   invite?: string
 }
 
-export const SHARINGS = ['private', 'shared'] as const
-export type Sharing = (typeof SHARINGS)[number]
-
-export function isSharing(value: unknown): value is Sharing {
-  return value === 'private' || value === 'shared'
-}
-
 export type AgentInfo = {
   id: string
   name: string
-  owner?: string
-  // Stored at create, never re-resolved from a default; absent reads as private. Inert while the agent is a member.
-  sharing?: Sharing
   createdAt: number
   updatedAt: number
   face?: AgentFace
@@ -89,9 +77,6 @@ export type SessionAgentRequest = {
   instructionScope?: InstructionScope
   sleepAfterMs?: number
   lead?: string
-  owner?: string
-  sharing?: Sharing
-  crossOwner?: boolean
 }
 
 export type InviteRemoteMemberRequest = { agent: string; owner?: string }
@@ -101,10 +86,6 @@ export type CreateAgentRequest = {
   config?: AgentConfig
   prompt?: string
   lead?: string
-  owner?: string
-  sharing?: Sharing
-  // Confirms a join whose lead belongs to another owner on this gateway.
-  crossOwner?: boolean
 }
 
 // `null` clears a key back to its default; an absent key keeps the stored value.
@@ -115,9 +96,6 @@ export type UpdateAgentRequest = {
   config?: AgentConfigPatch
   lead?: string | null
   order?: number
-  owner?: string
-  sharing?: Sharing
-  crossOwner?: boolean
 }
 
 export type RetireAgentRequest = { members?: 'release' | 'retire'; expectedGeneration: number }
@@ -145,9 +123,6 @@ export function agentRef(agent: AgentInfo, team: { leadName?: string; leadGatewa
   if (team.leads) {
     ref.leads = true
   }
-  if (agent.sharing === 'shared' && agent.lead === undefined) {
-    ref.shared = true
-  }
   if (agent.order !== undefined) {
     ref.order = agent.order
   }
@@ -170,58 +145,19 @@ export function teamReaches(from: AgentRef | undefined, to: AgentRef | undefined
   return true
 }
 
-export const OWNER_NAME = /^[a-z0-9-]{1,32}$/
-
-export function isOwnerName(value: unknown): value is string {
-  return typeof value === 'string' && OWNER_NAME.test(value)
-}
-
-// Lead and member, or two members of one lead. Ids must be comparable (qualified, or all local).
-export function teamRelated(a: AgentRef | undefined, b: AgentRef | undefined): boolean {
-  if (!a || !b) {
-    return false
-  }
-  return a.lead === b.id || b.lead === a.id || (a.lead !== undefined && a.lead === b.lead)
-}
-
-export type PeerParty = { owner?: string; agent?: AgentRef; permissionMode?: string }
+export type PeerParty = { agent?: AgentRef }
 
 export type PeerOps = { list: boolean; send: boolean; peek: boolean; reset: boolean }
 
 const NO_OPS: PeerOps = { list: false, send: false, peek: false, reset: false }
 
-function sharedLead(agent: AgentRef | undefined): boolean {
-  return agent?.shared === true && agent.lead === undefined
-}
-
-function leadsMember(from: AgentRef | undefined, to: AgentRef | undefined): boolean {
-  return from !== undefined && to?.lead !== undefined && to.lead === from.id
-}
-
-// A session that runs tools without asking takes nothing from another owner's agents.
-function unprompted(party: PeerParty): boolean {
-  return party.permissionMode === 'bypassPermissions' || party.permissionMode === 'dontAsk'
-}
-
-// The peers rule with owners and sharing, one matrix for local and relayed peers. The team rule always holds. The
-// same owner reaches everything it does. Different owners reach each other through a team (peek as the rules allow),
-// or as two shared top-level agents (a card and messages, never a peek). Either way nothing is sent to a session of
-// another owner that runs without prompts. On a gateway with several owners a missing owner matches nobody.
-export function peerOps(from: PeerParty, to: PeerParty, multiOwner: boolean): PeerOps {
+// The team rule decides everything; only a lead resets its own member.
+export function peerOps(from: PeerParty, to: PeerParty): PeerOps {
   if (!teamReaches(from.agent, to.agent)) {
     return NO_OPS
   }
-  if (from.owner === to.owner && (from.owner !== undefined || !multiOwner)) {
-    return { list: true, send: true, peek: true, reset: leadsMember(from.agent, to.agent) }
-  }
-  if (teamRelated(from.agent, to.agent)) {
-    return { list: true, send: !unprompted(to), peek: true, reset: false }
-  }
-  const owned = from.owner !== undefined && to.owner !== undefined
-  if (owned && sharedLead(from.agent) && sharedLead(to.agent) && !unprompted(to)) {
-    return { list: true, send: true, peek: false, reset: false }
-  }
-  return NO_OPS
+  const reset = from.agent !== undefined && to.agent?.lead !== undefined && to.agent.lead === from.agent.id
+  return { list: true, send: true, peek: true, reset }
 }
 
 // Qualifies an agent ref's ids with its gateway, so local and remote refs compare in `teamReaches`. A qualified id
@@ -232,18 +168,4 @@ export function qualifyAgent(ref: AgentRef | undefined, gateway: string): AgentR
   }
   const qualify = (id: string) => (id.includes(':') ? id : `${gateway}:${id}`)
   return { ...ref, id: qualify(ref.id), ...(ref.lead !== undefined ? { lead: qualify(ref.lead) } : {}) }
-}
-
-
-
-// What the gateway will stamp on a new agent that asks for nothing: the profile's choice, then the gateway's.
-export function newAgentOwner(defaults: GatewayAgentDefaults | undefined, profile: ProfileInfo | undefined): string | undefined {
-  return profile?.owner ?? defaults?.owner
-}
-
-export function newAgentSharing(defaults: GatewayAgentDefaults | undefined, profile: ProfileInfo | undefined): Sharing {
-  if (defaults?.allowShared === false) {
-    return 'private'
-  }
-  return (profile?.defaults?.sharing ?? defaults?.sharing) === 'shared' ? 'shared' : 'private'
 }

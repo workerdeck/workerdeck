@@ -31,14 +31,13 @@ export function entryInfo(id: string, entry: ConversationEntry): SessionInfo {
     lastSeq: 0,
     conversation: entry.n,
     pendingPermissionCount: 0,
-    ...(entry.auth.owner ? { owner: entry.auth.owner } : {}),
     ...(entry.auth.scope ? { scope: entry.auth.scope } : {}),
     ...(entry.title ? { title: entry.title } : {}),
     ...(entry.transcript ? { transcript: entry.transcript } : {}),
   }
 }
 
-// Never decorated from the live session: its current name, avatar, team, shells and owner are not a past reader's business.
+// Never decorated from the live session: its current name, avatar, team and shells are not a past reader's business.
 export function shownEntryInfo(ctx: ServerContext, info: SessionInfo): SessionInfo {
   return ctx.projects.withProjectOnly(info)
 }
@@ -191,7 +190,7 @@ function eraseConversation(ctx: ServerContext, id: string, n: number): Promise<E
     if (!entry) {
       fail(409, 'the current conversation cannot be erased; start a new conversation first')
     }
-    // cwd and profile stay: with owner and scope they are what a custom authorizeSession sees for this conversation.
+    // cwd and profile stay: with scope they are what a custom authorizeSession sees for this conversation.
     const { engine, profile, cwd, startedAt, endedAt, auth } = entry
     const erased: ConversationEntry = {
       n,

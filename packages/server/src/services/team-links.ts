@@ -16,7 +16,6 @@ import {
 } from '@workerdeck/relay-client'
 import type { StoredAgent } from './agent-store.ts'
 import { isAgentRefusal, type AgentRefusal, type AgentService, type RemoteJoin } from './agents.ts'
-import type { OwnerService } from './owners.ts'
 
 export type TeamTransport = {
   gateway: string
@@ -29,7 +28,8 @@ export type TeamTransport = {
 
 export type TeamLinksOptions = {
   agents: AgentService
-  owners?: Pick<OwnerService, 'defaultOwner'>
+  // The owner the relay enrolled this gateway with: the relay checks every team frame against it.
+  relayOwner?: () => string | undefined
   transport: TeamTransport
   // Gateways of the same owner whose agents may join a lead here without a per-join invitation.
   acceptFrom?: readonly string[]
@@ -65,7 +65,7 @@ function ownerFits(stored: string | undefined, asked: string | undefined): boole
 // removes one. Rosters of remote leads are cached here, in memory, to vouch for teammates on third gateways.
 export class TeamLinks {
   #agents: AgentService
-  #owners: Pick<OwnerService, 'defaultOwner'> | undefined
+  #relayOwner: () => string | undefined
   #transport: TeamTransport
   #acceptFrom: ReadonlySet<string>
   #reconcileMs: number
@@ -84,7 +84,7 @@ export class TeamLinks {
 
   constructor(options: TeamLinksOptions) {
     this.#agents = options.agents
-    this.#owners = options.owners
+    this.#relayOwner = options.relayOwner ?? (() => undefined)
     this.#transport = options.transport
     this.#acceptFrom = new Set(options.acceptFrom ?? [])
     this.#reconcileMs = options.reconcileMs ?? RECONCILE_MS
@@ -143,11 +143,6 @@ export class TeamLinks {
       if (result.owner === undefined) {
         this.#notify('team.leave', mover.id, lead, op, this.#ownerOf(mover))
         return { status: 502, error: `the gateway of ${lead} accepted without naming its owner` }
-      }
-      const unprompted = result.owner !== this.#ownerOf(mover) ? this.#agents.unpromptedRefusal(mover) : null
-      if (unprompted) {
-        this.#notify('team.leave', mover.id, lead, op, this.#ownerOf(mover))
-        return unprompted
       }
       const previous = this.#agents.get(mover.id)
       let stored: StoredAgent | AgentRefusal
@@ -354,10 +349,6 @@ export class TeamLinks {
       if (this.#agents.joiningLead(lead.id) !== undefined) {
         return { status: 409, error: `${lead.name} is joining a team` }
       }
-      const unprompted = origin.owner !== this.#ownerOf(lead) ? this.#agents.unpromptedRefusal(lead) : null
-      if (unprompted) {
-        return unprompted
-      }
       const members = lead.remoteMembers ?? []
       const existing = members.find((member) => member.agent === origin.agent)
       if (existing?.state === 'accepted' && existing.op === op && ownerFits(existing.owner, origin.owner)) {
@@ -459,8 +450,8 @@ export class TeamLinks {
     return owner === undefined ? {} : { owner }
   }
 
-  #ownerOf(agent: StoredAgent | undefined): string | undefined {
-    return agent?.owner ?? this.#owners?.defaultOwner()
+  #ownerOf(_agent: StoredAgent | undefined): string | undefined {
+    return this.#relayOwner()
   }
 
   #movedOff(id: string, previous: StoredAgent | undefined, lead: string): void {
@@ -766,10 +757,8 @@ export class TeamLinks {
       return
     }
     const previous = this.#agents.get(edge.from)
-    const crossOwner = answer.owner !== this.#ownerOf(previous)
-    const unprompted = crossOwner && previous ? this.#agents.unpromptedRefusal(previous) : null
     const joined = this.#joined(edge.to, edge.op, answer.name, answer.owner)
-    const outcome = unprompted ?? (await this.#agents.update(edge.from, { lead: edge.to }, { joined }))
+    const outcome = await this.#agents.update(edge.from, { lead: edge.to }, { joined })
     await this.#agents.releaseJoin(edge.from, edge.op)
     if (isAgentRefusal(outcome)) {
       this.#notify('team.leave', edge.from, edge.to, edge.op, edge.owner)

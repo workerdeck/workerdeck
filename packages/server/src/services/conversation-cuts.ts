@@ -548,7 +548,6 @@ export class ConversationCuts {
         conversation: cut.to,
         pendingPermissionCount: 0,
         ...(cut.counters ? { activityCount: cut.counters.activity, proseCount: cut.counters.prose } : {}),
-        ...(info.owner ? { owner: info.owner } : {}),
         ...(target.scope ? { scope: target.scope } : {}),
         ...(target.meta ? { meta: target.meta } : {}),
       },
@@ -580,7 +579,7 @@ export class ConversationCuts {
       ...(info.totalCostUsd === undefined ? {} : { costUsd: info.totalCostUsd }),
       startedAt: record?.conversations.at(-1)?.endedAt ?? record?.createdAt ?? info.createdAt,
       endedAt: Date.now(),
-      auth: { ...(info.owner ? { owner: info.owner } : {}), ...(info.scope ? { scope: info.scope } : {}) },
+      auth: info.scope ? { scope: info.scope } : {},
     }
   }
 
@@ -739,7 +738,7 @@ export class ConversationCuts {
       return 'its join to a team on another gateway did not finish; delete it and create it again'
     }
     const agent = { ...pending.agent, name: ctx.agents.freeName(pending.agent.name) }
-    const created = await ctx.agents.create(agent, undefined, pending.crossOwner === true)
+    const created = await ctx.agents.create(agent)
     return 'error' in created && 'status' in created ? created.error : undefined
   }
 
@@ -972,7 +971,7 @@ function orphanEntry(record: SessionRecord, info: SessionInfo): ConversationEntr
     ...(info.title ? { title: info.title } : {}),
     startedAt: record.conversations.at(-1)?.endedAt ?? record.createdAt,
     endedAt: Date.now(),
-    auth: { ...(info.owner ? { owner: info.owner } : {}), ...(info.scope ? { scope: info.scope } : {}) },
+    auth: info.scope ? { scope: info.scope } : {},
     transcript: 'unavailable',
   }
 }

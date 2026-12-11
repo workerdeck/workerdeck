@@ -1,7 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
   PROTOCOL_VERSION,
-  type GatewayAgentDefaults,
   type GatewayMeta,
 } from '@workerdeck/protocol'
 import type { ServerContext } from '../context.ts'
@@ -13,7 +12,6 @@ import { WorktreeService } from '../services/worktrees.ts'
 import { handleAgents } from './agents.ts'
 import { handleHostFiles } from './fs.ts'
 import { handleJobs } from './jobs.ts'
-import { handleOwnerRename } from './owners.ts'
 import { handleProfiles } from './profiles.ts'
 import { handleProjectArchive, handleProjectIdentity, handleProjects } from './projects.ts'
 import { handleSessions } from './sessions.ts'
@@ -100,11 +98,6 @@ export function httpRoutes(ctx: ServerContext): HttpRoute[] {
       handler: (req, res) => handleProjectArchive(ctx, req, res),
     }),
     route({
-      match: pathWhere((pathname) => pathname === base + '/owners/rename'),
-      auth: 'operator',
-      handler: (req, res) => handleOwnerRename(ctx, req, res),
-    }),
-    route({
       match: pathWhere((pathname) => pathname === base + '/meta'),
       auth: 'any',
       // Degrades rather than refusing: the fingerprint is only ever acted on by a client that also means to read this
@@ -116,7 +109,6 @@ export function httpRoutes(ctx: ServerContext): HttpRoute[] {
             ? {
                 machineId: machineId(),
                 ...(ctx.relayStatus ? { relay: ctx.relayStatus() } : {}),
-                agents: agentDefaults(ctx),
                 ...keepAwakeMeta(ctx.keepsAwake?.()),
               }
             : {}),
@@ -185,17 +177,6 @@ function firstMatch(routes: HttpRoute[], pathname: string, req: IncomingMessage)
 
 function pathWhere(test: (pathname: string) => boolean): (pathname: string) => string | undefined {
   return (pathname) => (test(pathname) ? pathname : undefined)
-}
-
-function agentDefaults(ctx: ServerContext): GatewayAgentDefaults {
-  const allowShared = ctx.options.agentSharing?.allowShared !== false
-  const owner = ctx.owners.defaultOwner()
-  return {
-    ...(owner === undefined ? {} : { owner }),
-    ...(ctx.owners.multi() ? { multiOwner: true as const } : {}),
-    sharing: allowShared && ctx.options.agentSharing?.default === 'shared' ? 'shared' : 'private',
-    allowShared,
-  }
 }
 
 function keepAwakeMeta(mode: boolean | 'always' | undefined): Pick<GatewayMeta, 'keepAwake' | 'alwaysAwake'> {

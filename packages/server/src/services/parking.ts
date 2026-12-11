@@ -32,7 +32,6 @@ export class SessionParkManager {
   #watches = new Map<string, () => void>()
   #closed = false
   #stopping = false
-  #renaming: Promise<void> | undefined
   #fencedIds = new Set<string>()
   #turned = new Set<string>()
   #resumed = new Set<string>()
@@ -158,58 +157,6 @@ export class SessionParkManager {
       await this.#options.store.save({ ...record, info, config })
       return info
     })
-  }
-
-  // No wake overlaps a rename: one in flight could register a runner built from the old record after the rewrite.
-  async renameOwner(from: string, to: string): Promise<string[]> {
-    while (this.#renaming) {
-      await this.#renaming
-    }
-    const run = this.#renameOwner(from, to)
-    const gate = run.then(
-      () => {},
-      () => {},
-    )
-    this.#renaming = gate
-    try {
-      return await run
-    } finally {
-      if (this.#renaming === gate) {
-        this.#renaming = undefined
-      }
-    }
-  }
-
-  async #renameOwner(from: string, to: string): Promise<string[]> {
-    await Promise.allSettled(this.#resuming.values())
-    const renamed = new Set<string>()
-    for (const [id, config] of this.#configs) {
-      if (config.owner === from) {
-        this.#configs.set(id, { ...config, owner: to })
-        this.#options.registry.get(id)?.setOwner?.(to)
-        renamed.add(id)
-      }
-    }
-    // Live sessions included: their recovery record must not bring the old owner back after a restart.
-    await Promise.all(this.#storeOps.values())
-    for (const listed of await this.#options.store.list()) {
-      const rewritten = await this.#queue(listed.id, async () => {
-        const record = await this.#options.store.get(listed.id)
-        if (!record || (record.config.owner !== from && record.info.owner !== from)) {
-          return false
-        }
-        await this.#options.store.save({
-          ...record,
-          info: record.info.owner === from ? { ...record.info, owner: to } : record.info,
-          config: record.config.owner === from ? { ...record.config, owner: to } : record.config,
-        })
-        return true
-      })
-      if (rewritten) {
-        renamed.add(listed.id)
-      }
-    }
-    return [...renamed]
   }
 
   // Dormant records only: a live one replays its own log on wake, whose last label would win over the record's.
@@ -444,9 +391,6 @@ export class SessionParkManager {
   }
 
   async #resume(id: string): Promise<Runner | undefined> {
-    while (this.#renaming) {
-      await this.#renaming
-    }
     if (this.#fencedIds.has(id)) {
       return undefined
     }

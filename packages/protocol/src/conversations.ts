@@ -32,7 +32,6 @@ export type ConversationRow = AgentConversation & { current: boolean }
 export type RetiredAgentInfo = {
   id: string
   name: string
-  owner?: string
   face?: AgentFace
   retiredAt: number
   conversations: AgentConversation[]
@@ -113,8 +112,6 @@ export type SessionCardAction =
   | 'leaveTeam'
   | 'addToTeam'
   | 'dissolveTeam'
-  | 'makePrivate'
-  | 'share'
   | 'changeAvatar'
 
 export function sessionCardActions(
@@ -148,9 +145,6 @@ export function sessionCardActions(
   }
   if (agent?.leads) {
     actions.add('dissolveTeam')
-  }
-  if (agent && agent.lead === undefined) {
-    actions.add(agent.shared ? 'makePrivate' : 'share')
   }
   if (agent) {
     actions.add('changeAvatar')

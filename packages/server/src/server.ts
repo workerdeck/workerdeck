@@ -14,7 +14,6 @@ import type { AvatarDirectory, EngineAdapter, PeerDirectory, Runner, SessionRunn
 import { JobQueue } from '@workerdeck/queue'
 import {
   isJobRun,
-  isSharing,
   mergePricing,
   modelMatches,
   projectRoot,
@@ -26,12 +25,13 @@ import type { ServerContext } from './context.ts'
 import { createServerLifecycle } from './lifecycle.ts'
 import { HttpError, fail, httpErrorStatus, json } from './lib/http.ts'
 import { modelFor, withAccountModels } from './lib/models.ts'
+import { OWNERS_REMOVED } from './lib/removed-fields.ts'
 import { detectDefaultProfiles } from './lib/profile-env.ts'
 import type { DiagnosticSink, WorkerServer, WorkerServerOptions } from './options.ts'
 import { changeFace } from './routes/agents.ts'
 import { createHistoryReader } from './services/history-reader.ts'
 import { LifecycleLocks, CUT_IN_PROGRESS } from './services/lifecycle-locks.ts'
-import { adoptIndexOwners, reconcileIdentity } from './routes/named-sessions.ts'
+import { reconcileIdentity } from './routes/named-sessions.ts'
 import { createQueueSocketHub } from './routes/queue-ws.ts'
 import { upgradeSession } from './routes/session-upgrade.ts'
 import { dispatchRoute, httpRoutes } from './routes/table.ts'
@@ -61,7 +61,6 @@ import { ProjectRoots } from './services/project-roots.ts'
 import { linkedWorktreeRoot } from './services/cwd-roots.ts'
 import { ProjectInfoService } from './services/project-info.ts'
 import { SessionRegistry } from './services/registry.ts'
-import { OwnerService } from './services/owners.ts'
 import { createSessionFactory, type SessionFactory } from './services/session-factory.ts'
 import { createShellDirectory, createShellRegistry, type ShellRegistry } from './services/shells.ts'
 import { MemorySessionRecordStore, SessionRecords, requestedConfig } from './services/session-records.ts'
@@ -151,27 +150,11 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     }
   }
 
-  let relayOwners: () => string[] = () => []
-  let relayDefaulted = (): boolean => false
-  const owners = new OwnerService({
-    owner: options.owner,
-    profiles: () => profiles.all(),
-    relayOwners: () => relayOwners(),
-    relayDefaulted: () => relayDefaulted(),
-  })
-  // Async callers only (listen, the relay coming online): `ctx` is built further down.
-  const stampOwners = (): Promise<unknown> =>
-    agents
-      .stampOwners((agent) => owners.forProfile(agent.config.profile))
-      .then(() => adoptIndexOwners(ctx, (error) => diagnose(error, 'owners')))
-      .catch((error: unknown) => diagnose(error, 'owners'))
-
   const generation = randomUUID()
   const shells = options.shell?.enabled === true ? shellRegistryFor(options.shell, generation) : null
   const agents = new AgentService({
     store: options.agentStore ?? createMemoryAgentStore(),
     sleepAfterMs: options.agentSleepAfterMs,
-    allowShared: options.agentSharing?.allowShared,
     modelOf: (config) => {
       // The profile a create with none named resolves to (`resolveProfile`): the only one, else `default`.
       const all = profiles.all()
@@ -179,10 +162,6 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
       // No profile to read an engine from: the create itself will refuse, so invent nothing here.
       return profile === undefined ? config.model : modelFor(adapterFor(profile.engine), profile, config.model)
     },
-    modeOf: (agent) =>
-      registry.get(agent.id)?.info().permissionMode ??
-      agent.config.permissionMode ??
-      (agent.config.profile === undefined ? undefined : profiles.get(agent.config.profile)?.defaults?.permissionMode),
     gateway: options.relay?.gateway,
   })
   // Every session the gateway hands out names its conversation; a history entry's info already carries its own.
@@ -202,9 +181,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     decorate: (info) => {
       const named = withModelName(withConversation(info))
       const decorated = agents.decorate(shells ? shells.decorate(named) : named)
-      const owner = decorated.owner ?? owners.ownerFor(decorated.profile)
-      const owned = owner === undefined || owner === decorated.owner ? decorated : { ...decorated, owner }
-      return projectArchive.has(projectRoot(owned.project?.root ?? owned.cwd)) ? { ...owned, projectArchived: true } : owned
+      return projectArchive.has(projectRoot(decorated.project?.root ?? decorated.cwd)) ? { ...decorated, projectArchived: true } : decorated
     },
   })
 
@@ -330,42 +307,17 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
               return agent !== undefined && agents.frozen(agent.id)
             },
           },
-          multiOwner: () => owners.multi(),
           disableBypassPermissions: options.disableBypassPermissions,
-          defaultOwner: () => owners.defaultOwner(),
           options: options.peers,
         })
   const shellDirectory = shells ? createShellDirectory(shells, { runnerFor: (id) => registry.get(id) }) : undefined
   const relayLog = options.relay?.log ?? ((message: string) => diagnose(new Error(message), 'relay'))
   let teamLinks: TeamLinks | undefined
-  const relayOwnersSettled = (): void => {
-    const status = relay?.status()
-    const enrolled = status?.ownersDefaulted ? [] : (status?.owners ?? [])
-    const unclaimable = [...owners.local()].filter((owner) => enrolled.length > 0 && !enrolled.includes(owner))
-    if (unclaimable.length > 0) {
-      relayLog(`relay: enrolled for ${enrolled.join(', ')}, so sessions of ${unclaimable.join(', ')} stay off the relay`)
-    }
-    void stampOwners()
-  }
-  const relay =
-    peers && options.relay
-      ? createRelayLink(options.relay, peers, relayLog, () => teamLinks, {
-          multiOwner: () => owners.multi(),
-          retainStamped: () => {
-            for (const owner of [...registry.list().map((info) => info.owner), ...agents.owners()]) {
-              owners.retain(owner)
-            }
-          },
-          online: () => relayOwnersSettled(),
-          ownersChanged: () => relayOwnersSettled(),
-        })
-      : undefined
+  const relay = peers && options.relay ? createRelayLink(options.relay, peers, relayLog, () => teamLinks) : undefined
   if (relay) {
-    relayOwners = () => relay.status().owners ?? []
-    relayDefaulted = () => relay.status().ownersDefaulted === true
     teamLinks = new TeamLinks({
       agents,
-      owners,
+      relayOwner: () => relay.status().owner,
       transport: {
         gateway: relay.gateway,
         ready: relay.teamsUnavailable,
@@ -379,9 +331,10 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
   }
   let ownPeers: PeerDirectory | undefined = relay?.directory ?? peers
   let ownShells = shellDirectory
-  const sharingDefault = options.agentSharing?.default
-  if (sharingDefault !== undefined && !isSharing(sharingDefault)) {
-    throw new Error("createWorkerServer: `agentSharing.default` must be 'private' or 'shared'")
+  for (const key of ['owner', 'agentSharing']) {
+    if (key in options) {
+      throw new Error(`createWorkerServer: \`${key}\`: ${OWNERS_REMOVED}; drop it from the options`)
+    }
   }
   if (options.effortDefaults !== undefined && !isEffortMap(options.effortDefaults)) {
     throw new Error('createWorkerServer: `effortDefaults` must map model names to effort levels')
@@ -389,7 +342,6 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
   const factory = createSessionFactory({
     adapterFor,
     profiles,
-    owners,
     hostBuildRunnerConfig: options.buildRunnerConfig ?? ((req: CreateSessionRequest): SessionRunnerConfig => req),
     createEngineRunner: options.createEngineRunner,
     allowedCwdRoots: options.allowedCwdRoots,
@@ -411,7 +363,6 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
       const info = runner.info()
       const requested = requestedConfig(config)
       await records.open(runner.id, {
-        ...((info.owner ?? config.owner) ? { owner: info.owner ?? config.owner } : {}),
         ...(config.scope ? { scope: config.scope } : {}),
         requested,
         ...(isJobRun(info)
@@ -493,7 +444,6 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     auth,
     factory,
     agents,
-    owners,
     teams: teamLinks,
     relayStatus: relay ? () => relay.status() : undefined,
     keepsAwake: options.keepsAwake,
@@ -609,14 +559,10 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
       await profiles.refreshStored()
       await profiles.seedStore()
       await agents.hydrate()
-      await stampOwners()
       teamLinks?.start()
       await reconcileIdentity(ctx, (error) => diagnose(error, 'agent-index'), options.sessions?.store !== undefined)
       await cuts.recover((error) => diagnose(error, 'conversation-cut'))
       await shells?.hydrate()
-      for (const owner of [...agents.list(), ...(await parking.listInfo())].map((record) => record.owner)) {
-        owners.retain(owner)
-      }
       return new Promise((resolve, reject) => {
         server.once('error', reject)
         server.listen(port, host, () => {

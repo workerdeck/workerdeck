@@ -21,14 +21,13 @@ const CODEX_HOME = '/tmp/wd-cut-identity-codex'
 
 const PROFILES: ProfileInfo[] = [
   { name: 'claude-a', engine: 'claude', configDir: CLAUDE_HOME },
-  { name: 'claude-bob', engine: 'claude', configDir: CLAUDE_HOME, owner: 'bob' },
   { name: 'codex-b', engine: 'codex', codexHome: CODEX_HOME },
 ]
 
 const PRINCIPALS: Record<string, unknown> = {
   operator: { operator: true },
-  alice: { owner: 'alice' },
-  bob: { owner: 'bob' },
+  alice: { cwd: '/tmp' },
+  bob: { cwd: '/elsewhere' },
 }
 
 const fixture = gatewayFixture('wd-cut-identity-')
@@ -38,17 +37,14 @@ beforeAll(() => {
 })
 afterEach(fixture.cleanup)
 
-// Carries its owner and job meta the way the real runners do, and offers context_reset when the gateway wired it.
+// Carries its job meta the way the real runners do, and offers context_reset when the gateway wired it.
 class Engine extends EngineRunner {
-  #owner: string | undefined
-
   constructor(
     id: string,
     config: SessionRunnerConfig,
     readonly engine: ProfileEngine,
   ) {
     super(id, config)
-    this.#owner = config.owner
   }
 
   override info(): SessionInfo {
@@ -58,14 +54,9 @@ class Engine extends EngineRunner {
       capabilities: { ...ENGINE_CAPABILITIES[this.engine], resume: true },
       ...(this.config.model ? { model: this.config.model } : {}),
       ...(this.config.permissionMode ? { permissionMode: this.config.permissionMode } : {}),
-      ...(this.#owner ? { owner: this.#owner } : {}),
       ...(this.config.meta ? { meta: this.config.meta } : {}),
       ...(this.config.contextReset ? { agentContextReset: true as const } : {}),
     }
-  }
-
-  setOwner(owner: string | undefined): void {
-    this.#owner = owner
   }
 
   answer(): void {
@@ -77,8 +68,7 @@ type Hooks = {
   building?: (runner: Engine) => void
   creating?: (id: string | undefined) => Promise<void> | undefined
   options?: Partial<WorkerServerOptions>
-  owners?: boolean
-  owner?: string
+  principals?: boolean
   profiles?: ProfileInfo[]
   diagnostics?: unknown[]
 }
@@ -102,12 +92,11 @@ async function gateway(dir: string, hooks: Hooks = {}) {
     },
   })
   const server: WorkerServer = createWorkerServer({
-    ...(hooks.owners
+    ...(hooks.principals
       ? {
-          ...('owner' in hooks ? (hooks.owner === undefined ? {} : { owner: hooks.owner }) : { owner: 'alice' }),
           authenticate: (req) => PRINCIPALS[(req.headers.authorization ?? '').replace(/^Bearer /, '')] ?? null,
           authorizeSession: (principal, session) =>
-            (principal as { operator?: boolean }).operator === true || session.owner === (principal as { owner?: string }).owner,
+            (principal as { operator?: boolean }).operator === true || session.cwd === (principal as { cwd?: string }).cwd,
         }
       : { allowUnauthenticated: true }),
     allowedCwdRoots: ['/tmp'],
@@ -355,91 +344,7 @@ describe('cross-store identity', () => {
   })
 })
 
-describe('history under its frozen auth across an owner move', () => {
-  it('lets the old owner read its old conversation only, and the new owner the current one and its own past only', async () => {
-    const dir = await fixture.stateDir()
-    const { server, base, wsBase } = await gateway(dir, { owners: true })
-    const session = await createNamed(base, 'Atlas', { owner: 'alice' }, {}, 'operator')
-    const id = session.id
-    await settled(server, id)
-    expect((await call(base, `/sessions/${id}`, 'GET', undefined, { token: 'alice' })).status).toBe(200)
-    expect((await cut(base, id, 1, {}, 'operator')).status).toBe(200)
-    await settled(server, id)
-    expect((await call(base, `/agents/${id}`, 'PATCH', { owner: 'bob' }, { token: 'operator' })).status).toBe(200)
-    expect((await cut(base, id, 2, {}, 'operator')).status).toBe(200)
-    await settled(server, id)
-    expect((await server.records.get(id))?.conversations.map((entry) => [entry.n, entry.auth.owner])).toEqual([
-      [1, 'alice'],
-      [2, 'bob'],
-    ])
-
-    expect((await call(base, `/sessions/${id}`, 'GET', undefined, { token: 'alice' })).status).toBe(404)
-    expect((await call(base, `/sessions/${id}/conversations`, 'GET', undefined, { token: 'alice' })).body).toEqual({
-      history: [expect.objectContaining({ n: 1 })],
-    })
-    const old = await call(base, `/sessions/${id}/conversations/1`, 'GET', undefined, { token: 'alice' })
-    expect(old).toMatchObject({ status: 200, body: { info: { conversation: 1, owner: 'alice' } } })
-    expect(old.body.info.agent).toBeUndefined()
-    expect((await call(base, `/sessions/${id}/conversations/2`, 'GET', undefined, { token: 'alice' })).status).toBe(404)
-    expect((await cut(base, id, 3, {}, 'alice')).status).toBe(404)
-
-    expect((await call(base, `/sessions/${id}`, 'GET', undefined, { token: 'bob' })).status).toBe(200)
-    const forBob = await call(base, `/sessions/${id}/conversations`, 'GET', undefined, { token: 'bob' })
-    expect(forBob.body).toMatchObject({ conversation: 3, history: [expect.objectContaining({ n: 2 })] })
-    expect(forBob.body.history).toHaveLength(1)
-    expect((await call(base, `/sessions/${id}/conversations/1`, 'GET', undefined, { token: 'bob' })).status).toBe(404)
-    expect((await call(base, `/sessions/${id}/conversations/2`, 'GET', undefined, { token: 'bob' })).status).toBe(200)
-
-    const refusedUpgrade = await new Promise<number>((resolve) => {
-      const ws = new WebSocket(`${wsBase}/sessions/${id}/ws?conversation=1`, { headers: { authorization: 'Bearer bob' } })
-      ws.on('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0))
-      ws.on('open', () => resolve(101))
-    })
-    expect(refusedUpgrade).toBe(404)
-    const history = new WebSocket(`${wsBase}/sessions/${id}/ws?conversation=1`, { headers: { authorization: 'Bearer alice' } })
-    const frames = frameCollector(history)
-    expect(await frames.waitFor((frame) => frame.type === 'attached')).toMatchObject({ session: { conversation: 1, owner: 'alice' } })
-    history.close()
-  })
-
-  it('shows a past conversation with no owner as ownerless and unnamed after an owner, a rename and a reteam', async () => {
-    const dir = await fixture.stateDir()
-    const unowned = PROFILES.filter((profile) => profile.owner === undefined)
-    const first = await gateway(dir, { owners: true, owner: undefined, profiles: unowned })
-    const session = await createNamed(first.base, 'Atlas', {}, {}, 'operator')
-    const id = session.id
-    expect(session.owner).toBeUndefined()
-    await settled(first.server, id)
-    expect((await cut(first.base, id, 1, {}, 'operator')).status).toBe(200)
-    await settled(first.server, id)
-    await stop(first.server)
-
-    const { base, wsBase } = await gateway(dir, { owners: true, owner: undefined })
-    const lead = await createNamed(base, 'Lead', { owner: 'bob' }, { profile: 'claude-bob' }, 'operator')
-    expect((await call(base, `/agents/${id}`, 'PATCH', { owner: 'bob' }, { token: 'operator' })).status).toBe(200)
-    expect((await call(base, `/agents/${id}`, 'PATCH', { name: 'Renamed', lead: lead.id }, { token: 'operator' })).status).toBe(200)
-    const current = await call(base, `/sessions/${id}`, 'GET', undefined, { token: 'bob' })
-    expect(current.body.session).toMatchObject({
-      owner: 'bob',
-      agent: { name: 'Renamed', lead: lead.id },
-    })
-
-    const read = await call(base, `/sessions/${id}/conversations/1`, 'GET', undefined, { token: 'operator' })
-    expect(read.status).toBe(200)
-    expect(read.body.info).toMatchObject({ id, conversation: 1 })
-    expect(read.body.info).not.toHaveProperty('owner')
-    expect(read.body.info).not.toHaveProperty('agent')
-    expect((await call(base, `/sessions/${id}/conversations/1`, 'GET', undefined, { token: 'bob' })).status).toBe(404)
-
-    const ws = new WebSocket(`${wsBase}/sessions/${id}/ws?conversation=1`, { headers: { authorization: 'Bearer operator' } })
-    const frames = frameCollector(ws)
-    const attached = (await frames.waitFor((frame) => frame.type === 'attached')) as { session: SessionInfo }
-    ws.close()
-    expect(attached.session).toMatchObject({ id, conversation: 1 })
-    expect(attached.session).not.toHaveProperty('owner')
-    expect(attached.session).not.toHaveProperty('agent')
-  })
-
+describe('erasing a past conversation', () => {
   it('erases a past conversation for an operator: n kept as unavailable, the engine store never read again, n never reused', async () => {
     const dir = await fixture.stateDir()
     const reads: string[] = []
@@ -501,8 +406,8 @@ describe('history under its frozen auth across an owner move', () => {
 
   it('refuses an erase to anyone but an operator, with 404 for a reader who cannot see the conversation', async () => {
     const dir = await fixture.stateDir()
-    const { server, base } = await gateway(dir, { owners: true })
-    const session = await createNamed(base, 'Atlas', { owner: 'alice' }, {}, 'operator')
+    const { server, base } = await gateway(dir, { principals: true })
+    const session = await createNamed(base, 'Atlas', {}, {}, 'operator')
     await settled(server, session.id)
     expect((await cut(base, session.id, 1, {}, 'operator')).status).toBe(200)
     await settled(server, session.id)
@@ -791,180 +696,5 @@ describe('settings of the next conversation on every session', () => {
     const job = await createPlain(base, { meta: { jobId: 'j1' } })
     await settled(server, job)
     expect((await call(base, `/sessions/${job}`, 'PATCH', { config: { model: 'm2' } }, { generation: 1 })).status).toBe(409)
-  })
-})
-
-describe('owner authority on the record', () => {
-  it('puts a startup stamp on the record, so the stamped owner can see the session', async () => {
-    const dir = await fixture.stateDir()
-    const unowned = PROFILES.filter((profile) => profile.owner === undefined)
-    const first = await gateway(dir, { owners: true, owner: undefined, profiles: unowned })
-    const id = (await createNamed(first.base, 'Atlas', {}, {}, 'operator')).id
-    await settled(first.server, id)
-    await stop(first.server)
-    expect((await first.server.records.get(id))?.owner).toBeUndefined()
-
-    const { server, base } = await gateway(dir, { owners: true, owner: 'alice', profiles: unowned })
-    await eventually(async () => expect((await server.records.get(id))?.owner).toBe('alice'))
-    expect((await server.records.get(id))?.requested?.owner ?? 'alice').toBe('alice')
-    const seen = await call(base, `/sessions/${id}`, 'GET', undefined, { token: 'alice' })
-    expect(seen).toMatchObject({ status: 200, body: { session: { owner: 'alice' } } })
-  })
-
-  it('renames the owner on every copy the record holds, past conversations included', async () => {
-    const dir = await fixture.stateDir()
-    const { server, base } = await gateway(dir, { owners: true })
-    const id = (await createNamed(base, 'Atlas', { owner: 'alice' }, {}, 'operator')).id
-    await settled(server, id)
-    expect((await cut(base, id, 1, {}, 'operator')).status).toBe(200)
-    await settled(server, id)
-
-    const renamed = await call(base, '/owners/rename', 'POST', { from: 'alice', to: 'bob' }, { token: 'operator' })
-    expect(renamed).toMatchObject({ status: 200, body: { agents: 1, sessions: 1 } })
-    const record = (await server.records.get(id))!
-    expect(JSON.stringify(record)).not.toContain('"alice"')
-    expect(record.owner).toBe('bob')
-    expect(record.conversations.map((entry) => [entry.n, entry.auth.owner])).toEqual([[1, 'bob']])
-
-    expect((await call(base, `/sessions/${id}`, 'GET', undefined, { token: 'alice' })).status).toBe(404)
-    expect((await call(base, `/sessions/${id}`, 'GET', undefined, { token: 'bob' })).status).toBe(200)
-    expect((await call(base, `/sessions/${id}/conversations/1`, 'GET', undefined, { token: 'bob' })).status).toBe(200)
-    expect((await call(base, `/sessions/${id}/conversations/1`, 'GET', undefined, { token: 'alice' })).status).toBe(404)
-  })
-})
-
-describe('owner rename against a cut', () => {
-  it('waits for a cut whose successor is still starting, then renames its live runner and stored config too', async () => {
-    const dir = await fixture.stateDir()
-    const held = deferred()
-    let target = ''
-    let factoryPaused = false
-    const { server, base, built } = await gateway(dir, {
-      owners: true,
-      creating: (id) => {
-        if (id !== target || runnersOf(built, target).length !== 1) {
-          return undefined
-        }
-        factoryPaused = true
-        return held.promise
-      },
-    })
-    target = (await createNamed(base, 'Atlas', { owner: 'alice' }, {}, 'operator')).id
-    await settled(server, target)
-    const cutting = cut(base, target, 1, {}, 'operator')
-    await eventually(() => expect(factoryPaused).toBe(true))
-    const asked = lockAsked(server, target)
-    const renaming = call(base, '/owners/rename', 'POST', { from: 'alice', to: 'bob' }, { token: 'operator' })
-    await asked
-    held.resolve()
-    expect((await cutting).status).toBe(200)
-    expect((await renaming).status).toBe(200)
-    await settled(server, target)
-    expect(server.registry.get(target)?.info().owner).toBe('bob')
-    expect(server.parking.configOf(target)?.owner).toBe('bob')
-    await server.parking.flush()
-    expect(JSON.stringify(await server.records.get(target))).not.toContain('"alice"')
-    expect((await call(base, `/sessions/${target}`, 'GET', undefined, { token: 'bob' })).status).toBe(200)
-  })
-})
-
-async function indexOwner(base: string, id: string): Promise<string | undefined> {
-  return (await call(base, `/agents/${id}`, 'GET', undefined, { token: 'operator' })).body.agent?.owner
-}
-
-describe('owner rename moves every copy of one session in one locked step', () => {
-  it('leaves nothing under the old owner for a cut between the record pass and the parking pass', async () => {
-    const dir = await fixture.stateDir()
-    const { server, base } = await gateway(dir, { owners: true })
-    const id = (await createNamed(base, 'Atlas', { owner: 'alice' }, {}, 'operator')).id
-    await settled(server, id)
-    const parked = deferred()
-    const original = server.parking.renameOwner.bind(server.parking)
-    let reached = false
-    const spy = vi.spyOn(server.parking, 'renameOwner').mockImplementation(async (from, to) => {
-      reached = true
-      await parked.promise
-      return original(from, to)
-    })
-    const renaming = call(base, '/owners/rename', 'POST', { from: 'alice', to: 'bob' }, { token: 'operator' })
-    await eventually(() => expect(reached).toBe(true))
-    expect((await cut(base, id, 1, {}, 'operator')).status).toBe(200)
-    await settled(server, id)
-    parked.resolve()
-    expect((await renaming).status).toBe(200)
-    spy.mockRestore()
-    expect((await server.records.get(id))?.conversations.map((entry) => [entry.n, entry.auth.owner])).toEqual([[1, 'bob']])
-    expect((await call(base, `/sessions/${id}/conversations/1`, 'GET', undefined, { token: 'bob' })).status).toBe(200)
-  })
-
-  it('fences a dormant wake paused in its factory, so a cut before the parking pass never captures the old owner', async () => {
-    const dir = await fixture.stateDir()
-    const first = await gateway(dir, { owners: true })
-    const id = (await createNamed(first.base, 'Atlas', { owner: 'alice' }, {}, 'operator')).id
-    await settled(first.server, id)
-    await stop(first.server)
-
-    const wakeHeld = deferred()
-    let wakePaused = false
-    const { server, base, built } = await gateway(dir, {
-      owners: true,
-      creating: (target) => {
-        if (target !== id || runnersOf(built, id).length > 0) {
-          return undefined
-        }
-        wakePaused = true
-        return wakeHeld.promise
-      },
-    })
-    const waking = server.parking.ensureLive(id).catch(() => undefined)
-    await eventually(() => expect(wakePaused).toBe(true))
-    const parked = deferred()
-    const original = server.parking.renameOwner.bind(server.parking)
-    let reached = false
-    const spy = vi.spyOn(server.parking, 'renameOwner').mockImplementation(async (from, to) => {
-      reached = true
-      await parked.promise
-      return original(from, to)
-    })
-    const asked = lockAsked(server, id)
-    const renaming = call(base, '/owners/rename', 'POST', { from: 'alice', to: 'bob' }, { token: 'operator' })
-    await asked
-    wakeHeld.resolve()
-    await waking
-    await eventually(() => expect(reached).toBe(true))
-    expect(server.registry.get(id)?.info().owner).not.toBe('alice')
-    expect((await cut(base, id, 1, {}, 'operator')).status).toBe(200)
-    parked.resolve()
-    expect((await renaming).status).toBe(200)
-    spy.mockRestore()
-    await settled(server, id)
-    expect((await server.records.get(id))?.conversations.map((entry) => [entry.n, entry.auth.owner])).toEqual([[1, 'bob']])
-  })
-
-  it('puts the index row back on the new owner after an edit resynced it from the not yet renamed record', async () => {
-    const dir = await fixture.stateDir()
-    const { server, base } = await gateway(dir, { owners: true })
-    const id = (await createNamed(base, 'Atlas', { owner: 'alice' }, {}, 'operator')).id
-    await settled(server, id)
-    const listing = deferred()
-    const original = server.records.list.bind(server.records)
-    let reached = false
-    const spy = vi.spyOn(server.records, 'list').mockImplementation(async () => {
-      if (!reached) {
-        reached = true
-        await listing.promise
-      }
-      return original()
-    })
-    const renaming = call(base, '/owners/rename', 'POST', { from: 'alice', to: 'bob' }, { token: 'operator' })
-    await eventually(() => expect(reached).toBe(true))
-    expect(await indexOwner(base, id)).toBe('bob')
-    expect((await call(base, `/agents/${id}`, 'PATCH', { config: { model: 'm2' } }, { token: 'operator' })).status).toBe(200)
-    expect(await indexOwner(base, id)).toBe('alice')
-    listing.resolve()
-    expect((await renaming).status).toBe(200)
-    spy.mockRestore()
-    expect(await indexOwner(base, id)).toBe('bob')
-    expect((await call(base, `/sessions/${id}`, 'GET', undefined, { token: 'bob' })).body.session).toMatchObject({ owner: 'bob' })
   })
 })

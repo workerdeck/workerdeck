@@ -1,4 +1,4 @@
-import { OWNER_NAME, type ContextReading, type ProfileEngine, type SessionStatus } from '@workerdeck/protocol'
+import type { ContextReading, ProfileEngine, SessionStatus } from '@workerdeck/protocol'
 
 export const RELAY_WIRE_VERSION = 2
 
@@ -11,7 +11,7 @@ export type RelayOp = (typeof RELAY_ALL_OPS)[number]
 export const RELAY_FEATURES = ['teams'] as const
 export type RelayFeature = (typeof RELAY_FEATURES)[number]
 
-export const RELAY_OWNER_NAME = OWNER_NAME
+export const RELAY_OWNER_NAME = /^[a-z0-9-]{1,32}$/
 
 export const RELAY_CLOSE = {
   badHello: 4400,

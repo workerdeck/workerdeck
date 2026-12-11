@@ -3,7 +3,6 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { AVATAR_SEED_MAX } from '@workerdeck/core'
 import {
   agentFaceError,
-  isOwnerName,
   mergeAgentFace,
   rollFace,
   type AgentFace,
@@ -17,7 +16,9 @@ import {
   type UpdateAgentRequest,
 } from '@workerdeck/protocol'
 import type { ServerContext } from '../context.ts'
+import { RELAY_OWNER_NAME } from '@workerdeck/relay-client'
 import { fail, json, readJsonBody, requireMethod } from '../lib/http.ts'
+import { refuseRemovedFields } from '../lib/removed-fields.ts'
 import type { AuthContext } from '../services/auth.ts'
 import { isAgentRefusal, type AgentRefusal } from '../services/agents.ts'
 import type { StoredAgent } from '../services/agent-store.ts'
@@ -34,7 +35,7 @@ import {
 import { conversationGuard, expectedGenerationOf } from './conversations.ts'
 import { sessionInfoOf } from './session-lookup.ts'
 
-const CREATE_FIELDS = new Set<string>(['name', 'config', 'prompt', 'lead', 'owner', 'sharing', 'crossOwner'] satisfies (keyof CreateAgentRequest)[])
+const CREATE_FIELDS = new Set<string>(['name', 'config', 'prompt', 'lead'] satisfies (keyof CreateAgentRequest)[])
 
 export async function handleAgents(
   ctx: ServerContext,
@@ -123,6 +124,7 @@ async function createAgent(ctx: ServerContext, req: IncomingMessage, res: Server
   if (!isRecord(body)) {
     fail(400, 'request body must be a JSON object')
   }
+  refuseRemovedFields(body)
   const unknown = Object.keys(body).filter((key) => !CREATE_FIELDS.has(key))
   if (unknown.length > 0) {
     fail(400, `unsupported field${unknown.length === 1 ? '' : 's'}: ${unknown.join(', ')}`)
@@ -145,7 +147,7 @@ async function remoteMembers(ctx: ServerContext, req: IncomingMessage, res: Serv
     if (!isRecord(body) || typeof body.agent !== 'string') {
       fail(400, 'agent must be an agent id on another gateway (gateway:agentId)')
     }
-    if (body.owner !== undefined && !isOwnerName(body.owner)) {
+    if (body.owner !== undefined && !RELAY_OWNER_NAME.test(body.owner)) {
       fail(400, 'owner must be 1 to 32 lowercase letters, digits or dashes')
     }
     outcome = await teams.invite(lead, body.agent, body.owner)

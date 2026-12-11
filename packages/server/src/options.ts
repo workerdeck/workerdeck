@@ -10,7 +10,6 @@ import type {
   ProfileEngine,
   ProfileInfo,
   SessionInfo,
-  Sharing,
 } from '@workerdeck/protocol'
 import type { AccountOptions } from './services/accounts.ts'
 import type { AttachedClients } from './services/attached-clients.ts'
@@ -106,9 +105,6 @@ export type WorkerServerOptions = {
   peers?: PeerServiceOptions
   // Dial out to a `workerdeck relay` so sessions can reach peers on other gateways. Needs `peers` on.
   relay?: RelayLinkOptions
-  // Whom sessions answer to when their profile names no owner (the unnamed profile included). With several owners
-  // across the profiles and no default here, a session whose profile names none is refused.
-  owner?: string
   notifications?: SessionNotificationOptions
   // Stop a live session's engine child after it has sat idle with no client attached this long; 0 or omitted: never.
   engineSleepAfterMs?: number
@@ -117,10 +113,6 @@ export type WorkerServerOptions = {
   goalConfirmWaitMs?: number
   // The same for an agent's session when the agent sets no `sleepAfterMs` of its own; omitted: 15 minutes, 0: never.
   agentSleepAfterMs?: number
-  // Private or shared with other owners' shared agents (a card in their lists and messages, no more). `default` is what
-  // a new agent gets when neither its request nor its profile's `defaults.sharing` says; `allowShared: false` refuses
-  // sharing and stops publishing agents stored as shared, without rewriting them.
-  agentSharing?: { default?: Sharing; allowShared?: boolean }
   // The `context_reset` tool: an agent clears its own conversation between turns and continues from a prompt it wrote.
   // Available unless `false`; a session gets it from its request, then its profile's `defaults`, then `default` here.
   agentContextReset?: false | AgentContextResetOptions

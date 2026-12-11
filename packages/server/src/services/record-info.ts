@@ -25,7 +25,6 @@ export function recordInfo(ctx: ServerContext, record: SessionRecord, status: Se
     lastSeq: 0,
     conversation: record.conversation,
     pendingPermissionCount: 0,
-    ...(record.owner ? { owner: record.owner } : {}),
     ...(record.scope ? { scope: record.scope } : {}),
     ...(last?.title ? { title: last.title } : {}),
     ...(record.failure && record.closedAt === undefined ? { failure: record.failure } : {}),

@@ -512,25 +512,24 @@ describe('review probes', () => {
     expect((JSON.parse(await readFile(join(dir, 'agents.json'), 'utf8')) as StoredAgent[]).find((row) => row.id === id)?.config.model).toBe('new')
   })
 
-  it('moves an owner into every config a rebuild or a cut reads, kept through wake, cut and restart', async () => {
+  it('refuses owner, sharing and crossOwner on every create and edit door with a reason, writing nothing', async () => {
     const dir = await fixture.stateDir()
-    const owned = { profiles: [...PROFILES.map((profile) => ({ ...profile, owner: 'alice' })), { name: 'claude-b', engine: 'claude' as const, configDir: '/tmp', owner: 'bob' }] }
-    const first = await gateway(dir, { options: owned })
-    const session = await createNamed(first.base, 'Wren')
-    await settled(first.server, session.id)
-    expect((await call(first.base, `/agents/${session.id}`, 'PATCH', { owner: 'bob' })).status).toBe(200)
-    const record = (await first.server.records.get(session.id))!
-    expect([record.owner, record.requested?.owner, record.running?.owner]).toEqual(['bob', 'bob', 'bob'])
-    await stop(first.server)
-
-    const second = await gateway(dir, { options: owned })
-    const woken = await second.server.parking.ensureLive(session.id)
-    expect((woken as unknown as { config: SessionRunnerConfig }).config.owner).toBe('bob')
-    await settled(second.server, session.id)
-    expect((await call(second.base, `/sessions/${session.id}/conversations`, 'POST', { expectedGeneration: 1 })).status).toBe(200)
-    await settled(second.server, session.id)
-    expect(second.built.at(-1)!.config.owner).toBe('bob')
-    expect((await second.server.records.get(session.id))?.owner).toBe('bob')
+    const { server, base } = await gateway(dir)
+    const session = await createNamed(base, 'Wren')
+    const removed = /owners and agent sharing were removed in WorkerDeck 5\.0/
+    const refusals = [
+      await call(base, '/agents', 'POST', { name: 'Atlas', config: { cwd: '/tmp' }, owner: 'alice' }),
+      await call(base, '/agents', 'POST', { name: 'Atlas', config: { cwd: '/tmp' }, sharing: 'shared', crossOwner: true }),
+      await call(base, '/sessions', 'POST', { cwd: '/tmp', agent: { name: 'Atlas', sharing: 'private' } }),
+      await call(base, `/agents/${session.id}`, 'PATCH', { owner: 'bob' }, 1),
+      await call(base, `/sessions/${session.id}`, 'PATCH', { agent: { crossOwner: true } }, 1),
+    ]
+    for (const refused of refusals) {
+      expect(refused.status).toBe(400)
+      expect(refused.body.error).toMatch(removed)
+    }
+    expect(refusals[1]!.body.error).toMatch(/^sharing, crossOwner:/)
+    expect((await call(base, '/agents')).body.agents.map((agent: { name: string }) => agent.name)).toEqual(['Wren'])
   })
 })
 
