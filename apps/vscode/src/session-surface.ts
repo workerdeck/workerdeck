@@ -1,6 +1,6 @@
 import * as vscode from 'vscode'
 import type { CatchUpFrom, PermissionMode, SessionRow } from '@workerdeck/protocol'
-import { resolvePosix } from '@workerdeck/protocol'
+import { AGENT_CREATE_TOOL, resolvePosix } from '@workerdeck/protocol'
 import type { SessionVitals, SessionSurfacePanel } from '@workerdeck/ui'
 import type { GatewayHost, HostStore } from './hosts.ts'
 import { apiUrl } from './hosts.ts'
@@ -323,7 +323,11 @@ export abstract class SessionSurface<V extends WebviewSurface> extends WebviewHo
     }
     let frame: {
       type?: string
-      event?: { type?: string; byPolicy?: boolean; request?: { id?: string; toolName?: string; title?: string } }
+      event?: {
+        type?: string
+        byPolicy?: boolean
+        request?: { id?: string; toolName?: string; title?: string; input?: { name?: unknown } }
+      }
     }
     try {
       frame = JSON.parse(text)
@@ -338,8 +342,14 @@ export abstract class SessionSurface<V extends WebviewSurface> extends WebviewHo
     if (!requestId) {
       return
     }
-    const title = `WorkerDeck (${session.host.name}): ${request?.title ?? `wants to run ${request?.toolName ?? 'a tool'}`}`
-    void vscode.window.showWarningMessage(title, 'Approve', 'Deny', 'Open').then(async (choice) => {
+    // An agent_create card is approved where its profile, permission mode and prompt are on screen, never from a toast.
+    const creates = request?.toolName === AGENT_CREATE_TOOL || request?.toolName?.endsWith(`__${AGENT_CREATE_TOOL}`) === true
+    const asked = creates
+      ? `wants to create agent ${typeof request?.input?.name === 'string' ? request.input.name : ''}`.trimEnd()
+      : (request?.title ?? `wants to run ${request?.toolName ?? 'a tool'}`)
+    const title = `WorkerDeck (${session.host.name}): ${asked}`
+    const choices = creates ? ['Open', 'Deny'] : ['Approve', 'Deny', 'Open']
+    void vscode.window.showWarningMessage(title, ...choices).then(async (choice) => {
       if (!choice) {
         return
       }

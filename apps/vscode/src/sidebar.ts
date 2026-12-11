@@ -489,6 +489,13 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
           run: () => this.#expose(hostId, info),
         }
       }
+      case 'keepAgent': {
+        return {
+          label: '$(bookmark) Keep agent',
+          detail: `Keep ${agent?.name ?? 'the agent'} after it reports back, instead of retiring it`,
+          run: () => this.#agentCall(hostId, 'could not keep the agent', (client) => client.updateAgent(agent!.id, { temporary: false })),
+        }
+      }
       case 'editSettings': {
         return {
           label: '$(settings-gear) Edit settings',

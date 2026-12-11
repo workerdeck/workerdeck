@@ -547,6 +547,12 @@
         "icon": "$(broadcast)"
       },
       {
+        "command": "workerdeck.session.keepAgent",
+        "title": "Keep Agent",
+        "category": "WorkerDeck",
+        "icon": "$(bookmark)"
+      },
+      {
         "command": "workerdeck.session.editSettings",
         "title": "Edit Settings",
         "category": "WorkerDeck",
@@ -910,6 +916,10 @@
           "when": "false"
         },
         {
+          "command": "workerdeck.session.keepAgent",
+          "when": "false"
+        },
+        {
           "command": "workerdeck.session.editSettings",
           "when": "false"
         },
@@ -1078,6 +1088,11 @@
           "command": "workerdeck.session.changeAvatar",
           "when": "webviewId == 'workerdeck.sessions' && webviewSection == 'session' && wd_changeAvatar",
           "group": "4_agent@2"
+        },
+        {
+          "command": "workerdeck.session.keepAgent",
+          "when": "webviewId == 'workerdeck.sessions' && webviewSection == 'session' && wd_keepAgent",
+          "group": "4_agent@1"
         },
         {
           "command": "workerdeck.session.editSettings",
