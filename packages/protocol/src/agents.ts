@@ -10,6 +10,7 @@ export type AgentRef = {
   team?: string
   leads?: true
   order?: number
+  exposure?: Exposure
   // Which conversation the agent is on, from 1: each restart ("New conversation") starts the next one.
   conversation?: number
 }
@@ -19,6 +20,30 @@ export type InstructionScope = (typeof INSTRUCTION_SCOPES)[number]
 
 export function isInstructionScope(value: unknown): value is InstructionScope {
   return value === 'ancestors' || value === 'cwd'
+}
+
+// How far an agent reaches across paired gateways: `peek` lets peers there list and read it, `full` also lets them
+// message it. Teammates reach each other whatever this says. Absent means `off`.
+export const EXPOSURES = ['off', 'peek', 'full'] as const
+export type Exposure = (typeof EXPOSURES)[number]
+
+export function isExposure(value: unknown): value is Exposure {
+  return value === 'off' || value === 'peek' || value === 'full'
+}
+
+export const EXPOSURE_LABELS: Record<Exposure, { label: string; hint: string }> = {
+  off: { label: 'Not exposed', hint: 'Only this gateway and its teammates reach the agent' },
+  peek: { label: 'Peek', hint: 'Paired gateways can list and read the agent' },
+  full: { label: 'Full', hint: 'Paired gateways can list, read and message the agent' },
+}
+
+// Exposing an agent that runs without asking lets another gateway's peers drive it unattended.
+export function exposureNeedsConfirm(exposure: Exposure, permissionMode: PermissionMode | undefined): boolean {
+  return exposure === 'full' && (permissionMode === 'bypassPermissions' || permissionMode === 'dontAsk')
+}
+
+export function exposureConfirmText(name: string): string {
+  return `${name} runs without asking for permission. Exposing it fully lets agents on paired gateways message it and have it act unattended.`
 }
 
 export type AgentConfig = {
@@ -67,6 +92,7 @@ export type AgentInfo = {
   config: AgentConfig
   lead?: string
   order?: number
+  exposure?: Exposure
   remoteLead?: RemoteLead
   remoteMembers?: RemoteMember[]
 }
@@ -96,6 +122,7 @@ export type UpdateAgentRequest = {
   config?: AgentConfigPatch
   lead?: string | null
   order?: number
+  exposure?: Exposure
 }
 
 export type RetireAgentRequest = { members?: 'release' | 'retire'; expectedGeneration: number }
@@ -125,6 +152,9 @@ export function agentRef(agent: AgentInfo, team: { leadName?: string; leadGatewa
   }
   if (agent.order !== undefined) {
     ref.order = agent.order
+  }
+  if (agent.exposure !== undefined && agent.exposure !== 'off') {
+    ref.exposure = agent.exposure
   }
   return ref
 }

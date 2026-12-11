@@ -13,6 +13,9 @@ import {
   type SessionTask,
   type StatusLabelInput,
   errorMessage,
+  exposureNeedsConfirm,
+  type AgentRef,
+  type Exposure,
 } from '@workerdeck/protocol'
 import {
   runTeamMove,
@@ -55,6 +58,7 @@ import { NewAgentDialog } from '@/components/NewAgentDialog.tsx'
 import { NewProjectDialog } from '@/components/NewProjectDialog.tsx'
 import { ConversationsDialog, PastAgentsDialog, type ConversationsTarget } from '@/components/ConversationsDialog.tsx'
 import { DeleteAgentDialog, type DeleteAgentTarget } from '@/components/DeleteAgentDialog.tsx'
+import { ExposeAgentDialog } from '@/components/ExposeAgentDialog.tsx'
 import { SessionCardMenu, teamLeads, teamMembers, type CardAction } from './SessionCardMenu.tsx'
 import { SidebarBody, SidebarFrame } from './SidebarFrame.tsx'
 import { clientFor, hostById, primaryHost } from '@/lib/hosts.ts'
@@ -95,6 +99,7 @@ export function SessionsSidebar() {
   const [goalFor, setGoalFor] = useState<SessionRow>()
   const [avatarFor, setAvatarFor] = useState<SessionRow>()
   const [deleting, setDeleting] = useState<DeleteAgentTarget>()
+  const [exposing, setExposing] = useState<{ row: SessionRow; agent: AgentRef }>()
   const [conversationsOf, setConversationsOf] = useState<ConversationsTarget>()
   const discard = useDiscardConfirmation()
   const [pastAgents, setPastAgents] = useState(false)
@@ -310,6 +315,9 @@ export function SessionsSidebar() {
       .finally(() => void refresh())
   }
 
+  const exposeAgent = (row: SessionRow, agent: AgentRef, exposure: Exposure) =>
+    agentCall(row, 'Could not change the exposure', (client) => client.updateAgent(agent.id, { exposure }))
+
   const onCardAction = (row: SessionRow, action: CardAction) => {
     const agent = row.info.agent
     switch (action.kind) {
@@ -323,6 +331,16 @@ export function SessionsSidebar() {
       }
       case 'avatar': {
         setAvatarFor(row)
+        break
+      }
+      case 'expose': {
+        if (agent && (agent.exposure ?? 'off') !== action.exposure) {
+          if (exposureNeedsConfirm(action.exposure, row.info.permissionMode)) {
+            setExposing({ row, agent })
+          } else {
+            exposeAgent(row, agent, action.exposure)
+          }
+        }
         break
       }
       case 'set-goal': {
@@ -621,6 +639,11 @@ export function SessionsSidebar() {
       />
 
       {discard.dialog}
+      <ExposeAgentDialog
+        name={exposing?.agent.name}
+        onClose={() => setExposing(undefined)}
+        onConfirm={() => exposing && exposeAgent(exposing.row, exposing.agent, 'full')}
+      />
       <DeleteAgentDialog target={deleting} onClose={() => setDeleting(undefined)} onDeleted={() => void refresh()} />
 
       <ConversationsDialog

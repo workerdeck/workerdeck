@@ -526,6 +526,12 @@
         "icon": "$(smiley)"
       },
       {
+        "command": "workerdeck.session.expose",
+        "title": "Paired Gateways...",
+        "category": "WorkerDeck",
+        "icon": "$(broadcast)"
+      },
+      {
         "command": "workerdeck.session.editSettings",
         "title": "Edit Settings",
         "category": "WorkerDeck",
@@ -873,6 +879,10 @@
           "when": "false"
         },
         {
+          "command": "workerdeck.session.expose",
+          "when": "false"
+        },
+        {
           "command": "workerdeck.session.editSettings",
           "when": "false"
         },
@@ -1031,6 +1041,11 @@
           "command": "workerdeck.session.editSettings",
           "when": "webviewId == 'workerdeck.sessions' && webviewSection == 'session' && wd_editSettings",
           "group": "4_agent@3"
+        },
+        {
+          "command": "workerdeck.session.expose",
+          "when": "webviewId == 'workerdeck.sessions' && webviewSection == 'session' && wd_expose",
+          "group": "4_agent@4"
         },
         {
           "command": "workerdeck.session.addToTeam",

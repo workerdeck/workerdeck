@@ -113,6 +113,7 @@ export type SessionCardAction =
   | 'addToTeam'
   | 'dissolveTeam'
   | 'changeAvatar'
+  | 'expose'
 
 export function sessionCardActions(
   info: Pick<SessionInfo, 'agent' | 'capabilities' | 'goal' | 'status' | 'engineAsleep' | 'sdkSessionId'>,
@@ -148,6 +149,7 @@ export function sessionCardActions(
   }
   if (agent) {
     actions.add('changeAvatar')
+    actions.add('expose')
   }
   return actions
 }

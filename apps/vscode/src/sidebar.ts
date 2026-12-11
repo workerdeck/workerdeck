@@ -16,6 +16,10 @@ import {
   splitArchivedProjects,
   type SessionInfo,
   type StatusLabelInput,
+  EXPOSURE_LABELS,
+  EXPOSURES,
+  exposureConfirmText,
+  exposureNeedsConfirm,
 } from '@workerdeck/protocol'
 import * as vscode from 'vscode'
 import { agentFileUri } from './agent-settings.ts'
@@ -472,6 +476,14 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
           run: () => this.#changeAvatar(hostId, sessionId),
         }
       }
+      case 'expose': {
+        const current = agent?.exposure ?? 'off'
+        return {
+          label: '$(broadcast) Paired gateways…',
+          detail: `How far ${agent?.name ?? 'the agent'} reaches across paired gateways: ${EXPOSURE_LABELS[current].label}`,
+          run: () => this.#expose(hostId, info),
+        }
+      }
       case 'editSettings': {
         return {
           label: '$(settings-gear) Edit settings',
@@ -627,6 +639,32 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
     await this.#agentCall(hostId, 'could not delete the agent', (client) =>
       client.retireAgent(agent.id, { expectedGeneration: info.conversation ?? 1 }),
     )
+  }
+
+  async #expose(hostId: string, info: SessionInfo): Promise<void> {
+    const agent = info.agent
+    if (!agent) {
+      return
+    }
+    const current = agent.exposure ?? 'off'
+    const picked = await vscode.window.showQuickPick(
+      EXPOSURES.map((exposure) => ({
+        label: `${exposure === current ? '$(check) ' : ''}${EXPOSURE_LABELS[exposure].label}`,
+        detail: EXPOSURE_LABELS[exposure].hint,
+        exposure,
+      })),
+      { title: `Expose ${agent.name} to paired gateways` },
+    )
+    if (!picked || picked.exposure === current) {
+      return
+    }
+    if (exposureNeedsConfirm(picked.exposure, info.permissionMode)) {
+      const sure = await vscode.window.showWarningMessage(`Expose ${agent.name} fully?`, { modal: true, detail: exposureConfirmText(agent.name) }, 'Expose fully')
+      if (sure !== 'Expose fully') {
+        return
+      }
+    }
+    await this.#agentCall(hostId, 'could not change the exposure', (client) => client.updateAgent(agent.id, { exposure: picked.exposure }))
   }
 
   // The editor draws the faces, so it lives in this webview; a request before the view has booted waits for `onReady`.

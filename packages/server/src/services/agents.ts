@@ -2,7 +2,9 @@ import { createHash, randomUUID } from 'node:crypto'
 import {
   AGENT_SLEEP_AFTER_MS_DEFAULT,
   agentRef,
+  EXPOSURES,
   INSTRUCTION_SCOPES,
+  isExposure,
   isInstructionScope,
   projectSwatch,
   rollFace,
@@ -651,6 +653,16 @@ export class AgentService {
         }
         next.lead = leadId
         delete next.remoteLead
+      }
+    }
+    if (patch.exposure !== undefined) {
+      if (!isExposure(patch.exposure)) {
+        return { status: 400, error: `exposure must be one of ${EXPOSURES.join(', ')}` }
+      }
+      if (patch.exposure === 'off') {
+        delete next.exposure
+      } else {
+        next.exposure = patch.exposure
       }
     }
     if (patch.order !== undefined) {

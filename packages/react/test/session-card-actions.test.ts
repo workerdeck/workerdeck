@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { sessionCardActions, type SessionInfo } from '@workerdeck/protocol'
+import { agentRef, exposureNeedsConfirm, sessionCardActions, type SessionInfo } from '@workerdeck/protocol'
 
 type Card = Parameters<typeof sessionCardActions>[0]
 
@@ -33,5 +33,22 @@ describe('sessionCardActions', () => {
     const lead = { id: 'a', name: 'A', leads: true } as SessionInfo['agent']
     const l = sessionCardActions(card({ agent: lead }), true)
     expect(l.has('dissolveTeam') && !l.has('addToTeam') && l.has('changeAvatar')).toBe(true)
+    expect(m.has('expose') && l.has('expose')).toBe(true)
+    expect(sessionCardActions(card({}), true).has('expose')).toBe(false)
+  })
+})
+
+describe('exposure', () => {
+  it('asks before a full exposure of an agent that runs without asking', () => {
+    expect(exposureNeedsConfirm('full', 'bypassPermissions')).toBe(true)
+    expect(exposureNeedsConfirm('full', 'dontAsk')).toBe(true)
+    expect(exposureNeedsConfirm('full', 'default')).toBe(false)
+    expect(exposureNeedsConfirm('peek', 'bypassPermissions')).toBe(false)
+  })
+
+  it('carries a set exposure on the agent ref, never off', () => {
+    const base = { id: 'a', name: 'A', createdAt: 0, updatedAt: 0, config: {} }
+    expect(agentRef({ ...base, exposure: 'peek' }).exposure).toBe('peek')
+    expect(agentRef({ ...base, exposure: 'off' }).exposure).toBeUndefined()
   })
 })

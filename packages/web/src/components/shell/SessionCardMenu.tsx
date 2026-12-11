@@ -1,13 +1,17 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import {
+  EXPOSURE_LABELS,
+  EXPOSURES,
   NEW_CONVERSATION_HINT,
   newConversationGate,
   sessionCardActions,
+  type Exposure,
   type SessionRow,
 } from '@workerdeck/protocol'
 import { MenuItem, MenuSeparator, cn, type ConversationRecovery } from '@workerdeck/ui'
 import {
   BedDouble,
+  Check,
   CircleOff,
   History,
   LogOut,
@@ -32,6 +36,7 @@ export type CardAction =
   | { kind: 'clear-goal' }
   | { kind: 'pause-goal'; paused: boolean }
   | { kind: 'avatar' }
+  | { kind: 'expose'; exposure: Exposure }
   | { kind: 'sleep' }
   | { kind: 'close' }
   | { kind: 'join'; lead: SessionRow }
@@ -146,6 +151,22 @@ export function SessionCardMenu({
         <Item icon={<Ungroup />} onClick={() => onAction({ kind: 'dissolve' })}>
           Dissolve team
         </Item>
+      ) : null}
+      {card.has('expose') ? (
+        <>
+          <MenuSeparator />
+          <div className="px-2 pt-1.5 pb-1 text-label text-fg-4">Paired gateways</div>
+          {EXPOSURES.map((exposure) => (
+            <Item
+              key={exposure}
+              icon={(agent?.exposure ?? 'off') === exposure ? <Check /> : <span className="size-3.5" />}
+              title={EXPOSURE_LABELS[exposure].hint}
+              onClick={() => onAction({ kind: 'expose', exposure })}
+            >
+              {EXPOSURE_LABELS[exposure].label}
+            </Item>
+          ))}
+        </>
       ) : null}
       <MenuSeparator />
       {card.has('newConversation') ? (

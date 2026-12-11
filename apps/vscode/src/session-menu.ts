@@ -16,6 +16,7 @@ export const SESSION_ACTIONS = [
   'dissolveTeam',
   'changeAvatar',
   'editSettings',
+  'expose',
   'conversations',
   'deleteAgent',
   'delete',

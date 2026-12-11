@@ -2135,9 +2135,13 @@ an `unconfirmed_input` refusal into a confirmed `discardAndCut` and asks again o
 `SessionPanel`'s typed `/clear` stays a socket command (it queues for idle); a refusal there is plain protocol-error
 text, never inferred into a REST cut, because a `protocol_error` frame names no command and a guess could cut a
 later conversation.
-Which state-dependent items a card menu offers (goal, new conversation, sleep, team, avatar) is one
+Which state-dependent items a card menu offers (goal, new conversation, sleep, team, avatar, exposure) is one
 protocol rule, `sessionCardActions(info, hasLeads)`; the web `SessionCardMenu` and VS Code's `sessionActions` add
 their own surface items around it and never re-derive a condition.
+**Exposure** (`AgentInfo.exposure`, `off | peek | full`, absent means off; `AgentRef.exposure` carries it only when
+set) says how far an agent reaches across paired gateways. Only agents carry it (scoped callers never reach
+`/agents`). Clients ask before `full` on a `bypassPermissions` or `dontAsk` agent (`exposureNeedsConfirm`); the
+gateway does not. Inside one gateway it changes nothing.
 **Sleep** in a card menu is gated by `canSleep`: the row's
 `capabilities.engineSleep` is true, and the session is `idle` and not already asleep. It is a REST
 call (`sleepSession`), so it needs no borrowed socket. An asleep card
