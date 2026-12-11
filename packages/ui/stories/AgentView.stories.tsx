@@ -340,3 +340,30 @@ export const Default: Story = {
     affordances: true,
   },
 }
+
+const emptyState: TranscriptState = { ...state, items: [], status: 'idle', cwd: '/Users/me/projects/shop' }
+
+export const Empty: Story = {
+  render: (args) => (
+    <AgentViewShell fontSize={args.fontSize}>
+      <Transcript state={emptyState} fontSize={args.fontSize} canBrowseFiles />
+    </AgentViewShell>
+  ),
+  args: { fontSize: undefined },
+}
+
+export const AfterReset: Story = {
+  render: (args) => (
+    <AgentViewShell fontSize={args.fontSize}>
+      <Transcript
+        state={{
+          ...emptyState,
+          items: [{ kind: 'notice', id: 'reset-1', level: 'info', text: 'The agent cleared its context: reset by its lead Atlas' }],
+        }}
+        fontSize={args.fontSize}
+        canBrowseFiles
+      />
+    </AgentViewShell>
+  ),
+  args: { fontSize: undefined },
+}

@@ -429,7 +429,7 @@ describe('peer service: reset', () => {
   it('schedules a lead\'s reset of its own member, and hands the prompt over as a peer message once the cut ran', async () => {
     const { service, requests, runners } = resetRig()
     expect(await service.reset('lead', 'm1', { prompt: 'start on @NEXT.md' })).toEqual({ scheduled: true, sessionId: 'm1', name: 'Pip' })
-    expect(requests).toMatchObject([{ sessionId: 'm1', reason: 'reset by its lead Atlas (lead)' }])
+    expect(requests).toMatchObject([{ sessionId: 'm1', reason: 'reset by its lead Atlas' }])
     expect(runners.m1!.sent).toEqual([])
     requests[0]!.done!()
     await eventually(() => expect(runners.m1!.sent).toHaveLength(1))

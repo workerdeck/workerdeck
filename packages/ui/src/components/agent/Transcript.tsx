@@ -137,6 +137,7 @@ export function Transcript({
     [state.items, frame],
   )
   const runStartedAt = useRunStart(state.status)
+  const resetNotice = !frame && emptyState === undefined ? freshResetNotice(items) : undefined
   const boundary = !frame && catchUp && catchUp.from > 0 && catchUp.from < state.items.length ? catchUp.from : undefined
   const recap = useMemo(() => (boundary === undefined ? undefined : recapLine(summarizeSince(state, boundary))), [state, boundary])
   const brief = useMemo(
@@ -169,7 +170,7 @@ export function Transcript({
                   frameTask === undefined && !replaying ? (
                     <div className="term-row text-fg-4">This sub-agent's work is not in this transcript.</div>
                   ) : null
-                ) : items.length === 0 && state.status !== 'starting' ? (
+                ) : (items.length === 0 || resetNotice !== undefined) && state.status !== 'starting' ? (
                   emptyState !== undefined ? (
                     emptyState
                   ) : (
@@ -178,10 +179,11 @@ export function Transcript({
                       hasCommands={!!state.commands?.length}
                       hasSkills={!!state.skills?.some((s) => s.enabled)}
                       canBrowseFiles={canBrowseFiles}
+                      notice={resetNotice}
                     />
                   )
                 ) : null}
-                {frame && frameTask === undefined && !replaying ? null : (
+                {(frame && frameTask === undefined && !replaying) || resetNotice !== undefined ? null : (
                   <TranscriptRows
                     rows={rows}
                     boundary={boundary}
@@ -249,4 +251,9 @@ export interface TerminalTranscriptProps {
 
 export function TerminalTranscript(props: TerminalTranscriptProps) {
   return <Transcript {...props} />
+}
+
+function freshResetNotice(items: TranscriptState['items']): string | undefined {
+  const only = items.length === 1 ? items[0] : undefined
+  return only?.kind === 'notice' && only.id.startsWith('reset-') ? only.text : undefined
 }

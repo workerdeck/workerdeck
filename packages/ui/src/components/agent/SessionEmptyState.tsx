@@ -5,12 +5,13 @@ export interface SessionEmptyStateProps {
   hasCommands?: boolean
   hasSkills?: boolean
   canBrowseFiles?: boolean
+  notice?: string
   className?: string
 }
 
 const LOGO = ['█ █ █ █▀▀▄', '█ █ █ █  █', '▀▄▀▄▀ █▄▄▀']
 
-export function SessionEmptyState({ cwd, hasCommands, hasSkills, canBrowseFiles, className }: SessionEmptyStateProps) {
+export function SessionEmptyState({ cwd, hasCommands, hasSkills, canBrowseFiles, notice, className }: SessionEmptyStateProps) {
   const hints = [
     { key: '›', text: 'tell the agent what to do' },
     ...(hasCommands ? [{ key: '/', text: 'slash commands' }] : []),
@@ -28,6 +29,12 @@ export function SessionEmptyState({ cwd, hasCommands, hasSkills, canBrowseFiles,
           {cwd ? <span className="truncate text-fg-4">{cwd}</span> : null}
         </div>
       </div>
+      {notice ? (
+        <div className="flex gap-[1ch] text-fg-3">
+          <span className="text-fg-4">↺</span>
+          <span>{notice}</span>
+        </div>
+      ) : null}
       <ul className="flex flex-col text-fg-3">
         {hints.map((hint) => (
           <li key={hint.key} className="flex gap-[1ch]">
