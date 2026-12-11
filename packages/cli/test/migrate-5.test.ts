@@ -26,7 +26,9 @@ function state(): string {
   return dir
 }
 
-const read = (path: string) => JSON.parse(readFileSync(path, 'utf8')) as unknown
+function read(path: string): unknown {
+  return JSON.parse(readFileSync(path, 'utf8')) as unknown
+}
 
 describe('migrateStateTo5', () => {
   it('backs up, drops owners, sharing and cross-gateway links, bumps versions, and runs once', () => {
