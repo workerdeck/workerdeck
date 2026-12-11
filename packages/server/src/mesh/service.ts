@@ -41,6 +41,8 @@ export type MeshLocal = {
   // The team edges this gateway holds with `peer`, in the ids `isMember` takes; and the clear for one `peer` denied.
   edges(peer: string): MeshEdge[]
   clearEdge(peer: string, edge: MeshEdge): Promise<void>
+  // `peer` goes by a new name: the edges held with it store the name, since they may outlive the pair.
+  renamed?(peer: string, name: string): Promise<void>
 }
 
 export type MeshServiceOptions = {
@@ -493,6 +495,9 @@ export class MeshService {
     const pair = this.#pairs.get(gatewayId)
     if (pair && name !== undefined && name !== pair.name) {
       this.#pairs.put({ ...pair, name })
+      void this.#local
+        .renamed?.(gatewayId, name)
+        .catch((error: unknown) => this.#log(`mesh: renaming the team edges with ${gatewayId} failed: ${String(error)}`))
     }
   }
 

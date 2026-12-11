@@ -2053,9 +2053,9 @@ Paired gateways (MESH.md 5.3/5.4): `gateway.json` holds the identity, `mesh.json
   gateway stores `RemoteMember.gateway`, the member's stores `remoteLead { gateway, name }` beside
   `lead` (cleared wherever `lead` is), and `AgentRef.leadGateway` carries it to clients. After an
   unpair `/v1/mesh/rows` marks the stored member `unpaired` under that name: a client says
-  "unavailable" for it and keeps "offline" for a paired gateway whose link is down. Both names are
-  as of the join; a later rename reaches the pair record (`name` frame on the live link, hello
-  otherwise), not the stored edge.
+  "unavailable" for it and keeps "offline" for a paired gateway whose link is down. A rename
+  reaches the pair record (`name` frame on the live link, hello otherwise) and, through
+  `MeshLocal.renamed`, every edge stored with that gateway.
 - **A remote row is a guest in the list, never a session.** `meshSessionRows` (`protocol`) turns a
   `MeshRow` into a `SessionRow` with `remote` set and the reporting gateway's `hostId`, so `teamKey`
   matches. `groupRows` draws it only inside a team that reaches a held row (a remote lead sits in its

@@ -444,6 +444,22 @@ describe('mesh: review regressions', () => {
     expect(left.body.agent.remoteLead).toBeUndefined()
   })
 
+  it('follows a rename on both halves of a team edge, so an unpair shows the latest names', async () => {
+    const [a, b] = await paired()
+    const lead = await agent(b, 'Lead')
+    const member = await agent(a, 'Member')
+    await call(a, `/agents/${member.id}`, 'PATCH', { lead: `bbbb:${lead.id}` })
+    expect((await call(a, '/gateway', 'PATCH', { name: 'Laptop' })).status).toBe(200)
+    expect((await call(b, '/gateway', 'PATCH', { name: 'Studio' })).status).toBe(200)
+    await eventually(async () => {
+      expect((await agentInfo(b, lead.id)).remoteMembers).toMatchObject([{ gatewayId: 'aaaa', gateway: 'Laptop', name: 'Member' }])
+      expect((await agentInfo(a, member.id)).remoteLead).toEqual({ gateway: 'Studio', name: 'Lead' })
+    })
+    expect((await call(a, '/mesh/pairs/bbbb', 'DELETE')).status).toBe(200)
+    await until(() => b.pairs.list().length === 0, 'the far side to unpair')
+    expect((await call<MeshRowsResponse>(b, '/mesh/rows')).body.rows).toMatchObject([{ gateway: 'Laptop', online: false, unpaired: true }])
+  })
+
   it('draws a paired gateway that is only offline without the unpaired mark', async () => {
     const [a, b] = await paired()
     const lead = await agent(b, 'Lead')

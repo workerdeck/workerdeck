@@ -237,7 +237,24 @@ export function createMeshLocal(deps: MeshLocalDeps): MeshLocal {
     }
   }
 
-  return { list, answer, edges, clearEdge }
+  const renamed = async (peer: string, name: string): Promise<void> => {
+    for (const info of agents().indexed()) {
+      const leads = info.remoteMembers?.some((member) => member.gatewayId === peer && member.gateway !== name)
+      const follows = info.lead?.startsWith(`${peer}:`) && info.remoteLead !== undefined && info.remoteLead.gateway !== name
+      if (!leads && !follows) {
+        continue
+      }
+      await agents().patch(info.id, (agent) => ({
+        ...agent,
+        ...(agent.remoteMembers
+          ? { remoteMembers: agent.remoteMembers.map((member) => (member.gatewayId === peer ? { ...member, gateway: name } : member)) }
+          : {}),
+        ...(agent.lead?.startsWith(`${peer}:`) && agent.remoteLead ? { remoteLead: { ...agent.remoteLead, gateway: name } } : {}),
+      }))
+    }
+  }
+
+  return { list, answer, edges, clearEdge, renamed }
 }
 
 // The mover's side of a cross-gateway join: reserved as joining while it asks; on a refusal it releases, on an unknown
