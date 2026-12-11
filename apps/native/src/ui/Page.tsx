@@ -6,7 +6,9 @@ import { IconButton } from './Button'
 // One screen of a NavStack: the system header on phones in the app's colors, the drawn header on the desktop dev
 // window, which has no system header. On iOS `items` / `leadingItems` become UIKit bar buttons (SF Symbols, iOS 26
 // glass, native menus); `actions` / `leading` stay the drawn fallback everywhere else. A `hero` page draws its own
-// large title in its content (`Hero`), so the bar shows only its buttons.
+// large title in its content (`Hero`), so the bar shows only its buttons. A page with leading items gives the pages it
+// pushes a chevron-only back button: iOS 27 morphs a leading item into a titled back button and swells it as the push
+// lands, in plain UIKit too.
 export function Page(props: {
   title: string
   titleView?: JSX.Element
@@ -22,7 +24,7 @@ export function Page(props: {
   return (
     <NavPage
       title={props.hero ? '' : props.title}
-      headerBackTitle={props.title}
+      headerBackTitle={props.leadingItems ? undefined : props.title}
       headerTitle={props.titleView}
       headerClass="bg-background text-foreground tint-primary"
       headerStyle={{ color: token('foreground') }}
