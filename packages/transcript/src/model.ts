@@ -15,6 +15,7 @@ export type ImageRef = {
   url: string
   mediaType?: string
   alt?: string
+  bytes?: number
 }
 
 export type PatchHunk = {
@@ -38,6 +39,7 @@ export type ToolOutput = {
   text?: string
   images?: ImageRef[]
   truncated?: boolean
+  totalChars?: number
 }
 
 type Base = {
@@ -139,7 +141,10 @@ export type QuestionPrompt = {
 
 export type Prompt = ApprovalPrompt | QuestionPrompt
 
-export type PromptAnswer = { kind: 'option'; optionId: string; note?: string } | { kind: 'answers'; answers: string[][] }
+export type PromptAnswer =
+  | { kind: 'option'; optionId: string; note?: string }
+  | { kind: 'answers'; answers: string[][] }
+  | { kind: 'dismiss'; note?: string }
 
 export type LiveStatus = {
   state: 'idle' | 'starting' | 'working'
