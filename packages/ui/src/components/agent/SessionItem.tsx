@@ -14,7 +14,7 @@ import {
   sessionLabel,
 } from '@workerdeck/protocol'
 import type { FoldableStepKind, RemoteGateway, SessionInfo, SessionRow, SessionTask } from '@workerdeck/protocol'
-import { cardViewers } from '../../lib/viewers.ts'
+import { cardViewers, type CardViewers } from '../../lib/viewers.ts'
 import { ViewerFaces } from './PersonFace.tsx'
 import { AgentAvatar } from './AgentAvatar.tsx'
 import { ModelBadge } from './EngineIcon.tsx'
@@ -63,6 +63,8 @@ export interface SessionItemProps {
 }
 
 const NO_MODIFIERS: SelectModifiers = { meta: false, ctrl: false, alt: false }
+
+const NO_VIEWERS: CardViewers = { faces: [], more: 0 }
 
 export function SessionItem({
   row,
@@ -146,6 +148,7 @@ export function SessionItem({
   const chips = <StepChips steps={steps} expanded={expanded} activeStepKey={activeStepKey} onToggle={toggleSteps} />
   const agent = info.agent
   const live = liveStatus && agent ? liveCardStatus(info) : undefined
+  const watchers = viewers && agent ? cardViewers(info) : NO_VIEWERS
   const line = agent ? (liveStatus ? live : cardStatus(info, row.state)) : undefined
   const lineTone =
     live?.state === 'attention'
@@ -231,7 +234,7 @@ export function SessionItem({
         <div className={cn('flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden', (info.engineAsleep || unavailable) && 'opacity-60')}>
           {nameLabel}
           {model ? <ModelBadge engine={engine} model={info.model} name={model} className="text-label" /> : null}
-          <WorktreeChip worktree={info.worktree} />
+          <WorktreeChip worktree={info.worktree} className={watchers.faces.length > 0 ? 'shrink' : undefined} />
           {agent?.temporary ? <TempChip /> : null}
           {remote ? <GatewayChip remote={remote} /> : null}
           {variant === 'card' && row.leadGateway ? <AwayLeadChip team={agent?.team} gateway={row.leadGateway} /> : null}
@@ -248,7 +251,7 @@ export function SessionItem({
               {[status, project, showGateway ? row.hostName : undefined, time].filter(Boolean).join(' · ')}
             </span>
           )}
-          {viewers && agent && !isEditing && !unavailable ? <ViewerFaces viewers={cardViewers(info)} /> : null}
+          {isEditing || unavailable ? null : <ViewerFaces viewers={watchers} />}
           {isEditing ? null : <span className="flex-1" />}
           {chips}
           {live?.state === 'attention' ? null : attentionOf(info).reasons.length > 0 ? reasons : unreadCount}

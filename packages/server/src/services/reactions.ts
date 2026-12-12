@@ -158,23 +158,32 @@ export class Reactions {
   #records: SessionRecords
   #presence: Presence
 
-  constructor(records: SessionRecords, presence: Presence) {
+  #onError: (error: unknown) => void
+
+  constructor(records: SessionRecords, presence: Presence, onError: (error: unknown) => void = () => {}) {
     this.#records = records
     this.#presence = presence
+    this.#onError = onError
+  }
+
+  watch(runner: Runner): (() => void) | undefined {
+    if (!supportsReactions(runner.info())) {
+      return undefined
+    }
+    const channel = this.channel(runner, this.#records.conversationOf(runner.id) ?? 1)
+    return () => {
+      channel.dispose()
+      this.#channels.delete(runner)
+    }
   }
 
   channel(runner: Runner, n: number): ReactionChannel {
     let channel = this.#channels.get(runner)
     if (!channel) {
-      channel = new ReactionChannel(this.#records, this.#presence, runner, n)
+      channel = new ReactionChannel(this.#records, this.#presence, runner, n, this.#onError)
       this.#channels.set(runner, channel)
     }
     return channel
-  }
-
-  clear(runner: Runner): void {
-    this.#channels.get(runner)?.dispose()
-    this.#channels.delete(runner)
   }
 }
 
@@ -182,7 +191,8 @@ class ReactionChannel {
   readonly limits = new ReactionLimits()
   #listeners = new Set<Listener>()
   #state?: StoredReactions
-  #targets = new Targets()
+  #targets?: Targets
+  #runner: Runner
   #records: SessionRecords
   #presence: Presence
   #n: number
@@ -192,21 +202,46 @@ class ReactionChannel {
   #snapshot?: ReactionsFrame
   #loading?: ReturnType<SessionRecords['get']>
 
-  constructor(records: SessionRecords, presence: Presence, runner: Runner, n: number) {
+  constructor(records: SessionRecords, presence: Presence, runner: Runner, n: number, onError: (error: unknown) => void) {
+    this.#runner = runner
     this.#records = records
     this.#presence = presence
     this.#n = n
     this.#id = runner.id
     this.#unsubscribe = runner.subscribe((event) => {
-      if (
-        this.#targets.add(event) &&
-        this.#state &&
-        this.#snapshot &&
-        (event.type === 'conversation_reset' || this.#snapshot.items.length < this.#state.items.length)
-      ) {
+      const changed = this.#targets?.add(event)
+      if (event.type === 'conversation_reset') {
+        void this.#retire().catch(onError)
+      } else if (changed && this.#state && this.#snapshot && this.#snapshot.items.length < this.#state.items.length) {
         this.#publish(this.#state)
       }
-    }, 0)
+    }, runner.info().lastSeq)
+  }
+
+  #index(): Targets {
+    if (!this.#targets) {
+      const targets = new Targets()
+      const stop = this.#runner.subscribe((event) => targets.add(event), 0)
+      stop()
+      this.#targets = targets
+    }
+    return this.#targets
+  }
+
+  async #retire(): Promise<void> {
+    const record = await this.#records.transact(this.#id, (current) => {
+      if (!current || current.conversation !== this.#n || current.closedAt !== undefined || current.cut) {
+        return undefined
+      }
+      const state = readState(current.reactions, this.#n)
+      if (!state.items.length) {
+        return undefined
+      }
+      return { ...current, reactions: { n: this.#n, revision: state.revision + 1, items: [] } }
+    })
+    if (this.#targets && record?.conversation === this.#n && record.closedAt === undefined) {
+      this.#publish(readState(record.reactions, this.#n))
+    }
   }
 
   dispose(): void {
@@ -243,7 +278,7 @@ class ReactionChannel {
   async set(request: SetReactionRequest, author: MessageAuthor, guard: () => void): Promise<ReactionsFrame> {
     const record = await this.#records.transact(this.#id, (current) => {
       guard()
-      if (!current || current.conversation !== this.#n || current.closedAt !== undefined || current.cut || !this.#targets.has(request)) {
+      if (!current || current.conversation !== this.#n || current.closedAt !== undefined || current.cut || !this.#index().has(request)) {
         fail(409, 'reaction target unavailable')
       }
       const state = readState(current.reactions, this.#n)
@@ -255,7 +290,7 @@ class ReactionChannel {
 
   #publish(state: StoredReactions): ReactionsFrame {
     const previous = this.#snapshot
-    const snapshot = project(this.#presence, this.#targets, state)
+    const snapshot = project(this.#presence, this.#index(), state)
     if (previous && previous.revision === snapshot.revision && previous.items.length === snapshot.items.length) {
       return previous
     }
