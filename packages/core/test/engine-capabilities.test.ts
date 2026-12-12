@@ -216,6 +216,7 @@ describe('model catalogs', () => {
   it('codex catalog primary split mirrors the binary’s own picker visibility', () => {
     const primary = CODEX_CATALOG.models.filter((m) => m.primary).map((m) => m.value)
     expect(primary).toEqual([
+      'gpt-6.3-astra',
       'gpt-6.2-sol',
       'gpt-6.2-astra',
       'gpt-6-astra',
