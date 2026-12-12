@@ -472,7 +472,7 @@ function idleRecordBase(
   runner: Runner,
   config: SessionRunnerConfig,
 ): Pick<LiveSessionRecord, 'id' | 'info' | 'profile' | 'config' | 'cost' | 'context'> {
-  const { engineAsleep: _engineAsleep, failure: _failure, ...info } = runner.info()
+  const { engineAsleep: _engineAsleep, failure: _failure, activity: _activity, ...info } = runner.info()
   return {
     id: runner.id,
     info: { ...info, status: 'idle' },

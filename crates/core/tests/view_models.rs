@@ -526,3 +526,18 @@ fn forgetting_a_host_drops_only_its_marks() {
     assert!(marks.get("gw-ab", "s1").is_some());
     assert!(!marks.forget_host("gw-a"));
 }
+
+#[test]
+fn session_info_tolerates_the_activity_field() {
+    let info: SessionInfo = serde_json::from_value(json!({
+        "id": "s1",
+        "status": "running",
+        "cwd": "/w",
+        "createdAt": 1,
+        "lastSeq": 0,
+        "pendingPermissionCount": 0,
+        "activity": { "text": "Reading a.ts", "since": 1 }
+    }))
+    .expect("an unknown optional field decodes");
+    assert_eq!(info.id, "s1");
+}
