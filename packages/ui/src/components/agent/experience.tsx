@@ -200,25 +200,29 @@ function confetti(target: HTMLElement, hues: readonly number[]): void {
       ],
       { duration: 900 + Math.random() * 500, easing: 'cubic-bezier(0.2, 0.6, 0.4, 1)' },
     )
-    flight.onfinish = () => bit.remove()
-    flight.oncancel = () => bit.remove()
+    flight.addEventListener('finish', () => bit.remove())
+    flight.addEventListener('cancel', () => bit.remove())
   }
 }
 
 type FreshApprovals = { at: ReadonlyMap<string, number>; burst: Set<string> }
 
 // When each approval was allowed in front of this client: only a live `permission_resolved`, never one that replays.
-export function useFreshApprovals(handle: SessionHandle | undefined, pending: readonly PermissionRequest[]): FreshApprovals {
+export function useFreshApprovals(
+  handle: SessionHandle | undefined,
+  session: SessionInfo | undefined,
+  pending: readonly PermissionRequest[],
+): FreshApprovals {
   const fresh = useRef({ at: new Map<string, number>(), burst: new Set<string>() })
   const [, redraw] = useState(0)
-  const latest = useRef({ pending })
-  latest.current = { pending }
+  const latest = useRef({ session, pending })
+  latest.current = { session, pending }
   useEffect(() => {
     if (!handle) {
       return
     }
     const toolUseOf = (requestId: string) => latest.current.pending.find((request) => request.id === requestId)?.toolUseId
-    return watchFreshAllows(handle, undefined, toolUseOf, (toolUseId) => {
+    return watchFreshAllows(handle, latest.current.session, toolUseOf, (toolUseId) => {
       fresh.current.at.set(toolUseId, Date.now())
       redraw((n) => n + 1)
     })
