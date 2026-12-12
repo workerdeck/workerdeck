@@ -248,14 +248,14 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
   // Built first because everything else holds it. The watchers it attaches read the later-built services only when
   // a runner registers, which no code path does before this function returns.
   const presence = new Presence()
-  const reactions = new Reactions(records, presence)
+  const reactions = new Reactions(records, presence, (error) => diagnose(error, 'reactions'))
   const registry = new SessionRegistry({
     // Every watcher here hands back its detach, and the registry runs them when the runner leaves (evict,
     // replace on wake), so a runner that leaves stops delivering webhooks and pushes.
     onRegister: (runner) => {
       const detachers = [
         () => presence.clear(runner.id),
-        () => reactions.clear(runner),
+        reactions.watch(runner),
         notifier.watch(runner),
         producedFiles.watch(runner),
         profileUsage.watch(runner),
