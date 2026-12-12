@@ -373,7 +373,12 @@ export function SessionPanel({
   const agentName = useAgentNameRenderer(cast)
   const liveStatus = useLiveStatus(state, leadRow?.info ?? state.session, experience ? handle : undefined)
   const presence = usePresence(handle, experience ? presenceFocused : undefined)
-  const rowReactions = useRowReactions(presence)
+  const readOnly = conversationReadOnly(hostReadOnly, address)
+  const rowReactions = useRowReactions({
+    reactions: presence.reactions,
+    selfKey: presence.selfKey,
+    setReaction: readOnly ? undefined : presence.setReaction,
+  })
   const lane = useExperienceLane(cast, freshApprovals, rowReactions)
   const company = hasCompany(presence.viewers, presence.selfKey)
   const askedAt = useCallback(
@@ -504,7 +509,6 @@ export function SessionPanel({
   )
 
   const past = usePastView(client, address, state.session)
-  const readOnly = conversationReadOnly(hostReadOnly, address)
   const canBackgroundTasks = !readOnly && capabilities.backgroundTasks === true
   const taskControl = useMemo<TaskControlHandle | undefined>(
     () => (canBackgroundTasks ? { background: backgroundTask } : undefined),

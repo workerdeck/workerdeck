@@ -1,5 +1,6 @@
 import {
   REACTION_EMOJI,
+  validReactionId,
   type Person,
   type Reaction,
   type ReactionEmoji,
@@ -12,7 +13,7 @@ import type { TranscriptRow } from './transcript-rows.ts'
 export const LIVE_BAR_FACES = 4
 export const REACTION_FACES = 3
 
-const FALLBACK_ID = /^(user|text)-\d+/
+const FALLBACK_ID = { user: /^user-\d+$/, assistant_text: /^text-\d+$/, tool_call: undefined }
 const BAR_MIN_CH = 3
 const BAR_MAX_CH = 24
 const CHARS_PER_CH = 12
@@ -21,7 +22,6 @@ export type LiveBarViewers = { faces: Person[]; more: number; count: number }
 export type Typist = { person: Person; length: number }
 export type ReactionGroup = { emoji: ReactionEmoji; people: Person[]; mine: boolean }
 
-// The bar is about company: a viewer alone with the session draws nothing, however the count reads.
 export function hasCompany(viewers: readonly Person[], selfKey: string | undefined): boolean {
   return viewers.some((person) => person.key !== selfKey)
 }
@@ -37,6 +37,10 @@ export function typists(viewers: readonly Person[], typing: readonly TypingSampl
   })
 }
 
+export function viewersLabel(viewers: readonly Person[]): string {
+  return `${viewers.length} here: ${viewers.map((person) => person.name).join(', ')}`
+}
+
 export function typingBarCh(length: number): number {
   return Math.min(BAR_MAX_CH, BAR_MIN_CH + Math.floor(Math.max(0, length) / CHARS_PER_CH))
 }
@@ -45,7 +49,7 @@ function targetOf(item: TranscriptItem): ReactionTarget | undefined {
   if (item.kind !== 'user' && item.kind !== 'assistant_text' && item.kind !== 'tool_call') {
     return undefined
   }
-  if (item.parentToolUseId != null || FALLBACK_ID.test(item.id)) {
+  if (item.parentToolUseId != null || !validReactionId(item.id) || FALLBACK_ID[item.kind]?.test(item.id)) {
     return undefined
   }
   if ((item.kind === 'user' && item.queued) || (item.kind === 'assistant_text' && item.streaming)) {
@@ -54,7 +58,6 @@ function targetOf(item: TranscriptItem): ReactionTarget | undefined {
   return { kind: item.kind, id: item.id }
 }
 
-// A folded run names its real children; a Task names its own call, never the nested rows.
 export function rowReactionTargets(row: TranscriptRow): ReactionTarget[] {
   if ('line' in row || 'text' in row) {
     return []

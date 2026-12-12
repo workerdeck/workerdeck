@@ -17,6 +17,7 @@ import {
   REACTION_FACES,
   rowReactionTargets,
   typingBarCh,
+  viewersLabel,
   typists,
   type ReactionGroup,
 } from './presence-view.ts'
@@ -33,7 +34,6 @@ function hueStyle(hue: number, more?: CSSProperties): CSSProperties {
   return { '--h': hue, ...more } as CSSProperties
 }
 
-// The live bar's right side: who is typing (a length bar, never words), who is here, and how many.
 export function LivePresence({
   viewers,
   typing,
@@ -48,12 +48,21 @@ export function LivePresence({
   return (
     <>
       {writing.map(({ person, length }) => (
-        <span key={person.key} className="xp-typing" style={hueStyle(person.hue)} title={`${person.name} is typing`}>
-          <span className="xp-typing-name">{person.name}</span>
-          <span className="xp-bar" style={{ width: `${typingBarCh(length)}ch` }} />
+        <span
+          key={person.key}
+          className="xp-typing"
+          style={hueStyle(person.hue)}
+          role="status"
+          aria-label={`${person.name} is typing`}
+          title={`${person.name} is typing`}
+        >
+          <span className="xp-typing-name" aria-hidden>
+            {person.name}
+          </span>
+          <span className="xp-bar" aria-hidden style={{ width: `${typingBarCh(length)}ch` }} />
         </span>
       ))}
-      <span className="xp-perch" data-slot="viewers">
+      <span className="xp-perch" data-slot="viewers" role="img" aria-label={viewersLabel(viewers)}>
         {shown.faces.map((person) => (
           <span
             key={person.key}
@@ -161,7 +170,6 @@ function RowReactions({
   )
 }
 
-// The lane footer's second half: the marks under a row, and the picker a writable attach gets on hover.
 export function useRowReactions({
   reactions,
   selfKey,

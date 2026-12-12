@@ -188,6 +188,8 @@ body.vscode-high-contrast [data-experience] {
   --xp-l: 0.9;
   --xp-c: 0.14;
   --xp-face-a: 0;
+  --xp-bar-lo: 0.45;
+  --xp-bar-hi: 0.9;
 }
 body.vscode-high-contrast-light [data-experience] {
   --xp-l: 0.32;

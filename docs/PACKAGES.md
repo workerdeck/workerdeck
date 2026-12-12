@@ -2488,9 +2488,12 @@ of the layer (`styles/terminal.css` § Experience), and wires:
   `useRowReactions`). A row's targets are its real top-level items (`rowReactionTargets`): a user prompt, a finished
   assistant text, a tool call; a folded run names its children, a Task only its own call. Streaming, queued, nested
   and fallback-id rows (`user-<seq>`, `text-<seq>`) have none. Marks group per emoji in `REACTION_EMOJI` order with
-  the reacting faces; a click toggles this viewer's own. The picker is absolutely placed in the footer, shown on row
-  hover or keyboard focus, so a row without marks keeps its height (the transcript is virtualized; a hover must never
-  resize a row). Without `setReaction` (a past conversation, an engine without stable ids) the marks are read-only
+  the reacting faces; a click toggles this viewer's own. The picker is absolutely placed at the row's top right (on the
+  name line when the row has a heading), shown on row hover or keyboard focus, so a row without marks keeps its
+  height (the transcript is virtualized; a hover must never resize a row). A row without a heading shares that
+  line with its inline actions, which move left by the picker's fixed width (`--xp-pick-w`) so neither covers the
+  other. The pinned prompt's copy of a row draws no reactions (it is `aria-hidden`; nothing in it may take focus).
+  Without `setReaction` (a past conversation, a read-only panel, an engine without stable ids) the marks are read-only
   and rows without marks get no footer. A failed write is dropped silently: the next snapshot is the truth, and a
   second click on the same mark is ignored while the first is in flight.
 

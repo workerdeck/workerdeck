@@ -1649,8 +1649,14 @@ button.term-link {
   margin-left: 4px;
 }
 
-[data-experience] .xp-reactions {
+[data-experience] .term-lane-row {
   position: relative;
+  --xp-pick-w: 14ch;
+}
+[data-experience] [data-sticky-head] .xp-reactions {
+  display: none;
+}
+[data-experience] .xp-reactions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1683,10 +1689,12 @@ button.term-link {
 }
 [data-experience] .xp-react-add {
   position: absolute;
+  top: 0;
   right: 0;
-  bottom: 0;
+  box-sizing: border-box;
   display: flex;
-  gap: 1ch;
+  justify-content: space-between;
+  width: var(--xp-pick-w);
   padding: 0 1ch;
   border-radius: 999px;
   background: var(--bg, Canvas);
@@ -1694,6 +1702,12 @@ button.term-link {
   line-height: var(--term-line);
   opacity: 0;
   pointer-events: none;
+}
+[data-experience] .term-lane-row[data-heading] .xp-react-add {
+  top: var(--term-lane-heading-gap, 0px);
+}
+[data-experience] .term-lane-row:not([data-heading]):has(.xp-react-add) [data-placement='inline'] > .term-actions {
+  right: var(--xp-pick-w);
 }
 [data-experience] .term-lane-row:hover .xp-react-add,
 [data-experience] .xp-react-add:focus-within {

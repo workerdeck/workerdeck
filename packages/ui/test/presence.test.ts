@@ -9,6 +9,7 @@ import {
   reactionKey,
   rowReactionTargets,
   typingBarCh,
+  viewersLabel,
   typists,
 } from '../src/components/agent/presence-view.ts'
 import type { TranscriptRow } from '../src/components/agent/transcript-rows.ts'
@@ -40,6 +41,10 @@ describe('live bar viewers', () => {
     expect(liveBarViewers([me, ada])).toEqual({ faces: [me, ada], more: 0, count: 2 })
     expect(liveBarViewers(crowd)).toMatchObject({ more: 2, count: 6 })
     expect(liveBarViewers(crowd).faces).toHaveLength(4)
+  })
+
+  it('names everyone for a screen reader, not their initials', () => {
+    expect(viewersLabel([me, ada])).toBe('2 here: ME, ADA')
   })
 })
 
@@ -77,10 +82,18 @@ describe('rowReactionTargets', () => {
     expect(rowReactionTargets(leaf({ kind: 'tool_call', id: 'toolu_2', parentToolUseId: 'toolu_1' }))).toEqual([])
     expect(rowReactionTargets(leaf({ kind: 'user', id: 'user-41' }))).toEqual([])
     expect(rowReactionTargets(leaf({ kind: 'assistant_text', id: 'text-52', streaming: false }))).toEqual([])
+    expect(rowReactionTargets(leaf({ kind: 'tool_call', id: 'x'.repeat(257), name: 'Bash' }))).toEqual([])
+    expect(rowReactionTargets(leaf({ kind: 'tool_call', id: '', name: 'Bash' }))).toEqual([])
     expect(rowReactionTargets(leaf({ kind: 'thinking', id: 't' }))).toEqual([])
     expect(rowReactionTargets(leaf({ kind: 'notice', id: 'n' }))).toEqual([])
     expect(rowReactionTargets(leaf({ kind: 'shell', id: 's' }))).toEqual([])
     expect(rowReactionTargets({ key: 'recap', line: 'so far' })).toEqual([])
+  })
+
+  it('keeps a real id that only looks like a fallback of another kind', () => {
+    expect(rowReactionTargets(leaf({ kind: 'user', id: 'user-41-b7c2' }))).toEqual([{ kind: 'user', id: 'user-41-b7c2' }])
+    expect(rowReactionTargets(leaf({ kind: 'user', id: 'text-52' }))).toEqual([{ kind: 'user', id: 'text-52' }])
+    expect(rowReactionTargets(leaf({ kind: 'tool_call', id: 'user-41', name: 'Bash' }))).toEqual([{ kind: 'tool_call', id: 'user-41' }])
   })
 
   it('names the real children of a run and only the call of a task', () => {
