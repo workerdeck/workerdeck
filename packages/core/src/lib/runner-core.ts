@@ -143,15 +143,13 @@ export class RunnerCore {
     this.emit({ type: 'status_changed', status, detail })
   }
 
-  // A run the engine started on its own: announced even when the status already reads running, so the run restarts.
+  // A run the engine started on its own: always announced as fresh, so per-run state restarts whatever the status read.
   startRun(): void {
     if (this.#hooks.holdStatus?.('running') || this.terminal) {
       return
     }
-    if (this.#status !== 'running' || this.#statusDetail !== undefined) {
-      this.setStatus('running')
-      return
-    }
+    this.#status = 'running'
+    this.#statusDetail = undefined
     this.emit({ type: 'status_changed', status: 'running', fresh: true })
   }
 
