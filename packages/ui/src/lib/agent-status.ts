@@ -1,15 +1,16 @@
-import type { SessionActivity, SessionInfo, SessionStatus } from '@workerdeck/protocol'
+import type { SessionInfo, SessionStatus } from '@workerdeck/protocol'
 
 export type AgentStatusState = 'idle' | 'working' | 'attention'
 
 export type AgentStatus = { state: AgentStatusState; text: string; since?: number }
 
-// What a client that follows the session's own events knows ahead of the polled `SessionInfo`. Each field wins over the
-// info's when present; `activity: null` says the live fold has none, where absent defers to the info.
+export type AgentActivity = { text: string; since: number }
+
+// `activity: null` says the live fold has none; absent defers to the info's.
 export type LiveAgentReadings = {
   status?: SessionStatus
   pendingPermissionCount?: number
-  activity?: SessionActivity | null
+  activity?: AgentActivity | null
 }
 
 export const WAITING_FOR_APPROVAL = 'Waiting for approval'

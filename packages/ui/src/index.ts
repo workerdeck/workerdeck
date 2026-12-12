@@ -108,6 +108,7 @@ export { copyText } from './lib/clipboard.ts'
 export {
   agentStatus,
   WAITING_FOR_APPROVAL,
+  type AgentActivity,
   type AgentStatus,
   type AgentStatusState,
   type LiveAgentReadings,

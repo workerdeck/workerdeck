@@ -208,3 +208,13 @@ body.vscode-high-contrast [data-experience] .term-lane-row[data-band] {
 body.vscode-high-contrast [data-experience] [data-approval-card] > [data-terminal] {
   background: var(--bg);
 }
+
+/* `workbench.reduceMotion` is VS Code's own switch, separate from the OS media query the ui layer honours. */
+body.vscode-reduce-motion .xp-bit {
+  display: none;
+}
+body.vscode-reduce-motion [data-experience] .xp-granted[data-fresh] :is(.xp-seal, .xp-mini),
+body.vscode-reduce-motion [data-experience] .xp-granted[data-fresh]::after,
+body.vscode-reduce-motion [data-experience] .xp-live {
+  animation: none;
+}

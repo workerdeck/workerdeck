@@ -43,7 +43,7 @@ editor's own cell**: `terminalMetrics` is resolved host-side from `editor.fontSi
 multiplier, else pixels - rounded, because a fractional cell puts every other row on a
 half-pixel), overridable per `workerdeck.terminal.fontSize`/`.lineHeight`, so the panel, the
 editor and the integrated terminal draw at one size. Everything the first paint needs is
-stamped on `#root` - variant, cell, affordances, `workerdeck.showThinking` (`hideThinking`) - and a change to any of them, or to
+stamped on `#root` - variant, cell, affordances, `workerdeck.transcript.experience` (`SessionPanel experience`, default on: the speaker lane, approval card and live bar of `docs/PACKAGES.md` § ui; its High Contrast identity colours and the `workbench.reduceMotion` switch live in `webview/styles.css`), `workerdeck.showThinking` (`hideThinking`) - and a change to any of them, or to
 the two `editor.*` keys, re-renders the panel through the same `reloadWebview()` the dev
 reloader uses. `showThinking` is the exception: it is a reading toggle (the `$(thinking)` status
 item, `workerdeck.toggleThinking`), so a change posts `wd-thinking` to every surface instead of

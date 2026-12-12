@@ -2403,6 +2403,40 @@ height estimates, scrubber and sticky prompt apply unchanged. The rules that are
 - **The lane speaks the model**: `TranscriptViewLane` gets `TranscriptViewRow`s (the model items a row draws), never
   the internal blocks.
 
+**The experience layer is opt-in (`SessionPanel experience`, `components/agent/experience.tsx`).** Off, the panel
+draws exactly as before; `packages/web` and `apps/embedded` do not pass it, the VS Code panel does (setting
+`workerdeck.transcript.experience`). On, the panel stamps `data-experience` on its root, which scopes every style
+of the layer (`styles/terminal.css` § Experience), and wires:
+
+- **A speaker lane** through `TranscriptLane` (`render`, `heading`, `footer`, `band`): a 28px face where the
+  speaker changes, a name line over the turn, the "Approved by" footer under a tool row, and a band hue for a
+  person's prompt (`data-band` and `--h` on `.term-lane-row` and on the pinned head, so the pinned copy keeps the
+  tint). The lane is off inside a sub-agent frame.
+- **`SpeakerProvider`** (`terminal/peer-names.tsx`): with `headings` the rows leave out what the heading says: the
+  inline author on a user row, the `allowed by` note on a tool row, the peer glyph row. A peer send then draws its
+  own "Self to Target" line and the lane skips its heading; the row after it gets the plain heading back. A leading
+  "Name: " signature on peer text is dropped. `Transcript keepAuthors` keeps your own authorship on the items, so
+  your turns and approvals are named too ("You").
+- **Identity is one hue** (`lib/identity-hue.ts`): `personHue(author)` hashes `authorKey` onto a fixed list;
+  `agentHue(info)` is the face's head swatch (the backdrop under a steel head), so a name agrees with the face
+  beside it. Lightness and chroma are the theme's (`--xp-l`, `--xp-c`), never the identity's. A host with High
+  Contrast themes sets its own values (the VS Code webview does, in `webview/styles.css`).
+- **A person's face is an initial in their hue**: the protocol carries no account picture yet. An agent's face is
+  the product `AgentAvatar`, drawn idle in the lane; only the live bar's face shows the live pose.
+- **The approval card**: `ApprovalPrompts card` washes the prompt yellow and colours its rules;
+  `TerminalPermissionPrompt card` replaces the title with "Approval needed · asked Ns ago" over `Name(subject)` and
+  the description. `askedAt` is the tool call's own event `ts`. Plan and shell prompts keep their titles. The
+  choices, keys and deny note are the product's, unchanged.
+- **Fresh approvals** (`useFreshApprovals`): an approval is fresh only when it was answered in front of this
+  client; one that arrives by replay or was there at attach never is. A fresh allow flashes and throws confetti
+  once; reduced motion gets neither.
+- **The live bar** replaces the transcript's working row (`Transcript workingRow={false}`): face, name, activity
+  and timer from `agentStatus` (`lib/agent-status.ts`), the one status the agents list reads too. The panel passes
+  its own readings as `live`: its transcript status, its pending approvals, and the activity from `useLiveActivity`,
+  which seeds from the attach frame's `SessionInfo.activity` and folds only events after its `lastSeq` (replay
+  coalesces status changes, so it is never folded alone). The bar draws nothing while idle. Its `right` slot and
+  the lane's `footer` are the seams presence and reactions build on.
+
 ## `packages/web`
 
 dashboard (TanStack Router, hash history); create forms are engine-aware via

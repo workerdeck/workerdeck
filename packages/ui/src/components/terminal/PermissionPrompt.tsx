@@ -37,6 +37,9 @@ export function TerminalPermissionPrompt({ request, onApprove, onDeny, card, cla
   const patch = plan || shell ? undefined : previewPatch(request.input)
   const summary = plan || shell ? '' : toolInputPreview(request.input)
   const subject = patch?.path ?? (summary || undefined)
+  const carded = card !== undefined && !plan && !shell
+  const said = (request.input as { description?: unknown } | null)?.description
+  const description = model.description ?? (carded && typeof said === 'string' && said !== subject ? said : undefined)
 
   const reasonInput = denying ? (
     <PromptInput
@@ -67,7 +70,7 @@ export function TerminalPermissionPrompt({ request, onApprove, onDeny, card, cla
       }}
     >
       <Rule />
-      {card && !plan && !shell ? <CardTitle request={request} subject={subject} askedAt={card.askedAt} /> : <PromptTitle title={heading} subject={subject} />}
+      {carded ? <CardTitle request={request} subject={subject} description={description} askedAt={card?.askedAt} /> : <PromptTitle title={heading} subject={subject} />}
       <Blank />
       {plan ? (
         <>
@@ -93,9 +96,9 @@ export function TerminalPermissionPrompt({ request, onApprove, onDeny, card, cla
           <Blank />
           <Rule dashed />
         </>
-      ) : model.description ? (
+      ) : description && !carded ? (
         <>
-          <Row tone="dim">{model.description}</Row>
+          <Row tone="dim">{description}</Row>
           <Blank />
         </>
       ) : null}
@@ -124,6 +127,7 @@ export function TerminalPermissionPrompt({ request, onApprove, onDeny, card, cla
           ? 'Enter to send · Shift+Enter for a new line · Esc to go back'
           : 'Enter to select · ↑/↓ to navigate · 1-3 to choose · Esc to cancel'}
       </Hint>
+      {card ? <Rule /> : null}
     </div>
   )
 }
@@ -136,7 +140,7 @@ function askedAgo(ms: number): string {
   return seconds < 3600 ? `${Math.floor(seconds / 60)}m` : `${Math.floor(seconds / 3600)}h`
 }
 
-function CardTitle({ request, subject, askedAt }: { request: PermissionRequest; subject?: string; askedAt?: number }) {
+function CardTitle({ request, subject, description, askedAt }: { request: PermissionRequest; subject?: string; description?: string; askedAt?: number }) {
   const now = useTicker(askedAt !== undefined)
   return (
     <>
@@ -151,6 +155,7 @@ function CardTitle({ request, subject, askedAt }: { request: PermissionRequest; 
         <Ink bold>{subject ?? request.title ?? ''}</Ink>
         <Ink tone="dim">)</Ink>
       </Row>
+      {description ? <Row tone="dim">{description}</Row> : null}
     </>
   )
 }

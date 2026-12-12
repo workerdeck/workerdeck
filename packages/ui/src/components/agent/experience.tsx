@@ -126,7 +126,7 @@ function labelOf(speaker: Speaker, cast: Cast): string {
   if (speaker.kind === 'agent') {
     return speaker.name
   }
-  return !speaker.author || !cast.you || sameAuthor(speaker.author, cast.you) ? 'You' : speaker.author.name
+  return !speaker.author || sameAuthor(speaker.author, cast.you) ? 'You' : speaker.author.name
 }
 
 function hueStyle(hue: number): CSSProperties {
@@ -300,20 +300,26 @@ export function useAgentNameRenderer(cast: Cast): (name: string) => ReactNode {
   )
 }
 
-// The activity folded from this client's own events: the gateway's fold, ahead of the polled list. Undefined until a
-// status change passes by, so a panel attached mid-run falls back to the session's own `activity`.
-export function useLiveActivity(handle: SessionHandle | undefined): SessionActivity | undefined {
+// The gateway's own fold, run over this client's events so the bar leads the polled list. Replay coalesces status
+// changes, so it is never folded alone: the attach frame's `activity` seeds it and only events after its `lastSeq` count.
+export function useLiveActivity(handle: SessionHandle | undefined, session: SessionInfo | undefined): SessionActivity | undefined {
   const [activity, setActivity] = useState<SessionActivity | undefined>(undefined)
+  const fold = useRef<{ current: SessionActivity | undefined; after: number }>({ current: undefined, after: Infinity })
   useEffect(() => {
-    setActivity(undefined)
+    fold.current = { current: session?.activity, after: session?.lastSeq ?? Infinity }
+    setActivity(session?.activity)
+  }, [session])
+  useEffect(() => {
     if (!handle) {
       return
     }
-    let current: SessionActivity | undefined
     return handle.on('event', (event) => {
-      const next = foldActivity(current, event)
-      if (next !== current) {
-        current = next
+      if (event.seq <= fold.current.after) {
+        return
+      }
+      const next = foldActivity(fold.current.current, event)
+      if (next !== fold.current.current) {
+        fold.current.current = next
         setActivity(next)
       }
     })
@@ -322,7 +328,7 @@ export function useLiveActivity(handle: SessionHandle | undefined): SessionActiv
 }
 
 export function useLiveStatus(state: TranscriptState, info: SessionInfo | undefined, handle: SessionHandle | undefined): AgentStatus {
-  const activity = useLiveActivity(handle)
+  const activity = useLiveActivity(handle, state.session)
   const pending = state.pendingApprovals.length
   return useMemo(
     () => (info ? agentStatus(info, { status: state.status, pendingPermissionCount: pending, activity }) : { state: 'idle', text: '' }),

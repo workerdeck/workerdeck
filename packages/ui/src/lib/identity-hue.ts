@@ -10,10 +10,13 @@ export function personHue(author: MessageAuthor | undefined): number {
   return author ? PERSON_HUES[fnv1a(authorKey(author)) % PERSON_HUES.length]! : DEFAULT_PERSON_HUE
 }
 
-// An agent's hue is its face's head colour, so the name beside a face agrees with it.
+// An agent's hue is its face's head colour, so the name beside a face agrees with it. A steel head is neutral: then
+// the backdrop carries the colour.
 export function agentHue(info: SessionInfo): number {
   const project = faceProjectOf(info)
-  return FACE_HUES[resolveFaceColor(resolveAgentFace(info.agent?.face).tile.color, project, 'base').swatch]
+  const face = resolveAgentFace(info.agent?.face)
+  const head = resolveFaceColor(face.tile.color, project, 'base').swatch
+  return FACE_HUES[head === 'steel' ? resolveFaceColor(face.backdrop, project, 'base').swatch : head]
 }
 
 export function nameHue(name: string): number {
