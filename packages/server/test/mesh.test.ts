@@ -444,6 +444,17 @@ describe('mesh: review regressions', () => {
     expect(left.body.agent.remoteLead).toBeUndefined()
   })
 
+  it('offers no lead tools to a member of a remote lead once its session is rebuilt', async () => {
+    const [a, b] = await paired()
+    const lead = await agent(b, 'Lead')
+    const member = await agent(a, 'Member')
+    const config = () => (a.server.registry.get(member.id) as unknown as { config: { agentCreate?: boolean } }).config
+    await eventually(() => expect(config().agentCreate).toBe(true))
+    await call(a, `/agents/${member.id}`, 'PATCH', { lead: `bbbb:${lead.id}` })
+    expect((await call(a, `/sessions/${member.id}/conversations`, 'POST', { expectedGeneration: 1 })).status).toBe(200)
+    await eventually(() => expect(config().agentCreate).toBeUndefined())
+  })
+
   it('follows a rename on both halves of a team edge, so an unpair shows the latest names', async () => {
     const [a, b] = await paired()
     const lead = await agent(b, 'Lead')

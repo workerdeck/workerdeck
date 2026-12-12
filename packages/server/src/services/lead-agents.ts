@@ -26,11 +26,15 @@ import {
   updateAgent,
 } from '../routes/named-sessions.ts'
 import type { StoredAgent } from './agent-store.ts'
-import { isAgentRefusal } from './agents.ts'
+import { isAgentRefusal, type AgentRefusal } from './agents.ts'
 import type { AuthContext } from './auth.ts'
 
 // A person allowed the card, and only an operator may (`proposalRefusal`), so the create runs as one.
 const APPROVED: AuthContext = { ok: true, operator: true }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+class KeptOnTeam extends Error {}
 
 export type LeadAgentOptions = { onError?: (error: unknown, sessionId: string) => void }
 
@@ -40,6 +44,7 @@ export class LeadAgentService implements AgentToolDirectory {
   readonly #context: () => ServerContext
   readonly #onError: (error: unknown, sessionId: string) => void
   readonly #leaving = new Set<string>()
+  readonly #pending = new Map<string, () => void>()
 
   constructor(context: () => ServerContext, options: LeadAgentOptions = {}) {
     this.#context = context
@@ -130,6 +135,9 @@ export class LeadAgentService implements AgentToolDirectory {
   async planUpdate(from: string, input: AgentUpdateInput): Promise<AgentUpdateProposal> {
     const target = this.#teamAgent(from, input.agent)
     const name = input.name !== undefined && input.name !== target.name ? input.name : undefined
+    if (name !== undefined && (UUID.test(name) || this.#ctx.agents.get(name) || this.#ctx.agents.tombstone(name))) {
+      throw new Error(`${name} reads as an agent id; pick a name`)
+    }
     if (input.keep === true && target.temporary !== true) {
       throw new Error(`${target.name} is not a temporary member; there is nothing to keep`)
     }
@@ -160,17 +168,24 @@ export class LeadAgentService implements AgentToolDirectory {
   }
 
   async update(from: string, proposal: AgentUpdateProposal): Promise<string> {
-    const target = this.#teamAgent(from, proposal.id)
+    const target = this.#teamMember(from, proposal.id)
     const config = Object.fromEntries(proposal.changes.map((change) => [change.setting, change.after ?? null])) as AgentConfigPatch
     const patch: UpdateAgentRequest = {
       ...(proposal.name ? { name: proposal.name } : {}),
       ...(proposal.keep ? { temporary: false as const } : {}),
       ...(proposal.changes.length > 0 ? { config } : {}),
     }
+    const faceError = proposal.avatar?.parts ? agentFaceError(proposal.avatar.parts, true) : null
+    if (faceError) {
+      throw new Error(faceError)
+    }
     if (Object.keys(patch).length > 0) {
-      const updated = await updateAgent(this.#ctx, target, patch, APPROVED)
+      const updated = await updateAgent(this.#ctx, target, patch, APPROVED, () => this.#drift(proposal, config))
       if (isAgentRefusal(updated)) {
         throw new Error(updated.error)
+      }
+      if (proposal.keep) {
+        this.#cancelRetire(target.id)
       }
     }
     if (proposal.avatar) {
@@ -188,6 +203,7 @@ export class LeadAgentService implements AgentToolDirectory {
       throw new Error('agent_remove takes one of your members, never yourself')
     }
     if (input.mode === 'retire') {
+      this.#cancelRetire(target.id)
       await retireAgent(this.#ctx, target.id, 'release')
       return `${target.name} is retired; its history is kept.`
     }
@@ -195,6 +211,7 @@ export class LeadAgentService implements AgentToolDirectory {
     if (isAgentRefusal(released)) {
       throw new Error(released.error)
     }
+    this.#cancelRetire(target.id)
     return `${target.name} left your team and stays as an agent of its own.`
   }
 
@@ -220,23 +237,60 @@ export class LeadAgentService implements AgentToolDirectory {
     }
   }
 
-  // The lead itself (no `ref`) or one of its own members, by id or name; nothing else on the gateway.
+  // The lead itself (no `ref`) or one of its own members, by id first, then by name; nothing else on the gateway.
   #teamAgent(from: string, ref: string | undefined): StoredAgent {
     const lead = this.#lead(from)
     if (ref === undefined) {
       return lead
     }
+    const team = [lead, ...this.#ctx.agents.members(from)]
     const wanted = ref.toLowerCase()
-    const matches = (agent: { id: string; name: string }): boolean => agent.id === ref || agent.name.toLowerCase() === wanted
-    const found = [lead, ...this.#ctx.agents.members(from)].find(matches)
+    const named = (agent: { name: string }): boolean => agent.name.toLowerCase() === wanted
+    const found = team.find((agent) => agent.id === ref) ?? team.find(named)
     if (found) {
       return found
     }
-    const elsewhere = this.#ctx.agents.list().find(matches)
+    const elsewhere = this.#ctx.agents.get(ref) ?? this.#ctx.agents.list().find(named)
     if (elsewhere) {
       throw new Error(`${elsewhere.name} is not on your team; you may change only yourself and your own members`)
     }
     throw new Error(`no agent named ${ref} on this gateway`)
+  }
+
+  #teamMember(from: string, id: string): StoredAgent {
+    const lead = this.#lead(from)
+    const found = [lead, ...this.#ctx.agents.members(from)].find((agent) => agent.id === id)
+    if (!found) {
+      throw new Error('that agent is no longer on your team; nothing was changed')
+    }
+    return found
+  }
+
+  // Run under the target's lock right before the write: what the card showed must still be what it changes.
+  async #drift(proposal: AgentUpdateProposal, config: AgentConfigPatch): Promise<AgentRefusal | null> {
+    const current = this.#ctx.agents.get(proposal.id)
+    const drifted = (what: string): AgentRefusal => ({
+      status: 409,
+      error: `${proposal.agent} changed since the card was shown (${what}); nothing was changed. Call agent_update again.`,
+    })
+    if (!current) {
+      return { status: 404, error: `${proposal.agent} is gone; nothing was changed` }
+    }
+    if (current.name !== proposal.agent) {
+      return drifted(`it is now named ${current.name}`)
+    }
+    if (proposal.keep && current.temporary !== true) {
+      return drifted('it is no longer temporary')
+    }
+    if (proposal.changes.length === 0) {
+      return null
+    }
+    const preview = await previewSettings(this.#ctx, proposal.id, config, APPROVED)
+    if (isAgentRefusal(preview)) {
+      return preview
+    }
+    const moved = proposal.changes.filter((change) => preview.before[change.setting] !== change.before)
+    return moved.length > 0 ? drifted(`${moved.map((change) => change.setting).join(', ')} moved`) : null
   }
 
   async #settingChanges(target: StoredAgent, input: AgentUpdateInput): Promise<AgentSettingChange[]> {
@@ -291,19 +345,47 @@ export class LeadAgentService implements AgentToolDirectory {
   #retireWhenIdle(id: string): void {
     const runner = this.#ctx.registry.get(id)
     const retire = (): void => {
-      retireAgent(this.#ctx, id, 'release')
-        .catch((error: unknown) => this.#onError(new Error(`retiring ${id} after agent_done failed: ${errorMessage(error)}`), id))
+      this.#pending.delete(id)
+      if (!this.#stillLeaving(id)) {
+        this.#leaving.delete(id)
+        return
+      }
+      const kept = async (): Promise<void> => {
+        if (!this.#stillLeaving(id)) {
+          throw new KeptOnTeam()
+        }
+      }
+      retireAgent(this.#ctx, id, 'release', kept)
+        .catch((error: unknown) => {
+          if (!(error instanceof KeptOnTeam)) {
+            this.#onError(new Error(`retiring ${id} after agent_done failed: ${errorMessage(error)}`), id)
+          }
+        })
         .finally(() => this.#leaving.delete(id))
     }
     // Asked outside a turn (a test, a stand-in engine), the idle it waits for has already happened.
     if (!runner || runner.info().status === 'idle') {
-      setTimeout(retire, 0)
+      const timer = setTimeout(retire, 0)
+      this.#pending.set(id, () => clearTimeout(timer))
       return
     }
     const unsubscribe = this.#watchIdle(runner, () => {
       unsubscribe()
       retire()
     })
+    this.#pending.set(id, unsubscribe)
+  }
+
+  // A member kept or released after its agent_done stays: the retirement it asked for no longer applies.
+  #stillLeaving(id: string): boolean {
+    const agent = this.#ctx.agents.get(id)
+    return agent?.temporary === true && agent.lead !== undefined
+  }
+
+  #cancelRetire(id: string): void {
+    this.#pending.get(id)?.()
+    this.#pending.delete(id)
+    this.#leaving.delete(id)
   }
 
   #watchIdle(runner: Runner, idle: () => void): () => void {

@@ -131,7 +131,8 @@ const AGENT_TOOL_SHAPES = {
   agent_remove: {
     description:
       'Remove a member from the team you lead. `release`: it leaves the team and stays as an agent of its own. ' +
-      '`retire`: it is retired like a deleted agent (its history is kept). Only on your own members, never yourself.',
+      '`retire`: it is retired like a deleted agent (its history is kept), and a turn it is running stops at once. Only ' +
+      'on your own members, never yourself.',
     shape: {
       agent: agentRef.describe('Name or id of one of your members'),
       mode: z.enum(['release', 'retire']),

@@ -2017,6 +2017,14 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
   operator `AuthContext`, landing at the next conversation like any edit; a mixed call applies nothing until the
   card is answered. `agent_remove` is the person's paths: `release` is `PATCH { lead: null }` (which also clears
   `temporary`), `retire` is `retireAgent`, never on the lead itself.
+- **Ids before names, and the card must still hold at apply.** Agent names may equal another agent's id (the
+  person's rename allows it; the lead's refuses ids and UUID-shaped names), so `#teamAgent` matches an exact id
+  across the team before any name, and `update` resolves the proposal strictly by id. `update` re-runs
+  `previewSettings` under the agent's lock (the `guard` of `updateAgent`) and refuses with 409 if a setting's
+  `before`, the name, or `temporary` for a keep moved since the card. A temporary member kept or released after
+  its `agent_done` stays: the pending retirement is cancelled, and the idle retire re-checks `temporary` and the
+  lead under the lock. `updateAgentLocked` re-checks the patch after vetting and restores the record's `requested`
+  when the index write then refuses (a name taken meanwhile), so a refused PATCH changes nothing.
 
 ## Dialed links (`server/src/lib/link.ts`)
 

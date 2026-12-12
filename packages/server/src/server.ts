@@ -365,7 +365,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     agentTools: agentToolDirectoryHandle(() => ownLeadAgents),
     agentTeam: (sessionId) => {
       const agent = sessionId === undefined ? undefined : agents.get(sessionId)
-      return { member: agent?.lead !== undefined, temporary: agent?.temporary === true }
+      return { member: agent?.lead !== undefined || agent?.remoteLead !== undefined, temporary: agent?.temporary === true }
     },
   })
 

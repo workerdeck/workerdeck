@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentToolDirectory, EngineAdapter, SessionRunnerConfig } from '@workerdeck/core'
 import { ENGINE_CAPABILITIES, type ProfileEngine, type ProfileInfo, type SessionInfo } from '@workerdeck/protocol'
-import { createFileSessionRecordStore, createWorkerServer, type WorkerServer } from '../src/index.ts'
+import { createFileSessionRecordStore, createWorkerServer, type SessionRecordStore, type WorkerServer } from '../src/index.ts'
 import { EngineRunner } from './engine-runner.ts'
 import { gatewayFixture, settled, until } from './helpers.ts'
 
@@ -33,7 +33,7 @@ class TeamEngine extends EngineRunner {
   }
 }
 
-async function gateway(dir: string) {
+async function gateway(dir: string, wrap: (store: SessionRecordStore) => SessionRecordStore = (store) => store) {
   const built: TeamEngine[] = []
   const adapter = (engine: ProfileEngine): EngineAdapter => ({
     engine,
@@ -51,7 +51,7 @@ async function gateway(dir: string) {
     allowedCwdRoots: ['/tmp'],
     profiles: PROFILES,
     engines: { claude: adapter('claude'), codex: adapter('codex') },
-    sessions: { store: createFileSessionRecordStore({ dir: join(dir, 'sessions') }) },
+    sessions: { store: wrap(createFileSessionRecordStore({ dir: join(dir, 'sessions') })) },
     historyReader: { read: async () => ({ kind: 'missing' }) },
   })
   fixture.servers.push(server)
@@ -326,5 +326,124 @@ describe('lead-created agents', () => {
     expect((await call(base, '/agents?retired=1')).body.retired.some((row: { id: string }) => row.id === gone)).toBe(true)
     expect(await members(base, lead)).toEqual([])
     expect(await exists(base, free)).toBe(true)
+  })
+
+  it('resolves by id before name, so a name equal to a member id never redirects a change or a removal', async () => {
+    const { server, runner, base } = await gateway(await fixture.stateDir())
+    const lead = await agent(base, 'Nova')
+    const mia = await agent(base, 'Mia', 'claude-a', lead)
+    const max = await agent(base, 'Max', 'claude-a', lead)
+    await settled(server, lead)
+    const directory = tools(runner(lead))
+    await expect(directory.planUpdate(lead, { name: mia })).rejects.toThrow('reads as an agent id')
+    await expect(directory.planUpdate(lead, { name: '0b6f4c1e-2a3d-4e5f-8a9b-0c1d2e3f4a5b' })).rejects.toThrow('reads as an agent id')
+    expect((await call(base, `/agents/${lead}`, 'PATCH', { name: mia })).status).toBe(200)
+    expect((await call(base, `/agents/${max}`, 'PATCH', { name: mia.toUpperCase() })).status).toBe(409)
+
+    const proposal = await directory.planUpdate(lead, { agent: 'Mia', permissionMode: 'acceptEdits' })
+    expect(proposal.id).toBe(mia)
+    await directory.update(lead, proposal)
+    expect((await call(base, `/agents/${mia}`)).body.agent.config.permissionMode).toBe('acceptEdits')
+    expect((await call(base, `/agents/${lead}`)).body.agent.config.permissionMode).toBeUndefined()
+
+    expect(await directory.remove(lead, { agent: mia, mode: 'release' })).toContain('Mia left your team')
+    expect((await call(base, `/agents/${mia}`)).body.agent.lead).toBeUndefined()
+    expect(await exists(base, lead)).toBe(true)
+  })
+
+  it('a kept or released temporary member is not retired by its earlier agent_done', async () => {
+    const { server, runner, base } = await gateway(await fixture.stateDir())
+    const lead = await agent(base, 'Nova')
+    await settled(server, lead)
+    const directory = tools(runner(lead))
+    for (const name of ['Kept', 'Promoted', 'Freed', 'Retired']) {
+      await directory.create(lead, await directory.plan(lead, { name, prompt: 'p', temporary: true }))
+    }
+    const byName = async (name: string): Promise<string> => (await members(base, lead)).find((row) => row.name === name)!.id
+    const ids = {
+      kept: await byName('Kept'),
+      promoted: await byName('Promoted'),
+      freed: await byName('Freed'),
+      retired: await byName('Retired'),
+    }
+    for (const id of Object.values(ids)) {
+      await settled(server, id)
+      runner(id).busy()
+      await tools(runner(id)).done(id, { summary: 'done' })
+    }
+    await directory.update(lead, await directory.planUpdate(lead, { agent: 'Kept', keep: true }))
+    expect((await call(base, `/agents/${ids.promoted}`, 'PATCH', { temporary: false })).status).toBe(200)
+    await directory.remove(lead, { agent: 'Freed', mode: 'release' })
+    await directory.remove(lead, { agent: 'Retired', mode: 'retire' })
+    for (const id of [ids.kept, ids.promoted, ids.freed]) {
+      runner(id).settle()
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(await exists(base, ids.kept)).toBe(true)
+    expect(await exists(base, ids.promoted)).toBe(true)
+    expect(await exists(base, ids.freed)).toBe(true)
+    expect(await exists(base, ids.retired)).toBe(false)
+    await directory.create(lead, await directory.plan(lead, { name: 'Again', prompt: 'p', temporary: true }))
+    const again = await byName('Again')
+    await settled(server, again)
+    await tools(runner(again)).done(again, { summary: 'done' })
+    await until(async () => !(await exists(base, again)), 'a temporary member that stays temporary to retire')
+  })
+
+  it('refuses to apply a card whose settings, name or temporary flag moved since it was shown', async () => {
+    const { server, runner, base } = await gateway(await fixture.stateDir())
+    const lead = await agent(base, 'Nova')
+    await settled(server, lead)
+    const directory = tools(runner(lead))
+    await directory.create(lead, await directory.plan(lead, { name: 'Finn', prompt: 'p', model: 'm1', temporary: true }))
+    const finn = (await members(base, lead))[0]!.id
+
+    const stale = await directory.planUpdate(lead, { agent: finn, model: 'm2', name: 'Fin' })
+    expect((await call(base, `/agents/${finn}`, 'PATCH', { config: { model: 'm5' } })).status).toBe(200)
+    await expect(directory.update(lead, stale)).rejects.toThrow('changed since the card was shown (model moved)')
+    expect((await call(base, `/agents/${finn}`)).body.agent).toMatchObject({ name: 'Finn', config: { model: 'm5' } })
+
+    const renamed = await directory.planUpdate(lead, { agent: finn, keep: true })
+    expect((await call(base, `/agents/${finn}`, 'PATCH', { name: 'Fenn' })).status).toBe(200)
+    await expect(directory.update(lead, renamed)).rejects.toThrow('it is now named Fenn')
+    const badFace = { ...(await directory.planUpdate(lead, { agent: finn, name: 'Fyn' })), avatar: { parts: { eyes: { kind: 'laser' } } } }
+    await expect(directory.update(lead, badFace as never)).rejects.toThrow()
+    expect((await call(base, `/agents/${finn}`)).body.agent.name).toBe('Fenn')
+    const kept = await directory.planUpdate(lead, { agent: finn, keep: true })
+    expect((await call(base, `/agents/${finn}`, 'PATCH', { temporary: false })).status).toBe(200)
+    await expect(directory.update(lead, kept)).rejects.toThrow('it is no longer temporary')
+  })
+
+  it('a rename that loses its name after the settings were written leaves the settings as they were', async () => {
+    let hold: { reached: () => void; release: Promise<void> } | undefined
+    const wrap = (store: SessionRecordStore): SessionRecordStore => ({
+      get: (id) => store.get(id),
+      list: () => store.list(),
+      delete: (id) => store.delete(id),
+      save: async (record) => {
+        const held = hold
+        if (held && record.requested?.model === 'm2') {
+          hold = undefined
+          held.reached()
+          await held.release
+        }
+        return store.save(record)
+      },
+    })
+    const { server, base } = await gateway(await fixture.stateDir(), wrap)
+    const finn = await agent(base, 'Finn')
+    expect((await call(base, `/agents/${finn}`, 'PATCH', { config: { model: 'm1' } })).status).toBe(200)
+    await settled(server, finn)
+    let release!: () => void
+    const reached = new Promise<void>((resolve) => {
+      hold = { reached: resolve, release: new Promise<void>((done) => (release = done)) }
+    })
+    const editing = call(base, `/agents/${finn}`, 'PATCH', { name: 'Taken', config: { model: 'm2' } })
+    await reached
+    await agent(base, 'Taken')
+    release()
+    expect((await editing).status).toBe(409)
+    expect((await call(base, `/agents/${finn}`)).body.agent).toMatchObject({ name: 'Finn', config: { model: 'm1' } })
+    expect((await server.records.get(finn))?.requested?.model).toBe('m1')
   })
 })

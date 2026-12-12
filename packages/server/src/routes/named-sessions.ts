@@ -253,12 +253,14 @@ export function updateAgent(
   agent: StoredAgent,
   patch: UpdateAgentRequest,
   auth?: AuthContext,
+  guard?: () => Promise<AgentRefusal | null>,
 ): Promise<StoredAgent | AgentRefusal> {
-  return ctx.locks.run([agent.id], () => updateAgentLocked(ctx, agent.id, patch, auth))
+  return ctx.locks.run([agent.id], async () => (await guard?.()) ?? (await updateAgentLocked(ctx, agent.id, patch, auth)))
 }
 
 // The whole patch is validated before anything is written; the record (settings) is written first, then the
-// index. An index write that still refuses leaves the record as the authority and the cache reconciled from it.
+// index. An index write that refuses (a name taken meanwhile) restores the record's settings; one that throws leaves
+// the record as the authority and the cache reconciled from it.
 async function updateAgentLocked(
   ctx: ServerContext,
   id: string,
@@ -300,7 +302,12 @@ async function updateAgentLocked(
       return vetted
     }
     requested = vetted
+    const late = ctx.agents.previewUpdate(id, patch)
+    if (late) {
+      return late
+    }
   }
+  const previous = requested === undefined ? undefined : await ctx.records.get(id)
   await writeRequested(ctx, id, requested)
   let outcome: StoredAgent | AgentRefusal
   try {
@@ -310,6 +317,7 @@ async function updateAgentLocked(
     throw error
   }
   if (isAgentRefusal(outcome)) {
+    await restoreRequested(ctx, id, previous)
     await syncSettingsCache(ctx, id)
   } else if (leadBefore !== undefined && outcome.lead !== leadBefore) {
     announceLeave(ctx, id, leadBefore, current.leadOp)
@@ -415,6 +423,22 @@ async function writeRequested(ctx: ServerContext, id: string, settings: SessionR
   await ctx.records.transactDurable(id, (latest) => {
     const next: SessionRecord = { ...latest! }
     next.requested = withSettings(latest!.requested ?? latest!.running, settings)
+    return next
+  })
+}
+
+// An index write that refused takes back the settings written just before it, so a refused PATCH changes nothing.
+async function restoreRequested(ctx: ServerContext, id: string, previous: SessionRecord | null | undefined): Promise<void> {
+  if (!previous || previous.closedAt !== undefined) {
+    return
+  }
+  await ctx.records.transactDurable(id, (latest) => {
+    const next: SessionRecord = { ...latest! }
+    if (previous.requested === undefined) {
+      delete next.requested
+    } else {
+      next.requested = previous.requested
+    }
     return next
   })
 }
