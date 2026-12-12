@@ -456,6 +456,11 @@ describe('peer service: supervisors', () => {
   class SupervisedRunner extends PeerRunner {
     readonly decisions: Array<{ id: string; decision: PermissionDecision }> = []
     interrupts = 0
+    engine: 'claude' | 'provider' = 'claude'
+    failInterrupt = false
+    override info() {
+      return { ...super.info(), engine: this.engine }
+    }
     override resolvePermission(requestId: string, decision: PermissionDecision): boolean {
       const index = this.pendingApprovals.findIndex((request) => request.id === requestId)
       if (index < 0) {
@@ -466,15 +471,21 @@ describe('peer service: supervisors', () => {
       return true
     }
     override async interrupt(): Promise<void> {
+      if (this.failInterrupt) {
+        throw new Error('engine gone')
+      }
       this.interrupts++
       this.status = 'idle'
     }
   }
 
   function supervisorRig(
-    opts: { supervisors?: Record<string, string[]>; refs?: Record<string, AgentRef>; maxHops?: number } = { supervisors: { S: ['A'] } },
+    opts: { supervisors?: Record<string, string[]>; refs?: Record<string, AgentRef>; maxHops?: number; dropped?: string[] } = {
+      supervisors: { S: ['A'] },
+    },
   ) {
     const refs = opts.refs ?? baseRefs
+    const agentIds = new Set(Object.values(refs).map((ref) => ref.id))
     const registry = new SessionRegistry()
     const requests: Array<{ sessionId: string; reason: string; guard?: () => Promise<string | undefined> }> = []
     const logs: string[] = []
@@ -483,6 +494,7 @@ describe('peer service: supervisors', () => {
       projects: new ProjectInfoService({ decorate: (info) => (refs[info.id] ? { ...info, agent: refs[info.id] } : info) }),
       resets: { requestMember: (sessionId, request) => void requests.push({ sessionId, ...request }) },
       supervisors: opts.supervisors,
+      agent: (id) => (agentIds.has(id) && !opts.dropped?.includes(id) ? { id } : undefined),
       log: (line) => void logs.push(line),
       ...(opts.maxHops ? { options: { maxHops: opts.maxHops, perMinute: 100 } } : {}),
     })
@@ -571,7 +583,7 @@ describe('peer service: supervisors', () => {
     })
     expect(runners.m1!.interrupts).toBe(1)
     expect(runners.m1!.decisions).toEqual([
-      { id: 'r1', decision: { behavior: 'deny', message: 'denied by supervisor Sentry: stop pushing to master' } },
+      { id: 'r1', decision: { behavior: 'deny', message: 'denied by supervisor Sentry: stop pushing to master', interrupt: true } },
     ])
     expect(runners.m1!.sent).toEqual([
       {
@@ -579,7 +591,7 @@ describe('peer service: supervisors', () => {
         options: { origin: { kind: 'peer', sessionId: 'sup', name: 'Sentry', engine: 'claude', hops: ['sup'] } },
       },
     ])
-    expect(logs).toEqual(['supervisor Sentry (sup) interrupted m1'])
+    expect(logs).toEqual(['supervisor Sentry (sup) interrupted m1, denying 1 pending approval(s)'])
     expect(await service.interrupt('sup', 'lead', 'x')).toEqual({ interrupted: false, reason: 'Atlas is not running a turn' })
     runners.otherMember!.status = 'running'
     expect(await service.interrupt('sup', 'otherMember', 'x')).toEqual({ interrupted: false, reason: 'no such session: otherMember' })
@@ -631,5 +643,40 @@ describe('peer service: supervisors', () => {
     expect(await service.deny('lead', 'm1', { reason: 'x' })).toEqual({ denied: 0, reason: 'you do not supervise m1' })
     expect(runners.otherMember!.decisions).toEqual([])
     expect(runners.m1!.decisions).toEqual([])
+  })
+
+  it('never reaches an orphan whose lead record is gone, nor anything by a qualified mesh id', async () => {
+    const orphaned = supervisorRig({ supervisors: { S: ['A'] }, dropped: ['A'] })
+    expect((await orphaned.service.list('sup')).map((row) => row.id)).not.toContain('m1')
+    expect(await orphaned.service.reset('sup', 'm1')).toMatchObject({ scheduled: false })
+    const meshLead = supervisorRig({
+      supervisors: { S: ['gw:A'], 'gw:S': ['A'] },
+      refs: { ...baseRefs, m1: { id: 'P', name: 'Pip', lead: 'gw:A' } },
+    })
+    expect((await meshLead.service.list('sup')).map((row) => row.id)).not.toContain('m1')
+    const meshSelf = supervisorRig({ supervisors: { 'gw:S': ['A'] }, refs: { ...baseRefs, sup: { id: 'gw:S', name: 'Sentry' } } })
+    expect((await meshSelf.service.list('sup')).map((row) => row.id)).not.toContain('m1')
+  })
+
+  it('refuses to interrupt or deny a provider session, whose deny follow-up would start a turn', async () => {
+    const { service, runners } = supervisorRig()
+    runners.m1!.engine = 'provider'
+    runners.m1!.status = 'awaiting_approval'
+    runners.m1!.pendingApprovals = [approval('r1')]
+    expect(await service.interrupt('sup', 'm1', 'stop')).toMatchObject({ interrupted: false, reason: expect.stringContaining('provider') })
+    expect(await service.deny('sup', 'm1', { reason: 'no' })).toMatchObject({ denied: 0, reason: expect.stringContaining('provider') })
+    expect(runners.m1!.decisions).toEqual([])
+    expect(runners.m1!.interrupts).toBe(0)
+  })
+
+  it('logs the denial when the interrupt itself fails', async () => {
+    const { service, runners, logs } = supervisorRig()
+    runners.m1!.status = 'awaiting_approval'
+    runners.m1!.pendingApprovals = [approval('r1')]
+    runners.m1!.failInterrupt = true
+    await expect(service.interrupt('sup', 'm1', 'stop')).rejects.toThrow('engine gone')
+    expect(runners.m1!.decisions).toHaveLength(1)
+    expect(logs).toEqual(['supervisor Sentry (sup) failed to interrupt m1; its pending approvals were denied'])
+    expect(runners.m1!.sent).toEqual([])
   })
 })

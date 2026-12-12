@@ -1,5 +1,6 @@
 import { refuseJobInput, type BypassOption } from '../lib/permissions.ts'
 import {
+  interruptDenying,
   PEER_MESSAGE_MAX_CHARS,
   PEER_RECENT_DEFAULT,
   PEER_RECENT_MAX,
@@ -71,6 +72,7 @@ const WINDOW_MS = 60_000
 
 const NO_OPS: PeerOps = { list: false, send: false, peek: false, reset: false }
 const ALL_OPS: PeerOps = { list: true, send: true, peek: true, reset: true }
+const PROVIDER_REFUSED = 'a supervisor cannot interrupt or deny an AI SDK provider session; reset it or message it instead'
 
 export function supervisedLeads(supervisors: Readonly<Record<string, readonly string[]>> | undefined, agentId: string): readonly string[] {
   return supervisors !== undefined && Object.hasOwn(supervisors, agentId) ? (supervisors[agentId] ?? []) : []
@@ -100,15 +102,22 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
   // it: two agents answering each other without a person in the loop is the loop this bounds.
   const inbound = new Map<string, string[]>()
 
-  // Local only: a member is supervised through its lead's agent id, so a remote lead (`gateway:id`) never matches.
+  // Local only, by agent id: a qualified mesh id (`gateway:id`) never matches, and a member's lead must still be a live
+  // local agent, since an orphan keeps the raw id of a lead record dropped at startup.
   const supervises = (from: SessionInfo, to: SessionInfo): boolean => {
     const self = from.agent?.id
     const target = to.agent
     if (self === undefined || target === undefined || from.scope !== undefined || to.scope !== undefined || to.id === from.id) {
       return false
     }
-    return supervisedLeads(deps.supervisors, self).includes(target.lead ?? target.id)
+    const lead = target.lead ?? target.id
+    if (lead.includes(':') || self.includes(':') || (target.lead !== undefined && !liveAgent(target.lead))) {
+      return false
+    }
+    return supervisedLeads(deps.supervisors, self).includes(lead)
   }
+
+  const liveAgent = (agentId: string): boolean => deps.agent?.(agentId) !== undefined && deps.hidden?.(agentId) !== true
 
   const audit = (me: SessionInfo, action: string): void => {
     deps.log?.(`supervisor ${me.agent?.name ?? me.id} (${me.id}) ${action}`)
@@ -611,6 +620,9 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     }
     const { me, target } = found
     const runner = registry().get(sessionId)
+    if (target.engine === 'provider') {
+      return { interrupted: false, reason: PROVIDER_REFUSED }
+    }
     const status = runner?.info().status
     if (!runner || (status !== 'running' && status !== 'awaiting_approval')) {
       return { interrupted: false, reason: `${target.agent?.name ?? sessionId} is not running a turn` }
@@ -630,14 +642,13 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
       }
     }
     const name = me.agent?.name ?? me.title ?? from
-    // An engine may leave an approval standing after its turn stops (the Claude SDK settles one only if it aborts the
-    // request), so the supervisor's interrupt denies them itself.
-    const message = `denied by supervisor ${name}: ${reason}`
-    for (const requestId of runner.pendingApprovals.map((request) => request.id)) {
-      runner.resolvePermission(requestId, { behavior: 'deny', message })
+    try {
+      const denied = await interruptDenying(runner, `denied by supervisor ${name}: ${reason}`)
+      audit(me, `interrupted ${sessionId}${denied ? `, denying ${denied} pending approval(s)` : ''}`)
+    } catch (error) {
+      audit(me, `failed to interrupt ${sessionId}; its pending approvals were denied`)
+      throw error
     }
-    await runner.interrupt()
-    audit(me, `interrupted ${sessionId}`)
     const origin: MessageOrigin = { kind: 'peer', sessionId: from, name, engine: me.engine, hops }
     const [now, fresh] = await Promise.all([infoOf(from), infoOf(sessionId)])
     const told =
@@ -659,6 +670,9 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
       return { denied: 0, reason: found }
     }
     const { me, target } = found
+    if (target.engine === 'provider') {
+      return { denied: 0, reason: PROVIDER_REFUSED }
+    }
     const runner = registry().get(sessionId)
     const pending = (runner?.pendingApprovals ?? []).filter(
       (request) => options.requestId === undefined || request.id === options.requestId,

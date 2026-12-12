@@ -1631,9 +1631,13 @@ has the shape; these are the ways to get it wrong.
   `agent_update` can grant it. Reach is re-read at cut time and before the interrupt's reason
   lands. A supervisor's reset keeps the keep-for-human refusals: deny the pending approvals first.
   `peers_interrupt` checks the reason can be delivered (hops, rate limit, a cut, a bypass job)
-  before it stops anything, and denies pending approvals itself: the Claude runner's interrupt
-  only reaches the SDK, and an approval settles as `Turn aborted` only if the SDK aborts its
-  request, otherwise it stands after the turn ended.
+  before it stops anything, then runs core `interruptDenying`: every pending approval is denied
+  with `interrupt: true` (the Claude SDK stops, codex answers `cancel`, agy `cancelled`), then the
+  turn is interrupted. A plain deny first would hand the model its refusal and let it run on
+  until the interrupt landed, and the Claude runner's own interrupt leaves an approval standing
+  unless the SDK aborts it. Provider sessions are refused outright for interrupt and deny: their
+  deny follow-up starts a turn of its own. A member whose lead record is gone (startup
+  reconciliation keeps its `lead` id) and any qualified mesh id never match.
 - **A reset never takes what the human is waiting on.** It is refused while the member has a
   pending approval, a `waitingOn: 'human'` status, or a running shell. The same check, plus "its
   lead still exists", is the `guard`: asked when the turn ends and again inside the cut's lifecycle

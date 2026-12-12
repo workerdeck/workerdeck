@@ -17,6 +17,7 @@ import {
   type SessionStatus,
 } from '@workerdeck/protocol'
 import { defineToolFamily, lateBoundDirectory, type GatewayToolOutput, type GatewayToolSpec } from './gateway-tools.ts'
+import type { Runner } from '../runner-interface.ts'
 
 export type { PeerSessionSummary }
 
@@ -236,6 +237,16 @@ const SUPERVISOR_TOOLS = defineToolFamily<typeof SUPERVISOR_TOOL_SHAPES, PeerDir
 })
 
 export const SUPERVISOR_TOOL_NAMES = SUPERVISOR_TOOLS.names
+
+// A supervisor's stop: every pending approval is denied with `interrupt`, which each engine settles as cancel-and-stop
+// (a plain deny would hand the model its refusal and let it carry on), then the turn itself is interrupted. Not for the
+// provider engine, whose deny follow-up starts a turn of its own.
+export async function interruptDenying(runner: Runner, message: string): Promise<number> {
+  const standing = runner.pendingApprovals.map((request) => request.id)
+  const denied = standing.filter((id) => runner.resolvePermission(id, { behavior: 'deny', message, interrupt: true })).length
+  await runner.interrupt()
+  return denied
+}
 
 export function isSupervisorToolName(name: string): name is SupervisorToolName {
   return SUPERVISOR_TOOLS.is(name)
