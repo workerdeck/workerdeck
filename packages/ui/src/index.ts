@@ -101,6 +101,14 @@ export { SessionNamesProvider } from './components/agent/PromptTokenText.tsx'
 
 export { cn } from './lib/utils.ts'
 export { copyText } from './lib/clipboard.ts'
+export {
+  agentStatus,
+  WAITING_FOR_APPROVAL,
+  type AgentActivity,
+  type AgentStatus,
+  type AgentStatusState,
+  type LiveAgentReadings,
+} from './lib/agent-status.ts'
 export { formatAgoPrecise, formatCost, formatCountdown, formatRelativeTime, formatTokens, friendlyModel } from './lib/format.ts'
 export {
   conversationDate,
