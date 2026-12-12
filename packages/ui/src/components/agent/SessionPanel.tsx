@@ -363,10 +363,10 @@ export function SessionPanel({
   }, [reconnectNow])
   const leadRow = sessionId === undefined ? undefined : peerRows?.[sessionId]
   const cast = useCast({ sessionId, session: state.session, peerRows, you })
-  const freshApprovals = useFreshApprovals(state.items, replaying)
+  const freshApprovals = useFreshApprovals(experience ? handle : undefined, state.pendingApprovals)
   const lane = useExperienceLane(cast, freshApprovals)
   const agentName = useAgentNameRenderer(cast)
-  const liveStatus = useLiveStatus(state, leadRow?.info ?? state.session, handle)
+  const liveStatus = useLiveStatus(state, leadRow?.info ?? state.session, experience ? handle : undefined)
   const askedAt = useCallback(
     (toolUseId: string) => {
       const call = state.items.find((item) => item.kind === 'tool_call' && item.id === toolUseId)
@@ -679,7 +679,7 @@ export function SessionPanel({
 
   return (
     <SessionPanelProviders
-            fileLinks={fileLinks}
+      fileLinks={fileLinks}
       loadFullResult={loadFullResult}
       shellActions={shellActions}
       toolTitles={state.toolTitles}
@@ -722,58 +722,51 @@ export function SessionPanel({
             />
           ) : null}
           {framedShellId === undefined && subagentId !== undefined ? (
-            <SubagentStrip
-              task={subagentTask}
-              items={subagentFrameItems}
-              label={subagentFallbackLabel}
-              onBack={leaveSubagent}
-              {...cell}
-            />
+            <SubagentStrip task={subagentTask} items={subagentFrameItems} label={subagentFallbackLabel} onBack={leaveSubagent} {...cell} />
           ) : null}
           {framedShellId !== undefined ? (
             <ShellTerminal key={framedShellId} handle={handle} shellId={framedShellId} onOpenUrl={onLinkClick} fontSize={cell.fontSize} />
           ) : (
             <BookmarkProvider value={bookmarkHandle}>
               <TaskControlProvider value={taskControl}>
-                <SpeakerProvider self={cast.self.name} headings={experience && subagentId === undefined} name={experience ? agentName : undefined}>
-                <Transcript
-                  key={subagentId ?? 'session'}
-                  lane={experience ? lane : undefined}
-                  workingRow={!experience}
-                  keepAuthors={experience}
-                  state={state}
-                  fileUrl={fileUrl}
-                  attachmentUrl={attachmentUrl}
-                  canBrowseFiles={hostFiles.available}
-                  sessionNames={peers.names}
-                  hostImage={hostImage}
-                                    {...cell}
-                  affordances={affordances}
-                  stickyPrompt={stickyPrompt}
-                  hideThinking={hideThinking}
-                  scrubber={scrubber}
-                  bookmarks={bookmarks}
-                  replaying={replaying}
-                  catchUp={catchUp && newCount > 0 ? { from: catchUpStart, since: catchUp.since } : undefined}
-                  reveal={frameReturnReveal ?? reveal}
-                  frame={subagentId === undefined ? undefined : { parentToolUseId: subagentId }}
-                  onOpenSubagent={enterSubagent}
-                  emptyState={emptyState}
-                  jumpToRecapRef={jumpToRecap}
-                  repinRef={repinTranscript}
-                  you={you}
-                />
+                <SpeakerProvider
+                  self={cast.self.name}
+                  headings={experience && subagentId === undefined}
+                  name={experience ? agentName : undefined}
+                >
+                  <Transcript
+                    key={subagentId ?? 'session'}
+                    lane={experience ? lane : undefined}
+                    workingRow={!experience}
+                    keepAuthors={experience}
+                    state={state}
+                    fileUrl={fileUrl}
+                    attachmentUrl={attachmentUrl}
+                    canBrowseFiles={hostFiles.available}
+                    sessionNames={peers.names}
+                    hostImage={hostImage}
+                    {...cell}
+                    affordances={affordances}
+                    stickyPrompt={stickyPrompt}
+                    hideThinking={hideThinking}
+                    scrubber={scrubber}
+                    bookmarks={bookmarks}
+                    replaying={replaying}
+                    catchUp={catchUp && newCount > 0 ? { from: catchUpStart, since: catchUp.since } : undefined}
+                    reveal={frameReturnReveal ?? reveal}
+                    frame={subagentId === undefined ? undefined : { parentToolUseId: subagentId }}
+                    onOpenSubagent={enterSubagent}
+                    emptyState={emptyState}
+                    jumpToRecapRef={jumpToRecap}
+                    repinRef={repinTranscript}
+                    you={you}
+                  />
                 </SpeakerProvider>
               </TaskControlProvider>
             </BookmarkProvider>
           )}
           {catchUp && newCount > 0 && !replaying && subagentId === undefined && framedShellId === undefined ? (
-            <CatchUpBanner
-              count={newCount}
-              since={catchUp.since}
-              onJump={() => jumpToRecap.current?.()}
-              onDismiss={dismissCatchUp}
-            />
+            <CatchUpBanner count={newCount} since={catchUp.since} onJump={() => jumpToRecap.current?.()} onDismiss={dismissCatchUp} />
           ) : null}
           {!readOnly && capabilities.interactiveApprovals && state.pendingApprovals.length > 0 ? (
             <ApprovalPrompts
@@ -833,7 +826,13 @@ export function SessionPanel({
                 updatedAt={usageUpdatedAt}
                 {...dialog('usage')}
               />
-              <McpDialog client={client} sessionId={sessionId} canManageServers={capabilities.mcpServerActions} onOpenUrl={onLinkClick} {...dialog('mcp')} />
+              <McpDialog
+                client={client}
+                sessionId={sessionId}
+                canManageServers={capabilities.mcpServerActions}
+                onOpenUrl={onLinkClick}
+                {...dialog('mcp')}
+              />
               <SkillsDialog
                 skills={state.skills}
                 {...dialog('skills')}

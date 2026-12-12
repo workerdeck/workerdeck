@@ -218,3 +218,11 @@ body.vscode-reduce-motion [data-experience] .xp-granted[data-fresh]::after,
 body.vscode-reduce-motion [data-experience] .xp-live {
   animation: none;
 }
+body.vscode-reduce-motion [data-terminal] .term-shimmer {
+  animation: none;
+  background-image: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  -webkit-text-fill-color: var(--term-shimmer-3);
+  color: var(--term-shimmer-3);
+}
