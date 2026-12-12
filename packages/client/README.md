@@ -22,13 +22,20 @@ Pairs with a running `@workerdeck/server` - the client is just the typed caller.
 
 ## Usage
 
-```ts
-import { WorkerDeckClient } from '@workerdeck/client'
+On a keyed gateway, `headers` authenticates REST only, even in Node. A session can be created
+successfully while its WebSocket upgrade is refused. Use `hostAuth` with the same `baseUrl`
+ending in `/v1` to send the bearer header on REST requests and the `key` query parameter on
+session and queue sockets. Keep those URLs out of logs.
 
-const client = new WorkerDeckClient({
-  baseUrl: 'http://127.0.0.1:8787/v1', // ws:// URL is derived from it
-  headers: { authorization: 'Bearer …' }, // REST auth; use buildWsUrl/cookies for WS auth
-})
+This Node example reads the gateway key from the environment. An empty key works for an
+unkeyed gateway.
+
+```ts
+import { WorkerDeckClient, hostAuth } from '@workerdeck/client'
+
+const baseUrl = 'http://127.0.0.1:8787/v1'
+const key = process.env.WORKERDECK_AUTH_KEY ?? ''
+const client = new WorkerDeckClient({ baseUrl, ...hostAuth({ baseUrl, key }) })
 
 const session = await client.createSession({
   cwd: '/srv/checkouts/my-repo',
@@ -40,7 +47,12 @@ const handle = client.attach(session.id) // auto-reconnects, replays from last s
 handle.on('attached', (frame) => console.log('snapshot', frame.session.status))
 handle.on('event', (event) => console.log(event.seq, event.type))
 handle.on('connectionChange', (up) => console.log(up ? 'connected' : 'reconnecting'))
+```
 
+Use these controls as needed. Calling `detach()` in the same tick as `attach()` cancels the
+initial connection.
+
+```ts
 handle.send('also run the tests')
 handle.approve(requestId)                // permission decisions
 handle.deny(requestId, 'not this file')

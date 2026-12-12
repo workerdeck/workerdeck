@@ -1317,10 +1317,23 @@ a remote development window the caller runs on the remote box, so "loopback" cor
 *that* machine and its paths are real files there. It is a *sufficient* test, not a complete one:
 a gateway on this machine reached by a LAN or tailnet name fails it, which is what `client.meta()`
 and the gateway's `machineId` are for (`docs/CLIENTS.md` § the extension's file links). `host-url.ts` was extracted because two copies
-already existed (iOS `Host.apiURL`, the extension's port) and a third was coming. `hostAuth` is
-browser-shaped on purpose: a Node host such as the extension sends the key as a header on both
-transports and needs none of it. Should a gateway ever mint short-lived WS tickets, only the body
-of `buildWsUrl` changes and callers do not. Its `buildWsUrl` builds the query through the same
+already existed (iOS `Host.apiURL`, the extension's port) and a third was coming.
+
+The `headers` option on `WorkerDeckClient` applies only to REST. Even in Node, the client passes just a URL to
+the WebSocket constructor. On a keyed gateway, REST can succeed while the session socket never
+opens. Use `hostAuth` with the same API base ending in `/v1` for both transports. This Node example reads the key from the environment.
+
+```ts
+import { WorkerDeckClient, hostAuth } from '@workerdeck/client'
+
+const baseUrl = 'http://127.0.0.1:8787/v1'
+const key = process.env.WORKERDECK_AUTH_KEY ?? ''
+const client = new WorkerDeckClient({ baseUrl, ...hostAuth({ baseUrl, key }) })
+```
+
+`hostAuth` sets the REST bearer header and adds `key` to session and queue socket URLs.
+Keep these URLs out of logs. An empty key leaves both transports unchanged.
+The `buildWsUrl` returned by `hostAuth` builds the query through the same
 `sessionWsUrl` (`src/ws-url.ts`) that `openSocket` uses and only appends the key: it once dropped
 `truncateResults` and `imageRefs`, so every keyed gateway the dashboard added replayed in full.
 Protocol 2 calls: `newConversation(id,
