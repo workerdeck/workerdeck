@@ -1,11 +1,13 @@
 import {
   contextReading,
+  foldActivity,
   logCoalesceKey,
   transcriptActivity,
   transcriptProse,
   type ChecklistItem,
   type ContextReading,
   type ContextUsage,
+  type SessionActivity,
   type SessionEvent,
   type SessionEventBody,
   type SessionGoal,
@@ -24,6 +26,7 @@ export class EventLog {
   #goal: SessionGoal | null | undefined
   #resetSeq = 0
   #lastActivityAt: number | undefined
+  #activity: SessionActivity | undefined
 
   get events(): readonly SessionEvent[] {
     return this.#events
@@ -79,6 +82,10 @@ export class EventLog {
     return this.#resetSeq
   }
 
+  get activity(): SessionActivity | undefined {
+    return this.#activity
+  }
+
   get lastActivityAt(): number | undefined {
     return this.#lastActivityAt
   }
@@ -108,6 +115,7 @@ export class EventLog {
     this.#checklist = undefined
     this.#statusLabel = undefined
     this.#goal = undefined
+    this.#activity = undefined
     this.#resetSeq = 0
     for (const event of events) {
       this.#fold(event)
@@ -132,6 +140,7 @@ export class EventLog {
   #fold(event: SessionEvent): void {
     this.#activityCount += transcriptActivity(event)
     this.#proseCount += transcriptProse(event)
+    this.#activity = foldActivity(this.#activity, event)
     this.#contextUsage = contextReading(event) ?? this.#contextUsage
     if (event.type === 'context_usage') {
       this.#context = event.usage

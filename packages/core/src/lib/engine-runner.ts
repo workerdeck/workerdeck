@@ -291,6 +291,7 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
       agentContextReset: this.config.contextReset ? (true as const) : undefined,
       title: sessionTitle(this.config, engineTitle),
       statusLabel: (log.statusLabel === undefined ? this.config.statusLabel : log.statusLabel) ?? undefined,
+      activity: this.core.status === 'idle' || this.core.status === 'failed' || this.core.status === 'closed' ? undefined : log.activity,
       goal: this.goal ?? undefined,
       failure: this.core.failure,
       costUsd: this.core.cost.costUsd,
