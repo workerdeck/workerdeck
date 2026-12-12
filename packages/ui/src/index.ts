@@ -61,6 +61,7 @@ export {
 } from './components/agent/TranscriptView.tsx'
 export { type TranscriptLane } from './components/agent/TranscriptRows.tsx'
 export { SpeakerProvider } from './components/terminal/peer-names.tsx'
+export { ViewerPictureProvider } from './components/agent/person-picture.tsx'
 export { PersonFace, ViewerFaces } from './components/agent/PersonFace.tsx'
 export { LivePresence, useRowReactions } from './components/agent/Presence.tsx'
 export { cardViewers, peopleOf, type CardViewers, type HostPerson } from './lib/viewers.ts'

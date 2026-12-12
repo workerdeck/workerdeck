@@ -423,7 +423,11 @@ function routeWithin(port: number, ms: number): Promise<RouteState | undefined> 
 // Read per request, so the tailnet owner fills in once `tailscale status` answers, without holding the start up.
 function peopleFor(config: ResolvedConfig): PeopleOptions {
   const configured = config.options.people
-  const people: PeopleOptions = { ...configured, identityHeaders: configured?.identityHeaders ?? config.remote }
+  const people: PeopleOptions = {
+    pictureDir: config.stateDir ? join(config.stateDir, 'pictures') : undefined,
+    ...configured,
+    identityHeaders: configured?.identityHeaders ?? config.remote,
+  }
   if (configured?.default?.login === undefined) {
     void tailnetOwner().then((owner) => {
       if (owner) {

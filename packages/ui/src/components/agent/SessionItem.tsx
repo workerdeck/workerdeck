@@ -251,7 +251,7 @@ export function SessionItem({
               {[status, project, showGateway ? row.hostName : undefined, time].filter(Boolean).join(' · ')}
             </span>
           )}
-          {isEditing || unavailable ? null : <ViewerFaces viewers={watchers} />}
+          {isEditing || unavailable ? null : <ViewerFaces hostId={remote ? undefined : row.hostId} viewers={watchers} />}
           {isEditing ? null : <span className="flex-1" />}
           {chips}
           {live?.state === 'attention' ? null : attentionOf(info).reasons.length > 0 ? reasons : unreadCount}

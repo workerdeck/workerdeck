@@ -1,4 +1,4 @@
-import { createHmac, randomBytes } from 'node:crypto'
+import { PersonPictures } from './person-pictures.ts'
 import {
   authorKey,
   AUTHOR_NAME_MAX,
@@ -31,18 +31,28 @@ const PUBLISH_INTERVAL_MS = 100
 const FOCUS_BURST = 4
 
 export class Presence {
-  #secret = randomBytes(32)
   #rooms = new Map<string, Room>()
+  readonly pictures: PersonPictures
+
+  constructor(dir?: string) {
+    this.pictures = new PersonPictures(dir)
+    this.pictures.onChange = () => {
+      for (const room of this.#rooms.values()) {
+        room.changed()
+      }
+    }
+  }
 
   person(author: MessageAuthor | undefined): Person | undefined {
     const safe = boundedAuthor(author?.name, author?.login)
     if (!safe) {
       return undefined
     }
-    const key = createHmac('sha256', this.#secret).update(authorKey(safe)).digest().subarray(0, 16).toString('base64url')
+    const key = this.pictures.key(authorKey(safe))
     const login = safe.login?.slice(0, AUTHOR_NAME_MAX).toLowerCase()
     const name = login === safe.name.slice(0, AUTHOR_NAME_MAX).toLowerCase() ? 'Person' : safe.name
-    return { key, name, hue: personHue(safe) }
+    const picture = this.pictures.get(key)?.revision
+    return { key, name, hue: personHue(safe), ...(picture ? { picture } : {}) }
   }
 
   decorate(info: SessionInfo, self: Person | undefined): SessionInfo {
@@ -110,7 +120,7 @@ export class Presence {
           if (existing && (existing.conversation !== conversation || existing.subscribers.size >= SUBSCRIBER_LIMIT)) {
             throw new Error('presence unavailable')
           }
-          room = existing ?? new Room(conversation)
+          room = existing ?? new Room(conversation, this.pictures)
           this.#rooms.set(id, room)
           room.subscribers.add(socket)
           unsubscribe = subscribe?.()
@@ -158,12 +168,14 @@ class Room {
   #nextPublish = 0
   #expiry = Infinity
   #viewers?: Person[]
+  readonly #pictures: PersonPictures
   #join = 0
   nextJoin(): number {
     return ++this.#join
   }
 
-  constructor(conversation: number) {
+  constructor(conversation: number, pictures: PersonPictures) {
+    this.#pictures = pictures
     this.conversation = conversation
   }
 
@@ -184,7 +196,9 @@ class Room {
       const unique = new Map<string, Person>()
       for (const { person } of viewers) {
         if (!unique.has(person.key)) {
-          unique.set(person.key, person)
+          const { key, name, hue } = person
+          const picture = this.#pictures.get(key)?.revision
+          unique.set(key, { key, name, hue, ...(picture ? { picture } : {}) })
         }
       }
       this.#viewers = [...unique.values()]
@@ -203,7 +217,13 @@ class Room {
         typing.set(person.key, { key: person.key, length, ttlMs })
       }
     }
-    return { type: 'presence', conversation: this.conversation, viewers: this.viewers(), typing: [...typing.values()] }
+    return {
+      type: 'presence',
+      pictureVersion: this.#pictures.version,
+      conversation: this.conversation,
+      viewers: this.viewers(),
+      typing: [...typing.values()],
+    }
   }
 
   changed(): void {

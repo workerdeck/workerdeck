@@ -5,6 +5,13 @@ All notable changes to the WorkerDeck VS Code extension are documented here. The
 with the `@workerdeck/*` packages it is built from, so a version here is the same release as the
 gateway and protocol it talks to.
 
+## [Unreleased]
+
+### Added
+
+- Set `workerdeck.personPicture` to a PNG, JPEG, WebP or GIF file up to 512 KiB to show your picture on
+  messages, approvals, reactions and viewer lists. Clear the setting to remove your upload.
+
 ## [5.0.0] - 2026-12-11
 
 ### Added

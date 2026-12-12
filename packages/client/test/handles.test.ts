@@ -613,6 +613,25 @@ describe('error mapping', () => {
     await expect(client.readProducedFile('s1', 'f1')).rejects.toThrow('produced file request failed with 404')
     await expect(client.fetchSessionFile('s1', 'a.txt')).rejects.toThrow('GET file failed with 404')
     await expect(client.toolResultImage('s1', 1, 't1', 0)).rejects.toThrow('image part request failed with 404')
+    await expect(client.readAttachment('s1', 'a1')).rejects.toThrow('attachment request failed with 404')
+  })
+})
+
+describe('attachment bytes', () => {
+  it('reads a sent attachment through fetchImpl with the gateway key header', async () => {
+    const calls: { url: string; headers: unknown }[] = []
+    const bytes = new Blob(['png'], { type: 'image/png' })
+    const client = new WorkerDeckClient({
+      baseUrl: 'http://host/v1',
+      WebSocketImpl: SocketImpl,
+      headers: { authorization: 'Bearer k' },
+      fetchImpl: (url, init) => {
+        calls.push({ url: String(url), headers: init?.headers })
+        return Promise.resolve({ ok: true, status: 200, blob: () => Promise.resolve(bytes) } as unknown as Response)
+      },
+    })
+    await expect(client.readAttachment('s1', 'att 1')).resolves.toBe(bytes)
+    expect(calls).toEqual([{ url: 'http://host/v1/sessions/s1/attachments/att%201', headers: { authorization: 'Bearer k' } }])
   })
 })
 

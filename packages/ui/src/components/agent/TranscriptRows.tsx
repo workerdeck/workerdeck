@@ -11,6 +11,7 @@ import { parentOf } from '../terminal/blocks.ts'
 import { briefPx, estimateBlockPx } from '../terminal/height.ts'
 import { PeerNamesProvider } from '../terminal/peer-names.tsx'
 import { TerminalScrubber } from '../terminal/scrubber.tsx'
+import type { MarkKind } from './scrubber-marks.ts'
 import { gapBefore, keepsRowKeys, positionInRow, rowIndexForItem, sameRow, sameRowKeys, type TranscriptRow } from './transcript-rows.ts'
 import { useHeightEpoch } from './use-height-epoch.ts'
 import { absorbScrollerResize, useTranscriptJumps } from './use-transcript-jumps.ts'
@@ -144,6 +145,8 @@ export type TranscriptLane = {
   footer?: (rows: readonly TranscriptRow[], index: number) => ReactNode
   // The hue a row's band is tinted in (a person's prompt); the pinned prompt keeps it.
   band?: (rows: readonly TranscriptRow[], index: number) => number | undefined
+  // The hue the scrubber draws a mark in.
+  markHue?: (kind: MarkKind, item: TranscriptItem) => number | undefined
 }
 
 // The virtualized row lane and its scroll-ownership regime. Two things want to write
@@ -472,6 +475,7 @@ export function TranscriptRows({
               recapRow={recapRow}
               bookmarks={bookmarkIndexes}
               frameParentId={frameParentId}
+              markHue={lane?.markHue}
               rowIndexFor={(itemIndex) => rowIndexForItem(rows, itemIndex)}
               positionInRow={(itemIndex) => positionInRow(rows, itemIndex)}
               offsetOfRow={(rowIndex) => virtualizer.measurementsCache[rowIndex]?.start ?? 0}

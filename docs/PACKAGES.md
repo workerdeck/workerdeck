@@ -5,6 +5,10 @@ the package map and the dependency rule live there.
 
 ## `packages/protocol`
 
+**Human pictures.** `Person.picture?` is a short content hash. `PresenceFrame.pictureVersion?` invalidates
+picture lookups even for absent people. Both are optional at protocol 1. `personPictureType` checks the raster
+signature on both sides of an upload. The byte limit is `PERSON_PICTURE_MAX` (512 KiB).
+
 wire types (events/commands/REST). One session is **one ordered stream of `SessionEvent`s**, each
 stamped with a monotonic `seq`, plus a small command set (`SessionCommand`); clients attach over
 WebSocket, optionally replaying from a known `seq`, and drive the session with commands. API
@@ -827,6 +831,12 @@ projects the stored `session` block through protocol's `pickCreateSessionRequest
 hold one written before it did, and the record is the second place a smuggled key can live.
 ## `packages/server`
 
+**Profile pictures** (`services/person-pictures.ts`) live under `people.pictureDir` (memory only if omitted).
+The CLI sets it to `pictures/` in the state directory. Each atomic file is named by the SHA-256 of `authorKey`
+and holds the image plus a URL digest for automatic imports. The public person key is a per-process HMAC.
+Only authenticated requests with people enabled can read pictures or change their own.
+A change invalidates every active room so a past author can change their picture without joining the room.
+
 **Project identity** is the operator-only `GET /v1/projects/identity`; New project posts to the
 registry below (`POST /v1/projects`), which writes `.workerdeck.json` (`name`,
 `icon` as a glyph, or `{}` named after the folder) into a folder whose realpath passes the same
@@ -922,8 +932,8 @@ creation goes through `vetCreateRequest` and `factory.createRunner` like `POST /
 `docs/GOTCHAS.md` § Named sessions and § Agents and teams.
 
 **Agent context reset** lives in `services/context-resets.ts` (`ContextResetService`, the
-directory behind `context_reset`: one `onRegister` watcher per runner, the pending request, the rate
-limits, and the run at the next idle: the `cut` option the gateway wires to
+directory behind `context_reset`: one `onRegister` watcher per runner, the pending request (no rate
+limits), and the run at the next idle: the `cut` option the gateway wires to
 `ConversationCuts.clearOnIdle`, for every session; clear-then-prompt only where no cut is wired). `buildRunner` stamps `config.contextReset`
 (a transient host-only key) from request, profile default, then the `agentContextReset` option;
 `false` builds no service at all. Rules in `docs/GOTCHAS.md` §Agent context reset.
@@ -1259,6 +1269,10 @@ clear it. Invariants in
 `POST /sessions/:id/tasks[/:toolUseId]/background` and the WS `background_task` frame route to `Runner.backgroundTask` (501 when the engine has none, 404 when nothing matched), beside stop-task.
 
 ## `packages/client`
+
+`setPersonPicture(data)` and `clearPersonPicture()` use the current identity. `personPictures({ authors, keys })`
+resolves only the requested author keys and opaque person keys. Pass a returned reference to
+`readPersonPicture(ref)` for an authenticated Blob. A stale revision returns 404.
 
 REST + WS client on platform `fetch`/`WebSocket`; zero runtime deps. Owns
 the WS frame surface, so new frames need `SessionHandle` methods/events here. **Prompts are acked** (`user_message.clientId`, `ack` frame; every protocol 2 gateway acks): `send` stamps
@@ -1871,7 +1885,9 @@ frame-level call sharing its row), the rule above. **Both rails are one module**
 (`agent/scrubber-marks.ts`) and draw the same peek (`agent/scrubber-peek.tsx`, a class-and-tone
 skin per theme); they differ only in the `Placement` handed to `clusterMarks` (item fraction for
 the card, measured row geometry for the terminal) and in `rowIndexFor`, which the card omits
-because its rows never fold, so every failed top-level call there is its own outcome. A mark is its row's extent at rail
+because its rows never fold, so every failed top-level call there is its own outcome. With the experience on, the
+lane's `markHue` gives prompt marks their sender's hue and answer marks the session agent's, carried as `Mark.hue` and
+`Cluster.hue` (the loudest member's) to `data-hue` + `--h`; a new `markHue` function rebuilds the marks. A mark is its row's extent at rail
 scale (2px floor), drawn as a solid 2px head with a 25% tail - **except an item that shares its
 row**, which is a 2px tick at `ordinal / count` of the row's measured height
 (`positionInRow`/`RowPosition`, mirrored in `TerminalRows.position(forItem:)`). A row covers a
@@ -2456,7 +2472,10 @@ of the layer (`styles/terminal.css` § Experience), and wires:
   `agentHue(info)` is the face's head swatch (the backdrop under a steel head), so a name agrees with the face
   beside it. Lightness and chroma are the theme's (`--xp-l`, `--xp-c`), never the identity's. A host with High
   Contrast themes sets its own values (the VS Code webview does, in `webview/styles.css`).
-- **A person's face is an initial in their hue**: the protocol carries no account picture yet. An agent's face is
+- **A person's face** fills the rounded `.xp-tile` or falls back to the initial in their hue. `PanelPictures`
+  batches visible authors, approvers and reaction keys and refreshes on the picture version from `usePresence`.
+  This keeps past rows current without rewriting the transcript. `ViewerPictureProvider` supplies the sidebar
+  client by host. Each client shares a blob URL per person and revision until its last face unmounts. An agent's face is
   the product `AgentAvatar`, drawn idle in the lane; only the live bar's face shows the live pose.
 - **The approval card**: `ApprovalPrompts card` washes the prompt yellow and colours its rules;
   `TerminalPermissionPrompt card` replaces the title with "Approval needed · asked Ns ago" over `Name(subject)` and
@@ -2493,6 +2512,20 @@ of the layer (`styles/terminal.css` § Experience), and wires:
   height (the transcript is virtualized; a hover must never resize a row). A row without a heading shares that
   line with its inline actions, which move left by the picker's fixed width (`--xp-pick-w`) so neither covers the
   other. The pinned prompt's copy of a row draws no reactions (it is `aria-hidden`; nothing in it may take focus).
+- **Row marks are drawn** (`components/terminal/row-mark.tsx`). `SessionPanel` wraps the transcript in
+  `DrawnMarksProvider value={experience}`; every row passes `Row glyph` a `<RowMark name>` whose children are the
+  classic glyph, so with the layer off the output is the same text as before. On, a mark is one 12 unit SVG
+  (`.term-rowmark`) sized `--term-font-size - 1px`, a whole pixel because the font size is. The shape carries the
+  state, the gutter's tone only reinforces it: a circle says, a diamond does (`toolMarkName`: outline waiting on
+  approval, a coral segment travelling the outline while running, filled when done, a cross when failed), a square is
+  a todo, a triangle a notice. A todo's mark sits in a `2ch` cell (`.term-rowmark-cell`) because `height.ts` counts
+  the classic `todoLine` string, glyph plus space. The prompt chevron takes the row band's `--h`. The thinking mark
+  breathes only while its thought is live: `liveThoughtIds` (`@workerdeck/react`) names a thought that still has its
+  streaming id, in a `running` session, with no text streamed after it in the same lane (main turn or one subagent);
+  `LiveThoughtsProvider` hands that to `ThinkingRow`, so the item shape is untouched and a replayed or whole-delivered
+  thought stays still. The looping
+  parts run on the motion clock and stop under reduced motion. The composer's glyph button, the prompts and
+  `WorkingRow` (never drawn with the layer on) keep their text glyphs, and so do the native clients.
   Without `setReaction` (a past conversation, a read-only panel, an engine without stable ids) the marks are read-only
   and rows without marks get no footer. A failed write is dropped silently: the next snapshot is the truth, and a
   second click on the same mark is ignored while the first is in flight.

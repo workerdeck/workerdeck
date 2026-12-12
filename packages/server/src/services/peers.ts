@@ -516,7 +516,7 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
       return { scheduled: false, reason: now }
     }
     const name = me.agent?.name ?? me.title
-    // The cut built a new runner, so both sides are read afresh. The reset is already rate-limited, so the hand-over is not.
+    // The cut built a new runner, so both sides are read afresh. The hand-over skips the per-minute message limit.
     const handOver = (): void => {
       if (prompt === undefined) {
         return

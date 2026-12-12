@@ -247,7 +247,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
   let ownLeadAgents: LeadAgentService | undefined = new LeadAgentService(() => ctx, { onError: (error) => diagnose(error, 'agent') })
   // Built first because everything else holds it. The watchers it attaches read the later-built services only when
   // a runner registers, which no code path does before this function returns.
-  const presence = new Presence()
+  const presence = new Presence(options.people?.pictureDir)
   const reactions = new Reactions(records, presence, (error) => diagnose(error, 'reactions'))
   const registry = new SessionRegistry({
     // Every watcher here hands back its detach, and the registry runs them when the runner leaves (evict,
@@ -395,7 +395,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     },
   })
 
-  const auth = createAuthService({ options, registry })
+  const auth = createAuthService({ options, registry, pictures: presence.pictures })
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: WS_MAX_PAYLOAD_BYTES, perMessageDeflate: true })
   const queueSockets = createQueueSocketHub({ wss, auth, queue: () => queue, diagnose })

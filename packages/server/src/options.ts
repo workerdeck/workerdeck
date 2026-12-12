@@ -33,7 +33,7 @@ import type { MeshService, MeshServiceOptions } from './mesh/service.ts'
 
 export type Authenticator = (req: IncomingMessage) => unknown | Promise<unknown>
 
-export type PeopleOptions = { identityHeaders?: boolean; default?: MessageAuthor }
+export type PeopleOptions = { pictureDir?: string; identityHeaders?: boolean; default?: MessageAuthor }
 
 export type WorkerServerOptions = {
   authenticate?: Authenticator

@@ -1510,15 +1510,14 @@ A goal is engine state (Claude `/goal`, codex thread goals) the runner normalize
 - **The tool schedules; the gateway runs it.** `context_reset` can only ever be called mid-turn, so
   the handler records `{ prompt, reason }` in `ContextResetService` and answers "scheduled, end your
   turn". It refuses up front, so the agent sees why: not granted, a job run, a reset already
-  scheduled, the rate limits, or input the engine cannot confirm (`UNCONFIRMED_INPUT`). The run
+  scheduled, or input the engine cannot confirm (`UNCONFIRMED_INPUT`). The run
   waits for the next `status_changed: idle`.
 - **A turn that ends in an error cancels it.** A `turn_result` with `isError` between the request
   and the idle drops the pending reset, which covers an interrupt. The tool's answer already tells
   the agent so. A session that closes or leaves the registry drops it too.
-- **Rate limits are in-memory, per gateway generation, keyed by the session id.** `minIntervalMs`
-  (10 min) and `maxPerHour` (3) count completed resets only; the id is stable, so they hold across
-  the cut, and a restart forgets them. That is deliberate: the limits stop a confused
-  loop, not a determined operator.
+- **Resets are never rate-limited** (Tobias, 2026-12-12). There is no minimum interval and no
+  hourly cap: the old 10 min / 3 per hour limits refused legitimate back-to-back resets. The only
+  serialization is one pending or running reset per session.
 - **The grant is decided at build, like the shell tools.** `buildRunner` stamps
   `config.contextReset` (transient, never persisted) from request `agentContextReset` ??
   profile `defaults.agentContextReset` ?? the gateway `default`. The engines register tools once
@@ -1635,7 +1634,7 @@ has the shape; these are the ways to get it wrong.
   is sent as a plain `user_message`, which the member would read as its human. So the cut carries
   no prompt, and `done` hands the prompt over through `deliver` with the lead's `origin` once the
   cut ran, re-reading both sides (the cut built a new runner). The hop bound is checked when the
-  reset is scheduled, and the hand-over skips the per-minute limit (the reset has its own), so it
+  reset is scheduled, and the hand-over skips the per-minute limit, so it
   rarely refuses after the cut; when it does, or a crash falls between the commit and the
   hand-over, the prompt is lost to `diagnose('peer-reset')` and the member sits idle.
 - **The loop guard is a hop chain reset by a human.** Each delivery carries `hops` (every session
@@ -1720,7 +1719,7 @@ code map in `docs/PACKAGES.md` server.
   `UNANSWERED_STALLED`; a non-idle status disarms the bound; a gateway close drains every queued cut
   with `QUEUED_CUT_RELOADED`. Every drop reaches its caller (`CutOutcome` carries the reason): a typed
   `/clear` gets a `protocol_error` plus a `notDelivered` ack, never silence, and the `context_reset`
-  adapter rejects, so a reset that never ran is never counted against the rate limit. Any new
+  adapter rejects, so the agent's reset never reports a cut that did not run. Any new
   deferred operation follows the same rule: evaluate current state at admission and on every event,
   and give every wait a bounded idle, terminal and reload outcome. Codex and provider have no `inputSnapshot`; they confirm, so they never refuse this way.
   `pnpm smoke:cut` proves the claude stamping on a real CLI, an early interrupt included.
@@ -1976,7 +1975,7 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
   moving face cost about 10% GPU, a visible list about 60% in VS Code. `motion-clock.ts` owns it: a
   component that can show a loop calls `useMotionClock(active)`, which sets `data-motion-clock` on
   the root while anyone is joined; `theme.css` then pauses every looping class (`.wd-face *`,
-  `.term-shimmer`, `.animate-spin`, `.animate-pulse`, the scrubber marks) and one interval advances
+  `.term-shimmer`, `.animate-spin`, `.animate-pulse`, the scrubber marks, the drawn row marks' `.term-rowmark-run` and `.term-rowmark-breath`) and one interval advances
   those paused `CSSAnimation`s by the elapsed time (14 cards: GPU 32% to 10%). The cost is the frame
   rate, not the number of moving parts. A new looping animation joins the clock: add its class to
   both the CSS rule and `CLOCKED_ANIMATIONS`, and call the hook where it renders; one-shot enter and
@@ -2191,6 +2190,12 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
   `x-workerdeck-person` header, self-asserted), then `people.default` (the CLI fills in the tailnet node owner from
   `tailscale status --json` in the background), then "local operator". A gateway without `people` (the library
   default) names nobody: no `author`, no `you`, no envelope, so embeddings see no change.
+- **Pictures follow the resolved identity.** A write accepts no target key. Two clients claiming the same name
+  share a picture unless trusted Serve logins distinguish them. Enable identity headers only behind a trusted
+  proxy. With a Serve login the gateway imports `Tailscale-User-Profile-Pic` once per changed HTTPS URL
+  (no redirects, five seconds, 512 KiB). Never persist or log the URL. A manual upload wins over an in-flight
+  download and future imports until cleared. Clearing allows Serve to supply the next picture. Pictures are
+  local to each gateway. Mesh synchronization is a follow-up.
 - **"Your name"** is the client's `person`: the dashboard's Settings (stored per browser, applied to every cached
   client at once) and VS Code's `workerdeck.person` (host clients and the webview transports' headers). It is kept out
   of `WorkerDeckClient.identityKey`, so a rename keeps drafts and caches; open sockets keep the old name until they
@@ -2207,9 +2212,7 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
 - **Create and cut prompts carry the person who wrote them** (`promptAuthor`, `pendingPrompt.author`) and set the new
   conversation's first author. `permission_resolved` names the winning client decision's `author`; the author is
   stripped before the decision reaches an engine.
-- Not in v1: unread and notifications ignore authors (another person's message does not count as unread); a resolved
-  approval draws no "by" line; native clients (Rust) do not decode `author` yet; no "Your name" setting in web or
-  VS Code (`ClientOptions.person` exists).
+- Unread counts and notifications ignore authors. Native clients do not display human profile pictures.
 
 ## Server, profiles & auth
 

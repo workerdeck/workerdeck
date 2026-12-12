@@ -86,11 +86,13 @@ import { SessionInfoDialog } from './SessionInfoDialog.tsx'
 import { StatusBar } from './StatusBar.tsx'
 import { Transcript } from './Transcript.tsx'
 import { SpeakerProvider } from '../terminal/peer-names.tsx'
+import { DrawnMarksProvider, LiveThoughtsProvider } from '../terminal/row-mark.tsx'
 import { TerminalSurface } from '../terminal/surface.tsx'
 import { LivePresence, useRowReactions } from './Presence.tsx'
 import { hasCompany } from './presence-view.ts'
 import { LiveBar, useAgentNameRenderer, useCast, useExperienceLane, useFreshApprovals, useLiveStatus } from './experience.tsx'
 import { useToolResultImages } from './tool-result-image.tsx'
+import { useAttachmentImages } from './attachment-image.tsx'
 import { ImageViewerProvider } from './image-viewer.tsx'
 import { UsageDialog } from './UsageDialog.tsx'
 
@@ -538,6 +540,7 @@ export function SessionPanel({
   const fileUrl = useMemo(() => (sessionId ? (path: string) => client.sessionFileUrl(sessionId, path) : undefined), [client, sessionId])
   const attachmentUrl = useMemo(() => (sessionId ? (id: string) => client.attachmentUrl(sessionId, id) : undefined), [client, sessionId])
   const resultImages = useToolResultImages(client, sessionId)
+  const attachmentImages = useAttachmentImages(client, sessionId)
   const composerRef = useRef<ComposerHandle>(null)
   const jumpToRecap = useRef<(() => void) | null>(null)
   const repinTranscript = useRef<(() => void) | null>(null)
@@ -692,11 +695,14 @@ export function SessionPanel({
 
   return (
     <SessionPanelProviders
+      client={client}
+      pictureVersion={presence.pictureVersion}
       fileLinks={fileLinks}
       loadFullResult={loadFullResult}
       shellActions={shellActions}
       toolTitles={state.toolTitles}
       resultImages={resultImages}
+      attachmentImages={attachmentImages}
     >
       <div
         ref={panelRef}
@@ -742,39 +748,43 @@ export function SessionPanel({
           ) : (
             <BookmarkProvider value={bookmarkHandle}>
               <TaskControlProvider value={taskControl}>
-                <SpeakerProvider
-                  self={cast.self.name}
-                  headings={experience && subagentId === undefined}
-                  name={experience ? agentName : undefined}
-                >
-                  <Transcript
-                    key={subagentId ?? 'session'}
-                    lane={experience ? lane : undefined}
-                    workingRow={!experience}
-                    keepAuthors={experience}
-                    state={state}
-                    fileUrl={fileUrl}
-                    attachmentUrl={attachmentUrl}
-                    canBrowseFiles={hostFiles.available}
-                    sessionNames={peers.names}
-                    hostImage={hostImage}
-                    {...cell}
-                    affordances={affordances}
-                    stickyPrompt={stickyPrompt}
-                    hideThinking={hideThinking}
-                    scrubber={scrubber}
-                    bookmarks={bookmarks}
-                    replaying={replaying}
-                    catchUp={catchUp && newCount > 0 ? { from: catchUpStart, since: catchUp.since } : undefined}
-                    reveal={frameReturnReveal ?? reveal}
-                    frame={subagentId === undefined ? undefined : { parentToolUseId: subagentId }}
-                    onOpenSubagent={enterSubagent}
-                    emptyState={emptyState}
-                    jumpToRecapRef={jumpToRecap}
-                    repinRef={repinTranscript}
-                    you={you}
-                  />
-                </SpeakerProvider>
+                <DrawnMarksProvider value={experience}>
+                  <LiveThoughtsProvider state={state}>
+                    <SpeakerProvider
+                      self={cast.self.name}
+                      headings={experience && subagentId === undefined}
+                      name={experience ? agentName : undefined}
+                    >
+                      <Transcript
+                        key={subagentId ?? 'session'}
+                        lane={experience ? lane : undefined}
+                        workingRow={!experience}
+                        keepAuthors={experience}
+                        state={state}
+                        fileUrl={fileUrl}
+                        attachmentUrl={attachmentUrl}
+                        canBrowseFiles={hostFiles.available}
+                        sessionNames={peers.names}
+                        hostImage={hostImage}
+                        {...cell}
+                        affordances={affordances}
+                        stickyPrompt={stickyPrompt}
+                        hideThinking={hideThinking}
+                        scrubber={scrubber}
+                        bookmarks={bookmarks}
+                        replaying={replaying}
+                        catchUp={catchUp && newCount > 0 ? { from: catchUpStart, since: catchUp.since } : undefined}
+                        reveal={frameReturnReveal ?? reveal}
+                        frame={subagentId === undefined ? undefined : { parentToolUseId: subagentId }}
+                        onOpenSubagent={enterSubagent}
+                        emptyState={emptyState}
+                        jumpToRecapRef={jumpToRecap}
+                        repinRef={repinTranscript}
+                        you={you}
+                      />
+                    </SpeakerProvider>
+                  </LiveThoughtsProvider>
+                </DrawnMarksProvider>
               </TaskControlProvider>
             </BookmarkProvider>
           )}

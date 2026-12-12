@@ -2,7 +2,8 @@ import { useEffect } from 'react'
 
 export const MOTION_FRAME_MS = 83
 export const MOTION_CLOCK_ATTRIBUTE = 'data-motion-clock'
-export const CLOCKED_ANIMATIONS = '.wd-face *, .term-shimmer, .animate-spin, .animate-pulse, .term-scrub-mark'
+export const CLOCKED_ANIMATIONS =
+  '.wd-face *, .term-shimmer, .animate-spin, .animate-pulse, .term-scrub-mark, .term-rowmark-run, .term-rowmark-breath'
 
 const MAX_STEP_MS = MOTION_FRAME_MS * 4
 const HELD = '[data-face-paused] .wd-face *, .wd-face[data-paused] *'

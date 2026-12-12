@@ -5,7 +5,7 @@ import { compactionText, formatBytes, formatCost, formatDuration, toolInputPrevi
 import { isMutatingTool } from '../../lib/tool-icon.ts'
 import { safeImageUrl, safeLinkUrl } from '../../lib/url-policy.ts'
 import { personTone } from '../../lib/authors.ts'
-import { usePulse } from '../agent/pulse.tsx'
+import { Pulse, usePulse } from '../agent/pulse.tsx'
 import { PromptTokenText } from '../agent/PromptTokenText.tsx'
 import { ActionPlacementProvider, BackgroundAction, BookmarkAction, CopyAction, WithActions } from './affordances.tsx'
 import { canBackground, elapsedLabel, liveTailLines, runStartedAt, runTailLines } from './live-tool.ts'
@@ -19,13 +19,15 @@ import { useToolResultFetcher } from '../agent/tool-result-fetch.tsx'
 import { useToolTitle } from '../agent/tool-titles.tsx'
 import { useHostImageSrc, useToolResultImageSrc, type ToolResultImageState } from '../agent/tool-result-image.tsx'
 import { ViewableImage, useOpenImage } from '../agent/image-viewer.tsx'
+import { useAttachmentImageLoader } from '../agent/attachment-image.tsx'
 import { isPeerSend, peerName, peerOneLine, peerSendTarget, peerSendText, planRun, runFailed, runSummary } from './tool-run.ts'
-import { todoLine, todoPreview, type TodoPreview, type TodoStatus } from './todos.ts'
+import { todoLine, todoPreview, type TodoEntry, type TodoPreview, type TodoStatus } from './todos.ts'
 import { ShellItemActions, useShellActions, useVerifyRunning } from '../agent/shell-actions.tsx'
 import { SHELL_GLYPH, shellBodyLines, shellFailed, shellFooterText, shellLabel, shellStatusText } from './shell-row.ts'
 import { type ToolCallItem } from './blocks.ts'
 import { UrlText } from './url-text.tsx'
 import { Band, Blank, Ink, Row, type Tone } from './row.tsx'
+import { DrawnMark, RowMark, todoMarkName, toolMarkName, useDrawnMarks, useLiveThought, type RowMarkName } from './row-mark.tsx'
 import { useToolDrawing } from './host-render.tsx'
 
 export const PROMPT_GLYPH = '❯'
@@ -50,12 +52,45 @@ export function peerLabel(origin: MessageOrigin): string {
   return `message from ${origin.engine ? `${origin.engine} session ` : 'session '}${who}`
 }
 
+const RESULT_MARK = <RowMark name="result">⎿</RowMark>
+
+export function ToolMark({ busy, failed, waiting }: { busy: boolean; failed: boolean; waiting?: boolean }) {
+  const name: RowMarkName = toolMarkName({ busy, failed, waiting })
+  return <RowMark name={name}>{busy ? <Pulse /> : '●'}</RowMark>
+}
+
+function TodoLine({ todo }: { todo: TodoEntry }) {
+  if (!useDrawnMarks()) {
+    return todoLine(todo)
+  }
+  return (
+    <>
+      <span className="term-rowmark-cell">
+        <DrawnMark name={todoMarkName(todo.status)} />
+      </span>
+      {todo.text}
+    </>
+  )
+}
+
 export const PEER_IN_GLYPH = '↦'
 export const PEER_OUT_GLYPH = '↤'
 
 // The row peer traffic draws on, both directions. Never folded into a tool run and never summarised
 // away: one agent talking to another is the transcript's headline, not its evidence.
-function PeerRow({ glyph, who, body, tone = 'peer', clip }: { glyph: string; who: string; body: ReactNode; tone?: Tone; clip?: boolean }) {
+function PeerRow({
+  glyph,
+  who,
+  body,
+  tone = 'peer',
+  clip,
+}: {
+  glyph: ReactNode
+  who: string
+  body: ReactNode
+  tone?: Tone
+  clip?: boolean
+}) {
   const line = (
     <>
       <Ink tone={tone} bold>
@@ -121,7 +156,13 @@ export function PeerSendRow({ item }: { item: ToolCallItem }) {
               <Row tone="fg">{open ? first : <span className="term-clip-1">{first}</span>}</Row>
             </>
           ) : (
-            <PeerRow glyph={PEER_OUT_GLYPH} who={peerSendTarget(item, names)} tone={tone} clip={!open} body={first} />
+            <PeerRow
+              glyph={<RowMark name="peer-out">{PEER_OUT_GLYPH}</RowMark>}
+              who={peerSendTarget(item, names)}
+              tone={tone}
+              clip={!open}
+              body={first}
+            />
           )}
         </Pressable>
         {open ? (
@@ -152,7 +193,7 @@ export function UserRow({
     <WithActions actions={<BookmarkAction id={item.id} />}>
       <div className="term-user" data-peer={item.origin ? '' : undefined}>
         {item.attachments?.length ? (
-          <Row glyph={PROMPT_GLYPH} glyphTone="dim" tone="dim">
+          <Row glyph={<RowMark name="prompt">{PROMPT_GLYPH}</RowMark>} glyphTone="dim" tone="dim">
             {item.attachments.map((attachment, index) => (
               <Fragment key={attachment.id}>
                 {index > 0 ? ', ' : null}
@@ -166,14 +207,14 @@ export function UserRow({
               item.origin && index === 0 && !headings ? (
                 <PeerRow
                   key={index}
-                  glyph={PEER_IN_GLYPH}
+                  glyph={<RowMark name="peer-in">{PEER_IN_GLYPH}</RowMark>}
                   who={peerName(item.origin)}
                   body={line ? <PromptTokenText text={line} /> : ' '}
                 />
               ) : (
                 <Row
                   key={index}
-                  glyph={!item.origin && index === 0 ? PROMPT_GLYPH : undefined}
+                  glyph={!item.origin && index === 0 ? <RowMark name="prompt">{PROMPT_GLYPH}</RowMark> : undefined}
                   glyphTone="dim"
                   tone={item.origin && !headings ? 'peer' : 'fg'}
                 >
@@ -205,7 +246,7 @@ export function AssistantRow({ item }: { item: Extract<TranscriptItem, { kind: '
         </>
       }
     >
-      <Row glyph="●" glyphTone="fg" tone="fg">
+      <Row glyph={<RowMark name="text">●</RowMark>} glyphTone="fg" tone="fg">
         <TerminalMarkdown streaming={item.streaming}>{item.text}</TerminalMarkdown>
       </Row>
     </WithActions>
@@ -219,6 +260,7 @@ export function addressedText(item: Extract<TranscriptItem, { kind: 'thinking' }
 export function ThinkingRow({ item }: { item: Extract<TranscriptItem, { kind: 'thinking' }> }) {
   const [open, setOpen] = useState(false)
   const reveal = useRevealOnOpen(open)
+  const live = useLiveThought(item.id)
   if (item.addressed) {
     return <AssistantRow item={addressedText(item)} />
   }
@@ -226,7 +268,7 @@ export function ThinkingRow({ item }: { item: Extract<TranscriptItem, { kind: 't
   return (
     <div ref={reveal} className={open ? 'term-open' : undefined}>
       <Pressable onPress={() => setOpen((v) => !v)} expanded={open}>
-        <Row glyph="✻" glyphTone="dim" tone="dim">
+        <Row glyph={<RowMark name={live ? 'thinking-live' : 'thinking'}>✻</RowMark>} glyphTone="dim" tone="dim">
           <span className={open ? 'term-em' : 'term-em term-clip-1'}>{open ? text : text.split('\n', 1)[0]}</span>
         </Row>
       </Pressable>
@@ -251,7 +293,6 @@ export function ToolRow({ item }: { item: ToolCallItem }) {
   const status = item.status ?? (item.result === undefined ? 'running' : 'settled')
   const busy = status === 'running' || status === 'pending'
   const isError = status === 'failed' || item.result?.isError === true
-  const pulse = usePulse(busy)
   const now = useTicker(busy && item.ts !== undefined)
   const elapsed = busy ? elapsedLabel(item.ts, now) : undefined
   const tail = liveTailLines(item)
@@ -288,7 +329,12 @@ export function ToolRow({ item }: { item: ToolCallItem }) {
         }
       >
         <Pressable onPress={() => setOpen((v) => !v)} expanded={open}>
-          <Row glyph={busy ? pulse : '●'} glyphTone={tone} tone="fg" title={title ? item.name : undefined}>
+          <Row
+            glyph={<ToolMark busy={busy} failed={isError} waiting={status === 'pending'} />}
+            glyphTone={tone}
+            tone="fg"
+            title={title ? item.name : undefined}
+          >
             <Ink bold tone="bright" className={busy ? 'term-shimmer' : undefined}>
               {title ?? item.name}
             </Ink>
@@ -332,7 +378,7 @@ export function ToolRow({ item }: { item: ToolCallItem }) {
         )}
         {body !== undefined ? (
           body === null ? null : (
-            <Row indent={1} columns={3} glyph="⎿" tone="dim">
+            <Row indent={1} columns={3} glyph={RESULT_MARK} tone="dim">
               {body}
             </Row>
           )
@@ -343,7 +389,7 @@ export function ToolRow({ item }: { item: ToolCallItem }) {
         ) : text ? (
           <>
             {preview.map((line, index) => (
-              <Row key={index} indent={1} columns={3} glyph={index === 0 ? '⎿' : undefined} tone={isError ? 'red' : 'dim'}>
+              <Row key={index} indent={1} columns={3} glyph={index === 0 ? RESULT_MARK : undefined} tone={isError ? 'red' : 'dim'}>
                 {line || ' '}
               </Row>
             ))}
@@ -402,8 +448,8 @@ function TerminalTodos({ preview }: { preview: TodoPreview }) {
   return (
     <>
       {preview.shown.map((todo, index) => (
-        <Row key={index} indent={1} columns={3} glyph={index === 0 ? '⎿' : undefined} tone={TODO_TONE[todo.status]}>
-          {todoLine(todo)}
+        <Row key={index} indent={1} columns={3} glyph={index === 0 ? RESULT_MARK : undefined} tone={TODO_TONE[todo.status]}>
+          <TodoLine todo={todo} />
         </Row>
       ))}
       {preview.more ? (
@@ -415,10 +461,11 @@ function TerminalTodos({ preview }: { preview: TodoPreview }) {
   )
 }
 
-function AttachmentName({ attachment, href }: { attachment: { name: string; mediaType: string }; href?: string }) {
+function AttachmentName({ attachment, href }: { attachment: { id: string; name: string; mediaType: string }; href?: string }) {
   const open = useOpenImage()
+  const load = useAttachmentImageLoader()
   const src = safeImageUrl(href)
-  if (!open || !src || !attachment.mediaType.startsWith('image/')) {
+  if (!open || (!load && !src) || !attachment.mediaType.startsWith('image/')) {
     return <>{attachment.name}</>
   }
   return (
@@ -427,7 +474,12 @@ function AttachmentName({ attachment, href }: { attachment: { name: string; medi
       className="term-press term-link"
       onClick={(event) => {
         event.stopPropagation()
-        open({ src, name: attachment.name })
+        void (load?.(attachment.id) ?? Promise.resolve(undefined)).then((loaded) => {
+          const shown = loaded ?? src
+          if (shown) {
+            open({ src: shown, name: attachment.name })
+          }
+        })
       }}
     >
       {attachment.name}
@@ -477,7 +529,6 @@ export function ToolRunRow({ items }: { items: ToolCallItem[] }) {
     return status === 'running' || status === 'pending'
   })
   const failed = runFailed(items)
-  const pulse = usePulse(busy)
   const startedAt = runStartedAt(items)
   const now = useTicker(startedAt !== undefined)
   const elapsed = elapsedLabel(startedAt, now)
@@ -485,7 +536,11 @@ export function ToolRunRow({ items }: { items: ToolCallItem[] }) {
   return (
     <div ref={reveal} className={open ? 'term-open' : undefined}>
       <Pressable onPress={() => setOpen((v) => !v)} expanded={open}>
-        <Row glyph={busy ? pulse : undefined} glyphTone={busy ? 'mark' : undefined} tone={failed ? 'red' : 'dim'}>
+        <Row
+          glyph={busy ? <ToolMark busy failed={false} /> : undefined}
+          glyphTone={busy ? 'mark' : undefined}
+          tone={failed ? 'red' : 'dim'}
+        >
           {busy ? <span className="term-shimmer">{runSummary(items, busy)}</span> : runSummary(items, busy)}
           {elapsed ? (
             <Ink tone="faint">
@@ -543,7 +598,11 @@ export function TurnResultRow({ item }: { item: Extract<TranscriptItem, { kind: 
 export function CompactionRow({ item }: { item: Extract<TranscriptItem, { kind: 'compaction' }> }) {
   const failed = item.error !== undefined
   return (
-    <Row glyph={item.pending ? '⋯' : '≡'} glyphTone={failed ? 'red' : 'yellow'} tone={failed ? 'red' : 'faint'}>
+    <Row
+      glyph={<RowMark name={item.pending ? 'fold-pending' : 'fold'}>{item.pending ? '⋯' : '≡'}</RowMark>}
+      glyphTone={failed ? 'red' : 'yellow'}
+      tone={failed ? 'red' : 'faint'}
+    >
       {compactionText(item)}
     </Row>
   )
@@ -552,7 +611,7 @@ export function CompactionRow({ item }: { item: Extract<TranscriptItem, { kind: 
 export function NoticeRow({ item }: { item: Extract<TranscriptItem, { kind: 'notice' }> }) {
   const error = item.level === 'error'
   return (
-    <Row glyph="!" glyphTone={error ? 'red' : 'yellow'} tone={error ? 'red' : 'dim'}>
+    <Row glyph={<RowMark name="notice">!</RowMark>} glyphTone={error ? 'red' : 'yellow'} tone={error ? 'red' : 'dim'}>
       {item.text}
     </Row>
   )
@@ -590,7 +649,7 @@ export function ShellRow({ item }: { item: ShellItem }) {
     <div ref={reveal} className={open ? 'term-open' : undefined}>
       <WithActions actions={<ShellItemActions item={item} />}>
         <Pressable onPress={press} expanded={open}>
-          <Row glyph={SHELL_GLYPH} glyphTone={tone} tone="fg">
+          <Row glyph={<RowMark name="shell">{SHELL_GLYPH}</RowMark>} glyphTone={tone} tone="fg">
             <Ink bold tone="bright">
               {shellLabel(item)}
             </Ink>
@@ -614,7 +673,7 @@ export function ShellRow({ item }: { item: ShellItem }) {
 export function FileRow({ item, href: rawHref }: { item: Extract<TranscriptItem, { kind: 'file_delivered' }>; href?: string }) {
   const href = safeLinkUrl(rawHref)
   return (
-    <Row glyph="⤓" glyphTone="blue" tone="dim">
+    <Row glyph={<RowMark name="file">⤓</RowMark>} glyphTone="blue" tone="dim">
       {href ? (
         <a className="term-link" data-tone="blue" href={href} download>
           {item.path}
@@ -630,7 +689,7 @@ export function FileRow({ item, href: rawHref }: { item: Extract<TranscriptItem,
 
 function LiveTail({ lines }: { lines: string[] }) {
   return lines.map((line, index) => (
-    <Row key={index} indent={1} columns={3} glyph={index === 0 ? '⎿' : undefined} tone="faint">
+    <Row key={index} indent={1} columns={3} glyph={index === 0 ? RESULT_MARK : undefined} tone="faint">
       {line || ' '}
     </Row>
   ))

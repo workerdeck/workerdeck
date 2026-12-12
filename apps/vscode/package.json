@@ -1262,6 +1262,12 @@
             "default": true,
             "markdownDescription": "When the transcript experience is enabled, let others with access to the session see that you are viewing it and how much you are typing. Draft text is never shared."
           },
+          "workerdeck.personPicture": {
+            "type": "string",
+            "scope": "application",
+            "default": "",
+            "markdownDescription": "Path to your profile picture (PNG, JPEG, WebP or GIF up to 512 KiB). A leading `~/` expands to your home folder. WorkerDeck uploads it to each connected gateway. Empty the setting to clear your upload."
+          },
           "workerdeck.person": {
             "type": "string",
             "default": "",

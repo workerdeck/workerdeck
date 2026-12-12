@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { useStickToBottomContext } from 'use-stick-to-bottom'
 import { nearestMember, type Cluster, type Mark } from '../agent/scrubber-marks.ts'
 import { peekContent, TERMINAL_PEEK } from '../agent/scrubber-peek.tsx'
@@ -247,7 +247,8 @@ const ScrubMarks = memo(function ScrubMarks({
       className="term-scrub-mark"
       data-lane={cluster.lane}
       data-kind={cluster.kind}
-      style={{ top: cluster.y, height: cluster.h }}
+      data-hue={cluster.hue === undefined ? undefined : ''}
+      style={{ top: cluster.y, height: cluster.h, ...(cluster.hue === undefined ? null : { '--h': cluster.hue }) } as CSSProperties}
       onPointerEnter={onEnter}
       onPointerMove={onMove}
       onPointerLeave={onLeave}

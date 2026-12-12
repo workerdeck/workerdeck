@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {
+  authorKey,
   isPeerSendTool,
   sameAuthor,
   sessionState,
@@ -17,11 +18,12 @@ import { agentHue, nameHue, personHue } from '../../lib/identity-hue.ts'
 import { watchActivity, watchFreshAllows } from '../../lib/live-watch.ts'
 import { identityColor, reducedMotion } from '../../lib/reduced-motion.ts'
 import { useTicker } from '../terminal/items.tsx'
+import { PersonTile } from './person-picture.tsx'
 import { AgentAvatar } from './AgentAvatar.tsx'
 import type { TranscriptLane } from './TranscriptRows.tsx'
 import { answeredCalls, type TranscriptRow } from './transcript-rows.ts'
 
-const FACE_PX = 28
+const FACE_PX = 24
 const MINI_PX = 14
 const FRESH_MS = 1400
 const CONFETTI_GLYPHS = ['✦', '+', '·', '*', '✓', '˙', '✶']
@@ -75,15 +77,19 @@ function speakerOf(row: TranscriptRow | undefined, cast: Cast): Speaker | undefi
   if (!row || 'line' in row || 'text' in row) {
     return undefined
   }
-  if ('item' in row && row.item.kind === 'user') {
-    const origin = row.item.origin
-    if (origin?.kind === 'peer') {
-      const name = origin.name ?? 'peer'
-      return { kind: 'agent', name, row: cast.agentRow(name, origin.sessionId) }
-    }
-    return { kind: 'person', author: row.item.author ?? cast.you }
+  return 'item' in row ? itemSpeaker(row.item, cast) : { kind: 'self' }
+}
+
+function itemSpeaker(item: TranscriptItem, cast: Cast): Speaker {
+  if (item.kind !== 'user') {
+    return { kind: 'self' }
   }
-  return { kind: 'self' }
+  const origin = item.origin
+  if (origin?.kind === 'peer') {
+    const name = origin.name ?? 'peer'
+    return { kind: 'agent', name, row: cast.agentRow(name, origin.sessionId) }
+  }
+  return { kind: 'person', author: item.author ?? cast.you }
 }
 
 function speakerKey(speaker: Speaker | undefined): string | undefined {
@@ -144,7 +150,7 @@ export function SpeakerFace({ speaker, cast, size = FACE_PX, live }: { speaker: 
   const initial = (speaker.kind === 'person' ? (speaker.author?.name ?? 'You') : label).trim().charAt(0).toUpperCase() || '?'
   return (
     <span className="xp-face xp-initial" title={label} style={{ ...hueStyle(hueOf(speaker, cast)), width: size, height: size }}>
-      {initial}
+      <PersonTile initial={initial} author={speaker.kind === 'person' && speaker.author ? authorKey(speaker.author) : undefined} />
     </span>
   )
 }
@@ -292,6 +298,12 @@ export function useExperienceLane(cast: Cast, fresh: FreshApprovals, rowExtra?: 
       band: (rows, index) => {
         const speaker = speakerOf(rows[index], cast)
         return speaker?.kind === 'person' ? hueOf(speaker, cast) : undefined
+      },
+      markHue: (kind, item) => {
+        if (kind === 'turn') {
+          return hueOf({ kind: 'self' }, cast)
+        }
+        return kind === 'user' ? hueOf(itemSpeaker(item, cast), cast) : undefined
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a new fresh approval must redraw its footer

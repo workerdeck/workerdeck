@@ -4,6 +4,7 @@ import { wakeHolders, wakeSummary } from '@workerdeck/protocol'
 import type { GatewayHost, HostStore } from './hosts.ts'
 import { apiUrl } from './hosts.ts'
 import { forgetLocality, isLocalHostCached, keepAwakeCached, refreshLocality } from './machine.ts'
+import { PictureSync } from './person-picture.ts'
 import { probeFailure } from './gateway.ts'
 import { HostSnapshots } from './host-snapshots.ts'
 import type { GatewayRow } from './host/status-item.ts'
@@ -21,6 +22,8 @@ const POLL_BUSY_MS = 1200
 const MESH_REFRESH_MS = 5000
 
 export class SessionsModel implements vscode.Disposable {
+  readonly #pictures = new PictureSync()
+  #pictureChanges = new Set<string>()
   readonly #store: HostStore
   readonly #onDidChange = new vscode.EventEmitter<void>()
   readonly onDidChange = this.#onDidChange.event
@@ -160,6 +163,11 @@ export class SessionsModel implements vscode.Disposable {
     }, 150)
   }
 
+  pictureChanged(): void {
+    this.#pictureChanges = new Set(this.#store.all().map((host) => host.id))
+    void this.refresh()
+  }
+
   async refresh(): Promise<void> {
     await this.#snapshots.refresh()
     this.#onDidChange.fire()
@@ -178,9 +186,16 @@ export class SessionsModel implements vscode.Disposable {
       // Warms the cache the sidebar reads synchronously; a reachable gateway is the only one
       // that can answer, and a failure just leaves the previous answer standing.
       void refreshLocality(this.#store, host)
+      const path = vscode.workspace.getConfiguration('workerdeck').inspect<string>('personPicture')?.globalValue
+      if (this.#pictureChanges.delete(host.id) || path !== undefined) {
+        void this.#pictures.connected(client, path?.trim() ?? '', (message) => {
+          void vscode.window.showWarningMessage(`WorkerDeck profile picture (${host.name}): ${message}`)
+        })
+      }
       this.#readMesh(host.id, client)
       return { probe: 'connected', sessions, projects }
     } catch (err) {
+      this.#pictures.disconnected(client)
       return { probe: probeFailure(err) }
     }
   }

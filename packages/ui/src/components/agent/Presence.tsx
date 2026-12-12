@@ -1,4 +1,5 @@
 import { useMemo, useRef, type CSSProperties, type ReactNode } from 'react'
+import { Heart, Laugh, PartyPopper, ThumbsUp, type LucideIcon } from 'lucide-react'
 import {
   REACTION_EMOJI,
   type Person,
@@ -25,7 +26,16 @@ import type { TranscriptRow } from './transcript-rows.ts'
 
 const FACE_PX = 18
 const MINI_PX = 14
-const GLYPHS: Record<ReactionEmoji, string> = { heart: '♥', thumbs_up: '👍', laugh: '😄', celebrate: '🎉' }
+const ICONS: Record<ReactionEmoji, LucideIcon> = { heart: Heart, thumbs_up: ThumbsUp, laugh: Laugh, celebrate: PartyPopper }
+
+function Glyph({ emoji }: { emoji: ReactionEmoji }) {
+  const Icon = ICONS[emoji]
+  return (
+    <span className="xp-react-glyph" data-emoji={emoji}>
+      <Icon aria-hidden strokeWidth={2} />
+    </span>
+  )
+}
 const LABELS: Record<ReactionEmoji, string> = { heart: 'Heart', thumbs_up: 'Thumbs up', laugh: 'Laugh', celebrate: 'Celebrate' }
 
 type SetReaction = NonNullable<UsePresenceResult['setReaction']>
@@ -97,9 +107,7 @@ function Chip({ group, onToggle }: { group: ReactionGroup; onToggle?: () => void
       title={names(group.people)}
       onClick={onToggle}
     >
-      <span className="xp-react-glyph" data-emoji={group.emoji}>
-        {GLYPHS[group.emoji]}
-      </span>
+      <Glyph emoji={group.emoji} />
       {group.people.slice(0, REACTION_FACES).map((person) => (
         <PersonFace key={person.key} person={person} size={MINI_PX} />
       ))}
@@ -158,9 +166,7 @@ function RowReactions({
                 title={LABELS[emoji]}
                 onClick={() => toggle(own.target, emoji, !mine)}
               >
-                <span className="xp-react-glyph" data-emoji={emoji}>
-                  {GLYPHS[emoji]}
-                </span>
+                <Glyph emoji={emoji} />
               </button>
             )
           })}

@@ -41,12 +41,20 @@ function clientPerson(req: IncomingMessage): MessageAuthor | undefined {
 
 // Serve headers, then what the client says, then the gateway's default person. Every source but the first is
 // self-asserted, and a local process can forge the first too: this names, it never grants.
-export function resolvePerson(req: IncomingMessage, options: PeopleOptions): MessageAuthor {
+export function resolvePerson(
+  req: IncomingMessage,
+  options: PeopleOptions,
+  onPicture?: (person: MessageAuthor, url: string) => void,
+): MessageAuthor {
   if (options.identityHeaders) {
     const login = header(req, 'tailscale-user-login')
     const name = header(req, 'tailscale-user-name')
     const served = login ? boundedAuthor(name === undefined ? undefined : decodeEncodedWords(name), login) : undefined
     if (served) {
+      const picture = header(req, 'tailscale-user-profile-pic')
+      if (picture) {
+        onPicture?.(served, picture)
+      }
       return served
     }
   }

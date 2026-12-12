@@ -1,5 +1,6 @@
 import type { IncomingMessage } from 'node:http'
-import type { JobInfo, MessageAuthor, SessionInfo } from '@workerdeck/protocol'
+import type { PersonPictures } from './person-pictures.ts'
+import { authorKey, type JobInfo, type MessageAuthor, type SessionInfo } from '@workerdeck/protocol'
 import { resolvePerson } from '../lib/person.ts'
 import { readScope, scopeMatches } from '../lib/scope.ts'
 import type { WorkerServerOptions } from '../options.ts'
@@ -20,11 +21,23 @@ export type AuthService = ReturnType<typeof createAuthService>
 export function createAuthService(deps: {
   options: Pick<WorkerServerOptions, 'authenticate' | 'authorizeSession' | 'people'>
   registry: SessionRegistry
+  pictures: PersonPictures
 }) {
   const { options, registry } = deps
 
   // A gateway without `people` names nobody, so an embedding that never asked for attribution sees no change.
-  const personOf = (req: IncomingMessage): { person?: MessageAuthor } => (options.people ? { person: resolvePerson(req, options.people) } : {})
+  const personOf = (req: IncomingMessage): { person?: MessageAuthor } => {
+    if (!options.people) {
+      return {}
+    }
+    const person = resolvePerson(req, options.people, (author, url) => {
+      const writingPicture = (req.method === 'PUT' || req.method === 'DELETE') && req.url?.split('?')[0]?.endsWith('/people/picture')
+      if (!writingPicture) {
+        void deps.pictures.importPicture(authorKey(author), url)
+      }
+    })
+    return { person }
+  }
 
   const authenticate = async (req: IncomingMessage): Promise<AuthContext> => {
     if (!options.authenticate) {

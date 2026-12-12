@@ -240,6 +240,29 @@ function isStreamingItem(item: TranscriptItem): boolean {
   )
 }
 
+// A thought is live while its turn runs and nothing has streamed after it in its own lane (the main turn or one subagent).
+export function liveThoughtIds(state: Pick<TranscriptState, 'status' | 'items'>): string[] {
+  if (state.status !== 'running') {
+    return []
+  }
+  const decided = new Set<string | null>()
+  const live: string[] = []
+  for (let index = state.items.length - 1; index >= 0; index--) {
+    const item = state.items[index]!
+    if (item.kind === 'turn_result') {
+      break
+    }
+    if ((item.kind !== 'thinking' && item.kind !== 'assistant_text') || !isStreamingItem(item) || decided.has(item.parentToolUseId)) {
+      continue
+    }
+    decided.add(item.parentToolUseId)
+    if (item.kind === 'thinking') {
+      live.push(item.id)
+    }
+  }
+  return live.reverse()
+}
+
 export function blockText(content: ToolResultBlock['content']): string {
   if (content === undefined) {
     return ''

@@ -1,4 +1,7 @@
 import type {
+  PictureLookup,
+  PictureLookupResponse,
+  PictureRef,
   AgentFace,
   WorktreeRemovePreflight,
   WorktreeRemoveRequest,
@@ -286,6 +289,35 @@ export class WorkerDeckClient {
 
   attachmentUrl(sessionId: string, attachmentId: string): string {
     return `${this.#options.baseUrl}${this.#sess(sessionId, `/attachments/${encodeURIComponent(attachmentId)}`)}`
+  }
+
+  async setPersonPicture(data: FetchBody): Promise<void> {
+    const res = await this.#callRaw(
+      this.#options.baseUrl + '/people/picture',
+      {
+        method: 'PUT',
+        headers: { ...this.#headers, 'content-type': 'application/octet-stream' },
+        body: data,
+      },
+      'picture upload failed',
+    )
+    await res.body?.cancel()
+  }
+
+  async clearPersonPicture(): Promise<void> {
+    await this.#call('DELETE', '/people/picture')
+  }
+
+  async personPictures(lookup: PictureLookup): Promise<PictureLookupResponse> {
+    return await this.#call('POST', '/people/pictures', lookup)
+  }
+
+  async readPersonPicture({ key, picture }: PictureRef): Promise<Blob> {
+    return await this.#blob(this.#options.baseUrl + '/people/picture' + query({ key, picture }), 'picture request failed')
+  }
+
+  async readAttachment(sessionId: string, attachmentId: string): Promise<Blob> {
+    return await this.#blob(this.attachmentUrl(sessionId, attachmentId), 'attachment request failed')
   }
 
   producedFileUrl(sessionId: string, fileId: string): string {

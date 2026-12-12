@@ -1,6 +1,6 @@
 import type { PermissionRequest } from '@workerdeck/protocol'
 import type { TranscriptItem } from '@workerdeck/react'
-import { approvalCluster, buildMarks, clusterMarks, MIN_MARK, sameMarkInputs, type Cluster, type Mark, type Placement } from '../agent/scrubber-marks.ts'
+import { approvalCluster, buildMarks, clusterMarks, MIN_MARK, sameMarkInputs, type Cluster, type Mark, type MarkKind, type Placement } from '../agent/scrubber-marks.ts'
 
 // The rail's pure half, apart from the component so `conformance/` can load it under plain node.
 
@@ -22,14 +22,16 @@ export interface RailInput {
   viewportH: number
   // Changes whenever the row keys do; the item to row mapping is fixed in between.
   rowStructure?: object
+  // The speaker's hue for a mark, so the rail wears the same colours as the faces; a new function rebuilds the marks.
+  markHue?: (kind: MarkKind, item: TranscriptItem) => number | undefined
 }
 
-export function railMarks(props: Pick<RailInput, 'items' | 'bookmarks' | 'frameParentId' | 'recapRow' | 'rowIndexFor'>): Mark[] {
-  const { items, bookmarks, frameParentId, recapRow, rowIndexFor } = props
-  const marks: Mark[] = buildMarks(items, { frameParentId, bookmarks, rowIndexFor }).map((mark) => ({
-    ...mark,
-    rowIndex: rowIndexFor(mark.itemIndex),
-  }))
+export function railMarks(props: Pick<RailInput, 'items' | 'bookmarks' | 'frameParentId' | 'recapRow' | 'rowIndexFor' | 'markHue'>): Mark[] {
+  const { items, bookmarks, frameParentId, recapRow, rowIndexFor, markHue } = props
+  const marks: Mark[] = buildMarks(items, { frameParentId, bookmarks, rowIndexFor }).map((mark) => {
+    const hue = markHue?.(mark.kind, items[mark.itemIndex]!)
+    return { ...mark, rowIndex: rowIndexFor(mark.itemIndex), ...(hue === undefined ? null : { hue }) }
+  })
   if (recapRow) {
     marks.push({ kind: 'recap', itemIndex: -1, rowIndex: recapRow.rowIndex })
   }
@@ -68,6 +70,7 @@ export type RailState = {
   bookmarks: readonly number[]
   frameParentId: string | undefined
   recap: RailInput['recapRow']
+  markHue: RailInput['markHue']
   marks: Mark[]
   railH: number
   approvals: boolean
@@ -99,6 +102,7 @@ export function nextRail(previous: RailState | null, props: RailInput, railH: nu
     previous.frameParentId === props.frameParentId &&
     sameNumbers(previous.bookmarks, props.bookmarks) &&
     previous.recap?.rowIndex === recap?.rowIndex &&
+    previous.markHue === props.markHue &&
     sameMarkInputs(previous.items, props.items)
   const marks = marksHold ? previous.marks : railMarks(props)
   const place = railPlacement(props, railH)
@@ -118,6 +122,7 @@ export function nextRail(previous: RailState | null, props: RailInput, railH: nu
     bookmarks: props.bookmarks,
     frameParentId: props.frameParentId,
     recap,
+    markHue: props.markHue,
     marks,
     railH,
     approvals,

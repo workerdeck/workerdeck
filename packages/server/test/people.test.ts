@@ -184,3 +184,21 @@ describe('authors over the wire', () => {
     toby.ws.close()
   })
 })
+
+it('refreshes open presence rooms on picture changes even for an absent author', async () => {
+  const { base, wsBase } = await startServer()
+  const session = await createSession(base)
+  const me = await attach(wsBase, session.id)
+  me.ws.send(JSON.stringify({ type: 'presence', generation: 1, focused: true }))
+  await me.collector.waitFor((f) => f.type === 'presence' && f.viewers.length === 1)
+  const url = base + '/people/picture'
+  await fetch(url, { method: 'PUT', body: 'GIF89a' })
+  const changed = await me.collector.waitFor((f) => f.type === 'presence' && f.pictureVersion === 1)
+  expect(changed).toMatchObject({ viewers: [{ key: me.attached.presence!.selfKey, picture: expect.any(String) }] })
+  await fetch(url, { method: 'PUT', body: 'GIF89a', headers: { 'x-workerdeck-person': 'Dan' } })
+  await me.collector.waitFor((f) => f.type === 'presence' && f.pictureVersion === 2)
+  await fetch(url, { method: 'DELETE' })
+  const cleared = await me.collector.waitFor((f) => f.type === 'presence' && f.pictureVersion === 3)
+  expect(JSON.stringify(cleared)).not.toContain('"picture"')
+  me.ws.close()
+})

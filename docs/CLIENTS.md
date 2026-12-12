@@ -16,6 +16,12 @@ Vite for the webview, both from `@workerdeck/source`), importing `client`/`react
 webview CSP has no external `connect-src`, and the bridge refuses URLs not belonging to a
 registered gateway.
 
+**Your profile picture.** The application setting `workerdeck.personPicture` takes a file path, including `~/`.
+The extension host checks the signature and size (PNG, JPEG, WebP or GIF up to 512 KiB) and uploads to each
+gateway on connection and when the path or person changes. Clearing or resetting the setting clears the upload.
+An unconfigured window leaves pictures alone. The host reports failures as warnings. Session and sidebar
+webviews fetch the bytes through the authenticated bridge and display blob URLs.
+
 `activate()` wires the models, views and surfaces; the commands are tables keyed by command id
 (`src/commands.ts`: `hostCommands`, `viewCommands`, `sessionCommands`, registered by
 `registerCommands`), and the model / permission-mode / skills pickers share `pickFromVitals`
@@ -689,7 +695,10 @@ directly only from a **keyless local** gateway, header auth being unable to ride
 to allow every `http:`/`https:` source, which let markdown an agent wrote beacon anywhere the moment
 it rendered; a remote markdown image now renders as a link instead (see `packages/ui`), and a keyless
 gateway on another machine no longer shows sent-attachment thumbnails here. Project icons are
-exempt because the host fetches their bytes and hands them over as data URLs.
+exempt because the host fetches their bytes and hands them over as data URLs. A sent attachment
+opened from the transcript is read the same way, through the bridged `fetchImpl`
+(`client.readAttachment`, a blob URL via `useAttachmentImages` in `packages/ui`): handing the
+viewer the gateway URL showed "Image could not be displayed" on any keyed gateway.
 `dev/preview.html` + `pnpm dev:preview` renders the cards in a browser against canned data,
 because every state worth checking is otherwise rare or expensive to produce on demand; its
 fidelity risk is that it hand-supplies the `--vscode-*` variables, so a token it

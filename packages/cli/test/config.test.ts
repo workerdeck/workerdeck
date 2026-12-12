@@ -75,16 +75,16 @@ describe('parseArgs', () => {
     expect(resolveInstanceConfig(parseArgs([]), fromFile, {}).options.agentSleepAfterMs).toBe(60_000)
   })
 
-  it('maps --agent-context-reset onto the gateway option, keeping the config file rate limits', () => {
+  it('maps --agent-context-reset onto the gateway option, over the config file default', () => {
     expect(() => parseArgs(['--agent-context-reset', 'yes'])).toThrow(ConfigError)
-    const fromFile = { path: null, options: { agentContextReset: { maxPerHour: 1 } } }
+    const fromFile = { path: null, options: { agentContextReset: { default: false } } }
     const on = resolveInstanceConfig(parseArgs(['--agent-context-reset', 'on']), fromFile, {})
-    expect(on.options.agentContextReset).toEqual({ maxPerHour: 1, default: true })
+    expect(on.options.agentContextReset).toEqual({ default: true })
     const off = resolveInstanceConfig(parseArgs(['--agent-context-reset', 'off']), fromFile, {})
-    expect(off.options.agentContextReset).toEqual({ maxPerHour: 1, default: false })
+    expect(off.options.agentContextReset).toEqual({ default: false })
     const never = resolveInstanceConfig(parseArgs(['--agent-context-reset', 'never']), fromFile, {})
     expect(never.options.agentContextReset).toBe(false)
-    expect(resolveInstanceConfig(parseArgs([]), fromFile, {}).options.agentContextReset).toEqual({ maxPerHour: 1 })
+    expect(resolveInstanceConfig(parseArgs([]), fromFile, {}).options.agentContextReset).toEqual({ default: false })
   })
 
   it('no longer takes --owner or --agent-sharing', () => {

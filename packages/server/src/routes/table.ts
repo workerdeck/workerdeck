@@ -14,6 +14,7 @@ import { handleHostFiles } from './fs.ts'
 import { handleJobs } from './jobs.ts'
 import { handleGateway, handleMesh } from './mesh.ts'
 import { handleProfiles } from './profiles.ts'
+import { handlePersonPictures } from './person-pictures.ts'
 import { handleProjectArchive, handleProjectIdentity, handleProjects } from './projects.ts'
 import { handleSessions } from './sessions.ts'
 import { handleWorktrees } from './worktrees.ts'
@@ -62,6 +63,11 @@ export function httpRoutes(ctx: ServerContext): HttpRoute[] {
   const under = (prefix: string) => (pathname: string) => pathname === base + prefix || pathname.startsWith(base + prefix + '/')
   const worktrees = new WorktreeService(ctx)
   return [
+    route({
+      match: pathWhere((path) => path === base + '/people/picture' || path === base + '/people/pictures'),
+      auth: 'any',
+      handler: (req, res, _, auth) => handlePersonPictures(ctx, req, res, auth.person),
+    }),
     route({
       match: pathWhere((pathname) => under('/jobs')(pathname) || pathname === base + '/queue'),
       refuse: (req, pathname, draining) => (draining && req.method === 'POST' && pathname === base + '/jobs' ? SHUTTING_DOWN : undefined),

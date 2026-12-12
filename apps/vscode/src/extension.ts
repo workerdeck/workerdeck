@@ -495,6 +495,11 @@ export function activate(context: vscode.ExtensionContext): void {
         sidebar.reloadWebview()
         archived.reloadWebview()
       }
+      if (e.affectsConfiguration('workerdeck.personPicture')) {
+        model.pictureChanged()
+      } else if (e.affectsConfiguration('workerdeck.person')) {
+        void model.refresh()
+      }
       if (e.affectsConfiguration('workerdeck.showMyPresence')) {
         pushPresence()
       }

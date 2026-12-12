@@ -15,9 +15,10 @@ import {
   ToolRow,
   TurnResultRow,
   UserRow,
+  ToolMark,
 } from './items.tsx'
 import { blockNeedsBlank, taskChildItems, type TaskBlock } from './blocks.ts'
-import { usePulse } from '../agent/pulse.tsx'
+import { RowMark } from './row-mark.tsx'
 import { Pressable, useRevealOnOpen } from './press.tsx'
 import { isPeerSend, taskBrief, taskBusy, taskFailed, taskIdentity, taskSummary } from './tool-run.ts'
 import { BRIEF_LINES } from './height.ts'
@@ -76,7 +77,7 @@ export function BriefRow({ text }: { text: string }) {
   return (
     <div data-slot="brief">
       <Pressable onPress={() => setOpen((v) => !v)} expanded={open}>
-        <Row glyph=">" glyphTone="blue" tone="dim">
+        <Row glyph={<RowMark name="brief">{'>'}</RowMark>} glyphTone="blue" tone="dim">
           <span
             className={cn('whitespace-pre-wrap', !open && 'term-brief-clip')}
             style={open ? undefined : { WebkitLineClamp: BRIEF_LINES }}
@@ -94,7 +95,7 @@ export function RecapRow({ line, since }: { line: string; since?: number }) {
   const text = away ? `${line} · last here ${away}` : line
   return (
     <div data-slot="recap">
-      <Row glyph="※" glyphTone="faint" tone="faint">
+      <Row glyph={<RowMark name="fold">※</RowMark>} glyphTone="faint" tone="faint">
         recap: {text}
       </Row>
     </div>
@@ -118,7 +119,6 @@ export function TaskRow({
   const brief = children.some((item) => item.kind === 'user') ? undefined : taskBrief(block.task)
   const busy = taskBusy(block.task, children)
   const failed = taskFailed(block.task)
-  const pulse = usePulse(busy)
   // Only a host that draws tools itself has a drawing; it then also gets the parent call's own row when the task is open.
   const drawing = useToolDrawing(block.task)
   const label =
@@ -130,7 +130,11 @@ export function TaskRow({
   const row = (
     <div ref={reveal} className={open ? 'term-open' : undefined}>
       <Pressable onPress={() => setOpen((v) => !v)} expanded={open}>
-        <Row glyph={busy ? pulse : '●'} glyphTone={failed ? 'red' : busy ? 'mark' : 'dim'} tone={failed ? 'red' : 'green'}>
+        <Row
+          glyph={<ToolMark busy={busy} failed={failed} />}
+          glyphTone={failed ? 'red' : busy ? 'mark' : 'dim'}
+          tone={failed ? 'red' : 'green'}
+        >
           {busy ? <span className="term-shimmer">{summary}</span> : summary}
         </Row>
       </Pressable>

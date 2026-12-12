@@ -12,6 +12,7 @@ import {
 } from '@workerdeck/protocol'
 
 export type UsePresenceResult = {
+  pictureVersion?: number
   selfKey?: string
   reactions: Reaction[]
   setReaction?: (change: ReactionChange) => Promise<void>
@@ -115,6 +116,7 @@ export function usePresence(handle: SessionHandle | undefined, focused: boolean 
   }, [participating, selfKey, focused])
   const setReaction = useCallback((change: ReactionChange) => participating!.setReaction(change), [participating])
   return {
+    pictureVersion: snapshot?.frame?.pictureVersion,
     selfKey,
     reactions: snapshot?.reactions ?? [],
     setReaction: snapshot?.canReact ? setReaction : undefined,

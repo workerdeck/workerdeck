@@ -5,6 +5,7 @@ import type { SidebarState, SidebarToHost, SurfaceTarget } from '../../src/bridg
 import type { AppHostMessage, Bridge } from '../bridge.ts'
 import { useGatewayClients } from '../gateway-clients.ts'
 import {
+  ViewerPictureProvider,
   AvatarDialog,
   SessionBrowser,
   SessionFilters,
@@ -139,7 +140,7 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
   const postRow = <K extends RowMessage['kind']>(kind: K, row: SessionRow, extra: RowExtra<K>) =>
     bridge.post({ kind, hostId: row.hostId, sessionId: row.info.id, ...extra } as RowMessage)
 
-  return (
+  const sidebar = (
     <div className="flex h-screen flex-col text-body-sm">
       {searchOpen ? (
         <SessionSearch
@@ -272,6 +273,7 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
       <AvatarDialog client={avatarClient} agent={avatarAgent} onClose={() => setAvatarFor(undefined)} />
     </div>
   )
+  return <ViewerPictureProvider clientFor={worktreeClients}>{sidebar}</ViewerPictureProvider>
 }
 
 function Unreachable({ hosts }: { hosts: SidebarState['hosts'] }) {

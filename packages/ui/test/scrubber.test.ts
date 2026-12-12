@@ -137,6 +137,14 @@ describe('buildClusters', () => {
     expect(right.marks[0]!.mark.turnIndex).toBe(2)
   })
 
+  it('carries the speaker hue onto a mark and its cluster, and none without a resolver', () => {
+    const items = [user('do it'), assistant('done'), turn()]
+    const markHue = (kind: string) => (kind === 'user' ? 30 : kind === 'turn' ? 140 : undefined)
+    const clusters = buildClusters(props(items, { markHue }), RAIL)
+    expect(clusters.map((c) => `${c.kind}:${c.hue}`).sort()).toEqual(['turn:140', 'user:30'])
+    expect(buildClusters(props(items), RAIL).every((c) => !('hue' in c))).toBe(true)
+  })
+
   it('ignores a subagent’s answer when anchoring the turn', () => {
     const items = [user('do it'), assistant('subagent said', 'agent-1')]
     expect(kinds(items)).toEqual(['l:user'])

@@ -1226,6 +1226,11 @@ button.term-link {
 .term-scrubber .term-scrub-mark[data-kind='turn'] {
   background: linear-gradient(to bottom, var(--term-fg) 0 2px, color-mix(in srgb, var(--term-fg) 25%, transparent) 2px);
 }
+/* With the experience on, a prompt or an answer wears its speaker's hue, the colour of their face and name. */
+[data-experience] .term-scrubber .term-scrub-mark[data-hue]:is([data-kind='user'], [data-kind='turn']) {
+  --xp-mark: oklch(var(--xp-l) var(--xp-c) var(--h));
+  background: linear-gradient(to bottom, var(--xp-mark) 0 2px, color-mix(in srgb, var(--xp-mark) 25%, transparent) 2px);
+}
 .term-scrubber .term-scrub-mark[data-kind='turnFailed'] {
   background: linear-gradient(to bottom, var(--term-red) 0 2px, color-mix(in srgb, var(--term-red) 25%, transparent) 2px);
 }
@@ -1380,6 +1385,8 @@ button.term-link {
  * owns lightness and chroma, so a name reads on any ground.
  */
 [data-experience] {
+  --xp-rail: 32px;
+  --xp-face: 24px;
   --xp-l: 0.8;
   --xp-c: 0.12;
   --xp-band-l: 0.3;
@@ -1399,8 +1406,9 @@ button.term-link {
   --xp-bar-hi: 0.6;
 }
 
+/* One rail left of the text, the composer's height square: it holds a turn's face or a top-level row's marker. */
 [data-experience] [data-terminal] {
-  --term-lane-width: 5ch;
+  --term-lane-width: calc(var(--xp-rail) - var(--term-bleed, 0px));
   --term-lane-heading-gap: 6px;
 }
 [data-experience] [data-terminal].term-transcript {
@@ -1412,29 +1420,163 @@ button.term-link {
   flex: none;
 }
 [data-experience] .term-lane > .xp-face {
-  margin-top: 2px;
+  margin-top: calc((var(--term-line) - var(--xp-face)) / 2);
 }
+/* A person's tile is a square as wide as the robot's (`face-svg.ts`: 26 of 32, 3 from the bottom, corner 6), so faces
+   of both kinds line up. */
 [data-experience] .xp-initial {
-  border-radius: 50%;
-  background: oklch(var(--xp-l) var(--xp-c) var(--h, 250) / var(--xp-face-a));
-  box-shadow: inset 0 0 0 1px oklch(var(--xp-l) var(--xp-c) var(--h, 250) / 0.6);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 9.375%;
+  box-sizing: border-box;
   color: oklch(var(--xp-l) var(--xp-c) var(--h, 250));
   font-family: var(--cw-font-sans);
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 600;
-  line-height: 28px;
-  text-align: center;
+  line-height: 1;
   user-select: none;
 }
+[data-experience] .xp-tile > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+[data-experience] .xp-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 81.25%;
+  aspect-ratio: 1;
+  border-radius: 23%;
+  background: oklch(var(--xp-l) var(--xp-c) var(--h, 250) / var(--xp-face-a));
+  box-shadow: inset 0 0 0 1px oklch(var(--xp-l) var(--xp-c) var(--h, 250) / 0.6);
+}
 [data-experience] :is(.xp-mini, .xp-live-face) .xp-initial {
-  font-size: 9px;
-  line-height: 14px;
+  font-size: 8px;
 }
 
 [data-experience] .term-lane-heading,
 [data-experience] .term-lane-footer {
-  padding-left: var(--term-cell);
   line-height: var(--term-line);
+}
+[data-experience] .term-lane {
+  width: var(--xp-rail);
+  margin-left: calc(-1 * var(--term-bleed, 0px));
+}
+[data-experience] .term-lane > .xp-face {
+  margin-inline: auto;
+}
+
+/* A top-level row's marker moves into the rail, centred; a nested row steps from the text column, so a child's
+   marker still sits under its parent's first letter. Rows inside a body, and rows that size their own cell, keep theirs. */
+[data-experience] .term-lane-row .term-row:not(.term-body .term-row, .term-diff .term-row, [style*='--term-cell']) {
+  grid-template-columns: 0 minmax(0, 1fr);
+}
+[data-experience] .term-lane-row .term-row:not(.term-body .term-row, .term-diff .term-row, [style*='--term-cell']) > .term-gutter {
+  width: var(--xp-rail);
+  margin-left: calc(-1 * var(--xp-rail));
+  text-align: center;
+}
+[data-experience] .term-lane-row .term-row[data-indent]:not(.term-body .term-row, .term-diff .term-row, [style*='--term-cell']) {
+  grid-template-columns: var(--term-cell) minmax(0, 1fr);
+}
+[data-experience] .term-lane-row .term-row[data-indent]:not(.term-body .term-row, .term-diff .term-row, [style*='--term-cell']) > .term-gutter {
+  width: auto;
+  margin-left: 0;
+  text-align: start;
+}
+[data-experience] .term-lane-row .term-row[data-indent='1']:not(.term-body .term-row, .term-diff .term-row) {
+  padding-left: 0;
+}
+[data-experience] .term-lane-row .term-row[data-indent='2']:not(.term-body .term-row, .term-diff .term-row) {
+  padding-left: var(--term-cell);
+}
+[data-experience] .term-lane-row .term-row[data-indent='3']:not(.term-body .term-row, .term-diff .term-row) {
+  padding-left: calc(2 * var(--term-cell));
+}
+
+/* Drawn row marks: 12 unit art one pixel under the font size, so a whole-pixel font gives a whole-pixel mark. */
+[data-experience] [data-terminal] {
+  --term-rowmark: calc(var(--term-font-size) - 1px);
+}
+[data-experience] .term-rowmark {
+  display: inline-block;
+  width: var(--term-rowmark);
+  height: var(--term-rowmark);
+  margin-top: calc((var(--term-line) - var(--term-rowmark)) / 2);
+  margin-top: round(down, calc((var(--term-line) - var(--term-rowmark)) / 2), 1px);
+  vertical-align: top;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+[data-experience] .term-rowmark-cell {
+  display: inline-block;
+  width: 2ch;
+  height: var(--term-line);
+  vertical-align: top;
+}
+[data-experience] .term-rowmark[data-mark='tool-running'] {
+  color: var(--term-mark);
+}
+[data-experience] [data-band] .term-rowmark[data-mark='prompt'] {
+  color: oklch(var(--xp-l) var(--xp-c) var(--h));
+}
+[data-experience] .term-rowmark-run {
+  animation: term-rowmark-run 1.1s linear infinite;
+}
+[data-experience] .term-rowmark-breath {
+  animation: term-rowmark-breath 1.6s ease-in-out infinite;
+}
+@keyframes term-rowmark-run {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+@keyframes term-rowmark-breath {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-experience] :is(.term-rowmark-run, .term-rowmark-breath) {
+    animation: none;
+  }
+}
+
+/* The composer keeps the same rail: its glyph button sits where the faces do, a square that fills the bar's height. */
+[data-experience] .term-composer-body {
+  padding-left: 0;
+}
+[data-experience] .term-composer-body > .term-attachments {
+  padding-left: var(--xp-rail);
+}
+[data-experience] .term-composer-body > .term-row {
+  grid-template-columns: var(--xp-rail) minmax(0, 1fr);
+}
+[data-experience] .term-composer-body > .term-row > .term-gutter {
+  text-align: center;
+}
+[data-experience] .term-composer-body .term-glyph[data-gutter] {
+  width: 24px;
+  height: 24px;
+  margin: calc((var(--term-line) - 24px) / 2) 4px;
+  border-radius: 6px;
+  font-size: 15px;
+  line-height: 24px;
+  text-align: center;
+  transition: background-color 120ms;
+}
+[data-experience] .term-composer-body .term-glyph[data-gutter]:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--term-row-hover);
 }
 [data-experience] .xp-heading,
 [data-experience] .xp-name {
@@ -1443,9 +1585,12 @@ button.term-link {
 [data-experience] .xp-name {
   color: oklch(var(--xp-l) var(--xp-c) var(--h, 250));
 }
+/* A face inside a line fills the line box and centres in it, so it sits on the text's middle whatever the font. */
 [data-experience] .xp-mini {
-  display: inline-block;
-  vertical-align: -2px;
+  display: inline-flex;
+  align-items: center;
+  height: var(--term-line, auto);
+  vertical-align: top;
   margin-right: 0.5ch;
 }
 [data-experience] .xp-dim {
@@ -1466,13 +1611,16 @@ button.term-link {
   box-shadow: 0 0 0 100vmax var(--xp-band);
   clip-path: inset(0 -100vmax);
 }
+/* Pinned, the prompt drops its band for the panel's own ground, so the top edge reads as part of the panel. */
 [data-experience] [data-terminal] [data-sticky-headlane] > [data-sticky-head][data-stuck][data-band] {
+  --xp-band: var(--bg, Canvas);
   background: var(--xp-band);
   box-shadow:
     0 -100vmax 0 100vmax var(--xp-band),
     0 calc(1px - 100vmax) 0 100vmax var(--border, var(--term-faint));
 }
 [data-experience] [data-sticky-head][data-stuck] .term-lane-row {
+  background: none;
   box-shadow: none;
   clip-path: none;
 }
@@ -1482,7 +1630,7 @@ button.term-link {
 
 [data-experience] .xp-granted {
   position: relative;
-  margin-left: calc(-1 * var(--term-cell));
+  margin-left: calc(-1 * var(--xp-rail));
   color: var(--term-green);
 }
 [data-experience] .xp-granted[data-deny] {
@@ -1490,7 +1638,8 @@ button.term-link {
 }
 [data-experience] .xp-seal {
   display: inline-block;
-  width: var(--term-cell);
+  width: var(--xp-rail);
+  text-align: center;
 }
 [data-experience] .xp-granted-verb {
   font-weight: 600;
@@ -1546,7 +1695,7 @@ button.term-link {
 /* The approval card: yellow rules on a yellow wash, its text on the transcript's text column. */
 [data-experience] [data-approval-card] > [data-terminal] {
   padding-block: 0;
-  padding-left: calc(var(--term-bleed, 0px) + var(--term-lane-width) + var(--term-cell));
+  padding-left: var(--xp-rail);
   background: color-mix(in oklab, var(--term-yellow) 9%, var(--bg, Canvas));
 }
 [data-experience] [data-approval-card] .term-rule-row:not(.term-rule-dashed) {
@@ -1560,7 +1709,7 @@ button.term-link {
   align-items: center;
   gap: 2ch;
   min-height: calc(var(--term-line) + 8px);
-  padding: 2px 1ch 0 calc(1ch + var(--term-lane-width) - 14px - 0.8ch);
+  padding: 2px 1ch 0 calc((var(--xp-rail) - 14px) / 2);
 }
 [data-experience] .xp-live {
   flex: 1 1 auto;
@@ -1572,7 +1721,7 @@ button.term-link {
 }
 [data-experience] .xp-live-face {
   flex: none;
-  margin-right: 0.8ch;
+  margin-right: calc((var(--xp-rail) - 14px) / 2);
 }
 [data-experience] .xp-live-text {
   margin-left: 1ch;
@@ -1631,11 +1780,10 @@ button.term-link {
 }
 [data-experience] .xp-perch-face {
   display: flex;
-  border-radius: 50%;
+  border-radius: 4px;
 }
 [data-experience] .xp-perch-face .xp-initial {
-  font-size: 10px;
-  line-height: 18px;
+  font-size: 9px;
 }
 [data-experience] .xp-perch-face[data-typing] {
   outline: 1.5px solid oklch(var(--xp-l) var(--xp-c) var(--h, 250));
@@ -1679,13 +1827,32 @@ button.term-link {
 [data-experience] .xp-react .xp-mini {
   margin-right: 0;
 }
-[data-experience] .xp-react-glyph[data-emoji='heart'] {
-  color: var(--term-red);
+/* Line icons in the theme's own tones, never system emoji. Yours fill in. */
+[data-experience] .xp-react-glyph {
+  display: inline-flex;
+  color: var(--xp-react-tone, var(--term-dim));
 }
-[data-experience] .xp-react[data-mine] .xp-react-glyph,
-[data-experience] .xp-react-pick[data-mine] {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+[data-experience] .xp-react-glyph > svg {
+  width: 14px;
+  height: 14px;
+}
+[data-experience] .xp-react-glyph[data-emoji='heart'] {
+  --xp-react-tone: var(--term-red);
+}
+[data-experience] .xp-react-glyph[data-emoji='thumbs_up'] {
+  --xp-react-tone: var(--term-blue);
+}
+[data-experience] .xp-react-glyph[data-emoji='laugh'] {
+  --xp-react-tone: var(--term-yellow);
+}
+[data-experience] .xp-react-glyph[data-emoji='celebrate'] {
+  --xp-react-tone: var(--term-magenta);
+}
+[data-experience] .xp-react-pick:not([data-mine]):not(:hover, :focus-visible) .xp-react-glyph {
+  color: var(--term-dim);
+}
+[data-experience] :is(.xp-react, .xp-react-pick)[data-mine] .xp-react-glyph > svg {
+  fill: color-mix(in oklab, currentColor 35%, transparent);
 }
 [data-experience] .xp-react-add {
   position: absolute;
