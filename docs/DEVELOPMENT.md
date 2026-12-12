@@ -147,6 +147,26 @@ limits are shared, and real turns cost tokens. Git worktrees and `.workerdeck.js
 A workspace `.vscode/settings.json` with `workerdeck.host.*` would beat the isolated user settings; the script
 warns if it finds one.
 
+## Context health
+
+A long session fills its window and then forgets or degrades; auto-compact stays off, so the lead watches it.
+The lead reads every member's `contextUsage.totalTokens` from `peers_list` (absolute tokens, not percentages)
+at each task report or hand-off and at least every half hour while the team works.
+
+| Members | Checkpoint at a natural break | Target | Hard cap |
+| --- | --- | --- | --- |
+| Lead (Claude) | `/dev:wrapup` before ~350k | | |
+| Claude members (Opus, Mythos, Fable) | 250k | under 400k | 600k |
+| Gemini members (Neon) | 200k | under 300k | 500k |
+| Codex members (Astra) | 70% of the window (~180k of 258k) | | 85% |
+
+A checkpoint happens when a task is done, not mid-task: the member commits, writes or updates its handoff in
+`_docs/plans/<TOPIC>-HANDOFF.md` (done, remaining, decisions, API changes, how to bring back anything it had
+running), stops its shells and isolated windows, and says so. The lead then runs `peers_reset` with a
+self-contained prompt pointing at the handoff (a reset is refused while the member has a running shell), or
+with no prompt when the member has nothing queued. At the hard cap the member stops after its current step and
+checkpoints even mid-task. Any member also gets a reset when it switches area, whatever its size.
+
 ## Safe restarts across the fleet
 
 Tobias's dev gateway hosts other projects' agents, and the decks (mini, MAGWIN) host more. Restarts are
