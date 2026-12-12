@@ -18,16 +18,27 @@ describe('toolActivity', () => {
     expect(toolActivity('Write', {})).toBe('Writing')
   })
 
-  it('uses the Bash description and never the command', () => {
-    expect(toolActivity('Bash', { command: 'curl -H "Authorization: x" host', description: 'Fetch the status' })).toBe('Fetch the status')
-    expect(toolActivity('Bash', { command: 'export TOKEN=abc' })).toBe('Running a command')
+  it('never shows a Bash command or its description', () => {
+    expect(toolActivity('Bash', { command: 'echo example', description: 'echo example' })).toBe('Running a command')
+    expect(toolActivity('Bash', { description: 'Inspect /example/private/config.json' })).toBe('Running a command')
   })
 
   it('caps the text at 80 characters on one line', () => {
-    const text = toolActivity('Bash', { description: `line one\n${'x'.repeat(200)}` })
+    const text = toolActivity('Read', { file_path: `/a/${'x'.repeat(200)}` })
     expect([...text]).toHaveLength(80)
-    expect(text.startsWith('line one x')).toBe(true)
+    expect(text.startsWith('Reading xxx')).toBe(true)
     expect(text.endsWith('…')).toBe(true)
+  })
+
+  it('treats inherited object names as plain tool names', () => {
+    for (const name of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      expect(toolActivity(name, {})).toBe(name)
+    }
+    expect(toolActivity('Read', Object.create({ file_path: '/inherited/x.ts' }))).toBe('Reading')
+    const log = new EventLog()
+    log.append({ type: 'status_changed', status: 'running' })
+    expect(() => log.append(tools([{ name: '__proto__' }, { name: 'constructor' }]))).not.toThrow()
+    expect(log.activity?.text).toBe('constructor')
   })
 
   it('falls back to builtin titles and the bare MCP tool name', () => {
@@ -53,6 +64,25 @@ describe('EventLog.activity', () => {
     expect(log.activity).toEqual({ text: 'Reading b.ts', since })
     log.append({ type: 'status_changed', status: 'idle' })
     expect(log.activity).toBeUndefined()
+  })
+
+  it('restarts on a fresh run that keeps the running status', () => {
+    const log = new EventLog()
+    log.append({ type: 'status_changed', status: 'running' })
+    log.append(tools([{ name: 'Read', input: { file_path: '/a/b.ts' } }]))
+    const first = log.activity!
+    log.append({ type: 'status_changed', status: 'running', fresh: true })
+    expect(log.activity?.text).toBe('Thinking')
+    expect(log.activity!.since).toBeGreaterThanOrEqual(first.since)
+    expect(log.activity).not.toBe(first)
+  })
+
+  it('reads string prose as thinking', () => {
+    const log = new EventLog()
+    log.append({ type: 'status_changed', status: 'running' })
+    log.append(tools([{ name: 'Read', input: { file_path: '/a/b.ts' } }]))
+    log.append({ type: 'assistant_message', uuid: 'p', parentToolUseId: null, message: { role: 'assistant', content: 'Here is the plan.' } } as SessionEventBody)
+    expect(log.activity?.text).toBe('Thinking')
   })
 
   it('clears on a sleep and a close', () => {

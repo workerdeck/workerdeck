@@ -50,7 +50,7 @@ export function ProjectHeading({
   collapsed: boolean
 }) {
   const ref = group.ref
-  const label = humanProjectName(group.project ?? group.label ?? '', ref?.root)
+  const label = humanProjectName(group.project ?? group.label ?? '', ref?.root, group.rows[0]?.info.project?.shortcode ?? entry?.shortcode)
   const worktrees = worktreeSource && ref && worktreeProject(group) ? worktreeSource(ref.hostId) : undefined
   const rolledOut = isWorktreesOpen(config, group)
   const archived = group.rows[0] ? group.rows[0].info.projectArchived === true : entry?.archived === true

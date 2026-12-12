@@ -375,15 +375,25 @@ hand and two clients must not disagree about what a tool is called; the full rul
 `Bash` is deliberately absent from the table, is in `docs/GOTCHAS.md` § Tool titles.
 
 `toolActivity`/`foldActivity` (`activity.ts`) are what an agent is doing right now, in one line: the
-gateway folds them in core's `EventLog` into `SessionInfo.activity` (`{ text, since }`), and a client
-holding the live events may run the same fold for lower latency. `since` is when the run started,
-not the current tool, so a timer does not restart per call. Only top-level tool calls move it (a
-sub-agent's would flicker between two threads of work). The text is privacy-bounded on purpose,
-because every list row carries it: a file tool shows the basename only, `Bash` its description and
-never the command, the rest a fixed phrase or the bare MCP tool name, clamped to 80 code points. It
-is present only while the session is starting, running or awaiting approval; the runner drops it
-otherwise and a parked record never stores it. "Waiting for approval" is not an activity: it comes
-from `pendingPermissionCount`.
+gateway folds them in core's `EventLog` into `SessionInfo.activity` (`{ text, since }`). `since` is
+when the run started, not the current tool, so a timer does not restart per call; a run the engine
+starts itself while the status already reads running (a codex goal continuation) is announced by a
+`status_changed` with `fresh: true` (`RunnerCore.startRun`), which restarts the fold. A late
+`turn_result` never resets it. Only top-level tool calls and prose move it (a sub-agent's would
+flicker between two threads of work). The text is privacy-bounded on purpose, because every list
+row carries it: a file tool shows the basename only, `Bash` always the fixed "Running a command"
+(its description is model-written and routinely quotes the command or a full path), the rest a
+fixed phrase or the bare MCP tool name, clamped to 80 code points. The tables are `Map`s and
+`Object.hasOwn` checks, so a tool named `constructor` or `__proto__` is just a name. It is present
+only while the session is starting, running or awaiting approval; the runner drops it otherwise and
+a parked record never stores it. "Waiting for approval" is not an activity: it comes from
+`pendingPermissionCount`.
+
+**A client cannot rebuild it from a replay alone.** Replay coalesces `status_changed` to the last
+one, so `running@1, Read@2, awaiting_approval@3, running@4` reads "Reading since 1" in core but
+"Thinking since 4" folded from the slice. A client that wants lower latency than the poll seeds its
+fold with `SessionInfo.activity` as of that info's `lastSeq` and applies only events with a higher
+`seq`.
 
 `isAgentRecord`/`subagentLabel` are the sessions list's other half of the sub-agent rule. The
 tracker opens a record for every spawner call *and* for any nested event whose parent it never saw,

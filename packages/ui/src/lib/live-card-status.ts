@@ -6,7 +6,7 @@ export type LiveCardStatus = CardStatus & { state: AgentStatus['state'] }
 export function liveCardStatus(info: SessionInfo): LiveCardStatus | undefined {
   const live = agentStatus(info)
   if (live.state === 'working') {
-    return { text: `${live.text}…`, source: 'state', state: live.state }
+    return { text: live.text.endsWith('…') ? live.text : `${live.text}…`, source: 'state', state: live.state }
   }
   if (live.state === 'attention') {
     return { text: live.text, source: 'state', state: live.state }

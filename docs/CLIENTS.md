@@ -452,10 +452,10 @@ for what the header can't do (clear a filter, widen a scope).
 default: **Sessions** into **Explorer**, beside the file tree (it is a workspace-level list,
 and it is where the `+` lives), and the other seven into a **`secondarySidebar` container
 titled "WorkerDeck"** - one tab, stacked vertically, Files → Usage → Context → MCP Servers →
-Session Info → Profiles → Gateways, with Usage, Context and MCP Servers collapsed by default. The five detail views are `when`-gated on `workerdeck.hasSession`:
+Session Info → Profiles → Gateways, with Usage, Context and MCP Servers collapsed by default. The four detail views (Usage, Context, MCP Servers, Session Info) are `when`-gated on `workerdeck.hasSession`:
 they are *about the thing you have open*, which is Outline and Timeline's shape. That gating
 reverses the earlier "views must not appear and disappear under the pointer" rule on
-purpose; Sessions, Profiles and Gateways stay ungated, which is what keeps both containers' shape
+purpose; Sessions, Files, Profiles and Gateways stay ungated, which is what keeps both containers' shape
 stable. A view that *is* contributed cannot be disabled or collapsed through the API, so a
 section with nothing to say says it the only two ways that exist - the header's
 `description` (`no session`, `not reported`, `not supported`) and an empty state in the body.
@@ -465,7 +465,7 @@ stays drawn here because it reads the polled REST record rather than a transcrip
 `viewsContainers.secondarySidebar` is what first set `engines.vscode` to `^1.106.0`
 (raised to **`^1.146.0`** on 2026-11-19, since Cursor and Windsurf are not supported targets):
 it was proposed-only in 1.104/1.105 and finalized in 1.106, and the schema is
-`additionalProperties: false`, so on an older build the key is dropped and the six views do
+`additionalProperties: false`, so on an older build the key is dropped and the seven views do
 not exist at all. That floor is the whole cost of the layout, and it is what would keep the
 extension off a Cursor/VSCodium built on an older base. Two things a contributed location
 cannot do: it cannot order a view against a *built-in* one (extension views append after

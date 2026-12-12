@@ -91,6 +91,23 @@ describe('CodexRunner: turns the engine starts by itself', () => {
     expect(ofType(events, 'turn_result')).toHaveLength(3)
   })
 
+  it('back to back: the next engine turn restarts the run activity while the status stays running', async () => {
+    const peer = scriptedPeer()
+    const { runner, events } = await liveIdleRunner(peer)
+    const turns = engine(peer)
+
+    turns.start('goal-1')
+    turns.complete('goal-1')
+    turns.start('goal-2')
+    await tick()
+    const fresh = ofType(events, 'status_changed').filter((e) => e.fresh)
+    expect(fresh).toHaveLength(1)
+    expect(runner.info().activity).toEqual({ text: 'Thinking', since: fresh[0]!.ts })
+    turns.complete('goal-2')
+    await eventually(() => expect(runner.status).toBe('idle'))
+    expect(runner.info().activity).toBeUndefined()
+  })
+
   it('a send queued behind an engine turn waits for it, then runs as its own turn', async () => {
     const peer = scriptedPeer()
     const { runner, events } = await liveIdleRunner(peer)

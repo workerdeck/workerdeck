@@ -143,6 +143,18 @@ export class RunnerCore {
     this.emit({ type: 'status_changed', status, detail })
   }
 
+  // A run the engine started on its own: announced even when the status already reads running, so the run restarts.
+  startRun(): void {
+    if (this.#hooks.holdStatus?.('running') || this.terminal) {
+      return
+    }
+    if (this.#status !== 'running' || this.#statusDetail !== undefined) {
+      this.setStatus('running')
+      return
+    }
+    this.emit({ type: 'status_changed', status: 'running', fresh: true })
+  }
+
   subscribe(listener: SessionEventListener, afterSeq = 0, options?: SubscribeOptions): () => void {
     return this.#subscribers.subscribe(this.log.events, listener, afterSeq, options, this.log.resetSeq)
   }

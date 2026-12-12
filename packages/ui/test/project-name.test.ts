@@ -10,5 +10,6 @@ describe('humanProjectName', () => {
   it('keeps a declared name or a shortcode as written', () => {
     expect(humanProjectName('WorkerDeck', '/p/workerdeck')).toBe('WorkerDeck')
     expect(humanProjectName('wd', '/p/workerdeck')).toBe('wd')
+    expect(humanProjectName('ops', '/p/ops', 'ops')).toBe('ops')
   })
 })

@@ -1,9 +1,9 @@
-export function humanProjectName(label: string, root: string | undefined): string {
+export function humanProjectName(label: string, root: string | undefined, shortcode?: string): string {
   const base = root
     ?.replace(/[\\/]+$/, '')
     .split(/[\\/]/)
     .pop()
-  if (!label || label !== base) {
+  if (!label || label !== base || label === shortcode) {
     return label
   }
   const words = label.split(/[-_.\s]+/).filter(Boolean)

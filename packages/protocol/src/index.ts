@@ -222,7 +222,8 @@ export type SessionEventBody =
       claudeCodeVersion: string
       mcpServers: Array<{ name: string; status: string }>
     }
-  | { type: 'status_changed'; status: SessionStatus; detail?: string }
+  // `fresh`: a new run began while the status already read running (an engine-started turn), so per-run state restarts.
+  | { type: 'status_changed'; status: SessionStatus; detail?: string; fresh?: true }
   | {
       type: 'capabilities'
       models: ModelOption[]

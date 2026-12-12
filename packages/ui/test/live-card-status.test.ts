@@ -10,6 +10,7 @@ describe('liveCardStatus', () => {
     const info: SessionInfo = { ...base, status: 'running', statusLabel: label, activity: { text: 'Reading a.ts', since: 1 } }
     expect(liveCardStatus(info)).toEqual({ text: 'Reading a.ts…', source: 'state', state: 'working' })
     expect(liveCardStatus({ ...info, activity: undefined })?.text).toBe('Working…')
+    expect(liveCardStatus({ ...info, activity: { text: 'Reading a-very-long-name…', since: 1 } })?.text).toBe('Reading a-very-long-name…')
   })
 
   it('says it waits for approval', () => {
