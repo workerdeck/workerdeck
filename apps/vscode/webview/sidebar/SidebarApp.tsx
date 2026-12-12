@@ -10,6 +10,7 @@ import {
   SessionFilters,
   SessionSearch,
   faceProjectOf,
+  peopleOf,
   teamMoveLead,
   type MeshLinks,
   type SelectModifiers,
@@ -17,6 +18,7 @@ import {
 import { Empty, Key } from '../ui/Empty.tsx'
 import { CardActions } from './CardActions.tsx'
 import { SubsetLine } from './SubsetLine.tsx'
+import { PeopleLine } from './PeopleLine.tsx'
 import { remoteLeadsFor, sessionMenuContext, teamLeadsFor } from '../../src/session-menu.ts'
 import { clearFilters, filterRows, normalizeViewConfig, subsetSummary, type ViewConfig } from '@workerdeck/protocol'
 import { buildListRows, buildProjects, buildRows } from '../../src/view-config.ts'
@@ -32,6 +34,8 @@ const NO_MENU = { 'data-vscode-context': JSON.stringify({ preventDefaultContextM
 
 // Stamped on #root by the host: the Archived Projects view runs this same app over the archived rows.
 const ARCHIVED = typeof document !== 'undefined' && document.getElementById('root')?.dataset.mode === 'archived'
+
+const EXPERIENCE = typeof document !== 'undefined' && document.getElementById('root')?.dataset.experienceOn === 'on'
 
 const ARCHIVED_CONFIG: ViewConfig = { ...DEFAULT_VIEW_CONFIG, scoped: false }
 
@@ -119,6 +123,7 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
   }, [state])
   const gateways = useMemo(() => hosts.map((host) => ({ id: host.id, name: host.name })), [hosts])
   const filtered = useMemo(() => filterRows(rows, config, scope), [rows, config, scope])
+  const people = useMemo(() => (EXPERIENCE && !ARCHIVED ? peopleOf(filtered) : []), [filtered])
   const connected = hosts.filter((h) => h.probe === 'connected')
   const subset = subsetSummary(config, scope, localRows(filtered).length, held.length)
   const selected = state?.selected
@@ -189,14 +194,13 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
             showSubset={false}
             showTime={false}
             liveStatus
+            viewers={EXPERIENCE}
             gatewayCount={hosts.length}
             projectIcons={projectIcons}
             isActive={isActive}
             activeSubagentId={selected?.subagentToolUseId}
             activeShellId={selected?.shellId}
-            rowActions={(row) => (
-              <CardActions inEditor={state?.open?.[`${row.hostId}:${row.info.id}`] === 'editor'} />
-            )}
+            rowActions={(row) => <CardActions inEditor={state?.open?.[`${row.hostId}:${row.info.id}`] === 'editor'} />}
             rowAttributes={(row) =>
               row.remote
                 ? NO_MENU
@@ -235,10 +239,10 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
                   }
             }
             meshLinks={meshLinks}
-            onCreateInGroup={ARCHIVED ? undefined : (ref) => bridge.post({ kind: 'wd-new-agent', hostId: ref.hostId, cwd: ref.root || undefined })}
-            onArchiveGroup={(ref, archived) =>
-              bridge.post({ kind: 'wd-archive-project', hostId: ref.hostId, root: ref.root, archived })
+            onCreateInGroup={
+              ARCHIVED ? undefined : (ref) => bridge.post({ kind: 'wd-new-agent', hostId: ref.hostId, cwd: ref.root || undefined })
             }
+            onArchiveGroup={(ref, archived) => bridge.post({ kind: 'wd-archive-project', hostId: ref.hostId, root: ref.root, archived })}
             projects={projects}
             onRemoveGroup={(ref) => bridge.post({ kind: 'wd-remove-project', hostId: ref.hostId, root: ref.root })}
             worktreeSource={ARCHIVED ? undefined : worktreeClients}
@@ -264,6 +268,7 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
           />
         )}
       </div>
+      {people.length > 0 ? <PeopleLine people={people} /> : null}
       <AvatarDialog client={avatarClient} agent={avatarAgent} onClose={() => setAvatarFor(undefined)} />
     </div>
   )

@@ -65,6 +65,8 @@ export interface SessionBrowserProps {
   activeShellId?: string
   showTime?: boolean
   liveStatus?: boolean
+  // Who else is viewing each agent: two faces and a count, from the list's `viewers`.
+  viewers?: boolean
   rowAttributes?: (row: SessionRow) => Record<`data-${string}`, string>
   // Overrides `activeId`, for a host whose session ids are unique only per gateway.
   isActive?: (row: SessionRow) => boolean
@@ -128,6 +130,7 @@ export function SessionBrowser({
   activeShellId,
   showTime = true,
   liveStatus = false,
+  viewers = false,
   rowAttributes,
   isActive = (row) => row.info.id === activeId,
   rowActions,
@@ -438,6 +441,7 @@ export function SessionBrowser({
                   actions={held ? rowActions?.(member) : undefined}
                   showTime={showTime}
                   liveStatus={liveStatus}
+                  viewers={viewers}
                   rootAttributes={rowAttributes?.(member)}
                   expandedSteps={expandedStepsOf(config, member)}
                   onToggleSteps={(kind) => onConfigChange(toggleStepsExpanded(config, member, kind))}

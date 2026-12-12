@@ -43,6 +43,8 @@ export {
 } from './components/agent/TranscriptView.tsx'
 export { type TranscriptLane } from './components/agent/TranscriptRows.tsx'
 export { SpeakerProvider } from './components/terminal/peer-names.tsx'
+export { PersonFace, ViewerFaces } from './components/agent/PersonFace.tsx'
+export { cardViewers, peopleOf, type CardViewers, type HostPerson } from './lib/viewers.ts'
 export { LiveBar, SpeakerFace, SpeakerName, useCast, useExperienceLane, useLiveStatus, type Cast, type Speaker } from './components/agent/experience.tsx'
 export { agentHue, personHue } from './lib/identity-hue.ts'
 export { TerminalSurface, type TerminalSurfaceProps } from './components/terminal/surface.tsx'
