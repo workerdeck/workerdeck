@@ -1371,3 +1371,227 @@ button.term-link {
 [data-terminal] .term-lane-row[data-heading] {
   padding-top: var(--term-lane-heading-gap, 0px);
 }
+
+/* ── Experience ──────────────────────────────────────────────────────────────
+ *
+ * The multiplayer look a host opts into (`SessionPanel experience`): speaker
+ * faces in the lane, a name line per turn, prompt bands per person, the
+ * approval card and the live bar. Every identity is one hue (`--h`); the theme
+ * owns lightness and chroma, so a name reads on any ground.
+ */
+[data-experience] {
+  --xp-l: 0.8;
+  --xp-c: 0.12;
+  --xp-band-l: 0.3;
+  --xp-band-a: 32%;
+  --xp-face-a: 0.24;
+}
+[data-theme='light'] [data-experience],
+[data-experience][data-theme='light'] {
+  --xp-l: 0.5;
+  --xp-c: 0.15;
+  --xp-band-l: 0.93;
+  --xp-band-a: 70%;
+  --xp-face-a: 0.16;
+}
+
+[data-experience] [data-terminal] {
+  --term-lane-width: 5ch;
+  --term-lane-heading-gap: 6px;
+}
+[data-experience] [data-terminal].term-transcript {
+  padding-top: 0;
+}
+
+[data-experience] .xp-face {
+  display: block;
+  flex: none;
+}
+[data-experience] .term-lane > .xp-face {
+  margin-top: 2px;
+}
+[data-experience] .xp-initial {
+  border-radius: 50%;
+  background: oklch(var(--xp-l) var(--xp-c) var(--h, 250) / var(--xp-face-a));
+  box-shadow: inset 0 0 0 1px oklch(var(--xp-l) var(--xp-c) var(--h, 250) / 0.6);
+  color: oklch(var(--xp-l) var(--xp-c) var(--h, 250));
+  font-family: var(--cw-font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 28px;
+  text-align: center;
+  user-select: none;
+}
+[data-experience] :is(.xp-mini, .xp-live-face) .xp-initial {
+  font-size: 9px;
+  line-height: 14px;
+}
+
+[data-experience] .term-lane-heading,
+[data-experience] .term-lane-footer {
+  padding-left: var(--term-cell);
+  line-height: var(--term-line);
+}
+[data-experience] .xp-heading,
+[data-experience] .xp-name {
+  font-weight: 600;
+}
+[data-experience] .xp-name {
+  color: oklch(var(--xp-l) var(--xp-c) var(--h, 250));
+}
+[data-experience] .xp-mini {
+  display: inline-block;
+  vertical-align: -2px;
+  margin-right: 0.5ch;
+}
+[data-experience] .xp-dim {
+  font-weight: 400;
+  color: var(--term-dim);
+}
+[data-experience] .xp-faint {
+  color: var(--term-faint);
+}
+
+/* A person's prompt wears a band in their hue, opaque so the pinned copy covers what scrolls beneath, and
+   reaching both panel edges by shadow (a shadow is not scrollable overflow). */
+[data-experience] :is(.term-lane-row, [data-sticky-head])[data-band] {
+  --xp-band: color-mix(in oklab, oklch(var(--xp-band-l) 0.05 var(--h)) var(--xp-band-a), var(--bg, Canvas));
+}
+[data-experience] .term-lane-row[data-band] {
+  background: var(--xp-band);
+  box-shadow: 0 0 0 100vmax var(--xp-band);
+  clip-path: inset(0 -100vmax);
+}
+[data-experience] [data-terminal] [data-sticky-headlane] > [data-sticky-head][data-stuck][data-band] {
+  background: var(--xp-band);
+  box-shadow:
+    0 -100vmax 0 100vmax var(--xp-band),
+    0 calc(1px - 100vmax) 0 100vmax var(--border, var(--term-faint));
+}
+[data-experience] [data-sticky-head][data-stuck] .term-lane-row {
+  box-shadow: none;
+  clip-path: none;
+}
+[data-experience] .term-lane-row .term-user {
+  background: none;
+}
+
+[data-experience] .xp-granted {
+  position: relative;
+  margin-left: calc(-1 * var(--term-cell));
+  color: var(--term-green);
+}
+[data-experience] .xp-granted[data-deny] {
+  color: var(--term-red);
+}
+[data-experience] .xp-seal {
+  display: inline-block;
+  width: var(--term-cell);
+}
+[data-experience] .xp-granted-verb {
+  font-weight: 600;
+}
+[data-experience] .xp-granted[data-fresh] :is(.xp-seal, .xp-mini) {
+  animation: xp-pop 460ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+[data-experience] .xp-granted[data-fresh]::after {
+  content: '';
+  position: absolute;
+  inset: 0 -100vmax;
+  pointer-events: none;
+  background: var(--term-green);
+  animation: xp-flash 1400ms ease-out both;
+}
+.xp-bit {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 10;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+@keyframes xp-pop {
+  from {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+}
+@keyframes xp-flash {
+  from {
+    opacity: 0.3;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes xp-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The approval card: yellow rules on a yellow wash, its text on the transcript's text column. */
+[data-experience] [data-approval-card] > [data-terminal] {
+  padding-block: 0;
+  padding-left: calc(var(--term-bleed, 0px) + var(--term-lane-width) + var(--term-cell));
+  background: color-mix(in oklab, var(--term-yellow) 9%, var(--bg, Canvas));
+}
+[data-experience] [data-approval-card] .term-rule-row:not(.term-rule-dashed) {
+  margin-inline: 0 calc(-1 * var(--term-bleed, 0px));
+  background: linear-gradient(var(--term-yellow), var(--term-yellow)) left center / 100% 1px no-repeat;
+}
+
+[data-experience] .xp-livebar {
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  gap: 2ch;
+  min-height: calc(var(--term-line) + 8px);
+  padding: 2px 1ch 0 calc(1ch + var(--term-lane-width) - 14px - 0.8ch);
+}
+[data-experience] .xp-live {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  white-space: nowrap;
+  animation: xp-fade-in 200ms ease-out;
+}
+[data-experience] .xp-live-face {
+  flex: none;
+  margin-right: 0.8ch;
+}
+[data-experience] .xp-live-text {
+  margin-left: 1ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--term-dim);
+}
+[data-experience] .xp-live[data-state='attention'] .xp-live-text {
+  color: var(--term-yellow);
+}
+[data-experience] .xp-live-time {
+  flex: none;
+  margin-left: 1ch;
+  color: var(--term-faint);
+}
+[data-experience] .xp-live-right {
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+@container (max-width: 400px) {
+  [data-experience] .xp-live .xp-name,
+  [data-experience] .xp-live-sep {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-experience] .xp-granted[data-fresh] :is(.xp-seal, .xp-mini),
+  [data-experience] .xp-granted[data-fresh]::after,
+  [data-experience] .xp-live {
+    animation: none;
+  }
+}

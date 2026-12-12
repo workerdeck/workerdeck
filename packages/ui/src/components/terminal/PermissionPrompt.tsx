@@ -6,7 +6,8 @@ import { shellRequestLines } from '../../lib/shell-request.ts'
 import { TerminalDiff, previewPatch } from './diff.tsx'
 import { TerminalMarkdown } from './markdown.tsx'
 import { Choices, Hint, PromptInput, PromptTitle, Rule } from './prompt.tsx'
-import { Blank, Row } from './row.tsx'
+import { Blank, Ink, Row } from './row.tsx'
+import { useTicker } from './items.tsx'
 
 const PLAN_SCROLL = { maxHeight: 'min(24rem, 50vh)', overflowY: 'auto' } as const
 
@@ -14,10 +15,12 @@ export interface TerminalPermissionPromptProps {
   request: PermissionRequest
   onApprove: (requestId: string) => void
   onDeny: (requestId: string, message?: string, interrupt?: boolean) => void
+  // The card form: 'Approval needed · asked Ns ago' over `Name(command)`, in place of the title.
+  card?: { askedAt?: number }
   className?: string
 }
 
-export function TerminalPermissionPrompt({ request, onApprove, onDeny, className }: TerminalPermissionPromptProps) {
+export function TerminalPermissionPrompt({ request, onApprove, onDeny, card, className }: TerminalPermissionPromptProps) {
   const [focused, setFocused] = useState(0)
   const [denying, setDenying] = useState(false)
   const [reason, setReason] = useState('')
@@ -34,6 +37,9 @@ export function TerminalPermissionPrompt({ request, onApprove, onDeny, className
   const patch = plan || shell ? undefined : previewPatch(request.input)
   const summary = plan || shell ? '' : toolInputPreview(request.input)
   const subject = patch?.path ?? (summary || undefined)
+  const carded = card !== undefined && !plan && !shell
+  const said = (request.input as { description?: unknown } | null)?.description
+  const description = model.description ?? (carded && typeof said === 'string' && said !== subject ? said : undefined)
 
   const reasonInput = denying ? (
     <PromptInput
@@ -64,7 +70,7 @@ export function TerminalPermissionPrompt({ request, onApprove, onDeny, className
       }}
     >
       <Rule />
-      <PromptTitle title={heading} subject={subject} />
+      {carded ? <CardTitle request={request} subject={subject} description={description} askedAt={card?.askedAt} /> : <PromptTitle title={heading} subject={subject} />}
       <Blank />
       {plan ? (
         <>
@@ -90,9 +96,9 @@ export function TerminalPermissionPrompt({ request, onApprove, onDeny, className
           <Blank />
           <Rule dashed />
         </>
-      ) : model.description ? (
+      ) : description && !carded ? (
         <>
-          <Row tone="dim">{model.description}</Row>
+          <Row tone="dim">{description}</Row>
           <Blank />
         </>
       ) : null}
@@ -121,6 +127,35 @@ export function TerminalPermissionPrompt({ request, onApprove, onDeny, className
           ? 'Enter to send · Shift+Enter for a new line · Esc to go back'
           : 'Enter to select · ↑/↓ to navigate · 1-3 to choose · Esc to cancel'}
       </Hint>
+      {card ? <Rule /> : null}
     </div>
+  )
+}
+
+function askedAgo(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1000))
+  if (seconds < 60) {
+    return `${seconds}s`
+  }
+  return seconds < 3600 ? `${Math.floor(seconds / 60)}m` : `${Math.floor(seconds / 3600)}h`
+}
+
+function CardTitle({ request, subject, description, askedAt }: { request: PermissionRequest; subject?: string; description?: string; askedAt?: number }) {
+  const now = useTicker(askedAt !== undefined)
+  return (
+    <>
+      <Row>
+        <Ink tone="yellow" bold>
+          Approval needed
+        </Ink>
+        {askedAt === undefined ? null : <Ink tone="dim"> · asked {askedAgo(now - askedAt)} ago</Ink>}
+      </Row>
+      <Row>
+        <Ink tone="dim">{request.displayName ?? request.toolName}(</Ink>
+        <Ink bold>{subject ?? request.title ?? ''}</Ink>
+        <Ink tone="dim">)</Ink>
+      </Row>
+      {description ? <Row tone="dim">{description}</Row> : null}
+    </>
   )
 }

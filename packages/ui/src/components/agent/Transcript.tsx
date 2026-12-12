@@ -10,7 +10,7 @@ import { WorkingRow } from '../terminal/items.tsx'
 import { isHiddenThinking, subagentItems, terminalBlocks, type ToolCallItem } from '../terminal/blocks.ts'
 import { taskBrief, taskBusy } from '../terminal/tool-run.ts'
 import { type TranscriptRow } from './transcript-rows.ts'
-import { TranscriptRows } from './TranscriptRows.tsx'
+import { TranscriptRows, type TranscriptLane } from './TranscriptRows.tsx'
 import { SessionNamesProvider, SkillNamesProvider } from './PromptTokenText.tsx'
 import { TerminalSurface } from '../terminal/surface.tsx'
 import { HostImageProvider } from './tool-result-image.tsx'
@@ -69,6 +69,11 @@ export interface TranscriptProps {
   className?: string
   // Who this client is: a user row by anyone else draws their name.
   you?: MessageAuthor
+  lane?: TranscriptLane
+  // False when the host draws the working status itself.
+  workingRow?: boolean
+  // A host that names every speaker keeps your own authorship on the rows too.
+  keepAuthors?: boolean
 }
 
 const SETTLE_MAX_MS = 300
@@ -133,11 +138,17 @@ export function Transcript({
   emptyState,
   className,
   you,
+  lane,
+  workingRow = true,
+  keepAuthors = false,
 }: TranscriptProps) {
   const { hidden, holdRef } = useSettledReveal(replaying)
   const items = useMemo(
-    () => othersAuthors(frame ? subagentItems(state.items, frame.parentToolUseId) : state.items, you),
-    [state.items, frame, you],
+    () => {
+      const shown = frame ? subagentItems(state.items, frame.parentToolUseId) : state.items
+      return keepAuthors ? shown : othersAuthors(shown, you)
+    },
+    [state.items, frame, you, keepAuthors],
   )
   const frameTask = useMemo(
     () =>
@@ -193,6 +204,7 @@ export function Transcript({
                 ) : null}
                 {(frame && frameTask === undefined && !replaying) || resetNotice !== undefined ? null : (
                   <TranscriptRows
+                    lane={frame ? undefined : lane}
                     rows={rows}
                     boundary={boundary}
                     since={catchUp?.since}
@@ -214,7 +226,7 @@ export function Transcript({
                     onOpenSubagent={frame ? undefined : onOpenSubagent}
                   />
                 )}
-                {(frame ? frameTask !== undefined && taskBusy(frameTask, items) : showLoader(state)) ? (
+                {(frame ? frameTask !== undefined && taskBusy(frameTask, items) : workingRow && showLoader(state)) ? (
                   <>
                     {state.items.length > 0 ? <div className="term-blank" aria-hidden /> : null}
                     <WorkingRow

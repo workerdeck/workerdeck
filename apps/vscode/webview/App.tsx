@@ -31,6 +31,7 @@ export function App({
   hideThinking: initialHideThinking,
   terminalMetrics,
   affordances,
+  experience,
   fontSize,
 }: {
   bridge: Bridge
@@ -38,6 +39,7 @@ export function App({
   hideThinking: boolean
   terminalMetrics: TerminalMetrics
   affordances: TerminalAffordances | boolean
+  experience: boolean
   fontSize?: number
 }) {
   const [shown, setShown] = useState<Shown | undefined>(undefined)
@@ -170,6 +172,7 @@ export function App({
         className="h-full"
         terminalMetrics={terminalMetrics}
         affordances={affordances}
+        experience={experience}
         fontSize={fontSize}
         scrubber
         bookmarks={bookmarks}

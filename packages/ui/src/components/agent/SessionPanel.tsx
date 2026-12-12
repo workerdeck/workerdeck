@@ -84,6 +84,9 @@ import { useHostImage } from './use-host-image.ts'
 import { SessionInfoDialog } from './SessionInfoDialog.tsx'
 import { StatusBar } from './StatusBar.tsx'
 import { Transcript } from './Transcript.tsx'
+import { SpeakerProvider } from '../terminal/peer-names.tsx'
+import { TerminalSurface } from '../terminal/surface.tsx'
+import { LiveBar, useAgentNameRenderer, useCast, useExperienceLane, useFreshApprovals, useLiveStatus } from './experience.tsx'
 import { useToolResultImages } from './tool-result-image.tsx'
 import { ImageViewerProvider } from './image-viewer.tsx'
 import { UsageDialog } from './UsageDialog.tsx'
@@ -138,6 +141,8 @@ export interface SessionPanelProps {
   // "Go to current" on a past conversation's banner; without it the banner offers no way back.
   onGoToCurrent?: (conversation: number) => void
   fontSize?: number
+  // The multiplayer look: a speaker lane with faces and name lines, the approval card, the live bar above the composer.
+  experience?: boolean
   className?: string
 }
 
@@ -246,6 +251,7 @@ export function SessionPanel({
   onOpenFile,
   onGoToCurrent,
   fontSize,
+  experience = false,
   className,
 }: SessionPanelProps) {
   const address = useMemo(
@@ -356,6 +362,18 @@ export function SessionPanel({
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [reconnectNow])
   const leadRow = sessionId === undefined ? undefined : peerRows?.[sessionId]
+  const cast = useCast({ sessionId, session: state.session, peerRows, you })
+  const freshApprovals = useFreshApprovals(state.items, replaying)
+  const lane = useExperienceLane(cast, freshApprovals)
+  const agentName = useAgentNameRenderer(cast)
+  const liveStatus = useLiveStatus(state, leadRow?.info ?? state.session, handle)
+  const askedAt = useCallback(
+    (toolUseId: string) => {
+      const call = state.items.find((item) => item.kind === 'tool_call' && item.id === toolUseId)
+      return call?.kind === 'tool_call' ? call.ts : undefined
+    },
+    [state.items],
+  )
   const fleet = useMemo(() => (leadRow && peerRows ? leadFleet(leadRow, Object.values(peerRows)) : []), [leadRow, peerRows])
   const retryStart = useCallback(
     async (row: FleetRow) => {
@@ -670,6 +688,7 @@ export function SessionPanel({
       <div
         ref={panelRef}
         data-slot="session-panel"
+        data-experience={experience ? '' : undefined}
         onClick={handleClick}
         className={cn('relative flex h-full min-h-0 flex-col overflow-hidden bg-bg', className)}
         style={fontSize !== undefined ? ({ '--wd-font-size': `${Math.round(fontSize)}px` } as React.CSSProperties) : undefined}
@@ -716,8 +735,12 @@ export function SessionPanel({
           ) : (
             <BookmarkProvider value={bookmarkHandle}>
               <TaskControlProvider value={taskControl}>
+                <SpeakerProvider self={cast.self.name} headings={experience && subagentId === undefined} name={experience ? agentName : undefined}>
                 <Transcript
                   key={subagentId ?? 'session'}
+                  lane={experience ? lane : undefined}
+                  workingRow={!experience}
+                  keepAuthors={experience}
                   state={state}
                   fileUrl={fileUrl}
                   attachmentUrl={attachmentUrl}
@@ -740,6 +763,7 @@ export function SessionPanel({
                   repinRef={repinTranscript}
                   you={you}
                 />
+                </SpeakerProvider>
               </TaskControlProvider>
             </BookmarkProvider>
           )}
@@ -757,12 +781,18 @@ export function SessionPanel({
               {...cell}
               affordances={affordances}
               hostPrompts={approvalPrompts}
+              card={experience ? { askedAt } : undefined}
               onApprove={approve}
               onDeny={deny}
             />
           ) : null}
           {readOnly || subagentId !== undefined || framedShellId !== undefined ? null : (
             <>
+              {experience ? (
+                <TerminalSurface {...cell} affordances={false}>
+                  <LiveBar status={liveStatus} cast={cast} />
+                </TerminalSurface>
+              ) : null}
               <Composer
                 ref={composerRef}
                 onSend={stableSend}

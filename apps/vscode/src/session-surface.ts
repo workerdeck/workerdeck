@@ -10,6 +10,7 @@ import { WebviewTransportHost } from './webview-transports.ts'
 import {
   catchUpMode,
   showThinking,
+  transcriptExperience,
   panelFontSize,
   terminalActionLabels,
   terminalAffordances,
@@ -115,6 +116,7 @@ export abstract class SessionSurface<V extends WebviewSurface> extends WebviewHo
       'data-action-labels': terminalActionLabels() ? 'on' : 'off',
       'data-catch-up': catchUpMode() ? 'on' : 'off',
       'data-thinking': showThinking() ? 'show' : 'hide',
+      'data-experience': transcriptExperience() ? 'on' : 'off',
     }
   }
 

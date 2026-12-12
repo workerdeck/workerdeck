@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # pnpm dev:isolated [--port N] [--name SLUG] [--build: also rebuild the dashboard] | pnpm dev:isolated stop [--name SLUG]
+# WD_DEV_CODE_ARGS passes extra arguments to VS Code (e.g. --remote-debugging-port=9351 to drive the window over CDP).
 #
 # A throwaway VS Code running the extension from THIS checkout, whose Host Mode launches a gateway from this
 # checkout on its own port and state dir. The everyday gateway and VS Code are never touched.
@@ -80,6 +81,6 @@ cat >"$USER_DATA/User/settings.json" <<EOF
 EOF
 
 env -u ELECTRON_RUN_AS_NODE code --new-window --user-data-dir="$USER_DATA" --extensions-dir="$EXTENSIONS" \
-  --extensionDevelopmentPath="$REPO/apps/vscode" "$REPO"
+  --extensionDevelopmentPath="$REPO/apps/vscode" ${WD_DEV_CODE_ARGS:-} "$REPO"
 
 echo "isolated instance $SLUG: gateway on http://127.0.0.1:$PORT, state $STATE (stop: pnpm dev:isolated stop --name $SLUG)"
