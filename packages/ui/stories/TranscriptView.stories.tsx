@@ -482,6 +482,7 @@ const MEDIA: TranscriptItem[] = [
       { name: 'latency.csv', mediaType: 'text/csv', url: '#', bytes: 5_200 },
     ],
   },
+  { kind: 'file', id: 'generated', name: 'generated.svg', url: CHART_IMAGE, description: 'a file whose address is the image itself' },
   { kind: 'file', id: 'safe-file', name: 'report.pdf', url: '#', bytes: 88_000, description: 'a link the policy allows' },
   {
     kind: 'file',

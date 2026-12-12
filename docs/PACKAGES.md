@@ -2376,8 +2376,13 @@ height estimates, scrubber and sticky prompt apply unchanged. The rules that are
   summary and, opened, ends with the task's own `ToolRow` (output, images, body); without a drawing it is unchanged.
 - **Every address is untrusted** and passes `lib/url-policy.ts` at the sink, not at the caller: `safeLinkUrl` (http(s),
   blob, page-relative) in `FileRow` and the view's file and attachment links, `safeImageUrl` (those plus
-  `data:image/`) in `TerminalImageBox`, the attachment opener and `ImageViewerProvider`. Parsing goes through `URL`,
-  so `java\nscript:` is read as what a browser resolves it to. The view draws tool images itself from
+  `data:image/`) in `TerminalImageBox`, the attachment opener and `ImageViewerProvider`. An address is resolved through
+  `URL` against the real `document.baseURI` and the **resolved href** is what gets written, so `java\nscript:` is read
+  as what a browser makes of it and what was judged is what loads. `https:host/x` and `https:/host/x` are refused
+  outright: against an https base they are a path, against an http one another host. `remoteHost` judges the resolved
+  origin against `location.origin`, so protocol-relative addresses and relative ones under a foreign `<base>` count as
+  remote; without a document (tests, SSR) every absolute http(s) address is remote and a relative one stays as written.
+  A user attachment's name opening a remote image on click is intended: the click is the consent. The view draws tool images itself from
   `ToolDrawing.images`, keyed by address (a replaced image is a new box), and an http(s) one is a host-name
   placeholder unless `remoteImages` is set; the `result.images` refs it still maps exist only for the height estimate.
 - **`body: null` means no output at all**: no text, images or live tail.
@@ -2389,9 +2394,12 @@ height estimates, scrubber and sticky prompt apply unchanged. The rules that are
   answers `{ kind: 'dismiss' }`; an approval has no dismissal, only its options, and shows the gated tool's whole
   input behind a disclosure. `QuestionForm`'s `tabEscapes` lets Tab leave at either end; the product's own question
   prompt keeps trapping it.
+- **`PromptInput` drops a repeated Enter**: the Enter that opened a note field is still held, and its repeats would
+  send the note empty.
 - **`Choices` ignores a repeated activation key** (`lib/choice-keys.ts`, every prompt in the product included): the
   list focuses its first option on mount, so a digit, Enter or Space held from the previous prompt would otherwise
-  answer the next one. Arrow keys still repeat, and a digit with Ctrl, Meta, Alt or during composition is not a choice.
+  answer the next one. Arrow keys still repeat; a digit with Ctrl, Meta, Alt, Shift or during composition is not a choice, and an Enter
+  or Space so modified is swallowed, or the focused button would take it as a press.
 - **The lane speaks the model**: `TranscriptViewLane` gets `TranscriptViewRow`s (the model items a row draws), never
   the internal blocks.
 

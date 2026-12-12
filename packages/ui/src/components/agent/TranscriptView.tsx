@@ -22,7 +22,7 @@ import {
   workingLabel,
   type ModelRows,
 } from '../../lib/transcript-model.ts'
-import { safeLinkUrl } from '../../lib/url-policy.ts'
+import { isImageDataUrl, safeLinkUrl } from '../../lib/url-policy.ts'
 import { cn } from '../../lib/utils.ts'
 import { type TerminalAffordances } from '../terminal/affordances.tsx'
 import { isHiddenThinking, terminalBlocks } from '../terminal/blocks.ts'
@@ -107,8 +107,32 @@ function TurnEndRow({ item }: { item: TurnEndItem }) {
   )
 }
 
-function FileItemRow({ item, href: rawHref }: { item: FileItem; href?: string }) {
+function isImageType(mediaType: string): boolean {
+  return mediaType === 'image' || mediaType.startsWith('image/')
+}
+
+function HostImageBox({ url, name, imageKey, remoteImages }: { url: string; name: string; imageKey: string; remoteImages: boolean }) {
+  const image = drawnImage(url, name, imageKey, remoteImages)
+  return (
+    <TerminalImageBox
+      state={{ src: image.src, failed: image.src === undefined && image.placeholder === undefined }}
+      name={image.name}
+      placeholder={image.placeholder ?? image.name}
+    />
+  )
+}
+
+// A file whose address is the picture itself (a generated image as a `data:image` URL) cannot be a link, so it is shown.
+function FileItemRow({ item, href: rawHref, remoteImages }: { item: FileItem; href?: string; remoteImages: boolean }) {
   const href = safeLinkUrl(rawHref)
+  if (rawHref !== undefined && isImageDataUrl(rawHref)) {
+    return (
+      <div>
+        <FileItemRow item={item} remoteImages={remoteImages} />
+        <HostImageBox url={rawHref} name={item.name} imageKey={rawHref} remoteImages={remoteImages} />
+      </div>
+    )
+  }
   return (
     <Row glyph="⤓" glyphTone="blue" tone="dim">
       {href ? (
@@ -140,16 +164,9 @@ function AssistantMessageRow({ row, item, remoteImages }: { row: AssistantRowIte
       {item.text ? <AssistantRow item={row} /> : null}
       {item.attachments?.map((attachment, index) => {
         const name = attachment.name ?? attachment.mediaType
-        if (attachment.url && attachment.mediaType.startsWith('image/')) {
-          const image = drawnImage(attachment.url, name, `${index}:${attachment.url}`, remoteImages)
-          return (
-            <TerminalImageBox
-              key={image.key}
-              state={{ src: image.src, failed: image.src === undefined && image.placeholder === undefined }}
-              name={image.name}
-              placeholder={image.placeholder ?? image.name}
-            />
-          )
+        if (attachment.url && (isImageType(attachment.mediaType) || isImageDataUrl(attachment.url))) {
+          const imageKey = `${index}:${attachment.url}`
+          return <HostImageBox key={imageKey} url={attachment.url} name={name} imageKey={imageKey} remoteImages={remoteImages} />
         }
         const href = safeLinkUrl(attachment.url)
         return (
@@ -239,7 +256,7 @@ export function TranscriptView({
           return <TurnEndRow item={source} />
         }
         if (source?.kind === 'file') {
-          return <FileItemRow item={source} href={source.url ?? fileUrl?.(source.name)} />
+          return <FileItemRow item={source} href={source.url ?? fileUrl?.(source.name)} remoteImages={remoteImages} />
         }
         return undefined
       },
