@@ -165,8 +165,12 @@ async function handleCollection(ctx: ServerContext, req: IncomingMessage, res: S
   requireMethod(req, 'GET', 'POST')
   if (req.method === 'GET') {
     const sessions = await listSessions(ctx, new URL(req.url ?? '', 'http://x').searchParams.get('closed') === '1')
+    const self = ctx.presence.person(auth.person)
+    res.setHeader('cache-control', 'private, no-store')
     json(res, 200, {
-      sessions: sessions.filter((session) => authSvc.canSee(auth, session)).map((session) => projects.withProject(session)),
+      sessions: sessions
+        .filter((session) => authSvc.canSee(auth, session))
+        .map((session) => ctx.presence.decorate(projects.withProject(session), self)),
       ...(authSvc.isOperator(auth) ? { projects: registeredProjects(ctx) } : {}),
     } satisfies ListSessionsResponse)
     return
@@ -189,7 +193,9 @@ async function handleCollection(ctx: ServerContext, req: IncomingMessage, res: S
   if (!vetted.ok) {
     fail(vetted.status, vetted.error)
   }
-  const runner = await factory.createRunner(factory.buildRunnerConfig(vetted.request, { operator: authSvc.isOperator(auth), person: auth.person }))
+  const runner = await factory.createRunner(
+    factory.buildRunnerConfig(vetted.request, { operator: authSvc.isOperator(auth), person: auth.person }),
+  )
   json(res, 201, { session: projects.withProject(runner.info()) })
 }
 
@@ -197,7 +203,8 @@ async function handleSession({ ctx, req, res, auth, route, runner, stored, info 
   const { parking, projects } = ctx
   requireMethod(req, 'GET', 'PATCH', 'DELETE')
   if (req.method === 'GET') {
-    json(res, 200, { session: projects.withProject(info) })
+    res.setHeader('cache-control', 'private, no-store')
+    json(res, 200, { session: ctx.presence.decorate(projects.withProject(info), ctx.presence.person(auth.person)) })
     return
   }
   if (req.method === 'PATCH') {

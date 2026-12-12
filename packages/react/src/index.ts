@@ -1,3 +1,4 @@
+export { usePresence, type UsePresenceResult } from './hooks/use-presence.ts'
 export { initialReplayTarget, REPLAY_HOLD_MAX_MS, staleAttach, useClaudeSession } from './hooks/use-session.ts'
 export type { ConnectionState, UnsentPrompt, UseClaudeSessionOptions, UseClaudeSessionResult } from './hooks/use-session.ts'
 export { clearTranscriptCache } from './lib/transcript-cache.ts'

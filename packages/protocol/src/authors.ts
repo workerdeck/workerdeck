@@ -1,7 +1,11 @@
+import { fnv1a } from './faces.ts'
+
 // The person who wrote a message or approved a tool. Attribution, never authorization: every source but the
 // `tailscale serve` headers is self-asserted.
 export type MessageAuthor = { name: string; login?: string }
 
+export const PERSON_HUES = [82, 355, 128, 205, 302, 32, 250, 174, 58, 278, 152, 330] as const
+export const DEFAULT_PERSON_HUE = 128
 export const AUTHOR_NAME_MAX = 64
 export const AUTHOR_LOGIN_MAX = 128
 export const PERSON_HEADER = 'x-workerdeck-person'
@@ -9,6 +13,10 @@ export const PERSON_QUERY = 'person'
 
 export function authorKey(author: MessageAuthor): string {
   return author.login ? author.login.toLowerCase() : `name:${author.name}`
+}
+
+export function personHue(author: MessageAuthor | undefined): number {
+  return author ? PERSON_HUES[fnv1a(authorKey(author)) % PERSON_HUES.length]! : DEFAULT_PERSON_HUE
 }
 
 export function sameAuthor(a: MessageAuthor | undefined, b: MessageAuthor | undefined): boolean {

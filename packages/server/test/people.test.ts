@@ -54,7 +54,7 @@ async function attach(wsBase: string, sessionId: string, query = '', headers: Re
   const ws = new WebSocket(`${wsBase}/sessions/${sessionId}/ws${query}`, { headers })
   const collector = frameCollector(ws)
   const attached = (await collector.waitFor((f) => f.type === 'attached')) as Extract<ServerFrame, { type: 'attached' }>
-  return { ws, attached, say: (text: string) => ws.send(JSON.stringify({ generation: 1, type: 'user_message', text })) }
+  return { ws, attached, collector, say: (text: string) => ws.send(JSON.stringify({ generation: 1, type: 'user_message', text })) }
 }
 
 function request(headers: Record<string, string>, url = '/'): IncomingMessage {
@@ -80,6 +80,41 @@ describe('resolvePerson', () => {
 })
 
 describe('authors over the wire', () => {
+  it('publishes presence only on opt-in, includes viewers in REST, and clears on send and close', async () => {
+    const { base, wsBase, runners } = await startServer()
+    const session = await createSession(base)
+    const me = await attach(wsBase, session.id)
+    const other = await attach(wsBase, session.id, '?person=Dan')
+    const silent = await attach(wsBase, session.id)
+    const focus = (focused: boolean) => JSON.stringify({ type: 'presence', generation: 1, focused })
+    me.ws.send(focus(true))
+    other.ws.send(focus(false))
+    me.ws.send(JSON.stringify({ type: 'typing', generation: 1, length: 12 }))
+    const sample = await other.collector.waitFor((frame) => frame.type === 'presence' && frame.typing.length === 1)
+    const key = me.attached.presence!.selfKey
+    expect(sample).toMatchObject({ viewers: [{ name: 'Toby', key }], typing: [{ key, length: 12 }] })
+    expect(JSON.stringify(sample)).not.toContain(TOBY.login)
+    const detail = async () => ((await (await fetch(base + '/sessions/' + session.id)).json()) as { session: SessionInfo }).session
+    expect(await detail()).toMatchObject({ viewers: [{ key }], viewerSelfKey: key, lastSeq: session.lastSeq })
+    const list = (await (await fetch(base + '/sessions', { headers: { 'x-workerdeck-person': 'Dan' } })).json()) as {
+      sessions: SessionInfo[]
+    }
+    expect(list.sessions[0]!.viewerSelfKey).toBe(other.attached.presence!.selfKey)
+    expect(list.sessions[0]!.viewers).toEqual((await detail()).viewers)
+    expect(list.sessions[0]).not.toHaveProperty('typing')
+    expect(runners[0]!.info()).not.toHaveProperty('viewers')
+    expect(runners[0]!.sent).toHaveLength(0)
+    other.collector.frames.length = 0
+    me.say('hello')
+    await other.collector.waitFor((frame) => frame.type === 'presence' && !frame.typing.length)
+    me.ws.close()
+    await other.collector.waitFor((frame) => frame.type === 'presence' && !frame.viewers.length)
+    expect(await detail()).not.toHaveProperty('viewers')
+    expect(silent.collector.frames.some((frame) => frame.type === 'presence')).toBe(false)
+    other.ws.close()
+    silent.ws.close()
+  })
+
   it('answers `you` on attach, and nothing on a gateway without people', async () => {
     const { base, wsBase } = await startServer()
     const session = await createSession(base)
@@ -95,6 +130,7 @@ describe('authors over the wire', () => {
     const other = await createSession(bare.base)
     const plain = await attach(bare.wsBase, other.id)
     expect(plain.attached.you).toBeUndefined()
+    expect(plain.attached.presence).toBeUndefined()
     plain.say('hello')
     await eventually(() => expect(bare.runners.at(-1)!.sent).toHaveLength(1))
     expect(bare.runners.at(-1)!.sent[0]!.options).toBeUndefined()
@@ -128,7 +164,10 @@ describe('authors over the wire', () => {
   it("trusts serve's identity headers on the upgrade when told to", async () => {
     const { base, wsBase } = await startServer({ identityHeaders: true, default: TOBY })
     const session = await createSession(base)
-    const phone = await attach(wsBase, session.id, '?person=Spoof', { 'tailscale-user-login': 'toby@example.com', 'tailscale-user-name': 'T' })
+    const phone = await attach(wsBase, session.id, '?person=Spoof', {
+      'tailscale-user-login': 'toby@example.com',
+      'tailscale-user-name': 'T',
+    })
     expect(phone.attached.you).toEqual({ name: 'T', login: 'toby@example.com' })
     phone.ws.close()
   })
