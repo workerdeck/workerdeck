@@ -1985,7 +1985,7 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
   `.wd-face[data-paused]` stay frozen.
   Every agent row, team members included, fills the backdrop to context use: amber from `CONTEXT_CAUTION` (30%), coral from `CONTEXT_CRITICAL` (50%), one `contextWarning` rule in TS and Rust.
 
-## Lead-created agents (`agent_create`, `agent_update`, `agent_remove`, `agent_done`, `services/lead-agents.ts`)
+## Lead-created agents (`agent_create`, `agent_update`, `agent_remove`, `profiles_list`, `agent_done`, `services/lead-agents.ts`)
 
 - **Every create is a card a person answers.** `agent_create` raises its own approval inside the
   tool (`EngineRunner.#proposeAgent`, the `shell_propose` pattern), so no engine mode, classifier
@@ -1998,6 +1998,12 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
   model id rarely crosses engines. `plan` vets everything a create would refuse (name taken, cwd
   roots, unknown profile, bypass disabled) so a person never approves a card that then fails.
   The engine follows the profile; there is no `engine` field.
+- **A model the profile does not offer is refused before the card, only where the list is the truth.** `#checkModel`
+  (create and update) checks an explicit model against the profile's `forResponse` models on codex and gemini
+  (pinned catalogs), and on Claude only once `ProfileModels` holds that account's own list: the static Claude
+  catalog lacks access-gated models (Mythos), so refusing from it would block a model the account runs. Provider
+  profiles serve whatever their endpoint does and are never checked. `profiles_list` (lead-only, read-only, no card)
+  returns the same `forResponse` view as JSON rows of exact ids, so what it lists is what the check accepts.
 - **Leads only, decided at build and again at call.** The factory offers `agent_create` to an
   operator-created agent that is not a member (`agentTeam`) and `agent_done` to a temporary one;
   tool lists are fixed at engine start, so a lead dragged into a team keeps the tool until its next

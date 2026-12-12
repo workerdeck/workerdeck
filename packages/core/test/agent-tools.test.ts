@@ -51,6 +51,10 @@ function directory(calls: string[], update: AgentUpdateProposal = carded): Agent
       calls.push(`remove:${from}:${input.agent}:${input.mode}`)
       return 'removed'
     },
+    profiles: async (from) => {
+      calls.push(`profiles:${from}`)
+      return '[]'
+    },
   }
 }
 
@@ -174,15 +178,26 @@ describe('agent tools', () => {
     expect(calls).toEqual(['remove:lead:Finn:retire'])
   })
 
+  it('profiles_list answers a lead and refuses anyone else', async () => {
+    const calls: string[] = []
+    const gates = lead(async () => ({ allowed: true }))
+    expect(await runAgentTool({ directory: directory(calls), lead: gates }, 'lead', 'profiles_list', {})).toEqual({
+      text: '[]',
+      isError: false,
+    })
+    expect((await runAgentTool({ directory: directory(calls) }, 'm', 'profiles_list', {})).isError).toBe(true)
+    expect(calls).toEqual(['profiles:lead'])
+  })
+
   it('offers the lead tools together and agent_done on its own flag', () => {
-    expect(agentToolNames(true, false)).toEqual(['agent_create', 'agent_update', 'agent_remove'])
+    expect(agentToolNames(true, false)).toEqual(['agent_create', 'agent_update', 'agent_remove', 'profiles_list'])
     expect(agentToolNames(false, true)).toEqual(['agent_done'])
     const names = (isLead: boolean, done: boolean) =>
       sessionToolSpecs({
         write: false,
         agents: { directory: directory([]), ...(isLead ? { lead: lead(async () => ({ allowed: true })) } : {}), done },
       }).map((spec) => spec.name)
-    expect(names(true, false)).toEqual(['agent_create', 'agent_update', 'agent_remove'])
+    expect(names(true, false)).toEqual(['agent_create', 'agent_update', 'agent_remove', 'profiles_list'])
     expect(names(false, true)).toEqual(['agent_done'])
     expect(names(false, false)).toEqual([])
   })
@@ -199,7 +214,7 @@ describe('agent tools', () => {
     const tools = (server.instance as Record<string, Record<string, { handler: (args: unknown, extra: unknown) => Promise<unknown> }>>)[
       '_registeredTools'
     ]!
-    expect(Object.keys(tools)).toEqual(expect.arrayContaining(['agent_create', 'agent_update', 'agent_remove']))
+    expect(Object.keys(tools)).toEqual(expect.arrayContaining(['agent_create', 'agent_update', 'agent_remove', 'profiles_list']))
     const pending = tools.agent_update!.handler({ agent: 'Finn', model: 'sonnet' }, {})
     await eventually(() => expect(runner.pendingApprovals).toHaveLength(1))
     expect(runner.pendingApprovals[0]).toMatchObject({ toolName: 'agent_update', input: carded, title: "Change Finn's settings?" })

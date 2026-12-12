@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentToolDirectory, EngineAdapter, SessionRunnerConfig } from '@workerdeck/core'
-import { ENGINE_CAPABILITIES, type ProfileEngine, type ProfileInfo, type SessionInfo } from '@workerdeck/protocol'
+import { ENGINE_CAPABILITIES, type ModelOption, type ProfileEngine, type ProfileInfo, type SessionInfo } from '@workerdeck/protocol'
 import { createFileSessionRecordStore, createWorkerServer, type SessionRecordStore, type WorkerServer } from '../src/index.ts'
 import { EngineRunner } from './engine-runner.ts'
 import { gatewayFixture, settled, until } from './helpers.ts'
@@ -10,6 +10,11 @@ import { gatewayFixture, settled, until } from './helpers.ts'
 const PROFILES: ProfileInfo[] = [
   { name: 'claude-a', engine: 'claude', configDir: '/tmp' },
   { name: 'codex-a', engine: 'codex' },
+]
+
+const CODEX_MODELS: ModelOption[] = [
+  { value: 'gpt-x', displayName: 'GPT X', reasoningEfforts: ['low', 'high'], primary: true },
+  { value: 'gpt-y', displayName: 'GPT Y' },
 ]
 
 const fixture = gatewayFixture('wd-lead-agents-')
@@ -39,7 +44,7 @@ async function gateway(dir: string, wrap: (store: SessionRecordStore) => Session
   const adapter = (engine: ProfileEngine): EngineAdapter => ({
     engine,
     capabilities: ENGINE_CAPABILITIES[engine],
-    catalog: { models: [], provenance: 'test' },
+    catalog: { models: engine === 'codex' ? CODEX_MODELS : [], provenance: 'test' },
     checkAvailability: async () => ({ available: true }),
     createRunner: ({ config, id }: { config: SessionRunnerConfig; id?: string }) => {
       const runner = new TeamEngine(id ?? `${engine}${built.length + 1}`, config, engine)
@@ -193,6 +198,40 @@ describe('lead-created agents', () => {
     expect(gone.body.released.sort()).toEqual([keep, promoted].sort())
   })
 
+  it('profiles_list names every profile with its engine and model ids, and a model the profile lacks is refused', async () => {
+    const { server, runner, base } = await gateway(await fixture.stateDir())
+    const lead = await agent(base, 'Nova')
+    const member = await agent(base, 'Mia', 'claude-a', lead)
+    await settled(server, lead)
+    const directory = tools(runner(lead))
+    await expect(directory.profiles(member)).rejects.toThrow('only a lead')
+    const rows = JSON.parse(await directory.profiles(lead)) as Record<string, unknown>[]
+    expect(rows).toEqual([
+      expect.objectContaining({ name: 'claude-a', engine: 'claude', yours: true, models: [] }),
+      expect.objectContaining({
+        name: 'codex-a',
+        engine: 'codex',
+        defaultModel: 'gpt-x',
+        models: [
+          { id: 'gpt-x', name: 'GPT X', efforts: ['low', 'high'] },
+          { id: 'gpt-y', name: 'GPT Y' },
+        ],
+      }),
+    ])
+
+    await expect(directory.plan(lead, { name: 'X', prompt: 'p', profile: 'codex-a', model: 'gpt-z' })).rejects.toThrow(
+      'profile codex-a (codex) does not offer model gpt-z; it offers gpt-x, gpt-y',
+    )
+    await expect(directory.plan(lead, { name: 'X', prompt: 'p', profile: 'nope' })).rejects.toThrow('this gateway has claude-a, codex-a')
+    expect(await directory.plan(lead, { name: 'X', prompt: 'p', profile: 'codex-a', model: 'gpt-y' })).toMatchObject({ model: 'gpt-y' })
+    expect(await directory.plan(lead, { name: 'X', prompt: 'p', model: 'anything' })).toMatchObject({ model: 'anything' })
+    await expect(directory.planUpdate(lead, { profile: 'codex-a', model: 'gpt-z' })).rejects.toThrow('does not offer model gpt-z')
+    expect((await directory.planUpdate(lead, { profile: 'codex-a', model: 'gpt-y' })).changes).toContainEqual({
+      setting: 'model',
+      after: 'gpt-y',
+    })
+  })
+
   it('offers agent_update and agent_remove to a lead only, beside agent_create', async () => {
     const { server, runner, base } = await gateway(await fixture.stateDir())
     const lead = await agent(base, 'Nova')
@@ -296,12 +335,12 @@ describe('lead-created agents', () => {
     const proposal = await directory.planUpdate(lead, { agent: 'Finn', profile: 'codex-a' })
     expect(proposal.changes).toEqual([
       { setting: 'profile', before: 'claude-a', after: 'codex-a' },
-      { setting: 'model', before: 'm1' },
+      { setting: 'model', before: 'm1', after: 'gpt-x' },
     ])
     await directory.update(lead, proposal)
     const config = (await call(base, `/agents/${finn}`)).body.agent.config
     expect(config.profile).toBe('codex-a')
-    expect(config.model).toBeUndefined()
+    expect(config.model).toBe('gpt-x')
   })
 
   it('agent_remove releases a member to stand alone, or retires it', async () => {

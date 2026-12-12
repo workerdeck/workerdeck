@@ -7,6 +7,7 @@ import {
   AGENT_PROMPT_MAX,
   AGENT_REMOVE_TOOL,
   AGENT_UPDATE_TOOL,
+  PROFILES_LIST_TOOL,
   type AgentCreateProposal,
   type AgentUpdateProposal,
   type PermissionMode,
@@ -51,6 +52,7 @@ export interface AgentToolDirectory {
   planUpdate(from: string, input: AgentUpdateInput): Promise<AgentUpdateProposal>
   update(from: string, proposal: AgentUpdateProposal): Promise<string>
   remove(from: string, input: AgentRemoveInput): Promise<string>
+  profiles(from: string): Promise<string>
 }
 
 export type AgentCreateVerdict = { allowed: true } | { allowed: false; message?: string }
@@ -66,6 +68,7 @@ export type AgentToolContext = { directory: AgentToolDirectory; lead?: AgentLead
 
 export const AGENT_TOOL_REFUSAL = 'creating agents is not available on this session'
 export const AGENT_TEAM_TOOL_REFUSAL = 'only a lead may change or remove agents, and this session is not one'
+const PROFILES_LIST_REFUSAL = 'only a lead may list profiles, and this session is not one'
 
 const PERMISSION_MODES = [
   'default',
@@ -128,6 +131,12 @@ const AGENT_TOOL_SHAPES = {
       permissionMode: z.enum(PERMISSION_MODES).optional(),
     },
   },
+  profiles_list: {
+    description:
+      "List the profiles agent_create and agent_update accept: each one's engine, availability, default model and the " +
+      'exact model ids it offers. Only a lead may call it.',
+    shape: {},
+  },
   agent_remove: {
     description:
       'Remove a member from the team you lead. `release`: it leaves the team and stays as an agent of its own. ' +
@@ -140,7 +149,7 @@ const AGENT_TOOL_SHAPES = {
   },
 } as const
 
-export const AGENT_TOOL_NAMES = [AGENT_CREATE_TOOL, AGENT_UPDATE_TOOL, AGENT_REMOVE_TOOL, AGENT_DONE_TOOL] as const
+export const AGENT_TOOL_NAMES = [AGENT_CREATE_TOOL, AGENT_UPDATE_TOOL, AGENT_REMOVE_TOOL, PROFILES_LIST_TOOL, AGENT_DONE_TOOL] as const
 
 export type AgentToolName = (typeof AGENT_TOOL_NAMES)[number]
 
@@ -172,6 +181,8 @@ const AGENT_TOOLS = defineToolFamily<typeof AGENT_TOOL_SHAPES, AgentToolContext>
   },
   agent_remove: async ({ directory, lead }, from, input) =>
     lead ? { text: await directory.remove(from, input), isError: false } : { text: AGENT_TEAM_TOOL_REFUSAL, isError: true },
+  profiles_list: async ({ directory, lead }, from) =>
+    lead ? { text: await directory.profiles(from), isError: false } : { text: PROFILES_LIST_REFUSAL, isError: true },
   agent_done: async ({ directory }, from, input) => ({ text: await directory.done(from, input), isError: false }),
 })
 
@@ -191,7 +202,7 @@ export function runAgentTool(context: AgentToolContext, from: string, name: Agen
 
 export function agentToolDirectoryHandle(own: () => AgentToolDirectory | undefined): AgentToolDirectory {
   return lateBoundDirectory<AgentToolDirectory>(
-    ['plan', 'create', 'done', 'planUpdate', 'update', 'remove'],
+    ['plan', 'create', 'done', 'planUpdate', 'update', 'remove', 'profiles'],
     own,
     'agents cannot be created on this gateway',
   )

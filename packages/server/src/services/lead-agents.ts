@@ -6,12 +6,15 @@ import {
   agentFaceError,
   agentHandoffText,
   errorMessage,
+  modelMatches,
   type AgentConfig,
   type AgentConfigPatch,
   type AgentCreateProposal,
   type AgentHandoff,
   type AgentSettingChange,
   type AgentUpdateProposal,
+  type ModelOption,
+  type ProfileInfo,
   type UpdateAgentRequest,
 } from '@workerdeck/protocol'
 import type { ServerContext } from '../context.ts'
@@ -58,15 +61,13 @@ export class LeadAgentService implements AgentToolDirectory {
     this.#leadOf(from)
     const leadInfo = this.#ctx.registry.get(from)?.info()
     const profileName = input.profile ?? leadInfo?.profile
-    const profile = profileName === undefined ? undefined : this.#ctx.profiles.get(profileName)
-    if (profileName !== undefined && !profile) {
-      throw new Error(`unknown profile: ${profileName}`)
-    }
+    const profile = profileName === undefined ? undefined : this.#knownProfile(profileName)
     const sameProfile = profileName === leadInfo?.profile
     const cwd = input.cwd ?? leadInfo?.cwd
     if (!cwd || !isAbsolute(cwd)) {
       throw new Error('cwd must be an absolute path')
     }
+    this.#checkModel(profileName, input.model)
     const effort = input.reasoningEffort ?? (sameProfile ? (leadInfo?.effort ?? undefined) : undefined)
     const proposal: AgentCreateProposal = {
       name: input.name,
@@ -328,19 +329,61 @@ export class LeadAgentService implements AgentToolDirectory {
     if (wanted.cwd !== undefined && !isAbsolute(wanted.cwd)) {
       throw new Error('cwd must be an absolute path')
     }
-    if (wanted.profile !== undefined && !this.#ctx.profiles.get(wanted.profile)) {
-      throw new Error(`unknown profile: ${wanted.profile}`)
+    if (wanted.profile !== undefined) {
+      this.#knownProfile(wanted.profile)
     }
     const preview = await previewSettings(this.#ctx, target.id, wanted, APPROVED)
     if (isAgentRefusal(preview)) {
       throw new Error(preview.error)
     }
+    this.#checkModel(preview.after.profile, wanted.model)
     const changes = AGENT_SETTING_KEYS.filter((key) => preview.before[key] !== preview.after[key]).map((setting) => ({
       setting,
       ...(preview.before[setting] === undefined ? {} : { before: preview.before[setting] }),
       ...(preview.after[setting] === undefined ? {} : { after: preview.after[setting] }),
     }))
     return { changes, before: preview.before }
+  }
+
+  async profiles(from: string): Promise<string> {
+    this.#lead(from)
+    const own = this.#ctx.registry.get(from)?.info().profile
+    const rows = this.#ctx.profiles.all().map((profile) => profileRow(this.#ctx.profiles.forResponse(profile), profile.name === own))
+    return JSON.stringify(rows)
+  }
+
+  #knownProfile(name: string): ProfileInfo {
+    const profile = this.#ctx.profiles.get(name)
+    if (!profile) {
+      const names = this.#ctx.profiles.all().map((p) => p.name)
+      throw new Error(`unknown profile: ${name}; this gateway has ${names.join(', ')}. Call profiles_list for engines and models.`)
+    }
+    return profile
+  }
+
+  // Refuses a model its profile does not offer. A Claude account's own list (access-gated models) is known only once it
+  // reported one, and a provider profile runs whatever its endpoint serves: neither refuses without a list to check.
+  #checkModel(profileName: string | undefined, model: string | undefined): void {
+    const id = model?.trim()
+    if (!id || id === 'default') {
+      return
+    }
+    const resolved = this.#ctx.factory.resolveProfile(profileName, undefined)
+    const profile = resolved.ok ? resolved.profile : undefined
+    if (!profile) {
+      return
+    }
+    const engine = engineOf(profile)
+    const checkable =
+      engine === 'codex' || engine === 'gemini' || (engine === 'claude' && this.#ctx.profileModels.get(profile.name) !== undefined)
+    const models = this.#ctx.profiles.forResponse(profile).models ?? []
+    if (!checkable || models.length === 0 || models.some((m) => m.value !== 'default' && modelMatches(m, id))) {
+      return
+    }
+    throw new Error(
+      `profile ${profile.name} (${engine}) does not offer model ${id}; it offers ${modelIds(models).join(', ')}. ` +
+        'Call profiles_list for every profile.',
+    )
   }
 
   #vet(from: string, proposal: AgentCreateProposal): void {
@@ -441,4 +484,51 @@ function updateText(proposal: AgentUpdateProposal): string {
     lines.push(`The person approved ${set}. It applies at ${own} next conversation; ${now} starts that now.`)
   }
   return lines.join(' ')
+}
+
+type ProfileRow = {
+  name: string
+  engine: string
+  description?: string
+  yours?: true
+  available?: boolean
+  unavailableReason?: string
+  defaultModel?: string
+  models: { id: string; name: string; efforts?: string[] }[]
+}
+
+function profileRow(profile: ProfileInfo, yours: boolean): ProfileRow {
+  return {
+    name: profile.name,
+    engine: engineOf(profile),
+    ...(profile.description ? { description: profile.description } : {}),
+    ...(yours ? { yours: true as const } : {}),
+    ...(profile.available === undefined ? {} : { available: profile.available }),
+    ...(profile.unavailableReason ? { unavailableReason: profile.unavailableReason } : {}),
+    ...(profile.defaultModel ? { defaultModel: profile.defaultModel } : {}),
+    models: modelRows(profile.models ?? []),
+  }
+}
+
+function modelRows(models: readonly ModelOption[]): ProfileRow['models'] {
+  const seen = new Set<string>()
+  const rows: ProfileRow['models'] = []
+  for (const model of models) {
+    const id = modelId(model)
+    if (model.value === 'default' || seen.has(id)) {
+      continue
+    }
+    seen.add(id)
+    const efforts = model.reasoningEfforts && model.reasoningEfforts.length > 0 ? { efforts: [...model.reasoningEfforts] } : {}
+    rows.push({ id, name: model.displayName, ...efforts })
+  }
+  return rows
+}
+
+function modelIds(models: readonly ModelOption[]): string[] {
+  return modelRows(models).map((row) => row.id)
+}
+
+function modelId(model: ModelOption): string {
+  return (model.resolvedModel ?? model.value).replace(/\[.*\]$/, '')
 }

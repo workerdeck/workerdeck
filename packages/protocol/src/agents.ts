@@ -192,6 +192,8 @@ export const AGENT_DONE_TOOL = 'agent_done'
 // A lead edits itself or its own members: name, avatar and keep apply at once, the engine settings behind a card.
 export const AGENT_UPDATE_TOOL = 'agent_update'
 export const AGENT_REMOVE_TOOL = 'agent_remove'
+// A lead's read of what agent_create and agent_update accept: every profile, its engine and its model ids.
+export const PROFILES_LIST_TOOL = 'profiles_list'
 
 export const AGENT_PROMPT_MAX = 20_000
 export const AGENT_HANDOFF_SUMMARY_MAX = 8000

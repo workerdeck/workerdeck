@@ -88,6 +88,12 @@ create shows you a card with the resolved settings first, and nothing starts unt
 operator access allows it. Allowing it on a shared gateway is how you decide which account the
 member runs on.
 
+To pick a profile and model, a lead calls `profiles_list`: every profile on the gateway with its
+engine, availability, default model and the exact model ids it offers. `agent_create` and
+`agent_update` refuse an unknown profile, or a model the profile does not offer, before any card,
+and the refusal names what is valid. A Claude profile's models are checked only once its account has
+reported its own list, since that list includes models the built-in one does not.
+
 `temporary: true` creates a member for one task. Its card carries a *temp* chip. When it is done
 it calls `agent_done` with a summary, its commits and any open items: the lead gets that handoff as
 a message, and the member retires, with the handoff kept under *Past agents*. *Keep agent* on its
