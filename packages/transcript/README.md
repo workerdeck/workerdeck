@@ -1,0 +1,115 @@
+# @workerdeck/transcript
+
+A stateless render model for agent session transcripts, plus pure adapters for AI SDK `UIMessage[]` and Claude Code `.jsonl` session files. Dependency-free, browser-safe, and framework-agnostic.
+
+Part of [WorkerDeck](https://github.com/workerdeck/workerdeck). Pair it with `TranscriptView` from [`@workerdeck/ui`](https://www.npmjs.com/package/@workerdeck/ui) to render any agent loop with WorkerDeck's terminal transcript renderer, without a WorkerDeck gateway or a fixed message format.
+
+## Install
+
+```bash
+npm install @workerdeck/transcript @workerdeck/ui
+```
+
+Install `@workerdeck/transcript` alone if you only need the types or adapters.
+
+## Quick start
+
+Pass a plain `Transcript` object to `TranscriptView` on every render. Streaming is simply re-rendering with updated items and stable `id`s:
+
+```tsx
+import '@workerdeck/ui/scoped.css'
+import type { Transcript } from '@workerdeck/transcript'
+import { TranscriptView } from '@workerdeck/ui'
+
+const transcript: Transcript = {
+  items: [
+    { kind: 'message', id: 'u1', role: 'user', text: 'Run the test suite' },
+    { kind: 'tool', id: 't1', name: 'Bash', input: { command: 'pnpm test' }, status: 'done', output: { text: '12 passed' } },
+    { kind: 'message', id: 'a1', role: 'assistant', text: 'All 12 tests passed.' },
+  ],
+  live: { state: 'idle' },
+}
+
+export function App() {
+  return (
+    <div className="wd-root" style={{ height: '100vh' }}>
+      <TranscriptView transcript={transcript} />
+    </div>
+  )
+}
+```
+
+### From AI SDK `UIMessage[]`
+
+`@workerdeck/transcript/ai-sdk` declares the `UIMessage` shape structurally (zero runtime dependency on `ai`) and turns `approval-requested` tools into `awaiting-approval` items plus approval prompts:
+
+```tsx
+import { fromUIMessages } from '@workerdeck/transcript/ai-sdk'
+import { TranscriptView } from '@workerdeck/ui'
+
+const transcript = fromUIMessages(messages, { live: { state: status === 'streaming' ? 'working' : 'idle' } })
+return <TranscriptView transcript={transcript} onPrompt={(id, answer) => handleApproval(id, answer)} />
+```
+
+### From Claude Code `.jsonl` files
+
+`@workerdeck/transcript/claude-code` accepts a JSONL string, an array of parsed records, or an array of JSONL strings. Pass the main session file and any sub-agent `.jsonl` files together in one array (in any order) so sidechain work nests under its spawning `Agent`/`Task` tool:
+
+```tsx
+import { fromClaudeCode } from '@workerdeck/transcript/claude-code'
+import { TranscriptView } from '@workerdeck/ui'
+
+const transcript = fromClaudeCode([mainSessionJsonl, ...subagentJsonlFiles])
+return <TranscriptView transcript={transcript} />
+```
+
+## The model at a glance
+
+A `Transcript` is `{ items: TranscriptItem[], live?: LiveStatus, prompts?: Prompt[] }`.
+
+Every item in `items` has a stable `id: string`, optional `parentId?: string` (to nest under a spawning `tool` item's `id`), and optional `at?: number` (epoch ms):
+
+| Kind | Key fields | Purpose |
+| --- | --- | --- |
+| `message` | `role` (`user` \| `assistant`), `text`, `author?`, `streaming?`, `attachments?`, `queued?` | User or assistant markdown turn. |
+| `reasoning` | `text`, `streaming?` | Collapsible model thinking block. |
+| `tool` | `name`, `title?`, `input`, `status`, `output?`, `error?`, `patch?`, `live?`, `endedAt?`, `answeredBy?` | Tool invocation. `status` is `pending`, `running`, `awaiting-approval`, `done`, `error`, or `denied`. |
+| `notice` | `level` (`info` \| `warning` \| `error`), `text` | System or status notice. |
+| `turn-end` | `durationMs?`, `costUsd?`, `error?` | End-of-turn summary or failure. |
+| `compaction` | `pending?`, `tokensBefore?`, `tokensAfter?` | Context compaction marker. |
+| `file` | `name`, `url?`, `bytes?`, `description?` | Produced or referenced file. |
+| `custom` | `type`, `data` | Host escape hatch drawn by `TranscriptView`'s `renderCustom[type]`. |
+
+- **`live`**: `{ state: 'idle' | 'starting' | 'working', since?, activity?, tokens? }` drives the bottom working row.
+- **`prompts`**: pending `approval` (`{ kind: 'approval', id, toolId?, title?, detail?, options }`) and `question` (`{ kind: 'question', id, questions }`) prompts. Answered through `TranscriptView`'s `onPrompt(promptId, answer)` with a `PromptAnswer` (`option`, `answers`, or `dismiss`). Without `onPrompt`, prompts are not drawn.
+
+## The tool registry
+
+`TranscriptView` accepts `tools?: Record<string, ToolRenderer>` to customize how specific tools render while keeping built-in formatting for Claude and Codex tools and a generic fallback (`key: value` input summary + text output) for unknown tools:
+
+```tsx
+import type { ToolRenderer } from '@workerdeck/ui'
+
+const tools: Record<string, ToolRenderer> = {
+  sql_query: {
+    title: 'SQL',
+    summary: (tool) => (tool.input as { table?: string })?.table,
+    activity: 'Running query...',
+    body: (tool, { open }) => (open ? <pre>{tool.output?.text}</pre> : null),
+  },
+}
+
+<TranscriptView transcript={transcript} tools={tools} />
+```
+
+- `title`: string or `(tool) => string | undefined`. Beats `tool.title`, the built-in table, and `tool.name`.
+- `summary`: `(tool) => string | undefined`. Sets the text in parentheses after the title.
+- `activity`: string or `(tool) => string | undefined`. Sets the working row text while this tool is the latest running tool (unless `live.activity` overrides it).
+- `body`: `(tool, { open }) => ReactNode`. Replaces the output block (`undefined` keeps the built-in output, `null` draws none). A tool with a `body` never folds into a consecutive tool run.
+
+Keep `tools` (and `renderCustom` / `fileUrl`) stable across renders (module constants or `useMemo`) so unchanged rows are not redrawn.
+
+## License
+
+MIT © Tobias Strebitzer -
+[LICENSE](https://github.com/workerdeck/workerdeck/blob/master/LICENSE)

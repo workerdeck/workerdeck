@@ -43,6 +43,7 @@ Detail for every one of these is in `docs/PACKAGES.md` / `docs/CLIENTS.md`.
 | `packages/server` | HTTP + WS gateway, session registry, profiles, parking/dormancy, scope enforcement, host-filesystem routes. |
 | `packages/client` | REST + WS client on platform `fetch`/`WebSocket`. Zero runtime deps. |
 | `packages/react` | Headless: `useClaudeSession`, the pure transcript reducer, the replay hold, the companion hooks. |
+| `packages/transcript` | Stateless transcript render model (`Transcript`, `TranscriptItem`, prompts, live status) plus pure adapters (`fromUIMessages`, `fromClaudeCode`). Dependency-free, browser-safe leaf. |
 | `packages/ui` | Styled layer: `SessionPanel`, `SessionWorkspace`, `SessionItem` (the session card, one drawing for every client), the **terminal transcript theme**, the scrubber. Ships source styles; Storybook is its component catalog. |
 | `packages/web` | The dashboard. Four sections and a dialog. Prebuilt static, zero runtime deps. |
 | `packages/cli` | Published unscoped as **`workerdeck`**. Gateway + dashboard on one port. |
@@ -54,7 +55,7 @@ Detail for every one of these is in `docs/PACKAGES.md` / `docs/CLIENTS.md`.
 | `crates/` | Rust core shared by the **native** clients only (iOS and Android): decode, reducer, planner, VT, and every piece of app logic both apps need (view models, controllers); Kotlin never mirrors Swift. Ports the Swift kit; TS stays the source of truth, checked by `pnpm fixtures:golden` goldens. Cargo, outside pnpm/turbo. |
 
 **Dependency direction:** `protocol ← core ← queue ← server ← cli`,
-`protocol ← client ← react ← ui ← web`, `sandbox` a leaf either side may use. `crates/` depends on nothing in the TS tree and nothing TS loads it. The browser side
+`protocol ← client ← react ← ui ← web`, `sandbox` a leaf either side may use, `transcript` a leaf `ui` depends on. `crates/` depends on nothing in the TS tree and nothing TS loads it. The browser side
 (client/react/ui/apps) must never import core/server, the Agent SDK, or any model SDK;
 `client` must never devDep on `react` - that edge is the build-graph cycle turbo refuses.
 
