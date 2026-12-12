@@ -1,3 +1,4 @@
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentToolDirectory, EngineAdapter, SessionRunnerConfig } from '@workerdeck/core'
@@ -445,5 +446,50 @@ describe('lead-created agents', () => {
     expect((await editing).status).toBe(409)
     expect((await call(base, `/agents/${finn}`)).body.agent).toMatchObject({ name: 'Finn', config: { model: 'm1' } })
     expect((await server.records.get(finn))?.requested?.model).toBe('m1')
+  })
+
+  it('refuses a card whose untouched setting moved, or whose target left the team while the apply waited', async () => {
+    let hold: { reached: () => void; release: Promise<void> } | undefined
+    const wrap = (store: SessionRecordStore): SessionRecordStore => ({
+      get: (id) => store.get(id),
+      list: () => store.list(),
+      delete: (id) => store.delete(id),
+      save: async (record) => {
+        const held = hold
+        if (held && record.requested?.model === 'm9') {
+          hold = undefined
+          held.reached()
+          await held.release
+        }
+        return store.save(record)
+      },
+    })
+    const { server, runner, base } = await gateway(await fixture.stateDir(), wrap)
+    const lead = await agent(base, 'Nova')
+    await settled(server, lead)
+    const directory = tools(runner(lead))
+    await directory.create(lead, await directory.plan(lead, { name: 'Finn', prompt: 'p', model: 'm1' }))
+    const finn = (await members(base, lead))[0]!.id
+    await settled(server, finn)
+
+    const moved = join('/tmp', `wd-lead-edit-${process.pid}`)
+    mkdirSync(moved, { recursive: true })
+    const modeCard = await directory.planUpdate(lead, { agent: finn, permissionMode: 'acceptEdits' })
+    expect((await call(base, `/agents/${finn}`, 'PATCH', { config: { cwd: moved } })).status).toBe(200)
+    await expect(directory.update(lead, modeCard)).rejects.toThrow('changed since the card was shown (cwd moved)')
+    expect((await call(base, `/agents/${finn}`)).body.agent.config.permissionMode).toBeUndefined()
+
+    const card = await directory.planUpdate(lead, { agent: finn, model: 'm2' })
+    let release!: () => void
+    const reached = new Promise<void>((resolve) => {
+      hold = { reached: resolve, release: new Promise<void>((done) => (release = done)) }
+    })
+    const leaving = call(base, `/agents/${finn}`, 'PATCH', { lead: null, config: { model: 'm9' } })
+    await reached
+    const applying = directory.update(lead, card).catch((error: Error) => error.message)
+    release()
+    expect((await leaving).status).toBe(200)
+    expect(await applying).toContain('Finn is no longer on your team')
+    expect((await call(base, `/agents/${finn}`)).body.agent.config.model).toBe('m9')
   })
 })

@@ -6,6 +6,7 @@ import {
   agentFaceError,
   agentHandoffText,
   errorMessage,
+  type AgentConfig,
   type AgentConfigPatch,
   type AgentCreateProposal,
   type AgentHandoff,
@@ -45,6 +46,8 @@ export class LeadAgentService implements AgentToolDirectory {
   readonly #onError: (error: unknown, sessionId: string) => void
   readonly #leaving = new Set<string>()
   readonly #pending = new Map<string, () => void>()
+  // Every engine setting as planUpdate saw it, kept off the card: the apply refuses when any of them moved.
+  readonly #seen = new WeakMap<AgentUpdateProposal, AgentConfig>()
 
   constructor(context: () => ServerContext, options: LeadAgentOptions = {}) {
     this.#context = context
@@ -152,11 +155,11 @@ export class LeadAgentService implements AgentToolDirectory {
     if (refused) {
       throw new Error(refused.error)
     }
-    const changes = await this.#settingChanges(target, input)
+    const { changes, before } = await this.#settingChanges(target, input)
     if (!name && !input.avatar && input.keep !== true && changes.length === 0) {
       throw new Error(`nothing to change: ${target.name} already has these settings`)
     }
-    return {
+    const proposal: AgentUpdateProposal = {
       id: target.id,
       agent: target.name,
       self: target.id === from,
@@ -165,6 +168,10 @@ export class LeadAgentService implements AgentToolDirectory {
       ...(input.avatar ? { avatar: input.avatar } : {}),
       ...(input.keep === true ? { keep: true as const } : {}),
     }
+    if (before) {
+      this.#seen.set(proposal, before)
+    }
+    return proposal
   }
 
   async update(from: string, proposal: AgentUpdateProposal): Promise<string> {
@@ -180,7 +187,7 @@ export class LeadAgentService implements AgentToolDirectory {
       throw new Error(faceError)
     }
     if (Object.keys(patch).length > 0) {
-      const updated = await updateAgent(this.#ctx, target, patch, APPROVED, () => this.#drift(proposal, config))
+      const updated = await updateAgent(this.#ctx, target, patch, APPROVED, () => this.#drift(from, proposal, config))
       if (isAgentRefusal(updated)) {
         throw new Error(updated.error)
       }
@@ -267,8 +274,15 @@ export class LeadAgentService implements AgentToolDirectory {
   }
 
   // Run under the target's lock right before the write: what the card showed must still be what it changes.
-  async #drift(proposal: AgentUpdateProposal, config: AgentConfigPatch): Promise<AgentRefusal | null> {
+  async #drift(from: string, proposal: AgentUpdateProposal, config: AgentConfigPatch): Promise<AgentRefusal | null> {
     const current = this.#ctx.agents.get(proposal.id)
+    const lead = this.#ctx.agents.get(from)
+    if (!lead || lead.lead !== undefined || lead.remoteLead !== undefined) {
+      return { status: 409, error: 'you no longer lead a team; nothing was changed' }
+    }
+    if (current && current.id !== from && current.lead !== from) {
+      return { status: 409, error: `${proposal.agent} is no longer on your team; nothing was changed` }
+    }
     const drifted = (what: string): AgentRefusal => ({
       status: 409,
       error: `${proposal.agent} changed since the card was shown (${what}); nothing was changed. Call agent_update again.`,
@@ -289,11 +303,18 @@ export class LeadAgentService implements AgentToolDirectory {
     if (isAgentRefusal(preview)) {
       return preview
     }
-    const moved = proposal.changes.filter((change) => preview.before[change.setting] !== change.before)
-    return moved.length > 0 ? drifted(`${moved.map((change) => change.setting).join(', ')} moved`) : null
+    const seen = this.#seen.get(proposal)
+    if (!seen) {
+      return drifted('this card was not planned here')
+    }
+    const after = new Map(proposal.changes.map((change) => [change.setting, change.after]))
+    const moved = AGENT_SETTING_KEYS.filter(
+      (key) => preview.before[key] !== seen[key] || (after.has(key) && preview.after[key] !== after.get(key)),
+    )
+    return moved.length > 0 ? drifted(`${moved.join(', ')} moved`) : null
   }
 
-  async #settingChanges(target: StoredAgent, input: AgentUpdateInput): Promise<AgentSettingChange[]> {
+  async #settingChanges(target: StoredAgent, input: AgentUpdateInput): Promise<{ changes: AgentSettingChange[]; before?: AgentConfig }> {
     const wanted = stripUndefined({
       cwd: input.cwd,
       profile: input.profile,
@@ -302,7 +323,7 @@ export class LeadAgentService implements AgentToolDirectory {
       permissionMode: input.permissionMode,
     })
     if (Object.keys(wanted).length === 0) {
-      return []
+      return { changes: [] }
     }
     if (wanted.cwd !== undefined && !isAbsolute(wanted.cwd)) {
       throw new Error('cwd must be an absolute path')
@@ -314,11 +335,12 @@ export class LeadAgentService implements AgentToolDirectory {
     if (isAgentRefusal(preview)) {
       throw new Error(preview.error)
     }
-    return AGENT_SETTING_KEYS.filter((key) => preview.before[key] !== preview.after[key]).map((setting) => ({
+    const changes = AGENT_SETTING_KEYS.filter((key) => preview.before[key] !== preview.after[key]).map((setting) => ({
       setting,
       ...(preview.before[setting] === undefined ? {} : { before: preview.before[setting] }),
       ...(preview.after[setting] === undefined ? {} : { after: preview.after[setting] }),
     }))
+    return { changes, before: preview.before }
   }
 
   #vet(from: string, proposal: AgentCreateProposal): void {
