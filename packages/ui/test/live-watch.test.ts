@@ -91,6 +91,21 @@ describe('watchFreshAllows', () => {
     expect(wire.fresh).toEqual(['t9'])
   })
 
+  it('marks a live allow on a source that attached before the watch began', () => {
+    const wire = watch(true, session({ lastSeq: 4 }), { r1: 't1' })
+    wire.event(resolved(4, 'r0'))
+    wire.event(resolved(5, 'r1'))
+    wire.event(requested(6, 'r2', 't2'))
+    wire.event(resolved(7, 'r2'))
+    expect(wire.fresh).toEqual(['t1', 't2'])
+  })
+
+  it('does not trust a held session before the source ever connected', () => {
+    const wire = watch(false, session({ lastSeq: 4 }), { r1: 't1' })
+    wire.event(resolved(5, 'r1'))
+    expect(wire.fresh).toEqual([])
+  })
+
   it('never marks a live denial, or an answer nobody signed', () => {
     const wire = watch()
     wire.attach(session({ lastSeq: 0 }))

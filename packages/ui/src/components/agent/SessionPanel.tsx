@@ -363,7 +363,7 @@ export function SessionPanel({
   }, [reconnectNow])
   const leadRow = sessionId === undefined ? undefined : peerRows?.[sessionId]
   const cast = useCast({ sessionId, session: state.session, peerRows, you })
-  const freshApprovals = useFreshApprovals(experience ? handle : undefined, state.pendingApprovals)
+  const freshApprovals = useFreshApprovals(experience ? handle : undefined, state.session, state.pendingApprovals)
   const lane = useExperienceLane(cast, freshApprovals)
   const agentName = useAgentNameRenderer(cast)
   const liveStatus = useLiveStatus(state, leadRow?.info ?? state.session, experience ? handle : undefined)
