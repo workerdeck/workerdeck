@@ -9,7 +9,7 @@ import type {
   SessionEvent,
   ShellInfo,
 } from '@workerdeck/protocol'
-import { chunkShellInput } from '@workerdeck/protocol'
+import { chunkShellInput, TYPING_LENGTH_MAX } from '@workerdeck/protocol'
 import { Emitter, reconnectDelay, type Listener } from './lib/emitter.ts'
 import type { WorkerDeckClient } from './index.ts'
 
@@ -24,6 +24,7 @@ export type AttachOptions = {
 
 export type SessionHandleEvents = {
   attached: AttachedFrame
+  presenceEnded: undefined
   presence: PresenceFrame
   promptSent: undefined
   event: SessionEvent
@@ -92,11 +93,15 @@ export class SessionHandle {
   }
 
   setViewing(focused: boolean): void {
-    this.#hint({ type: 'presence', focused })
+    if (typeof focused === 'boolean') {
+      this.#hint({ type: 'presence', focused })
+    }
   }
 
   typing(length: number): void {
-    this.#hint({ type: 'typing', length })
+    if (Number.isInteger(length) && length >= 0 && length <= TYPING_LENGTH_MAX) {
+      this.#hint({ type: 'typing', length })
+    }
   }
 
   #hint(frame: PresenceCommand): void {
@@ -209,9 +214,15 @@ export class SessionHandle {
     this.#connect()
   }
 
+  #endPresence(): void {
+    if (this.#presenceKey) {
+      this.#presenceKey = undefined
+      this.#presence = undefined
+      this.#events.emit('presenceEnded', undefined)
+    }
+  }
   detach(): void {
-    this.#presenceKey = undefined
-    this.#presence = undefined
+    this.#endPresence()
     this.#closed = true
     clearTimeout(this.#connectTimer)
     this.#ws?.close()
@@ -278,6 +289,9 @@ export class SessionHandle {
       }
     }
     ws.onmessage = (msg: MessageEvent) => {
+      if (this.#closed || this.#ws !== ws) {
+        return
+      }
       const frame = JSON.parse(String(msg.data)) as ServerFrame
       if (frame.type === 'attached') {
         this.#attachedHere = true
@@ -292,10 +306,21 @@ export class SessionHandle {
         this.#events.emit('attached', frame)
       } else if (frame.type === 'presence') {
         if (this.#presenceKey && frame.conversation === this.#conversation) {
+          if (frame.ended) {
+            this.#endPresence()
+            return
+          }
           this.#presence = frame
           this.#events.emit('presence', frame)
         }
       } else if (frame.type === 'event') {
+        const event = frame.event
+        if (
+          event.type === 'session_closed' ||
+          (event.type === 'status_changed' && (event.status === 'closed' || event.status === 'failed'))
+        ) {
+          this.#endPresence()
+        }
         if (frame.event.seq <= this.#lastSeq) {
           return
         }

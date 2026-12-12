@@ -57,6 +57,18 @@ it('sends only bounded lengths, cancels a trailing edit on submit and stops on b
   expect(vi.getTimerCount()).toBe(0)
 })
 
+it('clears the roster and cancels drafts on terminal events without a socket close', () => {
+  const { fake, hook, listeners } = fixture()
+  listeners.get('presence')!({ viewers: [{ key: 'you' }], typing: [] })
+  hook.current.draftChanged(1)
+  hook.current.draftChanged(2)
+  fake.presenceKey = undefined
+  listeners.get('presenceEnded')!()
+  vi.advanceTimersByTime(15000)
+  expect(hook.current.viewers).toEqual([])
+  expect(fake.typing.mock.calls).toEqual([[1]])
+  hook.unmount()
+})
 it('expires samples locally and reconnects with fresh focus and no stale typing', () => {
   const { fake, hook, listeners } = fixture()
   listeners.get('presence')!({ viewers: [{ key: 'you' }], typing: [{ key: 'you', length: 12, ttlMs: 123 }] })

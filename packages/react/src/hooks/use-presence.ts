@@ -43,11 +43,13 @@ export function usePresence(handle: SessionHandle | undefined, focused: boolean 
       }
       update()
     }
+    const offEnded = participating.on('presenceEnded', () => display())
     const offFrame = participating.on('presence', display)
     const offAttach = participating.on('attached', () => display())
     const offConnection = participating.on('connectionChange', () => display())
     display(participating.presence)
     return () => {
+      offEnded()
       offFrame()
       offAttach()
       offConnection()
