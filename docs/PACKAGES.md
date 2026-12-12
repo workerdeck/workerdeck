@@ -376,9 +376,10 @@ hand and two clients must not disagree about what a tool is called; the full rul
 
 `toolActivity`/`foldActivity` (`activity.ts`) are what an agent is doing right now, in one line: the
 gateway folds them in core's `EventLog` into `SessionInfo.activity` (`{ text, since }`). `since` is
-when the run started, not the current tool, so a timer does not restart per call; a run the engine
-starts itself while the status already reads running (a codex goal continuation) is announced by a
-`status_changed` with `fresh: true` (`RunnerCore.startRun`), which restarts the fold. A late
+when the run started, not the current tool, so a timer does not restart per call; every run the engine
+starts itself (a codex goal continuation, which can follow the last turn with no idle between) is
+announced by a `status_changed` with `fresh: true` (`RunnerCore.startRun`), whatever the status read
+before, and that restarts the fold. A late
 `turn_result` never resets it. Only top-level tool calls and prose move it (a sub-agent's would
 flicker between two threads of work). The text is privacy-bounded on purpose, because every list
 row carries it: a file tool shows the basename only, `Bash` always the fixed "Running a command"

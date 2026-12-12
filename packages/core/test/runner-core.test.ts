@@ -27,6 +27,42 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+describe('RunnerCore.startRun', () => {
+  it('announces every engine-started run as fresh and restarts the activity, whatever the status read', () => {
+    for (const [status, detail] of [
+      ['running', undefined],
+      ['running', 'compacting'],
+      ['awaiting_approval', undefined],
+      ['idle', undefined],
+    ] as const) {
+      const core = new RunnerCore()
+      const events = recorded(core)
+      core.setStatus('running')
+      core.emit({
+        type: 'assistant_message',
+        uuid: 'a',
+        parentToolUseId: null,
+        message: { role: 'assistant', content: [{ type: 'tool_use', id: 't', name: 'Read', input: { file_path: '/a/b.ts' } }] },
+      } as never)
+      core.setStatus(status, detail)
+      core.startRun()
+      const last = events.at(-1)!
+      expect(last).toMatchObject({ type: 'status_changed', status: 'running', fresh: true })
+      expect(core.status).toBe('running')
+      expect(core.log.activity).toEqual({ text: 'Thinking', since: last.ts })
+    }
+  })
+
+  it('stays silent on a closed core', () => {
+    const core = new RunnerCore()
+    core.close('client')
+    const events = recorded(core)
+    const before = events.length
+    core.startRun()
+    expect(events).toHaveLength(before)
+  })
+})
+
 describe('RunnerCore', () => {
   it('numbers events, fans them out, and replays the log to a late subscriber', () => {
     const core = new RunnerCore()
