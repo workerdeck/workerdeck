@@ -16,6 +16,7 @@ import type { ServerContext } from '../context.ts'
 import type { AuthContext } from '../services/auth.ts'
 import { editSettings } from './named-sessions.ts'
 import { bypassDisabled, permissionDecision, refuseJobInput, refusePermissionMode, withAuthor } from '../lib/permissions.ts'
+import { SnapshotSender } from './snapshot-sender.ts'
 import { attribute } from '../services/people.ts'
 import { engineOf } from '../lib/profile-env.ts'
 import { CUT_IN_PROGRESS } from '../services/lifecycle-locks.ts'
@@ -67,15 +68,21 @@ export function attachClient(ctx: ServerContext, ws: WebSocket, runner: Runner, 
   const conversation = ctx.records.conversationOf(runner.id) ?? 1
 
   const person = access.auth.person && ctx.presence.person(access.auth.person)
-  const presence =
-    person &&
-    ctx.presence.bind(runner.id, conversation, person, (frame) => {
-      if (client.buffered() > SESSION_SOCKET_BUFFERED_MAX) {
-        ws.close(SESSION_SOCKET_BACKPRESSURE_CODE, 'backpressure')
-      } else if (ctx.auth.canSee(access.auth, runner.info())) {
+  const snapshots = new SnapshotSender({
+    buffered: client.buffered,
+    limit: SESSION_SOCKET_BUFFERED_MAX,
+    close: () => ws.close(SESSION_SOCKET_BACKPRESSURE_CODE, 'backpressure'),
+    send: (frame) => {
+      if (frame.ended || (client.open() && ctx.registry.get(runner.id) === runner && ctx.auth.canSee(access.auth, runner.info()))) {
         send(frame)
       }
-    })
+    },
+  })
+  const presence = person && ctx.presence.bind(runner.id, conversation, person, (frame, refresh) => snapshots.offer(frame, refresh))
+  const leavePresence = () => {
+    snapshots.dispose()
+    presence?.leave()
+  }
   send({
     type: 'attached',
     ...(person ? { presence: { selfKey: person.key } } : {}),
@@ -94,8 +101,11 @@ export function attachClient(ctx: ServerContext, ws: WebSocket, runner: Runner, 
         ws.close(SESSION_SOCKET_BACKPRESSURE_CODE, 'backpressure')
         return
       }
-      if (event.type === 'session_closed') {
-        presence?.leave()
+      if (
+        event.type === 'session_closed' ||
+        (event.type === 'status_changed' && (event.status === 'closed' || event.status === 'failed'))
+      ) {
+        leavePresence()
       }
       send({ type: 'event', event })
     },
@@ -109,7 +119,7 @@ export function attachClient(ctx: ServerContext, ws: WebSocket, runner: Runner, 
   const leaveCut = ctx.cuts.socket(runner.id, {
     conversation,
     detach: () => {
-      presence?.leave()
+      leavePresence()
       unsubscribe()
       detachClient()
       detachShells(client)
@@ -214,7 +224,7 @@ export function attachClient(ctx: ServerContext, ws: WebSocket, runner: Runner, 
     })
   })
   ws.on('close', () => {
-    presence?.leave()
+    leavePresence()
     // Detach only. The registry's watch(runner) owns the close kills; a socket going away must not end a shell.
     detachShells(client)
     unsubscribe()

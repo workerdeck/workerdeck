@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { personHue, type PresenceFrame, type SessionInfo } from '@workerdeck/protocol'
+import { SnapshotSender } from '../src/routes/snapshot-sender.ts'
 import { Presence } from '../src/services/presence.ts'
 
 const author = { name: 'Ada', login: 'ADA@example.test' }
@@ -23,6 +24,71 @@ describe('viewers', () => {
     return { service, ada, frames, socket }
   }
 
+  it('keeps login identity private even for a missing or truncated name', () => {
+    const { service } = setup()
+    for (const login of ['demo-login', 'x'.repeat(80)]) {
+      const key = service.person({ name: 'Ada', login })!.key
+      for (const name of ['', login.toUpperCase(), login.slice(0, 64)]) {
+        expect(service.person({ name, login })).toMatchObject({ name: 'Person', key })
+      }
+    }
+  })
+  it('expires only real changes, retires subscribers and orders each person by latest join', () => {
+    const { service, ada, socket, frames } = setup()
+    socket.receive(focus)
+    const other = service.bind('s', 1, service.person({ name: 'Other' })!, vi.fn())
+    other.receive(focus)
+    const again = service.bind('s', 1, ada, vi.fn())
+    again.receive(focus)
+    expect(service.decorate(info, ada).viewers?.[0]).toEqual(ada)
+    vi.advanceTimersByTime(30000)
+    for (const connection of [socket, other, again]) {
+      connection.receive(focus)
+    }
+    frames.length = 0
+    vi.advanceTimersByTime(15001)
+    expect(frames).toEqual([])
+    service.clear('s')
+    socket.receive(focus)
+    expect(frames).toEqual([{ type: 'presence', conversation: 1, viewers: [], typing: [], ended: true }])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+  it('uses the freshest edit even when its lease will end first', () => {
+    const { service, ada, socket, frames } = setup()
+    socket.receive(focus)
+    vi.advanceTimersByTime(42000)
+    const newer = service.bind('s', 1, ada, vi.fn())
+    newer.receive(focus)
+    newer.receive(typing)
+    vi.advanceTimersByTime(200)
+    socket.receive({ ...typing, length: 12 })
+    vi.advanceTimersByTime(200)
+    expect(frames.at(-1)?.typing[0]?.length).toBe(12)
+    vi.advanceTimersByTime(2800)
+    expect(frames.at(-1)?.typing[0]?.length).toBe(7)
+  })
+  it('waits for replay and refreshes only the newest pending snapshot at flush', () => {
+    let buffered = 100
+    const send = vi.fn()
+    const close = vi.fn()
+    const sender = new SnapshotSender({ buffered: () => buffered, limit: 50, send, close })
+    const frame: PresenceFrame = { type: 'presence', conversation: 1, viewers: [], typing: [] }
+    const old = vi.fn(() => frame)
+    const latest = vi.fn(() => frame)
+    sender.offer(frame, old)
+    sender.offer(frame, latest)
+    vi.advanceTimersByTime(200)
+    expect(close).not.toHaveBeenCalled()
+    buffered = 0
+    vi.advanceTimersByTime(100)
+    expect(old).not.toHaveBeenCalled()
+    expect(latest).toHaveBeenCalledOnce()
+    expect(send).toHaveBeenCalledOnce()
+    buffered = 60
+    sender.offer(frame, old)
+    expect(close).toHaveBeenCalledOnce()
+    expect(vi.getTimerCount()).toBe(0)
+  })
   it('deduplicates logins, isolates conversations and forgets the last socket', () => {
     const { service, ada, socket } = setup()
     const second = service.bind('s', 1, service.person({ ...author, login: author.login.toLowerCase() })!, vi.fn())

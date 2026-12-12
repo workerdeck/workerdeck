@@ -247,6 +247,11 @@ describe('SessionHandle framing', () => {
     expect(latest().sent).toEqual([])
     latest().deliver({ ...hello, presence: { selfKey: 'me' } })
     handle.setViewing(true)
+    handle.typing('draft' as unknown as number)
+    handle.typing(4097)
+    handle.typing(-1)
+    handle.typing(0.5)
+    handle.setViewing(1 as unknown as boolean)
     handle.typing(9)
     expect(latest().sent.map((raw) => JSON.parse(raw))).toEqual([
       { type: 'presence', focused: true, generation: 2 },
@@ -268,6 +273,28 @@ describe('SessionHandle framing', () => {
     latest().accept()
     latest().deliver(hello)
     expect(latest().sent).toEqual([])
+    handle.detach()
+  })
+
+  it.each(['eviction', 'session_closed', 'failed'])('forgets viewers and ignores late frames after %s', (reason) => {
+    const handle = makeClient().attach('s1')
+    settle()
+    latest().accept()
+    latest().deliver({ type: 'attached', session: { conversation: 1 }, presence: { selfKey: 'me' } })
+    const frame = { type: 'presence', conversation: 1, viewers: [{ key: 'other' }], typing: [] }
+    latest().deliver(frame)
+    expect(handle.presence).toEqual(frame)
+    const ended = vi.fn()
+    handle.on('presenceEnded', ended)
+    latest().deliver(
+      reason === 'eviction'
+        ? { ...frame, ended: true, viewers: [] }
+        : { type: 'event', event: { type: reason === 'failed' ? 'status_changed' : 'session_closed', status: reason, seq: 1 } },
+    )
+    latest().deliver(frame)
+    expect(handle.presence).toBeUndefined()
+    expect(handle.presenceKey).toBeUndefined()
+    expect(ended).toHaveBeenCalledOnce()
     handle.detach()
   })
 

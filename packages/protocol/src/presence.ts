@@ -6,5 +6,5 @@ export const TYPING_LENGTH_MAX = 4096
 
 export type Person = { key: string; name: string; hue: number }
 export type TypingSample = { key: string; length: number; ttlMs: number }
-export type PresenceFrame = { type: 'presence'; conversation: number; viewers: Person[]; typing: TypingSample[] }
+export type PresenceFrame = { type: 'presence'; conversation: number; ended?: true; viewers: Person[]; typing: TypingSample[] }
 export type PresenceCommand = { type: 'presence'; focused: boolean } | { type: 'typing'; length: number }

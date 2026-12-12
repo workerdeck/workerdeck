@@ -1,6 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto'
 import {
   authorKey,
+  AUTHOR_NAME_MAX,
   boundedAuthor,
   personHue,
   PRESENCE_LEASE_MS,
@@ -17,7 +18,8 @@ import {
 
 type Subscriber = {
   person: Person
-  send: (frame: PresenceFrame) => void
+  send: (frame: PresenceFrame, refresh: () => PresenceFrame) => void
+  retire: () => void
   joined: number
   viewingUntil: number
   typingUntil: number
@@ -38,7 +40,9 @@ export class Presence {
       return undefined
     }
     const key = createHmac('sha256', this.#secret).update(authorKey(safe)).digest().subarray(0, 16).toString('base64url')
-    return { key, name: safe.name, hue: personHue(safe) }
+    const login = safe.login?.slice(0, AUTHOR_NAME_MAX).toLowerCase()
+    const name = login === safe.name.slice(0, AUTHOR_NAME_MAX).toLowerCase() ? 'Person' : safe.name
+    return { key, name, hue: personHue(safe) }
   }
 
   decorate(info: SessionInfo, self: Person | undefined): SessionInfo {
@@ -56,7 +60,17 @@ export class Presence {
   }
 
   bind(id: string, conversation: number, person: Person, send: Subscriber['send']) {
-    const socket: Subscriber = { person, send, joined: 0, viewingUntil: 0, typingUntil: 0, length: 0 }
+    const socket: Subscriber = {
+      person,
+      send,
+      retire: () => {
+        detached = true
+      },
+      joined: 0,
+      viewingUntil: 0,
+      typingUntil: 0,
+      length: 0,
+    }
     let room: Room | undefined
     let detached = false
     let focusWindow = 0
@@ -106,7 +120,7 @@ export class Presence {
           const joined = socket.viewingUntil <= now
           socket.viewingUntil = now + PRESENCE_LEASE_MS
           if (joined) {
-            socket.joined = now
+            socket.joined = room.nextJoin()
             room.changed()
           }
         } else if (!frame.focused && socket.viewingUntil) {
@@ -115,7 +129,7 @@ export class Presence {
           room.changed()
         }
         if (initial && !frame.focused) {
-          send(room.snapshot())
+          send(room.snapshot(), () => room!.snapshot())
         }
       } else if (frame.type === 'typing' && room && socket.viewingUntil > now && Number.isInteger(frame.length)) {
         if (frame.length === 0) {
@@ -140,6 +154,10 @@ class Room {
   #nextPublish = 0
   #expiry = Infinity
   #viewers?: Person[]
+  #join = 0
+  nextJoin(): number {
+    return ++this.#join
+  }
 
   constructor(conversation: number) {
     this.conversation = conversation
@@ -147,14 +165,25 @@ class Room {
 
   dispose(): void {
     clearTimeout(this.#timer)
+    const ended: PresenceFrame = { type: 'presence', conversation: this.conversation, viewers: [], typing: [], ended: true }
+    for (const socket of this.subscribers) {
+      socket.retire()
+      socket.send(ended, () => ended)
+    }
     this.subscribers.clear()
   }
 
   viewers(): Person[] {
     const now = performance.now()
     if (!this.#viewers || now >= this.#expiry) {
-      const viewers = [...this.subscribers].filter((socket) => socket.viewingUntil > now).sort((a, b) => a.joined - b.joined)
-      this.#viewers = [...new Map(viewers.map(({ person }) => [person.key, person])).values()].reverse()
+      const viewers = [...this.subscribers].filter((socket) => socket.viewingUntil > now).sort((a, b) => b.joined - a.joined)
+      const unique = new Map<string, Person>()
+      for (const { person } of viewers) {
+        if (!unique.has(person.key)) {
+          unique.set(person.key, person)
+        }
+      }
+      this.#viewers = [...unique.values()]
     }
     return this.#viewers
   }
@@ -162,9 +191,11 @@ class Room {
   snapshot(): PresenceFrame {
     const now = performance.now()
     const typing = new Map<string, TypingSample>()
+    const freshest = new Map<string, number>()
     for (const { person, length, typingUntil, viewingUntil } of this.subscribers) {
       const ttlMs = Math.ceil(Math.min(typingUntil, viewingUntil) - now)
-      if (ttlMs > (typing.get(person.key)?.ttlMs ?? 0)) {
+      if (ttlMs > 0 && typingUntil > (freshest.get(person.key) ?? 0)) {
+        freshest.set(person.key, typingUntil)
         typing.set(person.key, { key: person.key, length, ttlMs })
       }
     }
@@ -193,23 +224,28 @@ class Room {
   #tick(): void {
     const now = performance.now()
     if (now >= this.#expiry) {
+      let expired = false
       for (const socket of this.subscribers) {
-        if (socket.viewingUntil <= now) {
+        if (socket.viewingUntil && socket.viewingUntil <= now) {
+          expired = true
           socket.viewingUntil = 0
           socket.typingUntil = 0
-        } else if (socket.typingUntil <= now) {
+        } else if (socket.typingUntil && socket.typingUntil <= now) {
+          expired = true
           socket.typingUntil = 0
         }
       }
-      this.#viewers = undefined
-      this.#publishAt = this.#nextPublish
+      if (expired) {
+        this.#viewers = undefined
+        this.#publishAt = this.#nextPublish
+      }
     }
     if (now >= this.#publishAt) {
       this.#nextPublish = now + PUBLISH_INTERVAL_MS
       this.#publishAt = Infinity
       const frame = this.snapshot()
       for (const socket of this.subscribers) {
-        socket.send(frame)
+        socket.send(frame, () => this.snapshot())
       }
     }
     this.#schedule()
