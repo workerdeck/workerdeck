@@ -3,7 +3,13 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentToolDirectory, EngineAdapter, SessionRunnerConfig } from '@workerdeck/core'
 import { ENGINE_CAPABILITIES, type ModelOption, type ProfileEngine, type ProfileInfo, type SessionInfo } from '@workerdeck/protocol'
-import { createFileSessionRecordStore, createWorkerServer, type SessionRecordStore, type WorkerServer } from '../src/index.ts'
+import {
+  createFileSessionRecordStore,
+  createWorkerServer,
+  type SessionRecordStore,
+  type WorkerServer,
+  type WorkerServerOptions,
+} from '../src/index.ts'
 import { EngineRunner } from './engine-runner.ts'
 import { gatewayFixture, settled, until } from './helpers.ts'
 
@@ -39,7 +45,11 @@ class TeamEngine extends EngineRunner {
   }
 }
 
-async function gateway(dir: string, wrap: (store: SessionRecordStore) => SessionRecordStore = (store) => store) {
+async function gateway(
+  dir: string,
+  wrap: (store: SessionRecordStore) => SessionRecordStore = (store) => store,
+  extra: Partial<WorkerServerOptions> = {},
+) {
   const built: TeamEngine[] = []
   const adapter = (engine: ProfileEngine): EngineAdapter => ({
     engine,
@@ -59,6 +69,7 @@ async function gateway(dir: string, wrap: (store: SessionRecordStore) => Session
     engines: { claude: adapter('claude'), codex: adapter('codex') },
     sessions: { store: wrap(createFileSessionRecordStore({ dir: join(dir, 'sessions') })) },
     historyReader: { read: async () => ({ kind: 'missing' }) },
+    ...extra,
   })
   fixture.servers.push(server)
   const { port } = await server.listen(0, '127.0.0.1')
@@ -530,5 +541,31 @@ describe('lead-created agents', () => {
     expect((await leaving).status).toBe(200)
     expect(await applying).toContain('Finn is no longer on your team')
     expect((await call(base, `/agents/${finn}`)).body.agent.config.model).toBe('m9')
+  })
+
+  it('grants a supervisor from gateway config only, and lets it reach and reset the supervised lead and its member', async () => {
+    const { server, runner, base } = await gateway(await fixture.stateDir(), undefined, { agentSupervisors: { Sentry: ['Nova'] } })
+    const lead = await agent(base, 'Nova')
+    const member = await agent(base, 'Mia', 'claude-a', lead)
+    const other = await agent(base, 'Orbit')
+    const otherMember = await agent(base, 'Fern', 'claude-a', other)
+    const sentry = await agent(base, 'Sentry')
+    const forged = await call(base, '/agents', 'POST', { name: 'Rogue', config: { cwd: '/tmp', profile: 'claude-a', peerSupervisor: true } })
+    expect(forged.status).toBe(201)
+    const rogue = forged.body.agent.id as string
+    for (const id of [lead, member, other, otherMember, sentry, rogue]) {
+      await settled(server, id)
+    }
+    expect(runner(sentry).config.peerSupervisor).toBe(true)
+    for (const id of [lead, member, other, rogue]) {
+      expect(runner(id).config.peerSupervisor).toBeUndefined()
+    }
+    const peers = runner(sentry).config.peers!
+    const ids = (await peers.list(sentry)).map((row) => row.id)
+    expect(ids).toEqual(expect.arrayContaining([lead, member, other]))
+    expect(ids).not.toContain(otherMember)
+    expect(await peers.reset!(sentry, lead)).toMatchObject({ scheduled: true, sessionId: lead, name: 'Nova' })
+    expect(await peers.reset!(sentry, otherMember)).toEqual({ scheduled: false, reason: `no such session: ${otherMember}` })
+    expect(await runner(rogue).config.peers!.reset!(rogue, member)).toMatchObject({ scheduled: false })
   })
 })

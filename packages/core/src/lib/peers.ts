@@ -35,6 +35,10 @@ export type PeerSendOptions = {
   hops?: string[]
 }
 
+export type PeerInterruptResult = { interrupted: true; sessionId: string; name?: string; told: boolean } | { interrupted: false; reason: string }
+
+export type PeerDenyResult = { denied: number; sessionId: string; name?: string } | { denied: 0; reason: string }
+
 // One `#Name` a person typed, resolved against the peers their session can see. `typed` is the
 // spelling they used; `ambiguousWith` names the other sessions that folded to the same key.
 export type PeerMention = {
@@ -56,6 +60,9 @@ export interface PeerDirectory {
   reset?(from: string, sessionId: string, options?: { prompt?: string }): Promise<PeerResetResult>
   // A line `peers_list` appends after the rows, for a reach the directory knows it is missing (paired gateways down).
   notice?(from: string): Promise<string | undefined>
+  interrupt?(from: string, sessionId: string, reason: string): Promise<PeerInterruptResult>
+  // Deny only: there is no way to approve through the directory.
+  deny?(from: string, sessionId: string, options: { requestId?: string; reason: string }): Promise<PeerDenyResult>
 }
 
 export const PEER_MCP_SERVER = 'workerdeck'
@@ -165,6 +172,73 @@ const PEER_TOOLS = defineToolFamily<typeof PEER_TOOL_SHAPES, PeerDirectory>(PEER
 })
 
 export const PEER_TOOL_NAMES = PEER_TOOLS.names
+
+export const SUPERVISOR_TOOL_SHAPES = {
+  peers_interrupt: {
+    description:
+      'Stop the running turn of a session you supervise, then send it your reason as a message from you so it knows why. ' +
+      'Use it when a supervised agent is doing something it should not.',
+    shape: {
+      sessionId: z.string().describe('The supervised session id from peers_list'),
+      reason: z.string().min(1).max(PEER_MESSAGE_MAX_CHARS).describe('Why you stopped it; delivered to it once the turn has stopped'),
+    },
+  },
+  peers_deny: {
+    description:
+      'Deny the pending approvals of a session you supervise: one by its request id, or all of them. You cannot approve anything. ' +
+      'The session sees your reason as the denial message.',
+    shape: {
+      sessionId: z.string().describe('The supervised session id from peers_list'),
+      requestId: z.string().optional().describe('The approval to deny; leave it out to deny every pending approval'),
+      reason: z.string().min(1).max(PEER_MESSAGE_MAX_CHARS).describe('Why it is denied'),
+    },
+  },
+} as const
+
+export type SupervisorToolName = keyof typeof SUPERVISOR_TOOL_SHAPES
+
+const SUPERVISOR_TOOLS = defineToolFamily<typeof SUPERVISOR_TOOL_SHAPES, PeerDirectory>(SUPERVISOR_TOOL_SHAPES, {
+  peers_interrupt: async (peers, from, input) => {
+    if (!peers.interrupt) {
+      return { text: 'not interrupted: this gateway has no supervisors', isError: true }
+    }
+    const result = await peers.interrupt(from, input.sessionId, input.reason)
+    if (!result.interrupted) {
+      return { text: `not interrupted: ${result.reason}`, isError: true }
+    }
+    const who = result.name ? `${result.name} (${result.sessionId})` : result.sessionId
+    return {
+      text: result.told
+        ? `Interrupted ${who}; your reason was delivered as a message from you.`
+        : `Interrupted ${who}, but your reason could not be delivered.`,
+      isError: false,
+    }
+  },
+  peers_deny: async (peers, from, input) => {
+    if (!peers.deny) {
+      return { text: 'not denied: this gateway has no supervisors', isError: true }
+    }
+    const result = await peers.deny(from, input.sessionId, { requestId: input.requestId, reason: input.reason })
+    if ('reason' in result) {
+      return { text: `not denied: ${result.reason}`, isError: true }
+    }
+    const who = result.name ? `${result.name} (${result.sessionId})` : result.sessionId
+    return { text: `Denied ${result.denied} pending approval${result.denied === 1 ? '' : 's'} of ${who}.`, isError: false }
+  },
+})
+
+export const SUPERVISOR_TOOL_NAMES = SUPERVISOR_TOOLS.names
+
+export function isSupervisorToolName(name: string): name is SupervisorToolName {
+  return SUPERVISOR_TOOLS.is(name)
+}
+
+export async function runSupervisorTool(peers: PeerDirectory, from: string, name: string, args: unknown): Promise<PeerToolOutput> {
+  if (!isSupervisorToolName(name)) {
+    return { text: `unknown supervisor tool: ${name}`, isError: true }
+  }
+  return SUPERVISOR_TOOLS.run(peers, from, name, args)
+}
 
 export function peerToolSpecs(): PeerToolSpec[] {
   return PEER_TOOLS.specs()
@@ -465,7 +539,7 @@ function clip(text: string): string {
 
 export function peerDirectoryHandle(own: () => PeerDirectory | undefined): PeerDirectory {
   return lateBoundDirectory<PeerDirectory>(
-    ['list', 'peek', 'send', 'reset', 'notice'],
+    ['list', 'peek', 'send', 'reset', 'notice', 'interrupt', 'deny'],
     own,
     'peer messaging is not available on this gateway',
   )

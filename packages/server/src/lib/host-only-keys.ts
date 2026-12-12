@@ -29,6 +29,7 @@ const HOST_ONLY_KEY_TABLE: Record<HostOnlyKey, 'durable' | 'transient'> = {
   agentTools: 'transient',
   agentCreate: 'transient',
   agentAutoApprove: 'transient',
+  peerSupervisor: 'transient',
   agentDone: 'transient',
   createdByOperator: 'durable',
   engineHome: 'durable',

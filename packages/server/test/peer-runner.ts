@@ -1,4 +1,4 @@
-import type { Runner, SendMessageOptions } from '@workerdeck/core'
+import type { PermissionDecision, Runner, SendMessageOptions } from '@workerdeck/core'
 import type { PermissionRequest, SessionEvent, SessionEventBody, SessionInfo, SessionStatus } from '@workerdeck/protocol'
 
 export type Sent = { text: string; options?: SendMessageOptions }
@@ -59,7 +59,7 @@ export class PeerRunner implements Runner {
     this.sent.push({ text, options })
   }
   setTitle(): void {}
-  resolvePermission(): boolean {
+  resolvePermission(_requestId: string, _decision: PermissionDecision): boolean {
     return false
   }
   async interrupt(): Promise<void> {}

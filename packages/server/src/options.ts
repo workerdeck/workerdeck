@@ -97,6 +97,9 @@ export type WorkerServerOptions = {
   // Lead agents, by agent id (never by name: a rename needs no card), whose agent_create and agent_update on their own team apply without an operator's card, for
   // unattended runs. A change to bypassPermissions still asks.
   agentAutoApprove?: string[]
+  // Supervisor agent name -> the lead names it supervises. A supervisor reaches those leads and their members with every
+  // peer op, and may interrupt them and deny their pending approvals; it can never approve. Granted here only.
+  agentSupervisors?: Record<string, string[]>
   requireApiKey?: boolean
   checkCredentials?: boolean | { probe?: ClaudeAuthProbe; timeoutMs?: number }
   // Asks each Claude profile's account for its model list at startup and on a profile save, without sending a prompt.

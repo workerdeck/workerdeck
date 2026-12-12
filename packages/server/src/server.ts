@@ -300,6 +300,9 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
           options: options.peers,
           mesh: () => mesh,
           agent: (id) => agents.get(id),
+          supervisors: options.agentSupervisors,
+          agentName: (id) => agents.get(id)?.name,
+          log: (line) => console.info(`[workerdeck] ${line}`),
         })
   const mesh: MeshService | undefined = options.mesh
     ? new MeshService({
@@ -334,6 +337,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     effortDefaults: options.effortDefaults,
     requireApiKey: options.requireApiKey,
     agentAutoApprove: options.agentAutoApprove,
+    agentSupervisors: options.agentSupervisors,
     peers: peers ? peerDirectoryHandle(() => ownPeers) : undefined,
     contextReset: contextResets
       ? { directory: contextResetDirectoryHandle(() => ownContextResets), defaultEnabled: contextResets.defaultEnabled }

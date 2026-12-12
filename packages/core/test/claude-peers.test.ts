@@ -18,6 +18,37 @@ function directory(): PeerDirectory & { sent: Array<{ from: string; to: string; 
 }
 
 describe('SessionRunner: peer tools', () => {
+  it('offers peers_interrupt and peers_deny only to a session the gateway marked a supervisor, and runs them against the directory', async () => {
+    const registered = async (peerSupervisor: boolean, peers: PeerDirectory) => {
+      const harness = fakeHarness()
+      const runner = new SessionRunner({ cwd: '/tmp/p', queryFn: harness.queryFn, peers, ...(peerSupervisor ? { peerSupervisor } : {}) })
+      void runner.start()
+      await eventually(() => expect(harness.captured.options).toBeDefined())
+      const server = (harness.captured.options!.mcpServers as Record<string, { instance: unknown }>).workerdeck
+      return { runner, tools: (server.instance as Record<string, Record<string, { handler: (args: unknown, extra: unknown) => Promise<unknown> }>>)._registeredTools! }
+    }
+    const plain = await registered(false, directory())
+    expect(Object.keys(plain.tools)).toContain('peers_send')
+    expect(Object.keys(plain.tools)).not.toContain('peers_interrupt')
+    expect(Object.keys(plain.tools)).not.toContain('peers_deny')
+    const calls: string[] = []
+    const peers: PeerDirectory = {
+      ...directory(),
+      interrupt: async (from, to, reason) => {
+        calls.push(`interrupt:${from}:${to}:${reason}`)
+        return { interrupted: true, sessionId: to, told: true }
+      },
+      deny: async (from, to, options) => {
+        calls.push(`deny:${from}:${to}:${options.requestId ?? '*'}:${options.reason}`)
+        return { denied: 1, sessionId: to }
+      },
+    }
+    const supervisor = await registered(true, peers)
+    await supervisor.tools.peers_interrupt!.handler({ sessionId: 'm1', reason: 'stop' }, {})
+    await supervisor.tools.peers_deny!.handler({ sessionId: 'm1', reason: 'no' }, {})
+    expect(calls).toEqual([`interrupt:${supervisor.runner.id}:m1:stop`, `deny:${supervisor.runner.id}:m1:*:no`])
+  })
+
   it('declares the in-process workerdeck MCP server beside the declared ones', async () => {
     const harness = fakeHarness()
     const runner = new SessionRunner({

@@ -22,7 +22,17 @@ import {
 } from './avatar-tool.ts'
 import { SET_STATUS_TOOL, SET_STATUS_TOOL_SHAPE, isSetStatusToolName, runSetStatusTool, type StatusLabelSink } from './status-label.ts'
 import { MCP_TOOL_SHAPE, isMcpToolName, mcpToolNames, runMcpTool, type McpControl } from './mcp-tool.ts'
-import { PEER_TOOL_NAMES, PEER_TOOL_SHAPES, isPeerToolName, runPeerTool, type PeerDirectory } from './peers.ts'
+import {
+  PEER_TOOL_NAMES,
+  PEER_TOOL_SHAPES,
+  SUPERVISOR_TOOL_NAMES,
+  SUPERVISOR_TOOL_SHAPES,
+  isPeerToolName,
+  isSupervisorToolName,
+  runPeerTool,
+  runSupervisorTool,
+  type PeerDirectory,
+} from './peers.ts'
 import { GOAL_TOOL_NAMES, GOAL_TOOL_SHAPE, isGoalToolName, runGoalTool, type GoalDirectory } from './goal-tool.ts'
 import {
   AGENT_TOOL_SHAPE,
@@ -40,6 +50,7 @@ export type SessionToolSources = {
   avatar?: AvatarDirectory
   reset?: ContextResetDirectory
   peers?: PeerDirectory
+  supervise?: boolean
   shells?: ShellDirectory
   mcp?: McpControl
   goals?: GoalDirectory
@@ -53,7 +64,7 @@ export type SessionTool = GatewayToolShape & { name: string; run(args: unknown, 
 // The gateway's own tools a session is offered, session_info, set_status, change_avatar, context_reset, peers, shells, mcp_reconnect, mcp_reload, goals: the order every engine
 // registers them in.
 export function sessionTools(sources: SessionToolSources, from: () => string): SessionTool[] {
-  const { report, status, avatar, reset, peers, shells, mcp, goals, write, propose, agents } = sources
+  const { report, status, avatar, reset, peers, supervise, shells, mcp, goals, write, propose, agents } = sources
   return [
     ...(report ? [{ name: SESSION_INFO_TOOL, ...SESSION_INFO_TOOL_SHAPE, run: () => runSessionInfoTool(report, from()) }] : []),
     ...(status
@@ -67,6 +78,13 @@ export function sessionTools(sources: SessionToolSources, from: () => string): S
       : []),
     ...(peers
       ? PEER_TOOL_NAMES.map((name) => ({ name, ...PEER_TOOL_SHAPES[name], run: (args: unknown) => runPeerTool(peers, from(), name, args) }))
+      : []),
+    ...(peers && supervise === true
+      ? SUPERVISOR_TOOL_NAMES.map((name) => ({
+          name,
+          ...SUPERVISOR_TOOL_SHAPES[name],
+          run: (args: unknown) => runSupervisorTool(peers, from(), name, args),
+        }))
       : []),
     ...(shells
       ? shellToolNames(write, propose !== undefined).map((name) => ({
@@ -118,6 +136,9 @@ export function runSessionTool(
   }
   if (sources.peers && isPeerToolName(name)) {
     return runPeerTool(sources.peers, from, name, args)
+  }
+  if (sources.peers && sources.supervise === true && isSupervisorToolName(name)) {
+    return runSupervisorTool(sources.peers, from, name, args)
   }
   if (sources.shells && isShellToolName(name)) {
     return runShellTool(sources.shells, from, name, args, { write: sources.write, gate: sources.propose, signal })

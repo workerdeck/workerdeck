@@ -34,6 +34,7 @@ import type { EngineRunnerContext, ShellAgentWriteOption } from '../options.ts'
 import type { SessionParkManager } from './parking.ts'
 import type { ProfileService } from './profiles.ts'
 import type { SessionRegistry } from './registry.ts'
+import { supervisedLeads } from './peers.ts'
 
 export type SessionFactoryDeps = {
   adapterFor: (engine: ProfileEngine | undefined) => EngineAdapter
@@ -46,6 +47,7 @@ export type SessionFactoryDeps = {
   effortDefaults?: Record<string, string>
   requireApiKey?: boolean
   agentAutoApprove?: string[]
+  agentSupervisors?: Record<string, string[]>
   peers?: PeerDirectory
   contextReset?: { directory: ContextResetDirectory; defaultEnabled: boolean }
   goals?: GoalDirectory
@@ -307,6 +309,7 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
     delete config.agentTools
     delete config.agentCreate
     delete config.agentAutoApprove
+    delete config.peerSupervisor
     delete config.agentDone
     delete config.effortDefaults
     if (profile) {
@@ -340,6 +343,12 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
     const agent = options?.agent === true || deps.isAgent?.(id ?? restore?.id) === true
     if (deps.avatar && agent) {
       config.avatar = deps.avatar.directory
+    }
+    if (deps.peers && agent) {
+      const supervisor = options?.name ?? deps.agentName?.(id ?? restore?.id)
+      if (supervisor !== undefined && supervisedLeads(deps.agentSupervisors, supervisor).length > 0) {
+        config.peerSupervisor = true
+      }
     }
     if (deps.agentTools && agent) {
       const team = deps.agentTeam?.(id ?? restore?.id)

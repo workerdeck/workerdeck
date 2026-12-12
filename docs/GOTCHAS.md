@@ -1623,6 +1623,13 @@ has the shape; these are the ways to get it wrong.
   `false`. It needs no grant on the
   member (`agentContextReset` is the member's permission to reset *itself*), but it is gone when
   the gateway turns agent resets off (`agentContextReset: false`), since it runs on that service.
+- **A supervisor denies, it never approves.** `peers_deny` has no allow parameter and the
+  service builds the decision as a `{ behavior: 'deny' }` literal, so no input can turn it into an
+  approval. The grant is `agentSupervisors` in gateway config, read with `Object.hasOwn` (an agent
+  named `constructor` gets nothing), stamped as the transient `peerSupervisor`, and stripped from
+  any request: no tool, card or `agent_update` can grant it. Reach is re-read at cut time and
+  before the interrupt's reason lands. A supervisor's reset keeps the keep-for-human refusals:
+  deny the pending approvals first.
 - **A reset never takes what the human is waiting on.** It is refused while the member has a
   pending approval, a `waitingOn: 'human'` status, or a running shell. The same check, plus "its
   lead still exists", is the `guard`: asked when the turn ends and again inside the cut's lifecycle

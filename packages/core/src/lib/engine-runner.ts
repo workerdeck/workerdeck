@@ -183,6 +183,7 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
       avatar: this.config.avatar,
       reset: this.config.contextReset,
       peers: this.config.peers,
+      supervise: this.config.peerSupervisor === true,
       shells: this.config.shells,
       write: this.config.shellAgentWrite !== undefined,
       propose: this.config.shells && this.config.shellPropose === true ? this.#proposeShell : undefined,

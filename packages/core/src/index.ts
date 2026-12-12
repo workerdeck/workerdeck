@@ -52,11 +52,15 @@ export {
   peerToolSpecs,
   recentLines,
   runPeerTool,
+  runSupervisorTool,
+  SUPERVISOR_TOOL_NAMES,
   withPeerContext,
   withoutPeerContext,
 } from './lib/peers.ts'
 export type {
   PeerDirectory,
+  PeerDenyResult,
+  PeerInterruptResult,
   PeerMention,
   PeerPeek,
   PersonAttribution,
