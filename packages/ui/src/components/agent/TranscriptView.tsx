@@ -155,6 +155,13 @@ export function TranscriptView({
         if (source?.kind === 'custom') {
           return renderCustom?.[source.type]?.(source) ?? null
         }
+        if (source?.kind === 'notice' && source.level === 'warning') {
+          return (
+            <Row glyph="!" glyphTone="yellow" tone="yellow">
+              {source.text}
+            </Row>
+          )
+        }
         if (source?.kind === 'turn-end') {
           return <TurnEndRow item={source} />
         }

@@ -173,8 +173,11 @@ function statusItems(): TranscriptItem[] {
     name: 'Read',
     input: { file_path: 'pnpm-lock.yaml' },
     status: 'done',
-    output: { text: "lockfileVersion: '9.0'\nimporters:\n  .:", truncated: true },
+    at: T0,
+    endedAt: T0 + 1_400,
+    output: { text: "lockfileVersion: '9.0'\nimporters:\n  .:", truncated: true, totalChars: 412_800 },
   })
+  items.push({ kind: 'notice', id: 'warning', level: 'warning', text: 'The lockfile is larger than the read limit.' })
   return items
 }
 
@@ -388,6 +391,10 @@ function PromptSession() {
         ...current,
         { kind: 'notice', id: 'answers', level: 'info', text: `onPrompt(${promptId}): ${JSON.stringify(answer.answers)}` },
       ])
+      setStep('done')
+    }
+    if (answer.kind === 'dismiss') {
+      setItems((current) => [...current, { kind: 'notice', id: 'dismissed', level: 'warning', text: `onPrompt(${promptId}): dismissed` }])
       setStep('done')
     }
   }

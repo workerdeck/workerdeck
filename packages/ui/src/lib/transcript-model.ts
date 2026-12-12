@@ -1,6 +1,7 @@
 import type { MessageAuthor } from '@workerdeck/protocol'
 import type { TranscriptItem as RowItem } from '@workerdeck/react'
 import type { Author, ToolItem, Transcript, TranscriptItem } from '@workerdeck/transcript'
+import { formatDuration } from './format.ts'
 
 type ToolRowItem = Extract<RowItem, { kind: 'tool_call' }>
 
@@ -34,7 +35,7 @@ function toolRow(item: ToolItem): ToolRowItem {
   const images = item.output?.images?.map((image, partIndex) => ({
     partIndex,
     mediaType: image.mediaType ?? 'image/*',
-    bytes: 0,
+    bytes: image.bytes ?? 0,
     sourceSeq: 0,
   }))
   return {
@@ -192,12 +193,28 @@ export function inputSummary(input: unknown, max = SUMMARY_MAX_CHARS): string | 
   return text.length > max ? text.slice(0, max - 1) + '…' : text
 }
 
+function truncatedNote(item: ToolItem): string | undefined {
+  if (!item.output?.truncated) {
+    return undefined
+  }
+  const total = item.output.totalChars
+  return total === undefined ? 'output truncated' : `output truncated, ${total.toLocaleString('en-US')} chars in all`
+}
+
+function tookNote(item: ToolItem): string | undefined {
+  const ended = item.status === 'done' || item.status === 'error' || item.status === 'denied'
+  return ended && item.at !== undefined && item.endedAt !== undefined && item.endedAt >= item.at
+    ? formatDuration(item.endedAt - item.at)
+    : undefined
+}
+
 export function toolNote(item: ToolItem): string | undefined {
   const notes = [
+    tookNote(item),
     item.status === 'awaiting-approval' ? 'awaiting approval' : undefined,
     item.status === 'pending' ? 'queued' : undefined,
     item.status === 'denied' && !item.answeredBy ? 'denied' : undefined,
-    item.output?.truncated ? 'output truncated' : undefined,
+    truncatedNote(item),
   ].filter(Boolean)
   return notes.length > 0 ? notes.join(' · ') : undefined
 }

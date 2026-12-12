@@ -81,7 +81,7 @@ describe('modelRows', () => {
     const rows = modelRows(
       [
         { kind: 'message', id: 'u', role: 'user', text: '', attachments: [{ mediaType: 'image/png', url: 'blob:a' }] },
-        tool('t', 'done', { output: { images: [{ url: 'blob:b', mediaType: 'image/png' }] } }),
+        tool('t', 'done', { output: { images: [{ url: 'blob:b', mediaType: 'image/png', bytes: 2048 }] } }),
       ],
       draws,
     )
@@ -91,6 +91,8 @@ describe('modelRows', () => {
     ])
     expect(rows.attachmentUrls.get(attachmentKey('u', 0))).toBe('blob:a')
     expect(rows.imageUrls.get(imageKey('t', 0))).toBe('blob:b')
+    const call = rows.items[1]!
+    expect(call.kind === 'tool_call' && call.result?.images?.[0]?.bytes).toBe(2048)
   })
 
   it('keeps the row object of an item that is unchanged by value, and the whole list when nothing changed', () => {
@@ -132,6 +134,15 @@ describe('toolNote', () => {
     expect(toolNote(tool('t', 'pending'))).toBe('queued')
     expect(toolNote(tool('t', 'awaiting-approval'))).toBe('awaiting approval')
     expect(toolNote(tool('t', 'denied', { output: { text: 'x', truncated: true } }))).toBe('denied · output truncated')
+    expect(toolNote(tool('t', 'done', { output: { text: 'x', truncated: true, totalChars: 48000 } }))).toBe(
+      'output truncated, 48,000 chars in all',
+    )
+  })
+
+  it('says how long an ended call took when both ends are known', () => {
+    expect(toolNote(tool('t', 'done', { at: 1000, endedAt: 5200 }))).toBe('4.2s')
+    expect(toolNote(tool('t', 'running', { at: 1000, endedAt: 5200 }))).toBeUndefined()
+    expect(toolNote(tool('t', 'done', { endedAt: 5200 }))).toBeUndefined()
     expect(toolNote(tool('t', 'denied', { answeredBy: { author: { name: 'Ana' }, decision: 'deny' } }))).toBeUndefined()
   })
 })

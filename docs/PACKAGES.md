@@ -2343,12 +2343,14 @@ height estimates, scrubber and sticky prompt apply unchanged. The rules that are
   built-in preview has no primary argument for), then `toolInputPreview`. A tool with a `body` never folds into a run
   (`terminalBlocks`'s `alone`), because a folded body is a hidden one.
 - **Statuses the reducer does not have** ride the row's note: `pending` reads `queued`, `awaiting-approval` and
-  `denied` by name, a host-truncated output as `output truncated`. Both waiting states map to the reducer's `running`.
+  `denied` by name, a host-truncated output as `output truncated` (with `totalChars` when given), and an ended call
+  with both `at` and `endedAt` leads with how long it took. Both waiting states map to the reducer's `running`. A
+  `warning` notice is drawn by the view in yellow, since the reducer knows only `info` and `error`.
 - **A custom item maps to an empty assistant row** that the host renderer replaces whole, because that kind can nest
   under a sub-agent; a custom type with no renderer is dropped before mapping. `notice`, `turn-end` and `file` have
   no parent in the reducer's types, so a `parentId` on them is ignored.
-- **Prompts draw only with `onPrompt`**, one at a time under the scroll area. A question prompt offers no dismissal
-  (the model's `PromptAnswer` has none), which is why `QuestionForm` takes `onDismiss` as optional.
+- **Prompts draw only with `onPrompt`**, one at a time under the scroll area. Esc or "Chat about this" on a question
+  answers `{ kind: 'dismiss' }`; an approval has no dismissal, only its options.
 - **The lane speaks the model**: `TranscriptViewLane` gets `TranscriptViewRow`s (the model items a row draws), never
   the internal blocks.
 

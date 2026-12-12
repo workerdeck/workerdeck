@@ -28,6 +28,7 @@ export function ModelPrompt({ prompt, subject, onAnswer, className }: ModelPromp
           }),
         })
       }
+      onDismiss={() => onAnswer({ kind: 'dismiss' })}
       className={className}
     />
   )
