@@ -1385,6 +1385,8 @@ button.term-link {
   --xp-band-l: 0.3;
   --xp-band-a: 32%;
   --xp-face-a: 0.24;
+  --xp-bar-lo: 0.22;
+  --xp-bar-hi: 0.5;
 }
 [data-theme='light'] [data-experience],
 [data-experience][data-theme='light'] {
@@ -1393,6 +1395,8 @@ button.term-link {
   --xp-band-l: 0.93;
   --xp-band-a: 70%;
   --xp-face-a: 0.16;
+  --xp-bar-lo: 0.3;
+  --xp-bar-hi: 0.6;
 }
 
 [data-experience] [data-terminal] {
@@ -1525,6 +1529,14 @@ button.term-link {
     opacity: 0;
   }
 }
+@keyframes xp-bar {
+  from {
+    background-position: 300% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
+}
 @keyframes xp-fade-in {
   from {
     opacity: 0;
@@ -1577,13 +1589,127 @@ button.term-link {
   color: var(--term-faint);
 }
 [data-experience] .xp-live-right {
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 2ch;
+  min-width: 0;
+}
+[data-experience] .xp-typing {
+  flex: 0 4 auto;
+  display: flex;
+  align-items: center;
+  gap: 1ch;
+  min-width: 3ch;
+  overflow: hidden;
+  white-space: nowrap;
+  animation: xp-fade-in 200ms ease-out;
+}
+[data-experience] .xp-typing-name {
+  color: oklch(var(--xp-l) var(--xp-c) var(--h, 250));
+}
+[data-experience] .xp-bar {
+  display: block;
+  flex: none;
+  height: 0.62em;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    oklch(var(--xp-l) var(--xp-c) var(--h, 250) / var(--xp-bar-lo)) 0%,
+    oklch(var(--xp-l) var(--xp-c) var(--h, 250) / var(--xp-bar-hi)) 50%,
+    oklch(var(--xp-l) var(--xp-c) var(--h, 250) / var(--xp-bar-lo)) 100%
+  );
+  background-size: 300% 100%;
+  transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: xp-bar 1.8s linear infinite;
+}
+[data-experience] .xp-perch {
   flex: none;
   display: flex;
   align-items: center;
+  gap: 4px;
+}
+[data-experience] .xp-perch-face {
+  display: flex;
+  border-radius: 50%;
+}
+[data-experience] .xp-perch-face .xp-initial {
+  font-size: 10px;
+  line-height: 18px;
+}
+[data-experience] .xp-perch-face[data-typing] {
+  outline: 1.5px solid oklch(var(--xp-l) var(--xp-c) var(--h, 250));
+  outline-offset: 1px;
+}
+[data-experience] .xp-here {
+  color: var(--term-faint);
+  white-space: nowrap;
+}
+[data-experience] .xp-perch > .xp-here:last-child {
+  margin-left: 4px;
+}
+
+[data-experience] .xp-reactions {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.5ch;
+}
+[data-experience] :is(.xp-react, .xp-react-pick) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6ch;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--term-dim);
+  font: inherit;
+  cursor: pointer;
+}
+[data-experience] .xp-react:disabled {
+  cursor: default;
+}
+[data-experience] .xp-react .xp-mini {
+  margin-right: 0;
+}
+[data-experience] .xp-react-glyph[data-emoji='heart'] {
+  color: var(--term-red);
+}
+[data-experience] .xp-react[data-mine] .xp-react-glyph,
+[data-experience] .xp-react-pick[data-mine] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+[data-experience] .xp-react-add {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  gap: 1ch;
+  padding: 0 1ch;
+  border-radius: 999px;
+  background: var(--bg, Canvas);
+  box-shadow: 0 0 0 1px var(--border, var(--term-faint));
+  line-height: var(--term-line);
+  opacity: 0;
+  pointer-events: none;
+}
+[data-experience] .term-lane-row:hover .xp-react-add,
+[data-experience] .xp-react-add:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+[data-experience] :is(.xp-react, .xp-react-pick):focus-visible {
+  outline: 1px solid var(--term-blue);
+  outline-offset: 2px;
 }
 @container (max-width: 400px) {
   [data-experience] .xp-live .xp-name,
-  [data-experience] .xp-live-sep {
+  [data-experience] .xp-live-sep,
+  [data-experience] .xp-typing-name,
+  [data-experience] .xp-perch-face,
+  [data-experience] .xp-perch > .xp-here:not(:last-child) {
     display: none;
   }
 }
@@ -1591,7 +1717,10 @@ button.term-link {
 @media (prefers-reduced-motion: reduce) {
   [data-experience] .xp-granted[data-fresh] :is(.xp-seal, .xp-mini),
   [data-experience] .xp-granted[data-fresh]::after,
-  [data-experience] .xp-live {
+  [data-experience] .xp-live,
+  [data-experience] .xp-typing,
+  [data-experience] .xp-bar {
     animation: none;
+    transition: none;
   }
 }

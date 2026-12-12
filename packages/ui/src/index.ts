@@ -3,7 +3,16 @@ export { Badge, badgeVariants, type BadgeProps } from './components/ui/Badge.tsx
 export { Card, CardContent, CardHeader, CardTitle } from './components/ui/Card.tsx'
 export { Input } from './components/ui/Input.tsx'
 export { Textarea } from './components/ui/Textarea.tsx'
-export { OptionSelect, Select, SelectContent, SelectItem, SelectItemText, SelectTrigger, SelectValue, type OptionSelectProps } from './components/ui/Select.tsx'
+export {
+  OptionSelect,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemText,
+  SelectTrigger,
+  SelectValue,
+  type OptionSelectProps,
+} from './components/ui/Select.tsx'
 export {
   AlertDialog,
   AlertDialogClose,
@@ -12,7 +21,16 @@ export {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from './components/ui/AlertDialog.tsx'
-export { ContextMenu, ContextMenuContent, ContextMenuTrigger, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from './components/ui/Menu.tsx'
+export {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuTrigger,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+} from './components/ui/Menu.tsx'
 export { Popover, PopoverContent, PopoverTrigger } from './components/ui/Popover.tsx'
 export { Dialog, DialogBody, DialogClose, DialogContent, DialogHeader, DialogRow } from './components/ui/Dialog.tsx'
 export { Tip, TooltipContent, TooltipProvider } from './components/ui/Tooltip.tsx'
@@ -44,8 +62,18 @@ export {
 export { type TranscriptLane } from './components/agent/TranscriptRows.tsx'
 export { SpeakerProvider } from './components/terminal/peer-names.tsx'
 export { PersonFace, ViewerFaces } from './components/agent/PersonFace.tsx'
+export { LivePresence, useRowReactions } from './components/agent/Presence.tsx'
 export { cardViewers, peopleOf, type CardViewers, type HostPerson } from './lib/viewers.ts'
-export { LiveBar, SpeakerFace, SpeakerName, useCast, useExperienceLane, useLiveStatus, type Cast, type Speaker } from './components/agent/experience.tsx'
+export {
+  LiveBar,
+  SpeakerFace,
+  SpeakerName,
+  useCast,
+  useExperienceLane,
+  useLiveStatus,
+  type Cast,
+  type Speaker,
+} from './components/agent/experience.tsx'
 export { agentHue, personHue } from './lib/identity-hue.ts'
 export { TerminalSurface, type TerminalSurfaceProps } from './components/terminal/surface.tsx'
 export { TerminalPermissionPrompt, type TerminalPermissionPromptProps } from './components/terminal/PermissionPrompt.tsx'
@@ -72,7 +100,12 @@ export { ContextDialog, ContextPanel, type ContextDialogProps, type ContextPanel
 export { UsageDialog, type UsageDialogProps } from './components/agent/UsageDialog.tsx'
 export { GoalDialog, type GoalDialogProps } from './components/agent/GoalDialog.tsx'
 export { UsageMeters } from './components/agent/UsageMeters.tsx'
-export { SessionInfoDialog, SessionInfoPanel, type SessionInfoDialogProps, type SessionInfoPanelProps } from './components/agent/SessionInfoDialog.tsx'
+export {
+  SessionInfoDialog,
+  SessionInfoPanel,
+  type SessionInfoDialogProps,
+  type SessionInfoPanelProps,
+} from './components/agent/SessionInfoDialog.tsx'
 export {
   McpDialog,
   McpPanel,
@@ -86,14 +119,28 @@ export {
 } from './components/agent/McpDialog.tsx'
 export { SessionBrowser, SessionSearch, rowShapeClass, type SessionBrowserProps } from './components/agent/SessionBrowser.tsx'
 export { UNPAIRED_GATEWAYS, teamDropRefusal, teamMoveLead, type MeshLinks, type TeamMove } from './lib/team-drop.ts'
-export { SessionFilters, SessionFiltersButton, type SessionFiltersButtonProps, type SessionFiltersProps } from './components/agent/SessionFilters.tsx'
+export {
+  SessionFilters,
+  SessionFiltersButton,
+  type SessionFiltersButtonProps,
+  type SessionFiltersProps,
+} from './components/agent/SessionFilters.tsx'
 export { WorktreeChip } from './components/worktree/WorktreeChip.tsx'
 export { WorktreeList, type WorktreeListProps } from './components/worktree/WorktreeList.tsx'
 export { WorktreeRollout, type WorktreeRolloutProps, type WorktreeSource } from './components/worktree/WorktreeRollout.tsx'
 export { SessionItem, type SelectModifiers, type SessionItemProps } from './components/agent/SessionItem.tsx'
 export { AgentAvatar, AgentHeading, type AgentAvatarProps, type AgentHeadingProps } from './components/agent/AgentAvatar.tsx'
 export { AvatarDialog, FaceView, type AvatarDialogProps, type FaceViewProps } from './components/agent/AvatarDialog.tsx'
-export { CONTEXT_CAUTION, CONTEXT_CRITICAL, contextWarning, faceProjectOf, faceHtml, faceStateOf, faceSvg, faceThemeDeclarations } from './lib/face-svg.ts'
+export {
+  CONTEXT_CAUTION,
+  CONTEXT_CRITICAL,
+  contextWarning,
+  faceProjectOf,
+  faceHtml,
+  faceStateOf,
+  faceSvg,
+  faceThemeDeclarations,
+} from './lib/face-svg.ts'
 export { AccountConnectDialog, type AccountConnectDialogProps } from './components/agent/AccountConnectDialog.tsx'
 export { SessionStatusIcon } from './components/agent/SessionStatusIcon.tsx'
 export { EngineIcon, engineMark, vendorMarkClass, vendorTextClass } from './components/agent/EngineIcon.tsx'

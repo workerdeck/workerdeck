@@ -193,6 +193,8 @@ body.vscode-high-contrast-light [data-experience] {
   --xp-l: 0.32;
   --xp-c: 0.15;
   --xp-face-a: 0;
+  --xp-bar-lo: 0.4;
+  --xp-bar-hi: 0.75;
 }
 body.vscode-high-contrast [data-experience] .xp-initial {
   box-shadow: inset 0 0 0 1px oklch(var(--xp-l) var(--xp-c) var(--h, 250));
@@ -215,8 +217,11 @@ body.vscode-reduce-motion .xp-bit {
 }
 body.vscode-reduce-motion [data-experience] .xp-granted[data-fresh] :is(.xp-seal, .xp-mini),
 body.vscode-reduce-motion [data-experience] .xp-granted[data-fresh]::after,
-body.vscode-reduce-motion [data-experience] .xp-live {
+body.vscode-reduce-motion [data-experience] .xp-live,
+body.vscode-reduce-motion [data-experience] .xp-typing,
+body.vscode-reduce-motion [data-experience] .xp-bar {
   animation: none;
+  transition: none;
 }
 body.vscode-reduce-motion [data-terminal] .term-shimmer {
   animation: none;

@@ -1,0 +1,183 @@
+import { useMemo, useRef, type CSSProperties, type ReactNode } from 'react'
+import {
+  REACTION_EMOJI,
+  type Person,
+  type Reaction,
+  type ReactionEmoji,
+  type ReactionTarget,
+  type TypingSample,
+} from '@workerdeck/protocol'
+import type { UsePresenceResult } from '@workerdeck/react'
+import { PersonFace } from './PersonFace.tsx'
+import {
+  liveBarViewers,
+  reactionGroups,
+  reactionIndex,
+  reactionKey,
+  REACTION_FACES,
+  rowReactionTargets,
+  typingBarCh,
+  typists,
+  type ReactionGroup,
+} from './presence-view.ts'
+import type { TranscriptRow } from './transcript-rows.ts'
+
+const FACE_PX = 18
+const MINI_PX = 14
+const GLYPHS: Record<ReactionEmoji, string> = { heart: '♥', thumbs_up: '👍', laugh: '😄', celebrate: '🎉' }
+const LABELS: Record<ReactionEmoji, string> = { heart: 'Heart', thumbs_up: 'Thumbs up', laugh: 'Laugh', celebrate: 'Celebrate' }
+
+type SetReaction = NonNullable<UsePresenceResult['setReaction']>
+
+function hueStyle(hue: number, more?: CSSProperties): CSSProperties {
+  return { '--h': hue, ...more } as CSSProperties
+}
+
+// The live bar's right side: who is typing (a length bar, never words), who is here, and how many.
+export function LivePresence({
+  viewers,
+  typing,
+  selfKey,
+}: {
+  viewers: readonly Person[]
+  typing: readonly TypingSample[]
+  selfKey?: string
+}) {
+  const shown = liveBarViewers(viewers)
+  const writing = typists(viewers, typing, selfKey)
+  return (
+    <>
+      {writing.map(({ person, length }) => (
+        <span key={person.key} className="xp-typing" style={hueStyle(person.hue)} title={`${person.name} is typing`}>
+          <span className="xp-typing-name">{person.name}</span>
+          <span className="xp-bar" style={{ width: `${typingBarCh(length)}ch` }} />
+        </span>
+      ))}
+      <span className="xp-perch" data-slot="viewers">
+        {shown.faces.map((person) => (
+          <span
+            key={person.key}
+            className="xp-perch-face"
+            data-typing={writing.some((typist) => typist.person.key === person.key) || undefined}
+            style={hueStyle(person.hue)}
+          >
+            <PersonFace person={person} size={FACE_PX} />
+          </span>
+        ))}
+        {shown.more > 0 ? <span className="xp-here">+{shown.more}</span> : null}
+        <span className="xp-here">{shown.count} here</span>
+      </span>
+    </>
+  )
+}
+
+function names(people: readonly Person[]): string {
+  return people.map((person) => person.name).join(', ')
+}
+
+function Chip({ group, onToggle }: { group: ReactionGroup; onToggle?: () => void }) {
+  const extra = group.people.length - REACTION_FACES
+  return (
+    <button
+      type="button"
+      className="xp-react"
+      data-mine={group.mine || undefined}
+      disabled={!onToggle}
+      aria-pressed={group.mine}
+      aria-label={`${LABELS[group.emoji]}: ${names(group.people)}`}
+      title={names(group.people)}
+      onClick={onToggle}
+    >
+      <span className="xp-react-glyph" data-emoji={group.emoji}>
+        {GLYPHS[group.emoji]}
+      </span>
+      {group.people.slice(0, REACTION_FACES).map((person) => (
+        <PersonFace key={person.key} person={person} size={MINI_PX} />
+      ))}
+      {extra > 0 ? <span className="xp-here">+{extra}</span> : null}
+    </button>
+  )
+}
+
+function RowReactions({
+  targets,
+  index,
+  selfKey,
+  setReaction,
+}: {
+  targets: readonly ReactionTarget[]
+  index: ReadonlyMap<string, Reaction[]>
+  selfKey?: string
+  setReaction?: SetReaction
+}) {
+  const pending = useRef(new Set<string>())
+  const toggle = (target: ReactionTarget, emoji: ReactionEmoji, present: boolean) => {
+    const key = `${reactionKey(target)}\u0000${emoji}`
+    if (!setReaction || pending.current.has(key)) {
+      return
+    }
+    pending.current.add(key)
+    setReaction({ ...target, emoji, present })
+      .catch(() => undefined)
+      .finally(() => pending.current.delete(key))
+  }
+  const marked = targets.map((target) => ({ target, groups: reactionGroups(index.get(reactionKey(target)) ?? [], selfKey) }))
+  const own = marked.at(-1)!
+  return (
+    <span className="xp-reactions" data-slot="reactions">
+      {marked.flatMap(({ target, groups }) =>
+        groups.map((group) => (
+          <Chip
+            key={`${target.id}:${group.emoji}`}
+            group={group}
+            onToggle={setReaction ? () => toggle(target, group.emoji, !group.mine) : undefined}
+          />
+        )),
+      )}
+      {setReaction ? (
+        <span className="xp-react-add" role="group" aria-label="React">
+          {REACTION_EMOJI.map((emoji) => {
+            const mine = own.groups.some((group) => group.emoji === emoji && group.mine)
+            return (
+              <button
+                key={emoji}
+                type="button"
+                className="xp-react-pick"
+                data-mine={mine || undefined}
+                aria-pressed={mine}
+                aria-label={LABELS[emoji]}
+                title={LABELS[emoji]}
+                onClick={() => toggle(own.target, emoji, !mine)}
+              >
+                <span className="xp-react-glyph" data-emoji={emoji}>
+                  {GLYPHS[emoji]}
+                </span>
+              </button>
+            )
+          })}
+        </span>
+      ) : null}
+    </span>
+  )
+}
+
+// The lane footer's second half: the marks under a row, and the picker a writable attach gets on hover.
+export function useRowReactions({
+  reactions,
+  selfKey,
+  setReaction,
+}: Pick<UsePresenceResult, 'reactions' | 'selfKey' | 'setReaction'>): ((row: TranscriptRow) => ReactNode) | undefined {
+  return useMemo(() => {
+    if (!setReaction && reactions.length === 0) {
+      return undefined
+    }
+    const index = reactionIndex(reactions)
+    return (row: TranscriptRow) => {
+      const targets = rowReactionTargets(row)
+      if (targets.length === 0 || (!setReaction && !targets.some((target) => index.has(reactionKey(target))))) {
+        return null
+      }
+      return <RowReactions targets={targets} index={index} selfKey={selfKey} setReaction={setReaction} />
+    }
+  }, [reactions, selfKey, setReaction])
+}

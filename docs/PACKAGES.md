@@ -2464,6 +2464,22 @@ of the layer (`styles/terminal.css` § Experience), and wires:
   stale `info.activity` never comes back. With `experience` off the panel hands these hooks no handle: no
   subscription, no extra render. The bar draws nothing while idle. Its `right` slot and
   the lane's `footer` are the seams presence and reactions build on.
+- **Presence** (`components/agent/Presence.tsx`, the pure rules in `presence-view.ts`): the panel calls
+  `usePresence(handle, presenceFocused)` once and draws from its result, nothing else reads the handle. The live
+  bar's `right` slot gets `LivePresence` only when somebody other than this viewer is here (`hasCompany`): a viewer
+  alone draws nothing, though the count itself includes them ("N here"). Up to four faces (`PersonFace`), then `+N`;
+  under 400px the faces go and the count stays. Typing is one bar per other person, its width a step function of the
+  draft length (`typingBarCh`), never word shapes; this viewer's own draft and a sample without a face are not drawn,
+  and a typing face wears a ring in its hue. The hook expires samples, so the ui runs no timer.
+- **Reactions** ride the lane's `footer`, after "Approved by" (`useExperienceLane`'s third argument,
+  `useRowReactions`). A row's targets are its real top-level items (`rowReactionTargets`): a user prompt, a finished
+  assistant text, a tool call; a folded run names its children, a Task only its own call. Streaming, queued, nested
+  and fallback-id rows (`user-<seq>`, `text-<seq>`) have none. Marks group per emoji in `REACTION_EMOJI` order with
+  the reacting faces; a click toggles this viewer's own. The picker is absolutely placed in the footer, shown on row
+  hover or keyboard focus, so a row without marks keeps its height (the transcript is virtualized; a hover must never
+  resize a row). Without `setReaction` (a past conversation, an engine without stable ids) the marks are read-only
+  and rows without marks get no footer. A failed write is dropped silently: the next snapshot is the truth, and a
+  second click on the same mark is ignored while the first is in flight.
 
 ## `packages/web`
 

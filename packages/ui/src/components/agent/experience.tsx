@@ -267,7 +267,7 @@ function footerOf(row: TranscriptRow | undefined, cast: Cast, fresh: FreshApprov
   return answered.length ? answered.map((call) => <Granted key={call.id} item={call} cast={cast} fresh={fresh} />) : null
 }
 
-export function useExperienceLane(cast: Cast, fresh: FreshApprovals): TranscriptLane {
+export function useExperienceLane(cast: Cast, fresh: FreshApprovals, rowExtra?: (row: TranscriptRow) => ReactNode): TranscriptLane {
   const freshCount = fresh.at.size
   return useMemo(
     () => ({
@@ -279,14 +279,23 @@ export function useExperienceLane(cast: Cast, fresh: FreshApprovals): Transcript
         const speaker = headingSpeaker(rows, index, cast)
         return speaker ? <Heading speaker={speaker} cast={cast} /> : null
       },
-      footer: (rows, index) => footerOf(rows[index], cast, fresh),
+      footer: (rows, index) => {
+        const granted = footerOf(rows[index], cast, fresh)
+        const extra = rows[index] ? rowExtra?.(rows[index]) : null
+        return granted || extra ? (
+          <>
+            {granted}
+            {extra}
+          </>
+        ) : null
+      },
       band: (rows, index) => {
         const speaker = speakerOf(rows[index], cast)
         return speaker?.kind === 'person' ? hueOf(speaker, cast) : undefined
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a new fresh approval must redraw its footer
-    [cast, fresh, freshCount],
+    [cast, fresh, freshCount, rowExtra],
   )
 }
 

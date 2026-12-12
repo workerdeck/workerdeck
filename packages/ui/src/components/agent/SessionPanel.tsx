@@ -87,6 +87,8 @@ import { StatusBar } from './StatusBar.tsx'
 import { Transcript } from './Transcript.tsx'
 import { SpeakerProvider } from '../terminal/peer-names.tsx'
 import { TerminalSurface } from '../terminal/surface.tsx'
+import { LivePresence, useRowReactions } from './Presence.tsx'
+import { hasCompany } from './presence-view.ts'
 import { LiveBar, useAgentNameRenderer, useCast, useExperienceLane, useFreshApprovals, useLiveStatus } from './experience.tsx'
 import { useToolResultImages } from './tool-result-image.tsx'
 import { ImageViewerProvider } from './image-viewer.tsx'
@@ -368,10 +370,12 @@ export function SessionPanel({
   const leadRow = sessionId === undefined ? undefined : peerRows?.[sessionId]
   const cast = useCast({ sessionId, session: state.session, peerRows, you })
   const freshApprovals = useFreshApprovals(experience ? handle : undefined, state.session, state.pendingApprovals)
-  const lane = useExperienceLane(cast, freshApprovals)
   const agentName = useAgentNameRenderer(cast)
   const liveStatus = useLiveStatus(state, leadRow?.info ?? state.session, experience ? handle : undefined)
   const presence = usePresence(handle, experience ? presenceFocused : undefined)
+  const rowReactions = useRowReactions(presence)
+  const lane = useExperienceLane(cast, freshApprovals, rowReactions)
+  const company = hasCompany(presence.viewers, presence.selfKey)
   const askedAt = useCallback(
     (toolUseId: string) => {
       const call = state.items.find((item) => item.kind === 'tool_call' && item.id === toolUseId)
@@ -788,7 +792,13 @@ export function SessionPanel({
             <>
               {experience ? (
                 <TerminalSurface {...cell} affordances={false}>
-                  <LiveBar status={liveStatus} cast={cast} />
+                  <LiveBar
+                    status={liveStatus}
+                    cast={cast}
+                    right={
+                      company ? <LivePresence viewers={presence.viewers} typing={presence.typing} selfKey={presence.selfKey} /> : undefined
+                    }
+                  />
                 </TerminalSurface>
               ) : null}
               <Composer
