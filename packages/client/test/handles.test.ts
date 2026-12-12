@@ -236,6 +236,60 @@ describe('SessionHandle framing', () => {
     handle.detach()
   })
 
+  it('pins reaction writes to the attached generation, orders snapshots and drops stale responses after reconnect', async () => {
+    const change = { kind: 'user', id: 'u', emoji: 'heart', present: true } as const
+    const hello = { type: 'attached', session: { conversation: 2 }, presence: { selfKey: 'me', reactions: true } }
+    const frame = { type: 'reactions', conversation: 2, revision: 3, items: [] }
+    const replies: ((value: Response) => void)[] = []
+    const fetchImpl = vi.fn((_url: unknown, _init?: RequestInit) => new Promise<Response>((resolve) => replies.push(resolve)))
+    const client = makeClient(fetchImpl)
+    const handle = client.attach('s1')
+    const seen = vi.fn()
+    handle.on('reactions', seen)
+    settle()
+    latest().accept()
+    latest().deliver({ ...hello, presence: { selfKey: 'me' } })
+    await expect(handle.setReaction(change)).rejects.toThrow('unavailable')
+    expect(fetchImpl).not.toHaveBeenCalled()
+    latest().deliver(hello)
+    client.noteConversation('s1', 3)
+    const write = handle.setReaction(change)
+    expect(fetchImpl.mock.calls[0]).toMatchObject([
+      'http://host/v1/sessions/s1/reactions',
+      { method: 'PUT', headers: { 'x-workerdeck-generation': '2' }, body: JSON.stringify({ ...change, expectedSelfKey: 'me' }) },
+    ])
+    latest().deliver(frame)
+    latest().deliver({ ...frame, revision: 2 })
+    latest().deliver({ ...frame, conversation: 3, revision: 10 })
+    replies[0]!(Response.json({ ...frame, revision: 1 }))
+    await write
+    expect(seen).toHaveBeenCalledExactlyOnceWith(frame)
+    expect(handle.lastSeq).toBe(0)
+    const pending = handle.setReaction(change)
+    latest().drop()
+    expect(handle.reactions).toBeUndefined()
+    handle.reconnectNow()
+    latest().accept()
+    latest().deliver(hello)
+    replies[1]!(Response.json({ ...frame, revision: 4 }))
+    await pending
+    expect(handle.reactions).toBeUndefined()
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+    expect(latest().sent).toEqual([])
+    handle.detach()
+  })
+  it('shows past reactions without enabling writes', async () => {
+    const handle = makeClient().attach('s1', { conversation: 1 })
+    settle()
+    latest().accept()
+    const reactions = { type: 'reactions', conversation: 1, revision: 2, items: [] }
+    latest().deliver({ type: 'attached', session: { conversation: 1 }, presence: { selfKey: 'me', reactions: true }, reactions })
+    latest().deliver({ type: 'event', event: { type: 'session_closed', seq: 1 } })
+    expect(handle.reactions).toEqual(reactions)
+    expect(handle.canReact).toBe(false)
+    await expect(handle.setReaction({ kind: 'user', id: 'u', emoji: 'laugh', present: true })).rejects.toThrow('unavailable')
+    handle.detach()
+  })
   it('negotiates presence per attach and never replays focus or typing', () => {
     const handle = makeClient().attach('s1')
     settle()

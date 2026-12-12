@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ENGINE_CAPABILITIES } from '@workerdeck/protocol'
+import { reactionTargets, ENGINE_CAPABILITIES } from '@workerdeck/protocol'
 import type { SessionEvent, SessionEventBody, SessionInfo } from '@workerdeck/protocol'
 import { applyEvent, initialTranscriptState, seedFromSessionInfo, type TranscriptState } from '../src/lib/transcript.ts'
 
@@ -13,6 +13,40 @@ function run(state: TranscriptState, bodies: SessionEventBody[]): TranscriptStat
 }
 
 describe('transcript reducer', () => {
+  it('uses only stable top-level rows as reaction targets', () => {
+    const user = { type: 'user_message', message: { role: 'user', content: 'hi' }, parentToolUseId: null, uuid: 'u' } as const
+    const assistant: SessionEventBody = {
+      type: 'assistant_message',
+      message: {
+        role: 'assistant',
+        content: [
+          { type: 'thinking', thinking: 'wait' },
+          { type: 'text', text: 'done' },
+          { type: 'tool_use', id: 't', name: 'foo', input: {} },
+        ],
+      },
+      parentToolUseId: null,
+      uuid: 'a',
+    }
+    const rows = run(initialTranscriptState, [user, assistant])
+      .items.filter((item) => item.kind !== 'thinking')
+      .map(({ kind, id }) => ({ kind, id }))
+    expect([user, assistant].flatMap(reactionTargets)).toEqual(rows)
+    expect(rows).toEqual([
+      { kind: 'user', id: 'u' },
+      { kind: 'assistant_text', id: 'a-1' },
+      { kind: 'tool_call', id: 't' },
+    ])
+    const excluded: SessionEventBody[] = [
+      { ...user, synthetic: true },
+      { ...user, uuid: undefined },
+      { ...user, uuid: 'u'.repeat(257) },
+      { ...user, message: { role: 'user', content: '<local-command-stdout>output</local-command-stdout>' } },
+      { ...assistant, parentToolUseId: 'nested' },
+      { type: 'stream_delta', event: { type: 'content_block_delta' }, uuid: 'd', parentToolUseId: null },
+    ]
+    expect(excluded.flatMap(reactionTargets)).toEqual([])
+  })
   it('builds a transcript from a full turn', () => {
     seq = 0
     const state = run(initialTranscriptState, [

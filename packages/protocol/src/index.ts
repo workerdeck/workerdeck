@@ -1,3 +1,4 @@
+import type { ReactionsFrame } from './reactions.ts'
 import type { Person, PresenceCommand, PresenceFrame } from './presence.ts'
 import type { MessageAuthor } from './authors.ts'
 import type { AgentConfig, AgentRef, SessionAgentRequest } from './agents.ts'
@@ -501,12 +502,14 @@ export type AttachedFrame = {
   // older gateway omits it, which is the same thing as having no overrides.
   pricingOverrides?: PricingOverrides
   you?: MessageAuthor
-  presence?: { selfKey: string }
+  presence?: { selfKey: string; reactions?: true }
+  reactions?: ReactionsFrame
 }
 
 export type ServerFrame =
   | AttachedFrame
   | PresenceFrame
+  | ReactionsFrame
   | { type: 'event'; event: SessionEvent }
   | { type: 'shell_attached'; shellId: string; shell: ShellInfo; cols: number; rows: number; scrollback: string }
   | { type: 'shell_output'; shellId: string; data: string }
@@ -1466,6 +1469,7 @@ export type QueueStatsResponse = { stats: QueueStats }
 export * from './accounts.ts'
 export * from './authors.ts'
 export * from './presence.ts'
+export * from './reactions.ts'
 export * from './agents.ts'
 export * from './faces.ts'
 export * from './checklist.ts'

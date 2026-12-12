@@ -1,38 +1,43 @@
-import type { PresenceFrame } from '@workerdeck/protocol'
+import type { PresenceFrame, ReactionsFrame } from '@workerdeck/protocol'
 
-type Transport = { buffered: () => number; limit: number; send: (frame: PresenceFrame) => void; close: () => void }
+type Snapshot = PresenceFrame | ReactionsFrame
+type Transport = { buffered: () => number; limit: number; send: (frame: Snapshot) => void; close: () => void }
 
 export class SnapshotSender {
   #transport: Transport
-  #pending?: () => PresenceFrame
+  #pending = new Map<Snapshot['type'], () => Snapshot>()
   #timer?: ReturnType<typeof setTimeout>
   #drained = false
   #disposed = false
+
   constructor(transport: Transport) {
     this.#transport = transport
   }
-  offer(frame: PresenceFrame, refresh: () => PresenceFrame): void {
+
+  offer(frame: Snapshot, refresh: () => Snapshot = () => frame): void {
     if (this.#disposed) {
       return
     }
-    if (frame.ended) {
+    if (frame.type === 'presence' && frame.ended) {
       this.dispose()
       this.#transport.send(frame)
       return
     }
-    this.#pending = refresh
+    this.#pending.set(frame.type, refresh)
     if (!this.#timer) {
       this.#flush(frame)
     }
   }
+
   dispose(): void {
     this.#disposed = true
     clearTimeout(this.#timer)
-    this.#pending = undefined
+    this.#pending.clear()
   }
-  #flush(frame?: PresenceFrame): void {
+
+  #flush(frame?: Snapshot): void {
     this.#timer = undefined
-    if (!this.#pending) {
+    if (!this.#pending.size) {
       return
     }
     const buffered = this.#transport.buffered()
@@ -47,8 +52,9 @@ export class SnapshotSender {
       return
     }
     this.#drained = true
-    const current = frame ?? this.#pending()
-    this.#pending = undefined
-    this.#transport.send(current)
+    for (const [type, refresh] of this.#pending) {
+      this.#transport.send(frame?.type === type ? frame : refresh())
+    }
+    this.#pending.clear()
   }
 }

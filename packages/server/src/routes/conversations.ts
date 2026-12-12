@@ -12,6 +12,7 @@ import type {
 import type { ServerContext } from '../context.ts'
 import { fail, json, readJsonBody, requireMethod } from '../lib/http.ts'
 import type { AuthContext } from '../services/auth.ts'
+import { historyReactions } from '../services/reactions.ts'
 import type { CutGuard } from '../services/conversation-cuts.ts'
 import type { ConversationEntry, SessionRecord } from '../services/session-records.ts'
 import { settingsOf } from './named-sessions.ts'
@@ -96,7 +97,9 @@ export async function handleConversations(
       fail(502, 'this conversation could not be read from the engine store; try again')
     }
     const info = entryInfo(id, entry)
+    res.setHeader('cache-control', 'private, no-store')
     json(res, 200, {
+      reactions: auth.person && historyReactions(ctx.presence, entry, history.events),
       info: shownEntryInfo(ctx, history.transcript ? { ...info, transcript: history.transcript } : info),
       events: history.events,
     })

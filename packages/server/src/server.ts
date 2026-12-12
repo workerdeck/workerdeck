@@ -45,6 +45,7 @@ import { EngineSleepTimers } from './services/engine-sleep.ts'
 import { ContextResetService } from './services/context-resets.ts'
 import { GoalService } from './services/goals.ts'
 import { LeadAgentService } from './services/lead-agents.ts'
+import { Reactions } from './services/reactions.ts'
 import { Presence } from './services/presence.ts'
 import { AttachedClients } from './services/attached-clients.ts'
 import { PromptAcks } from './services/prompt-acks.ts'
@@ -247,12 +248,14 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
   // Built first because everything else holds it. The watchers it attaches read the later-built services only when
   // a runner registers, which no code path does before this function returns.
   const presence = new Presence()
+  const reactions = new Reactions(records, presence)
   const registry = new SessionRegistry({
     // Every watcher here hands back its detach, and the registry runs them when the runner leaves (evict,
     // replace on wake), so a runner that leaves stops delivering webhooks and pushes.
     onRegister: (runner) => {
       const detachers = [
         () => presence.clear(runner.id),
+        () => reactions.clear(runner),
         notifier.watch(runner),
         producedFiles.watch(runner),
         profileUsage.watch(runner),
@@ -443,6 +446,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     mesh,
     attached,
     presence,
+    reactions,
     promptAcks: new PromptAcks(),
     projects,
     projectArchive,
@@ -618,7 +622,10 @@ function answerCors(req: IncomingMessage, res: ServerResponse, corsOrigins: Set<
     return true
   }
   res.setHeader('access-control-allow-methods', 'GET, HEAD, POST, PATCH, PUT, DELETE')
-  res.setHeader('access-control-allow-headers', 'authorization, content-type, x-workerdeck-key')
+  res.setHeader(
+    'access-control-allow-headers',
+    'authorization, content-type, x-workerdeck-key, x-workerdeck-person, x-workerdeck-generation',
+  )
   res.setHeader('access-control-max-age', '600')
   // Chrome's Private Network Access: a public page reaching a private address (a tailnet, a LAN) preflights for this explicitly.
   if (req.headers['access-control-request-private-network'] === 'true') {

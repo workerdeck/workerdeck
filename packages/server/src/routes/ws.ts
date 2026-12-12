@@ -8,6 +8,7 @@ import {
   PROTOCOL_VERSION,
   SHELL_COMMAND_MAX,
   type ClientFrame,
+  type ReactionsFrame,
   type ServerFrame,
   type SessionEvent,
   type SessionInfo,
@@ -16,6 +17,7 @@ import type { ServerContext } from '../context.ts'
 import type { AuthContext } from '../services/auth.ts'
 import { editSettings } from './named-sessions.ts'
 import { bypassDisabled, permissionDecision, refuseJobInput, refusePermissionMode, withAuthor } from '../lib/permissions.ts'
+import { supportsReactions } from '../services/reactions.ts'
 import { SnapshotSender } from './snapshot-sender.ts'
 import { attribute } from '../services/people.ts'
 import { engineOf } from '../lib/profile-env.ts'
@@ -73,19 +75,36 @@ export function attachClient(ctx: ServerContext, ws: WebSocket, runner: Runner, 
     limit: SESSION_SOCKET_BUFFERED_MAX,
     close: () => ws.close(SESSION_SOCKET_BACKPRESSURE_CODE, 'backpressure'),
     send: (frame) => {
-      if (frame.ended || (client.open() && ctx.registry.get(runner.id) === runner && ctx.auth.canSee(access.auth, runner.info()))) {
+      if (
+        (frame.type === 'presence' && frame.ended) ||
+        (client.open() && ctx.registry.get(runner.id) === runner && ctx.auth.canSee(access.auth, runner.info()))
+      ) {
         send(frame)
       }
     },
   })
-  const presence = person && ctx.presence.bind(runner.id, conversation, person, (frame, refresh) => snapshots.offer(frame, refresh))
+  const reactions = supportsReactions(runner.info())
+  const subscribe = () =>
+    ctx.reactions.channel(runner, conversation).subscribe(
+      (frame) => snapshots.offer(frame),
+      () => send({ type: 'protocol_error', message: 'reactions unavailable' }),
+    )
+  const presence =
+    person &&
+    ctx.presence.bind(
+      runner.id,
+      conversation,
+      person,
+      (frame, refresh) => snapshots.offer(frame, refresh),
+      reactions ? subscribe : undefined,
+    )
   const leavePresence = () => {
     snapshots.dispose()
     presence?.leave()
   }
   send({
     type: 'attached',
-    ...(person ? { presence: { selfKey: person.key } } : {}),
+    ...(person ? { presence: { selfKey: person.key, ...(reactions ? { reactions: true as const } : {}) } } : {}),
     protocolVersion: PROTOCOL_VERSION,
     session: ctx.projects.withProject(runner.info()),
     replayingFrom: afterSeq,
@@ -243,6 +262,7 @@ export function attachPast(
   info: SessionInfo,
   events: readonly SessionEvent[] | undefined,
   req: IncomingMessage,
+  reactions?: ReactionsFrame,
 ): void {
   const url = new URL(req.url ?? '/', 'http://internal')
   const afterSeq = Number(url.searchParams.get('afterSeq') ?? '0') || 0
@@ -257,6 +277,7 @@ export function attachPast(
     type: 'attached',
     protocolVersion: PROTOCOL_VERSION,
     session: shownEntryInfo(ctx, info),
+    reactions,
     replayingFrom: afterSeq,
   })
   if (!events) {

@@ -59,12 +59,14 @@ export class Presence {
     this.#rooms.delete(id)
   }
 
-  bind(id: string, conversation: number, person: Person, send: Subscriber['send']) {
+  bind(id: string, conversation: number, person: Person, send: Subscriber['send'], subscribe?: () => () => void) {
     const socket: Subscriber = {
       person,
       send,
       retire: () => {
         detached = true
+        unsubscribe?.()
+        unsubscribe = undefined
       },
       joined: 0,
       viewingUntil: 0,
@@ -72,13 +74,14 @@ export class Presence {
       length: 0,
     }
     let room: Room | undefined
+    let unsubscribe: (() => void) | undefined
     let detached = false
     let focusWindow = 0
     let focusCount = 0
     let nextTyping = 0
 
     const leave = () => {
-      detached = true
+      socket.retire()
       if (room?.subscribers.delete(socket)) {
         if (room.subscribers.size === 0 && room === this.#rooms.get(id)) {
           this.clear(id)
@@ -110,6 +113,7 @@ export class Presence {
           room = existing ?? new Room(conversation)
           this.#rooms.set(id, room)
           room.subscribers.add(socket)
+          unsubscribe = subscribe?.()
         }
         if (now >= focusWindow) {
           focusWindow = now + 1000

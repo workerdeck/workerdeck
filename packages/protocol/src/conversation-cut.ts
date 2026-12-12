@@ -1,3 +1,4 @@
+import type { ReactionsFrame } from './reactions.ts'
 import type { ProfileEngine, SessionEvent, SessionInfo, SessionSettings } from './index.ts'
 
 export const GENERATION_HEADER = 'x-workerdeck-generation'
@@ -37,7 +38,7 @@ export type ConversationsResponse = {
   settings?: SessionSettings
 }
 
-export type ConversationHistoryResponse = { info: SessionInfo; events: SessionEvent[] }
+export type ConversationHistoryResponse = { info: SessionInfo; events: SessionEvent[]; reactions?: ReactionsFrame }
 
 // `DELETE /sessions/:id/conversations/:n` (operator): the gateway's copy is forgotten, n stays, the engine store is untouched.
 export type EraseConversationResponse = { erased: ConversationSummary }

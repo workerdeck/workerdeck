@@ -4,6 +4,8 @@ import {
   PRESENCE_RENEW_MS,
   TYPING_INTERVAL_MS,
   TYPING_LENGTH_MAX,
+  type ReactionChange,
+  type Reaction,
   type Person,
   type PresenceFrame,
   type TypingSample,
@@ -11,12 +13,14 @@ import {
 
 export type UsePresenceResult = {
   selfKey?: string
+  reactions: Reaction[]
+  setReaction?: (change: ReactionChange) => Promise<void>
   viewers: Person[]
   typing: TypingSample[]
   draftChanged: (length: number) => void
 }
 
-type Snapshot = { handle: SessionHandle; selfKey?: string; frame?: PresenceFrame }
+type Snapshot = { reactions?: Reaction[]; canReact?: boolean; handle: SessionHandle; selfKey?: string; frame?: PresenceFrame }
 
 export function usePresence(handle: SessionHandle | undefined, focused: boolean | undefined): UsePresenceResult {
   const [state, setState] = useState<Snapshot>()
@@ -29,6 +33,11 @@ export function usePresence(handle: SessionHandle | undefined, focused: boolean 
       setState(undefined)
       return
     }
+    const readReactions = () => ({ canReact: participating.canReact, reactions: participating.reactions?.items })
+    const offReactions = participating.on('reactions', () => {
+      const updates = readReactions()
+      setState((previous) => (previous?.handle === participating ? { ...previous, ...updates } : previous))
+    })
     let expiry: ReturnType<typeof setTimeout> | undefined
     const display = (frame?: PresenceFrame) => {
       clearTimeout(expiry)
@@ -36,7 +45,7 @@ export function usePresence(handle: SessionHandle | undefined, focused: boolean 
       const update = () => {
         const elapsed = performance.now() - received
         const typing = frame?.typing.filter((item) => item.ttlMs > elapsed) ?? []
-        setState({ handle: participating, selfKey: participating.presenceKey, frame: frame && { ...frame, typing } })
+        setState({ ...readReactions(), handle: participating, selfKey: participating.presenceKey, frame: frame && { ...frame, typing } })
         if (typing.length) {
           expiry = setTimeout(update, Math.ceil(Math.min(...typing.map((item) => item.ttlMs)) - elapsed))
         }
@@ -49,6 +58,7 @@ export function usePresence(handle: SessionHandle | undefined, focused: boolean 
     const offConnection = participating.on('connectionChange', () => display())
     display(participating.presence)
     return () => {
+      offReactions()
       offEnded()
       offFrame()
       offAttach()
@@ -103,5 +113,13 @@ export function usePresence(handle: SessionHandle | undefined, focused: boolean 
       participating.setViewing(false)
     }
   }, [participating, selfKey, focused])
-  return { selfKey, viewers: snapshot?.frame?.viewers ?? [], typing: snapshot?.frame?.typing ?? [], draftChanged }
+  const setReaction = useCallback((change: ReactionChange) => participating!.setReaction(change), [participating])
+  return {
+    selfKey,
+    reactions: snapshot?.reactions ?? [],
+    setReaction: snapshot?.canReact ? setReaction : undefined,
+    viewers: snapshot?.frame?.viewers ?? [],
+    typing: snapshot?.frame?.typing ?? [],
+    draftChanged,
+  }
 }
