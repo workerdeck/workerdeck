@@ -64,8 +64,9 @@ function isTyping(element: Element | null): boolean {
   return text.trim().length > 0
 }
 
-function keyState(event: { key: string; repeat: boolean; ctrlKey: boolean; metaKey: boolean; altKey: boolean }) {
-  return { key: event.key, repeat: event.repeat, ctrlKey: event.ctrlKey, metaKey: event.metaKey, altKey: event.altKey }
+function keyState(event: { key: string; repeat: boolean; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }) {
+  const { key, repeat, ctrlKey, metaKey, altKey, shiftKey } = event
+  return { key, repeat, ctrlKey, metaKey, altKey, shiftKey }
 }
 
 export function Choices({ options, focused, onFocus, onChoose, active = true, autoFocus = true, label }: ChoicesProps) {
@@ -177,7 +178,10 @@ export function PromptInput({
           // candidate-confirming Enter from submitting a half-typed answer.
           if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault()
-            onSubmit()
+            // The Enter that opened this input is still held: its repeats must not send it empty.
+            if (!event.repeat) {
+              onSubmit()
+            }
           }
           if (event.key === 'Escape') {
             event.stopPropagation()

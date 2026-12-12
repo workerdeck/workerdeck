@@ -266,14 +266,21 @@ prompt's tabs and leaves the prompt at either end.
 
 A transcript is model output, so `TranscriptView` treats every address in it as untrusted:
 
-- **Links and downloads** (`file` items, attachments, the image viewer's download) are followed only
-  for `http(s)`, `blob:` and page-relative addresses. Anything else, `javascript:` included, draws as
-  plain text.
-- **Images** additionally accept `data:` addresses that carry an image type.
-- **Remote images are not fetched by default.** An `http(s)` image in a tool's output or an
-  assistant's attachments draws as a placeholder naming its host, because loading it tells that
-  server who is reading. Pass `remoteImages` to load them. `blob:`, `data:` and page-relative images
-  always load.
+- **Links and downloads** (`file` items and non-image attachments) are followed only for `http(s)`,
+  `blob:` and page-relative addresses. Anything else, `javascript:` included, draws as plain text.
+  An address is judged, and written into the page, as the browser resolves it; a web scheme without
+  its slashes (`https:host/x`), which is a path on one page and another host on the next, is refused.
+- **Images** (tool output, attachments, the image viewer and its download button) additionally accept
+  `data:` addresses that carry an image type. A `file` item or attachment whose address is a
+  `data:image/...` URL is drawn as an image, since it cannot be a link.
+- **Remote images are not fetched by default.** An image that would be loaded from another origin
+  draws as a placeholder naming its host, because loading it tells that server who is reading. That
+  covers `http(s)` and protocol-relative addresses, and relative ones when the page's `<base>` points
+  elsewhere. Pass `remoteImages` to load them. `blob:` and `data:` images, and ones served by the
+  page's own origin, always load.
+- **A click is consent.** A user message lists its attachments by name; clicking an image
+  attachment's name opens it in the viewer, and that loads it even when it is remote. Nothing remote
+  loads without that click.
 - Tool `input` may hold anything: a value JSON cannot write (a `BigInt`, a cycle) is summarised
   instead of throwing.
 
