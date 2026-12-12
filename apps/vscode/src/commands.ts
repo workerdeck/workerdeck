@@ -12,6 +12,7 @@ import { disableRemoteAccess, enableRemoteAccess, showPairingLink } from './host
 import { hostActions } from './host/status-item.ts'
 import type { HostSupervisor } from './host/supervisor.ts'
 import { HOST_SECTION } from './host/settings.ts'
+import { applyRecommendedLayout } from './layout.ts'
 
 export type CommandTable = Record<string, (...args: never[]) => unknown>
 
@@ -75,6 +76,7 @@ export function viewCommands({ sidebar }: ViewCommandDeps): CommandTable {
     'workerdeck.showFilter': () => sidebar.toggleFilters(),
     'workerdeck.showFilterActive': () => sidebar.toggleFilters(),
     'workerdeck.toggleFilter': () => sidebar.toggleFilters(),
+    'workerdeck.applyRecommendedLayout': () => applyRecommendedLayout(),
   }
 }
 

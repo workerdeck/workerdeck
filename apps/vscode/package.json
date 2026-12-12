@@ -91,23 +91,24 @@
           "contextualTitle": "Archived Projects",
           "icon": "media/sidebar.svg",
           "visibility": "collapsed"
-        },
+        }
+      ],
+      "workerdeck": [
         {
           "id": "workerdeck.files",
           "name": "Files",
           "contextualTitle": "Files",
           "icon": "media/sidebar.svg",
           "type": "webview"
-        }
-      ],
-      "workerdeck": [
+        },
         {
           "id": "workerdeck.usage",
           "type": "webview",
           "name": "Usage",
           "contextualTitle": "Usage",
           "icon": "media/sidebar.svg",
-          "when": "workerdeck.hasSession"
+          "when": "workerdeck.hasSession",
+          "visibility": "collapsed"
         },
         {
           "id": "workerdeck.context",
@@ -115,7 +116,8 @@
           "name": "Context",
           "contextualTitle": "Context",
           "icon": "media/sidebar.svg",
-          "when": "workerdeck.hasSession"
+          "when": "workerdeck.hasSession",
+          "visibility": "collapsed"
         },
         {
           "id": "workerdeck.mcp",
@@ -123,7 +125,8 @@
           "name": "MCP Servers",
           "contextualTitle": "MCP Servers",
           "icon": "media/sidebar.svg",
-          "when": "workerdeck.hasSession"
+          "when": "workerdeck.hasSession",
+          "visibility": "collapsed"
         },
         {
           "id": "workerdeck.sessionInfo",
@@ -211,6 +214,11 @@
       {
         "command": "workerdeck.toggleFilter",
         "title": "Toggle Agent Filter",
+        "category": "WorkerDeck"
+      },
+      {
+        "command": "workerdeck.applyRecommendedLayout",
+        "title": "Apply Recommended Layout",
         "category": "WorkerDeck"
       },
       {

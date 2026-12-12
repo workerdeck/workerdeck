@@ -150,7 +150,7 @@ FileSystemProvider over `/fs/*` (hash-guarded conditional writes, plus mkdir/del
 a rename never overwrites, so `overwrite` surfaces as FileExists), which is also what makes
 `extensionKind: ["workspace","ui"]` the whole Remote SSH story.
 
-**Files** (`src/files-view.ts` + `webview/files/`, view `workerdeck.files` in the Explorer
+**Files** (`src/files-view.ts` + `webview/files/`, view `workerdeck.files`, first in the WorkerDeck
 container) is a webview that redraws the Explorer, not a `TreeDataProvider`: the native tree API has
 no inline rename or inline new-file. It roots at the focused surface's session cwd, as a `file://` URI
 when `machine.ts` judges the gateway local (Reveal in Finder, the terminal, git decorations and the
@@ -373,7 +373,7 @@ out of the palette), which is why the gateway list the badge counts had to be ad
 ### The Agents, Archived Projects and Gateways views
 
 The Agents view (`workerdeck.sessions`) lists every gateway's sessions at once - gateway
-is a facet (filter/sort) beside adapter and state, not the frame; the list is grouped by project. The title bar carries
+is a facet (filter/sort) beside adapter and state, not the frame; the list is grouped by project. Its rows run `SessionBrowser` with `liveStatus`: an agent's line says what it does now, from `@workerdeck/ui`'s `agentStatus` over `SessionInfo.activity` (the activity and an ellipsis while working, "Waiting for approval" in the warning colour in place of the Approval chip, only the agent's own status label when idle, else nothing), the one source the session panel's live bar reads too. A project heading without a declared name humanizes its folder name (`humanProjectName`). The title bar carries
 a **search toggle** (`$(search)`/`$(search-stop)`, `workerdeck.sessionsSearchOpen`; the *host*
 owns that boolean, since the key lives where commands do, and closing the bar clears the search
 so no hidden text keeps filtering the list) and a **filter button** that opens the shared
@@ -450,9 +450,9 @@ for what the header can't do (clear a filter, widen a scope).
 
 **There is no activity-bar container.** The views are split across the two sidebars by
 default: **Sessions** into **Explorer**, beside the file tree (it is a workspace-level list,
-and it is where the `+` lives), and the other six into a **`secondarySidebar` container
-titled "WorkerDeck"** - one tab, stacked vertically, Usage → Context → MCP Servers →
-Session Info → Profiles → Gateways. The five detail views are `when`-gated on `workerdeck.hasSession`:
+and it is where the `+` lives), and the other seven into a **`secondarySidebar` container
+titled "WorkerDeck"** - one tab, stacked vertically, Files → Usage → Context → MCP Servers →
+Session Info → Profiles → Gateways, with Usage, Context and MCP Servers collapsed by default. The five detail views are `when`-gated on `workerdeck.hasSession`:
 they are *about the thing you have open*, which is Outline and Timeline's shape. That gating
 reverses the earlier "views must not appear and disappear under the pointer" rule on
 purpose; Sessions, Profiles and Gateways stay ungated, which is what keeps both containers' shape
@@ -475,6 +475,16 @@ these views needs **View: Reset View Locations** before a new default is visible
 is only a default: any view drags to either sidebar or the panel, and `contextualTitle` is
 what names the container it lands in (VS Code otherwise auto-assigns the *source*
 container's title, which is how six views dragged out of Explorer all came up "Explorer").
+
+**WorkerDeck: Apply Recommended Layout** (`src/layout.ts`) is the same default for someone with
+stored state: it removes Open Editors, Outline, Timeline and Archived Projects (`<view>.removeView`;
+`<view>.focus` brings one back), moves Files into the WorkerDeck container (`vscode.moveViews`
+always appends, so Files lands last there; only the manifest orders it first), aligns the panel
+to the center (a window-wide setting of the user's, which is why only the command does it), and
+focuses Files, the Agent panel and Agents. What no command can do, verified in a 1.150 window:
+collapse a pane (the manifest `visibility` is a first-run default only), reorder views, hide
+the workspace file tree, or set any size. The transcript stays in the bottom panel rather than a
+lower editor group: a file can never replace it and the editor grid stays the user's.
 
 ### The unread and subagent status items
 
