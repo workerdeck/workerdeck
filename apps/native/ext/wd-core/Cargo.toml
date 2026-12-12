@@ -6,6 +6,12 @@ publish = false
 
 [workspace]
 
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [dependencies]
 nsh-core = "=0.9.0"
 nsh-base = "=0.9.0"
