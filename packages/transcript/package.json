@@ -1,0 +1,61 @@
+{
+  "name": "@workerdeck/transcript",
+  "version": "5.0.0",
+  "type": "module",
+  "description": "A stateless render model for agent session transcripts, plus adapters from the AI SDK UIMessage and Claude Code session files. Dependency-free, browser-safe.",
+  "license": "MIT",
+  "main": "./build/index.mjs",
+  "types": "./build/index.d.mts",
+  "files": [
+    "build"
+  ],
+  "exports": {
+    ".": {
+      "@workerdeck/source": "./src/index.ts",
+      "types": "./build/index.d.mts",
+      "default": "./build/index.mjs"
+    },
+    "./ai-sdk": {
+      "@workerdeck/source": "./src/ai-sdk.ts",
+      "types": "./build/ai-sdk.d.mts",
+      "default": "./build/ai-sdk.mjs"
+    },
+    "./claude-code": {
+      "@workerdeck/source": "./src/claude-code.ts",
+      "types": "./build/claude-code.d.mts",
+      "default": "./build/claude-code.mjs"
+    }
+  },
+  "scripts": {
+    "clean": "rimraf build",
+    "build": "tsdown",
+    "prepack": "pnpm clean && pnpm build",
+    "typecheck": "tsgo -p tsconfig.json && tsgo -p tsconfig.test.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "rimraf": "^6.1.4",
+    "tsdown": "^0.23.9",
+    "vitest": "^5.1.2"
+  },
+  "author": "Tobias Strebitzer",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/workerdeck/workerdeck.git",
+    "directory": "packages/transcript"
+  },
+  "homepage": "https://workerdeck.github.io/workerdeck/",
+  "bugs": "https://github.com/workerdeck/workerdeck/issues",
+  "keywords": [
+    "agent",
+    "transcript",
+    "claude-code",
+    "ai-sdk",
+    "chat",
+    "renderer"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}
