@@ -617,6 +617,9 @@ importers:
       '@workerdeck/react':
         specifier: workspace:*
         version: link:../react
+      '@workerdeck/transcript':
+        specifier: workspace:*
+        version: link:../transcript
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1

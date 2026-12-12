@@ -34,6 +34,13 @@ export {
 export { useDiscardConfirmation } from './components/agent/DiscardInputDialog.tsx'
 export { PastBanner, type PastBannerProps } from './components/agent/PastBanner.tsx'
 export { TerminalTranscript, Transcript, type TerminalTranscriptProps, type TranscriptProps } from './components/agent/Transcript.tsx'
+export {
+  TranscriptView,
+  type ToolRenderer,
+  type TranscriptViewLane,
+  type TranscriptViewProps,
+  type TranscriptViewRow,
+} from './components/agent/TranscriptView.tsx'
 export { TerminalSurface, type TerminalSurfaceProps } from './components/terminal/surface.tsx'
 export { TerminalPermissionPrompt, type TerminalPermissionPromptProps } from './components/terminal/PermissionPrompt.tsx'
 export { TerminalShellProposalPrompt, type TerminalShellProposalPromptProps } from './components/terminal/ShellProposalPrompt.tsx'

@@ -25,6 +25,7 @@ import { SHELL_GLYPH, shellBodyLines, shellFailed, shellFooterText, shellLabel, 
 import { type ToolCallItem } from './blocks.ts'
 import { UrlText } from './url-text.tsx'
 import { Band, Blank, Ink, Row, type Tone } from './row.tsx'
+import { useToolDrawing } from './host-render.tsx'
 
 export const PROMPT_GLYPH = '❯'
 
@@ -233,7 +234,10 @@ export function ToolRow({ item }: { item: ToolCallItem }) {
   const command = (item.input as { command?: unknown } | null)?.command
   const copyable = typeof command === 'string' ? command : text
   const todos = todoPreview(item.name, item.input)
-  const title = useToolTitle(item.name)
+  const drawing = useToolDrawing(item)
+  const builtInTitle = useToolTitle(item.name)
+  const title = drawing?.title ?? builtInTitle
+  const body = drawing?.body?.(open)
   const hostPath = hostImagePathOf(item)
 
   return (
@@ -252,7 +256,7 @@ export function ToolRow({ item }: { item: ToolCallItem }) {
             <Ink bold tone="bright" className={busy ? 'term-shimmer' : undefined}>
               {title ?? item.name}
             </Ink>
-            <Ink tone="dim">({todos ? todos.summary : toolInputPreview(item.input)})</Ink>
+            <Ink tone="dim">({drawing?.summary ?? (todos ? todos.summary : toolInputPreview(item.input))})</Ink>
             {elapsed ? (
               <Ink tone="faint">
                 {' '}
@@ -267,6 +271,7 @@ export function ToolRow({ item }: { item: ToolCallItem }) {
                 <Ink tone={personTone(item.answeredBy.author)}>{item.answeredBy.author.name}</Ink>
               </Ink>
             ) : null}
+            {drawing?.note ? <Ink tone="faint"> · {drawing.note}</Ink> : null}
             {title && open ? <Ink tone="faint"> · {item.name}</Ink> : null}
             {item.backend && item.backend !== 'server' ? <Ink tone="faint"> · {item.backend}</Ink> : null}
           </Row>
@@ -276,7 +281,13 @@ export function ToolRow({ item }: { item: ToolCallItem }) {
         {item.result?.images?.map((image) => (
           <TerminalImage key={image.partIndex} toolUseId={item.id} name={resultImageName(item.name, image)} image={image} />
         ))}
-        {item.patch && !open ? (
+        {body !== undefined ? (
+          body === null ? null : (
+            <Row indent={1} columns={3} glyph="⎿" tone="dim">
+              {body}
+            </Row>
+          )
+        ) : item.patch && !open ? (
           <TerminalDiff patch={item.patch} />
         ) : todos && !open ? (
           <TerminalTodos preview={todos} />

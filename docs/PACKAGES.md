@@ -2324,6 +2324,34 @@ cursor-addressed screen under the writer - and resets the screen before writing 
   once the session has no current conversation, and Transcript unavailable) with Go to current (the current conversation's n) when the host passes `onGoToCurrent`. Conversation row strings live in `lib/conversations.ts`
   (`@workerdeck/ui/format`), shared with VS Code.
 
+**`TranscriptView` is the stateless renderer**: it takes a `@workerdeck/transcript` `Transcript` on every render and
+draws it with the same rows `Transcript` draws, composing `TranscriptRows` directly (no `TranscriptState`, no replay
+hold, no recap). `lib/transcript-model.ts` maps each model item onto a reducer `TranscriptItem`, so the block folding,
+height estimates, scrubber and sticky prompt apply unchanged. The rules that are not readable off the types:
+
+- **A row is kept by value.** Hosts and adapters hand over fresh objects per render, and a row re-draws only when its
+  item is a different object, so `modelRows` reuses the previous row object while the model item is unchanged by value
+  (`sameValue`, depth-capped so a cyclic `input` reads as changed instead of recursing).
+- **Host drawing goes through one context**, `terminal/host-render.tsx`: `TerminalItemView` asks it before its own
+  switch (custom items, and the `turn-end` and `file` rows, which must not print a duration, cost or size the model
+  did not give), and `ToolRow` asks it for a title, summary, note and body. No provider means no change, which is how
+  WorkerDeck's own path stays as it was. The view reads its sources through a ref so the context value changes only
+  with `tools`, `renderCustom` or `fileUrl`; hosts must keep those three stable (module constants or memos) or every
+  visible row re-draws per render.
+- **Tool registry precedence**: `title` is registry, then the item's own `title`, then protocol's built-in table, then
+  the name. `summary` is registry, then the todo summary, then `inputSummary` (`key: value` pairs for an input the
+  built-in preview has no primary argument for), then `toolInputPreview`. A tool with a `body` never folds into a run
+  (`terminalBlocks`'s `alone`), because a folded body is a hidden one.
+- **Statuses the reducer does not have** ride the row's note: `pending` reads `queued`, `awaiting-approval` and
+  `denied` by name, a host-truncated output as `output truncated`. Both waiting states map to the reducer's `running`.
+- **A custom item maps to an empty assistant row** that the host renderer replaces whole, because that kind can nest
+  under a sub-agent; a custom type with no renderer is dropped before mapping. `notice`, `turn-end` and `file` have
+  no parent in the reducer's types, so a `parentId` on them is ignored.
+- **Prompts draw only with `onPrompt`**, one at a time under the scroll area. A question prompt offers no dismissal
+  (the model's `PromptAnswer` has none), which is why `QuestionForm` takes `onDismiss` as optional.
+- **The lane speaks the model**: `TranscriptViewLane` gets `TranscriptViewRow`s (the model items a row draws), never
+  the internal blocks.
+
 ## `packages/web`
 
 dashboard (TanStack Router, hash history); create forms are engine-aware via

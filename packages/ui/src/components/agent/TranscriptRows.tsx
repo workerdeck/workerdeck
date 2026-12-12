@@ -131,6 +131,13 @@ function StickyPromptLane({
   )
 }
 
+// A host-drawn column beside every row: speaker faces, presence. Gets the whole list so it can tell a speaker change.
+export type TranscriptLane = {
+  render: (rows: readonly TranscriptRow[], index: number) => ReactNode
+  heading?: (rows: readonly TranscriptRow[], index: number) => ReactNode
+  footer?: (rows: readonly TranscriptRow[], index: number) => ReactNode
+}
+
 // The virtualized row lane and its scroll-ownership regime. Two things want to write
 // `scrollTop` - the follow spring and the virtualizer's size-change corrections - and they are
 // split by regime here: pinned, corrections are suppressed outright; escaped, the virtualizer
@@ -155,6 +162,7 @@ export function TranscriptRows({
   jumpToRecapRef,
   repinRef,
   reveal,
+  lane,
 }: {
   rows: TranscriptRow[]
   boundary: number | undefined
@@ -175,6 +183,7 @@ export function TranscriptRows({
   jumpToRecapRef?: RefObject<(() => void) | null>
   repinRef?: RefObject<(() => void) | null>
   reveal?: { toolUseId: string; nonce: number }
+  lane?: TranscriptLane
 }) {
   const stick = useStickToBottomContext()
   const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null)
@@ -388,7 +397,7 @@ export function TranscriptRows({
           const row = rows[virtualRow.index]
           const gapClass = virtualRow.index > 0 && gapBefore(rows, virtualRow.index) ? 'term-row-gap' : undefined
           const flushBelow = virtualRow.index < rows.length - 1 && !gapBefore(rows, virtualRow.index + 1)
-          const content = (
+          const body = (
             <RowContent
               row={row}
               dim={read(boundary, 'index' in row ? row.index : 0)}
@@ -399,6 +408,20 @@ export function TranscriptRows({
               attachmentUrl={attachmentUrl}
               onOpenSubagent={onOpenSubagent}
             />
+          )
+          const heading = lane?.heading?.(rows, virtualRow.index)
+          const footer = lane?.footer?.(rows, virtualRow.index)
+          const content = lane ? (
+            <div className="term-lane-row" data-heading={heading ? '' : undefined}>
+              <div className="term-lane">{lane.render(rows, virtualRow.index)}</div>
+              <div className="min-w-0">
+                {heading ? <div className="term-lane-heading">{heading}</div> : null}
+                {body}
+                {footer ? <div className="term-lane-footer">{footer}</div> : null}
+              </div>
+            </div>
+          ) : (
+            body
           )
           if (stickyPrompt && 'item' in row && row.item.kind === 'user' && promptRows.includes(virtualRow.index)) {
             const next = promptRows.find((index) => index > virtualRow.index)
