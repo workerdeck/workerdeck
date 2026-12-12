@@ -24,6 +24,8 @@ export type PeerPeek = PeerSessionSummary & {
   live: boolean
   checklist?: SessionInfo['checklist']
   pendingApprovals: string[]
+  // A supervisor's peek only: the ids `peers_deny` takes.
+  approvals?: Array<{ requestId: string; title: string }>
   recent: string[]
 }
 
@@ -35,7 +37,9 @@ export type PeerSendOptions = {
   hops?: string[]
 }
 
-export type PeerInterruptResult = { interrupted: true; sessionId: string; name?: string; told: boolean } | { interrupted: false; reason: string }
+export type PeerInterruptResult =
+  | { interrupted: true; sessionId: string; name?: string; told: boolean }
+  | { interrupted: false; reason: string }
 
 export type PeerDenyResult = { denied: number; sessionId: string; name?: string } | { denied: 0; reason: string }
 
@@ -176,7 +180,8 @@ export const PEER_TOOL_NAMES = PEER_TOOLS.names
 export const SUPERVISOR_TOOL_SHAPES = {
   peers_interrupt: {
     description:
-      'Stop the running turn of a session you supervise, then send it your reason as a message from you so it knows why. ' +
+      'Stop the running turn of a session you supervise, denying any approval it is waiting on, then send it your reason as a ' +
+      'message from you so it knows why. ' +
       'Use it when a supervised agent is doing something it should not.',
     shape: {
       sessionId: z.string().describe('The supervised session id from peers_list'),
@@ -189,7 +194,10 @@ export const SUPERVISOR_TOOL_SHAPES = {
       'The session sees your reason as the denial message.',
     shape: {
       sessionId: z.string().describe('The supervised session id from peers_list'),
-      requestId: z.string().optional().describe('The approval to deny; leave it out to deny every pending approval'),
+      requestId: z
+        .string()
+        .optional()
+        .describe('The approval to deny, a requestId from peers_peek; leave it out to deny every pending approval'),
       reason: z.string().min(1).max(PEER_MESSAGE_MAX_CHARS).describe('Why it is denied'),
     },
   },

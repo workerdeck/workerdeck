@@ -301,7 +301,6 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
           mesh: () => mesh,
           agent: (id) => agents.get(id),
           supervisors: options.agentSupervisors,
-          agentName: (id) => agents.get(id)?.name,
           log: (line) => console.info(`[workerdeck] ${line}`),
         })
   const mesh: MeshService | undefined = options.mesh

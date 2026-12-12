@@ -1241,12 +1241,13 @@ undefined, { origin })`, with a per-pair rate limit, a size cap and a hop chain 
 resets (watched through `onRegister`). `reset` (`peers_reset`) checks `peerOps(...).reset` and the
 keep-for-human refusals, then schedules on `ContextResetService.requestMember` (the `resets` dep)
 and hands the prompt over as a peer message once the cut ran. Supervisors (`agentSupervisors`, by
-agent name, config only) widen `opsBetween` server-side, never `peerOps`: a supervisor gets every op
-on a listed lead and on a member whose lead (by `agentName`) is listed, resets either through the
-same `requestMember` (reason `reset by supervisor <S>`), and owns `interrupt` (`runner.interrupt`,
-then the reason as a peer message) and `deny` (`resolvePermission` with a literal `deny`). The
-factory stamps `peerSupervisor` for the supervisor's own tools; each action logs one line without
-its text. On by default; `peers: { enabled: false }` removes the tools
+agent id on both sides, config only) widen `opsBetween` server-side, never `peerOps`: a supervisor
+gets every op on a listed lead and on a member whose `lead` id is listed, sees pending approval ids
+in `peek` (`approvals`), resets either through the same `requestMember` (reason `reset by supervisor
+<S>`), and owns `interrupt` (preflights the reason's delivery, denies pending approvals, calls
+`runner.interrupt`, then delivers the reason as a peer message) and `deny` (`resolvePermission`
+with a literal `deny`). The factory stamps `peerSupervisor` (by `agentId`) for the supervisor's own
+tools; every supervised list, peek, send, reset, interrupt and deny logs one line without its text. On by default; `peers: { enabled: false }` removes the tools
 from every session. `createSessionFactory` stamps `peers` into the config in `buildRunner`, the
 one chokepoint, so live and dormant rebuilds get it too, and `session-store.ts` strips it from
 records. Invariants in `docs/GOTCHAS.md` §Peer messaging.

@@ -543,20 +543,28 @@ describe('lead-created agents', () => {
     expect((await call(base, `/agents/${finn}`)).body.agent.config.model).toBe('m9')
   })
 
-  it('grants a supervisor from gateway config only, and lets it reach and reset the supervised lead and its member', async () => {
-    const { server, runner, base } = await gateway(await fixture.stateDir(), undefined, { agentSupervisors: { Sentry: ['Nova'] } })
+  it('grants a supervisor by agent id from gateway config only, and lets it reach and reset the supervised lead and its member', async () => {
+    const agentSupervisors: Record<string, string[]> = {}
+    const { server, runner, base } = await gateway(await fixture.stateDir(), undefined, { agentSupervisors })
     const lead = await agent(base, 'Nova')
     const member = await agent(base, 'Mia', 'claude-a', lead)
     const other = await agent(base, 'Orbit')
     const otherMember = await agent(base, 'Fern', 'claude-a', other)
     const sentry = await agent(base, 'Sentry')
-    const forged = await call(base, '/agents', 'POST', { name: 'Rogue', config: { cwd: '/tmp', profile: 'claude-a', peerSupervisor: true } })
+    const forged = await call(base, '/agents', 'POST', {
+      name: 'Rogue',
+      config: { cwd: '/tmp', profile: 'claude-a', peerSupervisor: true },
+    })
     expect(forged.status).toBe(201)
     const rogue = forged.body.agent.id as string
     for (const id of [lead, member, other, otherMember, sentry, rogue]) {
       await settled(server, id)
     }
-    expect(runner(sentry).config.peerSupervisor).toBe(true)
+    expect(runner(sentry).config.peerSupervisor).toBeUndefined()
+    agentSupervisors[sentry] = [lead]
+    const generation = runner(sentry).info().conversation ?? 1
+    expect((await call(base, `/sessions/${sentry}/conversations`, 'POST', { expectedGeneration: generation })).status).toBeLessThan(300)
+    await until(() => runner(sentry)?.config.peerSupervisor === true, 'the rebuilt supervisor')
     for (const id of [lead, member, other, rogue]) {
       expect(runner(id).config.peerSupervisor).toBeUndefined()
     }

@@ -60,9 +60,8 @@ export type PeerServiceDeps = {
   // Paired gateways: the mesh, and this gateway's agents as the target-side checks read them.
   mesh?: () => MeshService | undefined
   agent?: (id: string) => MeshTarget | undefined
-  // Gateway config: supervisor agent name -> the lead names it supervises. `agentName` reads a member's lead by agent id.
+  // Gateway config: supervisor agent id -> the lead agent ids it supervises. Ids, never names: a rename needs no card.
   supervisors?: Readonly<Record<string, readonly string[]>>
-  agentName?: (agentId: string) => string | undefined
   log?: (line: string) => void
 }
 
@@ -73,8 +72,8 @@ const WINDOW_MS = 60_000
 const NO_OPS: PeerOps = { list: false, send: false, peek: false, reset: false }
 const ALL_OPS: PeerOps = { list: true, send: true, peek: true, reset: true }
 
-export function supervisedLeads(supervisors: Readonly<Record<string, readonly string[]>> | undefined, name: string): readonly string[] {
-  return supervisors !== undefined && Object.hasOwn(supervisors, name) ? (supervisors[name] ?? []) : []
+export function supervisedLeads(supervisors: Readonly<Record<string, readonly string[]>> | undefined, agentId: string): readonly string[] {
+  return supervisors !== undefined && Object.hasOwn(supervisors, agentId) ? (supervisors[agentId] ?? []) : []
 }
 
 export type PeerService = PeerDirectory & {
@@ -101,22 +100,18 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
   // it: two agents answering each other without a person in the loop is the loop this bounds.
   const inbound = new Map<string, string[]>()
 
-  // Local only: a member is supervised through its local lead's name, so a remote lead never matches.
+  // Local only: a member is supervised through its lead's agent id, so a remote lead (`gateway:id`) never matches.
   const supervises = (from: SessionInfo, to: SessionInfo): boolean => {
-    const name = from.agent?.name
+    const self = from.agent?.id
     const target = to.agent
-    if (name === undefined || target === undefined || from.scope !== undefined || to.scope !== undefined || to.id === from.id) {
+    if (self === undefined || target === undefined || from.scope !== undefined || to.scope !== undefined || to.id === from.id) {
       return false
     }
-    const leads = supervisedLeads(deps.supervisors, name)
-    if (leads.length === 0) {
-      return false
-    }
-    if (target.lead === undefined) {
-      return leads.includes(target.name)
-    }
-    const lead = deps.agentName?.(target.lead)
-    return lead !== undefined && leads.includes(lead)
+    return supervisedLeads(deps.supervisors, self).includes(target.lead ?? target.id)
+  }
+
+  const audit = (me: SessionInfo, action: string): void => {
+    deps.log?.(`supervisor ${me.agent?.name ?? me.id} (${me.id}) ${action}`)
   }
 
   const opsBetween = (from: SessionInfo, to: SessionInfo): PeerOps => {
@@ -212,12 +207,12 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
 
   const list = async (from: string): Promise<PeerSessionSummary[]> => {
     const me = await sender(from)
-    const local = (await allSessions())
-      .flatMap((info) => {
-        return opsBetween(me, info).list ? [info] : []
-      })
-      .sort((a, b) => (b.lastActivityAt ?? b.createdAt) - (a.lastActivityAt ?? a.createdAt))
-      .map(peerSummary)
+    const reachable = (await allSessions()).filter((info) => opsBetween(me, info).list)
+    const supervisedCount = reachable.filter((info) => supervises(me, info)).length
+    if (supervisedCount > 0) {
+      audit(me, `listed ${supervisedCount} supervised sessions`)
+    }
+    const local = reachable.sort((a, b) => (b.lastActivityAt ?? b.createdAt) - (a.lastActivityAt ?? a.createdAt)).map(peerSummary)
     const own = deps.mesh?.()?.identity.gatewayId ?? ''
     const remote = (await remoteRows(me)).flatMap(({ gatewayId, name, row }): PeerSessionSummary[] => {
       if (!remoteReach(me, gatewayId, row, 'peek', own)) {
@@ -382,11 +377,17 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
       return undefined
     }
     const { runner, lines } = recentOf(sessionId, options?.recent)
+    const supervisor = supervises(me, info)
+    if (supervisor) {
+      audit(me, `peeked at ${sessionId}`)
+    }
+    const pending = runner?.pendingApprovals ?? []
     return {
       ...peerSummary(info),
       live: runner !== undefined,
       checklist: info.checklist,
-      pendingApprovals: runner ? runner.pendingApprovals.map((request) => request.title ?? request.toolName) : [],
+      pendingApprovals: pending.map((request) => request.title ?? request.toolName),
+      ...(supervisor ? { approvals: pending.map((request) => ({ requestId: request.id, title: request.title ?? request.toolName })) } : {}),
       recent: lines,
     }
   }
@@ -412,7 +413,11 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     }
     const hops = [...(options?.hops ?? inbound.get(from) ?? []), from]
     const origin: MessageOrigin = { kind: 'peer', sessionId: from, name: me.agent?.name ?? me.title, engine: me.engine, hops }
-    return deliver(target, text, origin, from, (current) => opsBetween(me, current).send)
+    const result = await deliver(target, text, origin, from, (current) => opsBetween(me, current).send)
+    if (result.delivered && supervises(me, target)) {
+      audit(me, `sent a message to ${sessionId}`)
+    }
+    return result
   }
 
   // `allowed` runs again on the woken session, right before the message lands: its team may have
@@ -579,7 +584,7 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
       return { scheduled: false, reason: error instanceof Error ? error.message : String(error) }
     }
     if (role === 'supervisor') {
-      deps.log?.(`supervisor ${name ?? from} scheduled a reset of ${sessionId}`)
+      audit(me, `scheduled a reset of ${sessionId}`)
     }
     return { scheduled: true, sessionId, name: target.agent?.name ?? target.title }
   }
@@ -610,10 +615,29 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     if (!runner || (status !== 'running' && status !== 'awaiting_approval')) {
       return { interrupted: false, reason: `${target.agent?.name ?? sessionId} is not running a turn` }
     }
-    await runner.interrupt()
-    const name = me.agent?.name ?? me.title
-    deps.log?.(`supervisor ${name ?? from} interrupted ${sessionId}`)
     const hops = [...(inbound.get(from) ?? []), from]
+    const refused =
+      hops.length > maxHops
+        ? `${hops.length} messages have passed between sessions without a person speaking; stop and ask your user before continuing.`
+        : (deps.refuse?.(sessionId) ?? refuseJobInput(runner.info(), deps.disableBypassPermissions))
+    if (refused) {
+      return { interrupted: false, reason: refused }
+    }
+    if (!underRateLimit(from, sessionId)) {
+      return {
+        interrupted: false,
+        reason: `rate limit: at most ${perMinute} messages a minute to one session. Batch what you have to say.`,
+      }
+    }
+    const name = me.agent?.name ?? me.title ?? from
+    // An engine may leave an approval standing after its turn stops (the Claude SDK settles one only if it aborts the
+    // request), so the supervisor's interrupt denies them itself.
+    const message = `denied by supervisor ${name}: ${reason}`
+    for (const requestId of runner.pendingApprovals.map((request) => request.id)) {
+      runner.resolvePermission(requestId, { behavior: 'deny', message })
+    }
+    await runner.interrupt()
+    audit(me, `interrupted ${sessionId}`)
     const origin: MessageOrigin = { kind: 'peer', sessionId: from, name, engine: me.engine, hops }
     const [now, fresh] = await Promise.all([infoOf(from), infoOf(sessionId)])
     const told =
@@ -651,7 +675,7 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     const name = me.agent?.name ?? me.title ?? from
     const message = `denied by supervisor ${name}: ${options.reason}`
     const denied = pending.filter((request) => runner.resolvePermission(request.id, { behavior: 'deny', message })).length
-    deps.log?.(`supervisor ${name} denied ${denied} pending approval(s) of ${sessionId}`)
+    audit(me, `denied ${denied} pending approval(s) of ${sessionId}`)
     return denied > 0
       ? { denied, sessionId, name: target.agent?.name ?? target.title }
       : { denied: 0, reason: 'the approvals were already answered' }

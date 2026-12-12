@@ -1,6 +1,14 @@
 import type { HistoryReader } from './services/history-reader.ts'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
-import type { ClaudeAuthProbe, ClaudeModelsProbe, EngineAdapter, PeerDirectory, Runner, RunnerSnapshot, SessionRunnerConfig } from '@workerdeck/core'
+import type {
+  ClaudeAuthProbe,
+  ClaudeModelsProbe,
+  EngineAdapter,
+  PeerDirectory,
+  Runner,
+  RunnerSnapshot,
+  SessionRunnerConfig,
+} from '@workerdeck/core'
 import type { JobQueue, QueueAdapter } from '@workerdeck/queue'
 import type {
   CreateSessionRequest,
@@ -29,7 +37,6 @@ import type { ShellRegistry } from './services/shells.ts'
 export type ShellAgentWriteOption = 'read-only' | 'gated' | 'allow'
 import type { SpendStore } from './services/spend-ledger.ts'
 import type { MeshService, MeshServiceOptions } from './mesh/service.ts'
-
 
 export type Authenticator = (req: IncomingMessage) => unknown | Promise<unknown>
 
@@ -97,7 +104,7 @@ export type WorkerServerOptions = {
   // Lead agents, by agent id (never by name: a rename needs no card), whose agent_create and agent_update on their own team apply without an operator's card, for
   // unattended runs. A change to bypassPermissions still asks.
   agentAutoApprove?: string[]
-  // Supervisor agent name -> the lead names it supervises. A supervisor reaches those leads and their members with every
+  // Supervisor agent id -> the lead agent ids it supervises (ids, never names: a rename needs no card). A supervisor reaches those leads and their members with every
   // peer op, and may interrupt them and deny their pending approvals; it can never approve. Granted here only.
   agentSupervisors?: Record<string, string[]>
   requireApiKey?: boolean

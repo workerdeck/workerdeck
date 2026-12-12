@@ -345,7 +345,7 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
       config.avatar = deps.avatar.directory
     }
     if (deps.peers && agent) {
-      const supervisor = options?.name ?? deps.agentName?.(id ?? restore?.id)
+      const supervisor = deps.agentId?.(id ?? restore?.id)
       if (supervisor !== undefined && supervisedLeads(deps.agentSupervisors, supervisor).length > 0) {
         config.peerSupervisor = true
       }
