@@ -1985,7 +1985,7 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
   `.wd-face[data-paused]` stay frozen.
   Every agent row, team members included, fills the backdrop to context use: amber from `CONTEXT_CAUTION` (30%), coral from `CONTEXT_CRITICAL` (50%), one `contextWarning` rule in TS and Rust.
 
-## Lead-created agents (`agent_create`, `agent_done`, `services/lead-agents.ts`)
+## Lead-created agents (`agent_create`, `agent_update`, `agent_remove`, `agent_done`, `services/lead-agents.ts`)
 
 - **Every create is a card a person answers.** `agent_create` raises its own approval inside the
   tool (`EngineRunner.#proposeAgent`, the `shell_propose` pattern), so no engine mode, classifier
@@ -2008,6 +2008,15 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
   close the session under its own tool). The tombstone keeps `temporary` and `handoff` for
   `GET /agents?retired=1`. Retiring the lead retires its temporary members even under `release`;
   clearing the lead or `PATCH { temporary: false }` (Keep agent) makes it a permanent member.
+- **`agent_update` and `agent_remove` ride with `agent_create`** (the same lead flag, `AgentLeadGates`) and reach
+  only the lead itself and its own members (`#teamAgent`, by id or name); another lead, its members and agents of
+  no team read "not on your team". Name, avatar (`changeFace`) and keep apply at once; the engine settings raise an
+  `agent_update` card (pre-allowed in the Claude runner like `agent_create`, operator-only to allow,
+  `AGENT_UPDATE_REFUSAL`) and are vetted by `previewSettings`, which is `requestedFrom` without the write, so the
+  card's before and after are what the person's PATCH would request. The apply is one `updateAgent` with the
+  operator `AuthContext`, landing at the next conversation like any edit; a mixed call applies nothing until the
+  card is answered. `agent_remove` is the person's paths: `release` is `PATCH { lead: null }` (which also clears
+  `temporary`), `retire` is `retireAgent`, never on the lead itself.
 
 ## Dialed links (`server/src/lib/link.ts`)
 

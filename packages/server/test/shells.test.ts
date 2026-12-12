@@ -13,6 +13,7 @@ import {
   loginShell,
   shellChildEnv,
   AGENT_CREATE_REFUSAL,
+  AGENT_UPDATE_REFUSAL,
   proposalRefusal,
   shellPermitted,
   type ShellRegistry,
@@ -779,7 +780,7 @@ describe('shellPermitted', () => {
     expect(shellPermitted(shells, provider, true)).toBe(false)
     expect(shellPermitted(shells, fakeRunner('anon', { cwd: '/tmp' }), true)).toBe(false)
   })
-  it('lets only an operator allow a proposal or agent_create card, lets anyone decline it, and leaves every other card alone', () => {
+  it('lets only an operator allow a proposal, agent_create or agent_update card, lets anyone decline it, and leaves every other card alone', () => {
     const shells = createShellRegistry({ generation: 'g', artifactDir: null })
     const card = (toolName: string) => ({ id: 'p-1', toolName, input: {}, toolUseId: 'p-1' })
     const proposing = { ...claude, pendingApprovals: [card('shell_propose')] }
@@ -793,6 +794,10 @@ describe('shellPermitted', () => {
     expect(proposalRefusal(null, creating, 'p-1', 'allow', false)).toBe(AGENT_CREATE_REFUSAL)
     expect(proposalRefusal(null, creating, 'p-1', 'allow', true)).toBeUndefined()
     expect(proposalRefusal(null, creating, 'p-1', 'deny', false)).toBeUndefined()
+    const updating = { ...claude, pendingApprovals: [card('agent_update')] }
+    expect(proposalRefusal(null, updating, 'p-1', 'allow', false)).toBe(AGENT_UPDATE_REFUSAL)
+    expect(proposalRefusal(null, updating, 'p-1', 'allow', true)).toBeUndefined()
+    expect(proposalRefusal(null, updating, 'p-1', 'deny', false)).toBeUndefined()
   })
 })
 

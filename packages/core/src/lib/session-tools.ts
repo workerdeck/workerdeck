@@ -29,7 +29,7 @@ import {
   agentToolNames,
   isAgentToolName,
   runAgentTool,
-  type AgentCreateGate,
+  type AgentLeadGates,
   type AgentToolDirectory,
 } from './agent-tools.ts'
 import { SHELL_TOOL_SHAPES, isShellToolName, runShellTool, shellToolNames, type ShellDirectory, type ShellProposalGate } from './shells.ts'
@@ -45,7 +45,7 @@ export type SessionToolSources = {
   goals?: GoalDirectory
   write: boolean
   propose?: ShellProposalGate
-  agents?: { directory: AgentToolDirectory; create?: AgentCreateGate; done: boolean }
+  agents?: { directory: AgentToolDirectory; lead?: AgentLeadGates; done: boolean }
 }
 
 export type SessionTool = GatewayToolShape & { name: string; run(args: unknown, signal?: AbortSignal): Promise<GatewayToolOutput> }
@@ -82,11 +82,11 @@ export function sessionTools(sources: SessionToolSources, from: () => string): S
       ? GOAL_TOOL_NAMES.map((name) => ({ name, ...GOAL_TOOL_SHAPE[name], run: (args: unknown) => runGoalTool(goals, from(), name, args) }))
       : []),
     ...(agents
-      ? agentToolNames(agents.create !== undefined, agents.done).map((name) => ({
+      ? agentToolNames(agents.lead !== undefined, agents.done).map((name) => ({
           name,
           ...AGENT_TOOL_SHAPE[name],
           run: (args: unknown, signal?: AbortSignal) =>
-            runAgentTool({ directory: agents.directory, gate: agents.create, signal }, from(), name, args),
+            runAgentTool({ directory: agents.directory, lead: agents.lead, signal }, from(), name, args),
         }))
       : []),
   ]
@@ -129,7 +129,7 @@ export function runSessionTool(
     return runGoalTool(sources.goals, from, name, args)
   }
   if (sources.agents && isAgentToolName(name)) {
-    return runAgentTool({ directory: sources.agents.directory, gate: sources.agents.create, signal }, from, name, args)
+    return runAgentTool({ directory: sources.agents.directory, lead: sources.agents.lead, signal }, from, name, args)
   }
   return undefined
 }

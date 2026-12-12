@@ -191,4 +191,140 @@ describe('lead-created agents', () => {
     expect(gone.body.retired.sort()).toEqual([lead, temp].sort())
     expect(gone.body.released.sort()).toEqual([keep, promoted].sort())
   })
+
+  it('offers agent_update and agent_remove to a lead only, beside agent_create', async () => {
+    const { server, runner, base } = await gateway(await fixture.stateDir())
+    const lead = await agent(base, 'Nova')
+    const member = await agent(base, 'Mia', 'claude-a', lead)
+    await settled(server, lead)
+    await settled(server, member)
+    expect(runner(lead).config).toMatchObject({ agentCreate: true })
+    expect(runner(member).config.agentCreate).toBeUndefined()
+    const directory = tools(runner(lead))
+    await expect(directory.planUpdate(member, { name: 'Mo' })).rejects.toThrow('only a lead')
+    await expect(directory.remove(member, { agent: 'Nova', mode: 'release' })).rejects.toThrow('only a lead')
+  })
+
+  it('refuses another lead, its members, an agent of no team, an unknown agent and removing yourself', async () => {
+    const { server, runner, base } = await gateway(await fixture.stateDir())
+    const lead = await agent(base, 'Nova')
+    const other = await agent(base, 'Orion')
+    const theirs = await agent(base, 'Tess', 'claude-a', other)
+    await settled(server, lead)
+    const directory = tools(runner(lead))
+    await expect(directory.planUpdate(lead, { agent: 'Orion', name: 'O' })).rejects.toThrow('Orion is not on your team')
+    await expect(directory.planUpdate(lead, { agent: theirs, name: 'T' })).rejects.toThrow('Tess is not on your team')
+    await expect(directory.planUpdate(lead, { agent: 'ghost', name: 'G' })).rejects.toThrow('no agent named ghost')
+    await expect(directory.remove(lead, { agent: 'tess', mode: 'retire' })).rejects.toThrow('not on your team')
+    await expect(directory.remove(lead, { agent: other, mode: 'release' })).rejects.toThrow('not on your team')
+    await expect(directory.remove(lead, { agent: 'Nova', mode: 'retire' })).rejects.toThrow('never yourself')
+    await expect(directory.planUpdate(lead, { keep: true })).rejects.toThrow('not a temporary member')
+    await expect(directory.planUpdate(lead, {})).rejects.toThrow('nothing to change')
+    await expect(directory.planUpdate(lead, { profile: 'nope' })).rejects.toThrow('unknown profile: nope')
+    await expect(directory.planUpdate(lead, { cwd: '/etc' })).rejects.toThrow()
+    await expect(directory.planUpdate(lead, { name: 'Orion' })).rejects.toThrow('already exists')
+    expect(await exists(base, theirs)).toBe(true)
+  })
+
+  it('applies a name, an avatar and keep at once, with no engine setting on the proposal', async () => {
+    const { server, runner, base } = await gateway(await fixture.stateDir())
+    const lead = await agent(base, 'Nova')
+    await settled(server, lead)
+    const directory = tools(runner(lead))
+    await directory.create(lead, await directory.plan(lead, { name: 'Spike', prompt: 'p', temporary: true }))
+    const temp = (await members(base, lead))[0]!
+    const before = (await call(base, `/agents/${temp.id}`)).body.agent.face
+    const proposal = await directory.planUpdate(lead, { agent: 'spike', name: 'Spark', avatar: { seed: 'bolt' }, keep: true })
+    expect(proposal).toEqual({ id: temp.id, agent: 'Spike', self: false, changes: [], name: 'Spark', avatar: { seed: 'bolt' }, keep: true })
+    expect(await directory.update(lead, proposal)).toContain('renamed Spike to Spark')
+    const after = (await call(base, `/agents/${temp.id}`)).body.agent
+    expect(after).toMatchObject({ name: 'Spark', lead })
+    expect(after.temporary).toBeUndefined()
+    expect(after.face).not.toEqual(before)
+
+    const self = await directory.planUpdate(lead, { name: 'Nova Prime' })
+    expect(self).toMatchObject({ id: lead, self: true, changes: [] })
+    expect(await directory.update(lead, self)).toContain('renamed you to Nova Prime')
+    expect((await call(base, `/agents/${lead}`)).body.agent.name).toBe('Nova Prime')
+  })
+
+  it('shows engine settings before and after, changes nothing until applied, and applies them at the next conversation', async () => {
+    const { server, runner, base } = await gateway(await fixture.stateDir())
+    const lead = await agent(base, 'Nova')
+    await settled(server, lead)
+    const directory = tools(runner(lead))
+    await directory.create(lead, await directory.plan(lead, { name: 'Finn', prompt: 'p', model: 'm1' }))
+    const finn = (await members(base, lead))[0]!.id
+    await settled(server, finn)
+
+    const proposal = await directory.planUpdate(lead, { agent: finn, name: 'Fin', model: 'm2', permissionMode: 'acceptEdits' })
+    expect(proposal).toMatchObject({
+      id: finn,
+      agent: 'Finn',
+      name: 'Fin',
+      changes: [
+        { setting: 'model', before: 'm1', after: 'm2' },
+        { setting: 'permissionMode', after: 'acceptEdits' },
+      ],
+    })
+    expect((await call(base, `/agents/${finn}`)).body.agent).toMatchObject({ name: 'Finn', config: { model: 'm1' } })
+
+    const text = await directory.update(lead, proposal)
+    expect(text).toContain("It applies at Fin's next conversation; peers_reset on Fin starts that now.")
+    expect((await call(base, `/agents/${finn}`)).body.agent).toMatchObject({
+      name: 'Fin',
+      config: { model: 'm2', permissionMode: 'acceptEdits' },
+    })
+    expect(runner(finn).config.model).toBe('m1')
+    expect((await call(base, `/sessions/${finn}/conversations`, 'POST', { expectedGeneration: 1 })).status).toBe(200)
+    await settled(server, finn)
+    expect(runner(finn).config).toMatchObject({ model: 'm2', permissionMode: 'acceptEdits' })
+
+    const own = await directory.planUpdate(lead, { model: 'm3' })
+    expect(own.changes).toEqual([{ setting: 'model', after: 'm3' }])
+    expect(await directory.update(lead, own)).toContain('context_reset starts that now')
+  })
+
+  it('a profile change without a model shows the model going back to the profile default', async () => {
+    const { server, runner, base } = await gateway(await fixture.stateDir())
+    const lead = await agent(base, 'Nova')
+    await settled(server, lead)
+    const directory = tools(runner(lead))
+    await directory.create(lead, await directory.plan(lead, { name: 'Finn', prompt: 'p', model: 'm1' }))
+    const finn = (await members(base, lead))[0]!.id
+    const proposal = await directory.planUpdate(lead, { agent: 'Finn', profile: 'codex-a' })
+    expect(proposal.changes).toEqual([
+      { setting: 'profile', before: 'claude-a', after: 'codex-a' },
+      { setting: 'model', before: 'm1' },
+    ])
+    await directory.update(lead, proposal)
+    const config = (await call(base, `/agents/${finn}`)).body.agent.config
+    expect(config.profile).toBe('codex-a')
+    expect(config.model).toBeUndefined()
+  })
+
+  it('agent_remove releases a member to stand alone, or retires it', async () => {
+    const { server, runner, base } = await gateway(await fixture.stateDir())
+    const lead = await agent(base, 'Nova')
+    await settled(server, lead)
+    const directory = tools(runner(lead))
+    await directory.create(lead, await directory.plan(lead, { name: 'Free', prompt: 'p', temporary: true }))
+    await directory.create(lead, await directory.plan(lead, { name: 'Gone', prompt: 'p' }))
+    const team = await members(base, lead)
+    const free = team.find((row) => row.name === 'Free')!.id
+    const gone = team.find((row) => row.name === 'Gone')!.id
+    await settled(server, free)
+    await settled(server, gone)
+
+    expect(await directory.remove(lead, { agent: 'Free', mode: 'release' })).toContain('Free left your team')
+    const released = (await call(base, `/agents/${free}`)).body.agent
+    expect(released.lead).toBeUndefined()
+    expect(released.temporary).toBeUndefined()
+
+    expect(await directory.remove(lead, { agent: gone, mode: 'retire' })).toContain('Gone is retired')
+    expect(await exists(base, gone)).toBe(false)
+    expect((await call(base, '/agents?retired=1')).body.retired.some((row: { id: string }) => row.id === gone)).toBe(true)
+    expect(await members(base, lead)).toEqual([])
+    expect(await exists(base, free)).toBe(true)
+  })
 })

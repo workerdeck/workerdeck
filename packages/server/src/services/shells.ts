@@ -3,7 +3,7 @@ import { rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { SHELL_PROPOSE_TOOL, SHELL_REFUSAL, type Runner } from '@workerdeck/core'
-import { AGENT_CREATE_TOOL } from '@workerdeck/protocol'
+import { AGENT_CREATE_TOOL, AGENT_UPDATE_TOOL } from '@workerdeck/protocol'
 import {
   ENGINE_CAPABILITIES,
   SHELL_ARTIFACT_MAX_BYTES,
@@ -79,8 +79,9 @@ export function shellPermitted(shells: ShellRegistry | null, runner: Runner, ope
   return capabilities?.hostCwd === true
 }
 
-// Running a proposed command is a `$` by another route, so allowing its card takes the same operator gate; so does
-// creating an agent, which is a create by another route. Anyone who can see either card may still decline it.
+// Running a proposed command is a `$` by another route, so allowing its card takes the same operator gate; so do
+// creating an agent and changing its settings, a create and a PATCH by another route. Anyone who can see a card may
+// still decline it.
 export function proposalRefusal(
   shells: ShellRegistry | null,
   runner: Runner,
@@ -95,10 +96,14 @@ export function proposalRefusal(
   if (request?.toolName === AGENT_CREATE_TOOL) {
     return operator ? undefined : AGENT_CREATE_REFUSAL
   }
+  if (request?.toolName === AGENT_UPDATE_TOOL) {
+    return operator ? undefined : AGENT_UPDATE_REFUSAL
+  }
   return request?.toolName === SHELL_PROPOSE_TOOL && !shellPermitted(shells, runner, operator) ? SHELL_REFUSAL : undefined
 }
 
 export const AGENT_CREATE_REFUSAL = 'only an operator may allow creating an agent'
+export const AGENT_UPDATE_REFUSAL = "only an operator may allow changing an agent's settings"
 
 export function createShellRegistry(options: ShellRegistryOptions): ShellRegistry {
   const { generation } = options

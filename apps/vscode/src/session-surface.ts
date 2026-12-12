@@ -1,6 +1,6 @@
 import * as vscode from 'vscode'
 import type { CatchUpFrom, PermissionMode, SessionRow } from '@workerdeck/protocol'
-import { AGENT_CREATE_TOOL, resolvePosix } from '@workerdeck/protocol'
+import { AGENT_CREATE_TOOL, AGENT_UPDATE_TOOL, resolvePosix } from '@workerdeck/protocol'
 import type { SessionVitals, SessionSurfacePanel } from '@workerdeck/ui'
 import type { GatewayHost, HostStore } from './hosts.ts'
 import { apiUrl } from './hosts.ts'
@@ -326,7 +326,7 @@ export abstract class SessionSurface<V extends WebviewSurface> extends WebviewHo
       event?: {
         type?: string
         byPolicy?: boolean
-        request?: { id?: string; toolName?: string; title?: string; input?: { name?: unknown } }
+        request?: { id?: string; toolName?: string; title?: string; input?: { name?: unknown; agent?: unknown } }
       }
     }
     try {
@@ -342,13 +342,17 @@ export abstract class SessionSurface<V extends WebviewSurface> extends WebviewHo
     if (!requestId) {
       return
     }
-    // An agent_create card is approved where its profile, permission mode and prompt are on screen, never from a toast.
-    const creates = request?.toolName === AGENT_CREATE_TOOL || request?.toolName?.endsWith(`__${AGENT_CREATE_TOOL}`) === true
+    // An agent_create or agent_update card is approved where its settings are on screen, never from a toast.
+    const isTool = (name: string): boolean => request?.toolName === name || request?.toolName?.endsWith(`__${name}`) === true
+    const creates = isTool(AGENT_CREATE_TOOL)
+    const updates = isTool(AGENT_UPDATE_TOOL)
     const asked = creates
-      ? `wants to create agent ${typeof request?.input?.name === 'string' ? request.input.name : ''}`.trimEnd()
-      : (request?.title ?? `wants to run ${request?.toolName ?? 'a tool'}`)
+      ? `wants to create agent ${stringOr(request?.input?.name)}`.trimEnd()
+      : updates
+        ? `wants to change the settings of agent ${stringOr(request?.input?.agent)}`.trimEnd()
+        : (request?.title ?? `wants to run ${request?.toolName ?? 'a tool'}`)
     const title = `WorkerDeck (${session.host.name}): ${asked}`
-    const choices = creates ? ['Open', 'Deny'] : ['Approve', 'Deny', 'Open']
+    const choices = creates || updates ? ['Open', 'Deny'] : ['Approve', 'Deny', 'Open']
     void vscode.window.showWarningMessage(title, ...choices).then(async (choice) => {
       if (!choice) {
         return
@@ -424,4 +428,8 @@ async function openTranscriptPath(
   } catch {
     void vscode.window.showWarningMessage(`WorkerDeck: could not open ${path}`)
   }
+}
+
+function stringOr(value: unknown): string {
+  return typeof value === 'string' ? value : ''
 }

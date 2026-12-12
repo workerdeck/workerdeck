@@ -317,6 +317,26 @@ async function updateAgentLocked(
   return outcome
 }
 
+// The engine settings `updateAgentLocked` would request for `patch`, vetted the same way, with nothing written.
+export async function previewSettings(
+  ctx: ServerContext,
+  id: string,
+  patch: Record<string, unknown>,
+  auth: AuthContext,
+): Promise<{ before: AgentConfig; after: AgentConfig } | AgentRefusal> {
+  const current = ctx.agents.get(id)
+  if (!current) {
+    return { status: 404, error: `no such agent: ${id}` }
+  }
+  const record = await ctx.records.get(id)
+  const canonical = record?.requested ?? record?.running
+  const vetted = await requestedFrom(ctx, id, current.config, patch, auth, true)
+  if (isAgentRefusal(vetted)) {
+    return vetted
+  }
+  return { before: canonical ? settingsFrom(current.config, canonical) : current.config, after: settingsFrom(current.config, vetted) }
+}
+
 // Shared by `PATCH /agents/:id` and `PATCH /sessions/:id { config }`: the next conversation's settings, vetted as a create
 // would be. They apply at the next cut, never to the running conversation.
 async function requestedFrom(

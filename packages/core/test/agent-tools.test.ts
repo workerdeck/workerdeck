@@ -1,11 +1,31 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentCreateProposal } from '@workerdeck/protocol'
-import { AGENT_TOOL_REFUSAL, agentToolNames, runAgentTool, type AgentCreateGate, type AgentToolDirectory } from '../src/lib/agent-tools.ts'
+import type { AgentCreateProposal, AgentUpdateProposal } from '@workerdeck/protocol'
+import {
+  AGENT_TEAM_TOOL_REFUSAL,
+  AGENT_TOOL_REFUSAL,
+  agentToolNames,
+  runAgentTool,
+  type AgentCreateGate,
+  type AgentLeadGates,
+  type AgentToolDirectory,
+  type AgentUpdateGate,
+} from '../src/lib/agent-tools.ts'
 import { sessionToolSpecs } from '../src/lib/session-tools.ts'
+import { SessionRunner } from '../src/index.ts'
+import { fakeHarness } from './helpers/claude-harness.ts'
+import { eventually } from './helpers/wait.ts'
 
 const proposal: AgentCreateProposal = { name: 'Finn', cwd: '/tmp', prompt: 'p', engine: 'claude', temporary: false }
 
-function directory(calls: string[]): AgentToolDirectory {
+const carded: AgentUpdateProposal = {
+  id: 'm1',
+  agent: 'Finn',
+  self: false,
+  changes: [{ setting: 'model', before: 'opus', after: 'sonnet' }],
+  name: 'Fin',
+}
+
+function directory(calls: string[], update: AgentUpdateProposal = carded): AgentToolDirectory {
   return {
     plan: async (from, input) => {
       calls.push(`plan:${from}:${input.name}`)
@@ -19,7 +39,23 @@ function directory(calls: string[]): AgentToolDirectory {
       calls.push(`done:${from}:${input.summary}`)
       return 'bye'
     },
+    planUpdate: async (from, input) => {
+      calls.push(`planUpdate:${from}:${input.agent ?? 'self'}:${JSON.stringify(input.avatar ?? null)}`)
+      return update
+    },
+    update: async (from, approved) => {
+      calls.push(`update:${from}:${approved.id}`)
+      return 'updated'
+    },
+    remove: async (from, input) => {
+      calls.push(`remove:${from}:${input.agent}:${input.mode}`)
+      return 'removed'
+    },
   }
+}
+
+function lead(create: AgentCreateGate, update: AgentUpdateGate = async () => ({ allowed: true })): AgentLeadGates {
+  return { create, update }
 }
 
 describe('agent tools', () => {
@@ -30,7 +66,7 @@ describe('agent tools', () => {
       shown.push(card)
       return { allowed: true }
     }
-    const out = await runAgentTool({ directory: directory(calls), gate }, 'lead', 'agent_create', { name: 'Finn', prompt: 'p' })
+    const out = await runAgentTool({ directory: directory(calls), lead: lead(gate) }, 'lead', 'agent_create', { name: 'Finn', prompt: 'p' })
     expect(out).toEqual({ text: 'created', isError: false })
     expect(shown).toEqual([proposal])
     expect(calls).toEqual(['plan:lead:Finn', 'create:lead:Finn'])
@@ -39,7 +75,7 @@ describe('agent tools', () => {
   it('a declined card creates nothing, and no card means no create', async () => {
     const calls: string[] = []
     const declined = await runAgentTool(
-      { directory: directory(calls), gate: async () => ({ allowed: false, message: 'not now' }) },
+      { directory: directory(calls), lead: lead(async () => ({ allowed: false, message: 'not now' })) },
       'lead',
       'agent_create',
       { name: 'Finn', prompt: 'p' },
@@ -53,7 +89,10 @@ describe('agent tools', () => {
   it('a planning refusal reaches the model as an error; agent_done validates and reports', async () => {
     const failing: AgentToolDirectory = { ...directory([]), plan: async () => Promise.reject(new Error('only a lead may create agents')) }
     expect(
-      await runAgentTool({ directory: failing, gate: async () => ({ allowed: true }) }, 'm', 'agent_create', { name: 'X', prompt: 'p' }),
+      await runAgentTool({ directory: failing, lead: lead(async () => ({ allowed: true })) }, 'm', 'agent_create', {
+        name: 'X',
+        prompt: 'p',
+      }),
     ).toEqual({
       text: 'only a lead may create agents',
       isError: true,
@@ -66,16 +105,107 @@ describe('agent tools', () => {
     })
   })
 
-  it('offers each tool on its own flag', () => {
-    expect(agentToolNames(true, false)).toEqual(['agent_create'])
+  it('agent_update raises the card for engine settings and applies nothing on a decline', async () => {
+    const calls: string[] = []
+    const shown: AgentUpdateProposal[] = []
+    const allowed = await runAgentTool(
+      {
+        directory: directory(calls),
+        lead: lead(
+          async () => ({ allowed: true }),
+          async (card) => {
+            shown.push(card)
+            return { allowed: true }
+          },
+        ),
+      },
+      'lead',
+      'agent_update',
+      { agent: 'Finn', name: 'Fin', model: 'sonnet' },
+    )
+    expect(allowed).toEqual({ text: 'updated', isError: false })
+    expect(shown).toEqual([carded])
+    const declined = await runAgentTool(
+      {
+        directory: directory(calls),
+        lead: lead(
+          async () => ({ allowed: true }),
+          async () => ({ allowed: false, message: 'no' }),
+        ),
+      },
+      'lead',
+      'agent_update',
+      { agent: 'Finn', model: 'sonnet' },
+    )
+    expect(declined).toEqual({ text: 'the person declined the change to Finn; nothing was changed: no', isError: false })
+    expect(calls).toEqual(['planUpdate:lead:Finn:null', 'update:lead:m1', 'planUpdate:lead:Finn:null'])
+  })
+
+  it('agent_update with only a name, an avatar or keep needs no card', async () => {
+    const calls: string[] = []
+    const direct: AgentUpdateProposal = { id: 'lead', agent: 'Nova', self: true, changes: [], avatar: { seed: 'x' } }
+    const never: AgentUpdateGate = async () => Promise.reject(new Error('no card expected'))
+    const out = await runAgentTool(
+      { directory: directory(calls, direct), lead: lead(async () => ({ allowed: true }), never) },
+      'lead',
+      'agent_update',
+      { avatar: { seed: 'x', eyes: { kind: undefined } } },
+    )
+    expect(out).toEqual({ text: 'updated', isError: false })
+    expect(calls[0]).toBe('planUpdate:lead:self:{"seed":"x","parts":{"eyes":{}}}')
+    expect(calls[1]).toBe('update:lead:lead')
+    expect((await runAgentTool({ directory: directory(calls, direct) }, 'lead', 'agent_update', { avatar: {} })).isError).toBe(true)
+  })
+
+  it('agent_remove takes a member and a mode, and only on a lead', async () => {
+    const calls: string[] = []
+    const gates = lead(async () => ({ allowed: true }))
+    expect(
+      await runAgentTool({ directory: directory(calls), lead: gates }, 'lead', 'agent_remove', { agent: 'Finn', mode: 'retire' }),
+    ).toEqual({
+      text: 'removed',
+      isError: false,
+    })
+    expect((await runAgentTool({ directory: directory(calls), lead: gates }, 'lead', 'agent_remove', { agent: 'Finn' })).isError).toBe(true)
+    expect(await runAgentTool({ directory: directory(calls) }, 'm', 'agent_remove', { agent: 'Finn', mode: 'release' })).toEqual({
+      text: AGENT_TEAM_TOOL_REFUSAL,
+      isError: true,
+    })
+    expect(calls).toEqual(['remove:lead:Finn:retire'])
+  })
+
+  it('offers the lead tools together and agent_done on its own flag', () => {
+    expect(agentToolNames(true, false)).toEqual(['agent_create', 'agent_update', 'agent_remove'])
     expect(agentToolNames(false, true)).toEqual(['agent_done'])
-    const names = (create: boolean, done: boolean) =>
+    const names = (isLead: boolean, done: boolean) =>
       sessionToolSpecs({
         write: false,
-        agents: { directory: directory([]), ...(create ? { create: async () => ({ allowed: true }) } : {}), done },
+        agents: { directory: directory([]), ...(isLead ? { lead: lead(async () => ({ allowed: true })) } : {}), done },
       }).map((spec) => spec.name)
-    expect(names(true, false)).toEqual(['agent_create'])
+    expect(names(true, false)).toEqual(['agent_create', 'agent_update', 'agent_remove'])
     expect(names(false, true)).toEqual(['agent_done'])
     expect(names(false, false)).toEqual([])
+  })
+
+  it('the Claude runner pre-allows agent_create and agent_update and raises the update card in the tool', async () => {
+    const harness = fakeHarness()
+    const calls: string[] = []
+    const runner = new SessionRunner({ cwd: '/tmp/p', queryFn: harness.queryFn, agentTools: directory(calls), agentCreate: true })
+    void runner.start()
+    await eventually(() => expect(harness.captured.options).toBeDefined())
+    const [allow] = harness.captured.options!.hooks!.PreToolUse!
+    expect(allow!.matcher).toBe('^mcp__workerdeck__(agent_create|agent_update)$')
+    const server = (harness.captured.options!.mcpServers as Record<string, { instance: unknown }>).workerdeck
+    const tools = (server.instance as Record<string, Record<string, { handler: (args: unknown, extra: unknown) => Promise<unknown> }>>)[
+      '_registeredTools'
+    ]!
+    expect(Object.keys(tools)).toEqual(expect.arrayContaining(['agent_create', 'agent_update', 'agent_remove']))
+    const pending = tools.agent_update!.handler({ agent: 'Finn', model: 'sonnet' }, {})
+    await eventually(() => expect(runner.pendingApprovals).toHaveLength(1))
+    expect(runner.pendingApprovals[0]).toMatchObject({ toolName: 'agent_update', input: carded, title: "Change Finn's settings?" })
+    expect(runner.info().status).toBe('awaiting_approval')
+    runner.resolvePermission(runner.pendingApprovals[0]!.id, { behavior: 'deny', message: 'later' })
+    expect(await pending).toMatchObject({ content: [{ text: 'the person declined the change to Finn; nothing was changed: later' }] })
+    expect(calls).toEqual([`planUpdate:${runner.id}:Finn:null`])
   })
 })

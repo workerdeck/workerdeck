@@ -5,7 +5,7 @@ import { defineToolFamily, lateBoundDirectory, type GatewayToolOutput } from './
 export interface AvatarDirectory {
   // Rolls the calling agent a new face (or merges `parts` over its current one) and answers a line for the model; throws
   // when the session is not an agent.
-  change(sessionId: string, request: { seed?: string; parts?: AgentFacePatch }): Promise<string>
+  change(sessionId: string, request: AvatarRequest): Promise<string>
 }
 
 export const CHANGE_AVATAR_TOOL = 'change_avatar'
@@ -42,12 +42,15 @@ const CHANGE_AVATAR_TOOL_SHAPES = {
 } as const
 
 const CHANGE_AVATAR_TOOLS = defineToolFamily<typeof CHANGE_AVATAR_TOOL_SHAPES, AvatarDirectory>(CHANGE_AVATAR_TOOL_SHAPES, {
-  [CHANGE_AVATAR_TOOL]: async (directory, from, { seed, ...parts }) => {
-    const named = Object.fromEntries(Object.entries(parts).filter(([, value]) => value !== undefined)) as AgentFacePatch
-    const request = { ...(seed ? { seed } : {}), ...(Object.keys(named).length > 0 ? { parts: named } : {}) }
-    return { text: await directory.change(from, request), isError: false }
-  },
+  [CHANGE_AVATAR_TOOL]: async (directory, from, input) => ({ text: await directory.change(from, avatarRequestOf(input)), isError: false }),
 })
+
+export type AvatarRequest = { seed?: string; parts?: AgentFacePatch }
+
+export function avatarRequestOf({ seed, ...parts }: { seed?: string } & Record<string, unknown>): AvatarRequest {
+  const named = Object.fromEntries(Object.entries(parts).filter(([, value]) => value !== undefined)) as AgentFacePatch
+  return { ...(seed ? { seed } : {}), ...(Object.keys(named).length > 0 ? { parts: named } : {}) }
+}
 
 export const CHANGE_AVATAR_TOOL_SHAPE = CHANGE_AVATAR_TOOL_SHAPES[CHANGE_AVATAR_TOOL]
 

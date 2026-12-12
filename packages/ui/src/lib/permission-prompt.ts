@@ -1,5 +1,6 @@
-import type { AgentCreateProposal, PermissionRequest } from '@workerdeck/protocol'
+import type { AgentCreateProposal, AgentUpdateProposal, PermissionRequest } from '@workerdeck/protocol'
 import { agentCreateProposalOf, agentCreateTitle } from './agent-create.ts'
+import { agentUpdateProposalOf, agentUpdateTitle } from './agent-update.ts'
 import { planFromRequest } from './plan-request.ts'
 import { shellRequestPayload, shellRequestTitle, type ShellRequestPayload } from './shell-request.ts'
 
@@ -16,11 +17,12 @@ export type PermissionPromptModel = {
   plan?: string
   shell?: ShellRequestPayload
   agent?: AgentCreateProposal
+  agentUpdate?: AgentUpdateProposal
   heading: string
   question: string
   description?: string
   decisionReason?: string
-  choices: [PermissionChoice, PermissionChoice, PermissionChoice]
+  choices: [PermissionChoice, PermissionChoice, ...PermissionChoice[]]
   denyPlaceholder: string
 }
 
@@ -57,6 +59,21 @@ export function permissionPromptModel(request: PermissionRequestLike): Permissio
         { key: 'stop', button: "Don't create & stop", option: 'No, and stop the turn', danger: true },
       ],
       denyPlaceholder: 'Reason (optional) - the lead reads this',
+    }
+  }
+  const agentUpdate = plan || shell ? undefined : agentUpdateProposalOf(request)
+  if (agentUpdate) {
+    return {
+      agentUpdate,
+      heading: agentUpdateTitle(agentUpdate),
+      question: 'Apply these settings at its next conversation?',
+      description: request.description,
+      decisionReason: request.decisionReason,
+      choices: [
+        { key: 'allow', button: 'Allow', option: 'Yes, change them' },
+        { key: 'deny', button: 'Deny', option: 'No, and tell the lead why' },
+      ],
+      denyPlaceholder: 'Reason (optional) - the lead reads this; nothing changes',
     }
   }
   if (shell?.kind === 'propose') {

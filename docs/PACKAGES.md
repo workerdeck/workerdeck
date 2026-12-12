@@ -1603,6 +1603,9 @@ and `''` all render nothing while passing `!== undefined`, so the natural
 no edit: the proposal is already resolved server-side, so the card only allows or denies. A `temporary` agent
 carries a `temp` chip on `SessionItem`; promoting it ("Keep agent") is a host card action, a
 `PATCH /agents/:id { temporary: false }`, gated on `agent.temporary` because `sessionCardActions` has no entry for it.
+An `agent_update` request draws `TerminalAgentUpdatePrompt` (parsing in `lib/agent-update.ts`, `model.agentUpdate`):
+the target, one before and after row per engine setting (a missing side reads as its default, a mode that never
+asks in the warning tone), an "also" line for the rename, avatar and keep riding the call, and Allow and Deny only.
 The two themes draw the same prompts from **one model each**, never two copies of the rules:
 `permissionPromptModel` (`lib/permission-prompt.ts`) owns the heading, the question line, the
 description and the three choices (a button label for the card, an option sentence for the

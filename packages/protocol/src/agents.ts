@@ -1,4 +1,4 @@
-import type { AgentFace } from './faces.ts'
+import type { AgentFace, AgentFacePatch } from './faces.ts'
 import type { PermissionMode, SessionInfo } from './index.ts'
 import type { RemoteLead, RemoteMember } from './mesh.ts'
 
@@ -189,6 +189,9 @@ export function qualifyAgent(ref: AgentRef | undefined, gateway: string): AgentR
 // A lead's own team members, created through `agent_create` behind a card a person answers. Engine follows the profile.
 export const AGENT_CREATE_TOOL = 'agent_create'
 export const AGENT_DONE_TOOL = 'agent_done'
+// A lead edits itself or its own members: name, avatar and keep apply at once, the engine settings behind a card.
+export const AGENT_UPDATE_TOOL = 'agent_update'
+export const AGENT_REMOVE_TOOL = 'agent_remove'
 
 export const AGENT_PROMPT_MAX = 20_000
 export const AGENT_HANDOFF_SUMMARY_MAX = 8000
@@ -207,6 +210,24 @@ export type AgentCreateProposal = {
   reasoningEffort?: string
   permissionMode?: PermissionMode
   temporary: boolean
+}
+
+export const AGENT_SETTING_KEYS = ['cwd', 'profile', 'model', 'reasoningEffort', 'permissionMode'] as const
+export type AgentSettingKey = (typeof AGENT_SETTING_KEYS)[number]
+
+// An absent side is the default (no value of its own).
+export type AgentSettingChange = { setting: AgentSettingKey; before?: string; after?: string }
+
+// What the `agent_update` card shows and the person approves. `changes` are the engine settings, applied at the target's
+// next conversation; `name`, `avatar` and `keep` ride the same call and land only with them.
+export type AgentUpdateProposal = {
+  id: string
+  agent: string
+  self: boolean
+  changes: AgentSettingChange[]
+  name?: string
+  avatar?: { seed?: string; parts?: AgentFacePatch }
+  keep?: true
 }
 
 // What a temporary member leaves its lead when it is done; kept with the retired agent.

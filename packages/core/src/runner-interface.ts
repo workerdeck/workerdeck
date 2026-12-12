@@ -69,8 +69,8 @@ export type EngineRunnerConfig = CreateSessionRequest & {
   goal?: SessionGoal | null
   // Set by the gateway; its presence is what offers the `goal_*` tools.
   goals?: GoalDirectory
-  // Set by the gateway: the directory behind `agent_create` (offered with `agentCreate`, a lead an operator created) and
-  // `agent_done` (offered with `agentDone`, a temporary member).
+  // Set by the gateway: the directory behind `agent_create`, `agent_update` and `agent_remove` (offered with `agentCreate`, a
+  // lead an operator created) and `agent_done` (offered with `agentDone`, a temporary member).
   agentTools?: AgentToolDirectory
   agentCreate?: boolean
   agentDone?: boolean

@@ -93,6 +93,15 @@ it calls `agent_done` with a summary, its commits and any open items: the lead g
 a message, and the member retires, with the handoff kept under *Past agents*. *Keep agent* on its
 card makes it a permanent member. Deleting a lead deletes its temporary members along with it.
 
+A lead can also change itself and its own members with `agent_update`, and shrink its team with
+`agent_remove`; neither reaches another lead, another team or an agent of no team. A new name, a
+new avatar and *keep* (a temporary member becomes permanent) apply at once. The folder, profile,
+model, effort and permission mode show you a card first, each setting as before and after, and
+apply at that agent's next conversation, exactly like editing them yourself; when a call mixes the
+two, nothing applies until you answer, and nothing at all on a decline. `agent_remove` either
+releases a member (it leaves the team and stays as an agent of its own) or retires it, with no
+card, since the lead only ever makes its own team smaller.
+
 ### One repository, one persona per folder
 
 Claude Code and Codex both read instruction files from the session's folder **and every folder

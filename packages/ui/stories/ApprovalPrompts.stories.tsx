@@ -123,3 +123,40 @@ export const AgentCreateDontAsk: Story = {
     ],
   },
 }
+
+export const AgentUpdate: Story = {
+  args: {
+    requests: [
+      request(
+        'au',
+        'mcp__workerdeck__agent_update',
+        {
+          id: 'a1',
+          agent: 'scout',
+          self: false,
+          changes: [
+            { setting: 'profile', before: 'default', after: 'silkweave' },
+            { setting: 'model', before: 'claude-opus-5-5' },
+            { setting: 'permissionMode', before: 'default', after: 'bypassPermissions' },
+          ],
+          name: 'scout-2',
+          keep: true,
+        },
+        { description: "Applies at scout's next conversation." },
+      ),
+    ],
+  },
+}
+
+export const AgentUpdateSelf: Story = {
+  args: {
+    requests: [
+      request(
+        'aus',
+        'agent_update',
+        { id: 'l1', agent: 'Nova', self: true, changes: [{ setting: 'reasoningEffort', before: 'medium', after: 'high' }] },
+        { description: "Applies at Nova's next conversation." },
+      ),
+    ],
+  },
+}

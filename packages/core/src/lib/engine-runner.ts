@@ -10,10 +10,10 @@ import type {
   StatusLabel,
   StatusLabelInput,
 } from '@workerdeck/protocol'
-import { AGENT_CREATE_TOOL } from '@workerdeck/protocol'
+import { AGENT_CREATE_TOOL, AGENT_UPDATE_TOOL } from '@workerdeck/protocol'
 import type { EngineRunnerConfig, PermissionDecision, SendMessageOptions, SessionEventListener, SleepResult } from '../runner-interface.ts'
 import { resolveApprovalTimeoutMs } from './approval-timeout.ts'
-import type { AgentCreateGate } from './agent-tools.ts'
+import type { AgentCreateGate, AgentCreateVerdict, AgentUpdateGate } from './agent-tools.ts'
 import { SHELL_PROPOSE_TOOL, shellProposalVerdict, type ShellProposalGate } from './shells.ts'
 import { attachmentRef, type AttachmentInput } from './attachments.ts'
 import type { CostLedgerState } from './cost-ledger.ts'
@@ -190,25 +190,37 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
       agents: this.config.agentTools
         ? {
             directory: this.config.agentTools,
-            create: this.config.agentCreate === true ? this.#proposeAgent : undefined,
+            lead: this.config.agentCreate === true ? { create: this.#proposeAgent, update: this.#proposeAgentUpdate } : undefined,
             done: this.config.agentDone === true,
           }
         : undefined,
     }
   }
 
-  #proposeAgent: AgentCreateGate = (proposal, signal) => {
+  #proposeAgent: AgentCreateGate = (proposal, signal) =>
+    this.#agentCard(
+      { toolName: AGENT_CREATE_TOOL, input: { ...proposal }, title: `Create agent ${proposal.name}?`, description: proposal.prompt },
+      signal,
+    )
+
+  #proposeAgentUpdate: AgentUpdateGate = (proposal, signal) =>
+    this.#agentCard(
+      {
+        toolName: AGENT_UPDATE_TOOL,
+        input: { ...proposal },
+        title: `Change ${proposal.agent}'s settings?`,
+        description: `Applies at ${proposal.agent}'s next conversation.`,
+      },
+      signal,
+    )
+
+  #agentCard(
+    card: Pick<PermissionRequest, 'toolName' | 'input' | 'title' | 'description'>,
+    signal: AbortSignal | undefined,
+  ): Promise<AgentCreateVerdict> {
     const id = randomUUID()
     const { timeoutMs, expiresAt } = this.approvalDeadline()
-    const request: PermissionRequest = {
-      id,
-      toolName: AGENT_CREATE_TOOL,
-      input: { ...proposal },
-      toolUseId: id,
-      title: `Create agent ${proposal.name}?`,
-      description: proposal.prompt,
-      expiresAt,
-    }
+    const request: PermissionRequest = { id, ...card, toolUseId: id, expiresAt }
     return new Promise((resolve) => {
       this.core.requestApproval(request, {
         timeoutMs,

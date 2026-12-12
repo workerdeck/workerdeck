@@ -33,6 +33,7 @@ import {
   type SessionInfo,
   type SessionStatus,
   AGENT_CREATE_TOOL,
+  AGENT_UPDATE_TOOL,
 } from '@workerdeck/protocol'
 import { type AttachmentInput, attachmentContentBlocks } from '../../lib/attachments.ts'
 import { withoutGatewaySecrets } from '../../lib/child-env.ts'
@@ -925,7 +926,10 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
   // allowedTools entry: the SDK warns on every query that a bare entry shadows canUseTool.
   #proposeHooks(hooks: Options['hooks']): Pick<Options, 'hooks'> {
     const sources = this.toolSources
-    const carded = [...(sources.propose ? [SHELL_PROPOSE_TOOL] : []), ...(sources.agents?.create ? [AGENT_CREATE_TOOL] : [])]
+    const carded = [
+      ...(sources.propose ? [SHELL_PROPOSE_TOOL] : []),
+      ...(sources.agents?.lead ? [AGENT_CREATE_TOOL, AGENT_UPDATE_TOOL] : []),
+    ]
     if (carded.length === 0) {
       return hooks ? { hooks } : {}
     }

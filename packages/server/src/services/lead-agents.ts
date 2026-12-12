@@ -1,10 +1,31 @@
 import { isAbsolute } from 'node:path'
-import type { AgentCreateInput, AgentDoneInput, AgentToolDirectory, Runner } from '@workerdeck/core'
-import { LEAD_MEMBERS_MAX, agentHandoffText, errorMessage, type AgentCreateProposal, type AgentHandoff } from '@workerdeck/protocol'
+import type { AgentCreateInput, AgentDoneInput, AgentRemoveInput, AgentToolDirectory, AgentUpdateInput, Runner } from '@workerdeck/core'
+import {
+  AGENT_SETTING_KEYS,
+  LEAD_MEMBERS_MAX,
+  agentFaceError,
+  agentHandoffText,
+  errorMessage,
+  type AgentConfigPatch,
+  type AgentCreateProposal,
+  type AgentHandoff,
+  type AgentSettingChange,
+  type AgentUpdateProposal,
+  type UpdateAgentRequest,
+} from '@workerdeck/protocol'
 import type { ServerContext } from '../context.ts'
 import { engineOf } from '../lib/profile-env.ts'
+import { changeFace } from '../routes/agents.ts'
 import { vetCreateRequest } from '../routes/create-vet.ts'
-import { createNamedSession, requestFromConfig, retireAgent } from '../routes/named-sessions.ts'
+import {
+  createNamedSession,
+  previewSettings,
+  requestFromConfig,
+  retireAgent,
+  stripUndefined,
+  updateAgent,
+} from '../routes/named-sessions.ts'
+import type { StoredAgent } from './agent-store.ts'
 import { isAgentRefusal } from './agents.ts'
 import type { AuthContext } from './auth.ts'
 
@@ -13,8 +34,8 @@ const APPROVED: AuthContext = { ok: true, operator: true }
 
 export type LeadAgentOptions = { onError?: (error: unknown, sessionId: string) => void }
 
-// `agent_create` and `agent_done` behind the gateway: a lead creates its own members, a temporary member reports and
-// retires once the turn that reported ends.
+// The agent tools behind the gateway: a lead creates, changes and removes its own members (and changes itself), a
+// temporary member reports and retires once the turn that reported ends.
 export class LeadAgentService implements AgentToolDirectory {
   readonly #context: () => ServerContext
   readonly #onError: (error: unknown, sessionId: string) => void
@@ -106,21 +127,144 @@ export class LeadAgentService implements AgentToolDirectory {
     return `${delivered} This agent retires when this turn ends: end your turn now and start no new work.`
   }
 
+  async planUpdate(from: string, input: AgentUpdateInput): Promise<AgentUpdateProposal> {
+    const target = this.#teamAgent(from, input.agent)
+    const name = input.name !== undefined && input.name !== target.name ? input.name : undefined
+    if (input.keep === true && target.temporary !== true) {
+      throw new Error(`${target.name} is not a temporary member; there is nothing to keep`)
+    }
+    if (input.avatar?.parts) {
+      const error = agentFaceError(input.avatar.parts, true)
+      if (error) {
+        throw new Error(error)
+      }
+    }
+    const identity: UpdateAgentRequest = { ...(name ? { name } : {}), ...(input.keep === true ? { temporary: false as const } : {}) }
+    const refused = Object.keys(identity).length > 0 ? this.#ctx.agents.previewUpdate(target.id, identity) : null
+    if (refused) {
+      throw new Error(refused.error)
+    }
+    const changes = await this.#settingChanges(target, input)
+    if (!name && !input.avatar && input.keep !== true && changes.length === 0) {
+      throw new Error(`nothing to change: ${target.name} already has these settings`)
+    }
+    return {
+      id: target.id,
+      agent: target.name,
+      self: target.id === from,
+      changes,
+      ...(name ? { name } : {}),
+      ...(input.avatar ? { avatar: input.avatar } : {}),
+      ...(input.keep === true ? { keep: true as const } : {}),
+    }
+  }
+
+  async update(from: string, proposal: AgentUpdateProposal): Promise<string> {
+    const target = this.#teamAgent(from, proposal.id)
+    const config = Object.fromEntries(proposal.changes.map((change) => [change.setting, change.after ?? null])) as AgentConfigPatch
+    const patch: UpdateAgentRequest = {
+      ...(proposal.name ? { name: proposal.name } : {}),
+      ...(proposal.keep ? { temporary: false as const } : {}),
+      ...(proposal.changes.length > 0 ? { config } : {}),
+    }
+    if (Object.keys(patch).length > 0) {
+      const updated = await updateAgent(this.#ctx, target, patch, APPROVED)
+      if (isAgentRefusal(updated)) {
+        throw new Error(updated.error)
+      }
+    }
+    if (proposal.avatar) {
+      const changed = await changeFace(this.#ctx, this.#ctx.agents.get(target.id) ?? target, proposal.avatar)
+      if (isAgentRefusal(changed)) {
+        throw new Error(`${Object.keys(patch).length > 0 ? 'the rest is applied, but ' : ''}the avatar did not change: ${changed.error}`)
+      }
+    }
+    return updateText(proposal)
+  }
+
+  async remove(from: string, input: AgentRemoveInput): Promise<string> {
+    const target = this.#teamAgent(from, input.agent)
+    if (target.id === from) {
+      throw new Error('agent_remove takes one of your members, never yourself')
+    }
+    if (input.mode === 'retire') {
+      await retireAgent(this.#ctx, target.id, 'release')
+      return `${target.name} is retired; its history is kept.`
+    }
+    const released = await updateAgent(this.#ctx, target, { lead: null }, APPROVED)
+    if (isAgentRefusal(released)) {
+      throw new Error(released.error)
+    }
+    return `${target.name} left your team and stays as an agent of its own.`
+  }
+
   get #ctx(): ServerContext {
     return this.#context()
   }
 
-  #leadOf(from: string): void {
+  #lead(from: string): StoredAgent {
     const agent = this.#ctx.agents.get(from)
     if (!agent) {
-      throw new Error('only a named agent may create agents')
+      throw new Error('only a named agent leads a team')
     }
     if (agent.lead !== undefined || agent.remoteLead !== undefined) {
-      throw new Error('only a lead (an agent with no lead of its own) may create agents; ask your lead')
+      throw new Error('only a lead (an agent with no lead of its own) may create, change or remove agents; ask your lead')
     }
+    return agent
+  }
+
+  #leadOf(from: string): void {
+    this.#lead(from)
     if (this.#ctx.agents.members(from).length >= LEAD_MEMBERS_MAX) {
       throw new Error(`your team already has ${LEAD_MEMBERS_MAX} members; retire one first`)
     }
+  }
+
+  // The lead itself (no `ref`) or one of its own members, by id or name; nothing else on the gateway.
+  #teamAgent(from: string, ref: string | undefined): StoredAgent {
+    const lead = this.#lead(from)
+    if (ref === undefined) {
+      return lead
+    }
+    const wanted = ref.toLowerCase()
+    const matches = (agent: { id: string; name: string }): boolean => agent.id === ref || agent.name.toLowerCase() === wanted
+    const found = [lead, ...this.#ctx.agents.members(from)].find(matches)
+    if (found) {
+      return found
+    }
+    const elsewhere = this.#ctx.agents.list().find(matches)
+    if (elsewhere) {
+      throw new Error(`${elsewhere.name} is not on your team; you may change only yourself and your own members`)
+    }
+    throw new Error(`no agent named ${ref} on this gateway`)
+  }
+
+  async #settingChanges(target: StoredAgent, input: AgentUpdateInput): Promise<AgentSettingChange[]> {
+    const wanted = stripUndefined({
+      cwd: input.cwd,
+      profile: input.profile,
+      model: input.model,
+      reasoningEffort: input.reasoningEffort,
+      permissionMode: input.permissionMode,
+    })
+    if (Object.keys(wanted).length === 0) {
+      return []
+    }
+    if (wanted.cwd !== undefined && !isAbsolute(wanted.cwd)) {
+      throw new Error('cwd must be an absolute path')
+    }
+    if (wanted.profile !== undefined && !this.#ctx.profiles.get(wanted.profile)) {
+      throw new Error(`unknown profile: ${wanted.profile}`)
+    }
+    const preview = await previewSettings(this.#ctx, target.id, wanted, APPROVED)
+    if (isAgentRefusal(preview)) {
+      throw new Error(preview.error)
+    }
+    return AGENT_SETTING_KEYS.filter((key) => preview.before[key] !== preview.after[key]).map((setting) => ({
+      setting,
+      ...(preview.before[setting] === undefined ? {} : { before: preview.before[setting] }),
+      ...(preview.after[setting] === undefined ? {} : { after: preview.after[setting] }),
+    }))
   }
 
   #vet(from: string, proposal: AgentCreateProposal): void {
@@ -176,4 +320,21 @@ export class LeadAgentService implements AgentToolDirectory {
     }, runner.info().lastSeq)
     return unsubscribe
   }
+}
+
+function updateText(proposal: AgentUpdateProposal): string {
+  const name = proposal.name ?? proposal.agent
+  const own = proposal.self ? 'your' : `${name}'s`
+  const done = [
+    ...(proposal.name ? [`renamed ${proposal.self ? 'you' : proposal.agent} to ${name}`] : []),
+    ...(proposal.avatar ? [`changed ${own} avatar`] : []),
+    ...(proposal.keep ? [`kept ${name} as a permanent member`] : []),
+  ]
+  const lines = done.length > 0 ? [`Done: ${done.join(', ')}.`] : []
+  if (proposal.changes.length > 0) {
+    const set = proposal.changes.map((change) => `${change.setting} ${change.after ?? '(default)'}`).join(', ')
+    const now = proposal.self ? 'context_reset' : `peers_reset on ${name}`
+    lines.push(`The person approved ${set}. It applies at ${own} next conversation; ${now} starts that now.`)
+  }
+  return lines.join(' ')
 }
