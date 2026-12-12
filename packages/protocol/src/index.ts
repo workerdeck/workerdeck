@@ -1,3 +1,4 @@
+import type { Person, PresenceCommand, PresenceFrame } from './presence.ts'
 import type { MessageAuthor } from './authors.ts'
 import type { AgentConfig, AgentRef, SessionAgentRequest } from './agents.ts'
 import type { StatusLabel, StatusLabelInput } from './status-label.ts'
@@ -386,6 +387,7 @@ export type ShellInfo = {
 }
 
 export type SessionCommand =
+  | PresenceCommand
   | {
       type: 'user_message'
       text: string
@@ -499,10 +501,12 @@ export type AttachedFrame = {
   // older gateway omits it, which is the same thing as having no overrides.
   pricingOverrides?: PricingOverrides
   you?: MessageAuthor
+  presence?: { selfKey: string }
 }
 
 export type ServerFrame =
   | AttachedFrame
+  | PresenceFrame
   | { type: 'event'; event: SessionEvent }
   | { type: 'shell_attached'; shellId: string; shell: ShellInfo; cols: number; rows: number; scrollback: string }
   | { type: 'shell_output'; shellId: string; data: string }
@@ -880,7 +884,6 @@ export function projectRouteFailure(error: unknown): 'missing' | 'unavailable' {
 export const PROJECT_NAME_MAX = 80
 export const PROJECT_GLYPH_MAX = 64
 
-
 // `marker` is whether `dir` itself holds a `.workerdeck.json`; `project` is what a session in `dir` resolves to,
 // which may come from a marker further up.
 export type ProjectIdentity = { dir: string; marker: boolean; project?: ProjectInfo }
@@ -951,6 +954,8 @@ export function peerDeliveredTo(text: string): { sessionId: string; name?: strin
 }
 
 export type SessionInfo = {
+  viewers?: Person[]
+  viewerSelfKey?: string
   id: string
   sdkSessionId?: string
   status: SessionStatus
@@ -1460,6 +1465,7 @@ export type QueueStatsResponse = { stats: QueueStats }
 
 export * from './accounts.ts'
 export * from './authors.ts'
+export * from './presence.ts'
 export * from './agents.ts'
 export * from './faces.ts'
 export * from './checklist.ts'

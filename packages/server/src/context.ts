@@ -9,6 +9,7 @@ import type { AttachmentStore } from './services/attachments.ts'
 import type { AuthService } from './services/auth.ts'
 import type { AvailabilityTracker } from './services/availability.ts'
 import type { ProfileModels } from './services/profile-models.ts'
+import type { Presence } from './services/presence.ts'
 import type { AttachedClients } from './services/attached-clients.ts'
 import type { EngineSleepTimers } from './services/engine-sleep.ts'
 import type { GoalService } from './services/goals.ts'
@@ -53,6 +54,7 @@ export type ServerContext = {
   // Undefined when peer messaging is off; the send path then resolves no `#` mentions.
   peers: PeerDirectory | undefined
   mesh: MeshService | undefined
+  presence: Presence
   attached: AttachedClients
   promptAcks: PromptAcks
   projects: ProjectInfoService

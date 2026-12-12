@@ -236,6 +236,41 @@ describe('SessionHandle framing', () => {
     handle.detach()
   })
 
+  it('negotiates presence per attach and never replays focus or typing', () => {
+    const handle = makeClient().attach('s1')
+    settle()
+    latest().accept()
+    const hello = { type: 'attached', protocolVersion: 1, session: { conversation: 2 }, replayingFrom: 0 }
+    latest().deliver(hello)
+    handle.setViewing(true)
+    handle.typing(1)
+    expect(latest().sent).toEqual([])
+    latest().deliver({ ...hello, presence: { selfKey: 'me' } })
+    handle.setViewing(true)
+    handle.typing(9)
+    expect(latest().sent.map((raw) => JSON.parse(raw))).toEqual([
+      { type: 'presence', focused: true, generation: 2 },
+      { type: 'typing', length: 9, generation: 2 },
+    ])
+    const frame = { type: 'presence', conversation: 2, viewers: [], typing: [] }
+    const seen = vi.fn()
+    handle.on('presence', seen)
+    latest().deliver({ ...frame, conversation: 1 })
+    latest().deliver(frame)
+    expect(seen).toHaveBeenCalledExactlyOnceWith(frame)
+    expect(handle.lastSeq).toBe(0)
+    latest().drop()
+    expect(handle.presenceKey).toBeUndefined()
+    expect(handle.presence).toBeUndefined()
+    handle.typing(12)
+    handle.setViewing(true)
+    handle.reconnectNow()
+    latest().accept()
+    latest().deliver(hello)
+    expect(latest().sent).toEqual([])
+    handle.detach()
+  })
+
   it('sends goal commands stamped with the conversation the socket attached to', () => {
     const handle = makeClient().attach('s1')
     settle()

@@ -1250,6 +1250,12 @@
         "title": "New Agents",
         "order": 2,
         "properties": {
+          "workerdeck.showMyPresence": {
+            "type": "boolean",
+            "scope": "application",
+            "default": true,
+            "markdownDescription": "When the transcript experience is enabled, let others with access to the session see that you are viewing it and how much you are typing. Draft text is never shared."
+          },
           "workerdeck.person": {
             "type": "string",
             "default": "",

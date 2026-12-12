@@ -45,6 +45,7 @@ import { EngineSleepTimers } from './services/engine-sleep.ts'
 import { ContextResetService } from './services/context-resets.ts'
 import { GoalService } from './services/goals.ts'
 import { LeadAgentService } from './services/lead-agents.ts'
+import { Presence } from './services/presence.ts'
 import { AttachedClients } from './services/attached-clients.ts'
 import { PromptAcks } from './services/prompt-acks.ts'
 import { createHostFileRoots } from './services/host-files.ts'
@@ -245,11 +246,13 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
   let ownLeadAgents: LeadAgentService | undefined = new LeadAgentService(() => ctx, { onError: (error) => diagnose(error, 'agent') })
   // Built first because everything else holds it. The watchers it attaches read the later-built services only when
   // a runner registers, which no code path does before this function returns.
+  const presence = new Presence()
   const registry = new SessionRegistry({
     // Every watcher here hands back its detach, and the registry runs them when the runner leaves (evict,
     // replace on wake), so a runner that leaves stops delivering webhooks and pushes.
     onRegister: (runner) => {
       const detachers = [
+        () => presence.clear(runner.id),
         notifier.watch(runner),
         producedFiles.watch(runner),
         profileUsage.watch(runner),
@@ -439,6 +442,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     peers: peers ? peerDirectoryHandle(() => ownPeers) : undefined,
     mesh,
     attached,
+    presence,
     promptAcks: new PromptAcks(),
     projects,
     projectArchive,

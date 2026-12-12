@@ -2,6 +2,8 @@ import type {
   AttachedFrame,
   ClientFrame,
   PermissionMode,
+  PresenceFrame,
+  PresenceCommand,
   SetGoalRequest,
   ServerFrame,
   SessionEvent,
@@ -22,6 +24,8 @@ export type AttachOptions = {
 
 export type SessionHandleEvents = {
   attached: AttachedFrame
+  presence: PresenceFrame
+  promptSent: undefined
   event: SessionEvent
   protocolError: string
   connectionChange: boolean
@@ -47,6 +51,8 @@ export class SessionHandle {
   #unacked = new Map<string, string>()
   #everConnected = false
   #attachedHere = false
+  #presenceKey?: string
+  #presence?: PresenceFrame
   #prompts = 0
   // The conversation new commands are written for. Stamped onto a command when it is created and never rewritten, so a
   // resend after a reconnect still names the conversation it was meant for and is refused if that one has ended.
@@ -77,7 +83,30 @@ export class SessionHandle {
     return this.#events.on(kind, listener)
   }
 
+  get presenceKey(): string | undefined {
+    return this.#presenceKey
+  }
+
+  get presence(): PresenceFrame | undefined {
+    return this.#presence
+  }
+
+  setViewing(focused: boolean): void {
+    this.#hint({ type: 'presence', focused })
+  }
+
+  typing(length: number): void {
+    this.#hint({ type: 'typing', length })
+  }
+
+  #hint(frame: PresenceCommand): void {
+    if (this.#presenceKey && this.#conversation !== undefined && this.#ws?.readyState === 1) {
+      this.#ws.send(JSON.stringify({ ...frame, generation: this.#conversation }))
+    }
+  }
+
   send(text: string, attachmentIds?: string[]): void {
+    this.#events.emit('promptSent', undefined)
     const clientId = `${this.#nonce}.${++this.#prompts}`
     this.#sendFrame(
       {
@@ -181,6 +210,8 @@ export class SessionHandle {
   }
 
   detach(): void {
+    this.#presenceKey = undefined
+    this.#presence = undefined
     this.#closed = true
     clearTimeout(this.#connectTimer)
     this.#ws?.close()
@@ -255,8 +286,15 @@ export class SessionHandle {
           this.#conversation = conversation
           this.#client.noteConversation(this.sessionId, conversation)
         }
+        this.#presenceKey = this.#options.conversation === undefined && conversation !== undefined ? frame.presence?.selfKey : undefined
+        this.#presence = undefined
         this.#flushOutbox(ws)
         this.#events.emit('attached', frame)
+      } else if (frame.type === 'presence') {
+        if (this.#presenceKey && frame.conversation === this.#conversation) {
+          this.#presence = frame
+          this.#events.emit('presence', frame)
+        }
       } else if (frame.type === 'event') {
         if (frame.event.seq <= this.#lastSeq) {
           return
@@ -292,6 +330,8 @@ export class SessionHandle {
       }
     }
     ws.onclose = () => {
+      this.#presenceKey = undefined
+      this.#presence = undefined
       if (opened) {
         this.#events.emit('connectionChange', false)
       }
