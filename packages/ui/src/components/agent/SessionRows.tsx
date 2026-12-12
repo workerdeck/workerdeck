@@ -28,6 +28,7 @@ export interface SessionRowItemProps {
   activeShellId?: string
   showTime?: boolean
   liveStatus?: boolean
+  viewers?: boolean
   rootAttributes?: Record<`data-${string}`, string>
   expandedSteps?: readonly FoldableStepKind[]
   onToggleSteps?: (kind: FoldableStepKind) => void
@@ -58,6 +59,7 @@ export function SessionRowItem({
   activeShellId,
   showTime,
   liveStatus,
+  viewers,
   rootAttributes,
   expandedSteps,
   onToggleSteps,
@@ -85,6 +87,7 @@ export function SessionRowItem({
       activeStepKey={active ? (activeShellId ?? activeSubagentId) : undefined}
       showTime={showTime}
       liveStatus={liveStatus}
+      viewers={viewers}
       rootAttributes={rootAttributes}
       showGateway={showGateway}
       showProject={showProject}

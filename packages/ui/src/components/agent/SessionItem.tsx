@@ -14,6 +14,8 @@ import {
   sessionLabel,
 } from '@workerdeck/protocol'
 import type { FoldableStepKind, RemoteGateway, SessionInfo, SessionRow, SessionTask } from '@workerdeck/protocol'
+import { cardViewers } from '../../lib/viewers.ts'
+import { ViewerFaces } from './PersonFace.tsx'
 import { AgentAvatar } from './AgentAvatar.tsx'
 import { ModelBadge } from './EngineIcon.tsx'
 import { StepChips, StepRow, sessionSteps } from './SessionSteps.tsx'
@@ -45,6 +47,7 @@ export interface SessionItemProps {
   now?: number
   showTime?: boolean
   liveStatus?: boolean
+  viewers?: boolean
   rootAttributes?: Record<`data-${string}`, string>
   onRename?: (title: string) => void
   actions?: ReactNode
@@ -80,6 +83,7 @@ export function SessionItem({
   now,
   showTime = true,
   liveStatus = false,
+  viewers = false,
   rootAttributes,
   onRename,
   actions,
@@ -244,6 +248,7 @@ export function SessionItem({
               {[status, project, showGateway ? row.hostName : undefined, time].filter(Boolean).join(' · ')}
             </span>
           )}
+          {viewers && agent && !isEditing && !unavailable ? <ViewerFaces viewers={cardViewers(info)} /> : null}
           {isEditing ? null : <span className="flex-1" />}
           {chips}
           {live?.state === 'attention' ? null : attentionOf(info).reasons.length > 0 ? reasons : unreadCount}

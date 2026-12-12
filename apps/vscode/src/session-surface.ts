@@ -41,6 +41,7 @@ export type SurfaceDelegate = {
   focused: (surface: AnySurface) => void
   peerRows: (hostId: string) => Record<string, SessionRow>
   openSession: (surface: AnySurface, sessionId: string) => void
+  presenceChanged: () => void
 }
 
 
@@ -74,6 +75,7 @@ export abstract class SessionSurface<V extends WebviewSurface> extends WebviewHo
   #unseen: CatchUpFrom | undefined
   #transports: WebviewTransportHost | undefined
   #peerRowsSent: string | undefined
+  #presenceSent: boolean | undefined
 
   vitals: SessionVitals | undefined
   subagentToolUseId: string | undefined
@@ -162,6 +164,15 @@ export abstract class SessionSurface<V extends WebviewSurface> extends WebviewHo
       this.#focusPending = true
     }
     this.pushSession()
+    this.delegate.presenceChanged()
+  }
+
+  pushPresence(focused: boolean): void {
+    if (!this.view || !this.ready || this.#presenceSent === focused) {
+      return
+    }
+    this.#presenceSent = focused
+    this.post({ kind: 'wd-presence', focused })
   }
 
   pushThinking(): void {
@@ -263,12 +274,14 @@ export abstract class SessionSurface<V extends WebviewSurface> extends WebviewHo
 
   protected override onReady(): void {
     this.#peerRowsSent = undefined
+    this.#presenceSent = undefined
     // Safe ahead of the flushes below: a queued frame is re-posted straight after.
     this.subagentToolUseId = undefined
     this.shellId = undefined
     this.delegate.subagent(this)
     this.delegate.shell(this)
     this.pushSession()
+    this.delegate.presenceChanged()
   }
 
   protected override async onMessage(msg: PanelToHost): Promise<void> {
