@@ -2,9 +2,17 @@ import type { ModelCatalog } from '../adapter.ts'
 
 // The binary's embedded model table is the truth about reasoning efforts, not the SDK's stale `ModelReasoningEffort` union.
 export const CODEX_CATALOG: ModelCatalog = {
-  provenance: 'embedded model presets of @openai/codex@0.174.0 (darwin-arm64 binary), re-extracted 2026-12-09',
+  provenance: 'embedded model presets of @openai/codex@0.177.3 (darwin-arm64 binary), re-extracted 2026-12-12',
   defaultModel: 'gpt-6.2-sol',
   models: [
+    {
+      value: 'gpt-6.3-astra',
+      resolvedModel: 'gpt-6.3-astra',
+      displayName: 'GPT-6.3 Astra',
+      description: 'Our most capable and intuitive model.',
+      primary: true,
+      reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'],
+    },
     {
       value: 'gpt-6.2-sol',
       resolvedModel: 'gpt-6.2-sol',
@@ -17,7 +25,7 @@ export const CODEX_CATALOG: ModelCatalog = {
       value: 'gpt-6.2-astra',
       resolvedModel: 'gpt-6.2-astra',
       displayName: 'GPT-6.2 Astra',
-      description: 'Our most capable model for complex coding and professional work.',
+      description: 'Previous generation model for complex coding and professional work.',
       primary: true,
       reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
     },
