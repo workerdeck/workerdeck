@@ -85,6 +85,30 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
     return this.core.pendingApprovals
   }
 
+  abstract interrupt(): Promise<void>
+
+  // Set while `interruptDenying` settles its batch: an engine whose approval follow-up would interrupt on its own holds
+  // it, so every card keeps the caller's message and the one interrupt below is the only one.
+  protected interruptingBatch = false
+
+  // A supervisor's stop: each pending approval is denied with `interrupt`, which every engine answers as cancel-and-stop
+  // (a plain deny hands the model its refusal and lets it run on), then the turn is interrupted once.
+  async interruptDenying(message: string): Promise<number> {
+    let denied = 0
+    this.interruptingBatch = true
+    try {
+      for (const request of this.core.pendingApprovals) {
+        if (this.core.resolveApproval(request.id, { behavior: 'deny', message, interrupt: true })) {
+          denied++
+        }
+      }
+    } finally {
+      this.interruptingBatch = false
+    }
+    await this.interrupt()
+    return denied
+  }
+
   setTitle(title: string | undefined): void {
     this.config = withTitle(this.config, title)
   }

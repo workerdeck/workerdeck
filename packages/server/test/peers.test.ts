@@ -317,6 +317,7 @@ describe('peer service: teams', () => {
     expect(rows.find((row) => row.id === 'plain')).not.toHaveProperty('role')
     expect(rows.find((row) => row.id === 'plain')).not.toHaveProperty('agent')
   })
+
 })
 
 describe('peer service: a job running in bypass', () => {
@@ -358,9 +359,7 @@ describe('peer service: reset', () => {
       liveShell: (id) => opts.shells?.includes(id) === true,
       onError: (error) => void errors.push(String(error)),
       ...(opts.perMinute ? { options: { perMinute: opts.perMinute } } : {}),
-      ...(opts.resets === false
-        ? {}
-        : { resets: { requestMember: (sessionId, request) => void requests.push({ sessionId, ...request }) } }),
+      ...(opts.resets === false ? {} : { resets: { requestMember: (sessionId, request) => void requests.push({ sessionId, ...request }) } }),
     })
     const runners = Object.fromEntries([...Object.keys(refs), 'plain'].map((id) => [id, new PeerRunner(id)]))
     for (const runner of Object.values(runners)) {
@@ -369,17 +368,14 @@ describe('peer service: reset', () => {
     return { service, requests, runners, registry, errors }
   }
 
-  it("schedules a lead's reset of its own member, and hands the prompt over as a peer message once the cut ran", async () => {
+  it('schedules a lead\'s reset of its own member, and hands the prompt over as a peer message once the cut ran', async () => {
     const { service, requests, runners } = resetRig()
     expect(await service.reset('lead', 'm1', { prompt: 'start on @NEXT.md' })).toEqual({ scheduled: true, sessionId: 'm1', name: 'Pip' })
     expect(requests).toMatchObject([{ sessionId: 'm1', reason: 'reset by its lead Atlas' }])
     expect(runners.m1!.sent).toEqual([])
     requests[0]!.done!()
     await eventually(() => expect(runners.m1!.sent).toHaveLength(1))
-    expect(runners.m1!.sent[0]).toMatchObject({
-      text: 'start on @NEXT.md',
-      options: { origin: { kind: 'peer', sessionId: 'lead', name: 'Atlas' } },
-    })
+    expect(runners.m1!.sent[0]).toMatchObject({ text: 'start on @NEXT.md', options: { origin: { kind: 'peer', sessionId: 'lead', name: 'Atlas' } } })
   })
 
   it('refuses anyone but its own lead, and itself', async () => {
@@ -469,6 +465,12 @@ describe('peer service: supervisors', () => {
       this.pendingApprovals.splice(index, 1)
       this.decisions.push({ id: requestId, decision })
       return true
+    }
+    async interruptDenying(message: string): Promise<number> {
+      const ids = this.pendingApprovals.map((request) => request.id)
+      const denied = ids.filter((id) => this.resolvePermission(id, { behavior: 'deny', message, interrupt: true })).length
+      await this.interrupt()
+      return denied
     }
     override async interrupt(): Promise<void> {
       if (this.failInterrupt) {
@@ -656,6 +658,14 @@ describe('peer service: supervisors', () => {
     expect((await meshLead.service.list('sup')).map((row) => row.id)).not.toContain('m1')
     const meshSelf = supervisorRig({ supervisors: { 'gw:S': ['A'] }, refs: { ...baseRefs, sup: { id: 'gw:S', name: 'Sentry' } } })
     expect((await meshSelf.service.list('sup')).map((row) => row.id)).not.toContain('m1')
+  })
+
+  it('refuses to interrupt a runner without a batch stop', async () => {
+    const { service, runners } = supervisorRig()
+    runners.m1!.status = 'running'
+    Object.defineProperty(runners.m1!, 'interruptDenying', { value: undefined })
+    expect(await service.interrupt('sup', 'm1', 'stop')).toMatchObject({ interrupted: false })
+    expect(runners.m1!.interrupts).toBe(0)
   })
 
   it('refuses to interrupt or deny a provider session, whose deny follow-up would start a turn', async () => {

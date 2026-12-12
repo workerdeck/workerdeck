@@ -164,6 +164,8 @@ export interface Runner {
   pauseGoal?(paused: boolean, by?: GoalSetter): Promise<SessionGoal>
   resolvePermission(requestId: string, decision: PermissionDecision): boolean
   interrupt(): Promise<void>
+  // Denies every pending approval with the caller's message as one batch, then interrupts once; resolves to the count.
+  interruptDenying?(message: string): Promise<number>
   // Resolves false when the record has no stoppable background task (unknown, settled, or not the engine's to stop).
   stopTask?(toolUseId: string): Promise<boolean>
   // Ctrl+B: the blocking tool call returns at once and the task keeps running. No id backgrounds every foreground task.

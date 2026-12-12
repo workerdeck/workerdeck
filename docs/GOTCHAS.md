@@ -1631,9 +1631,11 @@ has the shape; these are the ways to get it wrong.
   `agent_update` can grant it. Reach is re-read at cut time and before the interrupt's reason
   lands. A supervisor's reset keeps the keep-for-human refusals: deny the pending approvals first.
   `peers_interrupt` checks the reason can be delivered (hops, rate limit, a cut, a bypass job)
-  before it stops anything, then runs core `interruptDenying`: every pending approval is denied
-  with `interrupt: true` (the Claude SDK stops, codex answers `cancel`, agy `cancelled`), then the
-  turn is interrupted. A plain deny first would hand the model its refusal and let it run on
+  before it stops anything, then runs `EngineRunner.interruptDenying`: every pending approval is
+  denied with `interrupt: true` (the Claude SDK stops, codex answers `cancel`, agy `cancelled`,
+  gateway shell-write cards included) as one batch that holds each engine's own interrupt
+  follow-up (`interruptingBatch`, else agy re-entered `interrupt` and settled the rest as
+  `interrupted`), then the turn is interrupted exactly once. A plain deny first would hand the model its refusal and let it run on
   until the interrupt landed, and the Claude runner's own interrupt leaves an approval standing
   unless the SDK aborts it. Provider sessions are refused outright for interrupt and deny: their
   deny follow-up starts a turn of its own. A member whose lead record is gone (startup

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import { SessionRunner, interruptDenying } from '../src/index.ts'
+import { SessionRunner } from '../src/index.ts'
 import { CodexRunner } from '../src/engines/codex/runner.ts'
 import { fakeHarness, tick } from './helpers/claude-harness.ts'
 import { scriptedPeer } from './helpers/codex-peer.ts'
@@ -40,7 +40,7 @@ describe('interruptDenying: a supervisor stop on a real runner', () => {
     )
     await eventually(() => expect(runner.pendingApprovals).toHaveLength(1))
 
-    expect(await interruptDenying(runner, DENIAL)).toBe(1)
+    expect(await runner.interruptDenying(DENIAL)).toBe(1)
     await expect(answer).resolves.toMatchObject({ behavior: 'deny', interrupt: true, message: DENIAL })
     expect(pendingAtInterrupt).toEqual([0])
     expect(runner.pendingApprovals).toEqual([])
@@ -76,7 +76,7 @@ describe('interruptDenying: a supervisor stop on a real runner', () => {
     void runner.start()
     await eventually(() => expect(runner.pendingApprovals).toHaveLength(1))
 
-    expect(await interruptDenying(runner, DENIAL)).toBe(1)
+    expect(await runner.interruptDenying(DENIAL)).toBe(1)
     await eventually(() => expect(responses).toEqual([{ decision: 'cancel' }]))
     await eventually(() => expect(runner.status).toBe('idle'))
     const methods = () => peer.requests.map((request) => request.method)

@@ -1,14 +1,6 @@
 import type { HistoryReader } from './services/history-reader.ts'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
-import type {
-  ClaudeAuthProbe,
-  ClaudeModelsProbe,
-  EngineAdapter,
-  PeerDirectory,
-  Runner,
-  RunnerSnapshot,
-  SessionRunnerConfig,
-} from '@workerdeck/core'
+import type { ClaudeAuthProbe, ClaudeModelsProbe, EngineAdapter, PeerDirectory, Runner, RunnerSnapshot, SessionRunnerConfig } from '@workerdeck/core'
 import type { JobQueue, QueueAdapter } from '@workerdeck/queue'
 import type {
   CreateSessionRequest,
@@ -37,6 +29,7 @@ import type { ShellRegistry } from './services/shells.ts'
 export type ShellAgentWriteOption = 'read-only' | 'gated' | 'allow'
 import type { SpendStore } from './services/spend-ledger.ts'
 import type { MeshService, MeshServiceOptions } from './mesh/service.ts'
+
 
 export type Authenticator = (req: IncomingMessage) => unknown | Promise<unknown>
 

@@ -53,7 +53,6 @@ export {
   recentLines,
   runPeerTool,
   runSupervisorTool,
-  interruptDenying,
   SUPERVISOR_TOOL_NAMES,
   withPeerContext,
   withoutPeerContext,

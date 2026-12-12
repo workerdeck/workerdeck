@@ -1,6 +1,5 @@
 import { refuseJobInput, type BypassOption } from '../lib/permissions.ts'
 import {
-  interruptDenying,
   PEER_MESSAGE_MAX_CHARS,
   PEER_RECENT_DEFAULT,
   PEER_RECENT_MAX,
@@ -72,7 +71,8 @@ const WINDOW_MS = 60_000
 
 const NO_OPS: PeerOps = { list: false, send: false, peek: false, reset: false }
 const ALL_OPS: PeerOps = { list: true, send: true, peek: true, reset: true }
-const PROVIDER_REFUSED = 'a supervisor cannot interrupt or deny an AI SDK provider session; reset it or message it instead'
+const PROVIDER_REFUSED =
+  "a supervisor cannot interrupt or deny this session's engine (AI SDK provider sessions are excluded); reset it or message it instead"
 
 export function supervisedLeads(supervisors: Readonly<Record<string, readonly string[]>> | undefined, agentId: string): readonly string[] {
   return supervisors !== undefined && Object.hasOwn(supervisors, agentId) ? (supervisors[agentId] ?? []) : []
@@ -620,11 +620,12 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     }
     const { me, target } = found
     const runner = registry().get(sessionId)
-    if (target.engine === 'provider') {
+    const stop = runner?.interruptDenying?.bind(runner)
+    if (target.engine === 'provider' || (runner !== undefined && !stop)) {
       return { interrupted: false, reason: PROVIDER_REFUSED }
     }
     const status = runner?.info().status
-    if (!runner || (status !== 'running' && status !== 'awaiting_approval')) {
+    if (!runner || !stop || (status !== 'running' && status !== 'awaiting_approval')) {
       return { interrupted: false, reason: `${target.agent?.name ?? sessionId} is not running a turn` }
     }
     const hops = [...(inbound.get(from) ?? []), from]
@@ -643,7 +644,7 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     }
     const name = me.agent?.name ?? me.title ?? from
     try {
-      const denied = await interruptDenying(runner, `denied by supervisor ${name}: ${reason}`)
+      const denied = await stop(`denied by supervisor ${name}: ${reason}`)
       audit(me, `interrupted ${sessionId}${denied ? `, denying ${denied} pending approval(s)` : ''}`)
     } catch (error) {
       audit(me, `failed to interrupt ${sessionId}; its pending approvals were denied`)
