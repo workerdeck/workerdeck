@@ -123,3 +123,28 @@ it('does not guess which parallel Agent owns an ambiguous sidechain', () => {
   expect(items[2].parentId).toBeUndefined()
   expect(items[3].parentId).toBe('one')
 })
+
+it('joins separately dropped subagent files by agent id regardless of file order', () => {
+  const main = `{"type":"assistant","uuid":"launch","message":{"content":[{"type":"tool_use","name":"Agent","id":"one"},{"type":"tool_use","name":"Task","id":"two"}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"two"}]},"toolUseResult":{"agentId":"beta","status":"completed"}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"one"}]},"toolUseResult":{"agentId":"alpha","status":"async_launched"}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","name":"SendMessage","id":"other"}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"other"}]},"toolUseResult":{"agentId":"alpha"}}`
+  const alpha = `{"type":"user","isSidechain":true,"agentId":"alpha","uuid":"start","parentUuid":null,"message":{"content":"Example"}}
+{"type":"assistant","isSidechain":true,"agentId":"alpha","uuid":"read","parentUuid":"start","message":{"content":[{"type":"tool_use","name":"Read","id":"inner"}]}}
+{"type":"user","isSidechain":true,"agentId":"alpha","uuid":"end","parentUuid":"read","message":{"content":[{"type":"tool_result","tool_use_id":"inner","content":"Done"}]}}`
+  const beta = `{"type":"assistant","isSidechain":true,"agentId":"beta","uuid":"reply","message":{"content":"Complete"}}
+`
+  for (const files of [
+    [main, alpha, beta],
+    [beta, alpha, main],
+  ]) {
+    const { items } = fromClaudeCode(files)
+    expect(items).toHaveLength(6)
+    expect(items).toContainEqual(expect.objectContaining({ id: 'start:0', parentId: 'one' }))
+    expect(items).toContainEqual(
+      expect.objectContaining({ id: 'inner', parentId: 'one', status: 'done', output: expect.objectContaining({ text: 'Done' }) }),
+    )
+    expect(items).toContainEqual(expect.objectContaining({ id: 'reply:0', parentId: 'two' }))
+  }
+})

@@ -14,15 +14,18 @@ export function fromClaudeCode(lines: string | readonly unknown[]): Transcript {
   const items: TranscriptItem[] = []
   const records: SessionRecord[] = []
   const results = new Map<string, Completion>()
-  const agents = new Map<string, string>()
+  const agentCalls = new Set<string>()
+  const resultAgents = new Map<string, string>()
   const parents = new Map<string, string | undefined>()
 
-  for (const [index, line] of (typeof lines === 'string' ? lines.split('\n') : lines).entries()) {
+  let index = 0
+  for (const line of sessionLines(lines)) {
+    const fallbackId = `line:${index++}`
     const record = parseRecord(line)
     if (!record || (record.type !== 'user' && record.type !== 'assistant' && record.type !== 'system')) {
       continue
     }
-    const id = string(record.uuid) ?? `line:${index}`
+    const id = string(record.uuid) ?? fallbackId
     const at = timestamp(record.timestamp)
     const blocks = record.type === 'system' ? [] : content(fields(record.message)?.content)
     records.push({ id, record, at, blocks })
@@ -30,6 +33,7 @@ export function fromClaudeCode(lines: string | readonly unknown[]): Transcript {
     for (const block of blocks) {
       if (block.type === 'tool_use' && typeof block.id === 'string' && (block.name === 'Task' || block.name === 'Agent')) {
         parents.set(id, parents.has(id) ? undefined : block.id)
+        agentCalls.add(block.id)
         parents.set(block.id, block.id)
       }
       if (block.type === 'tool_result' && typeof block.tool_use_id === 'string') {
@@ -43,9 +47,17 @@ export function fromClaudeCode(lines: string | readonly unknown[]): Transcript {
           endedAt: at,
         })
         if (typeof result?.agentId === 'string') {
-          agents.set(result.agentId, block.tool_use_id)
+          resultAgents.set(block.tool_use_id, result.agentId)
         }
       }
+    }
+  }
+
+  const agents = new Map<string, string>()
+  for (const call of agentCalls) {
+    const agent = resultAgents.get(call)
+    if (agent && !agents.has(agent)) {
+      agents.set(agent, call)
     }
   }
 
@@ -60,7 +72,7 @@ export function fromClaudeCode(lines: string | readonly unknown[]): Transcript {
     if (parentId && !parents.has(id)) {
       parents.set(id, parentId)
     }
-    if (agentId && parentId && record.isSidechain === true) {
+    if (agentId && parentId && record.isSidechain === true && !agents.has(agentId)) {
       agents.set(agentId, parentId)
     }
     const base = { at, parentId }
@@ -117,6 +129,16 @@ export function fromClaudeCode(lines: string | readonly unknown[]): Transcript {
     }
   }
   return { items }
+}
+
+function* sessionLines(input: string | readonly unknown[]): Generator<unknown> {
+  for (const entry of typeof input === 'string' ? [input] : input) {
+    if (typeof entry === 'string' && entry.includes('\n')) {
+      yield* entry.split('\n')
+    } else {
+      yield entry
+    }
+  }
 }
 
 function parseRecord(line: unknown): Fields | undefined {
