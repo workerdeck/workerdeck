@@ -468,6 +468,7 @@ export function activate(context: vscode.ExtensionContext): void {
         e.affectsConfiguration('workerdeck.fontFamily') ||
         e.affectsConfiguration('workerdeck.catchUpMode') ||
         e.affectsConfiguration('workerdeck.terminal') ||
+        e.affectsConfiguration('workerdeck.transcript') ||
         e.affectsConfiguration('workerdeck.actionStyle') ||
         e.affectsConfiguration('editor.fontSize') ||
         e.affectsConfiguration('editor.lineHeight')

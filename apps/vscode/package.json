@@ -1218,6 +1218,12 @@
             "description": "In the Terminal style, allow the things a real terminal cannot do: fill the row under the pointer, and reveal action buttons (bookmark, copy, enter shell) on hover. Neither costs any layout, so turning them off moves nothing.",
             "order": 7
           },
+          "workerdeck.transcript.experience": {
+            "type": "boolean",
+            "default": true,
+            "description": "Draw the agent panel's transcript with a speaker lane: a face and a name line per turn in each speaker's colour, prompt bands tinted per person, the approval card, and a live status bar above the composer. Off keeps the plain terminal transcript.",
+            "order": 8
+          },
           "workerdeck.actionStyle": {
             "type": "string",
             "enum": [

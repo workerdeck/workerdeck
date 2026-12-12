@@ -21,6 +21,7 @@ const terminalMetrics = {
 const affordances = root.dataset.affordances === 'off' ? false : { labels: root.dataset.actionLabels === 'on' }
 const catchUp = root.dataset.catchUp !== 'off'
 const hideThinking = root.dataset.thinking === 'hide'
+const experience = root.dataset.experience !== 'off'
 const panelFontSize = Number(root.dataset.panelFontSize) || undefined
 
 createRoot(root).render(
@@ -31,6 +32,7 @@ createRoot(root).render(
       hideThinking={hideThinking}
       terminalMetrics={terminalMetrics}
       affordances={affordances}
+      experience={experience}
       fontSize={panelFontSize}
     />
   </StrictMode>,

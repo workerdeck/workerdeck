@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import { useStickToBottomContext } from 'use-stick-to-bottom'
@@ -90,6 +90,7 @@ function StickyPromptLane({
   measureRef,
   head,
   content,
+  band,
 }: {
   top: number
   height: number
@@ -99,6 +100,7 @@ function StickyPromptLane({
   measureRef: (element: HTMLDivElement | null) => void
   head: ReactNode
   content: ReactNode
+  band?: number
 }) {
   const headRef = useRef<HTMLDivElement | null>(null)
   const sentinelRef = useRef<HTMLDivElement | null>(null)
@@ -119,7 +121,7 @@ function StickyPromptLane({
   return (
     <div data-sticky-lane="terminal" className="absolute inset-x-0" style={{ top, height }}>
       <div data-sticky-headlane="" aria-hidden>
-        <div ref={headRef} data-sticky-head="" className={gapClass || undefined}>
+        <div ref={headRef} data-sticky-head="" data-band={band === undefined ? undefined : ''} style={bandStyle(band)} className={gapClass || undefined}>
           {head}
         </div>
       </div>
@@ -131,11 +133,17 @@ function StickyPromptLane({
   )
 }
 
+function bandStyle(hue: number | undefined): CSSProperties | undefined {
+  return hue === undefined ? undefined : ({ '--h': hue } as CSSProperties)
+}
+
 // A host-drawn column beside every row: speaker faces, presence. Gets the whole list so it can tell a speaker change.
 export type TranscriptLane = {
   render: (rows: readonly TranscriptRow[], index: number) => ReactNode
   heading?: (rows: readonly TranscriptRow[], index: number) => ReactNode
   footer?: (rows: readonly TranscriptRow[], index: number) => ReactNode
+  // The hue a row's band is tinted in (a person's prompt); the pinned prompt keeps it.
+  band?: (rows: readonly TranscriptRow[], index: number) => number | undefined
 }
 
 // The virtualized row lane and its scroll-ownership regime. Two things want to write
@@ -411,8 +419,9 @@ export function TranscriptRows({
           )
           const heading = lane?.heading?.(rows, virtualRow.index)
           const footer = lane?.footer?.(rows, virtualRow.index)
+          const band = lane?.band?.(rows, virtualRow.index)
           const content = lane ? (
-            <div className="term-lane-row" data-heading={heading ? '' : undefined}>
+            <div className="term-lane-row" data-heading={heading ? '' : undefined} data-band={band === undefined ? undefined : ''} style={bandStyle(band)}>
               <div className="term-lane">{lane.render(rows, virtualRow.index)}</div>
               <div className="min-w-0">
                 {heading ? <div className="term-lane-heading">{heading}</div> : null}
@@ -437,6 +446,7 @@ export function TranscriptRows({
                 measureRef={virtualizer.measureElement}
                 head={content}
                 content={content}
+                band={band}
               />
             )
           }

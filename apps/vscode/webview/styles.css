@@ -181,3 +181,30 @@ a:hover {
 .wd-path-link {
   color: var(--vscode-editorLink-activeForeground, var(--vscode-foreground));
 }
+
+/* The experience layer's identity colours in High Contrast: brighter names, a face defined by its ring on the
+   ground colour, and a person's prompt marked by a bar in their hue where the other themes tint a band. */
+body.vscode-high-contrast [data-experience] {
+  --xp-l: 0.9;
+  --xp-c: 0.14;
+  --xp-face-a: 0;
+}
+body.vscode-high-contrast-light [data-experience] {
+  --xp-l: 0.32;
+  --xp-c: 0.15;
+  --xp-face-a: 0;
+}
+body.vscode-high-contrast [data-experience] .xp-initial {
+  box-shadow: inset 0 0 0 1px oklch(var(--xp-l) var(--xp-c) var(--h, 250));
+}
+body.vscode-high-contrast [data-experience] :is(.term-lane-row, [data-sticky-head])[data-band] {
+  --xp-band: var(--bg);
+}
+body.vscode-high-contrast [data-experience] .term-lane-row[data-band] {
+  background-image: linear-gradient(oklch(var(--xp-l) var(--xp-c) var(--h)), oklch(var(--xp-l) var(--xp-c) var(--h)));
+  background-size: 3px 100%;
+  background-repeat: no-repeat;
+}
+body.vscode-high-contrast [data-experience] [data-approval-card] > [data-terminal] {
+  background: var(--bg);
+}

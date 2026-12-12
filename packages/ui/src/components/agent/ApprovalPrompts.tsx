@@ -25,14 +25,16 @@ type ApprovalPromptsProps = {
   lineHeight?: number
   affordances?: TerminalAffordances | boolean
   hostPrompts?: Record<string, ComponentType<ApprovalPromptProps>>
+  // The card form: yellow rules on a wash, and a plain permission says when it was asked.
+  card?: { askedAt: (toolUseId: string) => number | undefined }
   onApprove: ApprovalPromptProps['onApprove']
   onDeny: ApprovalPromptProps['onDeny']
 }
 
-export function ApprovalPrompts({ requests, fontSize, lineHeight, affordances, hostPrompts, onApprove, onDeny }: ApprovalPromptsProps) {
+export function ApprovalPrompts({ requests, fontSize, lineHeight, affordances, hostPrompts, card, onApprove, onDeny }: ApprovalPromptsProps) {
   const dismissQuestion = (id: string) => onDeny(id, 'Question dismissed by user')
   return (
-    <div className="pb-2">
+    <div className="pb-2" data-approval-card={card ? '' : undefined}>
       <TerminalSurface fontSize={fontSize} lineHeight={lineHeight} affordances={affordances} bleed="1ch" className="term-transcript">
         {requests.map((request) => {
           // A host's entry overrides the built-in entries rather than racing them.
@@ -53,7 +55,13 @@ export function ApprovalPrompts({ requests, fontSize, lineHeight, affordances, h
           return isQuestion ? (
             <TerminalQuestionPrompt key={request.id} request={request} onAnswer={onApprove} onDismiss={dismissQuestion} />
           ) : (
-            <TerminalPermissionPrompt key={request.id} request={request} onApprove={onApprove} onDeny={onDeny} />
+            <TerminalPermissionPrompt
+              key={request.id}
+              request={request}
+              onApprove={onApprove}
+              onDeny={onDeny}
+              card={card ? { askedAt: card.askedAt(request.toolUseId) } : undefined}
+            />
           )
         })}
       </TerminalSurface>

@@ -11,7 +11,7 @@ import { ActionPlacementProvider, BackgroundAction, BookmarkAction, CopyAction, 
 import { canBackground, elapsedLabel, liveTailLines, runStartedAt, runTailLines } from './live-tool.ts'
 import { TerminalDiff } from './diff.tsx'
 import { TerminalMarkdown } from './markdown.tsx'
-import { usePeerNames } from './peer-names.tsx'
+import { usePeerNames, useSelfName, useSpeakerHeadings, useSpeakerName } from './peer-names.tsx'
 import { Pressable, useRevealOnOpen, type PressModifiers } from './press.tsx'
 import { IMAGE_BOX_LINES, IMAGE_UNAVAILABLE, baseName, hostImagePathOf, imagePlaceholder, resultImageName } from './image-box.ts'
 import { collapsedResult } from './result-preview.ts'
@@ -72,31 +72,63 @@ function PeerRow({ glyph, who, body, tone = 'peer', clip }: { glyph: string; who
   )
 }
 
+// Peer traffic under a host that draws speaker headings: "from to to" on its own line, the message below in plain ink.
+function PeerHeading({ from, to, tone = 'peer' }: { from?: string; to?: string; tone?: Tone }) {
+  const name = useSpeakerName()
+  const draw = (who: string) =>
+    name && tone === 'peer' ? (
+      name(who)
+    ) : (
+      <Ink tone={tone} bold>
+        {who}
+      </Ink>
+    )
+  return (
+    <Row tone={tone}>
+      {from ? draw(from) : null}
+      {to ? (
+        <>
+          {from ? ' ' : null}
+          <Ink tone="dim">to</Ink> {draw(to)}
+        </>
+      ) : null}
+    </Row>
+  )
+}
+
+function unsigned(text: string, who: string | undefined): string {
+  return who && text.startsWith(`${who}: `) ? text.slice(who.length + 2) : text
+}
+
 export function PeerSendRow({ item }: { item: ToolCallItem }) {
+  const self = useSelfName()
+  const headings = useSpeakerHeadings()
   const [open, setOpen] = useState(false)
   const names = usePeerNames()
   const reveal = useRevealOnOpen(open)
-  const lines = peerSendText(item).split('\n')
+  const lines = (headings ? unsigned(peerSendText(item), self) : peerSendText(item)).split('\n')
   const failed = item.status === 'failed' || item.result?.isError === true
   const tone: Tone = failed ? 'red' : 'peer'
+  const first = open ? lines[0] || ' ' : peerOneLine(lines.join(' '))
 
   return (
     <WithActions actions={<BookmarkAction id={item.id} />}>
       <div ref={reveal} className={open ? 'term-open' : undefined}>
         <Pressable onPress={() => setOpen((v) => !v)} expanded={open}>
-          <PeerRow
-            glyph={PEER_OUT_GLYPH}
-            who={peerSendTarget(item, names)}
-            tone={tone}
-            clip={!open}
-            body={open ? lines[0] || ' ' : peerOneLine(lines.join(' '))}
-          />
+          {headings ? (
+            <>
+              <PeerHeading from={self} to={peerSendTarget(item, names)} tone={tone} />
+              <Row tone="fg">{open ? first : <span className="term-clip-1">{first}</span>}</Row>
+            </>
+          ) : (
+            <PeerRow glyph={PEER_OUT_GLYPH} who={peerSendTarget(item, names)} tone={tone} clip={!open} body={first} />
+          )}
         </Pressable>
         {open ? (
           <div>
             {lines.slice(1).map((line, index) => (
-              <Row key={index} tone={tone}>
-                {line || ' '}
+              <Row key={index} tone={headings ? 'fg' : tone}>
+                {line || ' '}
               </Row>
             ))}
             {item.result ? <Row tone="faint">{peerOneLine(item.result.text)}</Row> : null}
@@ -114,6 +146,8 @@ export function UserRow({
   item: Extract<TranscriptItem, { kind: 'user' }>
   attachmentUrl?: (attachmentId: string) => string
 }) {
+  const headings = useSpeakerHeadings()
+  const text = headings && item.origin ? unsigned(item.text, peerName(item.origin)) : item.text
   return (
     <WithActions actions={<BookmarkAction id={item.id} />}>
       <div className="term-user" data-peer={item.origin ? '' : undefined}>
@@ -127,9 +161,9 @@ export function UserRow({
             ))}
           </Row>
         ) : null}
-        {item.text
-          ? item.text.split('\n').map((line, index) =>
-              item.origin && index === 0 ? (
+        {text
+          ? text.split('\n').map((line, index) =>
+              item.origin && index === 0 && !headings ? (
                 <PeerRow
                   key={index}
                   glyph={PEER_IN_GLYPH}
@@ -141,9 +175,9 @@ export function UserRow({
                   key={index}
                   glyph={!item.origin && index === 0 ? PROMPT_GLYPH : undefined}
                   glyphTone="dim"
-                  tone={item.origin ? 'peer' : 'fg'}
+                  tone={item.origin && !headings ? 'peer' : 'fg'}
                 >
-                  {item.author && index === 0 ? (
+                  {item.author && index === 0 && !headings ? (
                     <>
                       <Ink tone={personTone(item.author)} bold>
                         {item.author.name}
@@ -212,6 +246,7 @@ export function ToolRow({ item }: { item: ToolCallItem }) {
   const [full, setFull] = useState(false)
   const [fetching, setFetching] = useState(false)
   const fetchResult = useToolResultFetcher()
+  const headings = useSpeakerHeadings()
   const reveal = useRevealOnOpen(open)
   const status = item.status ?? (item.result === undefined ? 'running' : 'settled')
   const busy = status === 'running' || status === 'pending'
@@ -265,7 +300,7 @@ export function ToolRow({ item }: { item: ToolCallItem }) {
                 {elapsed}
               </Ink>
             ) : null}
-            {item.answeredBy ? (
+            {item.answeredBy && !headings ? (
               <Ink tone="faint">
                 {' '}
                 · {item.answeredBy.behavior === 'allow' ? 'allowed' : 'denied'} by{' '}
