@@ -73,6 +73,8 @@ export type EngineRunnerConfig = CreateSessionRequest & {
   // lead an operator created) and `agent_done` (offered with `agentDone`, a temporary member).
   agentTools?: AgentToolDirectory
   agentCreate?: boolean
+  // Set by the gateway for a lead an operator listed: its agent cards apply without a person, except bypassPermissions.
+  agentAutoApprove?: boolean
   agentDone?: boolean
   // Host-only: the session's lifetime counts when this conversation began, added to the log's own so
   // `activityCount` and `proseCount` never fall back across a cut.

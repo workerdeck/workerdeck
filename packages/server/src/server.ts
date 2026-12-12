@@ -333,6 +333,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     approvalTimeoutMs: options.approvalTimeoutMs,
     effortDefaults: options.effortDefaults,
     requireApiKey: options.requireApiKey,
+    agentAutoApprove: options.agentAutoApprove,
     peers: peers ? peerDirectoryHandle(() => ownPeers) : undefined,
     contextReset: contextResets
       ? { directory: contextResetDirectoryHandle(() => ownContextResets), defaultEnabled: contextResets.defaultEnabled }

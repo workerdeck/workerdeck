@@ -218,6 +218,9 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
     card: Pick<PermissionRequest, 'toolName' | 'input' | 'title' | 'description'>,
     signal: AbortSignal | undefined,
   ): Promise<AgentCreateVerdict> {
+    if (this.config.agentAutoApprove === true && !grantsBypass(card.input)) {
+      return Promise.resolve({ allowed: true })
+    }
     const id = randomUUID()
     const { timeoutMs, expiresAt } = this.approvalDeadline()
     const request: PermissionRequest = { id, ...card, toolUseId: id, expiresAt }
@@ -417,4 +420,9 @@ export abstract class SleepingEngineRunner<C extends EngineRunnerConfig & { back
     steps.last?.()
     return this.turnChain
   }
+}
+
+function grantsBypass(input: Record<string, unknown>): boolean {
+  const changes = Array.isArray(input.changes) ? (input.changes as { setting?: string; after?: string }[]) : []
+  return input.permissionMode === 'bypassPermissions' || changes.some((c) => c.setting === 'permissionMode' && c.after === 'bypassPermissions')
 }

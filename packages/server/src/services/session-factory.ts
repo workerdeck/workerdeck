@@ -45,6 +45,7 @@ export type SessionFactoryDeps = {
   approvalTimeoutMs?: number | null
   effortDefaults?: Record<string, string>
   requireApiKey?: boolean
+  agentAutoApprove?: string[]
   peers?: PeerDirectory
   contextReset?: { directory: ContextResetDirectory; defaultEnabled: boolean }
   goals?: GoalDirectory
@@ -304,6 +305,7 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
     delete config.shellPropose
     delete config.agentTools
     delete config.agentCreate
+    delete config.agentAutoApprove
     delete config.agentDone
     delete config.effortDefaults
     if (profile) {
@@ -347,6 +349,10 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
         config.agentTools = deps.agentTools
         if (create) {
           config.agentCreate = true
+          const name = options?.name ?? deps.agentName?.(id ?? restore?.id)
+          if (name !== undefined && deps.agentAutoApprove?.includes(name)) {
+            config.agentAutoApprove = true
+          }
         }
         if (temporary) {
           config.agentDone = true

@@ -223,4 +223,28 @@ describe('agent tools', () => {
     expect(await pending).toMatchObject({ content: [{ text: 'the person declined the change to Finn; nothing was changed: later' }] })
     expect(calls).toEqual([`planUpdate:${runner.id}:Finn:null`])
   })
+
+  it('a lead with agentAutoApprove applies its cards without a person, except a move to bypassPermissions', async () => {
+    const harness = fakeHarness()
+    const calls: string[] = []
+    const bypass: AgentUpdateProposal = { ...carded, changes: [{ setting: 'permissionMode', after: 'bypassPermissions' }] }
+    const update = { current: carded }
+    const dir = { ...directory(calls), planUpdate: async () => update.current }
+    const runner = new SessionRunner({ cwd: '/tmp/p', queryFn: harness.queryFn, agentTools: dir, agentCreate: true, agentAutoApprove: true })
+    void runner.start()
+    await eventually(() => expect(harness.captured.options).toBeDefined())
+    const server = (harness.captured.options!.mcpServers as Record<string, { instance: unknown }>).workerdeck
+    const tools = (server.instance as Record<string, Record<string, { handler: (args: unknown, extra: unknown) => Promise<unknown> }>>)[
+      '_registeredTools'
+    ]!
+    await tools.agent_update!.handler({ agent: 'Finn', model: 'sonnet' }, {})
+    await tools.agent_create!.handler({ name: 'Finn', prompt: 'p' }, {})
+    expect(runner.pendingApprovals).toHaveLength(0)
+    expect(calls).toEqual(expect.arrayContaining([`update:${runner.id}:m1`, `create:${runner.id}:Finn`]))
+    update.current = bypass
+    const pending = tools.agent_update!.handler({ agent: 'Finn', permissionMode: 'bypassPermissions' }, {})
+    await eventually(() => expect(runner.pendingApprovals).toHaveLength(1))
+    runner.resolvePermission(runner.pendingApprovals[0]!.id, { behavior: 'deny', message: 'no' })
+    await pending
+  })
 })
