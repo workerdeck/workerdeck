@@ -198,7 +198,7 @@ export const PROFILES_LIST_TOOL = 'profiles_list'
 export const AGENT_PROMPT_MAX = 20_000
 export const AGENT_HANDOFF_SUMMARY_MAX = 8000
 export const AGENT_HANDOFF_ITEMS_MAX = 50
-export const LEAD_MEMBERS_MAX = 12
+export const LEAD_MEMBERS_MAX = 15
 
 // What the card shows and the person approves: every field resolved (the tool's input, then the lead's own settings),
 // so nothing the agent left out is decided after the click.

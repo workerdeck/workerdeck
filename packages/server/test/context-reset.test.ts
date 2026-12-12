@@ -116,12 +116,9 @@ describe('ContextResetService', () => {
     await expect(service.request('s1', REQUEST)).resolves.toBe(CONTEXT_RESET_SCHEDULED)
   })
 
-  it('runs the reset as a cut at the turn end, never a clear, and counts limits per session', async () => {
-    let now = 1_000_000
+  it('runs the reset as a cut at the turn end, never a clear', async () => {
     const cuts: Array<[string, string]> = []
     const service = new ContextResetService({
-      minIntervalMs: 5 * 60_000,
-      now: () => now,
       cut: async (sessionId, prompt, _reason, kind) => {
         expect(kind).toBe('context_reset')
         cuts.push([sessionId, prompt])
@@ -134,8 +131,6 @@ describe('ContextResetService', () => {
     await eventually(() => expect(cuts).toEqual([['s1', REQUEST.prompt]]))
     expect(runner.cleared).toEqual([])
     expect(runner.sent).toEqual([])
-    now += 60_000
-    await expect(service.request('s1', REQUEST)).rejects.toThrow(/last reset was 1 minute ago/)
   })
 
   it('runs a reset asked while the session is already idle, after the reply, never waiting for an idle that came', async () => {
@@ -166,27 +161,15 @@ describe('ContextResetService', () => {
     await expect(service.request('s1', REQUEST)).resolves.toBe(CONTEXT_RESET_SCHEDULED)
   })
 
-  it('rate-limits by the minimum interval and by the hourly cap', async () => {
-    let now = 1_000_000
-    const service = new ContextResetService({ minIntervalMs: 5 * 60_000, maxPerHour: 2, now: () => now })
+  it('never rate-limits: resets run back to back, as many as asked', async () => {
+    const service = new ContextResetService()
     const runner = scriptedRunner('s1')
     service.watch(runner)
-    const resetOnce = async (): Promise<void> => {
-      await service.request('s1', REQUEST)
-      const sent = runner.sent.length
+    for (let round = 1; round <= 5; round++) {
+      await expect(service.request('s1', REQUEST)).resolves.toBe(CONTEXT_RESET_SCHEDULED)
       runner.emit({ type: 'status_changed', status: 'idle' })
-      await eventually(() => expect(runner.sent.length).toBe(sent + 1))
+      await eventually(() => expect(runner.sent.length).toBe(round))
     }
-
-    await resetOnce()
-    now += 60_000
-    await expect(service.request('s1', REQUEST)).rejects.toThrow(/last reset was 1 minute ago.*5 minutes between/)
-    now += 5 * 60_000
-    await resetOnce()
-    now += 6 * 60_000
-    await expect(service.request('s1', REQUEST)).rejects.toThrow(/2 time\(s\) in the last hour \(limit 2\)/)
-    now += 60 * 60_000
-    await expect(service.request('s1', REQUEST)).resolves.toBe(CONTEXT_RESET_SCHEDULED)
   })
 
   it("runs a lead's reset of a member without the member's grant, as a peer_reset cut with no prompt, then hands over", async () => {
@@ -209,7 +192,7 @@ describe('ContextResetService', () => {
     await eventually(() => expect(cuts).toEqual([['m1', '', 'reset by its lead Lead (l1)', 'peer_reset']]))
     expect(handed).toBe(1)
     expect(guards).toEqual([guard])
-    expect(() => service.requestMember('m1', { reason: 'too soon' })).toThrow(/minutes between them; try later/)
+    await eventually(() => expect(() => service.requestMember('m1', { reason: 'right away' })).not.toThrow())
   })
 
   it("drops a member's reset whose guard refuses when the turn ends, and never hands over", async () => {

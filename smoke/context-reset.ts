@@ -4,7 +4,7 @@
 // engine reports the turn's result before it reports idle (the error-cancel check depends on that order); the
 // gateway's clear lands as a `conversation_reset` carrying the reason; the agent's prompt is the first message of
 // the fresh conversation and gets answered; the word from before the reset is gone; the gateway tools still work
-// after the clear; and an immediate second reset is refused by the rate limit, not run.
+// after the clear; and an immediate second reset is scheduled and runs too, since resets are never rate-limited.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,9 +16,10 @@ import { fail, finish, note, ok, step } from './lib/report.ts'
 const WORD = 'ORRERY'
 const MARK = 'RESUMED'
 const REASON = 'smoke test reset'
+const AGAIN_PROMPT = 'Reply with the single word DONE and call no tools.'
 const RESET_PROMPT =
   `You are continuing after a context reset. Call the session_info tool once. Then call the context_reset tool with ` +
-  `prompt "again" and reason "second". Then reply with the word ${MARK}, then what context_reset answered, then the ` +
+  `prompt ${JSON.stringify(AGAIN_PROMPT)} and reason "second". Then reply with the word ${MARK}, then what context_reset answered, then the ` +
   `secret word from before the reset if you know one, else NONE.`
 const which = process.argv[2] ?? 'all'
 
@@ -140,9 +141,12 @@ async function cycle(name: string, { runner, events }: Driven): Promise<void> {
       'the second context_reset was attempted',
       after.join(', ') || 'no tool calls',
     )
-    check(/refused/i.test(JSON.stringify(events.filter((e) => e.seq > reset.seq))), 'the second reset was refused by the rate limit')
-    await new Promise((resolve) => setTimeout(resolve, 3000))
-    check(ofType(events, 'conversation_reset').length === 1, 'no second reset ran')
+    await waitFor(() => ofType(events, 'conversation_reset').length === 2, 240_000, 'the second reset')
+    const second = ofType(events, 'conversation_reset')[1]!
+    await waitFor(() => userTexts(events, second.seq)[0] === AGAIN_PROMPT, 60_000, 'the second reset prompt')
+    check(true, 'the immediate second reset ran, unrefused')
+    await waitFor(() => runner.info().status === 'idle' && ofType(events, 'turn_result').some((e) => e.seq > second.seq), 240_000, 'the third turn')
+    check(ofType(events, 'conversation_reset').length === 2, 'no third reset ran')
     check(!events.some((e) => e.type === 'session_closed'), 'session never closed')
     const errors = ofType(events, 'session_error')
     check(errors.length === 0, 'no session_error', JSON.stringify(errors.map((e) => e.message)))

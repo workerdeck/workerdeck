@@ -5,8 +5,6 @@ import { UNCONFIRMED_INPUT } from './conversation-cuts.ts'
 export type AgentContextResetOptions = {
   // Whether a session the request and profile say nothing about gets `context_reset`. Off unless set.
   default?: boolean
-  minIntervalMs?: number
-  maxPerHour?: number
 }
 
 export type ResetKind = 'context_reset' | 'peer_reset'
@@ -19,17 +17,13 @@ type PendingReset = ContextResetRequest & { kind: ResetKind; guard?: () => Promi
 
 export type ContextResetServiceOptions = AgentContextResetOptions & {
   // A reset is a conversation cut under the same id (named or not), its prompt the first message of the next one. Settles
-  // once the cut ran, and rejects when it did not; resolving on admission alone would count a reset that never happened.
+  // once the cut ran, and rejects when it did not.
   // `guard` is a member reset's refusal check, for the cut to ask again under its lock.
   cut?: (sessionId: string, prompt: string, reason: string, kind: ResetKind, guard?: () => Promise<string | undefined>) => Promise<void>
   onError?: (error: unknown, sessionId: string) => void
-  now?: () => number
   resetTimeoutMs?: number
 }
 
-export const CONTEXT_RESET_MIN_INTERVAL_MS = 10 * 60_000
-export const CONTEXT_RESET_MAX_PER_HOUR = 3
-const HOUR_MS = 60 * 60_000
 const RESET_TIMEOUT_MS = 60_000
 
 export const CONTEXT_RESET_SCHEDULED =
@@ -43,7 +37,6 @@ export class ContextResetService implements ContextResetDirectory {
   #runners = new Map<string, Runner>()
   #pending = new Map<string, PendingReset>()
   #running = new Set<string>()
-  #history = new Map<string, number[]>()
   #turnFailed = new Set<string>()
   #closed = false
 
@@ -75,21 +68,20 @@ export class ContextResetService implements ContextResetDirectory {
     if (this.#closed || !runner || runner.info().agentContextReset !== true) {
       throw new Error('context reset is not enabled for this session')
     }
-    this.#schedule(runner, { prompt: request.prompt, reason: request.reason, kind: 'context_reset' }, 'keep working')
+    this.#schedule(runner, { prompt: request.prompt, reason: request.reason, kind: 'context_reset' })
     return CONTEXT_RESET_SCHEDULED
   }
 
-  // No `agentContextReset` grant on the member: the authority is its lead's, checked by the caller. The rate limits are the
-  // member's own, shared with its self-resets. Throws the refusal.
+  // No `agentContextReset` grant on the member: the authority is its lead's, checked by the caller. Throws the refusal.
   requestMember(sessionId: string, request: MemberResetRequest): void {
     const runner = this.#runners.get(sessionId)
     if (this.#closed || !runner) {
       throw new Error('the member is not running on this gateway')
     }
-    this.#schedule(runner, { prompt: '', reason: request.reason, kind: 'peer_reset', guard: request.guard, done: request.done }, 'try later')
+    this.#schedule(runner, { prompt: '', reason: request.reason, kind: 'peer_reset', guard: request.guard, done: request.done })
   }
 
-  #schedule(runner: Runner, request: PendingReset, onRate: string): void {
+  #schedule(runner: Runner, request: PendingReset): void {
     const sessionId = runner.id
     if (isJobRun(runner.info())) {
       throw new Error('a job run cannot reset its conversation')
@@ -103,10 +95,6 @@ export class ContextResetService implements ContextResetDirectory {
     if (this.#pending.has(sessionId) || this.#running.has(sessionId)) {
       throw new Error('a reset is already scheduled for this session')
     }
-    const refused = this.#rateRefusal(sessionId, onRate)
-    if (refused) {
-      throw new Error(refused)
-    }
     this.#pending.set(sessionId, request)
     this.#turnFailed.delete(sessionId)
     // Asked from outside a turn, the idle it waits for has already happened; the reply still goes out first.
@@ -119,21 +107,6 @@ export class ContextResetService implements ContextResetDirectory {
     this.#closed = true
     this.#pending.clear()
     this.#runners.clear()
-  }
-
-  #rateRefusal(key: string, onRate: string): string | null {
-    const now = this.#now()
-    const minInterval = this.#options.minIntervalMs ?? CONTEXT_RESET_MIN_INTERVAL_MS
-    const maxPerHour = this.#options.maxPerHour ?? CONTEXT_RESET_MAX_PER_HOUR
-    const recent = (this.#history.get(key) ?? []).filter((at) => now - at < HOUR_MS)
-    const last = recent.at(-1)
-    if (last !== undefined && now - last < minInterval) {
-      return `refused: the last reset was ${minutes(now - last)} ago and resets need ${minutes(minInterval)} between them; ${onRate}`
-    }
-    if (maxPerHour <= 0 || recent.length >= maxPerHour) {
-      return `refused: this session already reset ${recent.length} time(s) in the last hour (limit ${maxPerHour}); ${onRate}`
-    }
-    return null
   }
 
   #observe(runner: Runner, event: SessionEvent): void {
@@ -174,7 +147,6 @@ export class ContextResetService implements ContextResetDirectory {
       }
       if (this.#options.cut) {
         await this.#options.cut(runner.id, request.prompt, request.reason, request.kind, request.guard)
-        this.#record(runner.id)
         request.done?.()
         return
       }
@@ -188,7 +160,6 @@ export class ContextResetService implements ContextResetDirectory {
       } finally {
         reset.cancel()
       }
-      this.#record(runner.id)
       if (request.prompt) {
         runner.sendMessage(request.prompt)
       }
@@ -198,16 +169,6 @@ export class ContextResetService implements ContextResetDirectory {
     } finally {
       this.#running.delete(runner.id)
     }
-  }
-
-  #record(key: string): void {
-    const history = (this.#history.get(key) ?? []).filter((at) => this.#now() - at < HOUR_MS)
-    history.push(this.#now())
-    this.#history.set(key, history)
-  }
-
-  #now(): number {
-    return this.#options.now?.() ?? Date.now()
   }
 }
 
@@ -232,9 +193,4 @@ function nextReset(runner: Runner, timeoutMs: number): { done: Promise<void>; ca
     }, runner.info().lastSeq)
   })
   return { done, cancel }
-}
-
-function minutes(ms: number): string {
-  const value = Math.max(1, Math.round(ms / 60_000))
-  return `${value} minute${value === 1 ? '' : 's'}`
 }
