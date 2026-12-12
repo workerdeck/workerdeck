@@ -1,5 +1,6 @@
 import { defaultRehypePlugins, type StreamdownProps } from 'streamdown'
 import { parseFileLink } from '../../lib/file-link.ts'
+import { REMOTE_IMAGE_NOTICE } from '../../lib/url-policy.ts'
 import { useFileLinks } from '../terminal/file-link.tsx'
 import { IMAGE_BOX_LINES, IMAGE_UNAVAILABLE, baseName } from '../terminal/image-box.ts'
 import { ViewableImage } from './image-viewer.tsx'
@@ -13,7 +14,7 @@ const WEB_SOURCE = /^(?:https?:|data:image\/|blob:)/i
 
 const REMOTE_SOURCE = /^https?:/i
 
-export const REMOTE_IMAGE_NOTICE = 'remote image, not loaded'
+export { REMOTE_IMAGE_NOTICE }
 
 type HastNode = { type: string; tagName?: string; properties?: Record<string, unknown>; children?: HastNode[] }
 

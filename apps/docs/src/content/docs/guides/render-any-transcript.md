@@ -56,9 +56,14 @@ export function TranscriptPane() {
 }
 ```
 
+`TranscriptView` fills its container (`h-full`), so the wrapper's height is what bounds the virtual scroller. Give
+the wrapper a height, or put it in a flex column and pass `className="flex-1"`.
+
 Two rules hold everything together:
 
-1. **Keep item `id`s stable across renders.** `TranscriptView` compares each item by value per `id`
+1. **Keep item `id`s stable and unique across renders.** A repeated `id` is tolerated (the first item keeps it, a
+   later one is tracked as `id~2`, `id~3`), but its row state then depends on its position in the list.
+   `TranscriptView` compares each item by value per `id`
    and reuses the previous row object while it has not changed. Changing an `id` forces a row redraw
    and resets its expand/collapse state.
 2. **Streaming is re-rendering with updated items.** There is no reducer or event stream to drive.
@@ -163,7 +168,7 @@ Every `TranscriptItem` has `id: string`, optional `parentId?: string`, and optio
 
 | Kind | Fields | Notes |
 | --- | --- | --- |
-| `message` | `role` (`user` \| `assistant`), `text`, `author?`, `streaming?`, `attachments?`, `queued?` | Markdown body for assistant and user turns. |
+| `message` | `role` (`user` \| `assistant`), `text`, `author?`, `streaming?`, `attachments?`, `queued?` | Assistant `text` is markdown. User `text` is plain text, drawn line by line (with `/command`, `@file` and `#name` tokens highlighted), never parsed as markdown. An assistant's `author` draws as a name line and its `attachments` below the text. |
 | `reasoning` | `text`, `streaming?` | Collapsible thinking row; hide all with `hideReasoning`. |
 | `tool` | `name`, `title?`, `input`, `status`, `output?`, `error?`, `patch?`, `live?`, `endedAt?`, `answeredBy?` | `status`: `pending`, `running`, `awaiting-approval`, `done`, `error`, `denied`. |
 | `notice` | `level` (`info` \| `warning` \| `error`), `text` | Standalone status or system line. |
@@ -173,8 +178,11 @@ Every `TranscriptItem` has `id: string`, optional `parentId?: string`, and optio
 | `custom` | `type`, `data` | Rendered by `renderCustom[type](item)`. |
 
 **Nesting with `parentId`:** `items` is flat. Set `parentId` to a `tool` item's `id` to nest
-sub-agent rows under that tool call. `notice`, `turn-end`, and `file` have no parent slot in the
-renderer, so `parentId` on those three kinds is ignored.
+sub-agent rows under that tool call. Nesting is drawn **one level deep**: a deeper descendant is listed
+under its top-level ancestor, in order, and a `parentId` that names no tool in the transcript is
+ignored. `notice`, `turn-end`, and `file` have no parent slot in the renderer, so `parentId` on those
+three kinds is ignored. A tool with children draws as one collapsible row; opened, it lists the
+children and then the tool's own row with its output, images and registry `body`.
 
 ## Customize tools with the tool registry
 
@@ -205,7 +213,7 @@ Precedence and behavior:
 - `activity`: drives the working row while this tool is the latest running tool, unless
   `transcript.live.activity` is set.
 - `body`: replaces the tool's output block (`undefined` keeps the built-in output, `null` draws no
-  output). A tool with a `body` never folds into a consecutive tool run.
+  output at all: no text, no images, no live tail). A tool with a `body` never folds into a consecutive tool run.
 
 Keep `tools`, `renderCustom`, and `fileUrl` stable across renders (module constants or `useMemo`):
 `TranscriptView` passes them through a context, so new object references on every render redraw
@@ -248,7 +256,26 @@ Put pending `ApprovalPrompt` or `QuestionPrompt` entries in `transcript.prompts`
 
 Prompts draw **only** when `onPrompt` is passed. When several prompts are queued, `TranscriptView`
 draws the first one and prints a `+N more waiting` line underneath. For an `approval` prompt with a
-`toolId`, the prompt header automatically shows the gated tool's title and summary.
+`toolId`, the prompt header shows the gated tool's title and one-line summary, and a
+"show full input" disclosure under it prints the tool's whole input: two writes to one path look
+the same in one line. A key held down does not carry over to the next prompt: a repeated Enter,
+Space or digit is ignored, so one long press answers one prompt. Tab moves between a question
+prompt's tabs and leaves the prompt at either end.
+
+## Untrusted content
+
+A transcript is model output, so `TranscriptView` treats every address in it as untrusted:
+
+- **Links and downloads** (`file` items, attachments, the image viewer's download) are followed only
+  for `http(s)`, `blob:` and page-relative addresses. Anything else, `javascript:` included, draws as
+  plain text.
+- **Images** additionally accept `data:` addresses that carry an image type.
+- **Remote images are not fetched by default.** An `http(s)` image in a tool's output or an
+  assistant's attachments draws as a placeholder naming its host, because loading it tells that
+  server who is reading. Pass `remoteImages` to load them. `blob:`, `data:` and page-relative images
+  always load.
+- Tool `input` may hold anything: a value JSON cannot write (a `BigInt`, a cycle) is summarised
+  instead of throwing.
 
 ## Display knobs
 
@@ -262,6 +289,7 @@ draws the first one and prints a `+N more waiting` line underneath. For an `appr
 | `scrubber` | Show the right-edge jump rail. |
 | `affordances` | Hover fill and copy/action overlays; `false` for none. |
 | `fontSize` / `lineHeight` | Character cell in whole pixels (see [The terminal theme](/workerdeck/docs/guides/terminal-theme/)). |
+| `remoteImages` | Load `http(s)` images instead of naming their host (default `false`, see Untrusted content). |
 | `fileUrl` | Fallback `(path) => url` for `file` items that carry no `url` of their own. |
 | `lane` | `TranscriptViewLane` (`render`, `heading?`, `footer?`) for a host-drawn side column per row. |
 | `emptyState` | Shown when `items` is empty. |

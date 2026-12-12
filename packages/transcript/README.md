@@ -99,7 +99,7 @@ Every item in `items` has a stable `id: string`, optional `parentId?: string` (t
 
 | Kind | Key fields | Purpose |
 | --- | --- | --- |
-| `message` | `role` (`user` \| `assistant`), `text`, `author?`, `streaming?`, `attachments?`, `queued?` | User or assistant markdown turn. |
+| `message` | `role` (`user` \| `assistant`), `text`, `author?`, `streaming?`, `attachments?`, `queued?` | A turn. Assistant `text` is markdown; user `text` is plain text, drawn line by line. |
 | `reasoning` | `text`, `streaming?` | Collapsible model thinking block. |
 | `tool` | `name`, `title?`, `input`, `status`, `output?`, `error?`, `patch?`, `live?`, `endedAt?`, `answeredBy?` | Tool invocation. `status` is `pending`, `running`, `awaiting-approval`, `done`, `error`, or `denied`. |
 | `notice` | `level` (`info` \| `warning` \| `error`), `text` | System or status notice. |
@@ -133,9 +133,13 @@ const tools: Record<string, ToolRenderer> = {
 - `title`: string or `(tool) => string | undefined`. Beats `tool.title`, the built-in table, and `tool.name`.
 - `summary`: `(tool) => string | undefined`. Sets the text in parentheses after the title.
 - `activity`: string or `(tool) => string | undefined`. Sets the working row text while this tool is the latest running tool (unless `live.activity` overrides it).
-- `body`: `(tool, { open }) => ReactNode`. Replaces the output block (`undefined` keeps the built-in output, `null` draws none). A tool with a `body` never folds into a consecutive tool run.
+- `body`: `(tool, { open }) => ReactNode`. Replaces the output block (`undefined` keeps the built-in output, `null` draws no output at all, images included). A tool with a `body` never folds into a consecutive tool run.
 
 Keep `tools` (and `renderCustom` / `fileUrl`) stable across renders (module constants or `useMemo`) so unchanged rows are not redrawn.
+
+### Layout and untrusted content
+
+`TranscriptView` fills its container, so give the wrapper a height. A transcript is model output and every address in it is treated as untrusted: links and downloads are followed only for `http(s)`, `blob:` and page-relative addresses (anything else, `javascript:` included, draws as text), images also accept `data:image/...`, and an `http(s)` image is named by its host instead of being fetched unless you pass `remoteImages`. Nesting through `parentId` is drawn one level deep: a deeper descendant is listed under its top-level ancestor.
 
 ## License
 

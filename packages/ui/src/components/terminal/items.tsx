@@ -3,6 +3,7 @@ import { peerShortId, type MessageOrigin } from '@workerdeck/protocol'
 import type { ShellItem, TranscriptItem } from '@workerdeck/react'
 import { compactionText, formatBytes, formatCost, formatDuration, toolInputPreview } from '../../lib/format.ts'
 import { isMutatingTool } from '../../lib/tool-icon.ts'
+import { safeImageUrl, safeLinkUrl } from '../../lib/url-policy.ts'
 import { personTone } from '../../lib/authors.ts'
 import { usePulse } from '../agent/pulse.tsx'
 import { PromptTokenText } from '../agent/PromptTokenText.tsx'
@@ -276,11 +277,24 @@ export function ToolRow({ item }: { item: ToolCallItem }) {
             {item.backend && item.backend !== 'server' ? <Ink tone="faint"> · {item.backend}</Ink> : null}
           </Row>
         </Pressable>
-        <LiveTail lines={tail} />
-        {hostPath !== undefined ? <TerminalHostImage path={hostPath} /> : null}
-        {item.result?.images?.map((image) => (
-          <TerminalImage key={image.partIndex} toolUseId={item.id} name={resultImageName(item.name, image)} image={image} />
-        ))}
+        {body === null ? null : (
+          <>
+            <LiveTail lines={tail} />
+            {hostPath !== undefined ? <TerminalHostImage path={hostPath} /> : null}
+            {drawing?.images
+              ? drawing.images.map((image) => (
+                  <TerminalImageBox
+                    key={image.key}
+                    state={{ src: image.src, failed: image.src === undefined && image.placeholder === undefined }}
+                    name={image.name}
+                    placeholder={image.placeholder ?? image.name}
+                  />
+                ))
+              : item.result?.images?.map((image) => (
+                  <TerminalImage key={image.partIndex} toolUseId={item.id} name={resultImageName(item.name, image)} image={image} />
+                ))}
+          </>
+        )}
         {body !== undefined ? (
           body === null ? null : (
             <Row indent={1} columns={3} glyph="⎿" tone="dim">
@@ -368,7 +382,8 @@ function TerminalTodos({ preview }: { preview: TodoPreview }) {
 
 function AttachmentName({ attachment, href }: { attachment: { name: string; mediaType: string }; href?: string }) {
   const open = useOpenImage()
-  if (!open || !href || !attachment.mediaType.startsWith('image/')) {
+  const src = safeImageUrl(href)
+  if (!open || !src || !attachment.mediaType.startsWith('image/')) {
     return <>{attachment.name}</>
   }
   return (
@@ -377,7 +392,7 @@ function AttachmentName({ attachment, href }: { attachment: { name: string; medi
       className="term-press term-link"
       onClick={(event) => {
         event.stopPropagation()
-        open({ src: href, name: attachment.name })
+        open({ src, name: attachment.name })
       }}
     >
       {attachment.name}
@@ -397,8 +412,9 @@ function TerminalHostImage({ path }: { path: string }) {
   return <TerminalImageBox state={state} name={baseName(path)} placeholder={baseName(path)} />
 }
 
-function TerminalImageBox({ state, name, placeholder }: { state: ToolResultImageState; name: string; placeholder: string }) {
-  const { src, failed } = state
+export function TerminalImageBox({ state, name, placeholder }: { state: ToolResultImageState; name: string; placeholder: string }) {
+  const src = safeImageUrl(state.src)
+  const failed = state.failed || (state.src !== undefined && src === undefined)
   return (
     <Row indent={1} columns={3}>
       <div
@@ -560,7 +576,8 @@ export function ShellRow({ item }: { item: ShellItem }) {
   )
 }
 
-export function FileRow({ item, href }: { item: Extract<TranscriptItem, { kind: 'file_delivered' }>; href?: string }) {
+export function FileRow({ item, href: rawHref }: { item: Extract<TranscriptItem, { kind: 'file_delivered' }>; href?: string }) {
+  const href = safeLinkUrl(rawHref)
   return (
     <Row glyph="⤓" glyphTone="blue" tone="dim">
       {href ? (

@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import type { ToolItem, TranscriptItem } from '@workerdeck/transcript'
 import { terminalBlocks } from '../src/components/terminal/blocks.ts'
-import { attachmentKey, imageKey, inputSummary, modelRows, sameValue, toolNote, workingLabel } from '../src/lib/transcript-model.ts'
+import {
+  attachmentKey,
+  drawnImage,
+  inputSummary,
+  modelRows,
+  promptTool,
+  sameValue,
+  toolImages,
+  toolNote,
+  workingLabel,
+} from '../src/lib/transcript-model.ts'
 
 function tool(id: string, status: ToolItem['status'], extra: Partial<ToolItem> = {}): ToolItem {
   return { kind: 'tool', id, name: 'search', input: { query: 'rows' }, status, ...extra }
@@ -61,6 +71,65 @@ describe('modelRows', () => {
     ])
   })
 
+  it('says a failure once when the output and the error are the same text', () => {
+    const rows = modelRows(
+      [
+        tool('same', 'error', { output: { text: 'exit code 1\n' }, error: 'exit code 1' }),
+        tool('only-error', 'error', { error: 'boom' }),
+        tool('only-output', 'error', { output: { text: 'out' } }),
+      ],
+      draws,
+    ).items
+    expect(rows.map((row) => (row.kind === 'tool_call' ? row.result?.text : undefined))).toEqual(['exit code 1\n', 'boom', 'out'])
+  })
+
+  it('gives a repeated id a suffix so each item keeps its own row and source', () => {
+    const rows = modelRows(
+      [tool('t', 'done', { name: 'first' }), tool('t', 'awaiting-approval', { name: 'second' }), tool('t', 'done', { name: 'third' })],
+      draws,
+    )
+    expect(rows.items.map((row) => row.id)).toEqual(['t', 't~2', 't~3'])
+    expect([...rows.sources.values()].map((item) => item.kind === 'tool' && item.name)).toEqual(['first', 'second', 'third'])
+    expect(promptTool(rows, 't')?.name).toBe('second')
+    expect(promptTool(modelRows([tool('t', 'done', { name: 'first' }), tool('t', 'done', { name: 'second' })], draws), 't')?.name).toBe(
+      'first',
+    )
+    expect(promptTool(rows, 'missing')).toBeUndefined()
+  })
+
+  it('nests a child of a repeated id under the nearest call before it', () => {
+    const rows = modelRows(
+      [
+        tool('t', 'done'),
+        { kind: 'message', id: 'a', role: 'assistant', text: 'one', parentId: 't' },
+        tool('t', 'done'),
+        { kind: 'message', id: 'b', role: 'assistant', text: 'two', parentId: 't' },
+      ],
+      draws,
+    )
+    expect(rows.parents.get('a')).toBe('t')
+    expect(rows.parents.get('b')).toBe('t~2')
+  })
+
+  it('lists a deeper descendant under its top-level ancestor and treats an unknown or circular parent as none', () => {
+    const rows = modelRows(
+      [
+        tool('task', 'running'),
+        tool('inner', 'done', { parentId: 'task' }),
+        { kind: 'message', id: 'deep', role: 'assistant', text: 'deep', parentId: 'inner' },
+        { kind: 'message', id: 'orphan', role: 'assistant', text: 'orphan', parentId: 'gone' },
+        tool('loop-a', 'done', { parentId: 'loop-b' }),
+        tool('loop-b', 'done', { parentId: 'loop-a' }),
+      ],
+      draws,
+    )
+    const blocks = terminalBlocks(rows.items)
+    expect(blocks.map((block) => block.key)).toEqual(['task:task', 'assistant_text:orphan', 'run:loop-a'])
+    expect('task' in blocks[0]! && blocks[0].childIndices).toEqual([1, 2])
+    expect(rows.parents.get('deep')).toBe('task')
+    expect(rows.parents.get('orphan')).toBeNull()
+  })
+
   it('nests a child under its parent tool', () => {
     const rows = modelRows(
       [tool('task', 'running'), { kind: 'message', id: 'child', role: 'assistant', text: 'sub', parentId: 'task' }],
@@ -77,7 +146,7 @@ describe('modelRows', () => {
     expect(rows.sources.size).toBe(0)
   })
 
-  it('resolves attachment and image urls by the ids the rows carry', () => {
+  it('resolves attachment urls by the ids the rows carry and sizes the image boxes', () => {
     const rows = modelRows(
       [
         { kind: 'message', id: 'u', role: 'user', text: '', attachments: [{ mediaType: 'image/png', url: 'blob:a' }] },
@@ -90,7 +159,6 @@ describe('modelRows', () => {
       { id: attachmentKey('u', 0), name: 'image/png', mediaType: 'image/png', bytes: 0 },
     ])
     expect(rows.attachmentUrls.get(attachmentKey('u', 0))).toBe('blob:a')
-    expect(rows.imageUrls.get(imageKey('t', 0))).toBe('blob:b')
     const call = rows.items[1]!
     expect(call.kind === 'tool_call' && call.result?.images?.[0]?.bytes).toBe(2048)
   })
@@ -117,6 +185,14 @@ describe('sameValue', () => {
     expect(sameValue({ a: [1, { b: 'x' }] }, { a: [1, { b: 'y' }] })).toBe(false)
     expect(sameValue({ a: 1 }, { a: 1, b: undefined })).toBe(false)
     expect(sameValue([1], { 0: 1 })).toBe(false)
+  })
+
+  it('compares anything that is not a plain record or array by identity', () => {
+    const date = new Date(1)
+    expect(sameValue(new Date(1), new Date(2))).toBe(false)
+    expect(sameValue(new Date(1), new Date(1))).toBe(false)
+    expect(sameValue({ at: date }, { at: date })).toBe(true)
+    expect(sameValue(new Map([[1, 2]]), new Map([[1, 3]]))).toBe(false)
   })
 
   it('gives up on a cycle instead of recursing forever', () => {
@@ -157,6 +233,13 @@ describe('workingLabel', () => {
     expect(workingLabel({ items: [streaming], live: { state: 'working' } }, activity)).toBeUndefined()
   })
 
+  it('keeps the working row while the only thing streaming is reasoning the view hides', () => {
+    const thinking: TranscriptItem = { kind: 'reasoning', id: 'r', text: 'hm', streaming: true }
+    const transcript = { items: [thinking], live: { state: 'working' as const } }
+    expect(workingLabel(transcript, activity)).toBeUndefined()
+    expect(workingLabel(transcript, activity, true)).toBe('Working…')
+  })
+
   it("prefers the host's activity, then the latest running tool's, then the default", () => {
     const items = [tool('t', 'running')]
     expect(workingLabel({ items, live: { state: 'working', activity: 'Planning…' } }, activity)).toBe('Planning…')
@@ -186,5 +269,38 @@ describe('inputSummary', () => {
     expect(inputSummary('plain')).toBeUndefined()
     expect(inputSummary([1, 2])).toBeUndefined()
     expect(inputSummary(null)).toBeUndefined()
+  })
+
+  it('survives a value JSON cannot write', () => {
+    const cyclic: { self?: unknown } = {}
+    cyclic.self = cyclic
+    expect(inputSummary({ n: 1n })).toBe('n: "1n"')
+    expect(inputSummary({ loop: cyclic })).toBe('loop: [unserializable]')
+  })
+})
+
+describe('tool images', () => {
+  const image = (url: string) => tool('t', 'done', { name: 'Shot', output: { images: [{ url }] } })
+
+  it('keys an image on its address, so a replaced image is a new box', () => {
+    expect(toolImages(image('blob:a'), false)?.[0]?.key).not.toBe(toolImages(image('blob:b'), false)?.[0]?.key)
+    expect(toolImages(image('blob:a'), false)).toEqual([{ key: '0:blob:a', src: 'blob:a', name: 'shot-1' }])
+  })
+
+  it('names a remote image by its host and loads it only when the host opted in', () => {
+    expect(toolImages(image('https://cdn.example.com/a.png?token=1'), false)).toEqual([
+      { key: '0:https://cdn.example.com/a.png?token=1', name: 'shot-1', placeholder: 'cdn.example.com (remote image, not loaded)' },
+    ])
+    expect(toolImages(image('https://cdn.example.com/a.png'), true)?.[0]?.src).toBe('https://cdn.example.com/a.png')
+  })
+
+  it('never hands on an address that is not an image address', () => {
+    expect(drawnImage('javascript:alert(1)', 'x', 'k', true)).toEqual({ key: 'k', name: 'x' })
+    expect(drawnImage('data:text/html,<script>1</script>', 'x', 'k', true)).toEqual({ key: 'k', name: 'x' })
+    expect(drawnImage('data:image/png;base64,AAAA', 'x', 'k', false).src).toBe('data:image/png;base64,AAAA')
+  })
+
+  it('draws none before the call ended', () => {
+    expect(toolImages(tool('t', 'running', { output: { images: [{ url: 'blob:a' }] } }), false)).toBeUndefined()
   })
 })

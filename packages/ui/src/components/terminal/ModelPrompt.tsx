@@ -1,20 +1,25 @@
 import { useState } from 'react'
 import type { ApprovalPrompt, Prompt, PromptAnswer } from '@workerdeck/transcript'
+import { safeJson } from '../../lib/format.ts'
 import { Choices, Hint, PromptInput, PromptTitle, Rule } from './prompt.tsx'
 import { QuestionForm } from './QuestionPrompt.tsx'
 import { Blank, Row } from './row.tsx'
 
+const INPUT_SCROLL = { maxHeight: 'min(20rem, 40vh)', overflowY: 'auto' } as const
+
 export interface ModelPromptProps {
   prompt: Prompt
-  // What an approval is about when it carries no title of its own: the tool it gates.
+  // What an approval is about: the tool it gates, in one line.
   subject?: string
+  // The gated tool's whole input, behind a disclosure: the one-line subject cannot tell two long inputs apart.
+  input?: unknown
   onAnswer: (answer: PromptAnswer) => void
   className?: string
 }
 
-export function ModelPrompt({ prompt, subject, onAnswer, className }: ModelPromptProps) {
+export function ModelPrompt({ prompt, subject, input, onAnswer, className }: ModelPromptProps) {
   if (prompt.kind === 'approval') {
-    return <ApprovalForm prompt={prompt} subject={subject} onAnswer={onAnswer} className={className} />
+    return <ApprovalForm prompt={prompt} subject={subject} input={input} onAnswer={onAnswer} className={className} />
   }
   return (
     <QuestionForm
@@ -29,15 +34,17 @@ export function ModelPrompt({ prompt, subject, onAnswer, className }: ModelPromp
         })
       }
       onDismiss={() => onAnswer({ kind: 'dismiss' })}
+      tabEscapes
       className={className}
     />
   )
 }
 
-function ApprovalForm({ prompt, subject, onAnswer, className }: Omit<ModelPromptProps, 'prompt'> & { prompt: ApprovalPrompt }) {
+function ApprovalForm({ prompt, subject, input, onAnswer, className }: Omit<ModelPromptProps, 'prompt'> & { prompt: ApprovalPrompt }) {
   const [focused, setFocused] = useState(0)
   const [noting, setNoting] = useState<string>()
   const [note, setNote] = useState('')
+  const [showInput, setShowInput] = useState(false)
 
   const answer = (optionId: string, text = '') => onAnswer({ kind: 'option', optionId, ...(text && { note: text }) })
 
@@ -54,6 +61,31 @@ function ApprovalForm({ prompt, subject, onAnswer, className }: Omit<ModelPrompt
     >
       <Rule />
       <PromptTitle title={prompt.title ?? 'Approval needed'} subject={subject} />
+      {input === undefined ? null : (
+        <>
+          <Row tone="faint">
+            <button
+              type="button"
+              className="term-press term-link"
+              aria-expanded={showInput}
+              onClick={() => setShowInput((shown) => !shown)}
+            >
+              {showInput ? '▾ hide full input' : '▸ show full input'}
+            </button>
+          </Row>
+          {showInput ? (
+            <div style={INPUT_SCROLL}>
+              {safeJson(input, 2)
+                .split('\n')
+                .map((line, index) => (
+                  <Row key={index} tone="dim">
+                    <span className="whitespace-pre-wrap">{line || ' '}</span>
+                  </Row>
+                ))}
+            </div>
+          ) : null}
+        </>
+      )}
       <Blank />
       {prompt.detail ? (
         <>

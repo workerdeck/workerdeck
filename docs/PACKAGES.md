@@ -2364,9 +2364,32 @@ height estimates, scrubber and sticky prompt apply unchanged. The rules that are
   `warning` notice is drawn by the view in yellow, since the reducer knows only `info` and `error`.
 - **A custom item maps to an empty assistant row** that the host renderer replaces whole, because that kind can nest
   under a sub-agent; a custom type with no renderer is dropped before mapping. `notice`, `turn-end` and `file` have
-  no parent in the reducer's types, so a `parentId` on them is ignored.
+  no parent in the reducer's types, so a `parentId` on them is ignored. An assistant message with an `author` or
+  `attachments` is drawn by the view too (name line, text, media), since the reducer's assistant row has neither.
+- **Ids are made unique and nesting is flattened in the mapping.** A repeated id keeps its first item and suffixes
+  later ones (`~2`, `~3`), so no row key, source or cached row is shared; a child's `parentId` means the nearest tool
+  with that id before it, and a prompt's `toolId` the call still awaiting approval (`promptTool`). `terminalBlocks`
+  nests only under a top-level call, so a deeper descendant is re-parented to its top-level ancestor and a parent that
+  is no tool here (or a cycle) is dropped. A `TaskRow` whose task has a host drawing takes the registry title and
+  summary and, opened, ends with the task's own `ToolRow` (output, images, body); without a drawing it is unchanged.
+- **Every address is untrusted** and passes `lib/url-policy.ts` at the sink, not at the caller: `safeLinkUrl` (http(s),
+  blob, page-relative) in `FileRow` and the view's file and attachment links, `safeImageUrl` (those plus
+  `data:image/`) in `TerminalImageBox`, the attachment opener and `ImageViewerProvider`. Parsing goes through `URL`,
+  so `java\nscript:` is read as what a browser resolves it to. The view draws tool images itself from
+  `ToolDrawing.images`, keyed by address (a replaced image is a new box), and an http(s) one is a host-name
+  placeholder unless `remoteImages` is set; the `result.images` refs it still maps exist only for the height estimate.
+- **`body: null` means no output at all**: no text, images or live tail.
+- **`sameValue` is by value for plain records and arrays only**; a Date, Map or class instance is equal only to
+  itself. `safeJson` (format.ts) backs `toolInputPreview` and `inputSummary`, so a BigInt or a cycle in a tool input
+  cannot throw in a row or in the height estimate.
+- **The working row follows the visible tail**: streaming reasoning hides it only when reasoning is shown.
 - **Prompts draw only with `onPrompt`**, one at a time under the scroll area. Esc or "Chat about this" on a question
-  answers `{ kind: 'dismiss' }`; an approval has no dismissal, only its options.
+  answers `{ kind: 'dismiss' }`; an approval has no dismissal, only its options, and shows the gated tool's whole
+  input behind a disclosure. `QuestionForm`'s `tabEscapes` lets Tab leave at either end; the product's own question
+  prompt keeps trapping it.
+- **`Choices` ignores a repeated activation key** (`lib/choice-keys.ts`, every prompt in the product included): the
+  list focuses its first option on mount, so a digit, Enter or Space held from the previous prompt would otherwise
+  answer the next one. Arrow keys still repeat, and a digit with Ctrl, Meta, Alt or during composition is not a choice.
 - **The lane speaks the model**: `TranscriptViewLane` gets `TranscriptViewRow`s (the model items a row draws), never
   the internal blocks.
 
