@@ -36,6 +36,7 @@ import {
   useDraft,
   useHostFileSearch,
   usePeerSessions,
+  usePresence,
   useProfileUsage,
   type ConnectionState,
   type TranscriptState,
@@ -143,6 +144,8 @@ export interface SessionPanelProps {
   fontSize?: number
   // The multiplayer look: a speaker lane with faces and name lines, the approval card, the live bar above the composer.
   experience?: boolean
+  // Undefined leaves presence off; false receives others while hiding this viewer, true publishes viewing and typing.
+  presenceFocused?: boolean
   className?: string
 }
 
@@ -252,6 +255,7 @@ export function SessionPanel({
   onGoToCurrent,
   fontSize,
   experience = false,
+  presenceFocused,
   className,
 }: SessionPanelProps) {
   const address = useMemo(
@@ -367,6 +371,7 @@ export function SessionPanel({
   const lane = useExperienceLane(cast, freshApprovals)
   const agentName = useAgentNameRenderer(cast)
   const liveStatus = useLiveStatus(state, leadRow?.info ?? state.session, experience ? handle : undefined)
+  const presence = usePresence(handle, experience ? presenceFocused : undefined)
   const askedAt = useCallback(
     (toolUseId: string) => {
       const call = state.items.find((item) => item.kind === 'tool_call' && item.id === toolUseId)
@@ -798,6 +803,7 @@ export function SessionPanel({
                 clientCommands={clientCommands}
                 attachments={attachments}
                 draft={draft}
+                onDraftLength={presence.draftChanged}
                 onSearchFiles={hostFiles.available ? searchComposerFiles : undefined}
                 peers={peers.peers}
                 peerRows={peerRows}

@@ -67,8 +67,33 @@ export interface ComposerProps {
   // Where unsent text is remembered between mounts. The composer is remounted on every session switch, so without
   // this a half-written prompt dies with the switch. Omit to keep the composer stateless across mounts.
   draft?: { initialText: string; save: (text: string) => void; clear: () => void }
+  // The draft's length after each edit of the ordinary message, never its text; 0 on clear, submit and shell mode.
+  onDraftLength?: (length: number) => void
   className?: string
   ref?: Ref<ComposerHandle>
+}
+
+export type DraftSeen = { text: string; shellMode: boolean; reported: number }
+
+// Only a change of the text or the mode reports: the restored draft a composer mounts with is no edit.
+export function draftReport(seen: DraftSeen, text: string, shellMode: boolean): { seen: DraftSeen; length?: number } {
+  if (seen.text === text && seen.shellMode === shellMode) {
+    return { seen }
+  }
+  const length = shellMode ? 0 : text.length
+  const next = { text, shellMode, reported: length }
+  return length === 0 && seen.reported === 0 ? { seen: next } : { seen: next, length }
+}
+
+function useDraftLength(text: string, shellMode: boolean, onDraftLength: ((length: number) => void) | undefined): void {
+  const seen = useRef<DraftSeen>({ text, shellMode, reported: -1 })
+  useEffect(() => {
+    const report = draftReport(seen.current, text, shellMode)
+    seen.current = report.seen
+    if (report.length !== undefined) {
+      onDraftLength?.(report.length)
+    }
+  }, [text, shellMode, onDraftLength])
 }
 
 function ComposerBody({
@@ -91,6 +116,7 @@ function ComposerBody({
   lineHeight,
   affordances,
   draft,
+  onDraftLength,
   className,
   ref,
 }: ComposerProps) {
@@ -213,6 +239,8 @@ function ComposerBody({
   useEffect(() => {
     saveDraft?.(plainText)
   }, [plainText, saveDraft])
+
+  useDraftLength(plainText, shellMode, onDraftLength)
 
   const staged = attachments?.items ?? []
   const canSend = !disabled && (!isEmpty || staged.length > 0) && !attachments?.uploading && !attachments?.hasFailure

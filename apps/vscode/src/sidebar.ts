@@ -1,3 +1,4 @@
+import { transcriptExperience } from './webview-html.ts'
 import {
   NEW_CONVERSATION_HINT,
   STATUS_LABEL_EMOJI_MAX,
@@ -25,13 +26,7 @@ import {
 import * as vscode from 'vscode'
 import { agentFileUri } from './agent-settings.ts'
 import type { HostStore } from './hosts.ts'
-import {
-  runTeamMove,
-  teamMoveMessage,
-  type SessionHandle,
-  type TeamMovePlan,
-  type WorkerDeckClient,
-} from '@workerdeck/client'
+import { runTeamMove, teamMoveMessage, type SessionHandle, type TeamMovePlan, type WorkerDeckClient } from '@workerdeck/client'
 import {
   conversationRecovery,
   startNewConversation,
@@ -158,7 +153,7 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
   }
 
   protected override rootAttrs(): Record<string, string> {
-    return { 'data-mode': this.#mode }
+    return { 'data-mode': this.#mode, 'data-experience-on': transcriptExperience() ? 'on' : 'off' }
   }
 
   protected override intercept(msg: SidebarToHost): Promise<boolean> | boolean {
@@ -198,7 +193,10 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
     const state = this.#model.sidebarState()
     const rows = splitArchived(buildRows(state)).archived
     const projects = splitArchivedProjects(buildProjects(state)).archived
-    const count = new Set([...rows.map((row) => projectKey(projectRefOf(row))), ...projects.map((project) => projectKey(hostProjectRef(project)))]).size
+    const count = new Set([
+      ...rows.map((row) => projectKey(projectRefOf(row))),
+      ...projects.map((project) => projectKey(hostProjectRef(project))),
+    ]).size
     this.view.badge = count > 0 ? { value: count, tooltip: `${count} archived project${count === 1 ? '' : 's'}` } : undefined
   }
 
@@ -348,10 +346,7 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
     const leads = teamLeadsFor(sessions, info)
     const surface = this.#delegate.surfaceOf(hostId, info.id)
     const hasLeads = leads.length > 0 || remoteLeadsFor(this.#model.meshOf(hostId)?.rows).length > 0
-    return sessionActions(info, { surface, hasLeads }).map((action) => [
-      action,
-      this.#actionItem(action, hostId, info, sessions, leads),
-    ])
+    return sessionActions(info, { surface, hasLeads }).map((action) => [action, this.#actionItem(action, hostId, info, sessions, leads)])
   }
 
   #actionItem(action: SessionAction, hostId: string, info: SessionInfo, sessions: SessionInfo[], leads: SessionInfo[]): ActionItem {
@@ -671,7 +666,11 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
       return
     }
     if (exposureNeedsConfirm(picked.exposure, info.permissionMode)) {
-      const sure = await vscode.window.showWarningMessage(`Expose ${agent.name} fully?`, { modal: true, detail: exposureConfirmText(agent.name) }, 'Expose fully')
+      const sure = await vscode.window.showWarningMessage(
+        `Expose ${agent.name} fully?`,
+        { modal: true, detail: exposureConfirmText(agent.name) },
+        'Expose fully',
+      )
       if (sure !== 'Expose fully') {
         return
       }
@@ -772,11 +771,7 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
     if (!moverInfo || lead === undefined) {
       return
     }
-    const hostIds = new Set([
-      mover.hostId,
-      leadHostId,
-      ...(placement.siblings ?? []).map((s) => s.hostId ?? mover.hostId),
-    ])
+    const hostIds = new Set([mover.hostId, leadHostId, ...(placement.siblings ?? []).map((s) => s.hostId ?? mover.hostId)])
     const clients = new Map<string, WorkerDeckClient>()
     for (const id of hostIds) {
       const host = this.#store.get(id)
