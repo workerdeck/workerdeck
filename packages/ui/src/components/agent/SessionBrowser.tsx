@@ -64,6 +64,7 @@ export interface SessionBrowserProps {
   activeSubagentId?: string
   activeShellId?: string
   showTime?: boolean
+  liveStatus?: boolean
   rowAttributes?: (row: SessionRow) => Record<`data-${string}`, string>
   // Overrides `activeId`, for a host whose session ids are unique only per gateway.
   isActive?: (row: SessionRow) => boolean
@@ -126,6 +127,7 @@ export function SessionBrowser({
   activeSubagentId,
   activeShellId,
   showTime = true,
+  liveStatus = false,
   rowAttributes,
   isActive = (row) => row.info.id === activeId,
   rowActions,
@@ -178,8 +180,7 @@ export function SessionBrowser({
   const shownProjects = useMemo(() => filterProjects(projects ?? [], config, scope), [projects, config, scope])
   const entries = useMemo(() => new Map((projects ?? []).map((p) => [projectKey(hostProjectRef(p)), p.entry])), [projects])
   const groups = useMemo(
-    () =>
-      orderGroups(groupRows(visible, config, { gatewayCount: gateways, all: rows, projects: shownProjects }), config),
+    () => orderGroups(groupRows(visible, config, { gatewayCount: gateways, all: rows, projects: shownProjects }), config),
     [visible, config, gateways, rows, shownProjects],
   )
   const subset = subsetSummary(config, scope, localRows(visible).length, localRows(rows).length)
@@ -436,6 +437,7 @@ export function SessionBrowser({
                   activeShellId={activeShellId}
                   actions={held ? rowActions?.(member) : undefined}
                   showTime={showTime}
+                  liveStatus={liveStatus}
                   rootAttributes={rowAttributes?.(member)}
                   expandedSteps={expandedStepsOf(config, member)}
                   onToggleSteps={(kind) => onConfigChange(toggleStepsExpanded(config, member, kind))}

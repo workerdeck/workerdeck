@@ -19,9 +19,9 @@ import { ModelBadge } from './EngineIcon.tsx'
 import { StepChips, StepRow, sessionSteps } from './SessionSteps.tsx'
 import type { Step } from './SessionSteps.tsx'
 import { cn } from '../../lib/utils.ts'
+import { liveCardStatus } from '../../lib/live-card-status.ts'
 import { WorktreeChip } from '../worktree/WorktreeChip.tsx'
 import { formatRelativeTime, friendlyModel } from '../../lib/format.ts'
-
 
 export type SelectModifiers = { meta: boolean; ctrl: boolean; alt: boolean }
 
@@ -44,6 +44,7 @@ export interface SessionItemProps {
   onShellKeepAwake?: (shellId: string, enabled: boolean) => void
   now?: number
   showTime?: boolean
+  liveStatus?: boolean
   rootAttributes?: Record<`data-${string}`, string>
   onRename?: (title: string) => void
   actions?: ReactNode
@@ -78,6 +79,7 @@ export function SessionItem({
   onShellKeepAwake,
   now,
   showTime = true,
+  liveStatus = false,
   rootAttributes,
   onRename,
   actions,
@@ -139,8 +141,14 @@ export function SessionItem({
   const shown = steps.filter((step) => expanded.includes(step.fold))
   const chips = <StepChips steps={steps} expanded={expanded} activeStepKey={activeStepKey} onToggle={toggleSteps} />
   const agent = info.agent
-  const line = agent ? cardStatus(info, row.state) : undefined
-  const lineTone = line?.source === 'label' || line?.source === 'goal' ? 'text-fg-3' : 'text-fg-4'
+  const live = liveStatus && agent ? liveCardStatus(info) : undefined
+  const line = agent ? (liveStatus ? live : cardStatus(info, row.state)) : undefined
+  const lineTone =
+    live?.state === 'attention'
+      ? 'text-warning'
+      : line?.source === 'label' || line?.source === 'goal' || live?.state === 'working'
+        ? 'text-fg-3'
+        : 'text-fg-4'
   const lineTitle = line?.source === 'goal' && goalHoldsEngine(info) ? `${line.text}\n${GOAL_HOLDS_ENGINE_HINT}` : line?.text
   const label = agent ? agent.name : sessionLabel(info)
   const editable = agent ? agent.name : (info.title ?? '')
@@ -215,12 +223,7 @@ export function SessionItem({
       )}
     >
       <div className="flex h-7 items-center gap-2">
-        <AgentAvatar
-          row={row}
-          size={28}
-          context
-          className={cn(quietAvatar)}
-        />
+        <AgentAvatar row={row} size={28} context className={cn(quietAvatar)} />
         <div className={cn('flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden', (info.engineAsleep || unavailable) && 'opacity-60')}>
           {nameLabel}
           {model ? <ModelBadge engine={engine} model={info.model} name={model} className="text-label" /> : null}
@@ -229,7 +232,9 @@ export function SessionItem({
           {remote ? <GatewayChip remote={remote} /> : null}
           {variant === 'card' && row.leadGateway ? <AwayLeadChip team={agent?.team} gateway={row.leadGateway} /> : null}
           {isEditing ? null : unavailable ? (
-            <span className="min-w-0 truncate text-label tracking-[-0.005em] text-fg-4">{remote?.unpaired ? 'Unavailable' : 'Offline'}</span>
+            <span className="min-w-0 truncate text-label tracking-[-0.005em] text-fg-4">
+              {remote?.unpaired ? 'Unavailable' : 'Offline'}
+            </span>
           ) : line ? (
             <span title={lineTitle} className={cn('min-w-0 truncate text-label tracking-[-0.005em]', lineTone)}>
               {line.text}
@@ -241,7 +246,7 @@ export function SessionItem({
           )}
           {isEditing ? null : <span className="flex-1" />}
           {chips}
-          {attentionOf(info).reasons.length > 0 ? reasons : unreadCount}
+          {live?.state === 'attention' ? null : attentionOf(info).reasons.length > 0 ? reasons : unreadCount}
           {onTogglePin && attentionOf(info).reasons.length === 0 ? <PinButton name={label} pinned={pinned} onToggle={onTogglePin} /> : null}
           {teamTray}
           {actions}
