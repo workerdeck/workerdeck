@@ -1,3 +1,4 @@
+import { occurrenceIds, recordId, toolId } from './ids.ts'
 import type { Attachment, FilePatch, ImageRef, MessageItem, PatchHunk, ToolItem, ToolOutput, Transcript, TranscriptItem } from './model.ts'
 
 type Fields = Record<string, unknown>
@@ -12,42 +13,59 @@ type Completion = Pick<ToolItem, 'output' | 'status' | 'error' | 'patch' | 'ende
 
 export function fromClaudeCode(lines: string | readonly unknown[]): Transcript {
   const items: TranscriptItem[] = []
+  if (typeof lines !== 'string' && !Array.isArray(lines)) {
+    return { items }
+  }
+  const nextId = occurrenceIds()
+  const nextResult = occurrenceIds()
   const records: SessionRecord[] = []
   const results = new Map<string, Completion>()
   const agentCalls = new Set<string>()
   const resultAgents = new Map<string, string>()
   const parents = new Map<string, string | undefined>()
 
-  let index = 0
+  let lineIndex = 0
   for (const line of sessionLines(lines)) {
-    const fallbackId = `line:${index++}`
+    const fallbackId = `~l:${lineIndex++}`
     const record = parseRecord(line)
     if (!record || (record.type !== 'user' && record.type !== 'assistant' && record.type !== 'system')) {
       continue
     }
-    const id = string(record.uuid) ?? fallbackId
+    const id = typeof record.uuid === 'string' ? nextId(recordId('c', record.uuid)) : fallbackId
     const at = timestamp(record.timestamp)
-    const blocks = record.type === 'system' ? [] : content(fields(record.message)?.content)
+    const blocks =
+      record.type === 'system'
+        ? []
+        : content(fields(record.message)?.content).map((block) =>
+            block.type === 'tool_use' && typeof block.id === 'string' && typeof block.name === 'string'
+              ? { ...block, id: nextId(toolId(block.id)) }
+              : block,
+          )
     records.push({ id, record, at, blocks })
     const result = fields(record.toolUseResult)
     for (const block of blocks) {
       if (block.type === 'tool_use' && typeof block.id === 'string' && (block.name === 'Task' || block.name === 'Agent')) {
-        parents.set(id, parents.has(id) ? undefined : block.id)
+        if (typeof record.uuid === 'string') {
+          parents.set(record.uuid, parents.has(record.uuid) ? undefined : block.id)
+        }
         agentCalls.add(block.id)
-        parents.set(block.id, block.id)
       }
       if (block.type === 'tool_result' && typeof block.tool_use_id === 'string') {
+        if (block.is_error !== undefined && typeof block.is_error !== 'boolean') {
+          continue
+        }
+        const resultId = nextResult(toolId(block.tool_use_id))
         const output = toolOutput(block.content)
         const failed = block.is_error === true
-        results.set(block.tool_use_id, {
+        results.set(resultId, {
           status: failed ? 'error' : 'done',
-          output,
+          output: failed ? { images: output.images } : output,
           error: failed ? output.text : undefined,
           patch: filePatch(result),
           endedAt: at,
         })
         if (typeof result?.agentId === 'string') {
-          resultAgents.set(block.tool_use_id, result.agentId)
+          resultAgents.set(resultId, result.agentId)
         }
       }
     }
@@ -64,13 +82,16 @@ export function fromClaudeCode(lines: string | readonly unknown[]): Transcript {
   for (const { id, record, at, blocks } of records) {
     const agentId = string(record.agentId)
     const parentUuid = string(record.parentUuid)
-    const parentId =
-      string(record.parent_tool_use_id) ??
-      string(record.parentToolUseID) ??
-      string(record.parentToolUseId) ??
-      (record.isSidechain === true ? ((agentId && agents.get(agentId)) ?? (parentUuid && parents.get(parentUuid))) : undefined)
-    if (parentId && !parents.has(id)) {
-      parents.set(id, parentId)
+    const explicit = string(record.parent_tool_use_id) ?? string(record.parentToolUseID) ?? string(record.parentToolUseId)
+    let parentId = explicit === undefined ? undefined : toolId(explicit)
+    if (record.isSidechain === true && parentId === undefined) {
+      parentId = agentId ? agents.get(agentId) : undefined
+      if (!parentId && parentUuid) {
+        parentId = parents.get(parentUuid) ?? (agentCalls.has(toolId(parentUuid)) ? toolId(parentUuid) : undefined)
+      }
+    }
+    if (parentId && typeof record.uuid === 'string' && !parents.has(record.uuid)) {
+      parents.set(record.uuid, parentId)
     }
     if (agentId && parentId && record.isSidechain === true && !agents.has(agentId)) {
       agents.set(agentId, parentId)
@@ -132,7 +153,14 @@ export function fromClaudeCode(lines: string | readonly unknown[]): Transcript {
 }
 
 function* sessionLines(input: string | readonly unknown[]): Generator<unknown> {
+  const seen = new Set<string>()
   for (const entry of typeof input === 'string' ? [input] : input) {
+    if (typeof entry === 'string') {
+      if (seen.has(entry)) {
+        continue
+      }
+      seen.add(entry)
+    }
     if (typeof entry === 'string' && entry.includes('\n')) {
       yield* entry.split('\n')
     } else {

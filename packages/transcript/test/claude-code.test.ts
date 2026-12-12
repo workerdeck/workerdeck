@@ -141,10 +141,82 @@ it('joins separately dropped subagent files by agent id regardless of file order
   ]) {
     const { items } = fromClaudeCode(files)
     expect(items).toHaveLength(6)
-    expect(items).toContainEqual(expect.objectContaining({ id: 'start:0', parentId: 'one' }))
+    expect(items).toContainEqual(expect.objectContaining({ id: '~c:start:0', parentId: 'one' }))
     expect(items).toContainEqual(
       expect.objectContaining({ id: 'inner', parentId: 'one', status: 'done', output: expect.objectContaining({ text: 'Done' }) }),
     )
-    expect(items).toContainEqual(expect.objectContaining({ id: 'reply:0', parentId: 'two' }))
+    expect(items).toContainEqual(expect.objectContaining({ id: '~c:reply:0', parentId: 'two' }))
   }
+})
+
+it('deduplicates file texts and separates repeated call ids from generated ids', () => {
+  expect(fromClaudeCode([jsonl, jsonl])).toEqual(fromClaudeCode(jsonl))
+  const call = {
+    type: 'assistant',
+    uuid: 'm',
+    message: {
+      content: [
+        { type: 'text', text: 'Begin' },
+        { type: 'tool_use', id: 'm:0', name: 'Agent' },
+      ],
+    },
+  }
+  const result = (agentId: string) => ({
+    type: 'user',
+    toolUseResult: { agentId },
+    message: { content: [{ type: 'tool_result', tool_use_id: 'm:0', content: agentId }] },
+  })
+  const { items } = fromClaudeCode([
+    call,
+    result('first'),
+    call,
+    result('second'),
+    { type: 'assistant', agentId: 'second', isSidechain: true, message: { content: 'Nested' } },
+    { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Task', id: '~c:m:0' }] } },
+    { type: 'user', parent_tool_use_id: '~c:m:0', message: { content: 'Task' } },
+  ])
+  expect(items).toMatchObject([
+    { id: '~c:m:0' },
+    { id: 'm:0', output: { text: 'first' } },
+    { id: '~2:~c:m:0' },
+    { id: '~2:m:0', output: { text: 'second' } },
+    { id: '~l:4:0', parentId: '~2:m:0' },
+    { id: '~t:~c:m:0' },
+    { parentId: '~t:~c:m:0' },
+  ])
+})
+
+it('puts failed result text only in error and keeps any images', () => {
+  const { items } = fromClaudeCode([
+    { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'read', name: 'Read' }] } },
+    {
+      type: 'user',
+      message: {
+        content: [
+          {
+            type: 'tool_result',
+            tool_use_id: 'read',
+            is_error: true,
+            content: [
+              { type: 'text', text: 'Missing' },
+              { type: 'image', source: { type: 'url', url: 'error.png' } },
+            ],
+          },
+        ],
+      },
+    },
+  ])
+  expect(items).toMatchObject([{ status: 'error', error: 'Missing', output: { images: [{ url: 'error.png' }] } }])
+  expect(items[0]).not.toHaveProperty('output.text')
+})
+
+it('ignores malformed input containers and invalid result flags', () => {
+  expect(fromClaudeCode(null as never)).toEqual({ items: [] })
+  expect(
+    fromClaudeCode([
+      { type: 'user', message: { content: { type: 'text', text: 'Bad' } } },
+      { type: 'assistant', message: { content: [null, { type: 'tool_use', id: 'read', name: 'Read' }] } },
+      { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'read', is_error: 'yes', content: 'Invalid' }] } },
+    ]).items,
+  ).toMatchObject([{ id: 'read', status: 'running' }])
 })

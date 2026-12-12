@@ -108,7 +108,23 @@ What `fromUIMessages` maps:
   rejected, `output-available` -> `live` while `preliminary` and `done` when final, `output-error`
   -> `error`).
 - `data-*` and `custom` parts into `custom` items so you can draw them with `renderCustom`.
-- Stable ids: `${messageId}:${index}` for non-tool parts and `toolCallId` for tools.
+
+The adapter skips malformed messages and parts, `step-start`, unknown part types and unknown
+tool states. Only `tool-*` and `dynamic-tool` become tools. A `data-*` part becomes a custom item.
+
+Both adapters reserve a leading `~` for generated ids. A tool keeps its raw `toolCallId`
+(Claude `tool_use.id`) unless it begins with `~`, in which case the adapter prepends `~t:`.
+Repeated tool ids get a prefix of `~2:`, `~3:` and so on in input order, applied after
+escaping. The approval prompt keeps its original approval id. Its `toolId` points to the
+specific tool item, including the occurrence prefix.
+
+For other AI SDK items, start with `~m:<messageId>`. Escape `%` as `%25` and `:` as `%3A`
+in the message id, in that order. Repeated message bases use the same occurrence prefixes.
+Append `:<index>` using the zero-based position in the original parts array, including
+skipped positions. For example, part 2 of message `m` gets `~m:m:2`. If it is a steering
+message, its first text child gets `~m:m:2:0`. User files without text produce a message
+with suffix `:files` instead of a part index, so `~m:m:files` or `~m:m:2:files` for that
+steering message.
 
 ### Claude Code `.jsonl` session files
 
@@ -128,6 +144,17 @@ The adapter matches `tool_use` calls with their `tool_result`s (including `struc
 and base64/URL images), maps `compact_boundary` and `turn_duration` system records to `compaction`
 and `turn-end` items, skips malformed lines and `isMeta: true` text, and links sidechain sub-agent
 records back to their spawning `Agent`/`Task` tool via `parentId`.
+
+Identical strings in the input array are read once. The adapter skips malformed and unknown
+records and orphaned results. For each raw tool id it pairs calls and results by occurrence,
+even when a result appears first. Failed result text appears only in `error`, with any images
+in `output.images`.
+
+Claude record bases use `~c:<uuid>` with the same escaping and occurrence prefixes as AI
+SDK messages. Without a UUID, the base is `~l:<index>` using the zero-based line position
+across the combined input, including blank and malformed lines. System items use the base
+alone. Text and thinking append `:<index>` for the zero-based block position after filtering
+out non-object entries. A string counts as block 0. Image-only messages append `:images`.
 
 ## The model at a glance
 

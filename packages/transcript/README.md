@@ -51,6 +51,23 @@ const transcript = fromUIMessages(messages, { live: { state: status === 'streami
 return <TranscriptView transcript={transcript} onPrompt={(id, answer) => handleApproval(id, answer)} />
 ```
 
+The adapter skips malformed messages and parts, `step-start`, unknown part types and unknown
+tool states. Only `tool-*` and `dynamic-tool` become tools. A `data-*` part becomes a custom item.
+
+Both adapters reserve a leading `~` for generated ids. A tool keeps its raw `toolCallId`
+(Claude `tool_use.id`) unless it begins with `~`, in which case the adapter prepends `~t:`.
+Repeated tool ids get a prefix of `~2:`, `~3:` and so on in input order, applied after
+escaping. The approval prompt keeps its original approval id. Its `toolId` points to the
+specific tool item, including the occurrence prefix.
+
+For other AI SDK items, start with `~m:<messageId>`. Escape `%` as `%25` and `:` as `%3A`
+in the message id, in that order. Repeated message bases use the same occurrence prefixes.
+Append `:<index>` using the zero-based position in the original parts array, including
+skipped positions. For example, part 2 of message `m` gets `~m:m:2`. If it is a steering
+message, its first text child gets `~m:m:2:0`. User files without text produce a message
+with suffix `:files` instead of a part index, so `~m:m:files` or `~m:m:2:files` for that
+steering message.
+
 ### From Claude Code `.jsonl` files
 
 `@workerdeck/transcript/claude-code` accepts a JSONL string, an array of parsed records, or an array of JSONL strings. Pass the main session file and any sub-agent `.jsonl` files together in one array (in any order) so sidechain work nests under its spawning `Agent`/`Task` tool:
@@ -62,6 +79,17 @@ import { TranscriptView } from '@workerdeck/ui'
 const transcript = fromClaudeCode([mainSessionJsonl, ...subagentJsonlFiles])
 return <TranscriptView transcript={transcript} />
 ```
+
+Identical strings in the input array are read once. The adapter skips malformed and unknown
+records and orphaned results. For each raw tool id it pairs calls and results by occurrence,
+even when a result appears first. Failed result text appears only in `error`, with any images
+in `output.images`.
+
+Claude record bases use `~c:<uuid>` with the same escaping and occurrence prefixes as AI
+SDK messages. Without a UUID, the base is `~l:<index>` using the zero-based line position
+across the combined input, including blank and malformed lines. System items use the base
+alone. Text and thinking append `:<index>` for the zero-based block position after filtering
+out non-object entries. A string counts as block 0. Image-only messages append `:images`.
 
 ## The model at a glance
 

@@ -67,3 +67,87 @@ it('retains a text id as the stream completes', () => {
     { id: partial.items[3].id, streaming: false },
   ])
 })
+
+it('separates generated ids, steering children and repeated tools while linking approvals', () => {
+  const file = { type: 'file', url: 'photo.png', mediaType: 'image/png' } as const
+  const tool = { type: 'tool-Read', toolCallId: 'm:0', state: 'approval-requested', approval: { id: 'first' } } as const
+  const messages = [
+    {
+      id: 'm',
+      role: 'assistant',
+      parts: [
+        { type: 'text', text: 'Start' },
+        tool,
+        { ...tool, toolCallId: '~m:m:0', approval: { id: 'reserved' } },
+        { type: 'steering-message', id: 'steer', parts: [{ type: 'text', text: 'Update' }] },
+        { type: 'steering-message', id: 'files', parts: [file] },
+      ],
+    },
+    { id: 'm:3', role: 'user', parts: [{ type: 'text', text: 'Another' }] },
+    {
+      id: 'm',
+      role: 'assistant',
+      parts: [
+        { type: 'text', text: 'Again' },
+        { ...tool, approval: { id: 'second' } },
+      ],
+    },
+    { id: 'm%3A3', role: 'user', parts: [file] },
+  ] as const
+  const { items, prompts } = fromUIMessages(messages)
+  expect(items.map((item) => item.id)).toEqual([
+    '~m:m:0',
+    'm:0',
+    '~t:~m:m:0',
+    '~m:m:3:0',
+    '~m:m:4:files',
+    '~m:m%3A3:0',
+    '~2:~m:m:0',
+    '~2:m:0',
+    '~m:m%253A3:files',
+  ])
+  expect(prompts).toMatchObject([
+    { id: 'first', toolId: items[1].id },
+    { id: 'reserved', toolId: items[2].id },
+    { id: 'second', toolId: items[7].id },
+  ])
+  expect(fromUIMessages(messages.slice(0, 1)).items).toEqual(items.slice(0, 5))
+})
+
+it('skips malformed messages, parts, tool states and future discriminants', () => {
+  const malformed = [
+    null,
+    {},
+    { id: 'missing', role: 'assistant' },
+    { role: 'invalid', id: 'other', parts: [{ type: 'text', text: 'Bad' }] },
+    {
+      role: 'assistant',
+      id: 'a',
+      parts: [
+        undefined,
+        null,
+        3,
+        [],
+        {},
+        { type: 42 },
+        { type: 'text', text: {} },
+        { type: 'file', mediaType: 42 },
+        { type: 'steering-message', parts: 5 },
+        { type: 'steering-message', parts: [null, { type: 'steering-message', parts: [] }] },
+        { type: 'future', toolCallId: 't', state: 'input-available' },
+        { type: 'future', data: 5 },
+        { type: 'tool-Bash', toolCallId: 't', state: 'future' },
+        { type: 'tool-Bash', state: 'input-available' },
+        { type: 'dynamic-tool', toolCallId: 't', state: 'input-streaming' },
+        { type: 'tool-Bash', toolCallId: 't', state: 'approval-requested', approval: null },
+        { type: 'data-check', data: 5 },
+        { type: 'text', text: 'Valid' },
+      ],
+    },
+  ]
+  expect(fromUIMessages(malformed as never).items).toMatchObject([
+    { kind: 'custom', type: 'data-check', data: 5 },
+    { kind: 'message', text: 'Valid' },
+  ])
+  expect(fromUIMessages(null as never)).toEqual({ items: [] })
+})
