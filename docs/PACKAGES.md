@@ -2449,14 +2449,20 @@ of the layer (`styles/terminal.css` § Experience), and wires:
   `TerminalPermissionPrompt card` replaces the title with "Approval needed · asked Ns ago" over `Name(subject)` and
   the description. `askedAt` is the tool call's own event `ts`. Plan and shell prompts keep their titles. The
   choices, keys and deny note are the product's, unchanged.
-- **Fresh approvals** (`useFreshApprovals`): an approval is fresh only when it was answered in front of this
-  client; one that arrives by replay or was there at attach never is. A fresh allow flashes and throws confetti
-  once; reduced motion gets neither.
+- **Fresh approvals** (`useFreshApprovals`): an approval is fresh only when its `permission_resolved` arrived live,
+  past the attach frame's `lastSeq` (`lib/live-watch.ts`, the same boundary the live bar folds on), so a first
+  attach, a warm cache and a reconnect replay never produce one. Only a fresh allow flashes and throws confetti,
+  once; a denial never does. Reduced motion gets neither: `lib/reduced-motion.ts` reads the OS media query and the
+  `vscode-reduce-motion` body class (`workbench.reduceMotion` reaches a webview only as that class). The footer
+  names every answered call of a row, a Task's own call and its children included (`answeredCalls`).
 - **The live bar** replaces the transcript's working row (`Transcript workingRow={false}`): face, name, activity
   and timer from `agentStatus` (`lib/agent-status.ts`), the one status the agents list reads too. The panel passes
   its own readings as `live`: its transcript status, its pending approvals, and the activity from `useLiveActivity`,
-  which seeds from the attach frame's `SessionInfo.activity` and folds only events after its `lastSeq` (replay
-  coalesces status changes, so it is never folded alone). The bar draws nothing while idle. Its `right` slot and
+  which seeds from the `attached` frame itself, in the handle's listener and not after a render, and folds only
+  events after its `lastSeq` (replay coalesces status changes, so it is never folded alone). Before the first frame
+  it is `undefined` and `agentStatus` reads the info's activity; after it, a fold that holds none is `null`, so a
+  stale `info.activity` never comes back. With `experience` off the panel hands these hooks no handle: no
+  subscription, no extra render. The bar draws nothing while idle. Its `right` slot and
   the lane's `footer` are the seams presence and reactions build on.
 
 ## `packages/web`

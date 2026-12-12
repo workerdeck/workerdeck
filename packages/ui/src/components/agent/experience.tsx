@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {
-  foldActivity,
   isPeerSendTool,
   sameAuthor,
   sessionState,
   type MessageAuthor,
+  type PermissionRequest,
   type SessionActivity,
   type SessionInfo,
   type SessionRow,
@@ -14,10 +14,12 @@ import type { TranscriptItem, TranscriptState } from '@workerdeck/react'
 import { agentStatus, type AgentStatus } from '../../lib/agent-status.ts'
 import { toolInputPreview } from '../../lib/format.ts'
 import { agentHue, nameHue, personHue } from '../../lib/identity-hue.ts'
+import { watchActivity, watchFreshAllows } from '../../lib/live-watch.ts'
+import { identityColor, reducedMotion } from '../../lib/reduced-motion.ts'
 import { useTicker } from '../terminal/items.tsx'
 import { AgentAvatar } from './AgentAvatar.tsx'
 import type { TranscriptLane } from './TranscriptRows.tsx'
-import type { TranscriptRow } from './transcript-rows.ts'
+import { answeredCalls, type TranscriptRow } from './transcript-rows.ts'
 
 const FACE_PX = 28
 const MINI_PX = 14
@@ -176,52 +178,51 @@ function Heading({ speaker, cast }: { speaker: Speaker; cast: Cast }) {
 
 function confetti(target: HTMLElement, hues: readonly number[]): void {
   const box = target.getBoundingClientRect()
+  const style = getComputedStyle(target)
+  const lightness = style.getPropertyValue('--xp-l')
+  const chroma = style.getPropertyValue('--xp-c')
   for (let i = 0; i < 18; i++) {
     const bit = document.createElement('span')
     bit.className = 'xp-bit'
     bit.textContent = CONFETTI_GLYPHS[i % CONFETTI_GLYPHS.length]!
-    bit.style.color = `oklch(0.78 0.16 ${hues[i % hues.length]})`
-    bit.style.font = getComputedStyle(target).font
+    bit.style.color = identityColor(lightness, chroma, hues[i % hues.length]!)
+    bit.style.font = style.font
     document.body.append(bit)
     const x0 = box.left + 60 + Math.random() * Math.min(160, box.width / 2)
     const y0 = box.top + 4
     const dx = (Math.random() - 0.5) * Math.min(420, box.width)
     const up = 40 + Math.random() * 100
-    bit.animate(
+    const flight = bit.animate(
       [
         { transform: `translate(${x0}px, ${y0}px) scale(0.4)`, opacity: 1 },
         { transform: `translate(${x0 + dx * 0.6}px, ${y0 - up}px) scale(1.2) rotate(${dx}deg)`, opacity: 1, offset: 0.45 },
         { transform: `translate(${x0 + dx}px, ${y0 + 60 + Math.random() * 60}px) scale(0.8) rotate(${dx * 2}deg)`, opacity: 0 },
       ],
       { duration: 900 + Math.random() * 500, easing: 'cubic-bezier(0.2, 0.6, 0.4, 1)' },
-    ).onfinish = () => bit.remove()
+    )
+    flight.onfinish = () => bit.remove()
+    flight.oncancel = () => bit.remove()
   }
 }
 
 type FreshApprovals = { at: ReadonlyMap<string, number>; burst: Set<string> }
 
-// When each approval was answered in front of this client. One answered before it attached, or replayed, is never fresh.
-export function useFreshApprovals(items: readonly TranscriptItem[], replaying: boolean): FreshApprovals {
-  const known = useRef<Set<string> | undefined>(undefined)
+// When each approval was allowed in front of this client: only a live `permission_resolved`, never one that replays.
+export function useFreshApprovals(handle: SessionHandle | undefined, pending: readonly PermissionRequest[]): FreshApprovals {
   const fresh = useRef({ at: new Map<string, number>(), burst: new Set<string>() })
   const [, redraw] = useState(0)
+  const latest = useRef({ pending })
+  latest.current = { pending }
   useEffect(() => {
-    const baseline = known.current === undefined || replaying
-    const seen = (known.current ??= new Set())
-    let added = false
-    for (const item of items) {
-      if (item.kind === 'tool_call' && item.answeredBy && !seen.has(item.id)) {
-        seen.add(item.id)
-        if (!baseline) {
-          fresh.current.at.set(item.id, Date.now())
-          added = true
-        }
-      }
+    if (!handle) {
+      return
     }
-    if (added) {
+    const toolUseOf = (requestId: string) => latest.current.pending.find((request) => request.id === requestId)?.toolUseId
+    return watchFreshAllows(handle, undefined, toolUseOf, (toolUseId) => {
+      fresh.current.at.set(toolUseId, Date.now())
       redraw((n) => n + 1)
-    }
-  }, [items, replaying])
+    })
+  }, [handle])
   return fresh.current
 }
 
@@ -230,18 +231,18 @@ function Granted({ item, cast, fresh }: { item: ToolCall; cast: Cast; fresh: Fre
   const allow = answered.behavior === 'allow'
   const speaker: Speaker = { kind: 'person', author: answered.author }
   const resolvedAt = fresh.at.get(item.id)
-  const isFresh = resolvedAt !== undefined && Date.now() - resolvedAt < FRESH_MS
+  const isFresh = allow && resolvedAt !== undefined && Date.now() - resolvedAt < FRESH_MS
   const hue = hueOf(speaker, cast)
   const line = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (!isFresh || !allow || fresh.burst.has(item.id) || !line.current) {
+    if (!isFresh || fresh.burst.has(item.id) || !line.current) {
       return
     }
     fresh.burst.add(item.id)
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!reducedMotion()) {
       confetti(line.current, [hue, ...CONFETTI_ACCENTS])
     }
-  }, [isFresh, allow, item.id, hue, fresh])
+  }, [isFresh, item.id, hue, fresh])
   const subject = toolInputPreview(item.input, 60)
   return (
     <div ref={line} className="xp-granted" data-deny={allow ? undefined : ''} data-fresh={isFresh || undefined}>
@@ -258,11 +259,7 @@ function Granted({ item, cast, fresh }: { item: ToolCall; cast: Cast; fresh: Fre
 }
 
 function footerOf(row: TranscriptRow | undefined, cast: Cast, fresh: FreshApprovals): ReactNode {
-  if (!row) {
-    return null
-  }
-  const calls = 'run' in row ? row.run : 'item' in row && row.item.kind === 'tool_call' ? [row.item] : []
-  const answered = calls.filter((call) => call.answeredBy)
+  const answered = row ? answeredCalls(row) : []
   return answered.length ? answered.map((call) => <Granted key={call.id} item={call} cast={cast} fresh={fresh} />) : null
 }
 
@@ -302,27 +299,20 @@ export function useAgentNameRenderer(cast: Cast): (name: string) => ReactNode {
 
 // The gateway's own fold, run over this client's events so the bar leads the polled list. Replay coalesces status
 // changes, so it is never folded alone: the attach frame's `activity` seeds it and only events after its `lastSeq` count.
-export function useLiveActivity(handle: SessionHandle | undefined, session: SessionInfo | undefined): SessionActivity | undefined {
-  const [activity, setActivity] = useState<SessionActivity | undefined>(undefined)
-  const fold = useRef<{ current: SessionActivity | undefined; after: number }>({ current: undefined, after: Infinity })
-  useEffect(() => {
-    fold.current = { current: session?.activity, after: session?.lastSeq ?? Infinity }
-    setActivity(session?.activity)
-  }, [session])
+// `undefined` until an attach frame seeded it, then `null` whenever the fold holds none.
+export function useLiveActivity(handle: SessionHandle | undefined, session: SessionInfo | undefined): SessionActivity | null | undefined {
+  const [activity, setActivity] = useState<SessionActivity | null | undefined>(undefined)
+  const latest = useRef({ session })
+  latest.current = { session }
   useEffect(() => {
     if (!handle) {
       return
     }
-    return handle.on('event', (event) => {
-      if (event.seq <= fold.current.after) {
-        return
-      }
-      const next = foldActivity(fold.current.current, event)
-      if (next !== fold.current.current) {
-        fold.current.current = next
-        setActivity(next)
-      }
-    })
+    const stop = watchActivity(handle, latest.current.session, setActivity)
+    return () => {
+      stop()
+      setActivity(undefined)
+    }
   }, [handle])
   return activity
 }

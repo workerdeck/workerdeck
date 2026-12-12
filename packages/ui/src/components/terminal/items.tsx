@@ -638,6 +638,11 @@ function LiveTail({ lines }: { lines: string[] }) {
 
 export function useTicker(on: boolean): number {
   const [now, setNow] = useState(() => Date.now())
+  const [wasOn, setWasOn] = useState(on)
+  if (wasOn !== on) {
+    setWasOn(on)
+    setNow(Date.now())
+  }
   useEffect(() => {
     if (!on) {
       return
