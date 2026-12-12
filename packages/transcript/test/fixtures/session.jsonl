@@ -1,0 +1,9 @@
+{"type":"user","uuid":"u","message":{"content":"Example"},"timestamp":"2026-01-01T00:00:00Z"}
+{"type":"assistant","uuid":"a","message":{"content":[{"type":"thinking","thinking":"Check"},{"type":"text","text":"Checking"},{"type":"tool_use","name":"Agent","id":"delegate","input":{"description":"Check"}}]}}
+{"type":"assistant","uuid":"child","isSidechain":true,"parentUuid":"a","message":{"content":[{"type":"tool_use","name":"Edit","id":"edit","input":{"file_path":"sample.txt"}}]}}
+{"type":"user","uuid":"result","isSidechain":true,"parentUuid":"child","timestamp":"2026-01-01T00:00:01Z","message":{"content":[{"type":"tool_result","tool_use_id":"edit","content":[{"type":"text","text":"Edited"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"YWJj"}}]}]},"toolUseResult":{"filePath":"sample.txt","structuredPatch":[null,{"oldStart":1,"oldLines":1,"newStart":1,"newLines":1,"lines":["-a","+b"]}]}}
+{"type":"assistant","uuid":"reply","isSidechain":true,"parentUuid":"result","message":{"content":[{"type":"text","text":"Edited"}]}}
+{"type":"assistant","uuid":"agent","isSidechain":true,"agentId":"helper","message":{"content":[{"type":"text","text":"Checked"}]}}
+{"type":"user","uuid":"done","message":{"content":[{"type":"tool_result","tool_use_id":"delegate","content":"Complete"}]},"toolUseResult":{"agentId":"helper"}}
+{"type":"system","subtype":"compact_boundary","uuid":"compact","isMeta":true,"compactMetadata":{"preTokens":100,"postTokens":50}}
+{"type":"system","subtype":"turn_duration","uuid":"turn","durationMs":1000}
