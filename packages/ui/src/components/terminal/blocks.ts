@@ -40,9 +40,9 @@ export function taskChildItems(block: TaskBlock): TranscriptItem[] {
   return block.children.flatMap((child) => ('run' in child ? child.run : [child.item]))
 }
 
-function pushLeaf(out: LeafBlock[], item: TranscriptItem, index: number): void {
+function pushLeaf(out: LeafBlock[], item: TranscriptItem, index: number, alone?: (item: ToolCallItem) => boolean): void {
   const previous = out.at(-1)
-  if (isRunCall(item) && !isPeerSend(item)) {
+  if (isRunCall(item) && !isPeerSend(item) && !alone?.(item)) {
     if (previous && 'run' in previous && foldsTogether(previous.run[0]!, item)) {
       previous.run.push(item)
       previous.indices.push(index)
@@ -59,7 +59,13 @@ export function isHiddenThinking(item: TranscriptItem): boolean {
 }
 
 // `skip` drops an item before grouping, so a run of calls it sat between still folds into one; indices stay the item's own.
-export function terminalBlocks(items: readonly TranscriptItem[], offset = 0, skip?: (item: TranscriptItem) => boolean): TerminalBlock[] {
+// `alone` names a call that never folds into a run.
+export function terminalBlocks(
+  items: readonly TranscriptItem[],
+  offset = 0,
+  skip?: (item: TranscriptItem) => boolean,
+  alone?: (item: ToolCallItem) => boolean,
+): TerminalBlock[] {
   const topLevelCalls = new Set<string>()
   for (const item of items) {
     if (item.kind === 'tool_call' && parentOf(item) === undefined) {
@@ -91,7 +97,7 @@ export function terminalBlocks(items: readonly TranscriptItem[], offset = 0, ski
       if (children) {
         const folded: LeafBlock[] = []
         for (const child of children) {
-          pushLeaf(folded, child.item, child.index)
+          pushLeaf(folded, child.item, child.index, alone)
         }
         out.push({
           key: `task:${item.id}`,
@@ -103,7 +109,7 @@ export function terminalBlocks(items: readonly TranscriptItem[], offset = 0, ski
         continue
       }
     }
-    pushLeaf(out as LeafBlock[], item, index)
+    pushLeaf(out as LeafBlock[], item, index, alone)
   }
   return out
 }

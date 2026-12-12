@@ -792,6 +792,14 @@ button.term-link {
   height: calc(2 * var(--term-line));
 }
 
+/* A host lane heading (the speaker's name line) sits above the prompt's first line, so the pinned strip keeps both. */
+[data-terminal] [data-sticky-headlane] > [data-sticky-head]:has(.term-lane-heading) {
+  height: calc(2 * var(--term-line) + var(--term-lane-heading-gap, 0px));
+}
+[data-terminal] [data-sticky-headlane] > [data-sticky-head].term-row-gap:has(.term-lane-heading) {
+  height: calc(3 * var(--term-line) + var(--term-lane-heading-gap, 0px));
+}
+
 /* ── Composer ────────────────────────────────────────────────────────────────
  *
  * The foot of the panel, and a *row* like every other: `>` in the gutter cell,
@@ -1349,4 +1357,17 @@ button.term-link {
 .term-image[data-state='pending'],
 .term-image[data-state='failed'] {
   background: var(--term-band-bg);
+}
+
+[data-terminal] .term-lane-row {
+  display: grid;
+  grid-template-columns: var(--term-lane-width, 4ch) minmax(0, 1fr);
+}
+
+[data-terminal] .term-lane {
+  position: relative;
+}
+
+[data-terminal] .term-lane-row[data-heading] {
+  padding-top: var(--term-lane-heading-gap, 0px);
 }

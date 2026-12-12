@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { PermissionRequest, UserQuestion } from '@workerdeck/protocol'
 import { parseUserQuestions } from '@workerdeck/protocol'
-import { answerFor, useQuestionAnswers, type Selection } from '../../lib/question-answers.ts'
+import { answerFor, answersFor, useQuestionAnswers, type Selection } from '../../lib/question-answers.ts'
 import { Box, Choices, Hint, PromptInput, Rule, TabStrip, type Choice } from './prompt.tsx'
 import { Blank, Ink, Row } from './row.tsx'
 
@@ -14,7 +14,26 @@ export interface TerminalQuestionPromptProps {
 
 export function TerminalQuestionPrompt({ request, onAnswer, onDismiss, className }: TerminalQuestionPromptProps) {
   const questions = parseUserQuestions(request.input)
-  const { selectionFor, answered, complete, update, toggle, toggleOther, answers } = useQuestionAnswers(questions)
+  return (
+    <QuestionForm
+      questions={questions}
+      onSubmit={(selections) => onAnswer(request.id, { ...request.input, answers: answersFor(questions, selections) })}
+      onDismiss={() => onDismiss(request.id, 'Question dismissed by user')}
+      className={className}
+    />
+  )
+}
+
+export interface QuestionFormProps {
+  questions: UserQuestion[]
+  onSubmit: (selections: Selection[]) => void
+  // Absent: the form offers no way out but an answer.
+  onDismiss?: () => void
+  className?: string
+}
+
+export function QuestionForm({ questions, onSubmit, onDismiss, className }: QuestionFormProps) {
+  const { selections, selectionFor, answered, complete, update, toggle, toggleOther } = useQuestionAnswers(questions)
   const [cursors, setCursors] = useState<number[]>(() => questions.map(() => 0))
   const [tab, setTab] = useState(0)
   const [reviewCursor, setReviewCursor] = useState(0)
@@ -22,9 +41,8 @@ export function TerminalQuestionPrompt({ request, onAnswer, onDismiss, className
   const review = tab >= questions.length
   const selection = selectionFor(tab)
 
-  const submit = () => onAnswer(request.id, { ...request.input, answers: answers() })
-
-  const dismiss = () => onDismiss(request.id, 'Question dismissed by user')
+  const submit = () => onSubmit(selections)
+  const cancelHint = onDismiss ? ' · Esc to cancel' : ''
 
   const move = (delta: number) => setTab((current) => Math.min(questions.length, Math.max(0, current + delta)))
 
@@ -33,9 +51,9 @@ export function TerminalQuestionPrompt({ request, onAnswer, onDismiss, className
       data-slot="question-prompt"
       className={className}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') {
+        if (event.key === 'Escape' && onDismiss) {
           event.preventDefault()
-          dismiss()
+          onDismiss()
           return
         }
         if (event.key === 'Tab') {
@@ -66,7 +84,7 @@ export function TerminalQuestionPrompt({ request, onAnswer, onDismiss, className
           cursor={reviewCursor}
           onCursor={setReviewCursor}
           onSubmit={submit}
-          onCancel={dismiss}
+          onCancel={onDismiss}
         />
       ) : (
         <QuestionStep
@@ -80,14 +98,14 @@ export function TerminalQuestionPrompt({ request, onAnswer, onDismiss, className
           onOther={(patch) => update(tab, patch)}
           onToggleOther={() => toggleOther(tab)}
           onAdvance={() => move(1)}
-          onDismiss={dismiss}
+          onDismiss={onDismiss}
         />
       )}
       <Blank />
       <Hint>
         {!review && selection.otherActive
-          ? 'Enter to submit · Shift+Enter for a new line · Tab to switch questions · Esc to cancel'
-          : 'Enter to select · ↑/↓ to navigate · Tab to switch questions · Esc to cancel'}
+          ? `Enter to submit · Shift+Enter for a new line · Tab to switch questions${cancelHint}`
+          : `Enter to select · ↑/↓ to navigate · Tab to switch questions${cancelHint}`}
       </Hint>
     </div>
   )
@@ -112,7 +130,7 @@ function QuestionStep({
   onOther: (patch: Partial<Selection>) => void
   onToggleOther: () => void
   onAdvance: () => void
-  onDismiss: () => void
+  onDismiss?: () => void
 }) {
   const multiSelect = question.multiSelect === true
 
@@ -154,7 +172,7 @@ function QuestionStep({
       ) : undefined,
     },
     ...(multiSelect ? [{ key: '__next', label: 'Submit' }] : []),
-    { key: '__chat', label: 'Chat about this' },
+    ...(onDismiss ? [{ key: '__chat', label: 'Chat about this' }] : []),
   ]
 
   return (
@@ -185,7 +203,7 @@ function QuestionStep({
             onAdvance()
             return
           }
-          onDismiss()
+          onDismiss?.()
         }}
       />
     </>
@@ -207,7 +225,7 @@ function ReviewStep({
   cursor: number
   onCursor: (index: number) => void
   onSubmit: () => void
-  onCancel: () => void
+  onCancel?: () => void
 }) {
   return (
     <>
@@ -231,11 +249,11 @@ function ReviewStep({
         label="Submit answers"
         options={[
           { key: 'submit', label: complete ? 'Submit answers' : 'Submit anyway' },
-          { key: 'cancel', label: 'Cancel', danger: true },
+          ...(onCancel ? [{ key: 'cancel', label: 'Cancel', danger: true }] : []),
         ]}
         focused={cursor}
         onFocus={onCursor}
-        onChoose={(index) => (index === 0 ? onSubmit() : onCancel())}
+        onChoose={(index) => (index === 0 ? onSubmit() : onCancel?.())}
       />
     </>
   )

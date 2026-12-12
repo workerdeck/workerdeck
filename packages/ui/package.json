@@ -45,6 +45,7 @@
     "@workerdeck/client": "workspace:*",
     "@workerdeck/protocol": "workspace:*",
     "@workerdeck/react": "workspace:*",
+    "@workerdeck/transcript": "workspace:*",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.89.0",

@@ -22,6 +22,7 @@ import { Pressable, useRevealOnOpen } from './press.tsx'
 import { isPeerSend, taskBrief, taskBusy, taskFailed, taskSummary } from './tool-run.ts'
 import { BRIEF_LINES } from './height.ts'
 import { Blank, Row } from './row.tsx'
+import { useHostItem } from './host-render.tsx'
 
 export function TerminalItemView({
   item,
@@ -32,6 +33,10 @@ export function TerminalItemView({
   fileUrl?: (path: string) => string
   attachmentUrl?: (attachmentId: string) => string
 }) {
+  const hosted = useHostItem(item)
+  if (hosted !== undefined) {
+    return hosted
+  }
   switch (item.kind) {
     case 'user': {
       return <UserRow item={item} attachmentUrl={attachmentUrl} />
