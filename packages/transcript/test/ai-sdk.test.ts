@@ -151,3 +151,39 @@ it('skips malformed messages, parts, tool states and future discriminants', () =
   ])
   expect(fromUIMessages(null as never)).toEqual({ items: [] })
 })
+
+it('attaches generated images to the first assistant text and leaves documents as files', () => {
+  const url = 'data:image/png;base64,iVBORw0KGgo='
+  const { items } = fromUIMessages([
+    {
+      id: 'art',
+      role: 'assistant',
+      parts: [
+        { type: 'file', mediaType: 'image/png', filename: 'chart.png', url },
+        { type: 'text', text: 'Chart' },
+        { type: 'file', mediaType: 'image/*', url: 'https://example.org/preview' },
+        { type: 'file', mediaType: 'application/pdf', filename: 'report.pdf', url: 'https://example.org/report.pdf' },
+      ],
+    },
+  ])
+  expect(items).toMatchObject([
+    {
+      kind: 'message',
+      role: 'assistant',
+      text: 'Chart',
+      attachments: [
+        { name: 'chart.png', mediaType: 'image/png', url },
+        { mediaType: 'image/*', url: 'https://example.org/preview' },
+      ],
+    },
+    { kind: 'file', name: 'report.pdf', url: 'https://example.org/report.pdf' },
+  ])
+})
+
+it('keeps the assistant role and normalizes a bare image type on an image-only reply', () => {
+  const url = 'data:image/png;base64,iVBORw0KGgo='
+  const { items } = fromUIMessages([{ id: 'art', role: 'assistant', parts: [{ type: 'file', mediaType: 'image', url }] }])
+  expect(items).toMatchObject([
+    { kind: 'message', id: '~m:art:files', role: 'assistant', text: '', attachments: [{ mediaType: 'image/*', url }] },
+  ])
+})

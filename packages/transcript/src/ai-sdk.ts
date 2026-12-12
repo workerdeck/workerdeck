@@ -73,8 +73,9 @@ export function fromUIMessages<M extends UIMessageLike>(messages: readonly M[], 
         if (typeof part.url !== 'string' || typeof part.mediaType !== 'string' || !optionalString(part.filename)) {
           continue
         }
-        if (role === 'user') {
-          attachments.push({ name: part.filename, mediaType: part.mediaType, url: part.url })
+        const mediaType = part.mediaType === 'image' ? 'image/*' : part.mediaType
+        if (role === 'user' || (role === 'assistant' && part.type === 'file' && mediaType.startsWith('image/'))) {
+          attachments.push({ name: part.filename, mediaType, url: part.url })
         } else {
           items.push({ id, kind: 'file', name: part.filename ?? part.mediaType, url: part.url })
         }
@@ -90,11 +91,11 @@ export function fromUIMessages<M extends UIMessageLike>(messages: readonly M[], 
         items.push({ id, kind: 'custom', type: part.type, data: part.data })
       }
     }
-    if (attachments.length) {
+    if (attachments.length && role !== 'system') {
       if (firstMessage) {
         firstMessage.attachments = attachments
       } else {
-        items.push({ id: `${messageId}:files`, kind: 'message', role: 'user', text: '', attachments })
+        items.push({ id: `${messageId}:files`, kind: 'message', role, text: '', attachments })
       }
     }
   }

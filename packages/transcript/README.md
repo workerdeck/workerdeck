@@ -64,8 +64,10 @@ For other AI SDK items, start with `~m:<messageId>`. Escape `%` as `%25` and `:`
 in the message id, in that order. Repeated message bases use the same occurrence prefixes.
 Append `:<index>` using the zero-based position in the original parts array, including
 skipped positions. For example, part 2 of message `m` gets `~m:m:2`. If it is a steering
-message, its first text child gets `~m:m:2:0`. User files without text produce a message
-with suffix `:files` instead of a part index, so `~m:m:files` or `~m:m:2:files` for that
+message, its first text child gets `~m:m:2:0`. User files and assistant image files attach to the first text
+part in the message. A bare `image` media type becomes `image/*` on attachments. Other
+assistant files remain `file` items. Without text, attachments produce a message of the same
+role with suffix `:files` instead of a part index, so `~m:m:files` or `~m:m:2:files` for that
 steering message.
 
 ### From Claude Code `.jsonl` files
