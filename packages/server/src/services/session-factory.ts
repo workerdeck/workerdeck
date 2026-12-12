@@ -60,6 +60,7 @@ export type SessionFactoryDeps = {
   handingOff?: (id: string) => Promise<unknown>
   started?: (runner: Runner) => void
   agentName?: (sessionId: string | undefined) => string | undefined
+  agentId?: (sessionId: string | undefined) => string | undefined
   agentInstructionScope?: (sessionId: string | undefined) => InstructionScope | undefined
   isAgent?: (sessionId: string | undefined) => boolean
   avatar?: { directory: AvatarDirectory }
@@ -349,8 +350,8 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
         config.agentTools = deps.agentTools
         if (create) {
           config.agentCreate = true
-          const name = options?.name ?? deps.agentName?.(id ?? restore?.id)
-          if (name !== undefined && deps.agentAutoApprove?.includes(name)) {
+          const agentId = deps.agentId?.(id ?? restore?.id)
+          if (agentId !== undefined && deps.agentAutoApprove?.includes(agentId)) {
             config.agentAutoApprove = true
           }
         }

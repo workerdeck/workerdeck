@@ -366,6 +366,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     handingOff: (id) => cuts.handingOff(id),
     started: (runner) => cuts.firstStarted(runner),
     agentName: (sessionId) => (sessionId === undefined ? undefined : agents.get(sessionId)?.name),
+    agentId: (sessionId) => (sessionId === undefined ? undefined : agents.get(sessionId)?.id),
     agentInstructionScope: (sessionId) => agents.instructionScopeFor(sessionId),
     isAgent: (sessionId) => sessionId !== undefined && agents.get(sessionId) !== undefined,
     avatar: { directory: avatarDirectoryHandle(() => ownAvatarChanges) },

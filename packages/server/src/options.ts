@@ -94,7 +94,7 @@ export type WorkerServerOptions = {
   // Omitted or null: never - a prompt waits for a human for as long as the session lives. A session may
   // override it per request with CreateSessionRequest.approvalTimeoutMs.
   approvalTimeoutMs?: number | null
-  // Lead agents, by name, whose agent_create and agent_update on their own team apply without an operator's card, for
+  // Lead agents, by agent id (never by name: a rename needs no card), whose agent_create and agent_update on their own team apply without an operator's card, for
   // unattended runs. A change to bypassPermissions still asks.
   agentAutoApprove?: string[]
   requireApiKey?: boolean
