@@ -98,6 +98,16 @@ To move an agent's home, choose **New conversation** with the new cwd. Changing 
 a shell does not move the agent's home. A dormant agent, or one in an archived project, whose home remains in a
 worktree still prevents that worktree from being removed.
 
+## Clean up after merge
+
+The primary checkout stays on `master`: it is what the everyday gateway and the local VS Code
+extension build from, so feature work always goes in a worktree. Once a worktree's work is on
+`master` (or merged into the long-lived branch it feeds), remove the worktree and delete its
+branch at wrapup. Check with `git cherry master <branch>`: no `+` lines means every change is
+already on `master`, even when a rebase or a separate fix landed it under another hash, which
+`--is-ancestor` misses. Each worktree builds its own `node_modules` and Rust `target/`, so
+finished worktrees left behind are what fills the disk.
+
 ## Remove a worktree
 
 Removal is a human action in a client, one worktree at a time. It removes the checkout with

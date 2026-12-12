@@ -190,6 +190,9 @@ The wrapup checklist and the release ledger. Dispatched from `AGENTS.md`.
   profile's default is the operator's own CLI config. Restate `provenance` with the SDK version and
   the extraction date.
 - docs: root AGENTS.md + README.md + docs/ + apps/docs (keep site content in sync with README)
+- worktrees: remove every worktree whose work is merged, with its branch. Each one carries its own
+  `node_modules` and Rust `target/` (up to tens of GB), so a finished one left behind is the main
+  source of disk growth. `docs/WORKTREES.md` § Clean up after merge.
 - frontend_smoke: no (manual via `pnpm dev:server` + `pnpm dev:web`, which bind `$WD_DEV_HOST`
   and default to loopback - set it in your shell to reach them from a phone or tailnet, never in
   the committed script; `apps/embedded` has its own `pnpm dev`)
