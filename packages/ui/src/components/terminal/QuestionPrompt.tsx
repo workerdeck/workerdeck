@@ -29,10 +29,12 @@ export interface QuestionFormProps {
   onSubmit: (selections: Selection[]) => void
   // Absent: the form offers no way out but an answer.
   onDismiss?: () => void
+  // Tab past the last tab, or Shift+Tab before the first, leaves the form instead of stopping there.
+  tabEscapes?: boolean
   className?: string
 }
 
-export function QuestionForm({ questions, onSubmit, onDismiss, className }: QuestionFormProps) {
+export function QuestionForm({ questions, onSubmit, onDismiss, tabEscapes = false, className }: QuestionFormProps) {
   const { selections, selectionFor, answered, complete, update, toggle, toggleOther } = useQuestionAnswers(questions)
   const [cursors, setCursors] = useState<number[]>(() => questions.map(() => 0))
   const [tab, setTab] = useState(0)
@@ -57,6 +59,9 @@ export function QuestionForm({ questions, onSubmit, onDismiss, className }: Ques
           return
         }
         if (event.key === 'Tab') {
+          if (tabEscapes && (event.shiftKey ? tab === 0 : tab === questions.length)) {
+            return
+          }
           event.preventDefault()
           move(event.shiftKey ? -1 : 1)
         }

@@ -12,6 +12,7 @@ import {
 } from 'react'
 import { Download, Maximize, Minus, Plus, X } from 'lucide-react'
 import { Button } from '../ui/Button.tsx'
+import { safeImageUrl } from '../../lib/url-policy.ts'
 import { cn } from '../../lib/utils.ts'
 
 export type ViewedImage = { src: string; name: string }
@@ -45,8 +46,14 @@ export function useOpenImage(): OpenImage | undefined {
 export function ImageViewerProvider({ children }: { children: ReactNode }) {
   const [image, setImage] = useState<ViewedImage>()
   const close = useCallback(() => setImage(undefined), [])
+  const open = useCallback<OpenImage>((next) => {
+    const src = safeImageUrl(next.src)
+    if (src !== undefined) {
+      setImage({ ...next, src })
+    }
+  }, [])
   return (
-    <ViewerContext.Provider value={setImage}>
+    <ViewerContext.Provider value={open}>
       {children}
       {image ? <ImageViewer key={image.src} image={image} onClose={close} /> : null}
     </ViewerContext.Provider>

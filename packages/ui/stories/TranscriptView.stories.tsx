@@ -450,3 +450,126 @@ function speakerOf(item: TranscriptItem | undefined): string | undefined {
 export const Lane: Story = {
   args: { transcript: { items: LONG.slice(0, 24) }, lane: SPEAKER_LANE, workingRow: false, affordances: false, className: 'flex-1' },
 }
+
+const CHART_IMAGE = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120"><rect width="240" height="120" fill="#1d2433"/><polyline points="10,100 60,70 110,82 160,40 230,20" fill="none" stroke="#7aa2f7" stroke-width="4"/></svg>',
+)}`
+
+const MEDIA: TranscriptItem[] = [
+  { kind: 'message', id: 'user', role: 'user', text: 'Render the latency chart and link the report.' },
+  {
+    kind: 'tool',
+    id: 'render',
+    name: 'render_chart',
+    input: { metric: 'p95 latency', range: '7d' },
+    status: 'done',
+    output: {
+      text: 'Rendered 2 images.',
+      images: [
+        { url: CHART_IMAGE, mediaType: 'image/svg+xml', alt: 'latency.svg', bytes: 310 },
+        { url: 'https://cdn.example.com/charts/latency.png', mediaType: 'image/png' },
+      ],
+    },
+  },
+  {
+    kind: 'message',
+    id: 'designer',
+    role: 'assistant',
+    author: { name: 'Chart agent', kind: 'agent' },
+    text: 'The same chart as an attachment, with the raw data beside it.',
+    attachments: [
+      { name: 'latency.svg', mediaType: 'image/svg+xml', url: CHART_IMAGE },
+      { name: 'latency.csv', mediaType: 'text/csv', url: '#', bytes: 5_200 },
+    ],
+  },
+  { kind: 'file', id: 'safe-file', name: 'report.pdf', url: '#', bytes: 88_000, description: 'a link the policy allows' },
+  {
+    kind: 'file',
+    id: 'unsafe-file',
+    name: 'totally-a-report.pdf',
+    url: 'javascript:alert(1)',
+    description: 'a javascript: address draws as text',
+  },
+]
+
+export const MediaAndLinks: Story = {
+  args: { transcript: { items: MEDIA }, className: 'flex-1' },
+}
+
+export const RemoteImagesAllowed: Story = {
+  args: { transcript: { items: MEDIA }, remoteImages: true, className: 'flex-1' },
+}
+
+const NESTED: TranscriptItem[] = [
+  { kind: 'message', id: 'user', role: 'user', text: 'Research the weather for the trip.' },
+  {
+    kind: 'tool',
+    id: 'research',
+    name: 'get_weather',
+    input: { city: 'Vienna' },
+    status: 'done',
+    output: { text: JSON.stringify({ city: 'Vienna', high: 3, low: -2, sky: 'snow' } satisfies Weather) },
+  },
+  {
+    kind: 'message',
+    id: 'brief',
+    parentId: 'research',
+    role: 'user',
+    text: 'Look at this map first.',
+    attachments: [{ name: 'map.svg', mediaType: 'image/svg+xml', url: CHART_IMAGE }],
+  },
+  {
+    kind: 'tool',
+    id: 'lookup',
+    parentId: 'research',
+    name: 'crm_lookup',
+    input: { station: 'Hohe Warte' },
+    status: 'done',
+    output: { text: '3 readings' },
+  },
+  { kind: 'message', id: 'grandchild', parentId: 'lookup', role: 'assistant', text: 'A grandchild: listed under the top-level call.' },
+]
+
+export const NestedUnderRegistryTool: Story = {
+  args: { transcript: { items: NESTED }, tools: WEATHER_TOOLS, className: 'flex-1' },
+}
+
+function QueuedApprovalSession() {
+  const [answered, setAnswered] = useState<string[]>([])
+  const writes: ToolItem[] = ['export const retries = 3\n', 'export const retries = 30\n'].map((content, index) => ({
+    kind: 'tool',
+    id: `write-${index}`,
+    name: 'Write',
+    input: { file_path: 'src/config.ts', content },
+    status: answered.includes(`approve-${index}`) ? 'done' : 'awaiting-approval',
+  }))
+  const transcript: Transcript = {
+    items: [
+      { kind: 'message', id: 'user', role: 'user', text: 'Hold a key down on the first prompt: it must not answer the second.' },
+      ...writes,
+    ],
+    prompts: writes.flatMap((write, index) =>
+      answered.includes(`approve-${index}`)
+        ? []
+        : [
+            {
+              kind: 'approval' as const,
+              id: `approve-${index}`,
+              toolId: write.id,
+              title: 'Write this file?',
+              options: [
+                { id: 'allow', label: 'Allow', tone: 'allow' as const },
+                { id: 'deny', label: 'Deny', tone: 'deny' as const },
+              ],
+            },
+          ],
+    ),
+  }
+  return (
+    <TranscriptView transcript={transcript} onPrompt={(promptId) => setAnswered((current) => [...current, promptId])} className="flex-1" />
+  )
+}
+
+export const QueuedApprovals: Story = {
+  render: () => <QueuedApprovalSession />,
+}

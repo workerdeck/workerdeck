@@ -75,7 +75,7 @@ const RowContent = memo(function RowContent({
       <RecapRow line={row.line} since={since} />
     ) : (
       <div className={cn(dim && 'opacity-45')}>
-        <TaskRow block={row} fileUrl={fileUrl} onOpenSubagent={onOpenSubagent} />
+        <TaskRow block={row} fileUrl={fileUrl} attachmentUrl={attachmentUrl} onOpenSubagent={onOpenSubagent} />
       </div>
     )
   return <ActionPlacementProvider value={flushBelow ? 'inline' : 'below'}>{view}</ActionPlacementProvider>
