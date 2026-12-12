@@ -374,6 +374,17 @@ never derived from the name. It lives here rather than in `ui` because iOS mirro
 hand and two clients must not disagree about what a tool is called; the full rule set, and why
 `Bash` is deliberately absent from the table, is in `docs/GOTCHAS.md` § Tool titles.
 
+`toolActivity`/`foldActivity` (`activity.ts`) are what an agent is doing right now, in one line: the
+gateway folds them in core's `EventLog` into `SessionInfo.activity` (`{ text, since }`), and a client
+holding the live events may run the same fold for lower latency. `since` is when the run started,
+not the current tool, so a timer does not restart per call. Only top-level tool calls move it (a
+sub-agent's would flicker between two threads of work). The text is privacy-bounded on purpose,
+because every list row carries it: a file tool shows the basename only, `Bash` its description and
+never the command, the rest a fixed phrase or the bare MCP tool name, clamped to 80 code points. It
+is present only while the session is starting, running or awaiting approval; the runner drops it
+otherwise and a parked record never stores it. "Waiting for approval" is not an activity: it comes
+from `pendingPermissionCount`.
+
 `isAgentRecord`/`subagentLabel` are the sessions list's other half of the sub-agent rule. The
 tracker opens a record for every spawner call *and* for any nested event whose parent it never saw,
 so `SessionInfo.subagents` holds two different things wearing one shape: one carries a
