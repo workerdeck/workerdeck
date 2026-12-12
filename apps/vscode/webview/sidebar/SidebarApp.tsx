@@ -188,6 +188,7 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
             showSearch={false}
             showSubset={false}
             showTime={false}
+            liveStatus
             gatewayCount={hosts.length}
             projectIcons={projectIcons}
             isActive={isActive}

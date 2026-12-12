@@ -1,6 +1,7 @@
 import type { MessageAuthor } from './authors.ts'
 import type { AgentConfig, AgentRef, SessionAgentRequest } from './agents.ts'
 import type { StatusLabel, StatusLabelInput } from './status-label.ts'
+import type { SessionActivity } from './activity.ts'
 import type { GoalCapabilities, GoalInput, GoalNotice, SessionGoal } from './goal.ts'
 import type { ByModel, PricingOverrides, ProfileSpend } from './pricing.ts'
 import type { SessionWorktree } from './worktrees.ts'
@@ -1003,6 +1004,7 @@ export type SessionInfo = {
   agentContextReset?: true
   agent?: AgentRef
   statusLabel?: StatusLabel
+  activity?: SessionActivity
   goal?: SessionGoal
   // Why the session stopped working: kept on the record until a runner for it runs again, a cut or a close.
   failure?: SessionFailure
@@ -1474,6 +1476,7 @@ export * from './session-list.ts'
 export * from './status-label.ts'
 export * from './goal.ts'
 export * from './tool-titles.ts'
+export * from './activity.ts'
 export * from './usage.ts'
 export * from './watermarks.ts'
 export * from './worktrees.ts'

@@ -4,6 +4,7 @@ import { isWorktreesOpen, toggleGroupCollapsed, toggleWorktreesOpen } from '@wor
 import type { ProjectEntry, ProjectIcon as ProjectIconInfo, ProjectRef, SessionGroup, ViewConfig } from '@workerdeck/protocol'
 import type { WorktreeSource } from '../worktree/WorktreeRollout.tsx'
 import { ProjectIcon } from './ProjectIcon.tsx'
+import { humanProjectName } from '../../lib/project-name.ts'
 import { HeadingAction, ProjectGroupHeader } from './SessionGroups.tsx'
 
 function worktreeHoldsProject(main: string | undefined, root: string): boolean {
@@ -49,7 +50,7 @@ export function ProjectHeading({
   collapsed: boolean
 }) {
   const ref = group.ref
-  const label = group.project ?? group.label ?? ''
+  const label = humanProjectName(group.project ?? group.label ?? '', ref?.root)
   const worktrees = worktreeSource && ref && worktreeProject(group) ? worktreeSource(ref.hostId) : undefined
   const rolledOut = isWorktreesOpen(config, group)
   const archived = group.rows[0] ? group.rows[0].info.projectArchived === true : entry?.archived === true
