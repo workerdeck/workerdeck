@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { CounterBase, RunnerSnapshot, SessionRunnerConfig } from '@workerdeck/core'
 import type { MessageAuthor, PendingPromptInfo, ProfileEngine, SessionFailure } from '@workerdeck/protocol'
 import { isMissing, writeFileAtomic } from '../lib/atomic-file.ts'
+import type { StoredReactions } from './reactions.ts'
 import type { StoredAgent } from './agent-store.ts'
 import {
   durableConfig,
@@ -16,6 +17,7 @@ import {
 export type FrozenAuth = { scope?: Record<string, string>; originalSessionId?: string }
 
 export type ConversationEntry = {
+  reactions?: StoredReactions
   n: number
   engine: ProfileEngine
   profile?: string
@@ -69,6 +71,7 @@ export type SessionRecord = {
   // The lifetime counts when the current conversation began. Kept here, not in a runtime, so no sleep, wake or
   // restart drops it: every runtime read hands it to the config a runner is rebuilt from.
   counters?: CounterBase
+  reactions?: StoredReactions
   people?: ConversationPeople
   closedAt?: number
   createdAt: number
@@ -386,7 +389,8 @@ function runtimeOf(record: SessionRecord | null): StoredSessionRecord | null {
 }
 
 function durableView(record: SessionRecord): string {
-  const { conversation, cut, pendingPrompt, startFailed, failure, closedAt, conversations, scope, counters } = toDurableSessionRecord(record)
+  const { conversation, cut, pendingPrompt, startFailed, failure, closedAt, reactions, conversations, scope, counters } =
+    toDurableSessionRecord(record)
   return JSON.stringify({
     conversation,
     counters,
@@ -395,7 +399,8 @@ function durableView(record: SessionRecord): string {
     startFailed,
     failure,
     closedAt,
-    entries: conversations.map((entry) => entry.n),
+    reactions,
+    entries: conversations.map(({ n, reactions }) => ({ n, reactions })),
     scope,
   })
 }

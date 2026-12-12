@@ -1,4 +1,12 @@
-import { ENGINE_CAPABILITIES, goalNoticeRow, mergeUsage, orderUsageWindows } from '@workerdeck/protocol'
+import {
+  assistantBlockId,
+  LOCAL_COMMAND_OUTPUT,
+  LOCAL_COMMAND_CAVEAT,
+  ENGINE_CAPABILITIES,
+  goalNoticeRow,
+  mergeUsage,
+  orderUsageWindows,
+} from '@workerdeck/protocol'
 import type {
   ApiMessage,
   ByModel,
@@ -163,9 +171,7 @@ export const initialTranscriptState: TranscriptState = {
 const STREAMING_ID = 'streaming'
 const STREAMING_THINKING_ID = 'streaming-thinking'
 
-const LOCAL_COMMAND_OUTPUT = /^<local-command-(stdout|stderr)>([\s\S]*?)<\/local-command-\1>$/
 const LOCAL_COMMAND_ELEMENT = /<local-command-(stdout|stderr)>([\s\S]*?)<\/local-command-\1>/g
-const LOCAL_COMMAND_CAVEAT = '<local-command-caveat>'
 
 const SHELL_MORE_OUTPUT = /^\[\.\.\. more output \.\.\.\]$/
 const SHELL_END_LINE = /^\[(exit -?\d+|killed|timed out|ended|failed to start)[^\]]*\]$/
@@ -622,7 +628,7 @@ export function applyEvent(state: TranscriptState, event: SessionEvent): Transcr
       )
       const blocks = contentToBlocks(event.message.content)
       blocks.forEach((block, index) => {
-        const id = `${event.uuid}-${index}`
+        const id = assistantBlockId(event.uuid, index)
         if (block.type === 'text') {
           items = upsert(items, {
             kind: 'assistant_text',

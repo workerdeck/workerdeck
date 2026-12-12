@@ -8,6 +8,8 @@ import type {
   CompleteAccountResponse,
   SetGeminiKeyRequest,
   ConnectAccountResponse,
+  ReactionsFrame,
+  SetReactionRequest,
   ConversationHistoryResponse,
   ConversationsResponse,
   CreateAgentRequest,
@@ -199,6 +201,10 @@ export class WorkerDeckClient {
 
   async conversations(id: string): Promise<ConversationsResponse> {
     return await this.#call('GET', this.#sess(id, '/conversations'))
+  }
+
+  async setReaction(id: string, request: SetReactionRequest, conversation: number): Promise<ReactionsFrame> {
+    return await this.#call('PUT', this.#sess(id, '/reactions'), request, conversation)
   }
 
   async conversationHistory(id: string, conversation: number): Promise<ConversationHistoryResponse> {

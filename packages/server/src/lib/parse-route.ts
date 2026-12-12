@@ -16,6 +16,7 @@ export type SessionItemRoute =
   | { kind: 'mcp'; id: string; mcpServer?: string }
   | { kind: 'files'; id: string; filePath?: string }
   | { kind: 'peers'; id: string }
+  | { kind: 'reactions'; id: string }
   | { kind: 'sleep'; id: string }
   | { kind: 'goal'; id: string; pause: boolean }
   | { kind: 'conversations'; id: string; conversation?: string }
@@ -86,6 +87,9 @@ function itemRoute(rawId: string, parts: string[]): SessionItemRoute | null {
   }
   if (length <= 3 && section === 'conversations') {
     return { kind: 'conversations', id: decode(rawId), conversation: optional(third) }
+  }
+  if (length === 2 && section === 'reactions') {
+    return { kind: 'reactions', id: decode(rawId) }
   }
   if (length === 2 && section === 'sleep') {
     return { kind: 'sleep', id: decode(rawId) }

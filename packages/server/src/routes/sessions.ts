@@ -24,6 +24,7 @@ import type { ServerContext } from '../context.ts'
 import { CUT_IN_PROGRESS } from '../services/lifecycle-locks.ts'
 import { vetCreateRequest } from './create-vet.ts'
 import { handleAttachments } from './attachments.ts'
+import { handleReactions } from './reactions.ts'
 import { handleConversations } from './conversations.ts'
 import { handleMcp } from './mcp.ts'
 import { handleProducedFiles } from './produced-files.ts'
@@ -50,6 +51,7 @@ type SessionCall<K extends ItemKind> = ResolvedSession & {
 type ItemHandlers = { [K in ItemKind]: (call: SessionCall<K>) => Promise<void> | void }
 
 const ITEM_HANDLERS: ItemHandlers = {
+  reactions: () => fail(405, 'method not allowed'),
   conversations: () => fail(404, 'not found'),
   session: handleSession,
   ws: handleSession,
@@ -115,6 +117,10 @@ export async function handleSessions(
       fail(409, `the session moved on to conversation ${current}`)
     }
     return resolved
+  }
+  if (route.kind === 'reactions') {
+    await handleReactions(ctx, req, res, auth, before, expected, recheck)
+    return
   }
   if (route.kind === 'goal') {
     await handleGoal(ctx, req, res, route, async () => void (await recheck()))

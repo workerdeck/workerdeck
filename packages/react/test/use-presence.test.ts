@@ -12,6 +12,9 @@ function fixture() {
   const listeners = new Map<string, (payload?: unknown) => void>()
   const fake = {
     presenceKey: 'me' as string | undefined,
+    canReact: false,
+    reactions: undefined as { items: unknown[] } | undefined,
+    setReaction: vi.fn(),
     setViewing: vi.fn(),
     typing: vi.fn(),
     on(name: string, fn: (payload?: unknown) => void) {
@@ -67,6 +70,27 @@ it('clears the roster and cancels drafts on terminal events without a socket clo
   vi.advanceTimersByTime(15000)
   expect(hook.current.viewers).toEqual([])
   expect(fake.typing.mock.calls).toEqual([[1]])
+  hook.unmount()
+})
+it('allows hidden viewers to react when offered and displays read-only past marks', async () => {
+  const { fake, hook, listeners, focus } = fixture()
+  focus(false)
+  expect(hook.current.setReaction).toBeUndefined()
+  fake.canReact = true
+  listeners.get('attached')!()
+  const change = { kind: 'user', id: 'u', emoji: 'laugh', present: true } as const
+  await hook.current.setReaction!(change)
+  expect(fake.setReaction).toHaveBeenCalledExactlyOnceWith(change)
+  fake.reactions = { items: [{ id: 'u' }] }
+  listeners.get('reactions')!()
+  expect(hook.current.reactions).toEqual(fake.reactions.items)
+  fake.canReact = false
+  fake.presenceKey = undefined
+  listeners.get('attached')!()
+  expect(hook.current.reactions).toEqual(fake.reactions.items)
+  expect(hook.current.setReaction).toBeUndefined()
+  focus(undefined)
+  expect(hook.current.reactions).toEqual([])
   hook.unmount()
 })
 it('expires samples locally and reconnects with fresh focus and no stale typing', () => {

@@ -488,6 +488,7 @@ export class ConversationCuts {
       await ctx.records.transactDurable(id, (current) => {
         const {
           runtime: _runtime,
+          reactions: _reactions,
           cut: _cut,
           pendingPrompt: _prompt,
           startFailed: _failed,
@@ -507,8 +508,9 @@ export class ConversationCuts {
 
   #commit(current: SessionRecord, entry: ConversationEntry, cut: SessionCut, request: CutRequest, info: SessionInfo): SessionRecord {
     const next = cut.to
+    const { reactions: _reactions, ...rest } = current
     return {
-      ...current,
+      ...rest,
       conversation: next,
       conversations: [...current.conversations, entry],
       running: cut.target,
@@ -569,6 +571,7 @@ export class ConversationCuts {
     return {
       n,
       engine,
+      ...(record?.reactions?.n === n && (captured.snapshot || captured.engineSessionId) ? { reactions: record.reactions } : {}),
       ...(captured.profile ? { profile: captured.profile } : {}),
       ...(captured.home ? { engineHome: captured.home } : {}),
       cwd: info.cwd,
