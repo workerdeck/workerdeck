@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { draftReport, type DraftSeen } from '../src/components/agent/Composer.tsx'
+import { DraftTracker, draftReport, type DraftSeen } from '../src/components/agent/Composer.tsx'
 
 function run(start: DraftSeen, steps: [string, boolean][]): (number | undefined)[] {
   let seen = start
@@ -31,8 +31,46 @@ describe('draftReport', () => {
         ['', true],
         ['ls', true],
         ['ls -la', true],
-        ['$ls -la', false],
       ]),
-    ).toEqual([1, 2, 0, undefined, undefined, undefined, 7])
+    ).toEqual([1, 2, 0, undefined, undefined, undefined])
+  })
+
+  it('leaving shell mode reports nothing until the next ordinary edit', () => {
+    const shell = { text: 'ls -la', shellMode: true, reported: 0 }
+    expect(
+      run(shell, [
+        ['$ls -la', false],
+        ['$ls -la ', false],
+      ]),
+    ).toEqual([undefined, 8])
+    expect(
+      run(shell, [
+        ['', false],
+        ['x', false],
+      ]),
+    ).toEqual([undefined, 1])
+  })
+})
+
+describe('DraftTracker', () => {
+  it('skips the mount, reports edits, and clears a reported draft when the composer goes away', () => {
+    const sent: number[] = []
+    const report = (length: number) => sent.push(length)
+    const tracker = new DraftTracker()
+    tracker.update('restored', false, report)
+    tracker.update('restored!', false, report)
+    tracker.dispose()
+    expect(sent).toEqual([9, 0])
+  })
+
+  it('stays silent with presence off and re-seeds when it comes on', () => {
+    const sent: number[] = []
+    const report = (length: number) => sent.push(length)
+    const tracker = new DraftTracker()
+    tracker.update('a', false, undefined)
+    tracker.update('ab', false, undefined)
+    tracker.update('abc', false, report)
+    tracker.dispose()
+    expect(sent).toEqual([])
   })
 })

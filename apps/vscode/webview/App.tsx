@@ -50,7 +50,7 @@ export function App({
   const [peerRows, setPeerRows] = useState<Record<string, SessionRow>>({})
   const [hideThinking, setHideThinking] = useState(initialHideThinking)
   const [hostFocused, setHostFocused] = useState(false)
-  const pageVisible = usePageVisible()
+  const pageVisible = usePageVisible(experience)
   const controls = useRef<SessionControls | undefined>(undefined)
   // Switching sessions remounts the panel and React flushes the new `onControls` on its own schedule, which can be
   // after a `wd-focus-composer` lands - so the request is recorded and retried rather than fired at whatever is mounted.
@@ -213,12 +213,16 @@ export function App({
   )
 }
 
-function usePageVisible(): boolean {
+function usePageVisible(enabled: boolean): boolean {
   const [visible, setVisible] = useState(() => document.visibilityState === 'visible')
   useEffect(() => {
+    if (!enabled) {
+      return
+    }
+    setVisible(document.visibilityState === 'visible')
     const onChange = () => setVisible(document.visibilityState === 'visible')
     document.addEventListener('visibilitychange', onChange)
     return () => document.removeEventListener('visibilitychange', onChange)
-  }, [])
+  }, [enabled])
   return visible
 }

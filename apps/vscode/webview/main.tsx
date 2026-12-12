@@ -2,12 +2,12 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './styles.css'
 import '@xterm/xterm/css/xterm.css'
-import { Bridge } from './bridge.ts'
+import { Bridge, PANEL_REPLAY_KINDS } from './bridge.ts'
 import { syncVsCodeTheme } from './theme.ts'
 import { App } from './App.tsx'
 
 syncVsCodeTheme()
-const bridge = new Bridge(['wd-show-session', 'wd-peer-rows'])
+const bridge = new Bridge(PANEL_REPLAY_KINDS)
 
 const root = document.getElementById('root')
 if (!root) {

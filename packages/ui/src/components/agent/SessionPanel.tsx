@@ -813,7 +813,7 @@ export function SessionPanel({
                 clientCommands={clientCommands}
                 attachments={attachments}
                 draft={draft}
-                onDraftLength={presence.draftChanged}
+                onDraftLength={experience && presenceFocused !== undefined ? presence.draftChanged : undefined}
                 onSearchFiles={hostFiles.available ? searchComposerFiles : undefined}
                 peers={peers.peers}
                 peerRows={peerRows}

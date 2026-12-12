@@ -28,7 +28,7 @@ import { HOST_SECTION, needsRestart } from './host/settings.ts'
 import { SessionsModel } from './sessions-model.ts'
 import { SidebarProvider } from './sidebar.ts'
 import { SessionStatusBar, SubagentStatusItem, ThinkingStatusItem, UnreadStatusItem, badgeEnabled } from './status-bar.ts'
-import { showMyPresence, showThinking } from './webview-html.ts'
+import { showMyPresence, showThinking, transcriptExperience } from './webview-html.ts'
 import { syncPresence } from './presence-focus.ts'
 import { catchUpFrom, createWatermarks, unseenCount } from './watermarks.ts'
 
@@ -156,7 +156,7 @@ export function activate(context: vscode.ExtensionContext): void {
   let registry: SurfaceRegistry
   const pushPresence = () => {
     // The surface delegate can ask before the registry exists.
-    if (registry) {
+    if (registry && transcriptExperience()) {
       syncPresence(registry.all(), registry.focused, { focused: vscode.window.state.focused, showMine: showMyPresence() })
     }
   }
