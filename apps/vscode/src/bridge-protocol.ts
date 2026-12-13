@@ -50,6 +50,7 @@ export type SidebarState = {
   projects?: Record<string, ProjectEntry[]>
   selected?: { hostId: string; sessionId: string; subagentToolUseId?: string; shellId?: string }
   scope?: WorkspaceScope
+  folderScope?: { hostId: string; worktree: string }
   unseen?: Record<string, number>
   // `host:session` keys of the sessions an editor tab holds.
   open?: Record<string, 'editor'>
@@ -234,6 +235,7 @@ export type SidebarToHost =
       hostId: string
       cwd?: string
     }
+  | { kind: 'wd-worktree-scope'; hostId: string; worktree: string; folder: string }
 
 export type HostToSidebar =
   | TransportToWebview

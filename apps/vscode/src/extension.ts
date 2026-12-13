@@ -4,7 +4,8 @@ import { hostCommands, pickCommand, registerCommands, sessionCommands, viewComma
 import { startDevReload } from './dev-reload.ts'
 import { WorkerdeckFileSystem } from './fsp.ts'
 import { AgentSettingsFileSystem } from './agent-settings.ts'
-import { FilesViewProvider } from './files-view.ts'
+import { FilesViewProvider, type FolderScope } from './files-view.ts'
+import { agentFolder } from './folder-scope.ts'
 import { clientFor } from './gateway.ts'
 import { GatewaysViewProvider } from './gateways-view.ts'
 import { AgentFaceIcons, peerRowsOf } from './agent-faces.ts'
@@ -313,7 +314,34 @@ export function activate(context: vscode.ExtensionContext): void {
         : undefined,
     )
   }
+  let agentScopeKey: string | undefined
+  let pickedScope: (FolderScope & { worktree: string }) | undefined
+  const syncFolderScope = () => {
+    const session = registry.focused.session
+    const agent = session && agentFolder(session.cwd, infoOf(session.host.id, session.sessionId))
+    const key = session && agent && `${session.host.id}\n${session.sessionId}\n${agent.folder}\n${agent.reveal ?? ''}`
+    if (key !== agentScopeKey) {
+      agentScopeKey = key
+      pickedScope = undefined
+    }
+    if (pickedScope) {
+      void files.setScope(pickedScope)
+      model.setFolderScope({ hostId: pickedScope.host.id, worktree: pickedScope.worktree })
+      return
+    }
+    void files.setScope(session && agent ? { host: session.host, folder: agent.folder, reveal: agent.reveal } : undefined)
+    model.setFolderScope(session && agent?.worktree ? { hostId: session.host.id, worktree: agent.worktree } : undefined)
+  }
+  const scopeWorktree = (hostId: string, worktree: string, folder: string) => {
+    const host = store.get(hostId)
+    if (!host) {
+      return
+    }
+    pickedScope = { host, folder, worktree }
+    syncFolderScope()
+  }
   const selectSession = async (hostId: string, sessionId: string, options: SelectOptions = {}) => {
+    pickedScope = undefined
     const ref = sessionRef(hostId, sessionId, undefined, options.conversation)
     if (!ref) {
       return
@@ -340,6 +368,7 @@ export function activate(context: vscode.ExtensionContext): void {
       surface = panel
     }
     registry.setFocused(surface)
+    syncFolderScope()
     if (options.subagentToolUseId) {
       surface.openSubagent(options.subagentToolUseId)
     } else if (options.revealToolUseId) {
@@ -367,6 +396,7 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     },
     newAgent: (preset) => createAgent(agentFlow, preset),
+    scopeWorktree,
     unread: (rows, waiting) => unread.update(rows, waiting),
     subagents: (running, sessions) => subagents.update(running, sessions),
   }
@@ -386,7 +416,7 @@ export function activate(context: vscode.ExtensionContext): void {
     void vscode.commands.executeCommand('setContext', PANEL_HAS_SESSION_KEY, panel.session !== undefined)
   }
   const syncSurfaces = () => {
-    void files.setSession(registry.focused.session)
+    syncFolderScope()
     syncSelected()
     syncContextKeys()
     model.setOpen(registry.openMap())
@@ -407,6 +437,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }
   }
   model.onDidChange(() => {
+    syncFolderScope()
     for (const tab of registry.tabs()) {
       syncTab(tab)
     }

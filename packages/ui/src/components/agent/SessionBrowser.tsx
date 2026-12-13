@@ -107,6 +107,8 @@ export interface SessionBrowserProps {
   onRemoveGroup?: (ref: ProjectRef) => void
   // Draws a branch on a project heading that holds a git worktree: rolls its worktrees out under the heading.
   worktreeSource?: (hostId: string) => WorktreeSource | undefined
+  onSelectWorktree?: (hostId: string, worktree: string, folder: string) => void
+  selectedWorktree?: { hostId: string; worktree: string }
   emptyState?: ReactNode
   // The facet controls, drawn inline. A host with a header puts `SessionFiltersButton` there instead.
   showControls?: boolean
@@ -155,6 +157,8 @@ export function SessionBrowser({
   projects,
   onRemoveGroup,
   worktreeSource,
+  onSelectWorktree,
+  selectedWorktree,
   emptyState,
   showControls = true,
   showSearch = showControls,
@@ -326,7 +330,19 @@ export function SessionBrowser({
   const rollout = (group: SessionGroup, hidden: boolean) => {
     const project = worktreeProject(group)
     const source = !hidden && project && group.ref && isWorktreesOpen(config, group) ? worktreeSource?.(group.ref.hostId) : undefined
-    return source && project ? <WorktreeRollout source={source} project={project} className="mx-1" /> : null
+    const hostId = group.ref?.hostId
+    if (!source || !project || !hostId) {
+      return null
+    }
+    return (
+      <WorktreeRollout
+        source={source}
+        project={project}
+        selected={selectedWorktree?.hostId === hostId ? selectedWorktree.worktree : undefined}
+        onSelect={onSelectWorktree && ((worktree, folder) => onSelectWorktree(hostId, worktree, folder))}
+        className="mx-1"
+      />
+    )
   }
 
   const heading = (group: SessionGroup) => {

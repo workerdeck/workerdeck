@@ -29,6 +29,7 @@ export class SessionsModel implements vscode.Disposable {
   readonly onDidChange = this.#onDidChange.event
   readonly #snapshots: HostSnapshots<HostSnapshot>
   #selected: SidebarState['selected']
+  #folderScope: SidebarState['folderScope']
   #timer: NodeJS.Timeout | undefined
   #timerMs: number | undefined
   readonly #watchers = new Set<string>()
@@ -55,6 +56,14 @@ export class SessionsModel implements vscode.Disposable {
       void this.refresh()
     })
     this.#folders = vscode.workspace.onDidChangeWorkspaceFolders(() => this.#onDidChange.fire())
+  }
+
+  setFolderScope(scope: SidebarState['folderScope']): void {
+    if (scope?.hostId === this.#folderScope?.hostId && scope?.worktree === this.#folderScope?.worktree) {
+      return
+    }
+    this.#folderScope = scope
+    this.#onDidChange.fire()
   }
 
   setSelected(selected: SidebarState['selected']): void {
@@ -309,7 +318,7 @@ export class SessionsModel implements vscode.Disposable {
         }
       }
     }
-    return { hosts, sessions, projects, mesh, selected: this.#selected, scope, unseen: this.#unseen?.(sessions), open: this.#open }
+    return { hosts, sessions, projects, mesh, selected: this.#selected, folderScope: this.#folderScope, scope, unseen: this.#unseen?.(sessions), open: this.#open }
   }
 
   setUnseenProvider(provider: (sessions: SidebarState['sessions']) => Record<string, number>): void {

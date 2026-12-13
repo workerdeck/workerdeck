@@ -78,10 +78,12 @@ export interface WorktreeListProps {
   onConfirm?: (path: string) => void
   onCancel?: () => void
   onRefresh?: () => void
+  selected?: string
+  onSelect?: (path: string) => void
   className?: string
 }
 
-export function WorktreeList({ worktrees, step, onRemove, onConfirm, onCancel, onRefresh, className }: WorktreeListProps) {
+export function WorktreeList({ worktrees, step, onRemove, onConfirm, onCancel, onRefresh, selected, onSelect, className }: WorktreeListProps) {
   const stepPath = step ? ('preflight' in step ? step.preflight.path : step.path) : undefined
   const busy = step?.kind === 'checking' || step?.kind === 'removing'
   return (
@@ -90,8 +92,27 @@ export function WorktreeList({ worktrees, step, onRemove, onConfirm, onCancel, o
         const own = stepPath === entry.path ? step : undefined
         return (
           <li key={entry.path} className="flex flex-col">
-            <div className="group/wt flex w-full items-center rounded-[4px] pr-1.5 text-micro hover:bg-row-active">
-              <Tip content={<WorktreeTip entry={entry} />} render={<div className="flex min-w-0 flex-1 items-center gap-1.5 py-1 pr-1 pl-3.5" />}>
+            <div
+              className={cn(
+                'group/wt flex w-full items-center rounded-[4px] pr-1.5 text-micro',
+                selected === entry.path ? 'bg-row-selected' : 'hover:bg-row-active',
+              )}
+            >
+              <Tip
+                content={<WorktreeTip entry={entry} />}
+                render={
+                  onSelect && !entry.prunable ? (
+                    <button
+                      type="button"
+                      aria-pressed={selected === entry.path}
+                      onClick={() => onSelect(entry.path)}
+                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 py-1 pr-1 pl-3.5 text-left outline-none"
+                    />
+                  ) : (
+                    <div className="flex min-w-0 flex-1 items-center gap-1.5 py-1 pr-1 pl-3.5" />
+                  )
+                }
+              >
                 <GitBranch className="size-[11px] shrink-0 text-fg-4" />
                 <span className="min-w-0 shrink truncate text-fg-2">{entry.name}</span>
                 <span className="min-w-0 flex-1 truncate text-fg-4">{entry.branch ?? entry.head?.slice(0, 7) ?? 'detached'}</span>

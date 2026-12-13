@@ -76,6 +76,7 @@ export type SidebarDelegate = {
   surfaceOf: (hostId: string, sessionId: string) => 'panel' | 'editor' | undefined
   moveToPanel: (hostId: string, sessionId: string) => Promise<void>
   newAgent: (preset: { hostId: string; cwd?: string }) => Promise<void>
+  scopeWorktree: (hostId: string, worktree: string, folder: string) => void
   unread: (rows: number, waiting: number) => void
   subagents: (running: number, sessions: number) => void
 }
@@ -266,6 +267,10 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
       }
       case 'wd-new-agent': {
         await this.#delegate.newAgent({ hostId: msg.hostId, cwd: msg.cwd })
+        return
+      }
+      case 'wd-worktree-scope': {
+        this.#delegate.scopeWorktree(msg.hostId, msg.worktree, msg.folder)
         return
       }
       case 'wd-select-session': {

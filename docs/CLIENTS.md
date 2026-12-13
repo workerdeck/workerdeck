@@ -158,7 +158,14 @@ a rename never overwrites, so `overwrite` surfaces as FileExists), which is also
 
 **Files** (`src/files-view.ts` + `webview/files/`, view `workerdeck.files`, first in the WorkerDeck
 container) is a webview that redraws the Explorer, not a `TreeDataProvider`: the native tree API has
-no inline rename or inline new-file. It roots at the focused surface's session cwd, as a `file://` URI
+no inline rename or inline new-file. It roots at a **folder scope** (`src/folder-scope.ts`), not at the
+agent's cwd: focusing an agent scopes the view to its project's folder inside the worktree that holds
+the agent (protocol's `projectFolderIn`, so a monorepo subproject keeps its subfolder), and expands,
+selects and scrolls to the agent's cwd when that lies deeper. A session with no project scopes to its
+cwd. Clicking a row in a project's worktree rollout (`wd-worktree-scope`) scopes the view to that
+worktree until the next agent click, which always wins, even on the agent already focused; the
+scoped worktree's row draws selected (`SidebarState.folderScope`). Go to File searches the same root.
+The root is a `file://` URI
 when `machine.ts` judges the gateway local (Reveal in Finder, the terminal, git decorations and the
 trash then work natively) and as `workerdeck://` otherwise; every operation runs host-side through
 `vscode.workspace.fs` / `WorkspaceEdit`, so both schemes share one code path and renames run the

@@ -55,3 +55,17 @@ export type WorktreeRemovePreflight = {
 
 export type WorktreeRemoveRequest = { project: string; path: string }
 
+
+function trimSlash(path: string): string {
+  return path.length > 1 ? path.replace(/\/+$/, '') : path
+}
+
+// The project's folder inside another checkout of its repository: a project in a monorepo subfolder keeps that subfolder.
+export function projectFolderIn(worktreeRoot: string, main: string, projectRoot: string): string {
+  const base = trimSlash(main)
+  const project = trimSlash(projectRoot)
+  if (project === base) {
+    return trimSlash(worktreeRoot)
+  }
+  return project.startsWith(`${base}/`) ? `${trimSlash(worktreeRoot)}${project.slice(base.length)}` : project
+}
