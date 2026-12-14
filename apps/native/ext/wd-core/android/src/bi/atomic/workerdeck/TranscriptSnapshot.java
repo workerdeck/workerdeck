@@ -1,0 +1,151 @@
+package bi.atomic.workerdeck;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+
+final class TranscriptSnapshot {
+    private final ByteBuffer buffer;
+
+    TranscriptSnapshot(byte[] bytes) {
+        buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        if (u8() != 4) {
+            throw new IllegalArgumentException("Unsupported transcript snapshot");
+        }
+    }
+
+    private int u8() { return buffer.get() & 255; }
+    private int u16() { return buffer.getShort() & 65535; }
+
+    private String text(int length) {
+        int start = buffer.position();
+        buffer.position(start + length);
+        return new String(buffer.array(), start, length, StandardCharsets.UTF_8);
+    }
+
+    private String string() { return text(u16()); }
+
+    static final class Layout {
+        final String[] keys;
+        final int[] offsets, flags;
+        final int reveal;
+        final long nonce;
+        int recap = -1;
+
+        Layout(TranscriptSnapshot data, float density) {
+            int count = data.buffer.getInt();
+            keys = new String[count];
+            offsets = new int[count + 1];
+            flags = new int[count];
+            double height = 0;
+            for (int i = 0; i < count; i++) {
+                keys[i] = data.string();
+                height += data.buffer.getFloat();
+                offsets[i + 1] = (int) Math.round(height * density);
+                flags[i] = data.u8();
+                if ((flags[i] & 4) != 0) {
+                    recap = i;
+                }
+            }
+            reveal = data.buffer.getInt();
+            nonce = data.buffer.getLong();
+        }
+
+        int row(int y) {
+            int index = Arrays.binarySearch(offsets, y);
+            return Math.min(keys.length - 1, Math.max(0, index < 0 ? -index - 2 : index));
+        }
+
+        int anchor(Layout old, int y) {
+            int row = old.row(y);
+            if (row < 0) { return y; }
+            String key = old.keys[row];
+            if (row < keys.length && keys[row].equals(key)) { return y + offsets[row] - old.offsets[row]; }
+            for (int i = 0; i < keys.length; i++) {
+                if (keys[i].equals(key)) { return y + offsets[i] - old.offsets[row]; }
+            }
+            return y;
+        }
+    }
+
+    static final class Lines {
+        final int start;
+        final Line[][] rows;
+
+        Lines(TranscriptSnapshot data) {
+            start = data.buffer.getInt();
+            rows = new Line[data.buffer.getInt()][];
+            for (int i = 0; i < rows.length; i++) {
+                Line[] row = new Line[data.buffer.getInt()];
+                for (int j = 0; j < row.length; j++) {
+                    row[j] = new Line(data);
+                }
+                rows[i] = row;
+            }
+        }
+
+        Line[] at(int row) {
+            return row >= start && row - start < rows.length ? rows[row - start] : null;
+        }
+    }
+
+    static final class Image {
+        final String tool, placeholder, path;
+        final long seq, part;
+        final int lines;
+
+        Image(TranscriptSnapshot data) {
+            tool = data.string();
+            seq = data.buffer.getLong();
+            part = data.buffer.getLong();
+            data.string();
+            data.buffer.getLong();
+            lines = data.u16();
+            data.string();
+            placeholder = data.string();
+            path = data.string();
+        }
+    }
+
+    static final class Line {
+        final int tone, gutterTone, band, flags, indent, columns;
+        final String gutter, text;
+        final int[] runs;
+        final long since;
+        final Image image;
+
+        Line(TranscriptSnapshot data) {
+            tone = data.u8();
+            gutterTone = data.u8();
+            band = data.u8();
+            flags = data.u8();
+            indent = data.u16();
+            columns = data.u16();
+            gutter = data.string();
+            int length = data.buffer.getInt();
+            int start = data.buffer.position();
+            text = data.text(length);
+            runs = new int[data.u16() * 3];
+            int bytes = 0, units = 0;
+            for (int i = 0; i < runs.length; i += 3) {
+                int from = data.buffer.getInt();
+                int end = from + data.buffer.getInt();
+                for (int j = 0; j < 2; j++) {
+                    int target = j == 0 ? from : end;
+                    while (bytes < target) {
+                        int lead = data.buffer.array()[start + bytes] & 255;
+                        bytes += lead < 128 ? 1 : lead < 224 ? 2 : lead < 240 ? 3 : 4;
+                        units += lead >= 240 ? 2 : 1;
+                    }
+                    runs[i + j] = units;
+                }
+                runs[i + 2] = data.u8();
+            }
+            since = has(128) ? (long) data.buffer.getDouble() : 0;
+            image = has(64) ? new Image(data) : null;
+        }
+
+        boolean has(int mask) { return (flags & mask) != 0; }
+    }
+}

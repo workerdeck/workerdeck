@@ -177,4 +177,7 @@ pub(crate) fn register(components: &Components) {
         }),
     );
     components.register("wd.scanner", Rc::new(new_scanner));
+    components.register("wd.transcript", Rc::new(transcript::create));
 }
+
+mod transcript;

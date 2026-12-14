@@ -1,4 +1,4 @@
-import { cleanup, nativeComponent, signal, Text, View, type HeaderItem, type JSX } from 'nsh'
+import { cleanup, colorScheme, nativeComponent, signal, Text, View, type HeaderItem, type JSX } from 'nsh'
 import { platform } from 'os'
 import { Session as Core, Sessions, type Meter, type SessionCard, type SessionView } from 'wd-core'
 import { nav } from '../nav'
@@ -10,7 +10,7 @@ import { PromptCard } from './Prompt'
 import { sessions, sessionView } from '../store'
 import { Banner, Button, Composer, confirm, Empty, Face, IconButton, Menu, MenuItem, MenuSeparator, Page, Ring, Spinner, type Tone } from '../ui'
 
-const Transcript = nativeComponent<{ session: number; inset: number }, {}>('wd.transcript', { props: ['session', 'inset'] })
+const Transcript = nativeComponent<{ session: number; inset: number; dark: boolean }, {}>('wd.transcript', { props: ['session', 'inset', 'dark'] })
 
 const CONNECTION: Record<string, string> = {
   connecting: 'Connecting',
@@ -302,7 +302,7 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
           >
             {(opened) => (
               <If
-                when={platform() === 'ios'}
+                when={platform() === 'ios' || platform() === 'android'}
                 else={
                   <Empty
                     icon="terminal"
@@ -311,7 +311,7 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
                   />
                 }
               >
-                <Transcript session={opened()} inset={dock()} class="absolute inset-0" testID="transcript" />
+                <Transcript session={opened()} inset={dock()} dark={colorScheme() === 'dark'} class="absolute inset-0" testID="transcript" />
               </If>
             )}
           </If>

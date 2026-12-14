@@ -1,0 +1,138 @@
+use std::{
+    ffi::c_void,
+    sync::atomic::{AtomicU64, Ordering},
+};
+
+use nsh::{
+    ComponentContext, NativeComponent,
+    jni::{
+        JNIEnv, NativeMethod,
+        objects::{GlobalRef, JClass, JValue},
+        sys::{jdouble, jint},
+    },
+};
+use nsh_core::JsonValue;
+
+use crate::session;
+
+extern "system" fn metrics(_: JNIEnv, _: JClass, handle: jint, cell: jdouble, line: jdouble, width: jdouble, font_size: jdouble) {
+    session::resize(handle as u32, wdffi::Metrics { cell, line, width, font_size });
+}
+
+extern "system" fn visible(_: JNIEnv, _: JClass, handle: jint, first: jint, last: jint) {
+    session::visible(handle as u32, first as u32, last as u32);
+}
+
+struct Sink(GlobalRef);
+
+impl Sink {
+    fn send(&self, method: &str, bytes: &[u8]) {
+        if let Err(error) = nsh::with_env(|env| {
+            let array = env.byte_array_from_slice(bytes)?;
+            env.call_method(self.0.as_obj(), method, "([B)V", &[JValue::Object(&array)]).map(drop)
+        }) {
+            log::error!("wd.transcript {method}: {error}");
+        }
+    }
+}
+
+impl session::Sink for Sink {
+    fn layout(&self, bytes: &[u8]) {
+        self.send("layout", bytes);
+    }
+
+    fn lines(&self, bytes: &[u8]) {
+        self.send("lines", bytes);
+    }
+
+    fn pinned(&self, _: &[u8]) {}
+}
+
+struct Transcript {
+    view: GlobalRef,
+    id: u64,
+    handle: u32,
+}
+
+impl Transcript {
+    fn set(&mut self, env: &mut JNIEnv, name: &str, value: Option<&JsonValue>) -> nsh::jni::errors::Result<()> {
+        let view = self.view.as_obj();
+        match name {
+            "session" => {
+                let handle = value.and_then(JsonValue::as_u64).and_then(|v| u32::try_from(v).ok()).unwrap_or(0);
+                if handle != self.handle {
+                    let sink = env.call_method(view, "bind", "(I)Ljava/lang/Object;", &[JValue::Int(handle as jint)])?.l()?;
+                    if self.handle != 0 {
+                        session::detach(self.handle, self.id);
+                    }
+                    if handle != 0 {
+                        session::attach(handle, self.id, Box::new(Sink(env.new_global_ref(sink)?)));
+                    }
+                    self.handle = handle;
+                }
+            }
+            "inset" => {
+                let inset = value.and_then(JsonValue::as_f64).unwrap_or_default();
+                env.call_method(view, "inset", "(D)V", &[JValue::Double(inset)])?;
+            }
+            "dark" => {
+                let dark = value.and_then(JsonValue::as_bool).unwrap_or_default();
+                env.call_method(view, "dark", "(Z)V", &[JValue::Bool(dark.into())])?;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+impl NativeComponent for Transcript {
+    fn view(&self) -> &GlobalRef {
+        &self.view
+    }
+
+    fn set_prop(&mut self, env: &mut JNIEnv, name: &str, value: Option<&JsonValue>) {
+        if let Err(error) = self.set(env, name, value) {
+            log::error!("wd.transcript {name}: {error}");
+        }
+    }
+
+    fn destroy(&mut self, env: &mut JNIEnv) {
+        self.set_prop(env, "session", None);
+    }
+}
+
+impl Drop for Transcript {
+    fn drop(&mut self) {
+        if self.handle != 0 {
+            session::detach(self.handle, self.id);
+        }
+    }
+}
+
+pub(super) fn create(context: ComponentContext) -> Box<dyn NativeComponent> {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let view = context.with_env(|env| {
+        let class = super::load_class(env, &context, "bi.atomic.workerdeck.TranscriptView")?;
+        let methods = [
+            NativeMethod { name: "metrics".into(), sig: "(IDDDD)V".into(), fn_ptr: metrics as *mut c_void },
+            NativeMethod { name: "visible".into(), sig: "(III)V".into(), fn_ptr: visible as *mut c_void },
+        ];
+        env.register_native_methods(&class, &methods)?;
+        let theme = env.new_string(include_str!("../../../../theme.json"))?;
+        let tones = env.new_string(wdffi::tone_names().join("\n"))?;
+        let bands = env.new_string(wdffi::band_names().join("\n"))?;
+        let view = env.new_object(
+            class,
+            "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+            &[JValue::Object(context.android_context().as_obj()), JValue::Object(&theme), JValue::Object(&tones), JValue::Object(&bands)],
+        )?;
+        env.new_global_ref(view)
+    });
+    match view {
+        Ok(view) => Box::new(Transcript { view, id: NEXT.fetch_add(1, Ordering::Relaxed), handle: 0 }),
+        Err(error) => {
+            log::error!("wd.transcript: {error}");
+            Box::new(super::Probe(super::empty_view(&context)))
+        }
+    }
+}
