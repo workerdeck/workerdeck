@@ -4,7 +4,7 @@ async function gallery() {
   const app = await open('./App.tsx')
   await app.press('id:more >> nth=1')
   await app.press('Gallery')
-  await app.waitFor('WorkerDeck, protocol 2')
+  await app.waitFor('WorkerDeck, protocol 1')
   return app
 }
 
@@ -87,11 +87,11 @@ test('folds, filters and read marks are kept in the app storage, and a relaunch 
   await app.press('role:button[Add gateway]')
   await app.type('label:Address', 'http://localhost:9999')
   await app.press('role:button[Save]')
-  await app.press('label:app, unfolded')
+  await app.press('label:App, unfolded')
   await app.waitUntil(() => (app.storage()['sessions.config'] ?? '').includes('collapsedGroups'))
   const config = JSON.parse(app.storage()['sessions.config']!) as { collapsedGroups: string[] }
   expect(config.collapsedGroups.length).toBe(1)
-  await app.press('label:app, folded')
+  await app.press('label:App, folded')
   await app.press('WD-Lead')
   await app.waitUntil(() => (app.storage()['sessions.marks'] ?? '{}') !== '{}')
   const again = await open('./App.tsx', { network, storage: { 'sessions.config': JSON.stringify({ ...config, search: 'zzz' }) } })
@@ -417,7 +417,7 @@ test('a project heading adds an agent: the form takes a name and a mode, and the
   await app.press('role:button[Save]')
   await app.waitFor('WD-Lead')
   await app.press('id:heading-add')
-  await app.waitFor('In app')
+  await app.waitFor('In App')
   expect(app.enabled('id:agent-create')).toBe(false)
   await app.type('id:agent-name', 'Reviewer')
   await app.press('id:agent-create')
@@ -447,8 +447,8 @@ test('cards carry worktree and temp chips, an approval says so in place of its c
   expect(app.shows('id:chip-temp')).toBe(true)
   await app.waitFor('Waiting for approval')
   expect(app.shows('Approval')).toBe(false)
-  await app.press('label:app, unfolded')
-  await app.waitFor('label:app, folded')
+  await app.press('label:App, unfolded')
+  await app.waitFor('label:App, folded')
   expect(app.shows('Opus-Builder')).toBe(false)
   expect(app.shows('Sonnet-Waiter')).toBe(true)
 })
