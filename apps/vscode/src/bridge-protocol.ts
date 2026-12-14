@@ -1,6 +1,8 @@
 import type {
   CatchUpFrom,
-  GatewayRelayMeta,
+  MeshPairInfo,
+  MeshPairsResponse,
+  MeshRow,
   PermissionMode,
   ScopeRoot,
   ProjectEntry,
@@ -20,7 +22,6 @@ export type WireHost = {
   probe: 'connected' | 'unauthorized' | 'unreachable' | 'pending'
   cwdSuggestion?: string
   managed?: boolean
-  relay?: GatewayRelayMeta
 }
 
 export type WireProfile = {
@@ -49,10 +50,15 @@ export type SidebarState = {
   projects?: Record<string, ProjectEntry[]>
   selected?: { hostId: string; sessionId: string; subagentToolUseId?: string; shellId?: string }
   scope?: WorkspaceScope
+  folderScope?: { hostId: string; worktree: string }
   unseen?: Record<string, number>
   // `host:session` keys of the sessions an editor tab holds.
   open?: Record<string, 'editor'>
+  // What each connected gateway reports of its mesh, absent for one without the mesh routes.
+  mesh?: Record<string, WireMesh>
 }
+
+export type WireMesh = { gatewayId: string; pairs: MeshPairInfo[]; rows: MeshRow[] }
 
 // What a session tab persists across a window reload (`bridge.setState`), read back by the panel serializer.
 export type SurfaceState = { hostId: string; sessionId: string; cwd?: string; conversation?: number }
@@ -135,6 +141,8 @@ export type HostToPanel =
       model?: string
     }
   | { kind: 'wd-thinking'; hide: boolean }
+  // Whether this surface publishes the person as viewing: the host's half of `usePresence`'s focus.
+  | { kind: 'wd-presence'; focused: boolean }
   | { kind: 'wd-set-effort'; effort?: string }
   | { kind: 'wd-set-permission-mode'; mode: PermissionMode }
   | { kind: 'wd-insert-composer-text'; text: string }
@@ -213,6 +221,8 @@ export type SidebarToHost =
       // The lead's session, or null to leave the team. `leadHostId` is set when the lead lives on another gateway.
       leadSessionId: string | null
       leadHostId?: string
+      // `gatewayId:agentId` when the mover's own gateway has to ask the lead's: the lead is a remote row, or on another host.
+      leadAgentId?: string
       order?: number
       siblings?: { hostId?: string; sessionId: string; order: number }[]
     }
@@ -225,6 +235,7 @@ export type SidebarToHost =
       hostId: string
       cwd?: string
     }
+  | { kind: 'wd-worktree-scope'; hostId: string; worktree: string; folder: string }
 
 export type HostToSidebar =
   | TransportToWebview
@@ -251,14 +262,19 @@ export type GatewaysToHost =
       kind: 'wd-edit-gateway'
       hostId: string
     }
+  | { kind: 'wd-unpair-gateway'; hostId: string; gatewayId: string }
 
 // Adding and editing a gateway is a native multi-step input on the host side (`new-gateway.ts`),
 // so nothing about a form crosses this bridge.
-export type HostToGateways = { kind: 'wd-gateways'; hosts: WireHost[]; sessionCounts: Record<string, number> }
+// `mesh` holds each connected gateway's identity and pairs, absent for a gateway without the mesh routes.
+export type HostToGateways = {
+  kind: 'wd-gateways'
+  hosts: WireHost[]
+  sessionCounts: Record<string, number>
+  mesh: Record<string, MeshPairsResponse>
+}
 
-export type ProfilesToHost =
-  | { kind: 'wd-ready' }
-  | { kind: 'wd-open-dashboard'; hostId: string }
+export type ProfilesToHost = { kind: 'wd-ready' } | { kind: 'wd-open-dashboard'; hostId: string }
 
 // Like the gateways view, profiles are edited in the dashboard: this bridge carries a list and one verb.
 export type HostToProfiles = { kind: 'wd-profiles'; profiles: WireProfile[]; gateways: number }

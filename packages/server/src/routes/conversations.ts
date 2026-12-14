@@ -3,6 +3,7 @@ import type {
   ConversationSummary,
   ConversationsResponse,
   EraseConversationResponse,
+  MessageAuthor,
   NewConversationRequest,
   SessionEvent,
   SessionInfo,
@@ -11,6 +12,7 @@ import type {
 import type { ServerContext } from '../context.ts'
 import { fail, json, readJsonBody, requireMethod } from '../lib/http.ts'
 import type { AuthContext } from '../services/auth.ts'
+import { historyReactions } from '../services/reactions.ts'
 import type { CutGuard } from '../services/conversation-cuts.ts'
 import type { ConversationEntry, SessionRecord } from '../services/session-records.ts'
 import { settingsOf } from './named-sessions.ts'
@@ -30,14 +32,13 @@ export function entryInfo(id: string, entry: ConversationEntry): SessionInfo {
     lastSeq: 0,
     conversation: entry.n,
     pendingPermissionCount: 0,
-    ...(entry.auth.owner ? { owner: entry.auth.owner } : {}),
     ...(entry.auth.scope ? { scope: entry.auth.scope } : {}),
     ...(entry.title ? { title: entry.title } : {}),
     ...(entry.transcript ? { transcript: entry.transcript } : {}),
   }
 }
 
-// Never decorated from the live session: its current name, avatar, team, shells and owner are not a past reader's business.
+// Never decorated from the live session: its current name, avatar, team and shells are not a past reader's business.
 export function shownEntryInfo(ctx: ServerContext, info: SessionInfo): SessionInfo {
   return ctx.projects.withProjectOnly(info)
 }
@@ -96,7 +97,9 @@ export async function handleConversations(
       fail(502, 'this conversation could not be read from the engine store; try again')
     }
     const info = entryInfo(id, entry)
+    res.setHeader('cache-control', 'private, no-store')
     json(res, 200, {
+      reactions: auth.person && historyReactions(ctx.presence, entry, history.events),
       info: shownEntryInfo(ctx, history.transcript ? { ...info, transcript: history.transcript } : info),
       events: history.events,
     })
@@ -143,7 +146,7 @@ export async function handleConversations(
     json(
       res,
       200,
-      await cuts.cut(id, { expectedGeneration: expected, reason: 'user', discard, ...(body.prompt ? { prompt: body.prompt } : {}) }, guard),
+      await cuts.cut(id, { expectedGeneration: expected, reason: 'user', discard, ...promptOf(body.prompt, auth.person) }, guard),
     )
     return
   }
@@ -170,7 +173,7 @@ export async function handleConversations(
       {
         expectedGeneration: expected,
         reason: 'user',
-        ...(body.prompt ? { prompt: body.prompt } : {}),
+        ...promptOf(body.prompt, auth.person),
         ...(body.target ? { target: pickTarget(body.target) } : {}),
       },
       guard,
@@ -190,7 +193,7 @@ function eraseConversation(ctx: ServerContext, id: string, n: number): Promise<E
     if (!entry) {
       fail(409, 'the current conversation cannot be erased; start a new conversation first')
     }
-    // cwd and profile stay: with owner and scope they are what a custom authorizeSession sees for this conversation.
+    // cwd and profile stay: with scope they are what a custom authorizeSession sees for this conversation.
     const { engine, profile, cwd, startedAt, endedAt, auth } = entry
     const erased: ConversationEntry = {
       n,
@@ -271,4 +274,8 @@ export async function historyEvents(ctx: ServerContext, id: string, entry: Conve
       return undefined
     }
   }
+}
+
+function promptOf(prompt: string | undefined, author: MessageAuthor | undefined): { prompt?: string; author?: MessageAuthor } {
+  return prompt ? { prompt, ...(author ? { author } : {}) } : {}
 }

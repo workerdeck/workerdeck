@@ -1,22 +1,27 @@
 import { createRequire } from 'node:module'
 import { getSessionMessages, type SessionMessage } from '@anthropic-ai/claude-agent-sdk'
-import type { SessionEventBody } from '@workerdeck/protocol'
+import type { MessageAuthor, SessionEventBody } from '@workerdeck/protocol'
+import { replayedAuthor } from '../../lib/authors.ts'
 import { isSyntheticUserText, toApiMessage } from '../../lib/normalize.ts'
 import { withoutPeerContextMessage } from '../../lib/peers.ts'
 import { AddressedThinking, apiMessageId } from './addressed-thinking.ts'
 import { isReplayedGoalCommand } from './goals.ts'
 
-export function claudeHistoryEvent(m: SessionMessage, addressed: AddressedThinking): SessionEventBody | undefined {
+export function claudeHistoryEvent(m: SessionMessage, addressed: AddressedThinking, firstAuthor?: MessageAuthor): SessionEventBody | undefined {
   if (m.type === 'user') {
     const raw = toApiMessage(m.message)
-    const { message, origin } = m.parent_tool_use_id == null ? withoutPeerContextMessage(raw) : { message: raw }
+    const restored = m.parent_tool_use_id == null ? withoutPeerContextMessage(raw) : { message: raw }
+    const { message, origin } = restored
+    const synthetic = isSyntheticUserText(message) || isReplayedGoalCommand(message)
+    const author = m.parent_tool_use_id == null && !synthetic ? replayedAuthor(message, restored, firstAuthor) : undefined
     return {
       type: 'user_message',
       message,
       parentToolUseId: m.parent_tool_use_id,
       replay: true,
-      synthetic: isSyntheticUserText(message) || isReplayedGoalCommand(message) ? true : undefined,
+      synthetic: synthetic ? true : undefined,
       ...(origin ? { origin } : {}),
+      ...(author ? { author } : {}),
       uuid: m.uuid,
     }
   }

@@ -4,27 +4,28 @@ import { FileDecorations, within } from './file-decorations.ts'
 import { WorkerdeckFileSystem } from './fsp.ts'
 import { clientFor } from './gateway.ts'
 import { excludeRules, isExcluded, type ExcludeValue } from './glob.ts'
-import type { HostStore } from './hosts.ts'
+import type { GatewayHost, HostStore } from './hosts.ts'
 import { codiconCss, iconThemeRoot, languageIndex, languageOf, loadIconTheme, type LanguageIndex } from './icon-theme.ts'
 import { isLocalHost } from './machine.ts'
 import type { SessionRef } from './session-surface.ts'
 import { WebviewViewHost } from './webview-host.ts'
 
-type FilesRoot = { uri: vscode.Uri; session: SessionRef; local: boolean }
+type FilesRoot = { uri: vscode.Uri; host: GatewayHost; local: boolean }
+
+export type FolderScope = { host: GatewayHost; folder: string; reveal?: string }
 
 type MenuContext = { webviewSection?: string; uri?: string }
 
 const REFRESH_DEBOUNCE_MS = 150
 
-export async function sessionRootUri(store: HostStore, session: SessionRef): Promise<{ uri: vscode.Uri; local: boolean } | undefined> {
-  if (!session.cwd) {
-    return undefined
-  }
-  const local = await isLocalHost(store, session.host)
-  const uri = local
-    ? vscode.Uri.file(session.cwd)
-    : vscode.Uri.from({ scheme: WorkerdeckFileSystem.scheme, authority: session.host.id.toLowerCase(), path: session.cwd })
+export async function folderUri(store: HostStore, host: GatewayHost, path: string): Promise<{ uri: vscode.Uri; local: boolean }> {
+  const local = await isLocalHost(store, host)
+  const uri = local ? vscode.Uri.file(path) : vscode.Uri.from({ scheme: WorkerdeckFileSystem.scheme, authority: host.id.toLowerCase(), path })
   return { uri, local }
+}
+
+export async function sessionRootUri(store: HostStore, session: SessionRef): Promise<{ uri: vscode.Uri; local: boolean } | undefined> {
+  return session.cwd ? folderUri(store, session.host, session.cwd) : undefined
 }
 
 export class FilesViewProvider extends WebviewViewHost<FilesToHost, HostToFiles> implements vscode.Disposable {
@@ -40,6 +41,7 @@ export class FilesViewProvider extends WebviewViewHost<FilesToHost, HostToFiles>
   #refreshTimer: ReturnType<typeof setTimeout> | undefined
   #pending = 0
   #pinned = false
+  #revealed: vscode.Uri | undefined
   #selection: vscode.Uri[] = []
   #clipboard: { uris: vscode.Uri[]; cut: boolean } | undefined
   #languages: LanguageIndex | undefined
@@ -101,20 +103,26 @@ export class FilesViewProvider extends WebviewViewHost<FilesToHost, HostToFiles>
     this.#pushRoot()
   }
 
-  async setSession(session: SessionRef | undefined): Promise<void> {
+  async setScope(scope: FolderScope | undefined): Promise<void> {
     if (this.#pinned) {
       return
     }
     const ticket = ++this.#pending
-    const resolved = session && (await sessionRootUri(this.#store, session))
+    const resolved = scope && (await folderUri(this.#store, scope.host, scope.folder))
     if (ticket !== this.#pending) {
       return
     }
+    const reveal = resolved && scope.reveal ? (await folderUri(this.#store, scope.host, scope.reveal)).uri : undefined
+    const revealChanged = reveal?.toString() !== this.#revealed?.toString()
+    this.#revealed = reveal
     if (resolved && this.#root?.uri.toString() === resolved.uri.toString()) {
-      this.#root = { ...resolved, session: session! }
+      this.#root = { ...resolved, host: scope.host }
+      if (reveal && revealChanged) {
+        this.#reveal(reveal, false, true)
+      }
       return
     }
-    this.#root = resolved && { ...resolved, session: session! }
+    this.#root = resolved && { ...resolved, host: scope.host }
     this.#selection = []
     void vscode.commands.executeCommand('setContext', 'workerdeck.filesEditing', false)
     this.#watcher?.dispose()
@@ -134,7 +142,7 @@ export class FilesViewProvider extends WebviewViewHost<FilesToHost, HostToFiles>
   showFolder(uri: vscode.Uri): void {
     this.#pinned = true
     const host = { id: 'local-folder', name: 'Folder', baseUrl: '' }
-    this.#root = { uri, local: uri.scheme === 'file', session: { host, sessionId: 'local-folder', cwd: uri.path } }
+    this.#root = { uri, local: uri.scheme === 'file', host }
     void vscode.commands.executeCommand('setContext', 'workerdeck.filesLocal', this.#root.local)
     void vscode.commands.executeCommand('setContext', 'workerdeck.filesHasRoot', true)
     this.#pushRoot()
@@ -155,7 +163,7 @@ export class FilesViewProvider extends WebviewViewHost<FilesToHost, HostToFiles>
       return
     }
     if (!root) {
-      this.post({ kind: 'wd-files-root', message: 'Select a session to browse its folder.' })
+      this.post({ kind: 'wd-files-root', message: 'Select an agent or a worktree to browse its folder.' })
       return
     }
     this.post({
@@ -163,13 +171,17 @@ export class FilesViewProvider extends WebviewViewHost<FilesToHost, HostToFiles>
       root: {
         uri: root.uri.toString(),
         name: basename(root.uri),
-        label: root.local ? root.uri.fsPath : `${root.session.host.name}:${root.uri.path}`,
+        label: root.local ? root.uri.fsPath : `${root.host.name}:${root.uri.path}`,
         local: root.local,
         parentName: basename(vscode.Uri.joinPath(root.uri, '..')),
       },
     })
     this.#pushDecorations()
-    this.#revealActive()
+    if (this.#revealed) {
+      this.#reveal(this.#revealed, false, true)
+    } else {
+      this.#revealActive()
+    }
   }
 
   async #pushTheme(): Promise<void> {
@@ -210,7 +222,7 @@ export class FilesViewProvider extends WebviewViewHost<FilesToHost, HostToFiles>
     }
   }
 
-  #reveal(uri: vscode.Uri, focus: boolean): void {
+  #reveal(uri: vscode.Uri, focus: boolean, expand = false): void {
     const root = this.#root?.uri
     if (!root || !within(root, uri) || uri.toString() === root.toString()) {
       return
@@ -220,6 +232,9 @@ export class FilesViewProvider extends WebviewViewHost<FilesToHost, HostToFiles>
     while (within(root, dir) && dir.path !== root.path) {
       ancestors.unshift(dir.toString())
       dir = vscode.Uri.joinPath(dir, '..')
+    }
+    if (expand) {
+      ancestors.push(uri.toString())
     }
     this.post({ kind: 'wd-files-reveal', uri: uri.toString(), ancestors, focus })
   }
@@ -537,7 +552,7 @@ export class FilesViewProvider extends WebviewViewHost<FilesToHost, HostToFiles>
 
   async #findFile(base: vscode.Uri | undefined): Promise<void> {
     const root = this.#root
-    const client = root && (await clientFor(this.#store, root.session.host))
+    const client = root && (await clientFor(this.#store, root.host))
     if (!root || !client || !base) {
       return
     }

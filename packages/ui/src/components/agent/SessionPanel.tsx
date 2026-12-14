@@ -36,6 +36,7 @@ import {
   useDraft,
   useHostFileSearch,
   usePeerSessions,
+  usePresence,
   useProfileUsage,
   type ConnectionState,
   type TranscriptState,
@@ -84,7 +85,14 @@ import { useHostImage } from './use-host-image.ts'
 import { SessionInfoDialog } from './SessionInfoDialog.tsx'
 import { StatusBar } from './StatusBar.tsx'
 import { Transcript } from './Transcript.tsx'
+import { SpeakerProvider } from '../terminal/peer-names.tsx'
+import { DrawnMarksProvider, LiveThoughtsProvider } from '../terminal/row-mark.tsx'
+import { TerminalSurface } from '../terminal/surface.tsx'
+import { LivePresence, useRowReactions } from './Presence.tsx'
+import { hasCompany } from './presence-view.ts'
+import { LiveBar, useAgentNameRenderer, useCast, useExperienceLane, useFreshApprovals, useLiveStatus } from './experience.tsx'
 import { useToolResultImages } from './tool-result-image.tsx'
+import { useAttachmentImages } from './attachment-image.tsx'
 import { ImageViewerProvider } from './image-viewer.tsx'
 import { UsageDialog } from './UsageDialog.tsx'
 
@@ -138,6 +146,10 @@ export interface SessionPanelProps {
   // "Go to current" on a past conversation's banner; without it the banner offers no way back.
   onGoToCurrent?: (conversation: number) => void
   fontSize?: number
+  // The multiplayer look: a speaker lane with faces and name lines, the approval card, the live bar above the composer.
+  experience?: boolean
+  // Undefined leaves presence off; false receives others while hiding this viewer, true publishes viewing and typing.
+  presenceFocused?: boolean
   className?: string
 }
 
@@ -246,6 +258,8 @@ export function SessionPanel({
   onOpenFile,
   onGoToCurrent,
   fontSize,
+  experience = false,
+  presenceFocused,
   className,
 }: SessionPanelProps) {
   const address = useMemo(
@@ -269,6 +283,7 @@ export function SessionPanel({
     replaying,
     protocolMismatch,
     shell,
+    you,
     pricing,
     models,
     effectiveModel,
@@ -355,6 +370,26 @@ export function SessionPanel({
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [reconnectNow])
   const leadRow = sessionId === undefined ? undefined : peerRows?.[sessionId]
+  const cast = useCast({ sessionId, session: state.session, peerRows, you })
+  const freshApprovals = useFreshApprovals(experience ? handle : undefined, state.session, state.pendingApprovals)
+  const agentName = useAgentNameRenderer(cast)
+  const liveStatus = useLiveStatus(state, leadRow?.info ?? state.session, experience ? handle : undefined)
+  const presence = usePresence(handle, experience ? presenceFocused : undefined)
+  const readOnly = conversationReadOnly(hostReadOnly, address)
+  const rowReactions = useRowReactions({
+    reactions: presence.reactions,
+    selfKey: presence.selfKey,
+    setReaction: readOnly ? undefined : presence.setReaction,
+  })
+  const lane = useExperienceLane(cast, freshApprovals, rowReactions)
+  const company = hasCompany(presence.viewers, presence.selfKey)
+  const askedAt = useCallback(
+    (toolUseId: string) => {
+      const call = state.items.find((item) => item.kind === 'tool_call' && item.id === toolUseId)
+      return call?.kind === 'tool_call' ? call.ts : undefined
+    },
+    [state.items],
+  )
   const fleet = useMemo(() => (leadRow && peerRows ? leadFleet(leadRow, Object.values(peerRows)) : []), [leadRow, peerRows])
   const retryStart = useCallback(
     async (row: FleetRow) => {
@@ -476,7 +511,6 @@ export function SessionPanel({
   )
 
   const past = usePastView(client, address, state.session)
-  const readOnly = conversationReadOnly(hostReadOnly, address)
   const canBackgroundTasks = !readOnly && capabilities.backgroundTasks === true
   const taskControl = useMemo<TaskControlHandle | undefined>(
     () => (canBackgroundTasks ? { background: backgroundTask } : undefined),
@@ -506,6 +540,7 @@ export function SessionPanel({
   const fileUrl = useMemo(() => (sessionId ? (path: string) => client.sessionFileUrl(sessionId, path) : undefined), [client, sessionId])
   const attachmentUrl = useMemo(() => (sessionId ? (id: string) => client.attachmentUrl(sessionId, id) : undefined), [client, sessionId])
   const resultImages = useToolResultImages(client, sessionId)
+  const attachmentImages = useAttachmentImages(client, sessionId)
   const composerRef = useRef<ComposerHandle>(null)
   const jumpToRecap = useRef<(() => void) | null>(null)
   const repinTranscript = useRef<(() => void) | null>(null)
@@ -660,15 +695,19 @@ export function SessionPanel({
 
   return (
     <SessionPanelProviders
-            fileLinks={fileLinks}
+      client={client}
+      pictureVersion={presence.pictureVersion}
+      fileLinks={fileLinks}
       loadFullResult={loadFullResult}
       shellActions={shellActions}
       toolTitles={state.toolTitles}
       resultImages={resultImages}
+      attachmentImages={attachmentImages}
     >
       <div
         ref={panelRef}
         data-slot="session-panel"
+        data-experience={experience ? '' : undefined}
         onClick={handleClick}
         className={cn('relative flex h-full min-h-0 flex-col overflow-hidden bg-bg', className)}
         style={fontSize !== undefined ? ({ '--wd-font-size': `${Math.round(fontSize)}px` } as React.CSSProperties) : undefined}
@@ -702,52 +741,55 @@ export function SessionPanel({
             />
           ) : null}
           {framedShellId === undefined && subagentId !== undefined ? (
-            <SubagentStrip
-              task={subagentTask}
-              items={subagentFrameItems}
-              label={subagentFallbackLabel}
-              onBack={leaveSubagent}
-              {...cell}
-            />
+            <SubagentStrip task={subagentTask} items={subagentFrameItems} label={subagentFallbackLabel} onBack={leaveSubagent} {...cell} />
           ) : null}
           {framedShellId !== undefined ? (
             <ShellTerminal key={framedShellId} handle={handle} shellId={framedShellId} onOpenUrl={onLinkClick} fontSize={cell.fontSize} />
           ) : (
             <BookmarkProvider value={bookmarkHandle}>
               <TaskControlProvider value={taskControl}>
-                <Transcript
-                  key={subagentId ?? 'session'}
-                  state={state}
-                  fileUrl={fileUrl}
-                  attachmentUrl={attachmentUrl}
-                  canBrowseFiles={hostFiles.available}
-                  sessionNames={peers.names}
-                  hostImage={hostImage}
-                                    {...cell}
-                  affordances={affordances}
-                  stickyPrompt={stickyPrompt}
-                  hideThinking={hideThinking}
-                  scrubber={scrubber}
-                  bookmarks={bookmarks}
-                  replaying={replaying}
-                  catchUp={catchUp && newCount > 0 ? { from: catchUpStart, since: catchUp.since } : undefined}
-                  reveal={frameReturnReveal ?? reveal}
-                  frame={subagentId === undefined ? undefined : { parentToolUseId: subagentId }}
-                  onOpenSubagent={enterSubagent}
-                  emptyState={emptyState}
-                  jumpToRecapRef={jumpToRecap}
-                  repinRef={repinTranscript}
-                />
+                <DrawnMarksProvider value={experience}>
+                  <LiveThoughtsProvider state={state}>
+                    <SpeakerProvider
+                      self={cast.self.name}
+                      headings={experience && subagentId === undefined}
+                      name={experience ? agentName : undefined}
+                    >
+                      <Transcript
+                        key={subagentId ?? 'session'}
+                        lane={experience ? lane : undefined}
+                        workingRow={!experience}
+                        keepAuthors={experience}
+                        state={state}
+                        fileUrl={fileUrl}
+                        attachmentUrl={attachmentUrl}
+                        canBrowseFiles={hostFiles.available}
+                        sessionNames={peers.names}
+                        hostImage={hostImage}
+                        {...cell}
+                        affordances={affordances}
+                        stickyPrompt={stickyPrompt}
+                        hideThinking={hideThinking}
+                        scrubber={scrubber}
+                        bookmarks={bookmarks}
+                        replaying={replaying}
+                        catchUp={catchUp && newCount > 0 ? { from: catchUpStart, since: catchUp.since } : undefined}
+                        reveal={frameReturnReveal ?? reveal}
+                        frame={subagentId === undefined ? undefined : { parentToolUseId: subagentId }}
+                        onOpenSubagent={enterSubagent}
+                        emptyState={emptyState}
+                        jumpToRecapRef={jumpToRecap}
+                        repinRef={repinTranscript}
+                        you={you}
+                      />
+                    </SpeakerProvider>
+                  </LiveThoughtsProvider>
+                </DrawnMarksProvider>
               </TaskControlProvider>
             </BookmarkProvider>
           )}
           {catchUp && newCount > 0 && !replaying && subagentId === undefined && framedShellId === undefined ? (
-            <CatchUpBanner
-              count={newCount}
-              since={catchUp.since}
-              onJump={() => jumpToRecap.current?.()}
-              onDismiss={dismissCatchUp}
-            />
+            <CatchUpBanner count={newCount} since={catchUp.since} onJump={() => jumpToRecap.current?.()} onDismiss={dismissCatchUp} />
           ) : null}
           {!readOnly && capabilities.interactiveApprovals && state.pendingApprovals.length > 0 ? (
             <ApprovalPrompts
@@ -755,12 +797,24 @@ export function SessionPanel({
               {...cell}
               affordances={affordances}
               hostPrompts={approvalPrompts}
+              card={experience ? { askedAt } : undefined}
               onApprove={approve}
               onDeny={deny}
             />
           ) : null}
           {readOnly || subagentId !== undefined || framedShellId !== undefined ? null : (
             <>
+              {experience ? (
+                <TerminalSurface {...cell} affordances={false}>
+                  <LiveBar
+                    status={liveStatus}
+                    cast={cast}
+                    right={
+                      company ? <LivePresence viewers={presence.viewers} typing={presence.typing} selfKey={presence.selfKey} /> : undefined
+                    }
+                  />
+                </TerminalSurface>
+              ) : null}
               <Composer
                 ref={composerRef}
                 onSend={stableSend}
@@ -773,6 +827,7 @@ export function SessionPanel({
                 clientCommands={clientCommands}
                 attachments={attachments}
                 draft={draft}
+                onDraftLength={experience && presenceFocused !== undefined ? presence.draftChanged : undefined}
                 onSearchFiles={hostFiles.available ? searchComposerFiles : undefined}
                 peers={peers.peers}
                 peerRows={peerRows}
@@ -801,7 +856,13 @@ export function SessionPanel({
                 updatedAt={usageUpdatedAt}
                 {...dialog('usage')}
               />
-              <McpDialog client={client} sessionId={sessionId} canManageServers={capabilities.mcpServerActions} onOpenUrl={onLinkClick} {...dialog('mcp')} />
+              <McpDialog
+                client={client}
+                sessionId={sessionId}
+                canManageServers={capabilities.mcpServerActions}
+                onOpenUrl={onLinkClick}
+                {...dialog('mcp')}
+              />
               <SkillsDialog
                 skills={state.skills}
                 {...dialog('skills')}

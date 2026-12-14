@@ -27,7 +27,6 @@
               "name": "WD-Lead",
               "leads": true
             },
-            "owner": "tobias",
             "lastActivityAt": 1760000005000,
             "proseCount": 12,
             "numTurns": 4,
@@ -136,7 +135,6 @@
                   "id": "ag-magwin",
                   "name": "AC-MagWin",
                   "lead": "mini:ag-lead",
-                  "leadGateway": "mini",
                   "team": "WD-Lead",
                   "order": 3
                 },
@@ -196,7 +194,6 @@
               "name": "WD-Lead",
               "leads": true
             },
-            "owner": "tobias",
             "lastActivityAt": 1760000005000,
             "proseCount": 12,
             "numTurns": 4,

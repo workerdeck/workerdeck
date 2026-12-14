@@ -200,7 +200,8 @@ function bindFails(port: number, host: string): Promise<boolean> {
 }
 
 // A gateway may bind one address only (the tailnet IP), which a probe of 127.0.0.1 never reaches. A specific address
-// held elsewhere still lets a wildcard bind succeed under SO_REUSEADDR, so every local address is tried on its own.
+// held elsewhere still lets a wildcard bind succeed under SO_REUSEADDR, so every local address is tried on its own, one at a time:
+// on Linux two probes of the same port collide with each other.
 export async function portTaken(port: number): Promise<boolean> {
   const hosts = new Set(['0.0.0.0', '::'])
   for (const entries of Object.values(networkInterfaces())) {
@@ -210,8 +211,12 @@ export async function portTaken(port: number): Promise<boolean> {
       }
     }
   }
-  const results = await Promise.all([...hosts].map((host) => bindFails(port, host)))
-  return results.some(Boolean)
+  for (const host of hosts) {
+    if (await bindFails(port, host)) {
+      return true
+    }
+  }
+  return false
 }
 
 export async function runService(argv: string[], deps: ServiceDeps = {}): Promise<number> {

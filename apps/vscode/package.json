@@ -1,7 +1,7 @@
 {
   "name": "workerdeck-vscode",
   "displayName": "WorkerDeck",
-  "version": "4.8.0",
+  "version": "5.0.0",
   "description": "Watch, steer, and approve WorkerDeck agent sessions from VS Code: sessions in the bottom panel, gateways in the sidebar, remote projects as a virtual workspace.",
   "publisher": "silkweave",
   "private": true,
@@ -91,23 +91,24 @@
           "contextualTitle": "Archived Projects",
           "icon": "media/sidebar.svg",
           "visibility": "collapsed"
-        },
+        }
+      ],
+      "workerdeck": [
         {
           "id": "workerdeck.files",
           "name": "Files",
           "contextualTitle": "Files",
           "icon": "media/sidebar.svg",
           "type": "webview"
-        }
-      ],
-      "workerdeck": [
+        },
         {
           "id": "workerdeck.usage",
           "type": "webview",
           "name": "Usage",
           "contextualTitle": "Usage",
           "icon": "media/sidebar.svg",
-          "when": "workerdeck.hasSession"
+          "when": "workerdeck.hasSession",
+          "visibility": "collapsed"
         },
         {
           "id": "workerdeck.context",
@@ -115,7 +116,8 @@
           "name": "Context",
           "contextualTitle": "Context",
           "icon": "media/sidebar.svg",
-          "when": "workerdeck.hasSession"
+          "when": "workerdeck.hasSession",
+          "visibility": "collapsed"
         },
         {
           "id": "workerdeck.mcp",
@@ -123,7 +125,8 @@
           "name": "MCP Servers",
           "contextualTitle": "MCP Servers",
           "icon": "media/sidebar.svg",
-          "when": "workerdeck.hasSession"
+          "when": "workerdeck.hasSession",
+          "visibility": "collapsed"
         },
         {
           "id": "workerdeck.sessionInfo",
@@ -214,6 +217,11 @@
         "category": "WorkerDeck"
       },
       {
+        "command": "workerdeck.applyRecommendedLayout",
+        "title": "Apply Recommended Layout",
+        "category": "WorkerDeck"
+      },
+      {
         "command": "workerdeck.refreshSessions",
         "title": "Refresh Agents",
         "category": "WorkerDeck",
@@ -230,6 +238,21 @@
         "title": "Add Gateway",
         "category": "WorkerDeck",
         "icon": "$(add)"
+      },
+      {
+        "command": "workerdeck.gateway.pair",
+        "title": "Pair Gateway...",
+        "category": "WorkerDeck"
+      },
+      {
+        "command": "workerdeck.gateway.rename",
+        "title": "Rename Gateway...",
+        "category": "WorkerDeck"
+      },
+      {
+        "command": "workerdeck.gateway.unpair",
+        "title": "Unpair",
+        "category": "WorkerDeck"
       },
       {
         "command": "workerdeck.selectModel",
@@ -526,22 +549,22 @@
         "icon": "$(smiley)"
       },
       {
+        "command": "workerdeck.session.expose",
+        "title": "Paired Gateways...",
+        "category": "WorkerDeck",
+        "icon": "$(broadcast)"
+      },
+      {
+        "command": "workerdeck.session.keepAgent",
+        "title": "Keep Agent",
+        "category": "WorkerDeck",
+        "icon": "$(bookmark)"
+      },
+      {
         "command": "workerdeck.session.editSettings",
         "title": "Edit Settings",
         "category": "WorkerDeck",
         "icon": "$(settings-gear)"
-      },
-      {
-        "command": "workerdeck.session.share",
-        "title": "Share with Other Owners",
-        "category": "WorkerDeck",
-        "icon": "$(globe)"
-      },
-      {
-        "command": "workerdeck.session.makePrivate",
-        "title": "Make Private",
-        "category": "WorkerDeck",
-        "icon": "$(lock)"
       },
       {
         "command": "workerdeck.session.addToTeam",
@@ -737,6 +760,18 @@
       ],
       "commandPalette": [
         {
+          "command": "workerdeck.gateway.pair",
+          "when": "false"
+        },
+        {
+          "command": "workerdeck.gateway.rename",
+          "when": "false"
+        },
+        {
+          "command": "workerdeck.gateway.unpair",
+          "when": "false"
+        },
+        {
           "command": "workerdeck.sleepSession",
           "when": "workerdeck.hasSession"
         },
@@ -885,15 +920,15 @@
           "when": "false"
         },
         {
+          "command": "workerdeck.session.expose",
+          "when": "false"
+        },
+        {
+          "command": "workerdeck.session.keepAgent",
+          "when": "false"
+        },
+        {
           "command": "workerdeck.session.editSettings",
-          "when": "false"
-        },
-        {
-          "command": "workerdeck.session.share",
-          "when": "false"
-        },
-        {
-          "command": "workerdeck.session.makePrivate",
           "when": "false"
         },
         {
@@ -922,6 +957,21 @@
         }
       ],
       "webview/context": [
+        {
+          "command": "workerdeck.gateway.pair",
+          "when": "webviewId == 'workerdeck.gateways' && webviewSection == 'gateway' && wd_mesh",
+          "group": "1_mesh@1"
+        },
+        {
+          "command": "workerdeck.gateway.rename",
+          "when": "webviewId == 'workerdeck.gateways' && webviewSection == 'gateway' && wd_mesh",
+          "group": "1_mesh@2"
+        },
+        {
+          "command": "workerdeck.gateway.unpair",
+          "when": "webviewId == 'workerdeck.gateways' && webviewSection == 'pair'",
+          "group": "1_mesh@1"
+        },
         {
           "command": "workerdeck.files.newFile",
           "when": "webviewId == 'workerdeck.files' && webviewSection =~ /^(folder|root)$/",
@@ -1048,19 +1098,19 @@
           "group": "4_agent@2"
         },
         {
+          "command": "workerdeck.session.keepAgent",
+          "when": "webviewId == 'workerdeck.sessions' && webviewSection == 'session' && wd_keepAgent",
+          "group": "4_agent@1"
+        },
+        {
           "command": "workerdeck.session.editSettings",
           "when": "webviewId == 'workerdeck.sessions' && webviewSection == 'session' && wd_editSettings",
           "group": "4_agent@3"
         },
         {
-          "command": "workerdeck.session.share",
-          "when": "webviewId == 'workerdeck.sessions' && webviewSection == 'session' && wd_share",
-          "group": "4_agent@5"
-        },
-        {
-          "command": "workerdeck.session.makePrivate",
-          "when": "webviewId == 'workerdeck.sessions' && webviewSection == 'session' && wd_makePrivate",
-          "group": "4_agent@5"
+          "command": "workerdeck.session.expose",
+          "when": "webviewId == 'workerdeck.sessions' && webviewSection == 'session' && wd_expose",
+          "group": "4_agent@4"
         },
         {
           "command": "workerdeck.session.addToTeam",
@@ -1176,6 +1226,12 @@
             "description": "In the Terminal style, allow the things a real terminal cannot do: fill the row under the pointer, and reveal action buttons (bookmark, copy, enter shell) on hover. Neither costs any layout, so turning them off moves nothing.",
             "order": 7
           },
+          "workerdeck.transcript.experience": {
+            "type": "boolean",
+            "default": true,
+            "description": "Draw the agent panel's transcript with a speaker lane: a face and a name line per turn in each speaker's colour, prompt bands tinted per person, the approval card, and a live status bar above the composer. Off keeps the plain terminal transcript.",
+            "order": 8
+          },
           "workerdeck.actionStyle": {
             "type": "string",
             "enum": [
@@ -1200,6 +1256,24 @@
         "title": "New Agents",
         "order": 2,
         "properties": {
+          "workerdeck.showMyPresence": {
+            "type": "boolean",
+            "scope": "application",
+            "default": true,
+            "markdownDescription": "When the transcript experience is enabled, let others with access to the session see that you are viewing it and how much you are typing. Draft text is never shared."
+          },
+          "workerdeck.personPicture": {
+            "type": "string",
+            "scope": "application",
+            "default": "",
+            "markdownDescription": "Path to your profile picture (PNG, JPEG, WebP or GIF up to 512 KiB). A leading `~/` expands to your home folder. WorkerDeck uploads it to each connected gateway. Empty the setting to clear your upload."
+          },
+          "workerdeck.person": {
+            "type": "string",
+            "default": "",
+            "maxLength": 64,
+            "markdownDescription": "Your name, shown on your messages and approvals when others share an agent with you. A gateway behind `tailscale serve` uses your tailnet login instead."
+          },
           "workerdeck.newAgent.permissionMode": {
             "type": "string",
             "enum": [
@@ -1482,24 +1556,6 @@
             "order": 15,
             "description": "Whether agents get the context_reset tool, which clears their own conversation between turns and continues from a prompt they wrote.",
             "markdownDescription": "Whether agents get the `context_reset` tool: an agent clears its own conversation once its turn ends and continues from a prompt it wrote, for long unattended work. Rate-limited by the server. Passed to the server as `--agent-context-reset`."
-          },
-          "workerdeck.host.agentSharing": {
-            "type": "string",
-            "enum": [
-              "private",
-              "shared",
-              "never"
-            ],
-            "enumDescriptions": [
-              "New agents are invisible to other owners unless their profile or the New Agent dialog shares them.",
-              "New agents are shared unless their profile or the New Agent dialog keeps them private.",
-              "No agent is shared, whatever its profile or request says; agents stored as shared stop being published."
-            ],
-            "default": "private",
-            "scope": "machine",
-            "order": 16,
-            "description": "What a new agent's sharing defaults to: whether agents of other owners on the relay see it and can message it.",
-            "markdownDescription": "What a new agent's sharing defaults to. A **shared** top-level agent shows as a card to other owners on the relay, and their shared agents can message it; members, shells and files never leave. Passed to the server as `--agent-sharing` when not `private`."
           }
         }
       },

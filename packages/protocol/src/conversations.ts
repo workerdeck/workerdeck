@@ -1,4 +1,5 @@
 import type { AgentFace } from './faces.ts'
+import type { AgentHandoff } from './agents.ts'
 import type { SessionInfo } from './index.ts'
 
 // One conversation of a session, newest first in a list. `n` counts from 1 and is never reused.
@@ -32,10 +33,11 @@ export type ConversationRow = AgentConversation & { current: boolean }
 export type RetiredAgentInfo = {
   id: string
   name: string
-  owner?: string
   face?: AgentFace
   retiredAt: number
   conversations: AgentConversation[]
+  temporary?: true
+  handoff?: AgentHandoff
 }
 
 export type RetiredAgentsResponse = { retired: RetiredAgentInfo[] }
@@ -113,9 +115,8 @@ export type SessionCardAction =
   | 'leaveTeam'
   | 'addToTeam'
   | 'dissolveTeam'
-  | 'makePrivate'
-  | 'share'
   | 'changeAvatar'
+  | 'expose'
 
 export function sessionCardActions(
   info: Pick<SessionInfo, 'agent' | 'capabilities' | 'goal' | 'status' | 'engineAsleep' | 'sdkSessionId'>,
@@ -149,11 +150,9 @@ export function sessionCardActions(
   if (agent?.leads) {
     actions.add('dissolveTeam')
   }
-  if (agent && agent.lead === undefined) {
-    actions.add(agent.shared ? 'makePrivate' : 'share')
-  }
   if (agent) {
     actions.add('changeAvatar')
+    actions.add('expose')
   }
   return actions
 }

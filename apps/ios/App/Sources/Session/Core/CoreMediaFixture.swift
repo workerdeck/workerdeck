@@ -27,7 +27,7 @@ enum CoreMediaFixture {
   }
 
   private static func attached(lastSeq: Int) -> String {
-    #"{"type":"attached","protocolVersion":2,"replayingFrom":0,"shell":true,"session":{"id":"fixture","title":"Media fixture","status":"idle","cwd":"/work/fixture","createdAt":1,"lastSeq":\#(lastSeq),"conversation":1,"sdkSessionId":"sdk-fixture","pendingPermissionCount":0,"capabilities":{"interactiveApprovals":false,"permissionModes":[],"defaultPermissionMode":"default","resume":false,"contextUsage":false,"mcpStatus":false,"mcpServerActions":false,"sessionMcpServers":false,"toolFilters":"none","settingSources":false,"budgets":false,"vfs":false,"attachments":[],"slashCommands":false,"skillsList":false,"rateLimits":false,"backgroundTasks":true,"engineSleep":true}}}"#
+    #"{"type":"attached","protocolVersion":1,"replayingFrom":0,"shell":true,"session":{"id":"fixture","title":"Media fixture","status":"idle","cwd":"/work/fixture","createdAt":1,"lastSeq":\#(lastSeq),"conversation":1,"sdkSessionId":"sdk-fixture","pendingPermissionCount":0,"capabilities":{"interactiveApprovals":false,"permissionModes":[],"defaultPermissionMode":"default","resume":false,"contextUsage":false,"mcpStatus":false,"mcpServerActions":false,"sessionMcpServers":false,"toolFilters":"none","settingSources":false,"budgets":false,"vfs":false,"attachments":[],"slashCommands":false,"skillsList":false,"rateLimits":false,"backgroundTasks":true,"engineSleep":true}}}"#
   }
 
   private static var media: [String] {

@@ -15,5 +15,5 @@
     "types": ["node"]
   },
   "include": ["**/*.ts", "**/*.mjs"],
-  "exclude": ["node_modules"]
+  "exclude": ["node_modules", "transcript-standalone"]
 }

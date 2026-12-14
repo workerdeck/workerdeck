@@ -85,6 +85,7 @@ pub fn default_pricing() -> PricingTable {
         ("claude-sonnet-4-5", anthropic(3.0, 15.0, None)),
         ("claude-haiku-5-5", anthropic(0.1, 0.5, None)),
         ("claude-haiku-4-5", anthropic(1.0, 5.0, None)),
+        ("gpt-6.3-astra", openai(8.0, 40.0, 0.4)),
         ("gpt-6.2-sol", openai(2.0, 10.0, 0.1)),
         ("gpt-6.2-astra", openai(8.0, 40.0, 0.4)),
         ("gpt-6.1-sol", openai(2.0, 10.0, 0.1)),

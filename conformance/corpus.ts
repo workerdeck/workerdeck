@@ -660,6 +660,18 @@ export const CORPUS: Case[] = [
       user('Second conversation.'),
     ),
   },
+  {
+    name: 'people',
+    tape: beat(
+      init(),
+      user('My favourite colour is teal.', { name: 'Ana', login: 'ana@example.com' }),
+      say('Noted.'),
+      user('Delete the build folder.', { name: 'Ben' }),
+      tool('toolu_rm', 'Bash', { command: 'rm -rf build' }),
+      ask({ id: 'req-1', toolName: 'Bash', input: { command: 'rm -rf build' }, toolUseId: 'toolu_rm' }),
+      resolved('req-1', 'deny', { name: 'Ana', login: 'ana@example.com' }),
+    ),
+  },
 ]
 
 export const DUPLICATES = new Set(['duplicate-seq-replay'])

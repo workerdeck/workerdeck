@@ -1,0 +1,26 @@
+{
+  "name": "@workerdeck/transcript-standalone",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsgo -p tsconfig.json",
+    "clean": "rimraf dist"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react-swc": "^4.3.3",
+    "@workerdeck/transcript": "workspace:*",
+    "@workerdeck/ui": "workspace:*",
+    "ai": "^7.1.2",
+    "lucide-react": "^1.89.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "rimraf": "^6.1.4",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.2"
+  }
+}

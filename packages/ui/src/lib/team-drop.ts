@@ -1,4 +1,4 @@
-import type { HostRelays, SessionRow } from '@workerdeck/protocol'
+import type { MeshLinkState, SessionRow } from '@workerdeck/protocol'
 
 export type DropZone = 'before' | 'join' | 'after'
 
@@ -14,15 +14,28 @@ export function dropZone(offsetY: number, height: number): DropZone {
   return at < 0.25 ? 'before' : at > 0.75 ? 'after' : 'join'
 }
 
-// Mirrors the gateway's `leadRefusal`, so a drag can say no before it asks; the 409 stays the authority. Across
-// gateways both must dial a relay that routes teams. Two owners are not a refusal but a question (`crossOwnerDrop`).
-export function teamDropRefusal(dragged: SessionRow, lead: SessionRow, relays: HostRelays = {}): string | undefined {
+// The link from the gateway a client calls `hostId` to the paired gateway `gatewayId`; undefined where they are not paired.
+export type MeshLinks = (hostId: string, gatewayId: string) => MeshLinkState | undefined
+
+export const UNPAIRED_GATEWAYS = 'pair the two gateways to team agents across them'
+
+// Mirrors the gateway's `leadRefusal`, so a drag can say no before it asks; the 409 stays the authority.
+export function teamDropRefusal(dragged: SessionRow, lead: SessionRow, links?: MeshLinks): string | undefined {
   const mover = dragged.info.agent
   const target = lead.info.agent
+  if (dragged.remote) {
+    return `${mover?.name ?? 'that agent'} runs on ${dragged.remote.gateway}; move it from there`
+  }
+  if (lead.remote && !lead.remote.online) {
+    return `${lead.remote.gateway} is ${lead.remote.unpaired ? 'unavailable' : 'offline'}`
+  }
   if (dragged.hostId !== lead.hostId) {
-    const crossing = crossGatewayRefusal(relays[dragged.hostId], relays[lead.hostId], dragged, lead)
-    if (crossing) {
-      return crossing
+    const link = lead.gatewayId === undefined ? undefined : links?.(dragged.hostId, lead.gatewayId)
+    if (link === undefined) {
+      return UNPAIRED_GATEWAYS
+    }
+    if (link !== 'online') {
+      return `${lead.hostName} is not connected`
     }
   }
   if (!target) {
@@ -43,51 +56,15 @@ export function teamDropRefusal(dragged: SessionRow, lead: SessionRow, relays: H
   return undefined
 }
 
-function crossGatewayRefusal(from: HostRelays[string], to: HostRelays[string], dragged: SessionRow, lead: SessionRow): string | undefined {
-  if (!from || !to) {
-    return 'a team spans gateways only through a relay both gateways dial'
-  }
-  for (const [relay, row] of [
-    [from, dragged],
-    [to, lead],
-  ] as const) {
-    if (!relay.online) {
-      return `${row.hostName} is not connected to its relay`
-    }
-    if (!relay.features.includes('teams')) {
-      return 'the relay does not route teams yet'
-    }
-  }
-  return undefined
-}
-
-// The session's own owner; a gateway from before owners has only its relay's.
-export function rowOwner(row: SessionRow, relays: HostRelays = {}): string | undefined {
-  return row.info.owner ?? relays[row.hostId]?.owner
-}
-
-// A drop between two owners' agents goes through only with the person's confirmation: `crossOwner` on one gateway,
-// the mover's owner on the invitation across gateways. Leaving a team needs none.
-export function crossOwnerDrop(dragged: SessionRow, lead: SessionRow | null, relays: HostRelays = {}): boolean {
-  return lead !== null && rowOwner(dragged, relays) !== rowOwner(lead, relays)
-}
-
-// A reorder inside the team the agent is already in: the gateway still wants `crossOwner`, but the person agreed to
-// that team when it was joined, so nothing asks again.
-export function alreadyInTeam(dragged: SessionRow, lead: SessionRow | null): boolean {
-  const leadId = lead?.info.agent?.id
-  return leadId !== undefined && dragged.info.agent?.lead === leadId
-}
-
 // The move a drop over a member asks for: join (or reorder within) that member's team, at the member's place.
 export function memberDrop(
   dragged: SessionRow,
   lead: SessionRow,
   member: SessionRow,
   zone: DropZone,
-  relays: HostRelays = {},
+  links?: MeshLinks,
 ): TeamMove | string {
-  const refusal = teamDropRefusal(dragged, lead, relays)
+  const refusal = teamDropRefusal(dragged, lead, links)
   if (refusal) {
     return refusal
   }
@@ -97,8 +74,8 @@ export function memberDrop(
   return placeMember(dragged, lead, others, index)
 }
 
-export function joinDrop(dragged: SessionRow, lead: SessionRow, relays: HostRelays = {}): TeamMove | string {
-  const refusal = teamDropRefusal(dragged, lead, relays)
+export function joinDrop(dragged: SessionRow, lead: SessionRow, links?: MeshLinks): TeamMove | string {
+  const refusal = teamDropRefusal(dragged, lead, links)
   if (refusal) {
     return refusal
   }
@@ -109,6 +86,19 @@ export function joinDrop(dragged: SessionRow, lead: SessionRow, relays: HostRela
 export function placeMember(dragged: SessionRow, lead: SessionRow, others: readonly SessionRow[], index: number): TeamMove {
   const siblings = others
     .map((row, i) => ({ row, order: i < index ? i : i + 1 }))
-    .filter(({ row, order }) => row.info.agent?.order !== order)
+    .filter(({ row, order }) => !row.remote && row.info.agent?.order !== order)
   return { row: dragged, lead, order: index, ...(siblings.length ? { siblings } : {}) }
+}
+
+// The id the mover's own gateway knows the lead by: `gatewayId:agentId` for a lead on another gateway, `null` to leave.
+export function teamMoveLead(move: Pick<TeamMove, 'row' | 'lead'>): string | null | undefined {
+  const lead = move.lead
+  if (lead === null) {
+    return null
+  }
+  const id = lead.info.agent?.id
+  if (id === undefined || lead.hostId === move.row.hostId) {
+    return id
+  }
+  return lead.gatewayId === undefined ? undefined : `${lead.gatewayId}:${id}`
 }

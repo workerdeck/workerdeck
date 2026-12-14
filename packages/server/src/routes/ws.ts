@@ -8,6 +8,7 @@ import {
   PROTOCOL_VERSION,
   SHELL_COMMAND_MAX,
   type ClientFrame,
+  type ReactionsFrame,
   type ServerFrame,
   type SessionEvent,
   type SessionInfo,
@@ -15,7 +16,10 @@ import {
 import type { ServerContext } from '../context.ts'
 import type { AuthContext } from '../services/auth.ts'
 import { editSettings } from './named-sessions.ts'
-import { bypassDisabled, permissionDecision, refuseJobInput, refusePermissionMode } from '../lib/permissions.ts'
+import { bypassDisabled, permissionDecision, refuseJobInput, refusePermissionMode, withAuthor } from '../lib/permissions.ts'
+import { supportsReactions } from '../services/reactions.ts'
+import { SnapshotSender } from './snapshot-sender.ts'
+import { attribute } from '../services/people.ts'
 import { engineOf } from '../lib/profile-env.ts'
 import { CUT_IN_PROGRESS } from '../services/lifecycle-locks.ts'
 import { CONVERSATION_ENDED, type CutOutcome } from '../services/conversation-cuts.ts'
@@ -27,7 +31,15 @@ import { shownEntryInfo } from './conversations.ts'
 import { sleepRunner } from './sleep.ts'
 import { takesLocalCommands } from '../services/shell-directory.ts'
 import { answerWaiting } from '../services/answer-waiting.ts'
-import { proposalRefusal, shellPermitted, SHELL_REFUSAL, startShell, type ShellRegistry, type ShellSink, type ShellSize } from '../services/shells.ts'
+import {
+  proposalRefusal,
+  shellPermitted,
+  SHELL_REFUSAL,
+  startShell,
+  type ShellRegistry,
+  type ShellSink,
+  type ShellSize,
+} from '../services/shells.ts'
 
 // What the upgrade established about the principal; computed once there so the attach never re-authenticates.
 export type AttachAccess = { operator: boolean; auth: AuthContext }
@@ -57,13 +69,48 @@ export function attachClient(ctx: ServerContext, ws: WebSocket, runner: Runner, 
   const client: Client = { send, open: () => ws.readyState === ws.OPEN, buffered: () => ws.bufferedAmount, shells: new Map() }
   const conversation = ctx.records.conversationOf(runner.id) ?? 1
 
+  const person = access.auth.person && ctx.presence.person(access.auth.person)
+  const snapshots = new SnapshotSender({
+    buffered: client.buffered,
+    limit: SESSION_SOCKET_BUFFERED_MAX,
+    close: () => ws.close(SESSION_SOCKET_BACKPRESSURE_CODE, 'backpressure'),
+    send: (frame) => {
+      if (
+        (frame.type === 'presence' && frame.ended) ||
+        (client.open() && ctx.registry.get(runner.id) === runner && ctx.auth.canSee(access.auth, runner.info()))
+      ) {
+        send(frame)
+      }
+    },
+  })
+  const reactions = supportsReactions(runner.info())
+  const subscribe = () =>
+    ctx.reactions.channel(runner, conversation).subscribe(
+      (frame) => snapshots.offer(frame),
+      () => send({ type: 'protocol_error', message: 'reactions unavailable' }),
+    )
+  const presence =
+    person &&
+    ctx.presence.bind(
+      runner.id,
+      conversation,
+      person,
+      (frame, refresh) => snapshots.offer(frame, refresh),
+      reactions ? subscribe : undefined,
+    )
+  const leavePresence = () => {
+    snapshots.dispose()
+    presence?.leave()
+  }
   send({
     type: 'attached',
+    ...(person ? { presence: { selfKey: person.key, ...(reactions ? { reactions: true as const } : {}) } } : {}),
     protocolVersion: PROTOCOL_VERSION,
     session: ctx.projects.withProject(runner.info()),
     replayingFrom: afterSeq,
     ...(shellPermitted(ctx.shells, runner, access.operator) ? { shell: true } : {}),
     ...(ctx.pricingOverrides ? { pricingOverrides: ctx.pricingOverrides } : {}),
+    ...(access.auth.person ? { you: access.auth.person } : {}),
   })
   let live = false
   const unsubscribe = runner.subscribe(
@@ -72,6 +119,12 @@ export function attachClient(ctx: ServerContext, ws: WebSocket, runner: Runner, 
       if (live && ws.bufferedAmount > SESSION_SOCKET_BUFFERED_MAX) {
         ws.close(SESSION_SOCKET_BACKPRESSURE_CODE, 'backpressure')
         return
+      }
+      if (
+        event.type === 'session_closed' ||
+        (event.type === 'status_changed' && (event.status === 'closed' || event.status === 'failed'))
+      ) {
+        leavePresence()
       }
       send({ type: 'event', event })
     },
@@ -85,6 +138,7 @@ export function attachClient(ctx: ServerContext, ws: WebSocket, runner: Runner, 
   const leaveCut = ctx.cuts.socket(runner.id, {
     conversation,
     detach: () => {
+      leavePresence()
       unsubscribe()
       detachClient()
       detachShells(client)
@@ -134,6 +188,28 @@ export function attachClient(ctx: ServerContext, ws: WebSocket, runner: Runner, 
       }
       return
     }
+    if (frame.type === 'presence' || frame.type === 'typing') {
+      const info = runner.info()
+      if (
+        presence &&
+        ctx.registry.get(runner.id) === runner &&
+        !ctx.locks.gated(runner.id) &&
+        ctx.auth.canSee(access.auth, info) &&
+        info.status !== 'closed' &&
+        info.status !== 'failed' &&
+        (frame.type !== 'typing' || !isJobRun(info))
+      ) {
+        try {
+          presence.receive(frame)
+        } catch (error) {
+          report(error)
+        }
+      }
+      return
+    }
+    if (frame.type === 'user_message') {
+      presence?.clearTyping()
+    }
     // Prompts run in arrival order, and a close waits behind them: resolving mentions is async.
     if (frame?.type === 'close') {
       prompts = prompts.then(() => handleCommand(ctx, frame, bound).catch(report))
@@ -167,6 +243,7 @@ export function attachClient(ctx: ServerContext, ws: WebSocket, runner: Runner, 
     })
   })
   ws.on('close', () => {
+    leavePresence()
     // Detach only. The registry's watch(runner) owns the close kills; a socket going away must not end a shell.
     detachShells(client)
     unsubscribe()
@@ -185,6 +262,7 @@ export function attachPast(
   info: SessionInfo,
   events: readonly SessionEvent[] | undefined,
   req: IncomingMessage,
+  reactions?: ReactionsFrame,
 ): void {
   const url = new URL(req.url ?? '/', 'http://internal')
   const afterSeq = Number(url.searchParams.get('afterSeq') ?? '0') || 0
@@ -199,6 +277,7 @@ export function attachPast(
     type: 'attached',
     protocolVersion: PROTOCOL_VERSION,
     session: shownEntryInfo(ctx, info),
+    reactions,
     replayingFrom: afterSeq,
   })
   if (!events) {
@@ -303,13 +382,15 @@ async function handleCommand(ctx: ServerContext, frame: ClientFrame, bound: Boun
       // matched on the whole message by the CLI, so nothing may be appended to one, and a failure
       // to resolve is silent - a hint must never lose the text it was a hint about.
       const mentions = ctx.peers && !isSlashCommand(frame.text) ? await mentionsFor(ctx.peers, runner.id, frame.text).catch(() => []) : []
+      const person = access.auth.person
+      const attributed = person ? await attribute(ctx.records, runner.id, person, frame.text) : undefined
       if (ctx.locks.gated(runner.id) || ctx.registry.get(runner.id) !== runner) {
         throw new NotDelivered(CUT_IN_PROGRESS)
       }
       if (tokenRefusal(ctx, frame, bound)) {
         throw new NotDelivered(CONVERSATION_ENDED)
       }
-      const options = mentions.length > 0 ? { mentions } : undefined
+      const options = mentions.length > 0 || attributed ? { ...attributed, ...(mentions.length > 0 ? { mentions } : {}) } : undefined
       if (!frame.attachmentIds?.length) {
         runner.sendMessage(frame.text, undefined, options)
         answerWaiting(runner)
@@ -324,10 +405,11 @@ async function handleCommand(ctx: ServerContext, frame: ClientFrame, bound: Boun
       return
     }
     case 'permission_decision': {
-      if (proposalRefusal(ctx.shells, runner, frame.requestId, frame.behavior, access.operator)) {
-        throw new Error(SHELL_REFUSAL)
+      const refused = proposalRefusal(ctx.shells, runner, frame.requestId, frame.behavior, access.operator)
+      if (refused) {
+        throw new Error(refused)
       }
-      if (runner.resolvePermission(frame.requestId, permissionDecision(frame))) {
+      if (runner.resolvePermission(frame.requestId, withAuthor(permissionDecision(frame), access.auth.person))) {
         answerWaiting(runner)
       }
       return

@@ -3,6 +3,7 @@ import type {
   ChecklistItem,
   ContentBlock,
   FilePatch,
+  MessageAuthor,
   MessageOrigin,
   PermissionRequest,
   RateLimitInfo,
@@ -61,8 +62,14 @@ export function status(value: SessionStatus): Cue {
   return event({ type: 'status_changed', status: value })
 }
 
-export function user(text: string): Cue {
-  return event({ type: 'user_message', message: { role: 'user', content: text }, parentToolUseId: null, uuid: nextId('u') })
+export function user(text: string, author?: MessageAuthor): Cue {
+  return event({
+    type: 'user_message',
+    message: { role: 'user', content: text },
+    parentToolUseId: null,
+    uuid: nextId('u'),
+    ...(author ? { author } : {}),
+  })
 }
 
 export function say(text: string, options: SayOptions = {}): Beat {
@@ -142,8 +149,8 @@ export function ask(request: PermissionRequest): Cue {
   return event({ type: 'permission_requested', request })
 }
 
-export function resolved(requestId: string, behavior: 'allow' | 'deny' = 'allow'): Cue {
-  return event({ type: 'permission_resolved', requestId, behavior, resolvedBy: 'client' })
+export function resolved(requestId: string, behavior: 'allow' | 'deny' = 'allow', author?: MessageAuthor): Cue {
+  return event({ type: 'permission_resolved', requestId, behavior, resolvedBy: 'client', ...(author ? { author } : {}) })
 }
 
 export function turnEnd(options: TurnOptions = {}): Beat {

@@ -110,7 +110,6 @@ fn session_list(fn_name: &str, a: &Args) -> Value {
         "runningSubagents" => out(sl::running_subagents(&a.info(0))),
         "subagentLabel" => out(sl::subagent_label(&a.get(0))),
         "isAgentRecord" => out(sl::is_agent_record(&a.get(0))),
-        "relayHostsOf" => out(sl::relay_hosts_of(&a.get(0))),
         "sessionKey" => {
             let row: SessionRow = a.get(0);
             out(sl::session_key(&row.host_id, &row.info.id))
@@ -119,7 +118,7 @@ fn session_list(fn_name: &str, a: &Args) -> Value {
         "adaptersOf" => out(sl::adapters_of(&a.get::<Vec<SessionRow>>(0))),
         "projectsOf" => out(sl::projects_of(&a.get::<Vec<SessionRow>>(0))),
         "sessionLabel" => out(sl::session_label(&a.info(0))),
-        "projectKey" => out(sl::project_key(&a.get(0))),
+        "projectRefOf" => out(sl::project_ref_of(&a.get(0))),
         "projectLabel" => out(sl::project_label(&a.info(0))),
         "projectName" => out(sl::project_name(&a.info(0))),
         "projectSubpath" => out(sl::project_subpath(&a.info(0))),
@@ -132,7 +131,7 @@ fn session_list(fn_name: &str, a: &Args) -> Value {
             let projects: Vec<sl::HostProject> = a.get(0);
             out(sl::filter_projects(&projects, &a.get(1)))
         }
-        "hostProjectKey" => out(sl::host_project_key(&a.get(0))),
+        "hostProjectRef" => out(sl::host_project_ref(&a.get(0))),
         "teamKey" => out(sl::team_key(&a.get(0))),
         "teamState" => out(sl::team_state(&a.get::<Vec<SessionRow>>(0))),
         "toggleTeamExpanded" => out(sl::toggle_team_expanded(&a.get(0), &a.get(1))),
@@ -140,6 +139,7 @@ fn session_list(fn_name: &str, a: &Args) -> Value {
         "toggleMemberPinned" => out(sl::toggle_member_pinned(&a.get(0), &a.get(1))),
         "isMemberPinned" => out(sl::is_member_pinned(&a.get(0), &a.get(1))),
         "teamView" => out(sl::team_view(&a.get(0), &a.get(1), a.str(2).as_deref())),
+        "foldedRows" => out(sl::folded_rows(&serde_json::from_value::<Vec<SessionRow>>(a.raw(0)["rows"].clone()).unwrap())),
         "groupFoldSummary" => out(sl::group_fold_summary(&serde_json::from_value::<Vec<SessionRow>>(a.raw(0)["rows"].clone()).unwrap())),
         "stepChips" => {
             let steps: Vec<wd_native::vm::steps::FoldStep> = a.get(0);
@@ -183,15 +183,7 @@ fn session_list(fn_name: &str, a: &Args) -> Value {
 fn agents_fn(fn_name: &str, a: &Args) -> Value {
     match fn_name {
         "teamReaches" => out(agents::team_reaches(a.opt(0).as_ref(), a.opt(1).as_ref())),
-        "teamRelated" => out(agents::team_related(a.opt(0).as_ref(), a.opt(1).as_ref())),
-        "peerOps" => out(agents::peer_ops(&a.get(0), &a.get(1), a.get(2))),
-        "newAgentDefaults" => {
-            let (defaults, profile) = (a.opt(0), a.opt(1));
-            json!({
-                "owner": agents::new_agent_owner(defaults.as_ref(), profile.as_ref()),
-                "sharing": agents::new_agent_sharing(defaults.as_ref(), profile.as_ref()),
-            })
-        }
+        "peerOps" => out(agents::peer_ops(&a.get(0), &a.get(1))),
         _ => panic!("agents.{fn_name} has no Rust binding"),
     }
 }
@@ -533,4 +525,19 @@ fn forgetting_a_host_drops_only_its_marks() {
     assert!(marks.get("gw-a", "s1").is_none());
     assert!(marks.get("gw-ab", "s1").is_some());
     assert!(!marks.forget_host("gw-a"));
+}
+
+#[test]
+fn session_info_tolerates_the_activity_field() {
+    let info: SessionInfo = serde_json::from_value(json!({
+        "id": "s1",
+        "status": "running",
+        "cwd": "/w",
+        "createdAt": 1,
+        "lastSeq": 0,
+        "pendingPermissionCount": 0,
+        "activity": { "text": "Reading a.ts", "since": 1 }
+    }))
+    .expect("an unknown optional field decodes");
+    assert_eq!(info.id, "s1");
 }

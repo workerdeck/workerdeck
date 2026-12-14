@@ -57,7 +57,6 @@ import bi.atomic.workerdeck.app.session.PickerSheet
 import bi.atomic.workerdeck.app.ui.Wd
 import bi.atomic.workerdeck.core.ffi.Created
 import bi.atomic.workerdeck.core.ffi.CreateFormFields
-import bi.atomic.workerdeck.core.ffi.Sharing
 import kotlinx.coroutines.launch
 
 private enum class Sheet { FOLDER, MODEL, MODE }
@@ -110,10 +109,6 @@ fun CreateScreen(model: CreateModel, recents: List<String>, onCreated: (Created)
             if (state.leads.isNotEmpty()) {
                 val leads = listOf<Pair<String?, String>>(null to "None") + state.leads.map { it.agentId to it.name }
                 Choice("Team", leads.firstOrNull { it.first == fields.lead }?.second ?: "None", leads) { v -> edit { it.copy(lead = v) } }
-            }
-            if (state.showsSharing) {
-                val options = listOf(Sharing.PRIVATE to "Private", Sharing.SHARED to "Shared")
-                Choice("Sharing", options.first { it.first == state.sharing }.second, options) { v -> edit { it.copy(sharing = v) } }
             }
             Footer("An agent keeps its name, avatar and team across conversations.")
 

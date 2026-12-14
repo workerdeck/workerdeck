@@ -67,8 +67,61 @@ export interface ComposerProps {
   // Where unsent text is remembered between mounts. The composer is remounted on every session switch, so without
   // this a half-written prompt dies with the switch. Omit to keep the composer stateless across mounts.
   draft?: { initialText: string; save: (text: string) => void; clear: () => void }
+  // The draft's length after each edit of the ordinary message, never its text; 0 on clear, submit and shell mode.
+  onDraftLength?: (length: number) => void
   className?: string
   ref?: Ref<ComposerHandle>
+}
+
+export type DraftSeen = { text: string; shellMode: boolean; reported: number }
+
+// Only an ordinary edit reports: the restored draft a composer mounts with is none, and neither is the text shell mode hands back.
+export function draftReport(seen: DraftSeen, text: string, shellMode: boolean): { seen: DraftSeen; length?: number } {
+  if (seen.text === text && seen.shellMode === shellMode) {
+    return { seen }
+  }
+  if (seen.shellMode && !shellMode) {
+    return { seen: { text, shellMode, reported: seen.reported } }
+  }
+  const length = shellMode ? 0 : text.length
+  const next = { text, shellMode, reported: length }
+  return length === 0 && seen.reported === 0 ? { seen: next } : { seen: next, length }
+}
+
+// Unmounting (a shell terminal or a subagent taking the composer's place) clears a reported draft.
+export class DraftTracker {
+  #seen: DraftSeen | undefined
+  #report: ((length: number) => void) | undefined
+
+  update(text: string, shellMode: boolean, onDraftLength: ((length: number) => void) | undefined): void {
+    this.#report = onDraftLength
+    if (!onDraftLength) {
+      this.#seen = undefined
+      return
+    }
+    if (!this.#seen) {
+      this.#seen = { text, shellMode, reported: -1 }
+      return
+    }
+    const next = draftReport(this.#seen, text, shellMode)
+    this.#seen = next.seen
+    if (next.length !== undefined) {
+      onDraftLength(next.length)
+    }
+  }
+
+  dispose(): void {
+    if ((this.#seen?.reported ?? 0) > 0) {
+      this.#report?.(0)
+    }
+    this.#seen = undefined
+  }
+}
+
+function useDraftLength(text: string, shellMode: boolean, onDraftLength: ((length: number) => void) | undefined): void {
+  const [tracker] = useState(() => new DraftTracker())
+  useEffect(() => tracker.update(text, shellMode, onDraftLength), [tracker, text, shellMode, onDraftLength])
+  useEffect(() => () => tracker.dispose(), [tracker])
 }
 
 function ComposerBody({
@@ -91,6 +144,7 @@ function ComposerBody({
   lineHeight,
   affordances,
   draft,
+  onDraftLength,
   className,
   ref,
 }: ComposerProps) {
@@ -213,6 +267,8 @@ function ComposerBody({
   useEffect(() => {
     saveDraft?.(plainText)
   }, [plainText, saveDraft])
+
+  useDraftLength(plainText, shellMode, onDraftLength)
 
   const staged = attachments?.items ?? []
   const canSend = !disabled && (!isEmpty || staged.length > 0) && !attachments?.uploading && !attachments?.hasFailure

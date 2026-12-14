@@ -33,11 +33,6 @@ final class CreateSessionModel {
     }
   }
 
-  var sharing: Sharing {
-    get { state.sharing }
-    set { fields.sharing = newValue }
-  }
-
   // The folder picker browses the same gateway's host filesystem.
   var fileClient: WorkerClient { client }
 

@@ -52,3 +52,13 @@ export function getThinking(): ThinkingPref {
 export function setThinking(mode: ThinkingPref): void {
   writePref(THINKING_KEY, mode)
 }
+
+const PERSON_KEY = 'workerdeck.person'
+
+export function getPersonName(): string {
+  return readPref(PERSON_KEY) ?? ''
+}
+
+export function writePersonName(name: string): void {
+  writePref(PERSON_KEY, name.trim() || undefined)
+}

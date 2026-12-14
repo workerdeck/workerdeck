@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { WorkerDeckError } from '@workerdeck/client'
 import type { WorkerDeckClient, SessionHandle } from '@workerdeck/client'
-import { DEFAULT_PRICING, PROTOCOL_VERSION, mergePricing } from '@workerdeck/protocol'
+import { DEFAULT_PRICING, PROTOCOL_VERSION, mergePricing, sameAuthor, type MessageAuthor } from '@workerdeck/protocol'
 import { addressKey } from '@workerdeck/protocol'
 import type {
   AttachedFrame,
@@ -96,6 +96,9 @@ export type UseClaudeSessionResult = {
   protocolMismatch?: number
   // The gateway offers `$` shell mode to this principal on this session. Falsy until the gateway says so.
   shell: boolean
+  // Who the gateway takes this client to be; a user row by anyone else draws their name. Undefined before the attach or
+  // on a gateway that names nobody.
+  you?: MessageAuthor
   // The gateway's rate table, its own overrides merged over the bundled one, for every figure this client prices itself.
   pricing: PricingTable
   models: ModelOption[]
@@ -145,6 +148,7 @@ export function useClaudeSession(
   const [connection, setConnection] = useState<ConnectionState>('connecting')
   const [protocolMismatch, setProtocolMismatch] = useState<number | undefined>()
   const [shell, setShell] = useState(false)
+  const [you, setYou] = useState<MessageAuthor | undefined>(undefined)
   const [unsentPrompts, setUnsentPrompts] = useState<UnsentPrompt[]>([])
   const dismissUnsent = useCallback(() => setUnsentPrompts([]), [])
   const [pricing, setPricing] = useState<PricingTable>(DEFAULT_PRICING)
@@ -227,6 +231,7 @@ export function useClaudeSession(
       setReplayTarget(initialReplayTarget(frame))
       setProtocolMismatch(frame.protocolVersion === PROTOCOL_VERSION ? undefined : frame.protocolVersion)
       setShell(frame.shell === true)
+      setYou((current) => (sameAuthor(current, frame.you) ? current : frame.you))
       setPricing(mergePricing(frame.pricingOverrides).pricing)
     })
     const offConn = handle.on('connectionChange', (open: boolean) => setConnection(open ? 'live' : 'reconnecting'))
@@ -429,6 +434,7 @@ export function useClaudeSession(
       unsentPrompts,
       dismissUnsent,
       shell,
+      you,
       pricing,
       models,
       effectiveModel: state.model ?? state.defaultModel,
@@ -451,6 +457,7 @@ export function useClaudeSession(
       unsentPrompts,
       dismissUnsent,
       shell,
+      you,
       pricing,
       models,
       handleState,

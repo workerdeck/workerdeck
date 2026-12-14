@@ -1,41 +1,29 @@
-import type { GatewayRelayMeta } from '@workerdeck/protocol'
 import type { WorkerDeckClient } from './index.ts'
 
-// A drop in a session list, as the gateways see it. `lead: null` leaves the team; only an agent can join one. `hostId` is the client's own name for a gateway, never its relay name. `crossOwner` carries the
-// person's confirmation that the mover and the lead belong to different owners.
+// A drop in a session list, as the gateways see it. `lead: null` leaves the team; only an agent can join one. `hostId` is
+// the client's own name for a gateway. A lead on another configured gateway is joined through the mover's gateway as
+// `gatewayId:agentId`, which needs the two gateways paired; a host that already knows that id passes the mover's `hostId`.
 export type TeamMovePlan = {
-  mover: { hostId: string; sessionId: string; agentId?: string; owner?: string }
+  mover: { hostId: string; sessionId: string; agentId?: string }
   lead: { hostId: string; agentId: string } | null
   order?: number
   siblings?: Array<{ hostId: string; agentId: string; order: number }>
-  crossOwner?: true
 }
 
-// `unknown`: the invite got no answer, so the lead's gateway may hold one; with no id there is nothing safe to withdraw.
-export type TeamInvitation = {
-  hostId: string
-  leadAgentId: string
-  member: string
-  invite?: string
-  state: 'withdrawn' | 'open' | 'unknown'
-}
-
-// `committed: 'unknown'` means the gateway never answered the join, so it may still go through.
+// `committed: 'unknown'` means the mover's own gateway never answered, so the move may still have gone through. A paired
+// gateway that never answers a join is the mover's gateway's 504: it withdrew the join, so that is a plain `no`.
 export type TeamMoveOutcome = {
   committed: 'yes' | 'no' | 'unknown'
   error?: string
-  invitation?: TeamInvitation
   unordered?: Array<{ hostId: string; agentId: string }>
 }
 
 type Step<T = unknown> = { ok: true; response: T } | { ok: false; definite: boolean; error: string }
 
-// Across gateways a join takes two operator calls, one per side: the lead's gateway invites, then the mover's gateway
-// joins through the relay. Holding a key for both gateways is the consent. Throws only before its first change.
+// Throws only before its first change.
 export async function runTeamMove(
   plan: TeamMovePlan,
   clientOf: (hostId: string) => WorkerDeckClient | undefined,
-  relayOf: (hostId: string) => GatewayRelayMeta | undefined = () => undefined,
 ): Promise<TeamMoveOutcome> {
   const client = clientOf(plan.mover.hostId)
   if (!client) {
@@ -48,23 +36,8 @@ export async function runTeamMove(
     outcome = agentId ? settle(await step(client.updateAgent(agentId, { lead: null }))) : { committed: 'yes' }
   } else if (!agentId) {
     throw new Error('only an agent can join a team, and this session is not one')
-  } else if (lead.hostId === plan.mover.hostId) {
-    outcome = await sameGateway(plan, client, agentId, lead.agentId)
   } else {
-    const leadClient = clientOf(lead.hostId)
-    const leadRelay = relayOf(lead.hostId)
-    const moverRelay = relayOf(plan.mover.hostId)
-    if (!leadClient || !leadRelay || !moverRelay) {
-      throw new Error('a team spans gateways only through a relay both gateways dial')
-    }
-    outcome = await acrossGateways(
-      plan,
-      agentId,
-      client,
-      leadClient,
-      { hostId: lead.hostId, agentId: lead.agentId, gateway: leadRelay.gateway },
-      moverRelay,
-    )
+    outcome = await join(plan, client, agentId, await leadIdOf(lead, plan.mover.hostId, clientOf))
   }
   if (outcome.committed !== 'yes') {
     return outcome
@@ -79,56 +52,27 @@ export async function runTeamMove(
   return unordered.length ? { ...outcome, unordered } : outcome
 }
 
-async function sameGateway(move: TeamMovePlan, gateway: WorkerDeckClient, agentId: string, leadId: string): Promise<TeamMoveOutcome> {
-  const crossOwner = move.crossOwner ? { crossOwner: true } : {}
-  return settle(await step(gateway.updateAgent(agentId, { lead: leadId, ...orderOf(move), ...crossOwner })))
-}
-
-async function acrossGateways(
-  move: TeamMovePlan,
-  agentId: string,
-  gateway: WorkerDeckClient,
-  leadGateway: WorkerDeckClient,
-  target: { hostId: string; agentId: string; gateway: string },
-  moverRelay: GatewayRelayMeta,
-): Promise<TeamMoveOutcome> {
-  const order = orderOf(move)
-  const member = `${moverRelay.gateway}:${agentId}`
-  const invited = await step(leadGateway.inviteRemoteMember(target.agentId, member, move.mover.owner))
-  if (!invited.ok) {
-    const unanswered = invited.definite
-      ? {}
-      : { invitation: { hostId: target.hostId, leadAgentId: target.agentId, member, state: 'unknown' as const } }
-    return { committed: 'no', error: invited.error, ...unanswered }
-  }
-  const entry = invited.response.agent.remoteMembers?.find((candidate) => candidate.agent === member)
-  const invite = entry?.state === 'invited' ? entry.invite : undefined
-  const invitation: TeamInvitation | undefined =
-    invite === undefined ? undefined : { hostId: target.hostId, leadAgentId: target.agentId, member, invite, state: 'open' }
-  const joined = await step(gateway.updateAgent(agentId, { lead: `${target.gateway}:${target.agentId}`, ...order }))
-  if (joined.ok) {
-    return { committed: 'yes' }
-  }
-  if (!invitation || invite === undefined) {
-    return { committed: joined.definite ? 'no' : 'unknown', error: joined.error }
-  }
-  if (!joined.definite) {
-    return { committed: 'unknown', error: joined.error, invitation }
-  }
-  const withdrawn = await step(leadGateway.withdrawInvitation(target.agentId, member, invite))
-  return { committed: 'no', error: joined.error, invitation: { ...invitation, state: withdrawn.ok ? 'withdrawn' : 'open' } }
-}
-
-// The safe next action for an open invitation: conditional on its id, so a join that went through meanwhile stays.
-export async function withdrawTeamInvitation(
-  invitation: TeamInvitation,
+async function leadIdOf(
+  lead: { hostId: string; agentId: string },
+  moverHostId: string,
   clientOf: (hostId: string) => WorkerDeckClient | undefined,
-): Promise<void> {
-  const client = clientOf(invitation.hostId)
-  if (!client || invitation.invite === undefined) {
-    throw new Error(client ? 'that invitation has no id to withdraw by' : 'that gateway is not configured here')
+): Promise<string> {
+  if (lead.hostId === moverHostId) {
+    return lead.agentId
   }
-  await client.withdrawInvitation(invitation.leadAgentId, invitation.member, invitation.invite)
+  const gateway = clientOf(lead.hostId)
+  if (!gateway) {
+    throw new Error("the lead's gateway is not configured here")
+  }
+  const { gatewayId } = await gateway.meta()
+  if (!gatewayId) {
+    throw new Error("the lead's gateway cannot pair with other gateways; update it")
+  }
+  return `${gatewayId}:${lead.agentId}`
+}
+
+async function join(move: TeamMovePlan, gateway: WorkerDeckClient, agentId: string, leadId: string): Promise<TeamMoveOutcome> {
+  return settle(await step(gateway.updateAgent(agentId, { lead: leadId, ...orderOf(move) })))
 }
 
 // The one sentence a host shows for a move that did not simply go through; undefined when there is nothing to say.
@@ -137,14 +81,7 @@ export function teamMoveMessage(outcome: TeamMoveOutcome): string | undefined {
   if (outcome.committed === 'no') {
     parts.push(sentence(outcome.error ?? 'The move was refused'))
   } else if (outcome.committed === 'unknown') {
-    parts.push(`The gateway did not answer, so the join may still go through${outcome.error ? ` (${outcome.error})` : ''}.`)
-  }
-  if (outcome.invitation?.state === 'withdrawn') {
-    parts.push('The invitation was withdrawn.')
-  } else if (outcome.invitation?.state === 'open') {
-    parts.push('The invitation stays open for up to 10 minutes.')
-  } else if (outcome.invitation?.state === 'unknown') {
-    parts.push("The lead's gateway may hold an invitation; it lapses within 10 minutes.")
+    parts.push(`The gateway did not answer, so the move may still have gone through${outcome.error ? ` (${outcome.error})` : ''}.`)
   }
   if (outcome.unordered?.length) {
     const count = outcome.unordered.length
@@ -163,7 +100,7 @@ async function step<T>(call: Promise<T> | undefined): Promise<Step<T>> {
     const status = (error as { status?: unknown }).status
     return {
       ok: false,
-      definite: typeof status === 'number' && status < 500,
+      definite: typeof status === 'number' && (status < 500 || status === 504),
       error: error instanceof Error ? error.message : String(error),
     }
   }

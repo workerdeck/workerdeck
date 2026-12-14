@@ -1,4 +1,4 @@
-import { DEFAULT_VIEW_CONFIG, ENGINE_CAPABILITIES, sessionState, unseenCount } from '@workerdeck/protocol'
+import { DEFAULT_VIEW_CONFIG, ENGINE_CAPABILITIES, sessionState, teamState, unseenCount } from '@workerdeck/protocol'
 import type {
   AgentInfo,
   HostProject,
@@ -86,7 +86,6 @@ const ROWS: SessionRow[] = [
       cwd: '/work/workerdeck',
       project: WD,
       agent: lead,
-      owner: 'tobias',
       lastActivityAt: T0 + 5_000,
       proseCount: 12,
       numTurns: 4,
@@ -146,7 +145,7 @@ const ROWS: SessionRow[] = [
     info('s-remote-07', {
       title: 'AC-MagWin',
       cwd: '/srv/magwin',
-      agent: { id: 'ag-magwin', name: 'AC-MagWin', lead: 'mini:ag-lead', leadGateway: 'mini', team: 'WD-Lead', order: 3 },
+      agent: { id: 'ag-magwin', name: 'AC-MagWin', lead: 'mini:ag-lead', team: 'WD-Lead', order: 3 },
       lastActivityAt: T0 + 6_000,
     }),
   ),
@@ -158,7 +157,7 @@ const ROWS: SessionRow[] = [
     info('s-solo-agent', {
       title: 'Solo agent',
       cwd: '/work/alpha',
-      agent: { id: 'ag-solo', name: 'Solo', shared: true, conversation: 2 },
+      agent: { id: 'ag-solo', name: 'Solo', conversation: 2 },
       engineAsleep: true,
       lastActivityAt: T0 + 4_000,
     }),
@@ -227,7 +226,7 @@ function groupCases(): VmCase[] {
   const calls: unknown[][] = []
   const cases: VmCase[] = []
   for (const sortBy of ['recent', 'name', 'state'] as const) {
-    calls.push([ROWS, config({ sortBy }), { relayHosts: { mini: 'mac' } }])
+    calls.push([ROWS, config({ sortBy })])
   }
   cases.push({ module: 'session-list', name: 'group-matrix', fn: 'groupRows', calls })
   const filtered = pick('s-review-02', 's-remote-07', 's-orphan-12', 's-solo-0004')
@@ -237,7 +236,7 @@ function groupCases(): VmCase[] {
     fn: 'groupRows',
     calls: [
       [ROWS, config()],
-      [filtered, config(), { all: ROWS, relayHosts: { mini: 'mac' } }],
+      [filtered, config(), { all: ROWS }],
       [filtered, config({ sortBy: 'state' }), { all: ROWS }],
       [filtered, config(), { all: ROWS, gatewayCount: 1 }],
       [pick('s-art-0003'), config({ sortBy: 'name' }), { all: ROWS }],
@@ -290,14 +289,8 @@ const PROJECT_FILTERS: VmCase[] = [
       [PROJECTS, config({ projects: ['mac:/work/empty'] })],
     ],
   },
-  { module: 'session-list', name: 'host-project-key', fn: 'hostProjectKey', calls: PROJECTS.map((p) => [p]) },
+  { module: 'session-list', name: 'host-project-refs', fn: 'hostProjectRef', calls: PROJECTS.map((p) => [p]) },
 ]
-
-const RELAYS = {
-  mac: { gateway: 'mini', owner: 'tobias', online: true, features: ['owners', 'teams'] },
-  box: undefined,
-  pi: { gateway: 'pibo', owners: ['dan', 'ruli'], ownersDefaulted: true, online: false, features: [] },
-}
 
 const SESSION_LIST: VmCase[] = [
   ...groupCases(),
@@ -390,7 +383,6 @@ const SESSION_LIST: VmCase[] = [
     fn: 'isAgentRecord',
     calls: [[sub('a', { agentType: 'Explore' })], [sub('b', { isAgent: true })], [sub('c', { agentType: '   ' })], [sub('d', { description: 'x' })]],
   },
-  { module: 'session-list', name: 'relay-hosts', fn: 'relayHostsOf', calls: [[RELAYS], [{}]] },
   { module: 'session-list', name: 'session-keys', fn: 'sessionKey', calls: ROWS.slice(0, 4).map((r) => [r]) },
   {
     module: 'session-list',
@@ -412,7 +404,7 @@ const SESSION_LIST: VmCase[] = [
   { module: 'session-list', name: 'adapters', fn: 'adaptersOf', calls: [[ROWS], [[]]] },
   { module: 'session-list', name: 'projects', fn: 'projectsOf', calls: [[ROWS], [[]]] },
   { module: 'session-list', name: 'session-labels', fn: 'sessionLabel', calls: ROWS.map((r) => [r.info]) },
-  { module: 'session-list', name: 'project-keys', fn: 'projectKey', calls: ROWS.map((r) => [r]) },
+  { module: 'session-list', name: 'project-refs', fn: 'projectRefOf', calls: ROWS.map((r) => [r]) },
   { module: 'session-list', name: 'project-labels', fn: 'projectLabel', calls: ROWS.map((r) => [r]) },
   { module: 'session-list', name: 'project-names', fn: 'projectName', calls: ROWS.map((r) => [r]) },
   {
@@ -620,6 +612,17 @@ const SESSION_LIST: VmCase[] = [
   },
   {
     module: 'session-list',
+    name: 'folded-rows',
+    fn: 'foldedRows',
+    calls: [
+      [{ rows: ROWS }],
+      [{ rows: [] }],
+      [{ rows: pick('s-solo-0004') }],
+      [{ rows: [{ ...BY_ID.get('s-lead-0001')!, members: pick('s-review-02', 's-art-0003'), teamState: teamState(pick('s-review-02', 's-art-0003')) }] }],
+    ],
+  },
+  {
+    module: 'session-list',
     name: 'group-fold-summary',
     fn: 'groupFoldSummary',
     calls: [
@@ -743,54 +746,19 @@ const REFS: Record<string, AgentRef | undefined> = {
   sibling: { id: 'M2', name: 'Two', lead: 'L' },
   stranger: { id: 'M3', name: 'Three', lead: 'X' },
   solo: { id: 'S', name: 'Solo' },
-  shared: { id: 'SH', name: 'Shared', shared: true },
-  sharedOther: { id: 'SH2', name: 'Shared two', shared: true },
-  sharedMember: { id: 'SM', name: 'Shared member', shared: true, lead: 'L' },
+  soloOther: { id: 'S2', name: 'Solo two' },
 }
 
 function partyMatrix(): unknown[][] {
-  const owners = [undefined, 'tobias', 'dan']
-  const modes = [undefined, 'default', 'bypassPermissions', 'dontAsk']
-  const calls: unknown[][] = []
   const keys = Object.keys(REFS)
-  for (const from of keys) {
-    for (const to of keys) {
-      calls.push([{ owner: 'tobias', agent: REFS[from] }, { owner: 'tobias', agent: REFS[to] }, true])
-      calls.push([{ owner: 'tobias', agent: REFS[from] }, { owner: 'dan', agent: REFS[to] }, true])
-    }
-  }
-  for (const a of owners) {
-    for (const b of owners) {
-      for (const mode of modes) {
-        for (const multi of [false, true]) {
-          calls.push([{ owner: a, agent: REFS.shared }, { owner: b, agent: REFS.sharedOther, permissionMode: mode }, multi])
-          calls.push([{ owner: a, agent: REFS.lead }, { owner: b, agent: REFS.member, permissionMode: mode }, multi])
-        }
-      }
-    }
-  }
-  return calls
+  return keys.flatMap((from) => keys.map((to) => [{ agent: REFS[from] }, { agent: REFS[to] }]))
 }
 
 const REF_PAIRS = Object.keys(REFS).flatMap((a) => Object.keys(REFS).map((b) => [REFS[a], REFS[b]]))
 
 const AGENTS: VmCase[] = [
   { module: 'agents', name: 'team-reaches', fn: 'teamReaches', calls: REF_PAIRS },
-  { module: 'agents', name: 'team-related', fn: 'teamRelated', calls: REF_PAIRS },
   { module: 'agents', name: 'peer-ops', fn: 'peerOps', calls: partyMatrix() },
-  {
-    module: 'agents',
-    name: 'new-agent-defaults',
-    fn: 'newAgentDefaults',
-    calls: [
-      [undefined, undefined],
-      [{ owner: 'tobias', sharing: 'shared', allowShared: true }, undefined],
-      [{ owner: 'tobias', sharing: 'shared', allowShared: false }, { name: 'p', owner: 'dan', defaults: { sharing: 'shared' } }],
-      [{ sharing: 'private', allowShared: true, multiOwner: true }, { name: 'p', defaults: { sharing: 'shared' } }],
-      [{ sharing: 'shared', allowShared: true }, { name: 'p', defaults: { sharing: 'private' } }],
-      [undefined, { name: 'p', owner: 'ruli' }],
-    ],
-  },
 ]
 
 const USAGE = { input: 1_000_000, output: 200_000, cacheWrite5m: 50_000, cacheWrite1h: 10_000, cacheRead: 3_000_000 }

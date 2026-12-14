@@ -181,7 +181,7 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
       context: (used, size) => this.#observeContext(used, size),
       checklist: (items) => this.#emitChecklist(items),
       gatewayOutput: (tool) => this.#gatewayOutputs.get(tool)?.shift(),
-    })
+    }, config.firstAuthor)
   }
 
   protected override coreHooks(): RunnerCoreHooks {
@@ -588,7 +588,11 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
     return true
   }
 
-  #askGatewayTool(name: string, input: Record<string, unknown>, toolUseId: string | undefined): Promise<{ allowed: boolean; message?: string }> {
+  #askGatewayTool(
+    name: string,
+    input: Record<string, unknown>,
+    toolUseId: string | undefined,
+  ): Promise<{ allowed: boolean; message?: string; interrupt?: boolean }> {
     const id = randomUUID()
     const { timeoutMs, expiresAt } = this.approvalDeadline()
     const request: PermissionRequest = {
@@ -604,7 +608,7 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
       this.core.requestApproval(request, {
         timeoutMs,
         respond: (decision, resolvedBy) => {
-          resolve(decision.behavior === 'allow' ? { allowed: true } : { allowed: false, message: decision.message })
+          resolve(decision.behavior === 'allow' ? { allowed: true } : { allowed: false, message: decision.message, interrupt: decision.interrupt })
           return approvalResolution(decision, resolvedBy)
         },
         after: (_resolution, decision) => this.#afterApproval(decision),
@@ -817,7 +821,7 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
   }
 
   #afterApproval(decision: { behavior: string; interrupt?: boolean }): void {
-    if (decision.behavior === 'deny' && decision.interrupt && this.#activeTurn && !this.#activeTurn.interrupted) {
+    if (decision.behavior === 'deny' && decision.interrupt && !this.interruptingBatch && this.#activeTurn && !this.#activeTurn.interrupted) {
       void this.interrupt()
     }
     if (!this.core.closed && this.core.pendingCount === 0 && this.core.status === 'awaiting_approval') {
@@ -841,7 +845,7 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
     const toolUseId = call.toolCallId ? this.#transcript.toolUseId(call.toolCallId) : undefined
     const verdict = await this.#askGatewayTool(name, input, toolUseId)
     if (!verdict.allowed) {
-      return select(rejectId)
+      return verdict.interrupt ? select(undefined) : select(rejectId)
     }
     this.#writeGrants.set(name, (this.#writeGrants.get(name) ?? 0) + 1)
     return select(allowId)

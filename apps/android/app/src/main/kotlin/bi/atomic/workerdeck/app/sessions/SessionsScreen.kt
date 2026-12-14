@@ -108,9 +108,8 @@ fun SessionsScreen(
     var closing by remember { mutableStateOf<ListRow?>(null) }
     var statusing by remember { mutableStateOf<ListRow?>(null) }
     var peeking by remember { mutableStateOf<String?>(null) }
-    var crossing by remember { mutableStateOf<Pair<ListRow, TeamLead>?>(null) }
     val drag = remember(model) { ListDrag(model::teamLeads) }
-    val join: (ListRow, TeamLead) -> Unit = { row, lead -> if (model.crossedOwner(row, lead) != null) crossing = row to lead else model.join(row, lead) }
+    val join: (ListRow, TeamLead) -> Unit = { row, lead -> model.join(row, lead) }
     val open: (ListRow, Entry?) -> Unit = { row, entry -> onOpen(row.hostId, row.sessionId, row.title, entry) }
     val red = colors.red
     val accent = colors.accent
@@ -253,20 +252,6 @@ fun SessionsScreen(
                 }) { Text("Close session", color = Wd.colors.red) }
             },
             dismissButton = { TextButton(onClick = { closing = null }) { Text("Cancel") } },
-        )
-    }
-    crossing?.let { (row, lead) ->
-        AlertDialog(
-            onDismissRequest = { crossing = null },
-            title = { Text("Join another owner's team?") },
-            text = { Text("${lead.name} belongs to ${lead.owner ?: "another owner"}. Its team will be able to message and read this agent.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    crossing = null
-                    model.join(row, lead, crossOwner = true)
-                }) { Text("Join") }
-            },
-            dismissButton = { TextButton(onClick = { crossing = null }) { Text("Cancel") } },
         )
     }
     discard?.let { pending ->

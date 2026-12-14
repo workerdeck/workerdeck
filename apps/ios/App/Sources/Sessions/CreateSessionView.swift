@@ -177,12 +177,6 @@ extension CreateSessionView {
           }
         }
       }
-      if model.state.showsSharing {
-        Picker("Sharing", selection: $model.sharing) {
-          Text("Private").tag(Sharing.private)
-          Text("Shared").tag(Sharing.shared)
-        }
-      }
     } header: {
       Text("Agent")
     } footer: {

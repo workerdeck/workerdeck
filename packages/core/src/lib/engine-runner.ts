@@ -10,8 +10,10 @@ import type {
   StatusLabel,
   StatusLabelInput,
 } from '@workerdeck/protocol'
+import { AGENT_CREATE_TOOL, AGENT_UPDATE_TOOL } from '@workerdeck/protocol'
 import type { EngineRunnerConfig, PermissionDecision, SendMessageOptions, SessionEventListener, SleepResult } from '../runner-interface.ts'
 import { resolveApprovalTimeoutMs } from './approval-timeout.ts'
+import type { AgentCreateGate, AgentCreateVerdict, AgentUpdateGate } from './agent-tools.ts'
 import { SHELL_PROPOSE_TOOL, shellProposalVerdict, type ShellProposalGate } from './shells.ts'
 import { attachmentRef, type AttachmentInput } from './attachments.ts'
 import type { CostLedgerState } from './cost-ledger.ts'
@@ -66,10 +68,6 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
     })
   }
 
-  setOwner(owner: string | undefined): void {
-    this.config = { ...this.config, owner }
-  }
-
   // Called from the base constructor, before the subclass's own fields exist: the hooks may only close over them.
   protected coreHooks(): RunnerCoreHooks {
     return {}
@@ -85,6 +83,30 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
 
   get pendingApprovals(): PermissionRequest[] {
     return this.core.pendingApprovals
+  }
+
+  abstract interrupt(): Promise<void>
+
+  // Set while `interruptDenying` settles its batch: an engine whose approval follow-up would interrupt on its own holds
+  // it, so every card keeps the caller's message and the one interrupt below is the only one.
+  protected interruptingBatch = false
+
+  // A supervisor's stop: each pending approval is denied with `interrupt`, which every engine answers as cancel-and-stop
+  // (a plain deny hands the model its refusal and lets it run on), then the turn is interrupted once.
+  async interruptDenying(message: string): Promise<number> {
+    let denied = 0
+    this.interruptingBatch = true
+    try {
+      for (const request of this.core.pendingApprovals) {
+        if (this.core.resolveApproval(request.id, { behavior: 'deny', message, interrupt: true })) {
+          denied++
+        }
+      }
+    } finally {
+      this.interruptingBatch = false
+    }
+    await this.interrupt()
+    return denied
   }
 
   setTitle(title: string | undefined): void {
@@ -167,6 +189,7 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
       uuid,
       ...(options?.origin ? { origin: options.origin } : {}),
       ...(options?.synthetic ? { synthetic: true } : {}),
+      ...(options?.author && !options.origin && !options.synthetic ? { author: options.author } : {}),
       ...(queued ? { queued: true as const } : {}),
     })
     return uuid
@@ -184,11 +207,64 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
       avatar: this.config.avatar,
       reset: this.config.contextReset,
       peers: this.config.peers,
+      supervise: this.config.peerSupervisor === true,
       shells: this.config.shells,
       write: this.config.shellAgentWrite !== undefined,
       propose: this.config.shells && this.config.shellPropose === true ? this.#proposeShell : undefined,
       goals: this.config.goals,
+      agents: this.config.agentTools
+        ? {
+            directory: this.config.agentTools,
+            lead: this.config.agentCreate === true ? { create: this.#proposeAgent, update: this.#proposeAgentUpdate } : undefined,
+            done: this.config.agentDone === true,
+          }
+        : undefined,
     }
+  }
+
+  #proposeAgent: AgentCreateGate = (proposal, signal) =>
+    this.#agentCard(
+      { toolName: AGENT_CREATE_TOOL, input: { ...proposal }, title: `Create agent ${proposal.name}?`, description: proposal.prompt },
+      signal,
+    )
+
+  #proposeAgentUpdate: AgentUpdateGate = (proposal, signal) =>
+    this.#agentCard(
+      {
+        toolName: AGENT_UPDATE_TOOL,
+        input: { ...proposal },
+        title: `Change ${proposal.agent}'s settings?`,
+        description: `Applies at ${proposal.agent}'s next conversation.`,
+      },
+      signal,
+    )
+
+  #agentCard(
+    card: Pick<PermissionRequest, 'toolName' | 'input' | 'title' | 'description'>,
+    signal: AbortSignal | undefined,
+  ): Promise<AgentCreateVerdict> {
+    if (this.config.agentAutoApprove === true && !grantsBypass(card.input)) {
+      return Promise.resolve({ allowed: true })
+    }
+    const id = randomUUID()
+    const { timeoutMs, expiresAt } = this.approvalDeadline()
+    const request: PermissionRequest = { id, ...card, toolUseId: id, expiresAt }
+    return new Promise((resolve) => {
+      this.core.requestApproval(request, {
+        timeoutMs,
+        respond: (decision, resolvedBy) => {
+          resolve(decision.behavior === 'allow' ? { allowed: true } : { allowed: false, message: decision.message })
+          return approvalResolution(decision, resolvedBy)
+        },
+        after: () => {
+          if (this.core.pendingCount === 0 && this.core.status === 'awaiting_approval') {
+            this.core.setStatus('running')
+          }
+        },
+      })
+      signal?.addEventListener('abort', () => this.core.resolveApproval(id, { behavior: 'deny', message: 'Turn aborted' }, 'policy'))
+      this.core.setStatus('awaiting_approval')
+    })
   }
 
   // An ordinary approval in every respect but its origin: interrupt, close, clear and the deadline settle it as they
@@ -240,10 +316,10 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
       pendingPermissionCount: this.core.pendingCount,
       meta: this.config.meta,
       scope: this.config.scope,
-      owner: this.config.owner,
       agentContextReset: this.config.contextReset ? (true as const) : undefined,
       title: sessionTitle(this.config, engineTitle),
       statusLabel: (log.statusLabel === undefined ? this.config.statusLabel : log.statusLabel) ?? undefined,
+      activity: this.core.status === 'idle' || this.core.status === 'failed' || this.core.status === 'closed' ? undefined : log.activity,
       goal: this.goal ?? undefined,
       failure: this.core.failure,
       costUsd: this.core.cost.costUsd,
@@ -364,9 +440,14 @@ export abstract class SleepingEngineRunner<C extends EngineRunnerConfig & { back
     }
     steps.beforePrompt?.()
     if (this.config.prompt) {
-      this.sendMessage(this.config.prompt)
+      this.sendMessage(this.config.prompt, undefined, this.config.promptAuthor ? { author: this.config.promptAuthor } : undefined)
     }
     steps.last?.()
     return this.turnChain
   }
+}
+
+function grantsBypass(input: Record<string, unknown>): boolean {
+  const changes = Array.isArray(input.changes) ? (input.changes as { setting?: string; after?: string }[]) : []
+  return input.permissionMode === 'bypassPermissions' || changes.some((c) => c.setting === 'permissionMode' && c.after === 'bypassPermissions')
 }

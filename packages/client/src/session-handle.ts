@@ -2,12 +2,16 @@ import type {
   AttachedFrame,
   ClientFrame,
   PermissionMode,
+  PresenceFrame,
+  PresenceCommand,
+  ReactionChange,
+  ReactionsFrame,
   SetGoalRequest,
   ServerFrame,
   SessionEvent,
   ShellInfo,
 } from '@workerdeck/protocol'
-import { chunkShellInput } from '@workerdeck/protocol'
+import { chunkShellInput, TYPING_LENGTH_MAX } from '@workerdeck/protocol'
 import { Emitter, reconnectDelay, type Listener } from './lib/emitter.ts'
 import type { WorkerDeckClient } from './index.ts'
 
@@ -22,6 +26,10 @@ export type AttachOptions = {
 
 export type SessionHandleEvents = {
   attached: AttachedFrame
+  presenceEnded: undefined
+  reactions: ReactionsFrame
+  presence: PresenceFrame
+  promptSent: undefined
   event: SessionEvent
   protocolError: string
   connectionChange: boolean
@@ -47,6 +55,10 @@ export class SessionHandle {
   #unacked = new Map<string, string>()
   #everConnected = false
   #attachedHere = false
+  #presenceKey?: string
+  #presence?: PresenceFrame
+  #canReact = false
+  #reactions?: ReactionsFrame
   #prompts = 0
   // The conversation new commands are written for. Stamped onto a command when it is created and never rewritten, so a
   // resend after a reconnect still names the conversation it was meant for and is refused if that one has ended.
@@ -77,7 +89,65 @@ export class SessionHandle {
     return this.#events.on(kind, listener)
   }
 
+  get presenceKey(): string | undefined {
+    return this.#presenceKey
+  }
+
+  get presence(): PresenceFrame | undefined {
+    return this.#presence
+  }
+
+  get reactions(): ReactionsFrame | undefined {
+    return this.#reactions
+  }
+
+  get canReact(): boolean {
+    return this.#canReact
+  }
+
+  async setReaction(change: ReactionChange): Promise<void> {
+    const ws = this.#ws
+    if (!ws || ws.readyState !== 1 || !this.#canReact || !this.#presenceKey || this.#conversation === undefined) {
+      throw new Error('reactions unavailable')
+    }
+    const frame = await this.#client.setReaction(this.sessionId, { ...change, expectedSelfKey: this.#presenceKey }, this.#conversation)
+    if (this.#ws === ws) {
+      this.#acceptReactions(frame, true)
+    }
+  }
+
+  #acceptReactions(frame: ReactionsFrame, response = false): void {
+    if (!this.#canReact || frame.conversation !== this.#conversation || frame.type !== 'reactions') {
+      return
+    }
+    const revision = this.#reactions?.revision
+    if (revision !== undefined && (revision > frame.revision || (response && revision === frame.revision))) {
+      return
+    }
+    this.#reactions = frame
+    this.#events.emit('reactions', frame)
+  }
+
+  setViewing(focused: boolean): void {
+    if (typeof focused === 'boolean') {
+      this.#hint({ type: 'presence', focused })
+    }
+  }
+
+  typing(length: number): void {
+    if (Number.isInteger(length) && length >= 0 && length <= TYPING_LENGTH_MAX) {
+      this.#hint({ type: 'typing', length })
+    }
+  }
+
+  #hint(frame: PresenceCommand): void {
+    if (this.#presenceKey && this.#conversation !== undefined && this.#ws?.readyState === 1) {
+      this.#ws.send(JSON.stringify({ ...frame, generation: this.#conversation }))
+    }
+  }
+
   send(text: string, attachmentIds?: string[]): void {
+    this.#events.emit('promptSent', undefined)
     const clientId = `${this.#nonce}.${++this.#prompts}`
     this.#sendFrame(
       {
@@ -180,7 +250,17 @@ export class SessionHandle {
     this.#connect()
   }
 
+  #endPresence(): void {
+    this.#canReact = false
+    this.#reactions = undefined
+    if (this.#presenceKey) {
+      this.#presenceKey = undefined
+      this.#presence = undefined
+      this.#events.emit('presenceEnded', undefined)
+    }
+  }
   detach(): void {
+    this.#endPresence()
     this.#closed = true
     clearTimeout(this.#connectTimer)
     this.#ws?.close()
@@ -247,6 +327,9 @@ export class SessionHandle {
       }
     }
     ws.onmessage = (msg: MessageEvent) => {
+      if (this.#closed || this.#ws !== ws) {
+        return
+      }
       const frame = JSON.parse(String(msg.data)) as ServerFrame
       if (frame.type === 'attached') {
         this.#attachedHere = true
@@ -255,9 +338,34 @@ export class SessionHandle {
           this.#conversation = conversation
           this.#client.noteConversation(this.sessionId, conversation)
         }
+        this.#presenceKey = this.#options.conversation === undefined && conversation !== undefined ? frame.presence?.selfKey : undefined
+        this.#presence = undefined
+        this.#canReact = !!this.#presenceKey && frame.presence?.reactions === true
+        this.#reactions =
+          this.#options.conversation !== undefined && frame.reactions?.conversation === this.#options.conversation
+            ? frame.reactions
+            : undefined
         this.#flushOutbox(ws)
         this.#events.emit('attached', frame)
+      } else if (frame.type === 'reactions') {
+        this.#acceptReactions(frame)
+      } else if (frame.type === 'presence') {
+        if (this.#presenceKey && frame.conversation === this.#conversation) {
+          if (frame.ended) {
+            this.#endPresence()
+            return
+          }
+          this.#presence = frame
+          this.#events.emit('presence', frame)
+        }
       } else if (frame.type === 'event') {
+        const event = frame.event
+        if (
+          this.#options.conversation === undefined &&
+          (event.type === 'session_closed' || (event.type === 'status_changed' && (event.status === 'closed' || event.status === 'failed')))
+        ) {
+          this.#endPresence()
+        }
         if (frame.event.seq <= this.#lastSeq) {
           return
         }
@@ -292,6 +400,10 @@ export class SessionHandle {
       }
     }
     ws.onclose = () => {
+      this.#canReact = false
+      this.#reactions = undefined
+      this.#presenceKey = undefined
+      this.#presence = undefined
       if (opened) {
         this.#events.emit('connectionChange', false)
       }

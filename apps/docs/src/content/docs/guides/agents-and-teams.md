@@ -5,7 +5,7 @@ order: 14
 ---
 
 An **agent** is a session with a name. Every session keeps one id for its whole life; an agent
-adds an identity to that session: a name, an avatar, its team and its sharing, kept by the gateway in `<state-dir>/agents.json`. An agent's id is its session's id.
+adds an identity to that session: a name, an avatar and its team, kept by the gateway in `<state-dir>/agents.json`. An agent's id is its session's id.
 The clients create agents only, and an agent keeps its name until it is deleted; plain unnamed
 sessions come from the API, embedded hosts and job runs.
 
@@ -75,10 +75,38 @@ name to open that member. A member whose new conversation failed to start gets a
 A row leaves the strip as soon as its reason clears.
 
 Teams also scope peer messaging: a member reaches only its lead and teammates, and nobody outside
-the team reaches a member. With a [relay](/workerdeck/docs/guides/cross-gateway-peers/) a team can
-span gateways, and agents of different owners meet only in a team or as two shared agents (see
-[Owners](/workerdeck/docs/guides/cross-gateway-peers/#owners-sharing-a-relay-with-colleagues)).
+the team reaches a member. Inside one gateway every top-level session reaches every other. Teams
+can also span [paired gateways](/workerdeck/docs/guides/paired-gateways/).
 In the composer, `#` finds an agent by its name.
+
+### Leads create their own members
+
+A lead (an agent with no lead of its own) can create members itself with the `agent_create` tool:
+a name, a first prompt, and optionally a folder, profile, model, effort and permission mode.
+Anything it leaves out comes from the lead's own session; the profile decides the engine. Every
+create shows you a card with the resolved settings first, and nothing starts until someone with
+operator access allows it. Allowing it on a shared gateway is how you decide which account the
+member runs on.
+
+To pick a profile and model, a lead calls `profiles_list`: every profile on the gateway with its
+engine, availability, default model and the exact model ids it offers. `agent_create` and
+`agent_update` refuse an unknown profile, or a model the profile does not offer, before any card,
+and the refusal names what is valid. A Claude profile's models are checked only once its account has
+reported its own list, since that list includes models the built-in one does not.
+
+`temporary: true` creates a member for one task. Its card carries a *temp* chip. When it is done
+it calls `agent_done` with a summary, its commits and any open items: the lead gets that handoff as
+a message, and the member retires, with the handoff kept under *Past agents*. *Keep agent* on its
+card makes it a permanent member. Deleting a lead deletes its temporary members along with it.
+
+A lead can also change itself and its own members with `agent_update`, and shrink its team with
+`agent_remove`; neither reaches another lead, another team or an agent of no team. A new name, a
+new avatar and *keep* (a temporary member becomes permanent) apply at once. The folder, profile,
+model, effort and permission mode show you a card first, each setting as before and after, and
+apply at that agent's next conversation, exactly like editing them yourself; when a call mixes the
+two, nothing applies until you answer, and nothing at all on a decline. `agent_remove` either
+releases a member (it leaves the team and stays as an agent of its own) or retires it, with no
+card, since the lead only ever makes its own team smaller.
 
 ### One repository, one persona per folder
 
@@ -96,18 +124,12 @@ not follow an `@`-import that points outside the session's folder (for example
 `@../../docs/CONVENTIONS.md`) unless you approve it, with or without this setting, and Codex
 does not follow imports at all, so keep shared text inside each member's folder.
 
-## Private and shared
-
-An agent is Private unless you choose Shared in *New agent* or its `⋯` menu. Sharing only matters
-toward other owners: a shared agent is listed for their shared agents, which can message it but
-never peek at it. Sharing is set on the lead; members are never shared on their own.
-
 ## Status
 
 Every session, agent or not, has a short status. On an agent card it sits after the name and
 the model badge; with no status set, the card shows the checklist item in progress, else the
 session title, else the agent's state ("Idle", "Working…"), slightly dimmer. The agent sets it with
-the `set_status` tool (`text`: Verb Noun, at most three words, no emoji, like "Running Tests" or "Needs Relay
+the `set_status` tool (`text`: Verb Noun, at most three words, no emoji, like "Running Tests" or "Needs API
 Key"; anything else is refused so the agent tries again; an empty text clears it), and you can set or
 clear it from the card menu or with `PATCH /v1/sessions/:id` `{ "statusLabel": { "text": "..." } }`.
 It stays until changed and clears when the conversation resets. Every agent is told to keep it

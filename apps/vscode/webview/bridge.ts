@@ -15,6 +15,8 @@ let nextId = 1
 
 export type AppHostMessage = Exclude<HostToWebview, TransportToWebview>
 
+export const PANEL_REPLAY_KINDS: readonly AppHostMessage['kind'][] = ['wd-show-session', 'wd-peer-rows', 'wd-presence']
+
 export class Bridge {
   readonly #vscode: VsCodeApi
   readonly #pendingFetches = new Map<number, { resolve: (res: Response) => void; reject: (err: Error) => void }>()

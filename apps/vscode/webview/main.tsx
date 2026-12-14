@@ -2,12 +2,12 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './styles.css'
 import '@xterm/xterm/css/xterm.css'
-import { Bridge } from './bridge.ts'
+import { Bridge, PANEL_REPLAY_KINDS } from './bridge.ts'
 import { syncVsCodeTheme } from './theme.ts'
 import { App } from './App.tsx'
 
 syncVsCodeTheme()
-const bridge = new Bridge(['wd-show-session', 'wd-peer-rows'])
+const bridge = new Bridge(PANEL_REPLAY_KINDS)
 
 const root = document.getElementById('root')
 if (!root) {
@@ -21,6 +21,7 @@ const terminalMetrics = {
 const affordances = root.dataset.affordances === 'off' ? false : { labels: root.dataset.actionLabels === 'on' }
 const catchUp = root.dataset.catchUp !== 'off'
 const hideThinking = root.dataset.thinking === 'hide'
+const experience = root.dataset.experience !== 'off'
 const panelFontSize = Number(root.dataset.panelFontSize) || undefined
 
 createRoot(root).render(
@@ -31,6 +32,7 @@ createRoot(root).render(
       hideThinking={hideThinking}
       terminalMetrics={terminalMetrics}
       affordances={affordances}
+      experience={experience}
       fontSize={panelFontSize}
     />
   </StrictMode>,

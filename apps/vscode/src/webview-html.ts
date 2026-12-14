@@ -31,6 +31,14 @@ export function terminalAffordances(): boolean {
   return vscode.workspace.getConfiguration('workerdeck').get<boolean>('terminal.affordances') !== false
 }
 
+export function transcriptExperience(): boolean {
+  return vscode.workspace.getConfiguration('workerdeck').get<boolean>('transcript.experience') !== false
+}
+
+export function showMyPresence(): boolean {
+  return vscode.workspace.getConfiguration('workerdeck').get<boolean>('showMyPresence') !== false
+}
+
 export function terminalActionLabels(): boolean {
   return vscode.workspace.getConfiguration('workerdeck').get<string>('actionStyle') === 'labeled'
 }

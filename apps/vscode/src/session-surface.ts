@@ -1,6 +1,6 @@
 import * as vscode from 'vscode'
 import type { CatchUpFrom, PermissionMode, SessionRow } from '@workerdeck/protocol'
-import { resolvePosix } from '@workerdeck/protocol'
+import { AGENT_CREATE_TOOL, AGENT_UPDATE_TOOL, resolvePosix } from '@workerdeck/protocol'
 import type { SessionVitals, SessionSurfacePanel } from '@workerdeck/ui'
 import type { GatewayHost, HostStore } from './hosts.ts'
 import { apiUrl } from './hosts.ts'
@@ -10,6 +10,7 @@ import { WebviewTransportHost } from './webview-transports.ts'
 import {
   catchUpMode,
   showThinking,
+  transcriptExperience,
   panelFontSize,
   terminalActionLabels,
   terminalAffordances,
@@ -40,6 +41,7 @@ export type SurfaceDelegate = {
   focused: (surface: AnySurface) => void
   peerRows: (hostId: string) => Record<string, SessionRow>
   openSession: (surface: AnySurface, sessionId: string) => void
+  presenceChanged: () => void
 }
 
 
@@ -73,6 +75,7 @@ export abstract class SessionSurface<V extends WebviewSurface> extends WebviewHo
   #unseen: CatchUpFrom | undefined
   #transports: WebviewTransportHost | undefined
   #peerRowsSent: string | undefined
+  #presenceSent: boolean | undefined
 
   vitals: SessionVitals | undefined
   subagentToolUseId: string | undefined
@@ -115,6 +118,7 @@ export abstract class SessionSurface<V extends WebviewSurface> extends WebviewHo
       'data-action-labels': terminalActionLabels() ? 'on' : 'off',
       'data-catch-up': catchUpMode() ? 'on' : 'off',
       'data-thinking': showThinking() ? 'show' : 'hide',
+      'data-experience': transcriptExperience() ? 'on' : 'off',
     }
   }
 
@@ -160,6 +164,15 @@ export abstract class SessionSurface<V extends WebviewSurface> extends WebviewHo
       this.#focusPending = true
     }
     this.pushSession()
+    this.delegate.presenceChanged()
+  }
+
+  pushPresence(focused: boolean): void {
+    if (!this.view || !this.ready || this.#presenceSent === focused) {
+      return
+    }
+    this.#presenceSent = focused
+    this.post({ kind: 'wd-presence', focused })
   }
 
   pushThinking(): void {
@@ -261,12 +274,14 @@ export abstract class SessionSurface<V extends WebviewSurface> extends WebviewHo
 
   protected override onReady(): void {
     this.#peerRowsSent = undefined
+    this.#presenceSent = undefined
     // Safe ahead of the flushes below: a queued frame is re-posted straight after.
     this.subagentToolUseId = undefined
     this.shellId = undefined
     this.delegate.subagent(this)
     this.delegate.shell(this)
     this.pushSession()
+    this.delegate.presenceChanged()
   }
 
   protected override async onMessage(msg: PanelToHost): Promise<void> {
@@ -323,7 +338,11 @@ export abstract class SessionSurface<V extends WebviewSurface> extends WebviewHo
     }
     let frame: {
       type?: string
-      event?: { type?: string; byPolicy?: boolean; request?: { id?: string; toolName?: string; title?: string } }
+      event?: {
+        type?: string
+        byPolicy?: boolean
+        request?: { id?: string; toolName?: string; title?: string; input?: { name?: unknown; agent?: unknown } }
+      }
     }
     try {
       frame = JSON.parse(text)
@@ -338,8 +357,18 @@ export abstract class SessionSurface<V extends WebviewSurface> extends WebviewHo
     if (!requestId) {
       return
     }
-    const title = `WorkerDeck (${session.host.name}): ${request?.title ?? `wants to run ${request?.toolName ?? 'a tool'}`}`
-    void vscode.window.showWarningMessage(title, 'Approve', 'Deny', 'Open').then(async (choice) => {
+    // An agent_create or agent_update card is approved where its settings are on screen, never from a toast.
+    const isTool = (name: string): boolean => request?.toolName === name || request?.toolName?.endsWith(`__${name}`) === true
+    const creates = isTool(AGENT_CREATE_TOOL)
+    const updates = isTool(AGENT_UPDATE_TOOL)
+    const asked = creates
+      ? `wants to create agent ${stringOr(request?.input?.name)}`.trimEnd()
+      : updates
+        ? `wants to change the settings of agent ${stringOr(request?.input?.agent)}`.trimEnd()
+        : (request?.title ?? `wants to run ${request?.toolName ?? 'a tool'}`)
+    const title = `WorkerDeck (${session.host.name}): ${asked}`
+    const choices = creates || updates ? ['Open', 'Deny'] : ['Approve', 'Deny', 'Open']
+    void vscode.window.showWarningMessage(title, ...choices).then(async (choice) => {
       if (!choice) {
         return
       }
@@ -414,4 +443,8 @@ async function openTranscriptPath(
   } catch {
     void vscode.window.showWarningMessage(`WorkerDeck: could not open ${path}`)
   }
+}
+
+function stringOr(value: unknown): string {
+  return typeof value === 'string' ? value : ''
 }

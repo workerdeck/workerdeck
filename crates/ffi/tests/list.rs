@@ -251,19 +251,6 @@ fn a_lead_pulled_in_by_a_filter_is_a_context_row() {
 }
 
 #[test]
-fn a_member_whose_lead_is_behind_a_relay_draws_under_it() {
-    let list = SessionList::new(None, None);
-    list.set_host("h1".into(), "mac".into(), true, body(&[idle("lead", r#","agent":{"id":"L","name":"Lead","leads":true}"#)])).unwrap();
-    let member = idle("m", r#","agent":{"id":"M","name":"M","lead":"mac/L","leadGateway":"mac"}"#);
-    list.set_host("h2".into(), "box".into(), false, body(&[member])).unwrap();
-    let depth = |list: &SessionList| list.groups(0.0).into_iter().flat_map(|g| g.rows).find(|r| r.session_id == "m").map(|r| r.depth);
-    list.toggle_team("h1".into(), "lead".into());
-    assert_eq!(depth(&list), Some(0));
-    list.set_relay("h1".into(), Some("mac".into()));
-    assert_eq!(depth(&list), Some(1));
-}
-
-#[test]
 fn a_session_screen_mark_keeps_rows_for_the_catch_up_seam() {
     let list = SessionList::new(None, None);
     assert!(list.since("h1".into(), "s1".into()).is_none());
@@ -372,34 +359,22 @@ fn the_filter_menu_drives_the_list_directly() {
 }
 
 #[test]
-fn a_new_agent_seed_waits_for_the_meta_lists_leads_first_and_follows_the_profile() {
+fn a_new_agent_seed_waits_for_the_meta_and_lists_leads_first() {
     let list = SessionList::new(None, None);
     let solo = idle("s1", r#","agent":{"id":"a1","name":"Solo"}"#);
     let lead = idle("s2", r#","agent":{"id":"a2","name":"Lead","leads":true}"#);
     let member = idle("s3", r#","agent":{"id":"a3","name":"Member","lead":"a2"}"#);
     list.set_host("h1".into(), "mac".into(), true, body(&[solo, lead, member])).unwrap();
-    assert!(list.agent_seed("h1".into(), None, None).is_none());
+    assert!(list.agent_seed("h1".into(), None).is_none());
     assert!(!list.set_meta("h1".into(), "<html>".into()));
-    assert!(
-        list.set_meta("h1".into(), r#"{"protocolVersion":2,"agents":{"owner":"tobias","sharing":"shared","allowShared":true}}"#.into())
-    );
-    let seed = list.agent_seed("h1".into(), Some("s1".into()), None).unwrap();
+    assert!(list.agent_seed("h1".into(), None).is_none());
+    assert!(list.set_meta("h1".into(), r#"{"protocolVersion":1}"#.into()));
+    let seed = list.agent_seed("h1".into(), Some("s1".into())).unwrap();
     let names: Vec<_> = seed.leads.iter().map(|l| l.name.as_str()).collect();
     assert_eq!(names, ["Lead", "Solo"]);
-    assert_eq!((seed.lead.as_deref(), seed.shared, seed.allow_shared, seed.owner.as_deref()), (Some("a1"), true, true, Some("tobias")));
-    assert!(!list.set_profiles("h1".into(), "<html>".into()));
-    assert!(list.set_profiles(
-        "h1".into(),
-        r#"{"profiles":[{"name":"work","owner":"dan","defaults":{"sharing":"private"}},{"name":"plain"}]}"#.into()
-    ));
-    let work = list.agent_seed("h1".into(), None, Some("work".into())).unwrap();
-    assert_eq!((work.shared, work.owner.as_deref()), (false, Some("dan")));
-    let plain = list.agent_seed("h1".into(), None, Some("plain".into())).unwrap();
-    assert_eq!((plain.shared, plain.owner.as_deref()), (true, Some("tobias")));
-    list.set_meta("h1".into(), r#"{"agents":{"sharing":"shared","allowShared":false}}"#.into());
-    assert!(!list.agent_seed("h1".into(), None, None).unwrap().shared);
+    assert_eq!(seed.lead.as_deref(), Some("a1"));
     list.remove_host("h1".into());
-    assert!(list.agent_seed("h1".into(), None, None).is_none());
+    assert!(list.agent_seed("h1".into(), None).is_none());
 }
 
 #[test]
@@ -440,8 +415,8 @@ fn a_drag_reorders_a_member_inside_its_team_and_joins_another() {
     let frames = vec![frame("lead", 0.0), frame("a", 40.0), frame("b", 80.0), frame("c", 120.0), frame("solo", 160.0)];
     let target = list.drag_move(frames.clone(), 150.0).unwrap();
     assert_eq!((target.lane.as_str(), target.before.as_deref()), ("team:h1:lead", None));
-    let ListDrop::Team { lead_agent_id, order, siblings, confirm_owner, .. } = list.end_drag(true) else { panic!("no team move") };
-    assert_eq!((lead_agent_id.as_str(), order, confirm_owner), ("L", 2.0, None));
+    let ListDrop::Team { lead_agent_id, order, siblings, .. } = list.end_drag(true) else { panic!("no team move") };
+    assert_eq!((lead_agent_id.as_str(), order), ("L", 2.0));
     assert_eq!(siblings.iter().map(|s| (s.agent_id.as_str(), s.order)).collect::<Vec<_>>(), [("B", 0.0), ("C", 1.0)]);
 
     list.begin_drag("h1:solo".into());

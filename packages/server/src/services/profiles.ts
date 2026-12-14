@@ -3,9 +3,10 @@ import { mkdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { modelFor, withAccountModels } from '../lib/models.ts'
-import { isOwnerName, isSharing, supportsPermissionMode, type ProfileEngine, type ProfileInfo } from '@workerdeck/protocol'
+import { supportsPermissionMode, type ProfileEngine, type ProfileInfo } from '@workerdeck/protocol'
 import type { EngineAdapter, EngineAvailability } from '@workerdeck/core'
 import type { Refusal } from '../lib/http.ts'
+import { OWNERS_REMOVED } from '../lib/removed-fields.ts'
 import { engineOf, isProviderProfile, offeredCapabilities } from '../lib/profile-env.ts'
 import { cwdAllowed } from './cwd-roots.ts'
 import type { ProfileStore } from './profile-store.ts'
@@ -73,14 +74,11 @@ export class ProfileService {
     if (disableBypassPermissions && p.defaults?.permissionMode === 'bypassPermissions') {
       return `profile '${p.name}' defaults to bypassPermissions but disableBypassPermissions is set`
     }
-    if (p.owner !== undefined && !isOwnerName(p.owner)) {
-      return `profile '${p.name}' owner must be 1 to 32 lowercase letters, digits or dashes`
+    if ('owner' in p || (p.defaults !== undefined && 'sharing' in p.defaults)) {
+      return `profile '${p.name}' ${'owner' in p ? 'owner' : 'defaults.sharing'}: ${OWNERS_REMOVED}; drop it from the profile`
     }
     if (p.connectors !== undefined && typeof p.connectors !== 'boolean') {
       return `profile '${p.name}' connectors must be a boolean`
-    }
-    if (p.defaults?.sharing !== undefined && !isSharing(p.defaults.sharing)) {
-      return `profile '${p.name}' defaults.sharing must be 'private' or 'shared'`
     }
     const efforts = p.defaults?.efforts
     if (efforts !== undefined && !isEffortMap(efforts)) {

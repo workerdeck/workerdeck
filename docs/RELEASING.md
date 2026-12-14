@@ -190,6 +190,9 @@ The wrapup checklist and the release ledger. Dispatched from `AGENTS.md`.
   profile's default is the operator's own CLI config. Restate `provenance` with the SDK version and
   the extraction date.
 - docs: root AGENTS.md + README.md + docs/ + apps/docs (keep site content in sync with README)
+- worktrees: remove every worktree whose work is merged, with its branch. Each one carries its own
+  `node_modules` and Rust `target/` (up to tens of GB), so a finished one left behind is the main
+  source of disk growth. `docs/WORKTREES.md` § Clean up after merge.
 - frontend_smoke: no (manual via `pnpm dev:server` + `pnpm dev:web`, which bind `$WD_DEV_HOST`
   and default to loopback - set it in your shell to reach them from a phone or tailnet, never in
   the committed script; `apps/embedded` has its own `pnpm dev`)
@@ -226,7 +229,7 @@ and `docs/CLIENTS.md`, with the release that taught them as evidence.
 - **Judge `pnpm lint` by exit code, not by a filtered read** (`v3.9.0`: control characters in a
   parser and a module-level arrow in a fixture, missed locally because the output was filtered).
 - **A new package cannot go out through trusted publishing on its first version.** Publish it by
-  hand from Tobias's terminal first (dependency order: relay-client before relay in 3.3.0), set
+  hand from Tobias's terminal first (dependency order, as relay-client before relay in 3.3.0), set
   trusted publishing, then push the tag; the workflow skips versions already on the registry.
 - **A package stuck Validating for 45+ minutes needs a new number for every package** (3.12.0:
   `@workerdeck/core` hung while 11 of 12 went live; 3.12.1 republished with no code change, since
@@ -237,8 +240,8 @@ and `docs/CLIENTS.md`, with the release that taught them as evidence.
   fault; see `VSCE_PAT` under `- marketplace:`). The first listing (2.7.0) was uploaded by hand
   through the web form on purpose. `engines.vscode` is a floor (`^1.145.0` from 4.5.0, `^1.146.0`
   from 4.6.0); Cursor and Windsurf are not supported targets.
-- **Gateway, relay and clients must upgrade in step.** Upgrade the relay before the gateways in
-  3.7.0 (a multi-owner gateway on an old relay publishes nothing). 4.0.0 bumped relay wire to 2 and
+- **Gateway and clients must upgrade in step.** 3.7.0 needed the relay upgraded before the gateways,
+  and 5.0 removed the relay (a config with `relay` refuses to start). 4.0.0 bumped relay wire to 2 and
   a gateway refuses pre-4.0 state on boot (`UnsupportedStateError`); installs migrate once with the
   uncommitted one-off tool. 4.8.0 changed the auth key and removed the migration: devices pair again.
 - **Release notes must name what can change a working setup** (3.1.0: refused host-authority create
@@ -249,8 +252,8 @@ and `docs/CLIENTS.md`, with the release that taught them as evidence.
 
 - **`PROTOCOL_VERSION` is locked.** 1.0.0 collapsed 7 to 1 as the last free reset; every breaking
   wire change since costs a bump and a mismatch banner (protocol 2 in 4.0.0). Every breaking change
-  to the published API costs a major. The relay wire is its own `RELAY_WIRE_VERSION` in
-  `relay-client` (3.3.0; 2 since 4.0.0), never the client protocol.
+  to the published API costs a major. The relay wire was its own `RELAY_WIRE_VERSION` (3.3.0 to
+  4.8.x, removed with the relay in 5.0), never the client protocol.
 - **Additive, optional wire fields do not bump.** Check against the strictest reader: iOS's
   hand-mirrored decoder maps an unknown event `type` to `.unknown`, which is what made
   `context_compacted` affordable (1.2.0). A rule with no wire shape (`replayRetains`, the
@@ -330,6 +333,7 @@ it did not. Protocol is `PROTOCOL_VERSION` at the release (the relay wire is 2 f
 
 | Version | Published | Protocol | Highlights | Notes |
 | --- | --- | --- | --- | --- |
+| 5.0.0 | 2026-12-11 | 1 | Paired gateways (mesh) replace the relay, per-agent exposure, people in sessions, standalone projects, project archive, worktrees | major; boot migration with backup drops cross-gateway links; `PROTOCOL_VERSION` reset to 1 |
 | 4.8.0 | 2026-11-27, `cd14a527` | 2 | Remote mode, `workerdeck remote`, pair-link QR and `#pair=` links on every client | Mesh phase 1a; devices and editors re-pair; decks upgraded same day |
 | 4.7.0 | 2026-11-25, `cfab85ee` | 2 | Gemini engine via `agy acp`, keep-awake shells, single-line session list | nine packages staged up to about four minutes |
 | 4.6.0 | 2026-11-20, `36dae6b2` | 2 | `shell_propose` cards, `peers_reset`, SDK 0.3.328, codex 0.170, GPT-6.2 Sol | `engines.vscode ^1.146.0` |

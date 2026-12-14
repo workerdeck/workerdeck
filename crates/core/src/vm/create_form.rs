@@ -1,5 +1,5 @@
 use crate::rest::calls::{self, HttpCall, NewAgent};
-use crate::rest::{AgentConfig, EngineCapabilities, ModelOption, PermissionMode, ProfileEngine, ProfileInfo, Sharing};
+use crate::rest::{AgentConfig, EngineCapabilities, ModelOption, PermissionMode, ProfileEngine, ProfileInfo};
 use crate::vm::model_menu::model_matches;
 use crate::vm::pickers::{ModePicker, ModelPicker, PickerRow, mode_label, mode_rows};
 use serde_json::Value;
@@ -8,17 +8,12 @@ use serde_json::Value;
 pub struct SeedLead {
     pub agent_id: String,
     pub name: String,
-    pub owner: Option<String>,
 }
 
-// What the gateway says about a new agent under the chosen profile: the leads it could join, whether it may be
-// shared and what it gets by default, and the owner it will carry.
+// What the gateway says about a new agent under the chosen profile: the leads it could join.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct AgentSeed {
     pub leads: Vec<SeedLead>,
-    pub allow_shared: bool,
-    pub shared: bool,
-    pub owner: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -31,7 +26,6 @@ pub struct Fields {
     pub reasoning_effort: String,
     pub agent_name: String,
     pub lead: Option<String>,
-    pub sharing: Option<Sharing>,
 }
 
 impl Fields {
@@ -45,7 +39,6 @@ impl Fields {
             reasoning_effort: String::new(),
             agent_name: String::new(),
             lead,
-            sharing: None,
         }
     }
 }
@@ -182,14 +175,6 @@ impl CreateForm {
         !self.fields.agent_name.trim().is_empty() && !self.fields.cwd.trim().is_empty()
     }
 
-    pub fn sharing(&self) -> Sharing {
-        self.fields.sharing.unwrap_or(if self.agent.shared { Sharing::Shared } else { Sharing::Private })
-    }
-
-    pub fn shows_sharing(&self) -> bool {
-        self.agent.allow_shared && self.fields.lead.is_none()
-    }
-
     // The profile's declared defaults, then every sticky choice snapped back into what this engine accepts: a mode,
     // model or effort from another profile must not survive into a request this one would refuse.
     fn apply_profile_defaults(&mut self, reseed: impl FnOnce(Option<&str>) -> Option<AgentSeed>) {
@@ -248,13 +233,8 @@ impl CreateForm {
         mode_rows(&self.available_modes(), |mode| mode == self.fields.permission_mode, Some(default_mode), Some(true))
     }
 
-    // A member follows its lead, so sharing goes only with an explicit choice and no team; joining a lead of another
-    // owner says so, or the gateway refuses it.
     pub fn request(&self) -> NewAgent {
         let f = &self.fields;
-        let seed = &self.agent;
-        let lead = f.lead.as_ref().and_then(|id| seed.leads.iter().find(|l| l.agent_id == *id));
-        let cross_owner = lead.is_some_and(|lead| lead.owner != seed.owner);
         let effort = &f.reasoning_effort;
         NewAgent {
             name: non_empty(&f.agent_name),
@@ -268,8 +248,6 @@ impl CreateForm {
             }),
             prompt: non_empty(&f.prompt),
             lead: f.lead.clone(),
-            sharing: f.sharing.filter(|_| f.lead.is_none() && seed.allow_shared),
-            cross_owner: cross_owner.then_some(true),
         }
     }
 
@@ -323,12 +301,9 @@ mod tests {
     fn seed() -> AgentSeed {
         AgentSeed {
             leads: vec![
-                SeedLead { agent_id: "a1".into(), name: "Lead".into(), owner: Some("tobias".into()) },
-                SeedLead { agent_id: "a2".into(), name: "Other".into(), owner: Some("dan".into()) },
+                SeedLead { agent_id: "a1".into(), name: "Lead".into() },
+                SeedLead { agent_id: "a2".into(), name: "Other".into() },
             ],
-            allow_shared: true,
-            shared: true,
-            owner: Some("tobias".into()),
         }
     }
 
@@ -515,7 +490,6 @@ mod tests {
             f.agent_name = "  Ada ".into();
             f.prompt = "go".into();
         });
-        assert_eq!(form.sharing(), Sharing::Shared);
         assert_eq!(
             body(form.call()),
             json!({
@@ -524,30 +498,6 @@ mod tests {
                 "prompt": "go"
             })
         );
-    }
-
-    #[test]
-    fn an_agent_shares_only_by_explicit_choice_outside_a_team() {
-        let mut form = CreateForm::new("/repo".into(), seed(), None);
-        edit(&mut form, |f| f.sharing = Some(Sharing::Private));
-        assert_eq!(body(form.call())["sharing"], json!("private"));
-        assert!(form.shows_sharing());
-        edit(&mut form, |f| f.lead = Some("a1".into()));
-        assert!(!form.shows_sharing());
-        let sent = body(form.call());
-        assert_eq!((sent.get("sharing"), sent["lead"].clone(), sent.get("crossOwner")), (None, json!("a1"), None));
-        let mut closed = CreateForm::new("/repo".into(), AgentSeed { allow_shared: false, ..seed() }, None);
-        edit(&mut closed, |f| f.sharing = Some(Sharing::Shared));
-        assert_eq!(body(closed.call()).get("sharing"), None);
-    }
-
-    #[test]
-    fn joining_another_owners_lead_says_so() {
-        let mut form = CreateForm::new("/repo".into(), seed(), Some("a2".into()));
-        assert_eq!(form.fields().lead.as_deref(), Some("a2"));
-        assert_eq!(body(form.call())["crossOwner"], json!(true));
-        edit(&mut form, |f| f.lead = Some("gone".into()));
-        assert_eq!(body(form.call()).get("crossOwner"), None);
     }
 
     #[test]
@@ -560,8 +510,7 @@ mod tests {
         assert_eq!(form.agent(), &seed());
         let mut fields = form.fields().clone();
         fields.profile = Some("cx".into());
-        form.update(fields, |profile| Some(AgentSeed { shared: false, owner: profile.map(str::to_owned), ..seed() }));
-        assert_eq!(form.sharing(), Sharing::Private);
-        assert_eq!(form.agent().owner.as_deref(), Some("cx"));
+        form.update(fields, |profile| Some(AgentSeed { leads: vec![SeedLead { agent_id: "c1".into(), name: profile.unwrap_or("").into() }] }));
+        assert_eq!(form.agent().leads[0].name, "cx");
     }
 }

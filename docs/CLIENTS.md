@@ -16,6 +16,12 @@ Vite for the webview, both from `@workerdeck/source`), importing `client`/`react
 webview CSP has no external `connect-src`, and the bridge refuses URLs not belonging to a
 registered gateway.
 
+**Your profile picture.** The application setting `workerdeck.personPicture` takes a file path, including `~/`.
+The extension host checks the signature and size (PNG, JPEG, WebP or GIF up to 512 KiB) and uploads to each
+gateway on connection and when the path or person changes. Clearing or resetting the setting clears the upload.
+An unconfigured window leaves pictures alone. The host reports failures as warnings. Session and sidebar
+webviews fetch the bytes through the authenticated bridge and display blob URLs.
+
 `activate()` wires the models, views and surfaces; the commands are tables keyed by command id
 (`src/commands.ts`: `hostCommands`, `viewCommands`, `sessionCommands`, registered by
 `registerCommands`), and the model / permission-mode / skills pickers share `pickFromVitals`
@@ -43,7 +49,7 @@ editor's own cell**: `terminalMetrics` is resolved host-side from `editor.fontSi
 multiplier, else pixels - rounded, because a fractional cell puts every other row on a
 half-pixel), overridable per `workerdeck.terminal.fontSize`/`.lineHeight`, so the panel, the
 editor and the integrated terminal draw at one size. Everything the first paint needs is
-stamped on `#root` - variant, cell, affordances, `workerdeck.showThinking` (`hideThinking`) - and a change to any of them, or to
+stamped on `#root` - variant, cell, affordances, `workerdeck.transcript.experience` (`SessionPanel experience`, default on: the speaker lane, approval card and live bar of `docs/PACKAGES.md` § ui; its High Contrast identity colours and the `workbench.reduceMotion` switch live in `webview/styles.css`), `workerdeck.showThinking` (`hideThinking`) - and a change to any of them, or to
 the two `editor.*` keys, re-renders the panel through the same `reloadWebview()` the dev
 reloader uses. `showThinking` is the exception: it is a reading toggle (the `$(thinking)` status
 item, `workerdeck.toggleThinking`), so a change posts `wd-thinking` to every surface instead of
@@ -150,9 +156,16 @@ FileSystemProvider over `/fs/*` (hash-guarded conditional writes, plus mkdir/del
 a rename never overwrites, so `overwrite` surfaces as FileExists), which is also what makes
 `extensionKind: ["workspace","ui"]` the whole Remote SSH story.
 
-**Files** (`src/files-view.ts` + `webview/files/`, view `workerdeck.files` in the Explorer
+**Files** (`src/files-view.ts` + `webview/files/`, view `workerdeck.files`, first in the WorkerDeck
 container) is a webview that redraws the Explorer, not a `TreeDataProvider`: the native tree API has
-no inline rename or inline new-file. It roots at the focused surface's session cwd, as a `file://` URI
+no inline rename or inline new-file. It roots at a **folder scope** (`src/folder-scope.ts`), not at the
+agent's cwd: focusing an agent scopes the view to its project's folder inside the worktree that holds
+the agent (protocol's `projectFolderIn`, so a monorepo subproject keeps its subfolder), and expands,
+selects and scrolls to the agent's cwd when that lies deeper. A session with no project scopes to its
+cwd. Clicking a row in a project's worktree rollout (`wd-worktree-scope`) scopes the view to that
+worktree until the next agent click, which always wins, even on the agent already focused; the
+scoped worktree's row draws selected (`SidebarState.folderScope`). Go to File searches the same root.
+The root is a `file://` URI
 when `machine.ts` judges the gateway local (Reveal in Finder, the terminal, git decorations and the
 trash then work natively) and as `workerdeck://` otherwise; every operation runs host-side through
 `vscode.workspace.fs` / `WorkspaceEdit`, so both schemes share one code path and renames run the
@@ -373,13 +386,13 @@ out of the palette), which is why the gateway list the badge counts had to be ad
 ### The Agents, Archived Projects and Gateways views
 
 The Agents view (`workerdeck.sessions`) lists every gateway's sessions at once - gateway
-is a facet (filter/sort) beside adapter and state, not the frame; the list is grouped by project. The title bar carries
+is a facet (filter/sort) beside adapter and state, not the frame; the list is grouped by project. Its rows run `SessionBrowser` with `liveStatus`: an agent's line says what it does now, from `@workerdeck/ui`'s `agentStatus` over `SessionInfo.activity` (the activity and an ellipsis while working, "Waiting for approval" in the warning colour in place of the Approval chip, only the agent's own status label when idle, else nothing), the one source the session panel's live bar reads too. A project heading without a declared name humanizes its folder name (`humanProjectName`). The title bar carries
 a **search toggle** (`$(search)`/`$(search-stop)`, `workerdeck.sessionsSearchOpen`; the *host*
 owns that boolean, since the key lives where commands do, and closing the bar clears the search
 so no hidden text keeps filtering the list) and a **filter button** that opens the shared
 `SessionFilters` as a popover the webview draws in its top-right corner (`wd-filters-toggle`;
 a press before the view has booted is held until `onReady`). The button is `$(filter-filled)`
-whenever a facet is set (`workerdeck.sessionsFiltered`, from protocol's `facetFilterCount`). Worktrees: a card in a linked worktree carries `WorktreeChip`; a project heading whose project lies inside a session's main worktree gets a branch action that rolls `WorktreeRollout` out under the heading (`worktreeSource`, one cached client per gateway; open headings live in `ViewConfig.openWorktrees`); the web dashboard does the same through `clientFor`. **Archived Projects** (`workerdeck.archivedProjects`, collapsed by default) is the same `SidebarProvider` and webview in `mode: 'archived'` (`data-mode` on `#root`): it draws the rows protocol's `splitArchived` puts aside (`SessionInfo.projectArchived`), the archived project count as the view badge, and Deleted Agents (`workerdeck.pastAgents`) in its title bar. Every project heading in both views carries an archive or restore action (`SessionBrowser` `onArchiveGroup`, `PUT /v1/projects/archive`); the Agents instance owns the row commands for both views. The web dashboard does not wire it yet. **Gateways are their own collapsible view**, not a screen: a
+whenever a facet is set (`workerdeck.sessionsFiltered`, from protocol's `facetFilterCount`). Worktrees: a card in a linked worktree carries `WorktreeChip`; a project heading whose project lies inside a session's main worktree gets a branch action that rolls `WorktreeRollout` out under the heading (`worktreeSource`, one cached client per gateway; open headings live in `ViewConfig.openWorktrees`); the web dashboard does the same through `clientFor`. **Archived Projects** (`workerdeck.archivedProjects`, collapsed by default) is the same `SidebarProvider` and webview in `mode: 'archived'` (`data-mode` on `#root`): it draws the rows protocol's `splitArchived` puts aside (`SessionInfo.projectArchived`), the archived project count as the view badge, and Deleted Agents (`workerdeck.pastAgents`) in its title bar. Every project heading in both views carries an archive or restore action (`SessionBrowser` `onArchiveGroup`, `PUT /v1/projects/archive`); the Agents instance owns the row commands for both views. The web dashboard wires the same action, and its Sessions menu (the chevron beside New project) opens **Archived projects**: the list swaps to the archived rows and projects until its back line is pressed. **Gateways are their own collapsible view**, not a screen: a
 gateway is a mode every session belongs to, so managing them sits beside the list
 permanently, with the connected count in the view header's description. There is **no
 implicit localhost gateway**.
@@ -396,6 +409,24 @@ two verbs (`wd-edit-gateway`, `wd-remove-gateway`), and the URL is validated by 
 the step that asks for it. The first gateway's URL arrives prefilled with
 `http://127.0.0.1:8787` and the name is derived from the URL's hostname, so adding this
 machine's gateway is three `enter`s - the same promise session creation makes.
+
+**The mesh lives under each gateway row.** The host reads `GET /v1/mesh/pairs` for every connected gateway
+(at most every 5 s while the view is visible; a gateway without the routes simply draws no pairs) and sends it
+as `mesh` on `wd-gateways`. Each paired gateway draws indented under its host with its link state and an Unpair
+button; a right-click on a host row offers **Pair Gateway...** and **Rename Gateway...** (`wd_mesh` gates both
+on the gateway answering the mesh routes), on a pair row **Unpair** (`workerdeck.gateway.*`, hidden from the
+palette). Pairing asks for the link in a **password input box** and posts it host-side, so the link, which
+holds the other gateway's key, never crosses the bridge or lands in a setting. A row whose mesh name differs
+from the local label shows `as <name>`, which is what Rename changes.
+
+**The Agents list reads the mesh on its own.** `SessionsModel` reads `meshPairs` and `meshRows` beside the
+session poll (never inside it, and at most every 5 s) and sends them as `SidebarState.mesh`; a pair made,
+dropped or renamed in the Gateways view clears that cache. The webview draws `buildListRows` (the remote rows
+included) and everything that acts takes `buildRows`. A remote row carries an empty `data-vscode-context`, so
+it has no menu. A drop onto a lead elsewhere sends `leadAgentId` (`gatewayId:agentId`) on `wd-team-move`, and
+the host plans the move against the mover's gateway alone. **Add to team...** lists the online remote leads
+too (`remoteLeadsFor`), each `on <gateway>`. A gateway that answers the mesh read with 401 or 403 (a key that is
+no operator) is not asked again until the host store changes or the window reloads.
 
 ### Creating a session, the poll & the `+` rule
 
@@ -432,12 +463,12 @@ for what the header can't do (clear a filter, widen a scope).
 
 **There is no activity-bar container.** The views are split across the two sidebars by
 default: **Sessions** into **Explorer**, beside the file tree (it is a workspace-level list,
-and it is where the `+` lives), and the other six into a **`secondarySidebar` container
-titled "WorkerDeck"** - one tab, stacked vertically, Usage → Context → MCP Servers →
-Session Info → Profiles → Gateways. The five detail views are `when`-gated on `workerdeck.hasSession`:
+and it is where the `+` lives), and the other seven into a **`secondarySidebar` container
+titled "WorkerDeck"** - one tab, stacked vertically, Files → Usage → Context → MCP Servers →
+Session Info → Profiles → Gateways, with Usage, Context and MCP Servers collapsed by default. The four detail views (Usage, Context, MCP Servers, Session Info) are `when`-gated on `workerdeck.hasSession`:
 they are *about the thing you have open*, which is Outline and Timeline's shape. That gating
 reverses the earlier "views must not appear and disappear under the pointer" rule on
-purpose; Sessions, Profiles and Gateways stay ungated, which is what keeps both containers' shape
+purpose; Sessions, Files, Profiles and Gateways stay ungated, which is what keeps both containers' shape
 stable. A view that *is* contributed cannot be disabled or collapsed through the API, so a
 section with nothing to say says it the only two ways that exist - the header's
 `description` (`no session`, `not reported`, `not supported`) and an empty state in the body.
@@ -447,7 +478,7 @@ stays drawn here because it reads the polled REST record rather than a transcrip
 `viewsContainers.secondarySidebar` is what first set `engines.vscode` to `^1.106.0`
 (raised to **`^1.146.0`** on 2026-11-19, since Cursor and Windsurf are not supported targets):
 it was proposed-only in 1.104/1.105 and finalized in 1.106, and the schema is
-`additionalProperties: false`, so on an older build the key is dropped and the six views do
+`additionalProperties: false`, so on an older build the key is dropped and the seven views do
 not exist at all. That floor is the whole cost of the layout, and it is what would keep the
 extension off a Cursor/VSCodium built on an older base. Two things a contributed location
 cannot do: it cannot order a view against a *built-in* one (extension views append after
@@ -457,6 +488,16 @@ these views needs **View: Reset View Locations** before a new default is visible
 is only a default: any view drags to either sidebar or the panel, and `contextualTitle` is
 what names the container it lands in (VS Code otherwise auto-assigns the *source*
 container's title, which is how six views dragged out of Explorer all came up "Explorer").
+
+**WorkerDeck: Apply Recommended Layout** (`src/layout.ts`) is the same default for someone with
+stored state: it removes Open Editors, Outline, Timeline and Archived Projects (`<view>.removeView`;
+`<view>.focus` brings one back), moves Files into the WorkerDeck container (`vscode.moveViews`
+always appends, so Files lands last there; only the manifest orders it first), aligns the panel
+to the center (a window-wide setting of the user's, which is why only the command does it), and
+focuses Files, the Agent panel and Agents. What no command can do, verified in a 1.150 window:
+collapse a pane (the manifest `visibility` is a first-run default only), reorder views, hide
+the workspace file tree, or set any size. The transcript stays in the bottom panel rather than a
+lower editor group: a file can never replace it and the editor grid stays the user's.
 
 ### The unread and subagent status items
 
@@ -593,17 +634,10 @@ never touched and a remote gateway works the same. `jsonValidation` binds
 `media/agent-settings.schema.json` to `*.agent.json` for completion and hovers; unknown keys are
 refused on save with the reason. After a save, an idle agent is offered *New
 conversation now*, since the config (the record's `requested`) applies at the next conversation. Drag to join posts
-`wd-team-move` (session ids; `runTeamMove` refuses a plain session, then patches `order` for the mover and its siblings).
-Drag and Add to team share `#moveIntoTeam`: a join between two owners asks in a modal first, and
-the `TeamMoveOutcome` (`packages/client`) comes back as one message, with a Withdraw invitation
-button while an invitation stays open. The QuickPick title carries the owner; a top-level agent
-gets Share with other owners / Make private (marked "turned off on this gateway" when the gateway
-refuses sharing, since QuickPick rows cannot be disabled). Both create flows ask Private or Shared only
-for a gateway that allows sharing and dials a relay or hosts several owners (`meta.agents.multiOwner`), defaulting as the gateway would. The host setting
-`workerdeck.host.agentSharing` (`private`, `shared`, `never`) reaches the server as
-`--agent-sharing` when not `private`, and is a restart-offer key. `refreshLocality` reads `/meta`
-for loopback hosts too (their locality needs no answer, their relay identity does) and forgets a
-cached relay when the read fails.
+`wd-team-move` (session ids; `runTeamMove` refuses a plain session, joins a lead on another gateway through the mover's gateway
+as `gatewayId:agentId`, then patches `order` for the mover and its siblings). Drag and Add to team share `#moveIntoTeam`: the `TeamMoveOutcome` (`packages/client`) comes back as
+one message. `refreshLocality` reads `/meta` for loopback hosts too (their locality needs no answer, their keep-awake state
+does) and forgets it when the read fails.
 
 What is left extension-shaped after the card moved out is exactly **two** things, and they are the
 two `SessionItem` takes as props. First, **the overflow is a native menu**: a right-click on a card
@@ -668,7 +702,10 @@ directly only from a **keyless local** gateway, header auth being unable to ride
 to allow every `http:`/`https:` source, which let markdown an agent wrote beacon anywhere the moment
 it rendered; a remote markdown image now renders as a link instead (see `packages/ui`), and a keyless
 gateway on another machine no longer shows sent-attachment thumbnails here. Project icons are
-exempt because the host fetches their bytes and hands them over as data URLs.
+exempt because the host fetches their bytes and hands them over as data URLs. A sent attachment
+opened from the transcript is read the same way, through the bridged `fetchImpl`
+(`client.readAttachment`, a blob URL via `useAttachmentImages` in `packages/ui`): handing the
+viewer the gateway URL showed "Image could not be displayed" on any keyed gateway.
 `dev/preview.html` + `pnpm dev:preview` renders the cards in a browser against canned data,
 because every state worth checking is otherwise rare or expensive to produce on demand; its
 fidelity risk is that it hand-supplies the `--vscode-*` variables, so a token it
@@ -800,6 +837,11 @@ re-run on reload or they double-register.
   agents into the same pick. Delete agent... retires a named session (tombstone, then close); the card menu fetches the session's conversations
   when it opens (`conversationRecovery`), for Retry start (`retryConversationStart`) and Send again / Dismiss
   (`settlePendingPrompt`) on any session.
+- **Lead-created agents.** A temporary member's card offers **Keep Agent** (`keepAgent`, gated on `agent.temporary`
+  in `sessionActions`), a `PATCH { temporary: false }`. In Past agents a retired agent with a handoff reads "Done"
+  and its conversation pick starts with a **Handoff** item that opens `agentHandoffText` as an untitled markdown
+  document. The hidden-panel approval toast offers only Open and Deny for an `agent_create` or `agent_update`
+  card, so neither is approved without its settings on screen.
 
 ## `apps/embedded`
 
@@ -1377,8 +1419,8 @@ group (`Default` plus the running model's levels) that sends `set_effort`. The g
 the effort is unknown, so a gateway too old to know `set_effort` is never sent one.
 
 **Agents and teams** (Agent Teams phase 5). The kit mirrors `AgentRef`, `AgentInfo`,
-`StatusLabel`, `SessionInfo.agent`/`owner`/`statusLabel`, `GatewayMeta`, the `/agents` routes and
-`/meta` (`Agents.swift`), and the team half of the list view model (team units, `teamState`, the context lead, `teamView`, `teamLeads`/`teamMembers`) is the core's `SessionList`. The app draws agents with
+`StatusLabel`, `SessionInfo.agent`/`statusLabel`, `GatewayMeta`, the `/agents` routes and
+`/meta`, and the team half of the list view model (team units, `teamState`, the context lead, `teamView`, `teamLeads`/`teamMembers`) is the core's `SessionList`. The app draws agents with
 `SessionCard`, the web's single-line row for every card (4.7 redesign, `docs/PACKAGES.md` § ui SessionItem): one 36pt
 line (4 padding, 28 avatar, 6pt corners) of name (an agent's never truncates, a plain title truncates after its status),
 `ModelBadgeView` (core `model_badge`), then the status that gives way first (an agent's `card_status`; a plain session's
@@ -1405,15 +1447,14 @@ folds every group over 220 ms. A lead's session screen draws the fleet strip (`C
 its header: one line per Member that needs you, a tap opens it, Retry start on a failed start (disabled while one is in flight); the list's poll keeps running while a session that
 may lead (`SessionList.mayLead`, over the unfiltered rows: an agent that is no one's member, or one not read yet) is on
 top of the stack so the strip stays current. Verbs follow the web menu (rename, status, avatar, add to
-team (agents only), leave, dissolve, sharing, new conversation, conversations, delete agent), from a long
+team (agents only), leave, dissolve, new conversation, conversations, delete agent), from a long
 press and swipes (leading rename and new conversation). A project heading's `+` (and its long-press menu) starts New
 agent there (only when the gateway runs agents); an empty heading (a registered project with no agents, from the
 sessions list's `projects` through `SessionList.set_host`) also draws an X that removes it (`removeProjectCall`). The docked approval or question (`CorePromptCard`) draws in the terminal vocabulary of the web's
 `TerminalPermissionPrompt` / `TerminalQuestionPrompt`: numbered `❯ 1.` choice rows, a tab strip with a Submit tab and
 a review step for questions (`UIPREVIEW=core UIPREVIEW_CORE=question|permission`). The toolbar `+` is New project (`NewProjectView`: folder,
-browse, optional name; `createProjectCall`); agents come from a heading's `+` (a required name, team, sharing); there is no New session, no Resume tab and no Make agent, and an unnamed
-row never joins a team. Team moves are **same-gateway only** on the phone;
-cross-gateway invitations stay on the web and VS Code. `UIPREVIEW=teams`
+browse, optional name; `createProjectCall`); agents come from a heading's `+` (a required name, team); there is no New session, no Resume tab and no Make agent, and an unnamed
+row never joins a team. Team moves are **same-gateway only**, as on every client. `UIPREVIEW=teams`
 draws every state from canned rows.
 
 **Project groups on iOS.** The list always groups by project, like the web and VS Code: a heading carries the
@@ -1428,8 +1469,7 @@ them (`move_group` on release). A lifted card leaves the list and a gap as tall 
 the web's list drag on the core: `SessionList.begin_drag` folds every team to its lead but the dragged member's own
 (all members shown), `drag_move` resolves the finger over the frames drawn now (the card's lift frame and `spacer`) through `vm::list_drag` (the port of `row-drag.ts`, goldens `list-drag.*`), and `end_drag` reads
 what the drop asks for (`ListDrop`: a join or a reorder inside the team with the renumbered siblings, or a leave). The middle half of an agent's card joins its team (ringed); a Member
-reorders inside its team or shows "Leave" outside it; a top-level card never reorders. A new join across
-owners asks first (`confirm_owner`); a reorder inside the team it is already in sends `crossOwner` without asking. A
+reorders inside its team or shows "Leave" outside it; a top-level card never reorders. A
 still hold is the long-press menu, a sideways move the swipe.
 - SwiftUI's `.contextMenu` makes every gesture on its row, and every `UILongPressGestureRecognizer` around it, wait for
   the menu to fail, which never happens once its press preview starts; that is why `.draggable` never ran on a

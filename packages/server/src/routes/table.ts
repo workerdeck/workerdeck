@@ -1,7 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
   PROTOCOL_VERSION,
-  type GatewayAgentDefaults,
   type GatewayMeta,
 } from '@workerdeck/protocol'
 import type { ServerContext } from '../context.ts'
@@ -13,8 +12,9 @@ import { WorktreeService } from '../services/worktrees.ts'
 import { handleAgents } from './agents.ts'
 import { handleHostFiles } from './fs.ts'
 import { handleJobs } from './jobs.ts'
-import { handleOwnerRename } from './owners.ts'
+import { handleGateway, handleMesh } from './mesh.ts'
 import { handleProfiles } from './profiles.ts'
+import { handlePersonPictures } from './person-pictures.ts'
 import { handleProjectArchive, handleProjectIdentity, handleProjects } from './projects.ts'
 import { handleSessions } from './sessions.ts'
 import { handleWorktrees } from './worktrees.ts'
@@ -64,6 +64,11 @@ export function httpRoutes(ctx: ServerContext): HttpRoute[] {
   const worktrees = new WorktreeService(ctx)
   return [
     route({
+      match: pathWhere((path) => path === base + '/people/picture' || path === base + '/people/pictures'),
+      auth: 'any',
+      handler: (req, res, _, auth) => handlePersonPictures(ctx, req, res, auth.person),
+    }),
+    route({
       match: pathWhere((pathname) => under('/jobs')(pathname) || pathname === base + '/queue'),
       refuse: (req, pathname, draining) => (draining && req.method === 'POST' && pathname === base + '/jobs' ? SHUTTING_DOWN : undefined),
       auth: 'any',
@@ -100,9 +105,14 @@ export function httpRoutes(ctx: ServerContext): HttpRoute[] {
       handler: (req, res) => handleProjectArchive(ctx, req, res),
     }),
     route({
-      match: pathWhere((pathname) => pathname === base + '/owners/rename'),
+      match: pathWhere((pathname) => pathname.startsWith(base + '/mesh/')),
       auth: 'operator',
-      handler: (req, res) => handleOwnerRename(ctx, req, res),
+      handler: (req, res, pathname) => handleMesh(ctx, req, res, pathname),
+    }),
+    route({
+      match: pathWhere((pathname) => pathname === base + '/gateway'),
+      auth: 'operator',
+      handler: (req, res) => handleGateway(ctx, req, res),
     }),
     route({
       match: pathWhere((pathname) => pathname === base + '/meta'),
@@ -115,9 +125,8 @@ export function httpRoutes(ctx: ServerContext): HttpRoute[] {
           ...(ctx.auth.isOperator(auth)
             ? {
                 machineId: machineId(),
-                ...(ctx.relayStatus ? { relay: ctx.relayStatus() } : {}),
-                agents: agentDefaults(ctx),
                 ...keepAwakeMeta(ctx.keepsAwake?.()),
+                ...(ctx.mesh ? { gatewayId: ctx.mesh.identity.gatewayId, name: ctx.mesh.identity.name } : {}),
               }
             : {}),
         } satisfies GatewayMeta),
@@ -185,17 +194,6 @@ function firstMatch(routes: HttpRoute[], pathname: string, req: IncomingMessage)
 
 function pathWhere(test: (pathname: string) => boolean): (pathname: string) => string | undefined {
   return (pathname) => (test(pathname) ? pathname : undefined)
-}
-
-function agentDefaults(ctx: ServerContext): GatewayAgentDefaults {
-  const allowShared = ctx.options.agentSharing?.allowShared !== false
-  const owner = ctx.owners.defaultOwner()
-  return {
-    ...(owner === undefined ? {} : { owner }),
-    ...(ctx.owners.multi() ? { multiOwner: true as const } : {}),
-    sharing: allowShared && ctx.options.agentSharing?.default === 'shared' ? 'shared' : 'private',
-    allowShared,
-  }
 }
 
 function keepAwakeMeta(mode: boolean | 'always' | undefined): Pick<GatewayMeta, 'keepAwake' | 'alwaysAwake'> {

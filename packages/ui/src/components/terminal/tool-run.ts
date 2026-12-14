@@ -157,10 +157,9 @@ export function taskFailed(task: ToolCallItem): boolean {
   return callFailed(task)
 }
 
-export function taskSummary(task: ToolCallItem, children: readonly TranscriptItem[]): string {
+export function taskSummary(task: ToolCallItem, children: readonly TranscriptItem[], label = taskLabel(task)): string {
   const busy = taskBusy(task, children)
   const calls = children.reduce((n, child) => n + (child.kind === 'tool_call' ? 1 : 0), 0)
-  const label = taskLabel(task)
   if (calls === 0) {
     return busy ? `${label} · working…` : `${label} · done`
   }

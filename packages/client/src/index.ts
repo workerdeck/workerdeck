@@ -1,4 +1,7 @@
 import type {
+  PictureLookup,
+  PictureLookupResponse,
+  PictureRef,
   AgentFace,
   WorktreeRemovePreflight,
   WorktreeRemoveRequest,
@@ -6,10 +9,10 @@ import type {
   AgentResponse,
   CompleteAccountRequest,
   CompleteAccountResponse,
-  RenameOwnerRequest,
   SetGeminiKeyRequest,
-  RenameOwnerResponse,
   ConnectAccountResponse,
+  ReactionsFrame,
+  SetReactionRequest,
   ConversationHistoryResponse,
   ConversationsResponse,
   CreateAgentRequest,
@@ -28,6 +31,13 @@ import type {
   PauseGoalRequest,
   SetGoalRequest,
   GatewayMeta,
+  GatewayIdentityResponse,
+  MeshPairInfo,
+  MeshPairRequest,
+  MeshPairResponse,
+  MeshPairsResponse,
+  MeshRowsResponse,
+  UpdateGatewayRequest,
   GetProfileResponse,
   ListHostDirResponse,
   ListHostRootsResponse,
@@ -69,6 +79,8 @@ import type {
 import {
   GENERATION_HEADER,
   INPUT_CHANGED_CODE,
+  PERSON_HEADER,
+  PERSON_QUERY,
   UNCONFIRMED_INPUT_CODE,
 } from '@workerdeck/protocol'
 import { SessionHandle, type AttachOptions } from './session-handle.ts'
@@ -86,6 +98,8 @@ export type ClientOptions = {
   buildQueueWsUrl?: () => string
   WebSocketImpl?: typeof WebSocket
   fetchImpl?: typeof fetch
+  // "Your name": who this client's messages and approvals are from, when the gateway has no better source.
+  person?: string
 }
 
 export class WorkerDeckError extends Error {
@@ -132,10 +146,26 @@ export class WorkerDeckClient {
   #fetch: typeof fetch
   #WebSocketImpl: typeof WebSocket
 
+  #person: string | undefined
+
   constructor(options: ClientOptions) {
     this.#options = options
+    this.#person = options.person?.trim() || undefined
     this.#fetch = options.fetchImpl ?? fetch.bind(globalThis)
     this.#WebSocketImpl = options.WebSocketImpl ?? WebSocket
+  }
+
+  // Not part of `identityKey`: renaming yourself keeps your drafts and caches. Open sockets keep the old name until they reconnect.
+  get person(): string | undefined {
+    return this.#person
+  }
+
+  set person(name: string | undefined) {
+    this.#person = name?.trim() || undefined
+  }
+
+  get #headers(): Record<string, string> | undefined {
+    return this.#person ? { ...this.#options.headers, [PERSON_HEADER]: encodeURIComponent(this.#person) } : this.#options.headers
   }
 
   get identityKey(): string {
@@ -174,6 +204,10 @@ export class WorkerDeckClient {
 
   async conversations(id: string): Promise<ConversationsResponse> {
     return await this.#call('GET', this.#sess(id, '/conversations'))
+  }
+
+  async setReaction(id: string, request: SetReactionRequest, conversation: number): Promise<ReactionsFrame> {
+    return await this.#call('PUT', this.#sess(id, '/reactions'), request, conversation)
   }
 
   async conversationHistory(id: string, conversation: number): Promise<ConversationHistoryResponse> {
@@ -231,7 +265,7 @@ export class WorkerDeckClient {
     return await this.#pick<ListSessionFilesResponse['files']>('GET', this.#sess(sessionId, '/files'), 'files')
   }
   async fetchSessionFile(sessionId: string, path: string): Promise<string> {
-    const res = await this.#callRaw(this.sessionFileUrl(sessionId, path), { headers: this.#options.headers }, 'GET file failed')
+    const res = await this.#callRaw(this.sessionFileUrl(sessionId, path), { headers: this.#headers }, 'GET file failed')
     return await res.text()
   }
 
@@ -243,7 +277,7 @@ export class WorkerDeckClient {
         method: 'POST',
         headers: {
           ...this.#generationHeader('POST', this.#sess(sessionId, '/attachments')),
-          ...this.#options.headers,
+          ...this.#headers,
           'content-type': file.mediaType,
         },
         body: file.data,
@@ -255,6 +289,35 @@ export class WorkerDeckClient {
 
   attachmentUrl(sessionId: string, attachmentId: string): string {
     return `${this.#options.baseUrl}${this.#sess(sessionId, `/attachments/${encodeURIComponent(attachmentId)}`)}`
+  }
+
+  async setPersonPicture(data: FetchBody): Promise<void> {
+    const res = await this.#callRaw(
+      this.#options.baseUrl + '/people/picture',
+      {
+        method: 'PUT',
+        headers: { ...this.#headers, 'content-type': 'application/octet-stream' },
+        body: data,
+      },
+      'picture upload failed',
+    )
+    await res.body?.cancel()
+  }
+
+  async clearPersonPicture(): Promise<void> {
+    await this.#call('DELETE', '/people/picture')
+  }
+
+  async personPictures(lookup: PictureLookup): Promise<PictureLookupResponse> {
+    return await this.#call('POST', '/people/pictures', lookup)
+  }
+
+  async readPersonPicture({ key, picture }: PictureRef): Promise<Blob> {
+    return await this.#blob(this.#options.baseUrl + '/people/picture' + query({ key, picture }), 'picture request failed')
+  }
+
+  async readAttachment(sessionId: string, attachmentId: string): Promise<Blob> {
+    return await this.#blob(this.attachmentUrl(sessionId, attachmentId), 'attachment request failed')
   }
 
   producedFileUrl(sessionId: string, fileId: string): string {
@@ -290,21 +353,6 @@ export class WorkerDeckClient {
     return await this.#call('PATCH', this.#agent(id), patch)
   }
 
-  // Lead side of a cross-gateway join: a 10 minute invitation for `agent` (`gateway:agentId`) to join this lead.
-  // `owner` is the invitee's, when it differs from the lead's: the join is refused unless it matches.
-  async inviteRemoteMember(id: string, agent: string, owner?: string): Promise<AgentResponse> {
-    return await this.#call('POST', this.#agent(id, '/remote-members'), owner === undefined ? { agent } : { agent, owner })
-  }
-
-  // Withdraws only that still-open invitation (409 once the agent joined or a newer invitation replaced it).
-  async withdrawInvitation(id: string, agent: string, invite: string): Promise<AgentResponse> {
-    return await this.#call('DELETE', this.#agent(id, `/remote-members/${encodeURIComponent(agent)}?invite=${encodeURIComponent(invite)}`))
-  }
-
-  async removeRemoteMember(id: string, agent: string): Promise<AgentResponse> {
-    return await this.#call('DELETE', this.#agent(id, `/remote-members/${encodeURIComponent(agent)}`))
-  }
-
   async retireAgent(id: string, request: RetireAgentRequest): Promise<{ retired: string[]; released: string[] }> {
     return await this.#call('DELETE', this.#agent(id), request)
   }
@@ -314,7 +362,7 @@ export class WorkerDeckClient {
     return await this.#call('POST', this.#agent(id, '/avatar'), change)
   }
 
-  // The sessions this one may address, relay included: what its `peers_list` tool answers.
+  // The sessions this one may address: what its `peers_list` tool answers.
   async listPeers(sessionId: string): Promise<PeerSessionSummary[]> {
     return await this.#pick<PeerSessionsResponse['peers']>('GET', this.#sess(sessionId, '/peers'), 'peers')
   }
@@ -405,16 +453,11 @@ export class WorkerDeckClient {
     return await this.#pick<SaveProfileResponse['profile']>('DELETE', `/profiles/${encodeURIComponent(profile)}/gemini-key`, 'profile')
   }
 
-  // Operator-only: moves every agent and session stamped `from` to `to` on this gateway.
-  async renameOwner(request: RenameOwnerRequest): Promise<RenameOwnerResponse> {
-    return await this.#call('POST', '/owners/rename', request)
-  }
-
   async projectIdentity(dir: string): Promise<ProjectIdentity> {
     return await this.#call('GET', `/projects/identity${query({ dir })}`)
   }
 
-  // `root` is `projectArchiveKey(info)`: a project's root, or a project-less session's cwd.
+  // `root` is a `ProjectRef.root` on this gateway.
   async archiveProject(request: ProjectArchiveRequest): Promise<ProjectArchiveRequest> {
     return await this.#call('PUT', '/projects/archive', request)
   }
@@ -457,6 +500,28 @@ export class WorkerDeckClient {
 
   async meta(): Promise<GatewayMeta> {
     return await this.#call('GET', '/meta')
+  }
+
+  async renameGateway(name: string): Promise<GatewayIdentityResponse> {
+    const body: UpdateGatewayRequest = { name }
+    return await this.#call('PATCH', '/gateway', body)
+  }
+
+  async meshPairs(): Promise<MeshPairsResponse> {
+    return await this.#call('GET', '/mesh/pairs')
+  }
+
+  async pairGateway(link: string): Promise<MeshPairInfo> {
+    const body: MeshPairRequest = { link }
+    return (await this.#call<MeshPairResponse>('POST', '/mesh/pair', body)).pair
+  }
+
+  async unpairGateway(gatewayId: string): Promise<void> {
+    await this.#call('DELETE', `/mesh/pairs/${encodeURIComponent(gatewayId)}`)
+  }
+
+  async meshRows(): Promise<MeshRowsResponse> {
+    return await this.#call('GET', '/mesh/rows')
   }
 
   async listHostDir(path: string): Promise<ListHostDirResponse> {
@@ -514,7 +579,7 @@ export class WorkerDeckClient {
     const qs = query({ view: options?.view || undefined, tail: options?.tail })
     const res = await this.#callRaw(
       `${this.#options.baseUrl}${this.#shell(sessionId, shellId, `/output${qs}`)}`,
-      { headers: { ...this.#options.headers } },
+      { headers: { ...this.#headers } },
       'shell output request failed',
     )
     return await res.text()
@@ -581,7 +646,8 @@ export class WorkerDeckClient {
     const url =
       this.#options.buildWsUrl?.(sessionId, afterSeq, truncateResults, imageRefs, conversation) ??
       sessionWsUrl(this.#options.baseUrl, sessionId, afterSeq, truncateResults, imageRefs, conversation)
-    return new this.#WebSocketImpl(url)
+    const person = this.#person
+    return new this.#WebSocketImpl(person ? `${url}${url.includes('?') ? '&' : '?'}${PERSON_QUERY}=${encodeURIComponent(person)}` : url)
   }
 
   async toolResult(sessionId: string, seq: number, toolUseId: string, options?: { imageRefs?: boolean }): Promise<ToolResultResponse> {
@@ -624,7 +690,7 @@ export class WorkerDeckClient {
   }
 
   async #blob(url: string, failure: string): Promise<Blob> {
-    const res = await this.#callRaw(url, { headers: { ...this.#options.headers } }, failure)
+    const res = await this.#callRaw(url, { headers: { ...this.#headers } }, failure)
     return await res.blob()
   }
 
@@ -639,7 +705,7 @@ export class WorkerDeckClient {
       headers: {
         ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
         ...(conversation === undefined ? this.#generationHeader(method, path) : { [GENERATION_HEADER]: String(conversation) }),
-        ...this.#options.headers,
+        ...this.#headers,
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
@@ -672,8 +738,6 @@ export { hostAuth } from './host-auth.ts'
 export {
   runTeamMove,
   teamMoveMessage,
-  withdrawTeamInvitation,
-  type TeamInvitation,
   type TeamMoveOutcome,
   type TeamMovePlan,
 } from './team-move.ts'

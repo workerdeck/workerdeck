@@ -83,12 +83,6 @@ pub struct SessionPatch {
     pub status_label: Option<StatusEdit>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum Sharing {
-    Private,
-    Shared,
-}
-
 #[derive(Debug, Clone, PartialEq, Default, uniffi::Record)]
 pub struct AgentPatch {
     #[uniffi(default)]
@@ -97,10 +91,6 @@ pub struct AgentPatch {
     pub lead: Option<TextEdit>,
     #[uniffi(default)]
     pub order: Option<f64>,
-    #[uniffi(default)]
-    pub sharing: Option<Sharing>,
-    #[uniffi(default)]
-    pub cross_owner: Option<bool>,
 }
 
 // `updated_input_json` is the tool input as a JSON object; anything else is dropped.
@@ -220,11 +210,7 @@ pub fn settle_pending_prompt_call(id: String, send: bool, expected_generation: i
 
 #[uniffi::export]
 pub fn update_agent_call(id: String, patch: AgentPatch) -> HttpCall {
-    let sharing = patch.sharing.map(|s| match s {
-        Sharing::Private => wd_native::rest::Sharing::Private,
-        Sharing::Shared => wd_native::rest::Sharing::Shared,
-    });
-    let patch = calls::AgentPatch { name: patch.name, lead: edit(patch.lead), order: patch.order, sharing, cross_owner: patch.cross_owner };
+    let patch = calls::AgentPatch { name: patch.name, lead: edit(patch.lead), order: patch.order };
     calls::update_agent(&id, &patch).into()
 }
 

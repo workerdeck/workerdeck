@@ -32,6 +32,8 @@ import {
   type SessionGoal,
   type SessionInfo,
   type SessionStatus,
+  AGENT_CREATE_TOOL,
+  AGENT_UPDATE_TOOL,
 } from '@workerdeck/protocol'
 import { type AttachmentInput, attachmentContentBlocks } from '../../lib/attachments.ts'
 import { withoutGatewaySecrets } from '../../lib/child-env.ts'
@@ -254,7 +256,7 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
     }
     this.#started = true
     if (this.config.prompt) {
-      this.sendMessage(this.config.prompt)
+      this.sendMessage(this.config.prompt, undefined, this.config.promptAuthor ? { author: this.config.promptAuthor } : undefined)
     }
     this.#runPromise = this.#run()
     return this.#runPromise
@@ -874,7 +876,7 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
       if (this.core.closed) {
         return
       }
-      const body = claudeHistoryEvent(m, this.#addressed)
+      const body = claudeHistoryEvent(m, this.#addressed, this.config.firstAuthor)
       if (body) {
         this.core.emit(body)
       }
@@ -923,14 +925,19 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
   // auto mode's classifier could close on a command the human was about to run. A PreToolUse allow, not a bare
   // allowedTools entry: the SDK warns on every query that a bare entry shadows canUseTool.
   #proposeHooks(hooks: Options['hooks']): Pick<Options, 'hooks'> {
-    if (!this.toolSources.propose) {
+    const sources = this.toolSources
+    const carded = [
+      ...(sources.propose ? [SHELL_PROPOSE_TOOL] : []),
+      ...(sources.agents?.lead ? [AGENT_CREATE_TOOL, AGENT_UPDATE_TOOL] : []),
+    ]
+    if (carded.length === 0) {
       return hooks ? { hooks } : {}
     }
     const allow: HookCallbackMatcher = {
-      matcher: `^mcp__${PEER_MCP_SERVER}__${SHELL_PROPOSE_TOOL}$`,
+      matcher: `^mcp__${PEER_MCP_SERVER}__(${carded.join('|')})$`,
       hooks: [
         async () => ({
-          hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: 'the proposal card is its own approval' },
+          hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: 'the tool raises its own card' },
         }),
       ],
     }

@@ -196,6 +196,13 @@ export const InLinkedWorktree: Story = {
   },
 }
 
+export const TemporaryMember: Story = {
+  args: {
+    variant: 'member',
+    row: makeRow({ id: 'tmp', title: 'Registry flake', agent: { id: 't1', name: 'scout', lead: 'lead1', temporary: true } } as never),
+  },
+}
+
 export const TheList: Story = {
   args: { row: makeRow({ id: 'x', title: 'unused' }) },
   render: (args) => (

@@ -83,12 +83,15 @@ describe('startAcpToolServer', () => {
 type FakeAgent = {
   connection: AcpConnection
   requests: Array<{ method: string; params: any }>
+  notifications: string[]
   ask(params: unknown): Promise<AcpPermissionOutcome>
   update(update: unknown): void
 }
 
 function fakeAgent(): FakeAgent {
   const requests: Array<{ method: string; params: any }> = []
+  const notifications: string[] = []
+  const prompts: Array<(result: unknown) => void> = []
   let onRequest: ((method: string, params: unknown, id: string | number) => Promise<unknown>) | undefined
   let onNotification: ((method: string, params: unknown) => void) | undefined
   let wire = 0
@@ -103,14 +106,21 @@ function fakeAgent(): FakeAgent {
           return { sessionId: 'acp-1' }
         }
         case 'session/prompt': {
-          return new Promise(() => {})
+          return new Promise((resolve) => void prompts.push(resolve))
         }
         default: {
           return {}
         }
       }
     },
-    notify: () => {},
+    notify: (method) => {
+      notifications.push(method)
+      if (method === 'session/cancel') {
+        for (const resolve of prompts.splice(0)) {
+          resolve({ stopReason: 'cancelled' })
+        }
+      }
+    },
     onNotification: (handler) => {
       onNotification = handler
     },
@@ -123,6 +133,7 @@ function fakeAgent(): FakeAgent {
   return {
     connection,
     requests,
+    notifications,
     ask: (params) => onRequest!('session/request_permission', params, ++wire) as Promise<AcpPermissionOutcome>,
     update: (update) => onNotification!('session/update', { sessionId: 'acp-1', update }),
   }
@@ -315,6 +326,52 @@ describe('AcpRunner gateway tools', () => {
       const body = (await result).body
       expect(body.result).toEqual({ content: [{ type: 'text', text: 'the user denied this shell_write: no' }], isError: true })
       expect(writes).toEqual([])
+    } finally {
+      runner.close()
+    }
+  })
+
+  it("a supervisor's stop denies every native card with its own reason and cancels agy exactly once", async () => {
+    const { agent, events, runner } = await started()
+    try {
+      const first = agent.ask({
+        sessionId: 'acp-1',
+        toolCall: { toolCallId: 'n1', name: 'run_command', rawInput: { command: 'rm a' } },
+        options: OPTIONS,
+      })
+      const second = agent.ask({
+        sessionId: 'acp-1',
+        toolCall: { toolCallId: 'n2', name: 'run_command', rawInput: { command: 'rm b' } },
+        options: OPTIONS,
+      })
+      await eventually(() => expect(runner.pendingApprovals).toHaveLength(2))
+      expect(await runner.interruptDenying('denied by supervisor Sentry: stop')).toBe(2)
+      expect(await first).toEqual({ outcome: { outcome: 'cancelled' } })
+      expect(await second).toEqual({ outcome: { outcome: 'cancelled' } })
+      const resolved = events.flatMap((event) => (event.type === 'permission_resolved' ? [event] : []))
+      expect(resolved.map((event) => [event.behavior, event.resolvedBy, event.message])).toEqual([
+        ['deny', 'client', 'denied by supervisor Sentry: stop'],
+        ['deny', 'client', 'denied by supervisor Sentry: stop'],
+      ])
+      expect(agent.notifications.filter((method) => method === 'session/cancel')).toHaveLength(1)
+    } finally {
+      runner.close()
+    }
+  })
+
+  it("a supervisor's stop cancels a gateway shell-write card instead of choosing agy's reject option", async () => {
+    const { agent, runner } = await started()
+    try {
+      const call = { toolCallId: 'w1', name: 'mcp_workerdeck_shell_write', status: 'pending', rawInput: { shellId: 'sh_1', data: 'ls' } }
+      const options = [
+        { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
+        { optionId: 'never', name: 'Never', kind: 'reject_always' },
+      ]
+      const answer = agent.ask({ sessionId: 'acp-1', toolCall: call, options })
+      await eventually(() => expect(runner.pendingApprovals).toHaveLength(1))
+      expect(await runner.interruptDenying('denied by supervisor Sentry: stop')).toBe(1)
+      expect(await answer).toEqual({ outcome: { outcome: 'cancelled' } })
+      expect(agent.notifications.filter((method) => method === 'session/cancel')).toHaveLength(1)
     } finally {
       runner.close()
     }

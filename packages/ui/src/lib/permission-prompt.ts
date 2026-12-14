@@ -1,4 +1,6 @@
-import type { PermissionRequest } from '@workerdeck/protocol'
+import type { AgentCreateProposal, AgentUpdateProposal, PermissionRequest } from '@workerdeck/protocol'
+import { agentCreateProposalOf, agentCreateTitle } from './agent-create.ts'
+import { agentUpdateProposalOf, agentUpdateTitle } from './agent-update.ts'
 import { planFromRequest } from './plan-request.ts'
 import { shellRequestPayload, shellRequestTitle, type ShellRequestPayload } from './shell-request.ts'
 
@@ -14,11 +16,13 @@ export type PermissionChoice = {
 export type PermissionPromptModel = {
   plan?: string
   shell?: ShellRequestPayload
+  agent?: AgentCreateProposal
+  agentUpdate?: AgentUpdateProposal
   heading: string
   question: string
   description?: string
   decisionReason?: string
-  choices: [PermissionChoice, PermissionChoice, PermissionChoice]
+  choices: [PermissionChoice, PermissionChoice, ...PermissionChoice[]]
   denyPlaceholder: string
 }
 
@@ -40,6 +44,36 @@ export function permissionPromptModel(request: PermissionRequestLike): Permissio
         { key: 'stop', button: 'Stop the turn', option: 'No, and stop the turn', danger: true },
       ],
       denyPlaceholder: 'What should change? (optional) - the agent keeps planning and reads this',
+    }
+  }
+  const agent = plan || shell ? undefined : agentCreateProposalOf(request)
+  if (agent) {
+    return {
+      agent,
+      heading: agentCreateTitle(agent),
+      question: 'Create this agent and send it the prompt?',
+      decisionReason: request.decisionReason,
+      choices: [
+        { key: 'allow', button: 'Create', option: 'Yes, create it' },
+        { key: 'deny', button: "Don't create", option: 'No, and tell the lead why' },
+        { key: 'stop', button: "Don't create & stop", option: 'No, and stop the turn', danger: true },
+      ],
+      denyPlaceholder: 'Reason (optional) - the lead reads this',
+    }
+  }
+  const agentUpdate = plan || shell ? undefined : agentUpdateProposalOf(request)
+  if (agentUpdate) {
+    return {
+      agentUpdate,
+      heading: agentUpdateTitle(agentUpdate),
+      question: 'Apply these settings at its next conversation?',
+      description: request.description,
+      decisionReason: request.decisionReason,
+      choices: [
+        { key: 'allow', button: 'Allow', option: 'Yes, change them' },
+        { key: 'deny', button: 'Deny', option: 'No, and tell the lead why' },
+      ],
+      denyPlaceholder: 'Reason (optional) - the lead reads this; nothing changes',
     }
   }
   if (shell?.kind === 'propose') {

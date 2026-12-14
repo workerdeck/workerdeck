@@ -136,15 +136,36 @@ pnpm dev:isolated stop [--name SLUG]
 It opens a VS Code with its own `--user-data-dir` and `--extensions-dir` under `${TMPDIR}/wd-dev-<slug>`, the
 extension loaded from this checkout (`--extensionDevelopmentPath`), and user settings that point Host Mode at
 this checkout (`binaryPath` = `scripts/workerdeck-dev`), its own `stateDir` (seeded with a copy of
-`~/.workerdeck/profiles.json`), an empty config (no relay), `keepAwake: off` and shells on. Host Mode
+`~/.workerdeck/profiles.json`), an empty config, `keepAwake: off` and shells on. Host Mode
 is the only launcher, so **Restart Server** in that window is the restart loop. The slug defaults to the
 checkout's folder name and the port to one derived from it (8800 to 8899), so two worktrees do not collide.
+`WD_DEV_CODE_ARGS` passes extra arguments to that VS Code (`--remote-debugging-port=N` to drive the window over CDP).
 `--build` rebuilds the web dashboard (otherwise only when missing); the extension is rebuilt on every start, which takes about a second.
 
 Not isolated: profiles point at the real engine homes, so transcripts, Claude/Codex history, tokens and rate
 limits are shared, and real turns cost tokens. Git worktrees and `.workerdeck.json` markers are the repo's.
 A workspace `.vscode/settings.json` with `workerdeck.host.*` would beat the isolated user settings; the script
 warns if it finds one.
+
+## Context health
+
+A long session fills its window and then forgets or degrades; auto-compact stays off, so the lead watches it.
+The lead reads every member's `contextUsage.totalTokens` from `peers_list` (absolute tokens, not percentages)
+at each task report or hand-off and at least every half hour while the team works.
+
+| Members | Checkpoint at a natural break | Target | Hard cap |
+| --- | --- | --- | --- |
+| Lead (Claude) | `/dev:wrapup` before ~350k | | |
+| Claude members (Opus, Mythos, Fable) | 250k | under 400k | 600k |
+| Gemini members (Neon) | 200k | under 300k | 500k |
+| Codex members (Astra) | 70% of the window (~180k of 258k) | | 85% |
+
+A checkpoint happens when a task is done, not mid-task: the member commits, writes or updates its handoff in
+`_docs/plans/<TOPIC>-HANDOFF.md` (done, remaining, decisions, API changes, how to bring back anything it had
+running), stops its shells and isolated windows, and says so. The lead then runs `peers_reset` with a
+self-contained prompt pointing at the handoff (a reset is refused while the member has a running shell), or
+with no prompt when the member has nothing queued. At the hard cap the member stops after its current step and
+checkpoints even mid-task. Any member also gets a reset when it switches area, whatever its size.
 
 ## Safe restarts across the fleet
 
@@ -154,8 +175,8 @@ always Tobias's to run by hand; an agent never restarts a gateway.
 **A restart ends every turn and every PTY shell** on that gateway, and Tobias pauses the fleet
 himself first. When he asks the lead agent (WD-Lead) to coordinate it instead, the procedure is:
 
-1. **Inventory.** `peers_list` shows every session on this gateway and, through the relay, the
-   others. `peers_peek` each one that matters: `status` says whether a turn runs, but an idle
+1. **Inventory.** `peers_list` shows every session on this gateway; the decks are asked on their
+   own gateways. `peers_peek` each one that matters: `status` says whether a turn runs, but an idle
    session can still own a long-running shell (a dev server, a build), so read its recent lines.
 2. **Ask to pause.** `peers_send` to each session that is running or owns a shell: say what is
    about to restart and what will die with it, ask it to reach a safe stopping point, write its
@@ -251,14 +272,12 @@ ran from a **VFS entry** rather than from anything the model says, so it does no
 behaving; it fails on both assertions against a runner without the amend.
 `smoke:context-reset [claude|codex|all]` (paid) drives a real engine through the real `ContextResetService`: the agent calls `context_reset`, the reset lands with its reason after the turn, the prompt opens the fresh conversation, the old context is gone, the gateway tools still answer, and an immediate second reset is refused; any change to `context-resets.ts` or a runner's `clearContext` needs it.
 
+`smoke:lead-agents [claude|codex|all]` (paid, own gateway on 8794) drives `agent_create` and `agent_done` on real engines: a lead in bypassPermissions still gets the tool's own card, the temporary member it creates reports with `agent_done`, the lead receives the handoff and the member retires keeping it, and a declined create makes nothing; any change to `lead-agents.ts`, `agent-tools.ts` or a runner's `#proposeAgent` needs it. It does not yet drive `agent_update` or `agent_remove`.
 `smoke:cut [all|claude]` (paid, own gateway on a free port) drives the conversation cut against the real CLI: reply stamps incl. an early interrupt, the REST cut, a typed `/clear` (queued and acked), `context_reset` on a named session, the engine switch at the cut, and the engine store listing every conversation; any change to `conversation-cuts.ts`, `prompt-acks.ts` or a runner's reply stamping needs it.
 `smoke:background [claude|codex|all]` (paid) proves live `tool_output` on both engines and claude's move to the background: the blocked call returns, a queued message is answered while the command still runs, the completion arrives; any change to `tool-output.ts`, `task-output.ts` or the codex delta mapping needs it.
-Four more the list above omits. `smoke:mcp --probe` is **free** - it connects to the real
+Three more the list above omits. `smoke:mcp --probe` is **free** - it connects to the real
 DeepWiki server, asserts the tools come back namespaced, and exits before touching a model;
-without `--probe` it grants those tools to a real session and costs tokens. `smoke:relay` runs one
-relay and two in-process gateways, a claude session on one and a codex session on the other, and
-proves a real model on each engine finds, addresses and answers a `gateway:session` peer; any change to
-the relay wire, `peer-relay.ts` or the peer tool copy needs it. `smoke:restart` spawns
+without `--probe` it grants those tools to a real session and costs tokens. `smoke:restart` spawns
 its **own** gateway on its own port and state dir (never the one you are running) and is the only
 thing that shows a real `claude`/`codex` resume works - `server/test/dormant.test.ts` drives a fake
 engine, so it proves the record and the routes, not the feature. `smoke:attach` costs nothing and

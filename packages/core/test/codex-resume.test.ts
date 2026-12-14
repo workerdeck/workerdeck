@@ -163,6 +163,33 @@ describe('CodexRunner resume backfill', () => {
     ])
   })
 
+  it("replays a person's envelope as its author and gives an unwrapped prompt the first author", async () => {
+    const toby = { name: 'Toby', login: 'toby@example.com' }
+    const ruli = { name: 'Ruli', login: 'ruli@example.com' }
+    const userItem = (id: string, text: string) => ({ id, type: 'userMessage', content: [{ type: 'text', text, text_elements: [] }] })
+    const peer = scriptedPeer()
+    peer.respond('thread/read', () => ({
+      ...THREAD_RESULT,
+      thread: {
+        id: 'thread-1',
+        turns: [
+          { id: 'turn-h1', items: [userItem('item-1', 'start here')] },
+          { id: 'turn-h2', items: [userItem('item-1', withPeerContext('my turn', { author: ruli, attribution: { framing: 'Toby' } }))] },
+        ],
+      },
+      turnsBackwardsCursor: null,
+    }))
+    const runner = new CodexRunner({ cwd: '/tmp', resume: 'prior', firstAuthor: toby, connectFn: peer.connectFn })
+    const events = collect(runner)
+    await runner.start()
+
+    const users = events.filter((e): e is Extract<SessionEvent, { type: 'user_message' }> => e.type === 'user_message')
+    expect(users.map((e) => [e.message.content, e.author])).toEqual([
+      ['start here', toby],
+      ['my turn', ruli],
+    ])
+  })
+
   it('resume with a prompt: history lands before the new turn, once, with disjoint live ids', async () => {
     const peer = scriptedPeer()
     peer.respond('thread/read', () => ({

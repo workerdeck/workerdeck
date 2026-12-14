@@ -53,10 +53,8 @@ export type CliFlags = {
   approvalTimeoutMs?: number | null
   engineSleepAfterMs?: number
   agentSleepAfterMs?: number
-  owner?: string
   effortDefaults?: Record<string, string>
   agentContextReset?: 'on' | 'off' | 'never'
-  agentSharing?: 'private' | 'shared' | 'never'
   stateDir?: string
   parking?: boolean
   web?: boolean
@@ -108,10 +106,8 @@ const VALUED = new Map<string, FlagValue>([
   ['--approval-timeout', (f, v, name) => (f.approvalTimeoutMs = parseDuration(v, name))],
   ['--engine-sleep-after', (f, v, name) => (f.engineSleepAfterMs = parseDuration(v, name) ?? 0)],
   ['--agent-sleep-after', (f, v, name) => (f.agentSleepAfterMs = parseDuration(v, name) ?? 0)],
-  ['--owner', (f, v) => (f.owner = v)],
   ['--effort-default', (f, v, name) => (f.effortDefaults = { ...f.effortDefaults, ...parseEffortDefault(v, name) })],
   ['--agent-context-reset', (f, v, name) => (f.agentContextReset = parseAgentContextReset(v, name))],
-  ['--agent-sharing', (f, v, name) => (f.agentSharing = parseAgentSharing(v, name))],
   ['--state-dir', (f, v) => (f.stateDir = resolve(v))],
   ['--cors-origin', (f, v) => f.corsOrigins.push(v)],
   ['--keep-awake', (f, v, name) => (f.keepAwake = parseKeepAwake(v, name))],
@@ -171,13 +167,6 @@ function parseAgentContextReset(raw: string, source: string): 'on' | 'off' | 'ne
     return raw
   }
   throw new ConfigError(`${source}: expected on, off or never; got: ${raw}`)
-}
-
-function parseAgentSharing(raw: string, source: string): 'private' | 'shared' | 'never' {
-  if (raw === 'private' || raw === 'shared' || raw === 'never') {
-    return raw
-  }
-  throw new ConfigError(`${source}: expected private, shared or never; got: ${raw}`)
 }
 
 function parseShellAgentWrite(value: string, name: string): ShellAgentWriteOption {
@@ -354,6 +343,11 @@ export function resolveInstanceConfig(
   env: NodeJS.ProcessEnv = process.env,
   cwd = process.cwd(),
 ): ResolvedConfig {
+  if ('relay' in loaded.options) {
+    throw new ConfigError(
+      `${loaded.path ?? 'config'}: \`relay\`: the relay was removed in WorkerDeck 5.0; gateways pair directly instead (workerdeck mesh, coming in 5.0). Drop the \`relay\` block`,
+    )
+  }
   const envPort = env.WORKERDECK_PORT ? parsePort(env.WORKERDECK_PORT, 'WORKERDECK_PORT') : undefined
   const port = flags.port ?? envPort ?? loaded.options.port ?? 8787
   const host = flags.host ?? env.WORKERDECK_HOST ?? loaded.options.host ?? '127.0.0.1'
@@ -472,13 +466,6 @@ export function resolveInstanceConfig(
       ...(flags.shellAgentWrite !== undefined ? { agentWrite: flags.shellAgentWrite } : {}),
     }
   }
-  if (loaded.options.relay) {
-    options.relay = {
-      ...loaded.options.relay,
-      key: env.WORKERDECK_RELAY_KEY || loaded.options.relay.key || undefined,
-      log: loaded.options.relay.log ?? ((message) => process.stderr.write(`[workerdeck] ${message}\n`)),
-    }
-  }
   // Flags replace rather than merge: a half-declared profile set is a credential mix-up.
   if (flags.profiles.length) {
     options.profiles = flags.profiles
@@ -492,18 +479,10 @@ export function resolveInstanceConfig(
   if (flags.agentSleepAfterMs !== undefined) {
     options.agentSleepAfterMs = flags.agentSleepAfterMs
   }
-  if (flags.owner !== undefined) {
-    options.owner = flags.owner
-  }
   if (flags.agentContextReset === 'never') {
     options.agentContextReset = false
   } else if (flags.agentContextReset !== undefined) {
     options.agentContextReset = { ...loaded.options.agentContextReset, default: flags.agentContextReset === 'on' }
-  }
-  if (flags.agentSharing === 'never') {
-    options.agentSharing = { ...loaded.options.agentSharing, allowShared: false }
-  } else if (flags.agentSharing !== undefined) {
-    options.agentSharing = { ...loaded.options.agentSharing, default: flags.agentSharing }
   }
   if (flags.effortDefaults) {
     options.effortDefaults = { ...loaded.options.effortDefaults, ...flags.effortDefaults }

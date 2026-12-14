@@ -224,7 +224,7 @@ describe('SessionHandle framing', () => {
 
     latest().accept()
     expect(latest().sent).toEqual([])
-    latest().deliver({ type: 'attached', protocolVersion: 2, session: { conversation: 3 }, replayingFrom: 0 })
+    latest().deliver({ type: 'attached', protocolVersion: 1, session: { conversation: 3 }, replayingFrom: 0 })
     const sent = latest().sent.map((raw) => JSON.parse(raw) as { text: string; generation: number })
     expect(sent.map((frame) => [frame.text, frame.generation])).toEqual([
       ['first', 3],
@@ -236,11 +236,127 @@ describe('SessionHandle framing', () => {
     handle.detach()
   })
 
+  it('pins reaction writes to the attached generation, orders snapshots and drops stale responses after reconnect', async () => {
+    const change = { kind: 'user', id: 'u', emoji: 'heart', present: true } as const
+    const hello = { type: 'attached', session: { conversation: 2 }, presence: { selfKey: 'me', reactions: true } }
+    const frame = { type: 'reactions', conversation: 2, revision: 3, items: [] }
+    const replies: ((value: Response) => void)[] = []
+    const fetchImpl = vi.fn((_url: unknown, _init?: RequestInit) => new Promise<Response>((resolve) => replies.push(resolve)))
+    const client = makeClient(fetchImpl)
+    const handle = client.attach('s1')
+    const seen = vi.fn()
+    handle.on('reactions', seen)
+    settle()
+    latest().accept()
+    latest().deliver({ ...hello, presence: { selfKey: 'me' } })
+    await expect(handle.setReaction(change)).rejects.toThrow('unavailable')
+    expect(fetchImpl).not.toHaveBeenCalled()
+    latest().deliver(hello)
+    client.noteConversation('s1', 3)
+    const write = handle.setReaction(change)
+    expect(fetchImpl.mock.calls[0]).toMatchObject([
+      'http://host/v1/sessions/s1/reactions',
+      { method: 'PUT', headers: { 'x-workerdeck-generation': '2' }, body: JSON.stringify({ ...change, expectedSelfKey: 'me' }) },
+    ])
+    latest().deliver(frame)
+    latest().deliver({ ...frame, revision: 2 })
+    latest().deliver({ ...frame, conversation: 3, revision: 10 })
+    replies[0]!(Response.json({ ...frame, revision: 1 }))
+    await write
+    expect(seen).toHaveBeenCalledExactlyOnceWith(frame)
+    expect(handle.lastSeq).toBe(0)
+    const pending = handle.setReaction(change)
+    latest().drop()
+    expect(handle.reactions).toBeUndefined()
+    handle.reconnectNow()
+    latest().accept()
+    latest().deliver(hello)
+    replies[1]!(Response.json({ ...frame, revision: 4 }))
+    await pending
+    expect(handle.reactions).toBeUndefined()
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+    expect(latest().sent).toEqual([])
+    handle.detach()
+  })
+  it('shows past reactions without enabling writes', async () => {
+    const handle = makeClient().attach('s1', { conversation: 1 })
+    settle()
+    latest().accept()
+    const reactions = { type: 'reactions', conversation: 1, revision: 2, items: [] }
+    latest().deliver({ type: 'attached', session: { conversation: 1 }, presence: { selfKey: 'me', reactions: true }, reactions })
+    latest().deliver({ type: 'event', event: { type: 'session_closed', seq: 1 } })
+    expect(handle.reactions).toEqual(reactions)
+    expect(handle.canReact).toBe(false)
+    await expect(handle.setReaction({ kind: 'user', id: 'u', emoji: 'laugh', present: true })).rejects.toThrow('unavailable')
+    handle.detach()
+  })
+  it('negotiates presence per attach and never replays focus or typing', () => {
+    const handle = makeClient().attach('s1')
+    settle()
+    latest().accept()
+    const hello = { type: 'attached', protocolVersion: 1, session: { conversation: 2 }, replayingFrom: 0 }
+    latest().deliver(hello)
+    handle.setViewing(true)
+    handle.typing(1)
+    expect(latest().sent).toEqual([])
+    latest().deliver({ ...hello, presence: { selfKey: 'me' } })
+    handle.setViewing(true)
+    handle.typing('draft' as unknown as number)
+    handle.typing(4097)
+    handle.typing(-1)
+    handle.typing(0.5)
+    handle.setViewing(1 as unknown as boolean)
+    handle.typing(9)
+    expect(latest().sent.map((raw) => JSON.parse(raw))).toEqual([
+      { type: 'presence', focused: true, generation: 2 },
+      { type: 'typing', length: 9, generation: 2 },
+    ])
+    const frame = { type: 'presence', conversation: 2, viewers: [], typing: [] }
+    const seen = vi.fn()
+    handle.on('presence', seen)
+    latest().deliver({ ...frame, conversation: 1 })
+    latest().deliver(frame)
+    expect(seen).toHaveBeenCalledExactlyOnceWith(frame)
+    expect(handle.lastSeq).toBe(0)
+    latest().drop()
+    expect(handle.presenceKey).toBeUndefined()
+    expect(handle.presence).toBeUndefined()
+    handle.typing(12)
+    handle.setViewing(true)
+    handle.reconnectNow()
+    latest().accept()
+    latest().deliver(hello)
+    expect(latest().sent).toEqual([])
+    handle.detach()
+  })
+
+  it.each(['eviction', 'session_closed', 'failed'])('forgets viewers and ignores late frames after %s', (reason) => {
+    const handle = makeClient().attach('s1')
+    settle()
+    latest().accept()
+    latest().deliver({ type: 'attached', session: { conversation: 1 }, presence: { selfKey: 'me' } })
+    const frame = { type: 'presence', conversation: 1, viewers: [{ key: 'other' }], typing: [] }
+    latest().deliver(frame)
+    expect(handle.presence).toEqual(frame)
+    const ended = vi.fn()
+    handle.on('presenceEnded', ended)
+    latest().deliver(
+      reason === 'eviction'
+        ? { ...frame, ended: true, viewers: [] }
+        : { type: 'event', event: { type: reason === 'failed' ? 'status_changed' : 'session_closed', status: reason, seq: 1 } },
+    )
+    latest().deliver(frame)
+    expect(handle.presence).toBeUndefined()
+    expect(handle.presenceKey).toBeUndefined()
+    expect(ended).toHaveBeenCalledOnce()
+    handle.detach()
+  })
+
   it('sends goal commands stamped with the conversation the socket attached to', () => {
     const handle = makeClient().attach('s1')
     settle()
     latest().accept()
-    latest().deliver({ type: 'attached', protocolVersion: 2, session: { conversation: 2 }, replayingFrom: 0 })
+    latest().deliver({ type: 'attached', protocolVersion: 1, session: { conversation: 2 }, replayingFrom: 0 })
     handle.setGoal({ text: 'ship it', tokenBudget: 100 })
     handle.pauseGoal(true)
     handle.clearGoal()
@@ -304,7 +420,7 @@ describe('SessionHandle prompt acks', () => {
     latest().accept()
     latest().deliver({
       type: 'attached',
-      protocolVersion: 2,
+      protocolVersion: 1,
       session: { conversation: 1 },
       replayingFrom: 0,
     })
@@ -347,7 +463,7 @@ describe('SessionHandle prompt acks', () => {
     latest().drop()
     vi.advanceTimersByTime(500)
     latest().accept()
-    latest().deliver({ type: 'attached', protocolVersion: 2, session: { conversation: 2 }, replayingFrom: 0 })
+    latest().deliver({ type: 'attached', protocolVersion: 1, session: { conversation: 2 }, replayingFrom: 0 })
     const [resent] = latest().sent.map((raw) => JSON.parse(raw) as { generation: number; clientId: string })
     expect(resent).toMatchObject({ generation: 1, clientId: written!.clientId })
     latest().deliver({ type: 'ack', clientId: written!.clientId, notDelivered: true })
@@ -414,7 +530,7 @@ describe('shell input chunking', () => {
     const handle = makeClient().attach('s1')
     settle()
     latest().accept()
-    latest().deliver({ type: 'attached', protocolVersion: 2, session: { conversation: 1 }, replayingFrom: 0 })
+    latest().deliver({ type: 'attached', protocolVersion: 1, session: { conversation: 1 }, replayingFrom: 0 })
     const paste = 'x'.repeat(SHELL_INPUT_MAX * 2 + 10)
     handle.writeShell('sh1', paste)
     const frames = latest().sent.map((raw) => JSON.parse(raw) as { type: string; shellId: string; data: string })
@@ -497,6 +613,25 @@ describe('error mapping', () => {
     await expect(client.readProducedFile('s1', 'f1')).rejects.toThrow('produced file request failed with 404')
     await expect(client.fetchSessionFile('s1', 'a.txt')).rejects.toThrow('GET file failed with 404')
     await expect(client.toolResultImage('s1', 1, 't1', 0)).rejects.toThrow('image part request failed with 404')
+    await expect(client.readAttachment('s1', 'a1')).rejects.toThrow('attachment request failed with 404')
+  })
+})
+
+describe('attachment bytes', () => {
+  it('reads a sent attachment through fetchImpl with the gateway key header', async () => {
+    const calls: { url: string; headers: unknown }[] = []
+    const bytes = new Blob(['png'], { type: 'image/png' })
+    const client = new WorkerDeckClient({
+      baseUrl: 'http://host/v1',
+      WebSocketImpl: SocketImpl,
+      headers: { authorization: 'Bearer k' },
+      fetchImpl: (url, init) => {
+        calls.push({ url: String(url), headers: init?.headers })
+        return Promise.resolve({ ok: true, status: 200, blob: () => Promise.resolve(bytes) } as unknown as Response)
+      },
+    })
+    await expect(client.readAttachment('s1', 'att 1')).resolves.toBe(bytes)
+    expect(calls).toEqual([{ url: 'http://host/v1/sessions/s1/attachments/att%201', headers: { authorization: 'Bearer k' } }])
   })
 })
 
@@ -589,7 +724,7 @@ describe('stable session address', () => {
     settle()
     expect(latest().url).toBe('ws://host/v1/sessions/s1/ws?afterSeq=0&conversation=1')
     latest().accept()
-    latest().deliver({ type: 'attached', session: { id: 's1', conversation: 1, lastSeq: 0 }, replayingFrom: 0, protocolVersion: 2 })
+    latest().deliver({ type: 'attached', session: { id: 's1', conversation: 1, lastSeq: 0 }, replayingFrom: 0, protocolVersion: 1 })
     expect(handle.conversation).toBe(1)
     expect(client.conversationOf('s1')).toBe(3)
     handle.detach()

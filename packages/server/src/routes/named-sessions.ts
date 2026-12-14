@@ -1,8 +1,7 @@
 import type { SessionRunnerConfig } from '@workerdeck/core'
 import {
   errorMessage,
-  isSharing,
-  projectArchiveKey,
+  projectRoot,
   projectSwatch,
   rollFace,
   type AgentConfig,
@@ -12,15 +11,16 @@ import {
   type SessionAgentRequest,
   type SessionInfo,
   type SessionSettings,
-  type Sharing,
   type UpdateAgentRequest,
 } from '@workerdeck/protocol'
 import type { ServerContext } from '../context.ts'
 import { fail } from '../lib/http.ts'
+import { refuseRemovedFields } from '../lib/removed-fields.ts'
 import type { StoredAgent } from '../services/agent-store.ts'
-import { SHARING_OFF, isAgentRefusal, type AgentRefusal, type RemoteJoin, type RetireOutcome } from '../services/agents.ts'
+import { isAgentRefusal, type AgentRefusal, type RetireOutcome } from '../services/agents.ts'
 import type { AuthContext } from '../services/auth.ts'
 import { requestedConfig, type SessionRecord } from '../services/session-records.ts'
+import { announceLeave, announceRemoteMembersLeft, joinRemoteLead } from '../mesh/local.ts'
 import { entryInfo } from './conversations.ts'
 import { vetCreateRequest } from './create-vet.ts'
 
@@ -28,14 +28,20 @@ export type IdentityInput = {
   name?: unknown
   config?: AgentConfig
   lead?: unknown
-  owner?: string
-  sharing?: unknown
-  crossOwner?: boolean
+  temporary?: boolean
 }
 
 export type NamedSession = { agent: StoredAgent; session: SessionInfo }
 
-const REQUESTED_KEYS = ['cwd', 'profile', 'model', 'reasoningEffort', 'permissionMode', 'allowDangerouslySkipPermissions', 'agentContextReset'] as const
+const REQUESTED_KEYS = [
+  'cwd',
+  'profile',
+  'model',
+  'reasoningEffort',
+  'permissionMode',
+  'allowDangerouslySkipPermissions',
+  'agentContextReset',
+] as const
 
 // Record, then index row, then engine start: a team member never runs a turn unnamed (docs/PACKAGES.md, server).
 export async function createNamedSession(
@@ -45,25 +51,19 @@ export async function createNamedSession(
   auth: AuthContext,
 ): Promise<NamedSession> {
   const agents = ctx.agents
-  const profile = typeof request.profile === 'string' ? request.profile : undefined
-  const owner = settledOwner(ctx.owners.resolve(profile, identity.owner))
-  const crossOwner = identity.crossOwner === true
   const draft = settled(
     agents.draft({
       name: identity.name,
       config: { ...configOfRequest(request), ...identity.config },
       lead: identity.lead,
-      owner,
-      sharing: sharingFor(ctx, profile, identity.sharing),
-      crossOwner,
+      temporary: identity.temporary,
     }),
   )
-  const vetted = vetCreateRequest(ctx, request, auth, owner)
+  const vetted = vetCreateRequest(ctx, request, auth)
   if (!vetted.ok) {
     fail(vetted.status, vetted.error)
   }
-  const config = ctx.factory.buildRunnerConfig(vetted.request, { operator: ctx.auth.isOperator(auth), ...(owner === undefined ? {} : { owner }) })
-  const remoteLead = remoteLeadOf(ctx, identity.lead)
+  const config = ctx.factory.buildRunnerConfig(vetted.request, { operator: ctx.auth.isOperator(auth), person: auth.person })
   let agent: StoredAgent | undefined
   let stamped = draft
   try {
@@ -72,17 +72,19 @@ export async function createNamedSession(
       name: draft.name,
       instructionScope: draft.config.instructionScope,
       agent: true,
+      member: draft.lead !== undefined,
+      temporary: draft.temporary === true,
       identity: async (built) => {
         stamped = withAvatar(ctx, draft, built.info())
-        return { agent: stamped, ...(crossOwner ? { crossOwner } : {}), ...(remoteLead ? { remoteLead } : {}) }
+        return { agent: stamped }
       },
       beforeStart: async () => {
-        agent = await createIdentity(ctx, stamped, remoteLead, crossOwner)
+        agent = settled(await ctx.agents.create(stamped))
       },
     })
     const root = runner.info().cwd ? ctx.projects.rootFor(runner.info().cwd) : undefined
     if (root !== undefined) {
-      ctx.projectRegistry.set(projectArchiveKey({ cwd: root }), true)
+      ctx.projectRegistry.set(projectRoot(root), true)
     }
     return { agent: agents.get(runner.id) ?? agent!, session: runner.info() }
   } catch (error) {
@@ -108,13 +110,11 @@ export function requestFromConfig(config: AgentConfig, prompt: string | undefine
 }
 
 export function identityOf(agent: SessionAgentRequest): IdentityInput {
+  refuseRemovedFields(agent)
   return {
     name: agent.name,
     config: stripUndefined({ instructionScope: agent.instructionScope, sleepAfterMs: agent.sleepAfterMs }),
     lead: agent.lead,
-    ...(agent.owner === undefined ? {} : { owner: agent.owner }),
-    sharing: agent.sharing,
-    crossOwner: agent.crossOwner === true,
   }
 }
 
@@ -127,7 +127,12 @@ export async function updateIdentity(ctx: ServerContext, info: SessionInfo, inpu
 
 // Every leaving session is gated and fenced first, then the tombstones land, then each record closes. A close that
 // fails keeps its session gated and fenced (no work, no wake) for the retry or the startup pass to finish.
-export function retireAgent(ctx: ServerContext, id: string, members: 'release' | 'retire', guard?: () => Promise<void>): Promise<RetireOutcome> {
+export function retireAgent(
+  ctx: ServerContext,
+  id: string,
+  members: 'release' | 'retire',
+  guard?: () => Promise<void>,
+): Promise<RetireOutcome> {
   const crew = ctx.agents.members(id).map((member) => member.id)
   return ctx.locks.run([id, ...crew], async () => {
     const agent = ctx.agents.get(id)
@@ -138,7 +143,8 @@ export function retireAgent(ctx: ServerContext, id: string, members: 'release' |
       fail(409, `${agent.name}'s team changed; try again`)
     }
     await guard?.()
-    const leaving = members === 'retire' ? [id, ...crew.filter((member) => !ctx.agents.frozen(member))] : [id]
+    const leaves = (member: string): boolean => members === 'retire' || ctx.agents.get(member)?.temporary === true
+    const leaving = [id, ...crew.filter((member) => !ctx.agents.frozen(member) && leaves(member))]
     for (const gone of leaving) {
       await hold(ctx, gone)
     }
@@ -153,11 +159,14 @@ export function retireAgent(ctx: ServerContext, id: string, members: 'release' |
       leaving.forEach((gone) => release(ctx, gone))
       fail(outcome.status, outcome.error)
     }
+    for (const gone of outcome.retired) {
+      if (gone.lead !== undefined) {
+        announceLeave(ctx, gone.id, gone.lead, gone.leadOp)
+      }
+      announceRemoteMembersLeft(ctx.mesh, gone.id, gone.remoteMembers)
+    }
     const retired = new Set(outcome.retired.map((gone) => gone.id))
     leaving.filter((gone) => !retired.has(gone)).forEach((gone) => release(ctx, gone))
-    for (const gone of outcome.retired) {
-      ctx.teams?.retiring(gone)
-    }
     const failures: unknown[] = []
     for (const gone of outcome.retired) {
       await finishRetired(ctx, gone.id).catch((error: unknown) => failures.push(error))
@@ -239,86 +248,101 @@ export async function reconcileIdentity(ctx: ServerContext, onError: (error: unk
   }
 }
 
-// A startup stamp names an owner in the index for agents from before owners; the record is the authority, so an open
-// record without one takes it, and one that has its own puts it back on the index.
-export async function adoptIndexOwners(ctx: ServerContext, onError: (error: unknown) => void): Promise<void> {
-  for (const agent of ctx.agents.indexed()) {
-    if (agent.owner === undefined || ctx.agents.frozen(agent.id)) {
-      continue
-    }
-    try {
-      await ctx.locks.run([agent.id], async () => {
-        const record = await ctx.records.get(agent.id)
-        if (!record || record.closedAt !== undefined) {
-          return
-        }
-        if (record.owner === undefined) {
-          await writeRecordAuthority(ctx, agent.id, undefined, agent.owner)
-        } else if (record.owner !== agent.owner) {
-          await ctx.agents.patch(agent.id, (stored) => ({ ...stored, owner: record.owner }))
-        }
-      })
-    } catch (error) {
-      onError(error)
-    }
-  }
-}
-
-// The rest of the patch lands first, so a bad name or config never leaves a join the lead accepted and this side dropped.
 export function updateAgent(
   ctx: ServerContext,
   agent: StoredAgent,
   patch: UpdateAgentRequest,
   auth?: AuthContext,
+  guard?: () => Promise<AgentRefusal | null>,
 ): Promise<StoredAgent | AgentRefusal> {
-  return ctx.locks.run([agent.id], () => updateAgentLocked(ctx, agent.id, patch, auth))
+  return ctx.locks.run([agent.id], async () => (await guard?.()) ?? (await updateAgentLocked(ctx, agent.id, patch, auth)))
 }
 
-// The whole patch is validated before anything is written; the record (settings, owner) is written first, then the
-// index. An index write that still refuses leaves the record as the authority and the cache reconciled from it.
-async function updateAgentLocked(ctx: ServerContext, id: string, patch: UpdateAgentRequest, auth?: AuthContext): Promise<StoredAgent | AgentRefusal> {
+// The whole patch is validated before anything is written; the record (settings) is written first, then the
+// index. An index write that refuses (a name taken meanwhile) restores the record's settings; one that throws leaves
+// the record as the authority and the cache reconciled from it.
+async function updateAgentLocked(
+  ctx: ServerContext,
+  id: string,
+  patch: UpdateAgentRequest,
+  auth?: AuthContext,
+): Promise<StoredAgent | AgentRefusal> {
   await syncSettingsCache(ctx, id)
   const current = ctx.agents.get(id)
   if (!current) {
     return { status: 404, error: `no such agent: ${id}` }
   }
-  if (patch.owner !== undefined) {
-    const owner = ctx.owners.resolve(undefined, patch.owner)
-    if (isAgentRefusal(owner)) {
-      return owner
-    }
+  refuseRemovedFields(patch)
+  const own = ctx.mesh?.identity.gatewayId
+  if (typeof patch.lead === 'string' && own !== undefined && patch.lead.startsWith(`${own}:`)) {
+    patch = { ...patch, lead: patch.lead.slice(own.length + 1) }
   }
-  const remoteLead = remoteLeadOf(ctx, patch.lead)
-  const { lead: _lead, ...local } = patch
-  const refused = ctx.agents.previewUpdate(id, remoteLead === undefined ? patch : local)
+  if (typeof patch.lead === 'string' && patch.lead.includes(':')) {
+    const at = patch.lead.indexOf(':')
+    const { lead: _lead, ...rest } = patch
+    const restRefused = Object.keys(rest).length ? ctx.agents.previewUpdate(id, rest) : null
+    if (restRefused) {
+      return restRefused
+    }
+    const joined = await joinRemoteLead(ctx, id, patch.lead.slice(0, at), patch.lead.slice(at + 1))
+    if (isAgentRefusal(joined) || Object.keys(rest).length === 0) {
+      return joined
+    }
+    return await updateAgentLocked(ctx, id, rest, auth)
+  }
+  const leadBefore = current.lead
+  const refused = ctx.agents.previewUpdate(id, patch)
   if (refused) {
     return refused
   }
-  // Against the record too: a startup stamp can give the index an owner the record (the authority) never got.
-  const recordOwner = patch.owner === undefined ? undefined : (await ctx.records.get(id))?.owner
-  const owner = patch.owner !== undefined && (patch.owner !== current.owner || patch.owner !== recordOwner) ? patch.owner : undefined
   let requested: SessionRunnerConfig | undefined
   if (patch.config !== undefined && auth && REQUESTED_KEYS.some((key) => key in patch.config!)) {
-    const vetted = await requestedFrom(ctx, id, current.config, patch.config, auth, owner ?? current.owner, true)
+    const vetted = await requestedFrom(ctx, id, current.config, patch.config, auth, true)
     if (isAgentRefusal(vetted)) {
       return vetted
     }
     requested = vetted
+    const late = ctx.agents.previewUpdate(id, patch)
+    if (late) {
+      return late
+    }
   }
-  await writeRecordAuthority(ctx, id, requested, owner)
+  const previous = requested === undefined ? undefined : await ctx.records.get(id)
+  await writeRequested(ctx, id, requested)
   let outcome: StoredAgent | AgentRefusal
   try {
-    outcome = await patchAgent(ctx, current, patch)
+    outcome = await ctx.agents.update(current.id, patch)
   } catch (error) {
     await syncSettingsCache(ctx, id).catch(() => {})
     throw error
   }
   if (isAgentRefusal(outcome)) {
+    await restoreRequested(ctx, id, previous)
     await syncSettingsCache(ctx, id)
-  } else if (patch.sharing !== undefined) {
-    ctx.teams?.republish()
+  } else if (leadBefore !== undefined && outcome.lead !== leadBefore) {
+    announceLeave(ctx, id, leadBefore, current.leadOp)
   }
   return outcome
+}
+
+// The engine settings `updateAgentLocked` would request for `patch`, vetted the same way, with nothing written.
+export async function previewSettings(
+  ctx: ServerContext,
+  id: string,
+  patch: Record<string, unknown>,
+  auth: AuthContext,
+): Promise<{ before: AgentConfig; after: AgentConfig } | AgentRefusal> {
+  const current = ctx.agents.get(id)
+  if (!current) {
+    return { status: 404, error: `no such agent: ${id}` }
+  }
+  const record = await ctx.records.get(id)
+  const canonical = record?.requested ?? record?.running
+  const vetted = await requestedFrom(ctx, id, current.config, patch, auth, true)
+  if (isAgentRefusal(vetted)) {
+    return vetted
+  }
+  return { before: canonical ? settingsFrom(current.config, canonical) : current.config, after: settingsFrom(current.config, vetted) }
 }
 
 // Shared by `PATCH /agents/:id` and `PATCH /sessions/:id { config }`: the next conversation's settings, vetted as a create
@@ -329,7 +353,6 @@ async function requestedFrom(
   base: AgentConfig,
   patch: Record<string, unknown>,
   auth: AuthContext,
-  owner: string | undefined,
   named: boolean,
 ): Promise<SessionRunnerConfig | AgentRefusal> {
   const record = await ctx.records.get(id)
@@ -349,16 +372,21 @@ async function requestedFrom(
   if (!named && merged.agentContextReset === undefined) {
     delete request.agentContextReset
   }
-  const vetted = vetCreateRequest(ctx, request, auth, owner)
+  const vetted = vetCreateRequest(ctx, request, auth)
   if (!vetted.ok) {
     return { status: vetted.status, error: vetted.error }
   }
-  return requestedConfig(ctx.factory.buildRunnerConfig(vetted.request, { operator: ctx.auth.isOperator(auth), ...(owner ? { owner } : {}) }))
+  return requestedConfig(ctx.factory.buildRunnerConfig(vetted.request, { operator: ctx.auth.isOperator(auth), person: auth.person }))
 }
 
 // `PATCH /sessions/:id { config }`, for every session; a named one goes through its agent's edit. The caller holds the
 // session's lifecycle lock.
-export async function editSettings(ctx: ServerContext, info: SessionInfo, patch: Record<string, unknown>, auth: AuthContext): Promise<SessionSettings> {
+export async function editSettings(
+  ctx: ServerContext,
+  info: SessionInfo,
+  patch: Record<string, unknown>,
+  auth: AuthContext,
+): Promise<SessionSettings> {
   if (ctx.agents.get(info.id)) {
     settled(await updateAgentLocked(ctx, info.id, { config: patch as AgentConfig }, auth))
   } else {
@@ -368,11 +396,11 @@ export async function editSettings(ctx: ServerContext, info: SessionInfo, patch:
     }
     const canonical = record.requested ?? record.running
     const base: AgentConfig = typeof canonical?.agentContextReset === 'boolean' ? { agentContextReset: canonical.agentContextReset } : {}
-    const vetted = await requestedFrom(ctx, info.id, base, patch, auth, record.owner, false)
+    const vetted = await requestedFrom(ctx, info.id, base, patch, auth, false)
     if (isAgentRefusal(vetted)) {
       fail(vetted.status, vetted.error)
     }
-    await writeRecordAuthority(ctx, info.id, vetted, undefined)
+    await writeRequested(ctx, info.id, vetted)
   }
   const latest = await ctx.records.get(info.id)
   return settingsOf(latest?.requested ?? latest?.running)
@@ -383,10 +411,9 @@ export function settingsOf(config: SessionRunnerConfig | undefined): SessionSett
   return typeof config?.agentContextReset === 'boolean' ? { ...shown, agentContextReset: config.agentContextReset } : shown
 }
 
-// The record's own fields: `requested` (what the next conversation starts from) and `owner`, the runtime's copy and the
-// live runner's with it.
-async function writeRecordAuthority(ctx: ServerContext, id: string, settings: SessionRunnerConfig | undefined, owner: string | undefined): Promise<void> {
-  if (settings === undefined && owner === undefined) {
+// The record's `requested`: what the next conversation starts from.
+async function writeRequested(ctx: ServerContext, id: string, settings: SessionRunnerConfig | undefined): Promise<void> {
+  if (settings === undefined) {
     return
   }
   const record = await ctx.records.get(id)
@@ -395,29 +422,25 @@ async function writeRecordAuthority(ctx: ServerContext, id: string, settings: Se
   }
   await ctx.records.transactDurable(id, (latest) => {
     const next: SessionRecord = { ...latest! }
-    if (settings) {
-      next.requested = withSettings(latest!.requested ?? latest!.running, settings)
-    }
-    if (owner !== undefined) {
-      next.owner = owner
-      for (const key of ['requested', 'running'] as const) {
-        if (next[key]) {
-          next[key] = { ...next[key], owner }
-        }
-      }
-      if (latest!.runtime) {
-        next.runtime = { ...latest!.runtime, info: { ...latest!.runtime.info, owner }, config: { ...latest!.runtime.config, owner } }
-      }
+    next.requested = withSettings(latest!.requested ?? latest!.running, settings)
+    return next
+  })
+}
+
+// An index write that refused takes back the settings written just before it, so a refused PATCH changes nothing.
+async function restoreRequested(ctx: ServerContext, id: string, previous: SessionRecord | null | undefined): Promise<void> {
+  if (!previous || previous.closedAt !== undefined) {
+    return
+  }
+  await ctx.records.transactDurable(id, (latest) => {
+    const next: SessionRecord = { ...latest! }
+    if (previous.requested === undefined) {
+      delete next.requested
+    } else {
+      next.requested = previous.requested
     }
     return next
   })
-  if (owner !== undefined) {
-    ctx.registry.get(id)?.setOwner?.(owner)
-    const live = ctx.parking.configOf(id)
-    if (live) {
-      ctx.parking.remember(id, { ...live, owner })
-    }
-  }
 }
 
 // The index keeps a copy of the record's engine settings for readers that cannot wait on a record; this brings it back
@@ -430,8 +453,7 @@ export async function syncSettingsCache(ctx: ServerContext, id: string): Promise
   }
   await ctx.agents.patch(id, (agent) => {
     const config = settingsFrom(agent.config, requested)
-    const owner = record?.owner ?? agent.owner
-    return config === agent.config && owner === agent.owner ? agent : { ...agent, config, ...(owner === undefined ? {} : { owner }) }
+    return config === agent.config ? agent : { ...agent, config }
   })
 }
 
@@ -469,22 +491,6 @@ function withSettings(base: SessionRunnerConfig | undefined, settings: SessionRu
   return next as SessionRunnerConfig
 }
 
-async function patchAgent(ctx: ServerContext, agent: StoredAgent, patch: UpdateAgentRequest): Promise<StoredAgent | AgentRefusal> {
-  const remoteLead = remoteLeadOf(ctx, patch.lead)
-  if (remoteLead === undefined) {
-    return ctx.agents.update(agent.id, patch, {
-      onLeadChanged: (previous) => ctx.teams?.left(agent.id, previous.lead, previous.remoteLead?.op),
-      onJoinCancelled: (lead, op) => ctx.teams?.left(agent.id, lead, op),
-    })
-  }
-  const { lead: _lead, ...rest } = patch
-  const updated = await ctx.agents.update(agent.id, rest)
-  if (isAgentRefusal(updated) || updated.lead === remoteLead) {
-    return updated
-  }
-  return joinRemote(ctx, updated, remoteLead, (joined) => ctx.agents.update(agent.id, { lead: remoteLead }, { joined }))
-}
-
 export function agentInfoOf(ctx: ServerContext, agent: StoredAgent, record: SessionRecord | null): AgentInfo {
   const info = ctx.agents.public(agent)
   const requested = record?.requested ?? record?.running
@@ -517,58 +523,6 @@ export async function pastConversations(ctx: ServerContext, id: string, auth: Au
 
 function withAvatar(ctx: ServerContext, draft: StoredAgent, info: SessionInfo): StoredAgent {
   return { ...draft, face: rollFace(draft.avatarSeed, faceProject(ctx, draft, info)) }
-}
-
-async function createIdentity(ctx: ServerContext, stamped: StoredAgent, remoteLead: string | undefined, crossOwner: boolean): Promise<StoredAgent> {
-  return settled(
-    remoteLead
-      ? await joinRemote(ctx, stamped, remoteLead, (joined) => ctx.agents.create(stamped, joined))
-      : await ctx.agents.create(stamped, undefined, crossOwner),
-  )
-}
-
-export function remoteLeadOf(ctx: ServerContext, lead: unknown): string | undefined {
-  if (typeof lead !== 'string') {
-    return undefined
-  }
-  const id = ctx.agents.localId(lead)
-  return ctx.agents.remoteGateway(id) ? id : undefined
-}
-
-function joinRemote(
-  ctx: ServerContext,
-  mover: StoredAgent,
-  lead: string,
-  commit: (joined: RemoteJoin) => Promise<StoredAgent | AgentRefusal>,
-): Promise<StoredAgent | AgentRefusal> {
-  if (!ctx.teams) {
-    return Promise.resolve({ status: 409, error: 'this gateway is not connected to a relay' })
-  }
-  return ctx.teams.join(mover, lead, commit)
-}
-
-function settledOwner(outcome: { owner: string | undefined } | AgentRefusal): string | undefined {
-  if (isAgentRefusal(outcome)) {
-    fail(outcome.status, outcome.error)
-  }
-  return outcome.owner
-}
-
-// Materialized at create: the request, then the profile's default, then the gateway's. Later default changes never
-// move an agent. A default of shared on a gateway that shares nothing lands as private; a request for it is refused.
-function sharingFor(ctx: ServerContext, profile: string | undefined, requested: unknown): Sharing {
-  const allowed = ctx.options.agentSharing?.allowShared !== false
-  if (requested !== undefined) {
-    if (!isSharing(requested)) {
-      fail(400, "sharing must be 'private' or 'shared'")
-    }
-    if (requested === 'shared' && !allowed) {
-      fail(409, SHARING_OFF)
-    }
-    return requested
-  }
-  const fallback = (profile === undefined ? undefined : ctx.profiles.get(profile)?.defaults?.sharing) ?? ctx.options.agentSharing?.default
-  return fallback === 'shared' && allowed ? 'shared' : 'private'
 }
 
 export function settled<T extends object>(outcome: T | AgentRefusal): T {

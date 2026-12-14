@@ -280,12 +280,11 @@ final class SessionListModel {
   }
 
   // A drop's join or reorder: the mover's lead and place, then each sibling the team renumbering moved.
-  func teamMove(_ item: ListItem, leadAgentId: String, order: Double, siblings: [SiblingMove], crossOwner: Bool) async {
-    let crossing = crossOwner ? true : nil
+  func teamMove(_ item: ListItem, leadAgentId: String, order: Double, siblings: [SiblingMove]) async {
     guard let agentId = item.row.agentId else { return }
     await agentAct(on: item, "Could not move the agent") { client in
       try await client.perform(
-        updateAgentCall(id: agentId, patch: AgentPatch(lead: .set(value: leadAgentId), order: order, crossOwner: crossing)))
+        updateAgentCall(id: agentId, patch: AgentPatch(lead: .set(value: leadAgentId), order: order)))
       for sibling in siblings {
         try await client.perform(updateAgentCall(id: sibling.agentId, patch: AgentPatch(order: sibling.order)))
       }
@@ -423,17 +422,10 @@ final class SessionListModel {
     }
   }
 
-  // The lead's owner when it differs from the row's; the gateway refuses a cross-owner join without `crossOwner`.
-  func crossedOwner(_ item: ListItem, into lead: TeamLead) -> String? {
-    guard let mine = item.row.owner, let theirs = lead.owner, mine != theirs else { return nil }
-    return theirs
-  }
-
-  func join(_ item: ListItem, lead: TeamLead, crossOwner: Bool = false) async {
+  func join(_ item: ListItem, lead: TeamLead) async {
     guard let agentId = item.row.agentId else { return }
-    let crossing = crossOwner ? true : nil
     await agentAct(on: item, "Could not join the team") {
-      try await $0.perform(updateAgentCall(id: agentId, patch: AgentPatch(lead: .set(value: lead.agentId), crossOwner: crossing)))
+      try await $0.perform(updateAgentCall(id: agentId, patch: AgentPatch(lead: .set(value: lead.agentId))))
     }
   }
 
@@ -450,13 +442,6 @@ final class SessionListModel {
       for id in members {
         try await client.perform(updateAgentCall(id: id, patch: AgentPatch(lead: .clear)))
       }
-    }
-  }
-
-  func setSharing(_ item: ListItem, _ sharing: AgentSharing) async {
-    guard let agentId = item.row.agentId else { return }
-    await agentAct(on: item, "Could not change sharing") {
-      try await $0.perform(updateAgentCall(id: agentId, patch: AgentPatch(sharing: sharing == .shared ? .shared : .private)))
     }
   }
 
@@ -535,7 +520,7 @@ final class SessionListModel {
   // Nil while the gateway has not said it runs agents; with none there is nothing to create.
   func agentSeed(for hostId: UUID) -> NewAgentSeed? {
     _ = revision
-    return core.agentSeed(hostId: hostId.uuidString, leadSessionId: nil, profile: nil)
+    return core.agentSeed(hostId: hostId.uuidString, leadSessionId: nil)
   }
 
   // The create form's agent seeding reads the list core directly.

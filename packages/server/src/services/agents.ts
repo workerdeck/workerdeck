@@ -1,10 +1,11 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import {
   AGENT_SLEEP_AFTER_MS_DEFAULT,
   agentRef,
+  EXPOSURES,
   INSTRUCTION_SCOPES,
+  isExposure,
   isInstructionScope,
-  isSharing,
   projectSwatch,
   rollFace,
   type AgentConfig,
@@ -12,51 +13,23 @@ import {
   type InstructionScope,
   type RetiredAgentInfo,
   type SessionInfo,
-  type Sharing,
   type UpdateAgentRequest,
 } from '@workerdeck/protocol'
-import { parseRelayPeerId, type RelayAgentEntry } from '@workerdeck/relay-client'
 import { AGENT_SCHEMA, type AgentStore, type StoredAgent } from './agent-store.ts'
 
 export type AgentServiceOptions = {
   store: AgentStore
   sleepAfterMs?: number
-  // The permission mode the agent's session runs in, or would start in: its config, its live session, its profile.
-  modeOf?: (agent: StoredAgent) => string | undefined
   // The exact model an agent with this config runs; a config is stored with it, never a short name or none.
   modelOf?: (config: AgentConfig) => string | undefined
-  // False when the gateway shares no agent with other owners: stored sharing stays, but nothing is shared.
-  allowShared?: boolean
-  // This gateway's relay name: a lead id qualified with it is local.
-  gateway?: string
   now?: () => number
 }
 
 export type AgentRefusal = { status: number; error: string }
 
-export const SHARING_OFF = 'this gateway shares no agents with other owners'
-
 export type RetireOutcome = { retired: StoredAgent[]; released: StoredAgent[] }
 
-export type RemoteJoin = Required<Pick<StoredAgent, 'lead' | 'remoteLead'>>
-
 export type AgentMutation = (current: StoredAgent) => StoredAgent | AgentRefusal
-
-export type UpdateOptions = {
-  joined?: RemoteJoin
-  // The patch's `owner` was checked by the caller against the owners this gateway knows.
-  onLeadChanged?: (previous: StoredAgent) => void
-  // `lead: null` also cancels a join in progress; its lead's acceptance, if any, is then withdrawn with a leave.
-  onJoinCancelled?: (lead: string, op: string) => void
-}
-
-// `restored`: read back from the store at hydrate, so no request in this process is waiting on it.
-type JoinReservation = { lead: string; name: string; op: string; restored?: boolean }
-
-export type RosterMember = { id: string; name: string }
-
-// Whether a cached, fresh roster of a lead on another gateway lists this member (`TeamLinks` holds the rosters).
-export type RosterCheck = (lead: string, member: string) => boolean
 
 const NAMES = [
   'Atlas',
@@ -113,29 +86,20 @@ const CONFIG_KEYS: readonly (keyof AgentConfig)[] = [
 export class AgentService {
   #store: AgentStore
   #sleepAfterMs: number
-  #allowShared: boolean
-  #modeOf: (agent: StoredAgent) => string | undefined
   #modelOf: (config: AgentConfig) => string | undefined
-  #gateway: string | undefined
   #now: () => number
   #agents = new Map<string, StoredAgent>()
-  #joining = new Map<string, JoinReservation>()
   #retired = new Set<string>()
   #tombstones = new Map<string, StoredAgent>()
   #frozen = new Set<string>()
+  #joining = new Set<string>()
   #queue: Promise<unknown> = Promise.resolve()
   #closed = false
-  #hydrated = false
-  #rosterCheck: RosterCheck = () => false
-  #listeners = new Set<() => void>()
 
   constructor(options: AgentServiceOptions) {
     this.#store = options.store
     this.#sleepAfterMs = options.sleepAfterMs ?? AGENT_SLEEP_AFTER_MS_DEFAULT
-    this.#allowShared = options.allowShared !== false
-    this.#modeOf = options.modeOf ?? ((agent) => agent.config.permissionMode)
     this.#modelOf = options.modelOf ?? ((config) => config.model)
-    this.#gateway = options.gateway
     this.#now = options.now ?? Date.now
   }
 
@@ -143,7 +107,6 @@ export class AgentService {
   async hydrate(): Promise<void> {
     const stored = await this.#store.list()
     this.#frozen = new Set()
-    this.#joining = new Map()
     const agents = new Map<string, StoredAgent>()
     this.#tombstones = new Map()
     for (const agent of stored) {
@@ -157,27 +120,8 @@ export class AgentService {
         continue
       }
       agents.set(agent.id, agent)
-      if (agent.pendingJoin && this.#gateway !== undefined) {
-        this.#joining.set(agent.id, { lead: agent.pendingJoin.lead, name: agent.name, op: agent.pendingJoin.op, restored: true })
-      }
     }
     this.#agents = agents
-    this.#hydrated = true
-  }
-
-  // Until the store is read, this gateway knows no agent, and must not answer another gateway as if it knew them all.
-  hydrated(): boolean {
-    return this.#hydrated
-  }
-
-  useRosters(check: RosterCheck): void {
-    this.#rosterCheck = check
-  }
-
-  // Called after every committed write; `TeamLinks` uses it to send a changed roster without waiting for its timer.
-  onWrite(listener: () => void): () => void {
-    this.#listeners.add(listener)
-    return () => this.#listeners.delete(listener)
   }
 
   frozen(id: string): boolean {
@@ -210,10 +154,11 @@ export class AgentService {
     return {
       id: agent.id,
       name: agent.name,
-      ...(agent.owner === undefined ? {} : { owner: agent.owner }),
       ...(agent.face === undefined ? {} : { face: agent.face }),
       retiredAt: agent.retiredAt ?? agent.updatedAt,
       conversations,
+      ...(agent.temporary ? { temporary: true as const } : {}),
+      ...(agent.handoff === undefined ? {} : { handoff: agent.handoff }),
     }
   }
 
@@ -227,87 +172,12 @@ export class AgentService {
     if (!agent) {
       return info
     }
-    const remote = this.remoteGateway(agent.lead)
-    const leadName = agent.lead === undefined ? undefined : remote ? agent.remoteLead?.name : this.#agents.get(agent.lead)?.name
-    const owner = agent.owner ?? info.owner
-    const ref = agentRef(this.public(agent), { leadName, leadGateway: remote, leads: this.hasMembers(agent.id) })
-    if (!this.#allowShared) {
-      delete ref.shared
-    }
+    const leadName = agent.lead === undefined ? undefined : this.#agents.get(agent.lead)?.name
+    const ref = agentRef(this.public(agent), { leadName, leads: this.hasMembers(agent.id) })
     if ((info.conversation ?? 1) > 1) {
       ref.conversation = info.conversation
     }
-    return { ...info, ...(owner === undefined ? {} : { owner }), agent: ref }
-  }
-
-  // The gateway a lead id names when it is not this one; undefined for a local or absent lead.
-  remoteGateway(lead: string | undefined): string | undefined {
-    const target = lead === undefined ? undefined : parseRelayPeerId(lead)
-    return target && target.gateway !== this.#gateway ? target.gateway : undefined
-  }
-
-  localId(id: string): string {
-    const target = parseRelayPeerId(id)
-    return target && target.gateway === this.#gateway ? target.id : id
-  }
-
-  // A member is published to the relay only when its team spans gateways; the relay's team rule then decides who sees it.
-  spansGateways(agent: StoredAgent): boolean {
-    if (agent.lead === undefined) {
-      return false
-    }
-    if (this.remoteGateway(agent.lead)) {
-      return true
-    }
-    return acceptedRemote(this.#agents.get(agent.lead)).length > 0
-  }
-
-  relayAgent(sessionId: string): RelayAgentEntry | undefined {
-    const agent = this.#agents.get(sessionId)
-    if (!agent || this.#frozen.has(agent.id)) {
-      return undefined
-    }
-    const entry: RelayAgentEntry = { id: agent.id, name: agent.name }
-    if (agent.lead !== undefined) {
-      entry.lead = agent.lead
-    }
-    if (agent.order !== undefined) {
-      entry.order = agent.order
-    }
-    const accepts = acceptedRemote(agent).map((member) => member.agent)
-    if (accepts.length > 0) {
-      entry.accepts = accepts
-    }
-    if (agent.sharing === 'shared' && agent.lead === undefined && this.#allowShared) {
-      entry.shared = true
-    }
-    return entry
-  }
-
-  // Whether this gateway's records allow a remote agent's claims: its id names the gateway it came from, a claim to be a
-  // member of a lead here needs that lead's accepted entry, and a claim to a lead on a third gateway needs that lead's
-  // fresh roster, held here because an agent of this gateway is bound to the same lead.
-  vouches(ref: { id: string; lead?: string }, gateway: string, owner?: string): boolean {
-    if (gateway === this.#gateway || parseRelayPeerId(ref.id)?.gateway !== gateway) {
-      return false
-    }
-    if (ref.lead === undefined) {
-      return true
-    }
-    const lead = parseRelayPeerId(ref.lead)
-    if (!lead) {
-      return false
-    }
-    if (lead.gateway !== this.#gateway) {
-      return this.#rosterCheck(ref.lead, ref.id)
-    }
-    const record = this.#agents.get(lead.id)
-    return (
-      record?.lead === undefined &&
-      acceptedRemote(record).some(
-        (member) => member.agent === ref.id && (member.owner === undefined || owner === undefined || member.owner === owner),
-      )
-    )
+    return { ...info, agent: ref }
   }
 
   instructionScopeFor(sessionId: string | undefined): InstructionScope | undefined {
@@ -319,25 +189,8 @@ export class AgentService {
     return agent ? (agent.config.sleepAfterMs ?? this.#sleepAfterMs) : undefined
   }
 
-  // The lead's members as its roster lists them: local members and accepted remote ones, qualified, ordered by id.
-  rosterMembers(leadId: string): RosterMember[] {
-    const lead = this.#agents.get(leadId)
-    if (!lead || lead.lead !== undefined || this.#gateway === undefined) {
-      return []
-    }
-    const local = this.members(leadId).map((member) => ({ id: `${this.#gateway}:${member.id}`, name: member.name }))
-    const remote = acceptedRemote(lead).map((member) => ({ id: member.agent, name: member.name ?? member.agent }))
-    return [...local, ...remote].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-  }
-
-  rosterDigest(leadId: string): string {
-    return createHash('sha1')
-      .update(JSON.stringify(this.rosterMembers(leadId)))
-      .digest('hex')
-  }
-
   public(agent: StoredAgent): AgentInfo {
-    const { avatarSeed: _seed, schema: _schema, pendingJoin: _pending, roster: _roster, retiredAt: _retired, ...rest } = agent
+    const { avatarSeed: _seed, schema: _schema, retiredAt: _retired, leadOp: _leadOp, handoff: _handoff, ...rest } = agent
     return rest
   }
 
@@ -346,15 +199,7 @@ export class AgentService {
     return model === undefined ? config : { ...config, model }
   }
 
-  draft(input: {
-    id?: string
-    name?: unknown
-    config?: unknown
-    lead?: unknown
-    owner?: string
-    sharing?: Sharing
-    crossOwner?: boolean
-  }): StoredAgent | AgentRefusal {
+  draft(input: { id?: string; name?: unknown; config?: unknown; lead?: unknown; temporary?: boolean }): StoredAgent | AgentRefusal {
     const read = readConfig(input.config)
     if ('error' in read) {
       return read
@@ -379,27 +224,30 @@ export class AgentService {
       avatarSeed: id,
       face: rollFace(id, projectSwatch(config.cwd ?? id)),
       config,
-      ...(input.owner === undefined ? {} : { owner: input.owner }),
-      ...(input.sharing === undefined ? {} : { sharing: input.sharing }),
     }
     if (input.lead !== undefined && input.lead !== null) {
       if (typeof input.lead !== 'string') {
         return { status: 400, error: 'lead must be an agent id' }
       }
-      const leadId = this.localId(input.lead)
-      const refused = this.leadRefusal(agent, leadId, input.crossOwner === true)
+      if (input.lead.includes(':')) {
+        return { status: 409, error: 'create the agent first, then join its team on the paired gateway' }
+      }
+      const refused = this.leadRefusal(agent, input.lead)
       if (refused) {
         return refused
       }
-      // A lead on another gateway is set by the caller once the relay has answered the join.
-      if (!this.remoteGateway(leadId)) {
-        agent.lead = leadId
+      agent.lead = input.lead
+    }
+    if (input.temporary === true) {
+      if (agent.lead === undefined) {
+        return { status: 400, error: 'a temporary agent needs a lead' }
       }
+      agent.temporary = true
     }
     return agent
   }
 
-  create(agent: StoredAgent, joined?: RemoteJoin, crossOwner = false): Promise<StoredAgent | AgentRefusal> {
+  create(agent: StoredAgent): Promise<StoredAgent | AgentRefusal> {
     return this.#transition(async () => {
       if (this.#agents.has(agent.id) || this.#retired.has(agent.id) || this.#tombstones.has(agent.id)) {
         return { status: 409, error: `agent ${agent.id} already exists` }
@@ -409,15 +257,8 @@ export class AgentService {
         return taken
       }
       const next: StoredAgent = { ...agent }
-      if (joined) {
-        if (!this.#holdsJoin(agent.id, joined)) {
-          return { status: 409, error: `${agent.name} is no longer joining that team` }
-        }
-        next.lead = joined.lead
-        next.remoteLead = joined.remoteLead
-        delete next.pendingJoin
-      } else if (next.lead !== undefined) {
-        const refused = this.leadRefusal(next, next.lead, crossOwner)
+      if (next.lead !== undefined) {
+        const refused = this.leadRefusal(next, next.lead)
         if (refused) {
           return refused
         }
@@ -453,14 +294,29 @@ export class AgentService {
       await this.#apply([], gone)
       for (const id of gone) {
         this.#agents.delete(id)
-        this.#joining.delete(id)
       }
-      this.#changed()
     })
   }
 
+  // An agent asking a paired gateway to join a team there: until the answer, it neither joins nor is joined here.
+  reserveJoining(id: string): boolean {
+    if (this.#joining.has(id)) {
+      return false
+    }
+    this.#joining.add(id)
+    return true
+  }
+
+  releaseJoining(id: string): void {
+    this.#joining.delete(id)
+  }
+
+  joining(id: string): boolean {
+    return this.#joining.has(id)
+  }
+
   hasMembers(id: string): boolean {
-    if (acceptedRemote(this.#agents.get(id)).length > 0) {
+    if ((this.#agents.get(id)?.remoteMembers?.length ?? 0) > 0) {
       return true
     }
     for (const agent of this.#agents.values()) {
@@ -475,23 +331,23 @@ export class AgentService {
     return [...this.#agents.values()].filter((agent) => agent.lead === id).sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
   }
 
-  // Teams are one level deep: a lead cannot join a team and a member cannot lead one. A local lead of another owner
-  // needs `crossOwner`, the caller's confirmation; a remote one is the lead's gateway's to accept or refuse.
-  leadRefusal(mover: StoredAgent, leadId: string, crossOwner = false): AgentRefusal | null {
+  // Teams are one level deep: a lead cannot join a team and a member cannot lead one. A qualified lead
+  // (`gatewayId:agentId`) lives on a paired gateway, which answered for it when the join went through.
+  leadRefusal(mover: StoredAgent, leadId: string): AgentRefusal | null {
     if (leadId === mover.id) {
       return { status: 409, error: 'an agent cannot lead its own team' }
     }
-    if ((mover.remoteMembers ?? []).some((member) => member.state === 'unconfirmed')) {
-      return { status: 409, error: `${mover.name} has team members waiting to be confirmed` }
+    if (this.#joining.has(mover.id)) {
+      return { status: 409, error: `${mover.name} is joining a team on a paired gateway; try again in a moment` }
     }
-    if (this.remoteGateway(leadId)) {
-      if (this.hasMembers(mover.id)) {
-        return { status: 409, error: `${mover.name} leads a team; teams are one level deep` }
+    if (leadId.includes(':')) {
+      return this.hasMembers(mover.id) ? { status: 409, error: `${mover.name} leads a team; teams are one level deep` } : null
+    }
+    if (this.#joining.has(leadId)) {
+      return {
+        status: 409,
+        error: `${this.#agents.get(leadId)?.name ?? leadId} is joining a team on a paired gateway; teams are one level deep`,
       }
-      if (this.pendingInvites(mover).length > 0) {
-        return { status: 409, error: `${mover.name} has open team invitations; withdraw them first` }
-      }
-      return null
     }
     const lead = this.#agents.get(leadId)
     if (!lead) {
@@ -500,165 +356,14 @@ export class AgentService {
     if (lead.lead !== undefined) {
       return { status: 409, error: `${lead.name} is a member of a team; teams are one level deep` }
     }
-    if (this.#joining.has(lead.id)) {
-      return { status: 409, error: `${lead.name} is joining a team` }
-    }
     if (this.hasMembers(mover.id)) {
       return { status: 409, error: `${mover.name} leads a team; teams are one level deep` }
-    }
-    if (!crossOwner && lead.owner !== mover.owner) {
-      return {
-        status: 409,
-        error: `${mover.name} belongs to ${mover.owner ?? 'no owner'} and ${lead.name} to ${lead.owner ?? 'no owner'}; confirm a team across owners`,
-      }
-    }
-    if (lead.owner !== mover.owner) {
-      return this.unpromptedRefusal(mover) ?? this.unpromptedRefusal(lead)
     }
     return null
   }
 
-  // A team across owners never holds an agent that runs tools without asking (decision 15).
-  unpromptedRefusal(agent: StoredAgent): AgentRefusal | null {
-    const mode = this.#modeOf(agent)
-    return mode === 'bypassPermissions' || mode === 'dontAsk'
-      ? { status: 409, error: `${agent.name} runs without permission prompts (${mode}); a team across owners needs them` }
-      : null
-  }
-
-  // For records from before owners: each agent without one gets its profile's owner once that resolves, and keeps it.
-  stampOwners(ownerFor: (agent: StoredAgent) => string | undefined): Promise<number> {
-    return this.#transition(async () => {
-      const at = this.#now()
-      const stamped = [...this.#agents.values()].flatMap((agent) => {
-        const owner = agent.owner === undefined && !this.#frozen.has(agent.id) ? ownerFor(agent) : undefined
-        return owner === undefined ? [] : [{ ...agent, owner, schema: AGENT_SCHEMA, updatedAt: at }]
-      })
-      if (stamped.length === 0) {
-        return 0
-      }
-      await this.#apply(stamped, [])
-      for (const agent of stamped) {
-        this.#agents.set(agent.id, agent)
-      }
-      this.#changed()
-      return stamped.length
-    })
-  }
-
-  // A rename, not a transfer: whole teams move together, but an edge to another gateway stored the old owner there.
-  renameOwner(from: string, to: string): Promise<{ renamed: number } | AgentRefusal> {
-    return this.#transition(async () => {
-      const stamped = [...this.#agents.values()].filter((agent) => agent.owner === from)
-      const linked = stamped.filter(
-        (agent) =>
-          agent.remoteLead !== undefined ||
-          (agent.remoteMembers ?? []).length > 0 ||
-          agent.pendingJoin !== undefined ||
-          this.#joining.has(agent.id) ||
-          this.#frozen.has(agent.id),
-      )
-      if (linked.length > 0) {
-        return {
-          status: 409,
-          error: `${linked.map((agent) => agent.name).join(', ')} hold a team edge to another gateway under ${from}; leave those teams first`,
-        }
-      }
-      if (stamped.length === 0) {
-        return { renamed: 0 }
-      }
-      const at = this.#now()
-      const renamed = stamped.map((agent) => ({ ...agent, owner: to, schema: AGENT_SCHEMA, updatedAt: at }))
-      await this.#apply(renamed, [])
-      for (const agent of renamed) {
-        this.#agents.set(agent.id, agent)
-      }
-      this.#changed()
-      return { renamed: renamed.length }
-    })
-  }
-
-  owners(): Array<string | undefined> {
-    return [...this.#agents.values()].map((agent) => agent.owner)
-  }
-
-  // Why an agent's owner cannot move now: every edge it holds was agreed under the owner it has.
-  transferRefusal(agent: StoredAgent): AgentRefusal | null {
-    const edges =
-      agent.lead !== undefined ||
-      this.hasMembers(agent.id) ||
-      (agent.remoteMembers ?? []).length > 0 ||
-      agent.pendingJoin !== undefined ||
-      this.#joining.has(agent.id)
-    return edges ? { status: 409, error: `${agent.name} is in a team or joining one; its owner moves only outside teams` } : null
-  }
-
-  joiningLead(id: string): string | undefined {
-    return this.#joining.get(id)?.lead
-  }
-
-  joiningName(id: string): string | undefined {
-    return this.#joining.get(id)?.name
-  }
-
-  joiningOp(id: string): string | undefined {
-    return this.#joining.get(id)?.op
-  }
-
-  // Joins read back from the store at hydrate: `TeamLinks` asks their leads whether they accepted and commits or drops.
-  restoredJoins(): Array<{ id: string; lead: string; op: string }> {
-    return [...this.#joining].flatMap(([id, join]) => (join.restored ? [{ id, lead: join.lead, op: join.op }] : []))
-  }
-
-  // One slot per agent, written to the store with the agent's record (a draft has none, and a crashed create has no
-  // agent to commit), so a restart cannot open a second join while the lead may have accepted the first.
-  reserveJoin(mover: StoredAgent, lead: string): Promise<{ op: string } | AgentRefusal> {
-    return this.#transition(async () => {
-      if (this.#retired.has(mover.id)) {
-        return { status: 404, error: `no such agent: ${mover.id}` }
-      }
-      if (this.#frozen.has(mover.id)) {
-        return { status: 409, error: `${mover.name} was written by a newer WorkerDeck; this one leaves it as it is` }
-      }
-      if (this.#joining.has(mover.id)) {
-        return { status: 409, error: `${mover.name} is already joining a team` }
-      }
-      const stored = this.#agents.get(mover.id)
-      const current = stored ?? mover
-      const refused = this.leadRefusal(current, lead)
-      if (refused) {
-        return refused
-      }
-      const op = randomUUID()
-      if (stored) {
-        await this.#write({ ...stored, pendingJoin: { op, lead, at: this.#now() } })
-      }
-      this.#joining.set(mover.id, { lead, name: current.name, op })
-      return { op }
-    })
-  }
-
-  releaseJoin(id: string, op: string): Promise<void> {
-    if (this.#joining.get(id)?.op !== op) {
-      return Promise.resolve()
-    }
-    this.#joining.delete(id)
-    return this.#transition(async () => {
-      const current = this.#agents.get(id)
-      if (current?.pendingJoin?.op === op && !this.#frozen.has(id)) {
-        const { pendingJoin: _pending, ...rest } = current
-        await this.#write(rest)
-      }
-    }).catch(() => {})
-  }
-
-  pendingInvites(agent: StoredAgent): NonNullable<StoredAgent['remoteMembers']> {
-    const now = this.#now()
-    return (agent.remoteMembers ?? []).filter((member) => member.state === 'invited' && (member.expiresAt ?? Infinity) > now)
-  }
-
   // The write `update` would make, with no write and no side effect: a caller validates a whole patch before any of it lands.
-  previewUpdate(id: string, patch: UpdateAgentRequest, joined?: RemoteJoin): AgentRefusal | null {
+  previewUpdate(id: string, patch: UpdateAgentRequest): AgentRefusal | null {
     const current = this.#agents.get(id)
     if (!current) {
       return { status: 404, error: `no such agent: ${id}` }
@@ -666,43 +371,15 @@ export class AgentService {
     if (this.#frozen.has(id)) {
       return { status: 409, error: `${current.name} was written by a newer WorkerDeck; this one leaves it as it is` }
     }
-    const outcome = this.#updated(current, patch, joined)
+    const outcome = this.#updated(current, patch)
     return isAgentRefusal(outcome) ? outcome : null
   }
 
-  // A lead on another gateway is only ever written with the relay's answer in hand (`joined`), never from a bare patch.
-  update(id: string, patch: UpdateAgentRequest, options: UpdateOptions = {}): Promise<StoredAgent | AgentRefusal> {
-    let previous: StoredAgent | undefined
-    let cancelled: JoinReservation | undefined
-    const updated = this.patch(id, (agent) => {
-      previous = agent
-      const outcome = this.#updated(agent, patch, options.joined)
-      if (isAgentRefusal(outcome)) {
-        return outcome
-      }
-      cancelled = outcome.cancelled
-      if (cancelled) {
-        this.#joining.delete(id)
-      }
-      return outcome.next
-    })
-    return updated.then((result) => {
-      if (!isAgentRefusal(result) && previous && result.lead !== previous.lead) {
-        options.onLeadChanged?.(previous)
-      }
-      if (!isAgentRefusal(result) && cancelled) {
-        options.onJoinCancelled?.(cancelled.lead, cancelled.op)
-      }
-      return result
-    })
+  update(id: string, patch: UpdateAgentRequest): Promise<StoredAgent | AgentRefusal> {
+    return this.patch(id, (agent) => this.#updated(agent, patch))
   }
 
-  #updated(
-    agent: StoredAgent,
-    patch: UpdateAgentRequest,
-    joined: RemoteJoin | undefined,
-  ): { next: StoredAgent; cancelled?: JoinReservation } | AgentRefusal {
-    let cancelled: JoinReservation | undefined
+  #updated(agent: StoredAgent, patch: UpdateAgentRequest): StoredAgent | AgentRefusal {
     const next: StoredAgent = { ...agent }
     if (patch.name !== undefined) {
       const name = readName(patch.name)
@@ -714,22 +391,6 @@ export class AgentService {
         return taken
       }
       next.name = name
-    }
-    if (patch.owner !== undefined && patch.owner !== agent.owner) {
-      const refused = this.transferRefusal(agent)
-      if (refused) {
-        return refused
-      }
-      next.owner = patch.owner
-    }
-    if (patch.sharing !== undefined) {
-      if (!isSharing(patch.sharing)) {
-        return { status: 400, error: "sharing must be 'private' or 'shared'" }
-      }
-      if (patch.sharing === 'shared' && !this.#allowShared) {
-        return { status: 409, error: SHARING_OFF }
-      }
-      next.sharing = patch.sharing
     }
     if (patch.config !== undefined) {
       if (!isRecord(patch.config)) {
@@ -747,36 +408,37 @@ export class AgentService {
       }
       next.config = this.#withModel(config)
     }
-    if (patch.lead !== undefined && patch.lead !== null && this.#joining.has(agent.id) && joined === undefined) {
-      return { status: 409, error: `${agent.name} is joining a team` }
+    if (patch.temporary !== undefined) {
+      if (patch.temporary !== false) {
+        return { status: 400, error: 'temporary can only be cleared (false), which keeps the agent' }
+      }
+      delete next.temporary
     }
     if (patch.lead === null) {
-      cancelled = this.#joining.get(agent.id)
-      delete next.pendingJoin
       delete next.lead
+      delete next.leadOp
       delete next.remoteLead
+      delete next.temporary
     } else if (patch.lead !== undefined) {
       if (typeof patch.lead !== 'string') {
         return { status: 400, error: 'lead must be an agent id or null' }
       }
-      const leadId = this.localId(patch.lead)
-      if (this.remoteGateway(leadId)) {
-        if (joined?.lead !== leadId || !this.#holdsJoin(agent.id, joined)) {
-          return { status: 409, error: 'a lead on another gateway is joined through the relay' }
-        }
-        if (this.hasMembers(agent.id)) {
-          return { status: 409, error: `${agent.name} leads a team; teams are one level deep` }
-        }
-        next.lead = joined.lead
-        next.remoteLead = joined.remoteLead
-        delete next.pendingJoin
+      const refused = this.leadRefusal(next, patch.lead)
+      if (refused) {
+        return refused
+      }
+      next.lead = patch.lead
+      delete next.leadOp
+      delete next.remoteLead
+    }
+    if (patch.exposure !== undefined) {
+      if (!isExposure(patch.exposure)) {
+        return { status: 400, error: `exposure must be one of ${EXPOSURES.join(', ')}` }
+      }
+      if (patch.exposure === 'off') {
+        delete next.exposure
       } else {
-        const refused = this.leadRefusal(next, leadId, patch.crossOwner === true)
-        if (refused) {
-          return refused
-        }
-        next.lead = leadId
-        delete next.remoteLead
+        next.exposure = patch.exposure
       }
     }
     if (patch.order !== undefined) {
@@ -785,7 +447,7 @@ export class AgentService {
       }
       next.order = patch.order
     }
-    return { next, cancelled }
+    return next
   }
 
   retire(id: string, members: 'release' | 'retire'): Promise<RetireOutcome | AgentRefusal> {
@@ -798,15 +460,14 @@ export class AgentService {
         return { status: 409, error: `${agent.name} was written by a newer WorkerDeck; this one leaves it as it is` }
       }
       const crew = this.members(id).filter((member) => !this.#frozen.has(member.id))
-      const retired = [agent, ...(members === 'retire' ? crew : [])]
+      const leaving = crew.filter((member) => members === 'retire' || member.temporary === true)
+      const retired = [agent, ...leaving]
       const at = this.#now()
-      const released =
-        members === 'release' ? crew.map(({ lead: _lead, remoteLead: _remote, ...rest }) => ({ ...rest, updatedAt: at })) : []
+      const released = crew.filter((member) => !leaving.includes(member)).map(({ lead: _lead, ...rest }) => ({ ...rest, updatedAt: at }))
       const tombstones = retired.map((gone) => tombstoneOf(gone, at))
       await this.#apply([...tombstones, ...released], [])
       for (const gone of retired) {
         this.#agents.delete(gone.id)
-        this.#joining.delete(gone.id)
         this.#retired.add(gone.id)
       }
       for (const tombstone of tombstones) {
@@ -815,20 +476,8 @@ export class AgentService {
       for (const member of released) {
         this.#agents.set(member.id, member)
       }
-      this.#changed()
       return { retired, released }
     })
-  }
-
-  #holdsJoin(id: string, joined: RemoteJoin): boolean {
-    const join = this.#joining.get(id)
-    return join !== undefined && join.lead === joined.lead && join.op === joined.remoteLead.op
-  }
-
-  #changed(): void {
-    for (const listener of this.#listeners) {
-      listener()
-    }
   }
 
   #transition<T>(step: () => T | Promise<T>): Promise<T> {
@@ -846,7 +495,6 @@ export class AgentService {
     const stored: StoredAgent = { ...agent, schema: AGENT_SCHEMA, updatedAt: this.#now() }
     await this.#apply([stored], [])
     this.#agents.set(stored.id, stored)
-    this.#changed()
     return stored
   }
 
@@ -890,12 +538,8 @@ export class AgentService {
 }
 
 function tombstoneOf(agent: StoredAgent, at: number): StoredAgent {
-  const { lead: _lead, remoteLead: _remote, remoteMembers: _members, pendingJoin: _join, roster: _roster, ...rest } = agent
+  const { lead: _lead, leadOp: _leadOp, remoteLead: _far, remoteMembers: _members, ...rest } = agent
   return { ...rest, schema: AGENT_SCHEMA, retiredAt: at, updatedAt: at }
-}
-
-function acceptedRemote(agent: StoredAgent | undefined): NonNullable<StoredAgent['remoteMembers']> {
-  return (agent?.remoteMembers ?? []).filter((member) => member.state === 'accepted')
 }
 
 export function isAgentRefusal(value: unknown): value is AgentRefusal {

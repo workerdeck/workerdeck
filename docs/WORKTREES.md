@@ -32,7 +32,8 @@ agent from a project header uses the primary checkout.
 Web and VS Code roll the worktree list out under every project heading whose sessions are in a Git
 repository: the heading's branch action toggles slim rows (name, branch, status marks; path, full status and
 homes in a tooltip, a refresh on the primary row), and which headings are open is kept in the view config
-(`openWorktrees`). With only the primary checkout, the rollout shows just that row. A chip
+(`openWorktrees`). In VS Code, clicking a row points the Files view and Go to File at the project's
+folder in that worktree; selecting an agent points them at its own worktree again. With only the primary checkout, the rollout shows just that row. A chip
 identifies sessions in a linked worktree. iOS and Android share the project grouping but
 have no worktree inventory or removal UI. The project must sit inside the main worktree Git
 lists; a project outside it, like an unknown project, returns 404.
@@ -97,6 +98,16 @@ stashing anyone's work. The stash stack is shared across the repository's worktr
 To move an agent's home, choose **New conversation** with the new cwd. Changing directory in
 a shell does not move the agent's home. A dormant agent, or one in an archived project, whose home remains in a
 worktree still prevents that worktree from being removed.
+
+## Clean up after merge
+
+The primary checkout stays on `master`: it is what the everyday gateway and the local VS Code
+extension build from, so feature work always goes in a worktree. Once a worktree's work is on
+`master` (or merged into the long-lived branch it feeds), remove the worktree and delete its
+branch at wrapup. Check with `git cherry master <branch>`: no `+` lines means every change is
+already on `master`, even when a rebase or a separate fix landed it under another hash, which
+`--is-ancestor` misses. Each worktree builds its own `node_modules` and Rust `target/`, so
+finished worktrees left behind are what fills the disk.
 
 ## Remove a worktree
 

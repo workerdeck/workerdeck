@@ -1,6 +1,7 @@
-import { errorMessage, type MessageOrigin, type SessionEventBody } from '@workerdeck/protocol'
+import { type ApiMessage, errorMessage, type MessageAuthor, type MessageOrigin, type SessionEventBody } from '@workerdeck/protocol'
 import { randomUUID } from 'node:crypto'
 import { withoutPeerContext } from '../../lib/peers.ts'
+import { replayedAuthor } from '../../lib/authors.ts'
 import { isSyntheticUserText } from '../../lib/normalize.ts'
 import { historyUserText, itemCompleted, producedFileEvent, type ItemSink } from './items.ts'
 import { CodexAgentTracker } from './subagents.ts'
@@ -56,7 +57,7 @@ export function asReplay(body: SessionEventBody): SessionEventBody {
 
 export function codexHistoryEvents(
   turns: readonly AppServerHistoryTurn[],
-  options: { threadId?: string; model?: string } = {},
+  options: { threadId?: string; model?: string; firstAuthor?: MessageAuthor } = {},
 ): SessionEventBody[] {
   const events: SessionEventBody[] = []
   const produced = new Set<string>()
@@ -82,11 +83,11 @@ export function codexHistoryEvents(
       replaying = value
     },
   }
-  replayTurns(sink, turns)
+  replayTurns(sink, turns, options.firstAuthor)
   return events
 }
 
-export function replayTurns(sink: HistorySink, turns: readonly AppServerHistoryTurn[]): void {
+export function replayTurns(sink: HistorySink, turns: readonly AppServerHistoryTurn[], firstAuthor?: MessageAuthor): void {
   for (const turn of turns) {
     if (sink.closed()) {
       return
@@ -99,15 +100,20 @@ export function replayTurns(sink: HistorySink, turns: readonly AppServerHistoryT
           itemCompleted(sink, item, scope)
           continue
         }
-        const { item: bare, origin } = withoutPeerContextItem(item)
-        const text = historyUserText(bare)
+        const restored = withoutPeerContextItem(item)
+        const { origin } = restored
+        const text = historyUserText(restored.item)
         if (text) {
+          const message: ApiMessage = { role: 'user', content: text }
+          const synthetic = isSyntheticUserText(message)
+          const author = synthetic ? undefined : replayedAuthor(message, restored, firstAuthor)
           sink.emit({
             type: 'user_message',
-            message: { role: 'user', content: text },
+            message,
             parentToolUseId: null,
             ...(origin ? { origin } : {}),
-            ...(isSyntheticUserText({ role: 'user', content: text }) ? { synthetic: true } : {}),
+            ...(author ? { author } : {}),
+            ...(synthetic ? { synthetic: true } : {}),
             uuid: `${scope.nonce}:${item.id}`,
           })
         }
@@ -118,11 +124,16 @@ export function replayTurns(sink: HistorySink, turns: readonly AppServerHistoryT
   }
 }
 
-function withoutPeerContextItem(item: AppServerUserMessageItem): { item: AppServerUserMessageItem; origin?: MessageOrigin } {
+function withoutPeerContextItem(item: AppServerUserMessageItem): {
+  item: AppServerUserMessageItem
+  origin?: MessageOrigin
+  author?: MessageAuthor
+} {
   if (!Array.isArray(item.content)) {
     return { item }
   }
   let origin: MessageOrigin | undefined
+  let author: MessageAuthor | undefined
   const content = item.content.map((part) => {
     const candidate = part as { type?: string; text?: unknown } | null
     if (candidate?.type !== 'text' || typeof candidate.text !== 'string') {
@@ -130,7 +141,8 @@ function withoutPeerContextItem(item: AppServerUserMessageItem): { item: AppServ
     }
     const restored = withoutPeerContext(candidate.text)
     origin ??= restored.origin
+    author ??= restored.author
     return { ...candidate, text: restored.text }
   })
-  return { item: { ...item, content }, origin }
+  return { item: { ...item, content }, origin, author }
 }

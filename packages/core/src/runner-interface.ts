@@ -4,6 +4,7 @@ import type {
   GoalInput,
   GoalSetter,
   InstructionScope,
+  MessageAuthor,
   MessageOrigin,
   McpServerStatusInfo,
   McpSignIn,
@@ -24,9 +25,10 @@ import type { ContextResetDirectory } from './lib/context-reset.ts'
 import type { CostLedgerState } from './lib/cost-ledger.ts'
 import type { SessionInstructions } from './lib/instructions.ts'
 import type { LocalCommandResult, LocalShellSource } from './lib/local-command.ts'
-import type { PeerDirectory, PeerMention } from './lib/peers.ts'
+import type { PeerDirectory, PeerMention, PersonAttribution } from './lib/peers.ts'
 import type { ShellAgentWrite, ShellDirectory } from './lib/shells.ts'
 import type { GoalDirectory } from './lib/goal-tool.ts'
+import type { AgentToolDirectory } from './lib/agent-tools.ts'
 
 export type SessionEventListener = (event: SessionEvent) => void
 
@@ -52,8 +54,6 @@ export type EngineRunnerConfig = CreateSessionRequest & {
   // Stamped by the gateway at create time from the principal that asked, and persisted with the record: the shell
   // write tools are offered only to a session an operator created.
   createdByOperator?: boolean
-  // Stamped by the gateway at create time and persisted with the record; an agent's owner overrides it in `decorate`.
-  owner?: string
   // Stamped by the gateway at create time and persisted with the record: where the engine keeps this conversation.
   engineHome?: { claudeConfigDir?: string; codexHome?: string }
   // The title a woken session last showed, ranked below the host's and the engine's, so it never freezes as a rename.
@@ -69,9 +69,22 @@ export type EngineRunnerConfig = CreateSessionRequest & {
   goal?: SessionGoal | null
   // Set by the gateway; its presence is what offers the `goal_*` tools.
   goals?: GoalDirectory
+  // Set by the gateway: the directory behind `agent_create`, `agent_update` and `agent_remove` (offered with `agentCreate`, a
+  // lead an operator created) and `agent_done` (offered with `agentDone`, a temporary member).
+  agentTools?: AgentToolDirectory
+  agentCreate?: boolean
+  // Set by the gateway for a lead an operator listed: its agent cards apply without a person, except bypassPermissions.
+  agentAutoApprove?: boolean
+  // Set by the gateway for an agent its config names a supervisor: offers `peers_interrupt` and `peers_deny`.
+  peerSupervisor?: boolean
+  agentDone?: boolean
   // Host-only: the session's lifetime counts when this conversation began, added to the log's own so
   // `activityCount` and `proseCount` never fall back across a cut.
   counterBase?: CounterBase
+  // Host-only: the person who wrote `prompt`, and the first person to write in this conversation. History replay
+  // stamps the second on a person's unwrapped message, since wrapping starts only once a second person writes.
+  promptAuthor?: MessageAuthor
+  firstAuthor?: MessageAuthor
 }
 
 export type CounterBase = { activity: number; prose: number }
@@ -94,6 +107,9 @@ export type SendMessageOptions = {
   // Gateway-only, never from a client frame: text the gateway wrote to wake the agent (a shell it waited on ended).
   // The echo is a synthetic user message, so it scores no unread and draws no user row.
   synthetic?: boolean
+  // Gateway-only: the person who typed this. `attribution` wraps the model text in their `<from>` envelope.
+  author?: MessageAuthor
+  attribution?: PersonAttribution
 }
 
 export type ClearContextOptions = { agentReason?: string }
@@ -102,9 +118,10 @@ export type InputSnapshot = { revision: string; pending: number; peer: boolean }
 
 export type SleepResult = { ok: true } | { ok: false; reason: string }
 
+// `author` is the gateway's, for the `permission_resolved` event; it never reaches an engine.
 export type PermissionDecision =
-  | { behavior: 'allow'; updatedInput?: Record<string, unknown> }
-  | { behavior: 'deny'; message?: string; interrupt?: boolean }
+  | { behavior: 'allow'; updatedInput?: Record<string, unknown>; author?: MessageAuthor }
+  | { behavior: 'deny'; message?: string; interrupt?: boolean; author?: MessageAuthor }
 
 export interface Runner {
   readonly id: string
@@ -147,6 +164,8 @@ export interface Runner {
   pauseGoal?(paused: boolean, by?: GoalSetter): Promise<SessionGoal>
   resolvePermission(requestId: string, decision: PermissionDecision): boolean
   interrupt(): Promise<void>
+  // Denies every pending approval with the caller's message as one batch, then interrupts once; resolves to the count.
+  interruptDenying?(message: string): Promise<number>
   // Resolves false when the record has no stoppable background task (unknown, settled, or not the engine's to stop).
   stopTask?(toolUseId: string): Promise<boolean>
   // Ctrl+B: the blocking tool call returns at once and the task keeps running. No id backgrounds every foreground task.
@@ -157,8 +176,6 @@ export interface Runner {
   setPermissionMode(mode: PermissionMode): Promise<void>
   setModel(model?: string): Promise<void>
   setEffort?(effort?: string): Promise<void>
-  // An owner rename on the gateway, never a transfer: the session keeps everything else.
-  setOwner?(owner: string | undefined): void
   // Messages the engine took in and has not consumed yet: a conversation cut waits until this is 0.
   pendingInput?(): number
   // False when the engine cannot tell consumed input from queued input; a cut then refuses rather than guess.

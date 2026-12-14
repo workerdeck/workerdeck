@@ -5,6 +5,10 @@ the package map and the dependency rule live there.
 
 ## `packages/protocol`
 
+**Human pictures.** `Person.picture?` is a short content hash. `PresenceFrame.pictureVersion?` invalidates
+picture lookups even for absent people. Both are optional at protocol 1. `personPictureType` checks the raster
+signature on both sides of an upload. The byte limit is `PERSON_PICTURE_MAX` (512 KiB).
+
 wire types (events/commands/REST). One session is **one ordered stream of `SessionEvent`s**, each
 stamped with a monotonic `seq`, plus a small command set (`SessionCommand`); clients attach over
 WebSocket, optionally replaying from a known `seq`, and drive the session with commands. API
@@ -20,10 +24,7 @@ against that worktree, so a subfolder marker keeps its position.
 Two helpers ride along because every client needs them to agree:
 `errorMessage(e, fallback?)` (an `Error`'s message, else the fallback, else `String(e)`) and
 `resolvePosix(target, cwd)` (a file link's normalized absolute path, or nothing for a relative one
-before the cwd is known; the dashboard's file links and the extension's both resolve through it). `chunkShellInput(data)` splits shell input into frames the gateway accepts (`SHELL_INPUT_MAX`, measured in UTF-8 bytes so it never undercounts the gateway's UTF-16 check, never inside a grapheme); `SessionHandle.writeShell` sends one `shell_input` per chunk, which is what lets a large paste reach a shell. iOS's `SessionHandle.chunk` is the same rule. Breaking → bump `PROTOCOL_VERSION`, now **2**: the conversation cut changed what a session id
-addresses (`SessionInfo.conversation`, the `conversation_started` frame, close code
-`CONVERSATION_ENDED_CLOSE_CODE` 4011, the `x-workerdeck-generation` token every mutation must
-carry), so an older client would act on the wrong conversation. **It is locked**: a bump is a real
+before the cwd is known; the dashboard's file links and the extension's both resolve through it). `chunkShellInput(data)` splits shell input into frames the gateway accepts (`SHELL_INPUT_MAX`, measured in UTF-8 bytes so it never undercounts the gateway's UTF-16 check, never inside a grapheme); `SessionHandle.writeShell` sends one `shell_input` per chunk, which is what lets a large paste reach a shell. iOS's `SessionHandle.chunk` is the same rule. Breaking → bump `PROTOCOL_VERSION`, now **1** (reset in 5.0, before the official launch). **It is locked**: a bump is a real
 promise to someone else's build, and the version-mismatch banner (`use-session.ts`, `SessionPanel`,
 iOS's `protocolMismatch`) is what makes it visible. An *additive* field never earns a bump (see
 `proseCount`, `contextUsage`, `project`, `epoch`, sub-agents): bumping for one warns every operator
@@ -376,6 +377,28 @@ declared → built-in → the wire name, and the last step is a floor, never a t
 never derived from the name. It lives here rather than in `ui` because iOS mirrors this package by
 hand and two clients must not disagree about what a tool is called; the full rule set, and why
 `Bash` is deliberately absent from the table, is in `docs/GOTCHAS.md` § Tool titles.
+
+`toolActivity`/`foldActivity` (`activity.ts`) are what an agent is doing right now, in one line: the
+gateway folds them in core's `EventLog` into `SessionInfo.activity` (`{ text, since }`). `since` is
+when the run started, not the current tool, so a timer does not restart per call; every run the engine
+starts itself (a codex goal continuation, which can follow the last turn with no idle between) is
+announced by a `status_changed` with `fresh: true` (`RunnerCore.startRun`), whatever the status read
+before, and that restarts the fold. A late
+`turn_result` never resets it. Only top-level tool calls and prose move it (a sub-agent's would
+flicker between two threads of work). The text is privacy-bounded on purpose, because every list
+row carries it: a file tool shows the basename only, `Bash` always the fixed "Running a command"
+(its description is model-written and routinely quotes the command or a full path), the rest a
+fixed phrase or the bare MCP tool name, clamped to 80 code points. The tables are `Map`s and
+`Object.hasOwn` checks, so a tool named `constructor` or `__proto__` is just a name. It is present
+only while the session is starting, running or awaiting approval; the runner drops it otherwise and
+a parked record never stores it. "Waiting for approval" is not an activity: it comes from
+`pendingPermissionCount`.
+
+**A client cannot rebuild it from a replay alone.** Replay coalesces `status_changed` to the last
+one, so `running@1, Read@2, awaiting_approval@3, running@4` reads "Reading since 1" in core but
+"Thinking since 4" folded from the slice. A client that wants lower latency than the poll seeds its
+fold with `SessionInfo.activity` as of that info's `lastSeq` and applies only events with a higher
+`seq`.
 
 `isAgentRecord`/`subagentLabel` are the sessions list's other half of the sub-agent rule. The
 tracker opens a record for every spawner call *and* for any nested event whose parent it never saw,
@@ -806,36 +829,13 @@ optional `nextRunAt()` so an idle pump need not `list()` to find its next wake-u
 projects the stored `session` block through protocol's `pickCreateSessionRequest` before
 `buildRunnerConfig` sees it: the HTTP door stores a projected block, but a durable adapter can
 hold one written before it did, and the record is the second place a smuggled key can live.
-## `packages/relay-client`
-
-The gateway half of the cross-gateway relay, and the one place its wire format lives: frames and
-codec (`frames.ts`), the diffing publisher and the digest (`registry.ts`), and `connectRelay`
-(`connection.ts`: dial, `hello`, heartbeat by WS ping, jittered reconnect, request correlation,
-inbound `peer.peek`/`peer.send` checked against the ceiling ops and handed to a `RelayHost`).
-**Depends on `protocol` and `ws` only, never on `core` or `server`**: the server implements
-`RelayHost` and composes the result into its `PeerDirectory` (`services/peer-relay.ts`). The wire
-types stay out of `@workerdeck/protocol` on purpose, because relay traffic is server-to-server and
-`protocol` is the client contract; bumping `RELAY_WIRE_VERSION` never touches `PROTOCOL_VERSION`.
-`RelaySessionEntry` carries the full session picture (cwd, project name and root, model, context
-usage, checklist progress, status): exposure is decided by the gateway ceiling, not by trimming
-rows. Invariants in `docs/GOTCHAS.md` §Relay.
-
-## `packages/relay`
-
-The relay server, published with its own `workerdeck-relay` bin and lazily imported by the CLI as
-`workerdeck relay` (same argv). `startRelay` is one `http`/`https` server with a `ws` endpoint (every plain HTTP request
-404s), plus `GET /status` on a unix socket, `<state-dir>/relay.sock` (0600, `status.ts`), which is
-also what refuses a second relay on the same state dir and what `status` reads; `enrollment.ts` keeps `gateways.json` (name to SHA-256 of the key,
-0600, written atomically), `rules.ts` parses `rules.json` and computes `allowedOps`. Both files
-are **watched and reloaded** (`watchFile`, 2 s), so `enroll` and `revoke` take effect on a running
-relay; a revoked gateway is disconnected, an invalid rules file keeps the previous rules and logs.
-The relay enforces its own copy of the guards (16k chars, 12 hops, 10 per minute per session
-pair) in front of the gateways' own. An enrollment names one owner or a set (`enroll --owners`,
-`owners <name> a,b`); every policy decision uses the owners of the two entries, never of the two
-sockets (§Relay in GOTCHAS). State lives in `~/.workerdeck/relay` unless `--state-dir` or
-`WORKERDECK_RELAY_STATE_DIR` says otherwise.
-
 ## `packages/server`
+
+**Profile pictures** (`services/person-pictures.ts`) live under `people.pictureDir` (memory only if omitted).
+The CLI sets it to `pictures/` in the state directory. Each atomic file is named by the SHA-256 of `authorKey`
+and holds the image plus a URL digest for automatic imports. The public person key is a per-process HMAC.
+Only authenticated requests with people enabled can read pictures or change their own.
+A change invalidates every active room so a past author can change their picture without joining the room.
 
 **Project identity** is the operator-only `GET /v1/projects/identity`; New project posts to the
 registry below (`POST /v1/projects`), which writes `.workerdeck.json` (`name`,
@@ -856,8 +856,10 @@ resolves elsewhere is dropped, a gone folder is `missing`, and roots outside the
 Clients turn them into empty headings via `groupRows({ projects })`.
 
 **Project archive** is the operator-only `PUT /v1/projects/archive { root, archived }` (client
-`archiveProject`). The key is `projectArchiveKey(info)`: the project's root, else the cwd of a project-less
-session, so a folder group archives the same way. The route checks no roots and no folder (a deleted project must
+`archiveProject`). `root` is a `ProjectRef.root`: the project's root, else the cwd of a project-less session,
+through `projectRoot`, so a folder group archives the same way. **`ProjectRef { hostId, root }`** is the one project
+identity: `projectRefOf(row)`, `hostProjectRef(entry)`, `SessionGroup.ref` and the heading callbacks carry it, and
+`projectKey(ref)` is the string form the view config stores. The route checks no roots and no folder (a deleted project must
 still restore); the gateway keeps the sorted list in `archived-projects.json` in the state dir (memory without one,
 `projectArchiveStore` in the options) and stamps `SessionInfo.projectArchived: true` in the `withProject` funnel.
 There is no broadcast: clients refresh after the call. Protocol's `splitArchived` keys on that flag alone, so a team
@@ -906,17 +908,18 @@ hang off `routes/profiles.ts` as `/profiles/:name/account{,/connect,/complete}`;
 server option carries `canConnect`, `claudeExecutable`, `codexExecutable`, `codexWaitMs` and a
 `pty` override. Rules in `docs/GOTCHAS.md` §Profile accounts.
 
-**Owners** resolve in `services/owners.ts` (`OwnerService`: profile `owner`, the `owner` server
-option, the relay's sole enrolled owner; `multi()` when more than one is configured). The result is
-stamped on the runner config (durable host-only key `owner`), the session record and a named
-session's index row; nothing re-resolves a stamped owner. A relay-defaulted owner is read (`ownerFor`, `defaultOwner`) but
-never stamped (`forProfile`, `stampOwner`). `routes/owners.ts` is the operator-only
-`POST /owners/rename`, over `AgentService.renameOwner`, `SessionParkManager.renameOwner` and
-`withOwnerRenamed` on each session record under its lifecycle lock with parking wakes fenced (live runner,
-stored config and index row move in the same step), then parking's pass (a rename, so past
-conversations' frozen owner follows; a `to` that already names someone merges the two).
-The record is the owner authority: a startup stamp on the index lands on the record too
-(`adoptIndexOwners`), and a record that already has one puts it back on the index.
+**No owners, no sharing** (5.0, Mesh phase 3 step 1): `owner`, `sharing` and `crossOwner` on a request, and `owner` or
+`defaults.sharing` on a profile, are refused with the reason (`lib/removed-fields.ts`); peers follow scope and
+`teamReaches` only.
+
+**The mesh** (paired gateways) is the `mesh` option: `{ identity, pairs }` (the CLI passes `loadGatewayIdentity` and
+`createFileMeshPairStore` over the state dir, plus `rename` and `publicUrl`). Routes, all operator: `POST /v1/mesh/pair
+{ link }`, `POST /v1/mesh/join` (the far side of pairing, called with the link's key), `GET /v1/mesh/pairs` (no
+secrets, link state), `DELETE /v1/mesh/pairs/:gatewayId`, `GET /v1/mesh/rows` (the cached fan-out as `MeshRow`s),
+`GET|PATCH /v1/gateway { name }`; `GatewayMeta` carries `gatewayId` and `name` for operators. The link is the
+`GET /v1/mesh` upgrade. Methods: `list`, `peek`, `send`, `join`, `leave`, `isMember`, `teamGateways`, `reset`, `goal`, plus the
+`unpair` frame. Remote peers are addressed `gatewayId:sessionId`; `WorkerServer.mesh` and `WorkerServer.peers` expose
+the service and the directory. The rules are in `docs/GOTCHAS.md` § The mesh.
 
 **Agents** (named sessions) live in `services/agents.ts` (`AgentService`: the in-memory identity
 index over an `AgentStore`, keyed by the session id, the decorator, the one-level team rule, name
@@ -929,8 +932,8 @@ creation goes through `vetCreateRequest` and `factory.createRunner` like `POST /
 `docs/GOTCHAS.md` § Named sessions and § Agents and teams.
 
 **Agent context reset** lives in `services/context-resets.ts` (`ContextResetService`, the
-directory behind `context_reset`: one `onRegister` watcher per runner, the pending request, the rate
-limits, and the run at the next idle: the `cut` option the gateway wires to
+directory behind `context_reset`: one `onRegister` watcher per runner, the pending request (no rate
+limits), and the run at the next idle: the `cut` option the gateway wires to
 `ConversationCuts.clearOnIdle`, for every session; clear-then-prompt only where no cut is wired). `buildRunner` stamps `config.contextReset`
 (a transient host-only key) from request, profile default, then the `agentContextReset` option;
 `false` builds no service at all. Rules in `docs/GOTCHAS.md` §Agent context reset.
@@ -1237,7 +1240,14 @@ runner's log (never a wake), `send` through `parking.ensureLive` then `runner.se
 undefined, { origin })`, with a per-pair rate limit, a size cap and a hop chain that a human turn
 resets (watched through `onRegister`). `reset` (`peers_reset`) checks `peerOps(...).reset` and the
 keep-for-human refusals, then schedules on `ContextResetService.requestMember` (the `resets` dep)
-and hands the prompt over as a peer message once the cut ran. On by default; `peers: { enabled: false }` removes the tools
+and hands the prompt over as a peer message once the cut ran. Supervisors (`agentSupervisors`, by
+agent id on both sides, config only) widen `opsBetween` server-side, never `peerOps`: a supervisor
+gets every op on a listed lead and on a member whose `lead` id is listed and still a live local agent, sees pending approval ids
+in `peek` (`approvals`), resets either through the same `requestMember` (reason `reset by supervisor
+<S>`), and owns `interrupt` (preflights the reason's delivery, then the runner's `interruptDenying`, then
+delivers the reason as a peer message; provider targets refused) and `deny` (`resolvePermission`
+with a literal `deny`). The factory stamps `peerSupervisor` (by `agentId`) for the supervisor's own
+tools; every supervised list, peek, send, reset, interrupt and deny logs one line without its text. On by default; `peers: { enabled: false }` removes the tools
 from every session. `createSessionFactory` stamps `peers` into the config in `buildRunner`, the
 one chokepoint, so live and dormant rebuilds get it too, and `session-store.ts` strips it from
 records. Invariants in `docs/GOTCHAS.md` §Peer messaging.
@@ -1266,6 +1276,10 @@ clear it. Invariants in
 `POST /sessions/:id/tasks[/:toolUseId]/background` and the WS `background_task` frame route to `Runner.backgroundTask` (501 when the engine has none, 404 when nothing matched), beside stop-task.
 
 ## `packages/client`
+
+`setPersonPicture(data)` and `clearPersonPicture()` use the current identity. `personPictures({ authors, keys })`
+resolves only the requested author keys and opaque person keys. Pass a returned reference to
+`readPersonPicture(ref)` for an authenticated Blob. A stale revision returns 404.
 
 REST + WS client on platform `fetch`/`WebSocket`; zero runtime deps. Owns
 the WS frame surface, so new frames need `SessionHandle` methods/events here. **Prompts are acked** (`user_message.clientId`, `ack` frame; every protocol 2 gateway acks): `send` stamps
@@ -1324,10 +1338,23 @@ a remote development window the caller runs on the remote box, so "loopback" cor
 *that* machine and its paths are real files there. It is a *sufficient* test, not a complete one:
 a gateway on this machine reached by a LAN or tailnet name fails it, which is what `client.meta()`
 and the gateway's `machineId` are for (`docs/CLIENTS.md` § the extension's file links). `host-url.ts` was extracted because two copies
-already existed (iOS `Host.apiURL`, the extension's port) and a third was coming. `hostAuth` is
-browser-shaped on purpose: a Node host such as the extension sends the key as a header on both
-transports and needs none of it. Should a gateway ever mint short-lived WS tickets, only the body
-of `buildWsUrl` changes and callers do not. Its `buildWsUrl` builds the query through the same
+already existed (iOS `Host.apiURL`, the extension's port) and a third was coming.
+
+The `headers` option on `WorkerDeckClient` applies only to REST. Even in Node, the client passes just a URL to
+the WebSocket constructor. On a keyed gateway, REST can succeed while the session socket never
+opens. Use `hostAuth` with the same API base ending in `/v1` for both transports. This Node example reads the key from the environment.
+
+```ts
+import { WorkerDeckClient, hostAuth } from '@workerdeck/client'
+
+const baseUrl = 'http://127.0.0.1:8787/v1'
+const key = process.env.WORKERDECK_AUTH_KEY ?? ''
+const client = new WorkerDeckClient({ baseUrl, ...hostAuth({ baseUrl, key }) })
+```
+
+`hostAuth` sets the REST bearer header and adds `key` to session and queue socket URLs.
+Keep these URLs out of logs. An empty key leaves both transports unchanged.
+The `buildWsUrl` returned by `hostAuth` builds the query through the same
 `sessionWsUrl` (`src/ws-url.ts`) that `openSocket` uses and only appends the key: it once dropped
 `truncateResults` and `imageRefs`, so every keyed gateway the dashboard added replayed in full.
 Protocol 2 calls: `newConversation(id,
@@ -1349,15 +1376,15 @@ waits in the outbox until the socket's `attached` names one. The client does not
 The conversation lifecycle is session-level only: `/agents` carries identity and team operations,
 and `POST /agents` refuses any field outside `CreateAgentRequest` (400 `unsupported field: ...`).
 `runTeamMove` (`src/team-move.ts`) is the one drop-to-join for every host. It throws only before
-its first change (an unnamed mover is refused there); after that it returns a `TeamMoveOutcome`: `committed` (`yes`, `no`, or `unknown`
-when the join got no answer and may still commit), the invitation it opened across gateways, and siblings whose `order` failed. A
-definite refusal (an HTTP answer below 500) withdraws its own invitation by the invitation's id
-(`withdrawInvitation`, a conditional `DELETE ?invite=`); an unknown join leaves it open (an invite
-that got no answer is reported as `state: 'unknown'` with no id, so nothing is withdrawn), and the
-host offers `withdrawTeamInvitation` as the next action, which a committed join answers with 409.
-Across gateways the invitation carries the mover's owner (`plan.mover.owner`), else the lead's
-gateway expects its own owner and refuses the join; `plan.crossOwner` carries the person's
-confirmation on one gateway. `teamMoveMessage` is the sentence both hosts show.
+its first change (an unnamed mover, or a lead on another configured gateway that has no mesh identity, are refused there).
+A lead on another gateway is always joined through the **mover's** gateway as `gatewayId:agentId`: a host that already
+knows the id (`teamMoveLead`) passes the mover's `hostId` for the lead, and one that passes the lead's own `hostId` has
+`runTeamMove` read that gateway's `meta().gatewayId` first. Whether the two are paired and the link is up is the mover's
+gateway's call, and its refusal comes back as a plain `no`. After that it returns a `TeamMoveOutcome`: `committed`
+(`yes`, `no`, or `unknown` when the mover's own gateway never answered and may still have committed) and the siblings
+whose `order` failed. A **504 is a `no`**: it is the mover's gateway saying the paired gateway never answered the join,
+which it has already withdrawn (`leave`, best effort), so the gateway's one sentence is the whole message.
+`teamMoveMessage` is the sentence both hosts show.
 ## `packages/react`
 
 **Queued messages.** A `user_message` echo with `queued: true` (sent behind a running turn) draws a user item with
@@ -1514,6 +1541,24 @@ record and the detach reason are state, and the invariants around the three fram
   no current conversation there reads as deleted. `conversationReadOnly(readOnly, address)` is true for any past one.
   The reducer keeps its `conversation_reset` case: a standalone runner (no gateway) still clears in place.
 
+## `packages/transcript`
+
+`@workerdeck/transcript` is the stateless render model for agent session transcripts (`src/model.ts`, re-exported from the root entry) plus pure adapters at subpath exports (`@workerdeck/transcript/ai-sdk`, `@workerdeck/transcript/claude-code`). Dependency-free, browser-safe, no React. It is a leaf: it depends on nothing, and `@workerdeck/ui` (`TranscriptView`) depends on it.
+
+Rules you cannot infer from the types:
+
+- **Ids must be stable across renders.** Every `TranscriptItem` carries an `id`. `TranscriptView` preserves row identity per `id` by value (`sameValue`), and the virtualized terminal renderer keys its height cache and expand/collapse state on row identity. Changing an item's `id` between renders forces a redraw and drops disclosure state.
+- **Streaming is re-rendering with updated items.** There is no delta stream or reducer in this package: the host hands `TranscriptView` a fresh `Transcript` (`{ items, live?, prompts? }`) on each update with updated `text` and `streaming: true` (on `message` or `reasoning`) or `live` tail text (on `tool`). While the last item is a streaming assistant message or streaming reasoning block, `TranscriptView` hides the `WorkingRow` because the streaming tail already signals activity.
+- **`parentId` nests sub-agent work.** `items` is a flat list; an item whose `parentId` matches a `tool` item's `id` is absorbed under that tool row. In `TranscriptView`, `notice`, `turn-end` and `file` have no parent slot in the underlying row model, so `parentId` on those three kinds is ignored.
+- **`custom` items are the host escape hatch.** `{ kind: 'custom', id, type, data }` carries host-defined rows without widening the union. `TranscriptView` renders them through `renderCustom[item.type](item)` and allows them to nest via `parentId`; a `custom` item with no matching renderer in `renderCustom` is dropped silently before mapping.
+- **Prompts draw only when `onPrompt` is provided.** `Transcript.prompts` carries pending `approval` and `question` prompts answered via `PromptAnswer` (`option`, `answers`, or `dismiss`). `TranscriptView` renders prompts one at a time under the scroll area only when `onPrompt` is passed; without `onPrompt`, prompts are not drawn.
+- **Ids are unique across the whole transcript, not per kind.** A tool, a message and a custom item may not share an id. `TranscriptView` survives a repeat (the first keeps it, later ones become `id~2`, `id~3`), but a host should never rely on that: a prompt's `toolId` and a child's `parentId` then resolve by position, not by intent. Replace an item by a new object with the same id; never mutate one in place.
+- **Prompt contracts.** An approval has at least one option, and its option ids are unique within it. A question's answers are option labels (free text for an answer the user typed), one array per question in the order of `questions`, an empty array for a question left blank; so labels must be unique within a question. A prompt's id and its option set stay fixed while it is pending: changing them answers a prompt the user did not see.
+- **Adapters skip malformed and unknown entries.** Both are pure and dependency-free. `fromUIMessages` skips `step-start`, unknown part types and unknown tool states. Only `tool-*` and `dynamic-tool` become tools. An `approval-requested` tool yields an `awaiting-approval` item and an approval prompt whose `toolId` matches that item's final id. User files and assistant image `file` parts attach to the first text in the message or an empty message of the same role. Attachments normalize bare `image` to `image/*`. Other assistant files remain `file` items.
+- **Adapter ids reserve a leading `~`.** A tool keeps its source id unless it starts with `~`, in which case the adapter prepends `~t:`. AI SDK message bases use `~m:<messageId>`, Claude record bases use `~c:<uuid>` or `~l:<zero-based line index>` without a UUID. Both adapters escape `%` and `:` in message ids and UUIDs as `%25` and `%3A`. Repeated bases and tool ids get a prefix of `~2:`, `~3:` and so on in input order. Append `:<zero-based index>` for a part or content block, once more for a steering child. Attachment-only messages append `:files` (AI SDK) or `:images` (Claude). Claude system items use the base alone.
+- **Claude result matching spans the input.** `fromClaudeCode` accepts JSONL text or an array of strings or parsed records. It reads identical string inputs once, skips malformed lines, `isMeta: true` text and orphaned results, and pairs the nth `tool_use` with the nth `tool_result` for each raw id regardless of which arrives first. Failed result text goes only in `error`. Images and `toolUseResult.structuredPatch` remain available.
+- **Pass Claude Code sub-agent files together in one array.** Claude Code writes sub-agent runs into separate `.jsonl` files (`isSidechain: true` with an `agentId`). Pass the main session file and any sub-agent files together in one array (`fromClaudeCode([mainJsonl, subagentA, subagentB])`) in any order: the adapter resolves each sub-agent's `agentId` against the spawning `Agent`/`Task` tool's `toolUseResult.agentId` (or explicit `parent_tool_use_id` / unambiguous `parentUuid` chains) to stamp `parentId`. When parallel `Agent`/`Task` calls share one assistant record and a sidechain has no `agentId` or explicit parent tool id, `parentId` stays `undefined` rather than guessing.
+
 ## `packages/ui`
 
 styled layer (Tailwind v4 + `@base-ui/react` + cva): `src/components/ui`
@@ -1568,7 +1613,7 @@ whole session surface - transcript, composer (attachments; `/` for commands, cli
 skills, a skill resolving to a `$name` chip whose serialisation sigil differs from the `/` that
 opened the menu, via the prompt-area's per-suggestion `chipOptions` and `ChipSegment.sigil`, with
 the default prompt's remainder as editable text after it; `skillPrompt`'s fallback is the bare
-`$name`; `@` for files; **`#` for another session it may address**, relay rows included - a pill
+`$name`; `@` for files; **`#` for another session it may address** - a pill
 whose text is `peerMentionSlug(title, id)` (an untitled remote one falls back to the session half
 of its `gateway:session` id), drawn from `usePeerSessions` (`client.listPeers`), which the panel reads itself the way it
 reads host-file search, so no host has to wire it, and which the gateway resolves at send into a
@@ -1624,6 +1669,17 @@ a stray required prop on either would break it silently. A registry also has no 
 sentinel to get wrong: the earlier shape returned `ReactNode | undefined`, where `null`, `false`
 and `''` all render nothing while passing `!== undefined`, so the natural
 `cond ? <Card/> : null` produced an approval nobody could answer.
+**Lead-created agents.** An `agent_create` request (bare or MCP-prefixed) draws
+`TerminalAgentCreatePrompt`, dispatched in `ApprovalPrompts` right after the shell proposal and headed by
+`permissionPromptModel` (`model.agent`, so the scrubber peek says "Create agent <name>?" too). The parsing lives in
+`lib/agent-create.ts`: profile, engine, model and effort on one line, the permission mode in the warning tone for
+`bypassPermissions`/`dontAsk`, the cwd, a temporary marker, and the first prompt folded after 12 lines. There is
+no edit: the proposal is already resolved server-side, so the card only allows or denies. A `temporary` agent
+carries a `temp` chip on `SessionItem`; promoting it ("Keep agent") is a host card action, a
+`PATCH /agents/:id { temporary: false }`, gated on `agent.temporary` because `sessionCardActions` has no entry for it.
+An `agent_update` request draws `TerminalAgentUpdatePrompt` (parsing in `lib/agent-update.ts`, `model.agentUpdate`):
+the target, one before and after row per engine setting (a missing side reads as its default, a mode that never
+asks in the warning tone), an "also" line for the rename, avatar and keep riding the call, and Allow and Deny only.
 The two themes draw the same prompts from **one model each**, never two copies of the rules:
 `permissionPromptModel` (`lib/permission-prompt.ts`) owns the heading, the question line, the
 description and the three choices (a button label for the card, an option sentence for the
@@ -1836,7 +1892,9 @@ frame-level call sharing its row), the rule above. **Both rails are one module**
 (`agent/scrubber-marks.ts`) and draw the same peek (`agent/scrubber-peek.tsx`, a class-and-tone
 skin per theme); they differ only in the `Placement` handed to `clusterMarks` (item fraction for
 the card, measured row geometry for the terminal) and in `rowIndexFor`, which the card omits
-because its rows never fold, so every failed top-level call there is its own outcome. A mark is its row's extent at rail
+because its rows never fold, so every failed top-level call there is its own outcome. With the experience on, the
+lane's `markHue` gives prompt marks their sender's hue and answer marks the session agent's, carried as `Mark.hue` and
+`Cluster.hue` (the loudest member's) to `data-hue` + `--h`; a new `markHue` function rebuilds the marks. A mark is its row's extent at rail
 scale (2px floor), drawn as a solid 2px head with a 25% tail - **except an item that shares its
 row**, which is a 2px tick at `ordinal / count` of the row's measured height
 (`positionInRow`/`RowPosition`, mirrored in `TerminalRows.position(forItem:)`). A row covers a
@@ -2091,10 +2149,7 @@ slides from where the pointer left it. Rules that bite: hit-testing reads layout
 pointer over no row keeps the last answer, so moving the spacer can never flip its own decision
 back; a join leaves the spacer where it was for the same reason. Reordering exists only where an
 order is stored: project heading order and team order; a top-level card never reorders. Escape cancels;
-the click that ends a drag is swallowed. Two owners are a question, not a
-refusal: `crossOwnerDrop(dragged, lead, relays)` (owner from `info.owner`, else the row's relay
-`owner`, `rowOwner`) tells the host to confirm before it moves. A shared top-level agent
-(`AgentRef.shared`) draws a globe after its name; the owner shows only in the name's tooltip. `AgentHeading` is the panel title
+the click that ends a drag is swallowed. `AgentHeading` is the panel title
 for an agent (avatar, name, LEAD or team, `conversation n` from `AgentRef.conversation`, the
 record's current conversation, sent from the second on). A card whose own state is
 `attention` fills with `--row-attention` (a lead never fills for its team: a member that needs a person is always
@@ -2102,7 +2157,7 @@ listed under it) (the warning hue at the
 selection's weight; the VS Code webview mixes the theme's warning colour into the sidebar), so the
 card that asks for an action is the loudest one. A group heading draws no count and no hover icons: its fold chevron sits last on the line in the team caret's
 style and column (20 px, `-mr-0.5`); a project heading keeps its hover actions (`+`, worktrees). A folded group shows no summary text, only a warning
-`CircleAlert` before the chevron when a member needs a person (`groupFoldSummary`'s text is its tooltip). `AgentAvatar` draws the agent's face (`AgentRef.face`) as composited
+`CircleAlert` before the chevron when a member needs a person (`groupFoldSummary`'s text is its tooltip). A folded group (and the closed Earlier fold) still draws the units that need a person, a team by its lead (protocol `foldedRows`, the Team Auto rule list-wide); each goes back into the fold once handled. Rust has `folded_rows`; the native apps do not draw it yet. `AgentAvatar` draws the agent's face (`AgentRef.face`) as composited
 HTML layers over inline SVG art through `faceHtml` (`lib/face-svg.ts`, pure; `faceSvg` draws the same
 face as one SVG, exported from `./format` for hosts that need a file), posed and animated by the row's state (`faceStateOf`); on the agent card it also fills the
 backdrop to context use, which replaces the context ring there. The agent card is 48 px (4 px
@@ -2141,7 +2196,7 @@ out; the dashboard never scopes, so it never sees it.
 A rename and a team move draw at once (`useHeldEdits`, `lib/held-edits.ts`): the browser holds the edited
 fields over the incoming `rows` until the list shows them, the row is gone, or 15 s pass, so a host's
 callback stays fire-and-forget and a failure surfaces as the host's own error plus a revert. A move holds
-only when it stays on one gateway and one owner, because a cross-owner confirmation can still refuse it.
+only when it stays on one gateway.
 **New conversation** in a card menu has
 two gates: the row must be live (`clearContextOffered`) and cuttable
 now (`newConversationGate`). It is the one cut entry on a card: there is no separate Clear context. Hosts run it through `startNewConversation` with `useDiscardConfirmation` (or their own modal), which turns
@@ -2149,9 +2204,13 @@ an `unconfirmed_input` refusal into a confirmed `discardAndCut` and asks again o
 `SessionPanel`'s typed `/clear` stays a socket command (it queues for idle); a refusal there is plain protocol-error
 text, never inferred into a REST cut, because a `protocol_error` frame names no command and a guess could cut a
 later conversation.
-Which state-dependent items a card menu offers (goal, new conversation, sleep, team, sharing, avatar) is one
+Which state-dependent items a card menu offers (goal, new conversation, sleep, team, avatar, exposure) is one
 protocol rule, `sessionCardActions(info, hasLeads)`; the web `SessionCardMenu` and VS Code's `sessionActions` add
 their own surface items around it and never re-derive a condition.
+**Exposure** (`AgentInfo.exposure`, `off | peek | full`, absent means off; `AgentRef.exposure` carries it only when
+set) says how far an agent reaches across paired gateways. Only agents carry it (scoped callers never reach
+`/agents`). Clients ask before `full` on a `bypassPermissions` or `dontAsk` agent (`exposureNeedsConfirm`); the
+gateway does not. Inside one gateway it changes nothing.
 **Sleep** in a card menu is gated by `canSleep`: the row's
 `capabilities.engineSleep` is true, and the session is `idle` and not already asleep. It is a REST
 call (`sleepSession`), so it needs no borrowed socket. An asleep card
@@ -2341,6 +2400,143 @@ cursor-addressed screen under the writer - and resets the screen before writing 
   once the session has no current conversation, and Transcript unavailable) with Go to current (the current conversation's n) when the host passes `onGoToCurrent`. Conversation row strings live in `lib/conversations.ts`
   (`@workerdeck/ui/format`), shared with VS Code.
 
+**`TranscriptView` is the stateless renderer**: it takes a `@workerdeck/transcript` `Transcript` on every render and
+draws it with the same rows `Transcript` draws, composing `TranscriptRows` directly (no `TranscriptState`, no replay
+hold, no recap). `lib/transcript-model.ts` maps each model item onto a reducer `TranscriptItem`, so the block folding,
+height estimates, scrubber and sticky prompt apply unchanged. The rules that are not readable off the types:
+
+- **A row is kept by value.** Hosts and adapters hand over fresh objects per render, and a row re-draws only when its
+  item is a different object, so `modelRows` reuses the previous row object while the model item is unchanged by value
+  (`sameValue`, depth-capped so a cyclic `input` reads as changed instead of recursing).
+- **Host drawing goes through one context**, `terminal/host-render.tsx`: `TerminalItemView` asks it before its own
+  switch (custom items, and the `turn-end` and `file` rows, which must not print a duration, cost or size the model
+  did not give), and `ToolRow` asks it for a title, summary, note and body. No provider means no change, which is how
+  WorkerDeck's own path stays as it was. The view reads its sources through a ref so the context value changes only
+  with `tools`, `renderCustom` or `fileUrl`; hosts must keep those three stable (module constants or memos) or every
+  visible row re-draws per render.
+- **Tool registry precedence**: `title` is registry, then the item's own `title`, then protocol's built-in table, then
+  the name. `summary` is registry, then the todo summary, then `inputSummary` (`key: value` pairs for an input the
+  built-in preview has no primary argument for), then `toolInputPreview`. A tool with a `body` never folds into a run
+  (`terminalBlocks`'s `alone`), because a folded body is a hidden one.
+- **Statuses the reducer does not have** ride the row's note: `pending` reads `queued`, `awaiting-approval` and
+  `denied` by name, a host-truncated output as `output truncated` (with `totalChars` when given), and an ended call
+  with both `at` and `endedAt` leads with how long it took. Both waiting states map to the reducer's `running`. A
+  `warning` notice is drawn by the view in yellow, since the reducer knows only `info` and `error`.
+- **A custom item maps to an empty assistant row** that the host renderer replaces whole, because that kind can nest
+  under a sub-agent; a custom type with no renderer is dropped before mapping. `notice`, `turn-end` and `file` have
+  no parent in the reducer's types, so a `parentId` on them is ignored. An assistant message with an `author` or
+  `attachments` is drawn by the view too (name line, text, media), since the reducer's assistant row has neither.
+- **Ids are made unique and nesting is flattened in the mapping.** A repeated id keeps its first item and suffixes
+  later ones (`~2`, `~3`), so no row key, source or cached row is shared; a child's `parentId` means the nearest tool
+  with that id before it, and a prompt's `toolId` the call still awaiting approval (`promptTool`). `terminalBlocks`
+  nests only under a top-level call, so a deeper descendant is re-parented to its top-level ancestor and a parent that
+  is no tool here (or a cycle) is dropped. A `TaskRow` whose task has a host drawing takes the registry title and
+  summary and, opened, ends with the task's own `ToolRow` (output, images, body); without a drawing it is unchanged.
+- **Every address is untrusted** and passes `lib/url-policy.ts` at the sink, not at the caller: `safeLinkUrl` (http(s),
+  blob, page-relative) in `FileRow` and the view's file and attachment links, `safeImageUrl` (those plus
+  `data:image/`) in `TerminalImageBox`, the attachment opener and `ImageViewerProvider`. An address is resolved through
+  `URL` against the real `document.baseURI` and the **resolved href** is what gets written, so `java\nscript:` is read
+  as what a browser makes of it and what was judged is what loads. `https:host/x` and `https:/host/x` are refused
+  outright: against an https base they are a path, against an http one another host. `remoteHost` judges the resolved
+  origin against `location.origin`, so protocol-relative addresses and relative ones under a foreign `<base>` count as
+  remote; without a document (tests, SSR) every absolute http(s) address is remote and a relative one stays as written.
+  A user attachment's name opening a remote image on click is intended: the click is the consent. The view draws tool images itself from
+  `ToolDrawing.images`, keyed by address (a replaced image is a new box), and an http(s) one is a host-name
+  placeholder unless `remoteImages` is set; the `result.images` refs it still maps exist only for the height estimate.
+- **`body: null` means no output at all**: no text, images or live tail.
+- **`sameValue` is by value for plain records and arrays only**; a Date, Map or class instance is equal only to
+  itself. `safeJson` (format.ts) backs `toolInputPreview` and `inputSummary`, so a BigInt or a cycle in a tool input
+  cannot throw in a row or in the height estimate.
+- **The working row follows the visible tail**: streaming reasoning hides it only when reasoning is shown.
+- **Prompts draw only with `onPrompt`**, one at a time under the scroll area. Esc or "Chat about this" on a question
+  answers `{ kind: 'dismiss' }`; an approval has no dismissal, only its options, and shows the gated tool's whole
+  input behind a disclosure. `QuestionForm`'s `tabEscapes` lets Tab leave at either end; the product's own question
+  prompt keeps trapping it.
+- **`PromptInput` drops a repeated Enter**: the Enter that opened a note field is still held, and its repeats would
+  send the note empty.
+- **`Choices` ignores a repeated activation key** (`lib/choice-keys.ts`, every prompt in the product included): the
+  list focuses its first option on mount, so a digit, Enter or Space held from the previous prompt would otherwise
+  answer the next one. Arrow keys still repeat; a digit with Ctrl, Meta, Alt, Shift or during composition is not a choice, and an Enter
+  or Space so modified is swallowed, or the focused button would take it as a press.
+- **The lane speaks the model**: `TranscriptViewLane` gets `TranscriptViewRow`s (the model items a row draws), never
+  the internal blocks.
+
+**The experience layer is opt-in (`SessionPanel experience`, `components/agent/experience.tsx`).** Off, the panel
+draws exactly as before; `packages/web` and `apps/embedded` do not pass it, the VS Code panel does (setting
+`workerdeck.transcript.experience`). On, the panel stamps `data-experience` on its root, which scopes every style
+of the layer (`styles/terminal.css` § Experience), and wires:
+
+- **A speaker lane** through `TranscriptLane` (`render`, `heading`, `footer`, `band`): a 28px face where the
+  speaker changes, a name line over the turn, the "Approved by" footer under a tool row, and a band hue for a
+  person's prompt (`data-band` and `--h` on `.term-lane-row` and on the pinned head, so the pinned copy keeps the
+  tint). The lane is off inside a sub-agent frame.
+- **`SpeakerProvider`** (`terminal/peer-names.tsx`): with `headings` the rows leave out what the heading says: the
+  inline author on a user row, the `allowed by` note on a tool row, the peer glyph row. A peer send then draws its
+  own "Self to Target" line and the lane skips its heading; the row after it gets the plain heading back. A leading
+  "Name: " signature on peer text is dropped. `Transcript keepAuthors` keeps your own authorship on the items, so
+  your turns and approvals are named too ("You").
+- **Identity is one hue** (`lib/identity-hue.ts`): `personHue(author)` hashes `authorKey` onto a fixed list;
+  `agentHue(info)` is the face's head swatch (the backdrop under a steel head), so a name agrees with the face
+  beside it. Lightness and chroma are the theme's (`--xp-l`, `--xp-c`), never the identity's. A host with High
+  Contrast themes sets its own values (the VS Code webview does, in `webview/styles.css`).
+- **A person's face** fills the rounded `.xp-tile` or falls back to the initial in their hue. `PanelPictures`
+  batches visible authors, approvers and reaction keys and refreshes on the picture version from `usePresence`.
+  This keeps past rows current without rewriting the transcript. `ViewerPictureProvider` supplies the sidebar
+  client by host. Each client shares a blob URL per person and revision until its last face unmounts. An agent's face is
+  the product `AgentAvatar`, drawn idle in the lane; only the live bar's face shows the live pose.
+- **The approval card**: `ApprovalPrompts card` washes the prompt yellow and colours its rules;
+  `TerminalPermissionPrompt card` replaces the title with "Approval needed · asked Ns ago" over `Name(subject)` and
+  the description. `askedAt` is the tool call's own event `ts`. Plan and shell prompts keep their titles. The
+  choices, keys and deny note are the product's, unchanged.
+- **Fresh approvals** (`useFreshApprovals`): an approval is fresh only when its `permission_resolved` arrived live,
+  past the attach frame's `lastSeq` (`lib/live-watch.ts`, the same boundary the live bar folds on), so a first
+  attach, a warm cache and a reconnect replay never produce one. Only a fresh allow flashes and throws confetti,
+  once; a denial never does. Reduced motion gets neither: `lib/reduced-motion.ts` reads the OS media query and the
+  `vscode-reduce-motion` body class (`workbench.reduceMotion` reaches a webview only as that class). The footer
+  names every answered call of a row, a Task's own call and its children included (`answeredCalls`).
+- **The live bar** replaces the transcript's working row (`Transcript workingRow={false}`): face, name, activity
+  and timer from `agentStatus` (`lib/agent-status.ts`), the one status the agents list reads too. The panel passes
+  its own readings as `live`: its transcript status, its pending approvals, and the activity from `useLiveActivity`,
+  which seeds from the `attached` frame itself, in the handle's listener and not after a render, and folds only
+  events after its `lastSeq` (replay coalesces status changes, so it is never folded alone). Before the first frame
+  it is `undefined` and `agentStatus` reads the info's activity; after it, a fold that holds none is `null`, so a
+  stale `info.activity` never comes back. With `experience` off the panel hands these hooks no handle: no
+  subscription, no extra render. The bar draws nothing while idle. Its `right` slot and
+  the lane's `footer` are the seams presence and reactions build on.
+- **Presence** (`components/agent/Presence.tsx`, the pure rules in `presence-view.ts`): the panel calls
+  `usePresence(handle, presenceFocused)` once and draws from its result, nothing else reads the handle. The live
+  bar's `right` slot gets `LivePresence` only when somebody other than this viewer is here (`hasCompany`): a viewer
+  alone draws nothing, though the count itself includes them ("N here"). Up to four faces (`PersonFace`), then `+N`;
+  under 400px the faces go and the count stays. Typing is one bar per other person, its width a step function of the
+  draft length (`typingBarCh`), never word shapes; this viewer's own draft and a sample without a face are not drawn,
+  and a typing face wears a ring in its hue. The hook expires samples, so the ui runs no timer.
+- **Reactions** ride the lane's `footer`, after "Approved by" (`useExperienceLane`'s third argument,
+  `useRowReactions`). A row's targets are its real top-level items (`rowReactionTargets`): a user prompt, a finished
+  assistant text, a tool call; a folded run names its children, a Task only its own call. Streaming, queued, nested
+  and fallback-id rows (`user-<seq>`, `text-<seq>`) have none. Marks group per emoji in `REACTION_EMOJI` order with
+  the reacting faces; a click toggles this viewer's own. The picker is absolutely placed at the row's top right (on the
+  name line when the row has a heading), shown on row hover or keyboard focus, so a row without marks keeps its
+  height (the transcript is virtualized; a hover must never resize a row). A row without a heading shares that
+  line with its inline actions, which move left by the picker's fixed width (`--xp-pick-w`) so neither covers the
+  other. The pinned prompt's copy of a row draws no reactions (it is `aria-hidden`; nothing in it may take focus).
+- **Row marks are drawn** (`components/terminal/row-mark.tsx`). `SessionPanel` wraps the transcript in
+  `DrawnMarksProvider value={experience}`; every row passes `Row glyph` a `<RowMark name>` whose children are the
+  classic glyph, so with the layer off the output is the same text as before. On, a mark is one 12 unit SVG
+  (`.term-rowmark`) sized `--term-font-size - 1px`, a whole pixel because the font size is. The shape carries the
+  state, the gutter's tone only reinforces it: a circle says, a diamond does (`toolMarkName`: outline waiting on
+  approval, a coral segment travelling the outline while running, filled when done, a cross when failed), a square is
+  a todo, a triangle a notice. A todo's mark sits in a `2ch` cell (`.term-rowmark-cell`) because `height.ts` counts
+  the classic `todoLine` string, glyph plus space. The prompt chevron takes the row band's `--h`. The thinking mark
+  breathes only while its thought is live: `liveThoughtIds` (`@workerdeck/react`) names a thought that still has its
+  streaming id, in a `running` session, with no text streamed after it in the same lane (main turn or one subagent);
+  `LiveThoughtsProvider` hands that to `ThinkingRow`, so the item shape is untouched and a replayed or whole-delivered
+  thought stays still. The looping
+  parts run on the motion clock and stop under reduced motion. The composer's glyph button, the prompts and
+  `WorkingRow` (never drawn with the layer on) keep their text glyphs, and so do the native clients.
+  Without `setReaction` (a past conversation, a read-only panel, an engine without stable ids) the marks are read-only
+  and rows without marks get no footer. A failed write is dropped silently: the next snapshot is the truth, and a
+  second click on the same mark is ignored while the first is in flight.
+
 ## `packages/web`
 
 dashboard (TanStack Router, hash history); create forms are engine-aware via
@@ -2484,17 +2680,12 @@ that project's name and the button lists it; one whose project file cannot be re
 loads. The menu holds New project and Past agents. `useSessions` reads `listSessionsAndProjects`, and the sidebar
 passes the projects to `SessionBrowser`, so an empty project gets a heading with a remove X (`DELETE
 /v1/projects`). A project heading's `+` opens `NewAgentDialog`, its gateway and folder fixed (a required name,
-profile, permission mode, model, effort, first prompt, the context-reset and sleep toggles, join a team, Private
-or Shared). The
-sharing select defaults the way the gateway would (`newAgentSharing`: profile `defaults.sharing`,
-then `GatewayMeta.agents.sharing`) and is greyed when the gateway disallows sharing or a team is
-chosen; joining a lead of another owner needs a ticked "Join across owners" (`crossOwner`).
-`useHostMeta` reads each gateway's `/meta` once a minute for both `relays` and `agentDefaults`. `CwdField` and `EffortField` are shared with `RunForm`. Card verbs live in
+profile, permission mode, model, effort, first prompt, the context-reset and sleep toggles, join a team).
+`useHostMeta` reads each gateway's `/meta` once a minute for `keepAwake`. `CwdField` and `EffortField` are shared with `RunForm`. Card verbs live in
 `SessionCardMenu`, the card's context menu (`SessionBrowser`'s `rowMenu`: right click, or a touch long press;
-no hover icons and no `⋯`), errors as toasts; it opens with the owner, ends with Delete agent or Close session,
-and a top-level agent gets Share with other owners / Make private. Drag to join and the menu's Join both go through `teamMove` in
-`SessionsSidebar`: a cross-owner join asks first (`CrossOwnerDialog`), the outcome's message is
-drawn under the card, and an open invitation adds a toast with a Withdraw invitation action. The session header draws `AgentHeading` for an agent.
+no hover icons and no `⋯`), errors as toasts; it ends with Delete agent or Close session. Drag to join and the menu's Join both go through `teamMove` in
+`SessionsSidebar`: the outcome's message is
+drawn under the card. The session header draws `AgentHeading` for an agent.
 
 - **Conversations.** The session route takes `conversation=<n>` for a past conversation (read-only);
   without it the route is the current one, which a stable id makes reload-safe. Sub-agent and shell frames carry
@@ -2503,7 +2694,8 @@ drawn under the card, and an open invitation adds a toast with a Withdraw invita
   (`useDiscardConfirmation`). The card menu reads `conversations(id)` when it opens, so Retry start
   (`retryConversationStart`) and Send again / Dismiss for an uncertain first message (`settlePendingPrompt`) are
   there for every session (`conversationRecovery`). Past agents in the New dropdown, Delete agent... (confirmed,
-  `expectedGeneration`).
+  `expectedGeneration`). A retired agent with a `handoff` (a temporary member that called `agent_done`) reads
+  "Done", with its summary, commits and open items under its row. A temporary member's card menu has Keep agent.
 
 ## `packages/cli`
 
@@ -2602,7 +2794,7 @@ unexpected response) - 2 is **never** treated as safe.
 
 One Rust core for the native apps: iOS and Android over the same UniFFI bindings, so Kotlin never
 becomes a third hand mirror of the protocol and the reducer. **TypeScript stays the source of
-truth** for the wire and the shared rules; the web, VS Code, the gateway and the relay never load
+truth** for the wire and the shared rules; the web, VS Code and the gateway never load
 Rust (V8 replays the spike fixture in 72 ms, so there is nothing to win there). Why Rust and not
 the Swift kit cross-compiled: `docs/NATIVE-CORE-SPIKE.md`.
 
@@ -2695,8 +2887,7 @@ a mode, a catalog or provider model, or an effort the new engine lacks back to w
 model to the profile's default; the web's `engineFormOptions` rule). `state()` is everything else the form draws; `call()` is the create.
 The request rules: trimmed strings, empty ones omitted (the model falls back to the profile's default); `cwd` omitted when the record says
 `hostCwd: false`; bypass sends `allowDangerouslySkipPermissions`. It creates agents only (`POST /agents`), and
-`can_submit` needs a trimmed name. An agent sends `sharing` only for an explicit choice outside a team,
-and `crossOwner` when its lead belongs to another owner. With no record of its own, a profile reads
+`can_submit` needs a trimmed name. With no record of its own, a profile reads
 the static `ENGINE_CAPABILITIES` table (`ProfileEngine::capabilities`).
 
 The scrubber (`scrubber.rs`, goldens below), prompt completion (`vm::composer_tokens`) and unread

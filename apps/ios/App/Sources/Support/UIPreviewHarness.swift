@@ -105,7 +105,7 @@ private struct TeamsPreview: View {
       row("m1", agent: member("B", "WD-Review", order: 0), pending: 1, label: "needs your call"),
       row("m2", agent: member("C", "WD-MonkeyArt", order: 1), status: "running"),
       row("m3", agent: member("D", "WD-Docs", order: 2), asleep: true),
-      row("solo", agent: ["id": "E", "name": "BOX-Lead", "shared": true, "face": face("E")], label: "🧪 smoke green"),
+      row("solo", agent: ["id": "E", "name": "BOX-Lead", "face": face("E")], label: "🧪 smoke green"),
       row("plain", agent: nil, status: "awaiting_approval", pending: 1, title: "Fix the relay drop", model: "gpt-6-sol"),
       row("old", agent: nil, status: "closed", title: "Old one-off"),
     ],

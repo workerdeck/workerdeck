@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import { useStickToBottomContext } from 'use-stick-to-bottom'
@@ -11,6 +11,7 @@ import { parentOf } from '../terminal/blocks.ts'
 import { briefPx, estimateBlockPx } from '../terminal/height.ts'
 import { PeerNamesProvider } from '../terminal/peer-names.tsx'
 import { TerminalScrubber } from '../terminal/scrubber.tsx'
+import type { MarkKind } from './scrubber-marks.ts'
 import { gapBefore, keepsRowKeys, positionInRow, rowIndexForItem, sameRow, sameRowKeys, type TranscriptRow } from './transcript-rows.ts'
 import { useHeightEpoch } from './use-height-epoch.ts'
 import { absorbScrollerResize, useTranscriptJumps } from './use-transcript-jumps.ts'
@@ -75,7 +76,7 @@ const RowContent = memo(function RowContent({
       <RecapRow line={row.line} since={since} />
     ) : (
       <div className={cn(dim && 'opacity-45')}>
-        <TaskRow block={row} fileUrl={fileUrl} onOpenSubagent={onOpenSubagent} />
+        <TaskRow block={row} fileUrl={fileUrl} attachmentUrl={attachmentUrl} onOpenSubagent={onOpenSubagent} />
       </div>
     )
   return <ActionPlacementProvider value={flushBelow ? 'inline' : 'below'}>{view}</ActionPlacementProvider>
@@ -90,6 +91,7 @@ function StickyPromptLane({
   measureRef,
   head,
   content,
+  band,
 }: {
   top: number
   height: number
@@ -99,6 +101,7 @@ function StickyPromptLane({
   measureRef: (element: HTMLDivElement | null) => void
   head: ReactNode
   content: ReactNode
+  band?: number
 }) {
   const headRef = useRef<HTMLDivElement | null>(null)
   const sentinelRef = useRef<HTMLDivElement | null>(null)
@@ -119,7 +122,7 @@ function StickyPromptLane({
   return (
     <div data-sticky-lane="terminal" className="absolute inset-x-0" style={{ top, height }}>
       <div data-sticky-headlane="" aria-hidden>
-        <div ref={headRef} data-sticky-head="" className={gapClass || undefined}>
+        <div ref={headRef} data-sticky-head="" data-band={band === undefined ? undefined : ''} style={bandStyle(band)} className={gapClass || undefined}>
           {head}
         </div>
       </div>
@@ -129,6 +132,21 @@ function StickyPromptLane({
       </div>
     </div>
   )
+}
+
+function bandStyle(hue: number | undefined): CSSProperties | undefined {
+  return hue === undefined ? undefined : ({ '--h': hue } as CSSProperties)
+}
+
+// A host-drawn column beside every row: speaker faces, presence. Gets the whole list so it can tell a speaker change.
+export type TranscriptLane = {
+  render: (rows: readonly TranscriptRow[], index: number) => ReactNode
+  heading?: (rows: readonly TranscriptRow[], index: number) => ReactNode
+  footer?: (rows: readonly TranscriptRow[], index: number) => ReactNode
+  // The hue a row's band is tinted in (a person's prompt); the pinned prompt keeps it.
+  band?: (rows: readonly TranscriptRow[], index: number) => number | undefined
+  // The hue the scrubber draws a mark in.
+  markHue?: (kind: MarkKind, item: TranscriptItem) => number | undefined
 }
 
 // The virtualized row lane and its scroll-ownership regime. Two things want to write
@@ -155,6 +173,7 @@ export function TranscriptRows({
   jumpToRecapRef,
   repinRef,
   reveal,
+  lane,
 }: {
   rows: TranscriptRow[]
   boundary: number | undefined
@@ -175,6 +194,7 @@ export function TranscriptRows({
   jumpToRecapRef?: RefObject<(() => void) | null>
   repinRef?: RefObject<(() => void) | null>
   reveal?: { toolUseId: string; nonce: number }
+  lane?: TranscriptLane
 }) {
   const stick = useStickToBottomContext()
   const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null)
@@ -388,7 +408,7 @@ export function TranscriptRows({
           const row = rows[virtualRow.index]
           const gapClass = virtualRow.index > 0 && gapBefore(rows, virtualRow.index) ? 'term-row-gap' : undefined
           const flushBelow = virtualRow.index < rows.length - 1 && !gapBefore(rows, virtualRow.index + 1)
-          const content = (
+          const body = (
             <RowContent
               row={row}
               dim={read(boundary, 'index' in row ? row.index : 0)}
@@ -399,6 +419,21 @@ export function TranscriptRows({
               attachmentUrl={attachmentUrl}
               onOpenSubagent={onOpenSubagent}
             />
+          )
+          const heading = lane?.heading?.(rows, virtualRow.index)
+          const footer = lane?.footer?.(rows, virtualRow.index)
+          const band = lane?.band?.(rows, virtualRow.index)
+          const content = lane ? (
+            <div className="term-lane-row" data-heading={heading ? '' : undefined} data-band={band === undefined ? undefined : ''} style={bandStyle(band)}>
+              <div className="term-lane">{lane.render(rows, virtualRow.index)}</div>
+              <div className="min-w-0">
+                {heading ? <div className="term-lane-heading">{heading}</div> : null}
+                {body}
+                {footer ? <div className="term-lane-footer">{footer}</div> : null}
+              </div>
+            </div>
+          ) : (
+            body
           )
           if (stickyPrompt && 'item' in row && row.item.kind === 'user' && promptRows.includes(virtualRow.index)) {
             const next = promptRows.find((index) => index > virtualRow.index)
@@ -414,6 +449,7 @@ export function TranscriptRows({
                 measureRef={virtualizer.measureElement}
                 head={content}
                 content={content}
+                band={band}
               />
             )
           }
@@ -439,6 +475,7 @@ export function TranscriptRows({
               recapRow={recapRow}
               bookmarks={bookmarkIndexes}
               frameParentId={frameParentId}
+              markHue={lane?.markHue}
               rowIndexFor={(itemIndex) => rowIndexForItem(rows, itemIndex)}
               positionInRow={(itemIndex) => positionInRow(rows, itemIndex)}
               offsetOfRow={(rowIndex) => virtualizer.measurementsCache[rowIndex]?.start ?? 0}

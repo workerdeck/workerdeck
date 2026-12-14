@@ -177,7 +177,6 @@ fun SessionCard(row: ListRow, tones: ListTones, events: CardEvents, icons: Map<S
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Name(row, tones, BODY, Modifier.weight(1f, fill = false))
                         if (agent) ModelBadge(row, tones, 13.sp)
-                        if (row.shared) Icon(painterResource(R.drawable.globe), contentDescription = "Shared with other owners", tint = tones.fg4, modifier = Modifier.size(12.dp))
                     }
                     ReasonChips(row.reasons, tones)
                     Unread(row, tones)

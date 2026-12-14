@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { choiceKeyAction } from '../../lib/choice-keys.ts'
 import { cn } from '../../lib/utils.ts'
 import { Blank, Ink, Row } from './row.tsx'
 
@@ -63,6 +64,11 @@ function isTyping(element: Element | null): boolean {
   return text.trim().length > 0
 }
 
+function keyState(event: { key: string; repeat: boolean; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }) {
+  const { key, repeat, ctrlKey, metaKey, altKey, shiftKey } = event
+  return { key, repeat, ctrlKey, metaKey, altKey, shiftKey }
+}
+
 export function Choices({ options, focused, onFocus, onChoose, active = true, autoFocus = true, label }: ChoicesProps) {
   const refs = useRef<Array<HTMLButtonElement | null>>([])
 
@@ -91,21 +97,16 @@ export function Choices({ options, focused, onFocus, onChoose, active = true, au
         if (isEditable(event.target)) {
           return
         }
-        if (event.key === 'ArrowDown') {
-          move(1)
-          event.preventDefault()
+        const action = choiceKeyAction({ ...keyState(event), isComposing: event.nativeEvent.isComposing }, options.length)
+        if (!action) {
           return
         }
-        if (event.key === 'ArrowUp') {
-          move(-1)
-          event.preventDefault()
-          return
-        }
-        const digit = Number(event.key)
-        if (Number.isInteger(digit) && digit >= 1 && digit <= Math.min(options.length, 9)) {
-          onFocus(digit - 1)
-          onChoose(digit - 1)
-          event.preventDefault()
+        event.preventDefault()
+        if (action.kind === 'move') {
+          move(action.delta)
+        } else if (action.kind === 'choose') {
+          onFocus(action.index)
+          onChoose(action.index)
         }
       }}
     >
@@ -177,7 +178,10 @@ export function PromptInput({
           // candidate-confirming Enter from submitting a half-typed answer.
           if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault()
-            onSubmit()
+            // The Enter that opened this input is still held: its repeats must not send it empty.
+            if (!event.repeat) {
+              onSubmit()
+            }
           }
           if (event.key === 'Escape') {
             event.stopPropagation()

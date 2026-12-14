@@ -20,7 +20,6 @@ const PONG = `PONG-${NONCE}`
 const PROBE = `PROBE-${NONCE}`
 
 delete process.env.WORKERDECK_AUTH_KEY
-delete process.env.WORKERDECK_RELAY_KEY
 
 const root = mkdtempSync(join(tmpdir(), 'wd-teams-smoke-'))
 const work = join(root, 'project')

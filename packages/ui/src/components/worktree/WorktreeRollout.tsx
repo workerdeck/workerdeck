@@ -1,4 +1,4 @@
-import { errorMessage } from '@workerdeck/protocol'
+import { errorMessage, projectFolderIn } from '@workerdeck/protocol'
 import type { WorktreeRemovePreflight, WorktreeInventory } from '@workerdeck/protocol'
 import { useCallback, useEffect, useState } from 'react'
 import { Spinner } from '../ui/Spinner.tsx'
@@ -13,10 +13,12 @@ export interface WorktreeSource {
 export interface WorktreeRolloutProps {
   source: WorktreeSource
   project: string
+  selected?: string
+  onSelect?: (worktree: string, folder: string) => void
   className?: string
 }
 
-export function WorktreeRollout({ source, project, className }: WorktreeRolloutProps) {
+export function WorktreeRollout({ source, project, selected, onSelect, className }: WorktreeRolloutProps) {
   const [inventory, setInventory] = useState<WorktreeInventory>()
   const [error, setError] = useState<string>()
   const [step, setStep] = useState<WorktreeRemoveStep>()
@@ -76,6 +78,8 @@ export function WorktreeRollout({ source, project, className }: WorktreeRolloutP
           onConfirm={(path) => void confirm(path)}
           onCancel={() => setStep(undefined)}
           onRefresh={() => void load()}
+          selected={selected}
+          onSelect={onSelect && ((path) => onSelect(path, projectFolderIn(path, inventory.main, project)))}
         />
       ) : null}
     </div>

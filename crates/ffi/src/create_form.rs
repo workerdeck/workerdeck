@@ -1,7 +1,7 @@
 use crate::list::{SessionList, engine_name};
-use crate::{HttpCall, Mode, ModePicker, ModelPicker, Sharing};
+use crate::{HttpCall, Mode, ModePicker, ModelPicker};
 use std::sync::{Arc, Mutex, MutexGuard};
-use wd_native::rest::{PermissionMode, Sharing as WireSharing};
+use wd_native::rest::PermissionMode;
 use wd_native::vm::create_form::{self as core, AgentSeed, Fields};
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -14,7 +14,6 @@ pub struct CreateFormFields {
     pub reasoning_effort: String,
     pub agent_name: String,
     pub lead: Option<String>,
-    pub sharing: Option<Sharing>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -44,19 +43,6 @@ pub struct CreateFormState {
     pub effort_options: Vec<String>,
     pub can_submit: bool,
     pub leads: Vec<FormLead>,
-    pub shows_sharing: bool,
-    pub sharing: Sharing,
-}
-
-fn sharing_out(sharing: WireSharing) -> Sharing {
-    if sharing == WireSharing::Shared { Sharing::Shared } else { Sharing::Private }
-}
-
-fn sharing_in(sharing: Sharing) -> WireSharing {
-    match sharing {
-        Sharing::Private => WireSharing::Private,
-        Sharing::Shared => WireSharing::Shared,
-    }
 }
 
 impl From<&Fields> for CreateFormFields {
@@ -70,7 +56,6 @@ impl From<&Fields> for CreateFormFields {
             reasoning_effort: f.reasoning_effort.clone(),
             agent_name: f.agent_name.clone(),
             lead: f.lead.clone(),
-            sharing: f.sharing.map(sharing_out),
         }
     }
 }
@@ -86,13 +71,11 @@ impl From<CreateFormFields> for Fields {
             reasoning_effort: f.reasoning_effort,
             agent_name: f.agent_name,
             lead: f.lead,
-            sharing: f.sharing.map(sharing_in),
         }
     }
 }
 
-// The create agent form. It re-reads its seed from the list's gateway meta whenever the profile changes, and hands
-// that list the `/profiles` body it is fed.
+// The create agent form. It re-reads its seed (the leads it could join) from the list whenever the profile changes.
 #[derive(uniffi::Object)]
 pub struct CreateForm {
     inner: Mutex<core::CreateForm>,
@@ -106,7 +89,7 @@ impl CreateForm {
     }
 
     fn reseed(&self) -> impl FnOnce(Option<&str>) -> Option<AgentSeed> + '_ {
-        move |profile| self.list.form_seed(&self.host_id, profile)
+        move |_| self.list.form_seed(&self.host_id)
     }
 }
 
@@ -115,7 +98,7 @@ impl CreateForm {
     // `cwd` presets the directory (a project heading's entry); blank leaves it to the user.
     #[uniffi::constructor(default(lead = None))]
     pub fn agent(cwd: String, list: Arc<SessionList>, host_id: String, lead: Option<String>) -> Arc<Self> {
-        let seed = list.form_seed(&host_id, None).unwrap_or_default();
+        let seed = list.form_seed(&host_id).unwrap_or_default();
         Arc::new(Self { inner: Mutex::new(core::CreateForm::new(cwd, seed, lead)), list, host_id })
     }
 
@@ -152,14 +135,11 @@ impl CreateForm {
             effort_options: form.effort_options(),
             can_submit: form.can_submit(),
             leads: form.agent().leads.iter().map(|l| FormLead { agent_id: l.agent_id.clone(), name: l.name.clone() }).collect(),
-            shows_sharing: form.shows_sharing(),
-            sharing: sharing_out(form.sharing()),
         }
     }
 
     // The body of `GET /profiles`; false when it is not a profiles answer.
     pub fn set_profiles(&self, body: String) -> bool {
-        self.list.set_profiles(self.host_id.clone(), body.clone());
         let mut form = self.form();
         form.set_profiles(&body, self.reseed())
     }

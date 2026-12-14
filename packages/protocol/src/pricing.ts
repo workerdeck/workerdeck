@@ -77,6 +77,7 @@ export const DEFAULT_PRICING: Record<string, ModelRate> = {
   'claude-sonnet-4-5': anthropicRate(3, 15),
   'claude-haiku-5-5': anthropicRate(0.1, 0.5),
   'claude-haiku-4-5': anthropicRate(1, 5),
+  'gpt-6.3-astra': openaiRate(8, 40, 0.4),
   'gpt-6.2-sol': openaiRate(2, 10, 0.1),
   'gpt-6.2-astra': openaiRate(8, 40, 0.4),
   'gpt-6.1-sol': openaiRate(2, 10, 0.1),

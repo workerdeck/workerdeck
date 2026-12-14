@@ -939,6 +939,77 @@ describe('SessionRunner', () => {
     expect(users[1]!.origin).toBeUndefined()
   })
 
+  it("restores a person's author on backfill and gives unwrapped prompts the first author", async () => {
+    const toby = { name: 'Toby', login: 'toby@example.com' }
+    const ruli = { name: 'Ruli', login: 'ruli@example.com' }
+    const entry = (uuid: string, content: unknown) => ({
+      type: 'user' as const,
+      uuid,
+      session_id: 'sdk-session-1',
+      message: { role: 'user', content },
+      parent_tool_use_id: null,
+      parent_agent_id: null,
+    })
+    const history = [
+      entry('h-first', 'start here'),
+      entry('h-result', [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }]),
+      entry('h-command', '/compact'),
+      entry('h-ruli', withPeerContext('my turn', { author: ruli, attribution: { framing: 'Toby' } })),
+    ]
+    const { harness, runner, events } = makeRunner({ resume: 'sdk-session-1', firstAuthor: toby, historyFn: vi.fn(async () => history) })
+    void runner.start()
+    await tick()
+    harness.emit(initMessage)
+    await tick()
+
+    const authors = new Map(
+      events
+        .filter((e): e is Extract<SessionEvent, { type: 'user_message' }> => e.type === 'user_message')
+        .map((e) => [e.uuid, e.author]),
+    )
+    expect(authors.get('h-first')).toEqual(toby)
+    expect(authors.get('h-result')).toBeUndefined()
+    expect(authors.get('h-command')).toBeUndefined()
+    expect(authors.get('h-ruli')).toEqual(ruli)
+    const ruliRow = events.find((e) => e.type === 'user_message' && e.uuid === 'h-ruli') as Extract<SessionEvent, { type: 'user_message' }>
+    expect(ruliRow.message.content).toBe('my turn')
+  })
+
+  it("sends a person's envelope to the model and echoes the bare text with its author", async () => {
+    const { harness, runner, events } = makeRunner()
+    void runner.start()
+    harness.emit(initMessage)
+    await tick()
+    const ruli = { name: 'Ruli' }
+    runner.sendMessage('hello all', undefined, { author: ruli, attribution: { framing: 'Toby' } })
+    runner.sendMessage('/compact', undefined, { author: ruli })
+    await tick()
+
+    const inputs = harness.captured.inputs.map((m) => m.message.content as string)
+    expect(inputs[0]).toMatch(/^<from name="Ruli">\nhello all\n<\/from>\n\nAnother person/)
+    expect(inputs[1]).toBe('/compact')
+    const echoes = events.filter((e): e is Extract<SessionEvent, { type: 'user_message' }> => e.type === 'user_message')
+    expect(echoes.map((e) => [e.message.content, e.author])).toEqual([
+      ['hello all', ruli],
+      ['/compact', ruli],
+    ])
+  })
+
+  it("names a person's approval on permission_resolved and keeps the author away from the engine", async () => {
+    const { harness, runner, events } = makeRunner()
+    void runner.start()
+    harness.emit(initMessage)
+    await tick()
+    const resultPromise = harness.captured.options!.canUseTool!(
+      'Bash',
+      { command: 'ls' },
+      { signal: new AbortController().signal, requestId: 'creq-1', toolUseID: 'tool-1' },
+    )
+    runner.resolvePermission(runner.pendingApprovals[0]!.id, { behavior: 'allow', author: { name: 'Ruli' } })
+    await expect(resultPromise).resolves.toEqual({ behavior: 'allow', updatedInput: { command: 'ls' }, toolUseID: 'tool-1' })
+    expect(events.find((e) => e.type === 'permission_resolved')).toMatchObject({ resolvedBy: 'client', author: { name: 'Ruli' } })
+  })
+
   it('resume without history and historyFn failures are non-fatal', async () => {
     const historyFn = vi.fn(async () => {
       throw new Error('no transcript')

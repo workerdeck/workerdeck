@@ -141,6 +141,23 @@ describe('agents', () => {
     expect((await call(base, `/agents/${atlas.body.agent.id}`, 'PATCH', { name: 'atlas' })).status).toBe(200)
   })
 
+  it('sets, keeps and clears an agent exposure, refusing an unknown value', async () => {
+    const dir = await stateDir()
+    const first = await startGateway(dir)
+    const base = first.base
+    const atlas = await call<AgentResponse>(base, '/agents', 'POST', { name: 'Atlas', config: { cwd: '/tmp/project' } })
+    expect(atlas.body.agent.exposure).toBeUndefined()
+    const id = atlas.body.agent.id
+    expect((await call<AgentResponse>(base, `/agents/${id}`, 'PATCH', { exposure: 'peek' })).body.agent.exposure).toBe('peek')
+    expect((await call<AgentResponse>(base, `/agents/${id}`, 'PATCH', { name: 'Atlas' })).body.agent.exposure).toBe('peek')
+    expect((await call(base, `/agents/${id}`, 'PATCH', { exposure: 'everyone' })).status).toBe(400)
+    await first.server.close()
+    servers.splice(servers.indexOf(first.server), 1)
+    const again = await startGateway(dir)
+    expect((await call<AgentResponse>(again.base, `/agents/${id}`)).body.agent.exposure).toBe('peek')
+    expect((await call<AgentResponse>(again.base, `/agents/${id}`, 'PATCH', { exposure: 'off' })).body.agent.exposure).toBeUndefined()
+  })
+
   it('refuses a session request the create ladder refuses', async () => {
     const { base } = await startGateway()
     const res = await call<{ error: string }>(base, '/agents', 'POST', { config: { cwd: '/etc' } })

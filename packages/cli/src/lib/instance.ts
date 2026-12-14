@@ -6,12 +6,16 @@ import {
   createFileProjectRootsStore,
   createFileProfileStore,
   createFileSessionRecordStore,
+  createFileMeshPairStore,
   createFileSpendStore,
   createWorkerServer,
+  loadGatewayIdentity,
+  renameGateway,
+  type PeopleOptions,
   type WorkerServer,
   type WorkerServerOptions,
 } from '@workerdeck/server'
-import type { ShellInfo } from '@workerdeck/protocol'
+import { boundedAuthor, type ShellInfo } from '@workerdeck/protocol'
 import { dashboardDir } from '@workerdeck/web'
 import { materializeAuthKey, type MaterializedAuthKey } from '../auth/auth-key.ts'
 import { createAuthSessionStore } from '../auth/auth-sessions.ts'
@@ -20,7 +24,8 @@ import { hostnameOf, isLoopbackHostname, type ResolvedConfig } from '../config.t
 import { renderLoginPage } from '../auth/login-page.ts'
 import { createWakeLock, driveWakeLock, sessionsNeedTheMachine, type WakeLock } from './keep-awake.ts'
 import { looksLikeAsset, resolveWithinRoot, sendHtml, serveFile } from './static.ts'
-import { gatewayRoute, type RouteState } from './tailscale.ts'
+import { gatewayRoute, tailnetOwner, type RouteState } from './tailscale.ts'
+import { migrateStateTo5, type Migration5 } from './migrate-5.ts'
 
 // The backstop, not the mechanism: the lock is driven by session transitions, and this only has to catch a release
 // that no event announced. Long, because holding a laptop awake for one extra minute is the cheap failure.
@@ -181,11 +186,16 @@ export async function startInstance(config: ResolvedConfig, options: StartOption
   const { agentStore, profileStore, projectArchiveStore, projectStore, sessions: sessionRecords, shell, spend } = stateDirDefaults(config)
 
   let wake: WakeLock | undefined
+  let ownUrl: string | undefined = config.publicUrl ?? undefined
+  const mesh = config.options.mesh ?? meshFor(config.stateDir, () => ownUrl)
+  const people = peopleFor(config)
   const server = createWorkerServer({
     ...config.options,
+    people,
     keepsAwake: () => (wake?.available === true ? config.keepAwake : false),
     ...(profileStore ? { profileStore } : {}),
     agentStore,
+    ...(mesh ? { mesh } : {}),
     ...(projectArchiveStore ? { projectArchiveStore } : {}),
     ...(projectStore ? { projectStore } : {}),
     // On by default here, off in the library: a mispointed config dir should say so at startup.
@@ -249,6 +259,9 @@ export async function startInstance(config: ResolvedConfig, options: StartOption
       : config.remote
         ? await routeWithin(port, 3_000)
         : undefined
+    if (route?.published) {
+      ownUrl = route.url
+    }
     process.stdout.write(bannerLines({ url, config, generated, authEnabled: auth.enabled, route }).join('\n') + '\n')
   }
 
@@ -272,6 +285,20 @@ export async function startInstance(config: ResolvedConfig, options: StartOption
   }
 }
 
+// The gateway's mesh identity and pairs live in the state dir; without one there is no mesh.
+function meshFor(stateDir: string | null, publicUrl: () => string | undefined): WorkerServerOptions['mesh'] {
+  if (!stateDir) {
+    return undefined
+  }
+  let identity = loadGatewayIdentity(stateDir)
+  return {
+    identity,
+    pairs: createFileMeshPairStore(stateDir),
+    rename: (name) => (identity = renameGateway(stateDir, identity, name)),
+    publicUrl,
+  }
+}
+
 type StateDirDefaults = Pick<
   WorkerServerOptions,
   'agentStore' | 'profileStore' | 'projectArchiveStore' | 'projectStore' | 'sessions' | 'shell' | 'spend'
@@ -287,6 +314,7 @@ export function stateDirDefaults(config: ResolvedConfig): StateDirDefaults {
   if (!stateDir) {
     return { sessions, shell, spend }
   }
+  reportMigration(migrateStateTo5(stateDir))
   sessions.store ??= createFileSessionRecordStore({
     dir: join(stateDir, 'sessions'),
     onError: (error, context) => {
@@ -307,6 +335,20 @@ export function stateDirDefaults(config: ResolvedConfig): StateDirDefaults {
   const projectArchiveStore = config.options.projectArchiveStore ?? createFileProjectRootsStore(join(stateDir, 'archived-projects.json'))
   const projectStore = config.options.projectStore ?? createFileProjectRootsStore(join(stateDir, 'projects.json'))
   return { sessions, shell, spend, agentStore, projectArchiveStore, projectStore, ...(profileStore ? { profileStore } : {}) }
+}
+
+function reportMigration(result: Migration5 | undefined): void {
+  if (!result) {
+    return
+  }
+  const lines = [`[workerdeck] state moved to the 5.0 layout (${result.agents} agents, ${result.records} session records); backup in ${result.backup}`]
+  for (const link of result.droppedLinks) {
+    lines.push(`[workerdeck] team link dropped: ${link}; pair the gateways and join it again`)
+  }
+  if (result.shared.length > 0) {
+    lines.push(`[workerdeck] these agents were shared before 5.0 and are now exposed to nobody; review their exposure: ${result.shared.join(', ')}`)
+  }
+  process.stderr.write(`${lines.join('\n')}\n`)
 }
 
 function remoteLine(route: RouteState | undefined): string {
@@ -376,4 +418,22 @@ export function bannerLines({ url, config, generated, authEnabled, route }: Bann
 function routeWithin(port: number, ms: number): Promise<RouteState | undefined> {
   const late = new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), ms).unref())
   return Promise.race([gatewayRoute(port).catch(() => undefined), late])
+}
+
+// Read per request, so the tailnet owner fills in once `tailscale status` answers, without holding the start up.
+function peopleFor(config: ResolvedConfig): PeopleOptions {
+  const configured = config.options.people
+  const people: PeopleOptions = {
+    pictureDir: config.stateDir ? join(config.stateDir, 'pictures') : undefined,
+    ...configured,
+    identityHeaders: configured?.identityHeaders ?? config.remote,
+  }
+  if (configured?.default?.login === undefined) {
+    void tailnetOwner().then((owner) => {
+      if (owner) {
+        people.default = boundedAuthor(configured?.default?.name ?? owner.name, owner.login) ?? people.default
+      }
+    })
+  }
+  return people
 }

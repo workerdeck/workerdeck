@@ -1,10 +1,14 @@
-import type { AgentConfig, AgentRef, SessionAgentRequest, Sharing } from './agents.ts'
+import type { ReactionsFrame } from './reactions.ts'
+import type { Person, PresenceCommand, PresenceFrame } from './presence.ts'
+import type { MessageAuthor } from './authors.ts'
+import type { AgentConfig, AgentRef, SessionAgentRequest } from './agents.ts'
 import type { StatusLabel, StatusLabelInput } from './status-label.ts'
+import type { SessionActivity } from './activity.ts'
 import type { GoalCapabilities, GoalInput, GoalNotice, SessionGoal } from './goal.ts'
 import type { ByModel, PricingOverrides, ProfileSpend } from './pricing.ts'
 import type { SessionWorktree } from './worktrees.ts'
 
-export const PROTOCOL_VERSION = 2
+export const PROTOCOL_VERSION = 1
 
 export const CONVERSATION_ENDED_CLOSE_CODE = 4011
 
@@ -220,7 +224,8 @@ export type SessionEventBody =
       claudeCodeVersion: string
       mcpServers: Array<{ name: string; status: string }>
     }
-  | { type: 'status_changed'; status: SessionStatus; detail?: string }
+  // `fresh`: a new run began while the status already read running (an engine-started turn), so per-run state restarts.
+  | { type: 'status_changed'; status: SessionStatus; detail?: string; fresh?: true }
   | {
       type: 'capabilities'
       models: ModelOption[]
@@ -285,6 +290,7 @@ export type SessionEventBody =
       patch?: FilePatch
       uuid?: string
       origin?: MessageOrigin
+      author?: MessageAuthor
       shell?: ShellInfo
       // Sent while a turn ran: the engine holds it until an `input_consumed` names this `uuid`.
       queued?: true
@@ -318,6 +324,7 @@ export type SessionEventBody =
       behavior: 'allow' | 'deny'
       resolvedBy: PermissionDecisionSource
       message?: string
+      author?: MessageAuthor
     }
   | {
       type: 'execution_dispatched'
@@ -381,6 +388,7 @@ export type ShellInfo = {
 }
 
 export type SessionCommand =
+  | PresenceCommand
   | {
       type: 'user_message'
       text: string
@@ -493,10 +501,15 @@ export type AttachedFrame = {
   // `DEFAULT_PRICING` so what it prices for itself matches what this gateway priced. Additive, and an
   // older gateway omits it, which is the same thing as having no overrides.
   pricingOverrides?: PricingOverrides
+  you?: MessageAuthor
+  presence?: { selfKey: string; reactions?: true }
+  reactions?: ReactionsFrame
 }
 
 export type ServerFrame =
   | AttachedFrame
+  | PresenceFrame
+  | ReactionsFrame
   | { type: 'event'; event: SessionEvent }
   | { type: 'shell_attached'; shellId: string; shell: ShellInfo; cols: number; rows: number; scrollback: string }
   | { type: 'shell_output'; shellId: string; data: string }
@@ -519,8 +532,6 @@ export type ProfileDefaults = {
   permissionMode?: PermissionMode
   efforts?: Record<string, string>
   agentContextReset?: boolean
-  // Whether a new agent under this profile starts shared with other owners; the gateway default otherwise.
-  sharing?: Sharing
 }
 
 export type ProfileEngine = 'claude' | 'codex' | 'provider' | 'gemini'
@@ -677,7 +688,6 @@ export type ProfileUsage = Record<string, ProfileUsageWindow>
 
 export type ProfileInfo = {
   name: string
-  owner?: string
   engine?: ProfileEngine
   configDir?: string
   codexHome?: string
@@ -877,7 +887,6 @@ export function projectRouteFailure(error: unknown): 'missing' | 'unavailable' {
 export const PROJECT_NAME_MAX = 80
 export const PROJECT_GLYPH_MAX = 64
 
-
 // `marker` is whether `dir` itself holds a `.workerdeck.json`; `project` is what a session in `dir` resolves to,
 // which may come from a marker further up.
 export type ProjectIdentity = { dir: string; marker: boolean; project?: ProjectInfo }
@@ -900,11 +909,18 @@ export type CreateProjectRequest = { dir: string; name?: string; glyph?: string 
 // `created` false: `dir` already belonged to `project` (perhaps as a subfolder), which is now kept as a heading.
 export type CreateProjectResponse = { project: ProjectEntry; created: boolean }
 
-// `root` is a project's root, or the cwd of a project-less session; the folder need not exist.
+// `root` is a `ProjectRef.root` on this gateway; the folder need not exist.
 export type ProjectArchiveRequest = { root: string; archived: boolean }
 
-export function projectArchiveKey(info: Pick<SessionInfo, 'project' | 'cwd'>): string {
-  return (info.project?.root ?? info.cwd).replace(/\\/g, '/').replace(/(.)\/+$/, '$1')
+// One project on one gateway. `root` is the project's root, or a project-less session's cwd, through `projectRoot`.
+export type ProjectRef = { hostId: string; root: string }
+
+export function projectRoot(path: string): string {
+  return path.replace(/\\/g, '/').replace(/(.)\/+$/, '$1')
+}
+
+export function projectKey(ref: ProjectRef): string {
+  return `${ref.hostId}:${ref.root}`
 }
 
 // Who wrote a `user_message` when it was not the person at the keyboard. Absent means the human;
@@ -941,6 +957,8 @@ export function peerDeliveredTo(text: string): { sessionId: string; name?: strin
 }
 
 export type SessionInfo = {
+  viewers?: Person[]
+  viewerSelfKey?: string
   id: string
   sdkSessionId?: string
   status: SessionStatus
@@ -994,9 +1012,8 @@ export type SessionInfo = {
   // The agent holds `context_reset` and may clear its own conversation between turns.
   agentContextReset?: true
   agent?: AgentRef
-  // Whom the session answers to: its agent's owner, or the owner stamped at create.
-  owner?: string
   statusLabel?: StatusLabel
+  activity?: SessionActivity
   goal?: SessionGoal
   // Why the session stopped working: kept on the record until a runner for it runs again, a cut or a close.
   failure?: SessionFailure
@@ -1265,32 +1282,16 @@ export type ListHostRootsResponse = {
 // the gateway process runs on, not an identity or a secret: a client that computes the same
 // fingerprint for itself knows the gateway's paths are its own paths, and can open them natively
 // instead of proxying them over `/fs`. Optional, so a gateway that predates it just stays remote.
-export type GatewayRelayMeta = {
-  gateway: string
-  owner?: string
-  owners?: string[]
-  // The relay enrolled this gateway without naming an owner; `owner` is its placeholder.
-  ownersDefaulted?: true
-  online: boolean
-  features: string[]
-}
-
-export type GatewayAgentDefaults = {
-  owner?: string
-  multiOwner?: true
-  sharing: Sharing
-  allowShared: boolean
-}
-
 export type GatewayMeta = {
   protocolVersion: number
   machineId?: string
-  relay?: GatewayRelayMeta
-  agents?: GatewayAgentDefaults
   // The gateway holds its machine awake while `wakeHolders` says so (`--no-keep-awake` turns it off).
   keepAwake?: boolean
   // With `keepAwake`: held for the gateway's whole life (`--keep-awake always`), whatever runs.
   alwaysAwake?: boolean
+  // The gateway's mesh identity: `gatewayId` is permanent, `name` is a display name that may change and collide.
+  gatewayId?: string
+  name?: string
 }
 
 export type HostDirEntry = {
@@ -1350,8 +1351,6 @@ export type RenameHostEntryRequest = { from: string; to: string }
 export type HostEntryResponse = { path: string }
 
 export type SaveProfileResponse = { profile: ProfileInfo }
-export type RenameOwnerRequest = { from: string; to: string }
-export type RenameOwnerResponse = { agents: number; sessions: number }
 export type ConnectAccountResponse = { attemptId: string; authorizeUrl: string; expiresAt: string; userCode?: string }
 export type CompleteAccountRequest = { attemptId: string; code?: string }
 export type CompleteAccountResponse = { profile: ProfileInfo; pending?: boolean }
@@ -1468,6 +1467,9 @@ export type ListJobsResponse = { jobs: JobInfo[] }
 export type QueueStatsResponse = { stats: QueueStats }
 
 export * from './accounts.ts'
+export * from './authors.ts'
+export * from './presence.ts'
+export * from './reactions.ts'
 export * from './agents.ts'
 export * from './faces.ts'
 export * from './checklist.ts'
@@ -1476,6 +1478,7 @@ export * from './conversations.ts'
 export * from './errors.ts'
 export * from './paths.ts'
 export * from './pairing.ts'
+export * from './mesh.ts'
 export * from './model-menu.ts'
 export * from './pricing.ts'
 export * from './wake.ts'
@@ -1484,6 +1487,7 @@ export * from './session-list.ts'
 export * from './status-label.ts'
 export * from './goal.ts'
 export * from './tool-titles.ts'
+export * from './activity.ts'
 export * from './usage.ts'
 export * from './watermarks.ts'
 export * from './worktrees.ts'

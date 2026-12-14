@@ -6,10 +6,11 @@ import {
   filterProjects,
   filterRows,
   groupRows,
-  hostProjectKey,
+  hostProjectRef,
+  projectKey,
   hasFacetFilter,
-  relayHostsOf,
   scopeActive,
+  localRows,
   sessionKey,
   sessionLabel,
   subsetSummary,
@@ -18,6 +19,7 @@ import {
   toggleMemberPinned,
   toggleTeamExpanded,
   expandedStepsOf,
+  foldedRows,
   isGroupCollapsed,
   orderGroups,
   isWorktreesOpen,
@@ -26,7 +28,7 @@ import {
 } from '@workerdeck/protocol'
 import type {
   HostProject,
-  HostRelays,
+  ProjectRef,
   SessionGroup,
   SessionRow,
   SessionTask,
@@ -38,21 +40,20 @@ import { Empty } from '../ui/Empty.tsx'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '../ui/Menu.tsx'
 import { KeepAwakeNote } from './KeepAwakeNote.tsx'
 import { WorktreeRollout, type WorktreeSource } from '../worktree/WorktreeRollout.tsx'
-import { ProjectHeading, worktreeProject, type GroupTarget } from './ProjectHeading.tsx'
+import { ProjectHeading, worktreeProject } from './ProjectHeading.tsx'
 import { SessionFilters } from './SessionFilters.tsx'
 import type { SelectModifiers } from './SessionItem.tsx'
 import { LIFTED, SessionRowItem, TeamBlock, type SessionRowItemProps } from './SessionRows.tsx'
 import { SessionSearch } from './SessionSearch.tsx'
 import { FoldButton, GroupHeading } from './SessionGroups.tsx'
 import { useListDrag, type DragItem } from './use-list-drag.tsx'
-import { crossOwnerDrop, joinDrop, memberDrop, type TeamMove } from '../../lib/team-drop.ts'
+import { joinDrop, memberDrop, type MeshLinks, type TeamMove } from '../../lib/team-drop.ts'
 import { teamMovePatches, useHeldEdits } from '../../lib/held-edits.ts'
 import { groupSlot, sameSlot, sessionTarget, type DragTarget, type Slot } from '../../lib/row-drag.ts'
 import { cn } from '../../lib/utils.ts'
 
 export { SessionStatusIcon } from './SessionStatusIcon.tsx'
 export { SessionSearch } from './SessionSearch.tsx'
-export type { GroupTarget } from './ProjectHeading.tsx'
 
 export interface SessionBrowserProps {
   rows: SessionRow[]
@@ -63,6 +64,9 @@ export interface SessionBrowserProps {
   activeSubagentId?: string
   activeShellId?: string
   showTime?: boolean
+  liveStatus?: boolean
+  // Who else is viewing each agent: two faces and a count, from the list's `viewers`.
+  viewers?: boolean
   rowAttributes?: (row: SessionRow) => Record<`data-${string}`, string>
   // Overrides `activeId`, for a host whose session ids are unique only per gateway.
   isActive?: (row: SessionRow) => boolean
@@ -89,20 +93,22 @@ export interface SessionBrowserProps {
   // Makes cards draggable onto each other: the middle of an agent's card joins its team, a member dragged out of its team leaves.
   // Reject with an Error to draw its message under the card.
   onTeamMove?: (move: TeamMove) => Promise<void> | void
-  // Each gateway's `GatewayMeta.relay` by host id: draws a member under a lead on another gateway, and allows the drop.
-  relays?: HostRelays
+  // Lets a card join a lead on another gateway the client lists, where the two are paired and the link is up.
+  meshLinks?: MeshLinks
   // Host ids whose gateway reports `GatewayMeta.keepAwake`: draws `KeepAwakeNote` under the list while one holds.
   keepAwake?: Readonly<Record<string, boolean | 'always' | undefined>>
   // Draws a `+` on each project heading: start an agent on that gateway, in that project's root.
-  onCreateInGroup?: (target: GroupTarget) => void
+  onCreateInGroup?: (ref: ProjectRef) => void
   // Draws an archive (or, on an archived project, a restore) button on each project heading.
-  onArchiveGroup?: (target: GroupTarget, archived: boolean) => void
+  onArchiveGroup?: (ref: ProjectRef, archived: boolean) => void
   // The registered projects (one archive side only, as `rows`): each one no row draws gets an empty heading.
   projects?: readonly HostProject[]
   // Draws a remove button on an empty project heading.
-  onRemoveGroup?: (target: GroupTarget & { cwd: string }) => void
+  onRemoveGroup?: (ref: ProjectRef) => void
   // Draws a branch on a project heading that holds a git worktree: rolls its worktrees out under the heading.
   worktreeSource?: (hostId: string) => WorktreeSource | undefined
+  onSelectWorktree?: (hostId: string, worktree: string, folder: string) => void
+  selectedWorktree?: { hostId: string; worktree: string }
   emptyState?: ReactNode
   // The facet controls, drawn inline. A host with a header puts `SessionFiltersButton` there instead.
   showControls?: boolean
@@ -125,6 +131,8 @@ export function SessionBrowser({
   activeSubagentId,
   activeShellId,
   showTime = true,
+  liveStatus = false,
+  viewers = false,
   rowAttributes,
   isActive = (row) => row.info.id === activeId,
   rowActions,
@@ -142,13 +150,15 @@ export function SessionBrowser({
   onShellAgentWrite,
   onShellKeepAwake,
   onTeamMove,
-  relays,
+  meshLinks,
   keepAwake,
   onCreateInGroup,
   onArchiveGroup,
   projects,
   onRemoveGroup,
   worktreeSource,
+  onSelectWorktree,
+  selectedWorktree,
   emptyState,
   showControls = true,
   showSearch = showControls,
@@ -174,15 +184,13 @@ export function SessionBrowser({
   const rowGateways = useMemo(() => new Set(rows.map((row) => row.hostId)).size, [rows])
   const gateways = gatewayCount ?? rowGateways
   const visible = useMemo(() => filterRows(rows, config, scope), [rows, config, scope])
-  const relayHosts = useMemo(() => relayHostsOf(relays ?? {}), [relays])
   const shownProjects = useMemo(() => filterProjects(projects ?? [], config, scope), [projects, config, scope])
-  const entries = useMemo(() => new Map((projects ?? []).map((p) => [hostProjectKey(p), p.entry])), [projects])
+  const entries = useMemo(() => new Map((projects ?? []).map((p) => [projectKey(hostProjectRef(p)), p.entry])), [projects])
   const groups = useMemo(
-    () =>
-      orderGroups(groupRows(visible, config, { gatewayCount: gateways, all: rows, relayHosts, projects: shownProjects }), config),
-    [visible, config, gateways, rows, relayHosts, shownProjects],
+    () => orderGroups(groupRows(visible, config, { gatewayCount: gateways, all: rows, projects: shownProjects }), config),
+    [visible, config, gateways, rows, shownProjects],
   )
-  const subset = subsetSummary(config, scope, visible.length, rows.length)
+  const subset = subsetSummary(config, scope, localRows(visible).length, localRows(rows).length)
   const views = useMemo(() => {
     const out = new Map<string, TeamView>()
     for (const group of groups) {
@@ -212,7 +220,7 @@ export function SessionBrowser({
 
   const move = (key: string, next: TeamMove) => {
     drag.clearFailure()
-    const patches = teamMovePatches(next, crossOwnerDrop(next.row, next.lead, relays))
+    const patches = teamMovePatches(next)
     const release = patches && hold(patches)
     void Promise.resolve()
       .then(() => onTeamMove!(next))
@@ -236,7 +244,7 @@ export function SessionBrowser({
       if (!onTeamMove || !dragged || !lead?.info.agent) {
         return undefined
       }
-      const result = joinDrop(dragged, lead, relays)
+      const result = joinDrop(dragged, lead, meshLinks)
       return typeof result === 'string' ? result : true
     }
     const leadShown = item.lead !== undefined && rowsAt.some((row) => row.key === item.lead)
@@ -264,7 +272,7 @@ export function SessionBrowser({
     }
     if (target.join) {
       const lead = byKey.get(target.join)
-      const result = lead && joinDrop(dragged, lead, relays)
+      const result = lead && joinDrop(dragged, lead, meshLinks)
       if (result && typeof result !== 'string') {
         move(target.join, result)
       }
@@ -280,7 +288,7 @@ export function SessionBrowser({
     const lead = item.lead ? byKey.get(item.lead) : undefined
     if (lead && target.slot.lane === teamLane(item.lead!)) {
       const before = target.slot.before ? byKey.get(target.slot.before) : undefined
-      const result = memberDrop(dragged, lead, before ?? lead, 'before', relays)
+      const result = memberDrop(dragged, lead, before ?? lead, 'before', meshLinks)
       if (typeof result === 'string') {
         drag.fail(item.key, new Error(result))
       } else {
@@ -299,6 +307,7 @@ export function SessionBrowser({
   const groupDrag = drag.active?.kind === 'group'
   const sessionDrag = drag.active?.kind === 'session' ? drag.active : undefined
   const folded = (group: SessionGroup) => groupDrag || (!group.earlier && isGroupCollapsed(config, group))
+  const drawnRows = (group: SessionGroup, hidden: boolean) => (!hidden ? group.rows : groupDrag ? [] : foldedRows(group))
   const headingDrag = (group: SessionGroup): HTMLAttributes<HTMLElement> => {
     if (sessionDrag) {
       return {}
@@ -320,8 +329,20 @@ export function SessionBrowser({
 
   const rollout = (group: SessionGroup, hidden: boolean) => {
     const project = worktreeProject(group)
-    const source = !hidden && project && group.hostId && isWorktreesOpen(config, group) ? worktreeSource?.(group.hostId) : undefined
-    return source && project ? <WorktreeRollout source={source} project={project} className="mx-1" /> : null
+    const source = !hidden && project && group.ref && isWorktreesOpen(config, group) ? worktreeSource?.(group.ref.hostId) : undefined
+    const hostId = group.ref?.hostId
+    if (!source || !project || !hostId) {
+      return null
+    }
+    return (
+      <WorktreeRollout
+        source={source}
+        project={project}
+        selected={selectedWorktree?.hostId === hostId ? selectedWorktree.worktree : undefined}
+        onSelect={onSelectWorktree && ((worktree, folder) => onSelectWorktree(hostId, worktree, folder))}
+        className="mx-1"
+      />
+    )
   }
 
   const heading = (group: SessionGroup) => {
@@ -409,11 +430,12 @@ export function SessionBrowser({
               extra: Partial<SessionRowItemProps> = {},
             ) => {
               const key = sessionKey(member)
+              const held = !member.remote
               const handles = onTeamMove
                 ? {
                     ...(lead || member.members?.length ? {} : drag.box(key)),
                     ...drag.row(key, lead ? teamLane(sessionKey(lead)) : lane),
-                    ...drag.grip({ kind: 'session', key, lead: lead && sessionKey(lead) }),
+                    ...(held ? drag.grip({ kind: 'session', key, lead: lead && sessionKey(lead) }) : {}),
                   }
                 : undefined
               const node = (
@@ -432,13 +454,15 @@ export function SessionBrowser({
                   active={isActive(member)}
                   activeSubagentId={activeSubagentId}
                   activeShellId={activeShellId}
-                  actions={rowActions?.(member)}
+                  actions={held ? rowActions?.(member) : undefined}
                   showTime={showTime}
+                  liveStatus={liveStatus}
+                  viewers={viewers}
                   rootAttributes={rowAttributes?.(member)}
                   expandedSteps={expandedStepsOf(config, member)}
                   onToggleSteps={(kind) => onConfigChange(toggleStepsExpanded(config, member, kind))}
-                  onSelect={onSelect}
-                  onRename={member.info.agent ? onRenameAgent : onRename}
+                  onSelect={held ? onSelect : undefined}
+                  onRename={!held ? undefined : member.info.agent ? onRenameAgent : onRename}
                   onSelectSubagent={onSelectSubagent}
                   onSelectTask={onSelectTask}
                   onStopTask={onStopTask}
@@ -452,7 +476,7 @@ export function SessionBrowser({
                   {...extra}
                 />
               )
-              return rowMenu ? (
+              return rowMenu && held ? (
                 <ContextMenu key={key}>
                   <ContextMenuTrigger className="contents">{node}</ContextMenuTrigger>
                   <ContextMenuContent onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
@@ -469,9 +493,9 @@ export function SessionBrowser({
                 <div {...drag.box(groupDragKey(group))} className={cn('flex flex-col gap-1 rounded-md', LIFTED)}>
                   {heading(group)}
                   {rollout(group, hidden)}
-                  {hidden || group.rows.length === 0 ? null : (
+                  {drawnRows(group, hidden).length === 0 ? null : (
                     <div data-drag-fold="" className="flex flex-col gap-1">
-                      {group.rows.map((row) => {
+                      {drawnRows(group, hidden).map((row) => {
                         const key = sessionKey(row)
                         if (!row.members?.length) {
                           return (
@@ -522,7 +546,7 @@ export function SessionBrowser({
           {drag.spacer(GROUPS_LANE, undefined)}
         </div>
       )}
-      {keepAwake ? <KeepAwakeNote rows={rows} awake={keepAwake} /> : null}
+      {keepAwake ? <KeepAwakeNote rows={localRows(rows)} awake={keepAwake} /> : null}
     </div>
   )
 }

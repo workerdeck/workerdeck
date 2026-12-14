@@ -40,7 +40,7 @@ function historyEntry(n: number, endedAt: number): ConversationEntry {
 }
 
 function ledger(id: string, conversation = 1): SessionRecord {
-  return { id, owner: 'tobias', conversation, conversations: [historyEntry(1, 5)], createdAt: 1 }
+  return { id, conversation, conversations: [historyEntry(1, 5)], createdAt: 1 }
 }
 
 describe('SessionRecords', () => {
@@ -50,14 +50,14 @@ describe('SessionRecords', () => {
 
     await records.saveRuntime(dormant('s1', { model: 'opus' }), 1)
     const saved = await records.get('s1')
-    expect(saved).toMatchObject({ owner: 'tobias', conversation: 1, conversations: [{ n: 1, endedAt: 5 }], createdAt: 1 })
+    expect(saved).toMatchObject({ conversation: 1, conversations: [{ n: 1, endedAt: 5 }], createdAt: 1 })
     expect(saved?.runtime?.kind).toBe('dormant')
     expect(saved?.running).toEqual({ cwd: '/tmp/project', model: 'opus' })
 
     expect(await records.clearRuntime('s1', 1)).toBe(true)
     const cleared = await records.get('s1')
     expect(cleared?.runtime).toBeUndefined()
-    expect(cleared).toMatchObject({ owner: 'tobias', conversations: [{ n: 1, endedAt: 5 }] })
+    expect(cleared).toMatchObject({ conversations: [{ n: 1, endedAt: 5 }] })
     expect(await records.clearRuntime('s1', 1)).toBe(false)
   })
 
@@ -198,7 +198,7 @@ describe('createFileSessionRecordStore', () => {
     expect(read?.runtime?.config).toEqual({ cwd: '/tmp/project', model: 'opus' })
     expect(read?.running).toEqual({ cwd: '/tmp/project', model: 'opus' })
     expect(read?.requested).toEqual({ cwd: '/tmp/project', model: 'opus' })
-    expect(read).toMatchObject({ owner: 'tobias', conversation: 1, conversations: [{ n: 1, endedAt: 5 }] })
+    expect(read).toMatchObject({ conversation: 1, conversations: [{ n: 1, endedAt: 5 }] })
     expect((await store.list()).map((entry) => entry.id)).toEqual(['s1'])
 
     expect(await store.delete('s1')).toBe(true)
@@ -210,12 +210,12 @@ describe('createFileSessionRecordStore', () => {
     const onError = vi.fn()
     const store = createFileSessionRecordStore({ dir, onError })
     await store.save(ledger('good'))
-    const write = (name: string, record: unknown, version = 1) => writeFile(join(dir, name), JSON.stringify({ version, record }))
+    const write = (name: string, record: unknown, version = 2) => writeFile(join(dir, name), JSON.stringify({ version, record }))
     await write('no-conversation.json', { ...ledger('no-conversation'), conversation: 0 })
     await write('no-history.json', { ...ledger('no-history'), conversations: undefined })
     await write('foreign.json', { ...ledger('foreign'), runtime: dormant('someone-else') })
     await write('broken-runtime.json', { ...ledger('broken-runtime'), runtime: { id: 'broken-runtime' } })
-    await writeFile(join(dir, 'truncated.json'), '{"version":1,"record":{"id":"tru')
+    await writeFile(join(dir, 'truncated.json'), '{"version":2,"record":{"id":"tru')
 
     expect((await store.list()).map((record) => record.id)).toEqual(['good'])
     expect(onError).toHaveBeenCalledTimes(5)
@@ -225,7 +225,7 @@ describe('createFileSessionRecordStore', () => {
 
   it('refuses a record in a format version it cannot read', async () => {
     const store = createFileSessionRecordStore({ dir })
-    await writeFile(join(dir, 'other.json'), JSON.stringify({ version: 2, record: ledger('other') }))
-    await expect(store.list()).rejects.toThrow(/session format 2/)
+    await writeFile(join(dir, 'other.json'), JSON.stringify({ version: 3, record: ledger('other') }))
+    await expect(store.list()).rejects.toThrow(/session format 3/)
   })
 })

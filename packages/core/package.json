@@ -1,6 +1,6 @@
 {
   "name": "@workerdeck/core",
-  "version": "4.8.0",
+  "version": "5.0.0",
   "type": "module",
   "description": "The WorkerDeck session runner: drives Claude Code, OpenAI Codex and any AI SDK provider behind one Runner interface with a push-based input queue, promotes canUseTool calls into pending approvals, normalizes SDKMessages into wire-protocol events, and keeps a seq-numbered event log for attach/replay. Pure library, no transport.",
   "license": "MIT",
@@ -31,7 +31,7 @@
     "ai": "^7.1.2"
   },
   "peerDependencies": {
-    "@openai/codex": ">=0.149.0 <0.175.0"
+    "@openai/codex": ">=0.149.0 <0.178.0"
   },
   "peerDependenciesMeta": {
     "@openai/codex": {
@@ -40,7 +40,7 @@
   },
   "devDependencies": {
     "@jitl/quickjs-ng-wasmfile-release-asyncify": "^0.31.0",
-    "@openai/codex": "~0.174.0",
+    "@openai/codex": "~0.177.3",
     "@types/node": "^26.6.11",
     "rimraf": "^6.1.4",
     "tsdown": "^0.23.9",

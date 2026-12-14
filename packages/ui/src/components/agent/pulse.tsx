@@ -75,3 +75,7 @@ export function usePulse(animated: boolean): string {
   useMotionClock(running)
   return useSyncExternalStore(running ? subscribe : subscribeRest, running ? readFrame : readRest, readRest)
 }
+
+export function Pulse(): string {
+  return usePulse(true)
+}

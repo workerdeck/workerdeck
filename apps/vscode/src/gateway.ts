@@ -1,7 +1,7 @@
 import { WebSocket as NodeWebSocket } from 'ws'
 import { WorkerDeckClient } from '@workerdeck/client'
 import type { GatewayHost, HostStore } from './hosts.ts'
-import { apiUrl } from './hosts.ts'
+import { apiUrl, personName } from './hosts.ts'
 import { boundedFetch } from './bounded-fetch.ts'
 
 // One client per gateway, kept while its address and auth hold: a client learns each session's conversation from the
@@ -13,11 +13,11 @@ export async function clientFor(store: HostStore, host: GatewayHost): Promise<Wo
   const headers = await store.authHeaders(host.id)
   const key = JSON.stringify([host.baseUrl, headers])
   const held = clients.get(host.id)
-  if (held?.key === key) {
-    return held.client
-  }
-  const client = clientForUrl(host.baseUrl, headers)
+  const client = held?.key === key ? held.client : clientForUrl(host.baseUrl, headers)
   clients.set(host.id, { key, client })
+  if (client) {
+    client.person = personName()
+  }
   return client
 }
 

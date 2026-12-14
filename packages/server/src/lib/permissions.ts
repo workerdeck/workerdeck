@@ -1,4 +1,5 @@
-import { isJobRun, type PermissionMode, type ResolvePermissionRequest, type SessionInfo } from '@workerdeck/protocol'
+import type { PermissionDecision } from '@workerdeck/core'
+import { isJobRun, type MessageAuthor, type PermissionMode, type ResolvePermissionRequest, type SessionInfo } from '@workerdeck/protocol'
 
 export type PermissionModePolicy = { operator: boolean; disableBypass?: boolean }
 
@@ -31,6 +32,10 @@ export function refuseJobInput(info: SessionInfo, option: BypassOption): string 
   return option === 'sessions' && isJobRun(info) && info.permissionMode === 'bypassPermissions'
     ? 'this job runs in bypassPermissions; it takes no input until it ends'
     : null
+}
+
+export function withAuthor(decision: PermissionDecision, author: MessageAuthor | undefined): PermissionDecision {
+  return author ? { ...decision, author } : decision
 }
 
 export function permissionDecision(input: PermissionDecisionInput): ResolvePermissionRequest {

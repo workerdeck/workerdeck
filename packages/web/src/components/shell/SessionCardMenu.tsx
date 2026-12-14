@@ -1,18 +1,20 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import {
+  EXPOSURE_LABELS,
+  EXPOSURES,
   NEW_CONVERSATION_HINT,
   newConversationGate,
   sessionCardActions,
+  type Exposure,
   type SessionRow,
-  type Sharing,
 } from '@workerdeck/protocol'
 import { MenuItem, MenuSeparator, cn, type ConversationRecovery } from '@workerdeck/ui'
 import {
   BedDouble,
+  BookmarkCheck,
+  Check,
   CircleOff,
-  Globe,
   History,
-  Lock,
   LogOut,
   MessageSquareText,
   Pause,
@@ -35,11 +37,12 @@ export type CardAction =
   | { kind: 'clear-goal' }
   | { kind: 'pause-goal'; paused: boolean }
   | { kind: 'avatar' }
+  | { kind: 'expose'; exposure: Exposure }
+  | { kind: 'keep' }
   | { kind: 'sleep' }
   | { kind: 'close' }
   | { kind: 'join'; lead: SessionRow }
   | { kind: 'leave' }
-  | { kind: 'sharing'; sharing: Sharing }
   | { kind: 'dissolve' }
   | { kind: 'new-conversation' }
   | { kind: 'retry-start'; n: number }
@@ -53,6 +56,7 @@ export function teamLeads(rows: SessionRow[], hostId: string | undefined, exclud
   const open = rows.filter(
     (other) =>
       other.hostId === hostId &&
+      other.remote?.online !== false &&
       other.info.id !== exclude?.info.id &&
       other.info.agent !== undefined &&
       other.info.agent.lead === undefined &&
@@ -70,13 +74,11 @@ export function teamMembers(row: SessionRow, rows: SessionRow[]): SessionRow[] {
 export function SessionCardMenu({
   row,
   rows,
-  allowShared = true,
   loadRecovery,
   onAction,
 }: {
   row: SessionRow
   rows: SessionRow[]
-  allowShared?: boolean
   // The agent's own record, where this gateway lets the caller list agents: it carries a first message a crash may have kept.
   // Read when the menu opens: a failed start or an uncertain first message, for any session.
   loadRecovery?: () => Promise<ConversationRecovery | undefined>
@@ -100,7 +102,6 @@ export function SessionCardMenu({
 
   return (
     <>
-      {info.owner ? <div className="px-2 pt-1.5 pb-1 text-label text-fg-4">Owner: {info.owner}</div> : null}
       <Item icon={<Pencil />} onClick={() => onAction({ kind: 'rename' })}>
         {agent ? 'Rename agent' : 'Rename session'}
       </Item>
@@ -139,10 +140,22 @@ export function SessionCardMenu({
           <div className="px-2 pt-1.5 pb-1 text-label text-fg-4">Add to team</div>
           {leads.map((lead) => (
             <Item key={lead.info.id} icon={<Users />} onClick={() => onAction({ kind: 'join', lead })}>
-              <span className="truncate">Join {lead.info.agent?.name}</span>
+              <span className="truncate">
+                Join {lead.info.agent?.name}
+                {lead.remote ? ` (${lead.remote.gateway})` : null}
+              </span>
             </Item>
           ))}
         </>
+      ) : null}
+      {agent?.temporary ? (
+        <Item
+          icon={<BookmarkCheck />}
+          title="Keep this agent after it reports back, instead of retiring it"
+          onClick={() => onAction({ kind: 'keep' })}
+        >
+          Keep agent
+        </Item>
       ) : null}
       {card.has('leaveTeam') && agent ? (
         <Item icon={<LogOut />} onClick={() => onAction({ kind: 'leave' })}>
@@ -154,21 +167,21 @@ export function SessionCardMenu({
           Dissolve team
         </Item>
       ) : null}
-      {card.has('makePrivate') || card.has('share') ? (
-        card.has('makePrivate') ? (
-          <Item icon={<Lock />} onClick={() => onAction({ kind: 'sharing', sharing: 'private' })}>
-            Make private
-          </Item>
-        ) : (
-          <Item
-            icon={<Globe />}
-            disabled={!allowShared}
-            title={allowShared ? 'Other owners see a card and can message it' : 'This gateway shares no agents'}
-            onClick={() => onAction({ kind: 'sharing', sharing: 'shared' })}
-          >
-            Share with other owners
-          </Item>
-        )
+      {card.has('expose') ? (
+        <>
+          <MenuSeparator />
+          <div className="px-2 pt-1.5 pb-1 text-label text-fg-4">Paired gateways</div>
+          {EXPOSURES.map((exposure) => (
+            <Item
+              key={exposure}
+              icon={(agent?.exposure ?? 'off') === exposure ? <Check /> : <span className="size-3.5" />}
+              title={EXPOSURE_LABELS[exposure].hint}
+              onClick={() => onAction({ kind: 'expose', exposure })}
+            >
+              {EXPOSURE_LABELS[exposure].label}
+            </Item>
+          ))}
+        </>
       ) : null}
       <MenuSeparator />
       {card.has('newConversation') ? (

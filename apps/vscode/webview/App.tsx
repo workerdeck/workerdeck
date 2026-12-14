@@ -31,6 +31,7 @@ export function App({
   hideThinking: initialHideThinking,
   terminalMetrics,
   affordances,
+  experience,
   fontSize,
 }: {
   bridge: Bridge
@@ -38,6 +39,7 @@ export function App({
   hideThinking: boolean
   terminalMetrics: TerminalMetrics
   affordances: TerminalAffordances | boolean
+  experience: boolean
   fontSize?: number
 }) {
   const [shown, setShown] = useState<Shown | undefined>(undefined)
@@ -47,6 +49,8 @@ export function App({
   const [openShell, setOpenShell] = useState<{ shellId: string; nonce: number } | undefined>(undefined)
   const [peerRows, setPeerRows] = useState<Record<string, SessionRow>>({})
   const [hideThinking, setHideThinking] = useState(initialHideThinking)
+  const [hostFocused, setHostFocused] = useState(false)
+  const pageVisible = usePageVisible(experience)
   const controls = useRef<SessionControls | undefined>(undefined)
   // Switching sessions remounts the panel and React flushes the new `onControls` on its own schedule, which can be
   // after a `wd-focus-composer` lands - so the request is recorded and retried rather than fired at whatever is mounted.
@@ -64,6 +68,10 @@ export function App({
       bridge.onHostMessage((msg) => {
         if (msg.kind === 'wd-thinking') {
           setHideThinking(msg.hide)
+          return
+        }
+        if (msg.kind === 'wd-presence') {
+          setHostFocused(msg.focused)
           return
         }
         if (msg.kind === 'wd-show-session') {
@@ -170,6 +178,8 @@ export function App({
         className="h-full"
         terminalMetrics={terminalMetrics}
         affordances={affordances}
+        experience={experience}
+        presenceFocused={experience ? hostFocused && pageVisible && shown.conversation === undefined : undefined}
         fontSize={fontSize}
         scrubber
         bookmarks={bookmarks}
@@ -201,4 +211,18 @@ export function App({
       <Toaster />
     </div>
   )
+}
+
+function usePageVisible(enabled: boolean): boolean {
+  const [visible, setVisible] = useState(() => document.visibilityState === 'visible')
+  useEffect(() => {
+    if (!enabled) {
+      return
+    }
+    setVisible(document.visibilityState === 'visible')
+    const onChange = () => setVisible(document.visibilityState === 'visible')
+    document.addEventListener('visibilitychange', onChange)
+    return () => document.removeEventListener('visibilitychange', onChange)
+  }, [enabled])
+  return visible
 }

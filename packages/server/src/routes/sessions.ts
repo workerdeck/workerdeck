@@ -15,15 +15,16 @@ import {
 } from '@workerdeck/protocol'
 import { contentTypeFor, fail, json, readJsonBody, requireMethod, sendUntrusted } from '../lib/http.ts'
 import type { SessionItemRoute, SessionRoute } from '../lib/parse-route.ts'
-import { permissionDecision } from '../lib/permissions.ts'
+import { permissionDecision, withAuthor } from '../lib/permissions.ts'
 import { engineOf } from '../lib/profile-env.ts'
 import type { AuthContext } from '../services/auth.ts'
 import { isDormant } from '../services/session-store.ts'
-import { proposalRefusal, SHELL_REFUSAL } from '../services/shells.ts'
+import { proposalRefusal } from '../services/shells.ts'
 import type { ServerContext } from '../context.ts'
 import { CUT_IN_PROGRESS } from '../services/lifecycle-locks.ts'
 import { vetCreateRequest } from './create-vet.ts'
 import { handleAttachments } from './attachments.ts'
+import { handleReactions } from './reactions.ts'
 import { handleConversations } from './conversations.ts'
 import { handleMcp } from './mcp.ts'
 import { handleProducedFiles } from './produced-files.ts'
@@ -50,6 +51,7 @@ type SessionCall<K extends ItemKind> = ResolvedSession & {
 type ItemHandlers = { [K in ItemKind]: (call: SessionCall<K>) => Promise<void> | void }
 
 const ITEM_HANDLERS: ItemHandlers = {
+  reactions: () => fail(405, 'method not allowed'),
   conversations: () => fail(404, 'not found'),
   session: handleSession,
   ws: handleSession,
@@ -116,6 +118,10 @@ export async function handleSessions(
     }
     return resolved
   }
+  if (route.kind === 'reactions') {
+    await handleReactions(ctx, req, res, auth, before, expected, recheck)
+    return
+  }
   if (route.kind === 'goal') {
     await handleGoal(ctx, req, res, route, async () => void (await recheck()))
     return
@@ -165,8 +171,12 @@ async function handleCollection(ctx: ServerContext, req: IncomingMessage, res: S
   requireMethod(req, 'GET', 'POST')
   if (req.method === 'GET') {
     const sessions = await listSessions(ctx, new URL(req.url ?? '', 'http://x').searchParams.get('closed') === '1')
+    const self = ctx.presence.person(auth.person)
+    res.setHeader('cache-control', 'private, no-store')
     json(res, 200, {
-      sessions: sessions.filter((session) => authSvc.canSee(auth, session)).map((session) => projects.withProject(session)),
+      sessions: sessions
+        .filter((session) => authSvc.canSee(auth, session))
+        .map((session) => ctx.presence.decorate(projects.withProject(session), self)),
       ...(authSvc.isOperator(auth) ? { projects: registeredProjects(ctx) } : {}),
     } satisfies ListSessionsResponse)
     return
@@ -189,7 +199,9 @@ async function handleCollection(ctx: ServerContext, req: IncomingMessage, res: S
   if (!vetted.ok) {
     fail(vetted.status, vetted.error)
   }
-  const runner = await factory.createRunner(factory.buildRunnerConfig(vetted.request, { operator: authSvc.isOperator(auth) }))
+  const runner = await factory.createRunner(
+    factory.buildRunnerConfig(vetted.request, { operator: authSvc.isOperator(auth), person: auth.person }),
+  )
   json(res, 201, { session: projects.withProject(runner.info()) })
 }
 
@@ -197,7 +209,8 @@ async function handleSession({ ctx, req, res, auth, route, runner, stored, info 
   const { parking, projects } = ctx
   requireMethod(req, 'GET', 'PATCH', 'DELETE')
   if (req.method === 'GET') {
-    json(res, 200, { session: projects.withProject(info) })
+    res.setHeader('cache-control', 'private, no-store')
+    json(res, 200, { session: ctx.presence.decorate(projects.withProject(info), ctx.presence.person(auth.person)) })
     return
   }
   if (req.method === 'PATCH') {
@@ -403,10 +416,11 @@ async function handlePermission({ ctx, req, res, route, runner, auth }: SessionC
     fail(400, "behavior must be 'allow' or 'deny'")
   }
   const live = requireLive(runner, 'it has no pending permission requests')
-  if (proposalRefusal(ctx.shells, live, route.permissionId, body.behavior, ctx.auth.isOperator(auth))) {
-    fail(403, SHELL_REFUSAL)
+  const refused = proposalRefusal(ctx.shells, live, route.permissionId, body.behavior, ctx.auth.isOperator(auth))
+  if (refused) {
+    fail(403, refused)
   }
-  if (!live.resolvePermission(route.permissionId, permissionDecision(body))) {
+  if (!live.resolvePermission(route.permissionId, withAuthor(permissionDecision(body), auth.person))) {
     fail(404, 'permission request not found (already resolved or expired)')
   }
   answerWaiting(live)

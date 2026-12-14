@@ -48,26 +48,8 @@
       [
         null,
         {
-          "id": "SH",
-          "name": "Shared",
-          "shared": true
-        }
-      ],
-      [
-        null,
-        {
-          "id": "SH2",
-          "name": "Shared two",
-          "shared": true
-        }
-      ],
-      [
-        null,
-        {
-          "id": "SM",
-          "name": "Shared member",
-          "shared": true,
-          "lead": "L"
+          "id": "S2",
+          "name": "Solo two"
         }
       ],
       [
@@ -144,34 +126,8 @@
           "leads": true
         },
         {
-          "id": "SH",
-          "name": "Shared",
-          "shared": true
-        }
-      ],
-      [
-        {
-          "id": "L",
-          "name": "Lead",
-          "leads": true
-        },
-        {
-          "id": "SH2",
-          "name": "Shared two",
-          "shared": true
-        }
-      ],
-      [
-        {
-          "id": "L",
-          "name": "Lead",
-          "leads": true
-        },
-        {
-          "id": "SM",
-          "name": "Shared member",
-          "shared": true,
-          "lead": "L"
+          "id": "S2",
+          "name": "Solo two"
         }
       ],
       [
@@ -248,34 +204,8 @@
           "lead": "L"
         },
         {
-          "id": "SH",
-          "name": "Shared",
-          "shared": true
-        }
-      ],
-      [
-        {
-          "id": "M1",
-          "name": "One",
-          "lead": "L"
-        },
-        {
-          "id": "SH2",
-          "name": "Shared two",
-          "shared": true
-        }
-      ],
-      [
-        {
-          "id": "M1",
-          "name": "One",
-          "lead": "L"
-        },
-        {
-          "id": "SM",
-          "name": "Shared member",
-          "shared": true,
-          "lead": "L"
+          "id": "S2",
+          "name": "Solo two"
         }
       ],
       [
@@ -352,34 +282,8 @@
           "lead": "L"
         },
         {
-          "id": "SH",
-          "name": "Shared",
-          "shared": true
-        }
-      ],
-      [
-        {
-          "id": "M2",
-          "name": "Two",
-          "lead": "L"
-        },
-        {
-          "id": "SH2",
-          "name": "Shared two",
-          "shared": true
-        }
-      ],
-      [
-        {
-          "id": "M2",
-          "name": "Two",
-          "lead": "L"
-        },
-        {
-          "id": "SM",
-          "name": "Shared member",
-          "shared": true,
-          "lead": "L"
+          "id": "S2",
+          "name": "Solo two"
         }
       ],
       [
@@ -456,34 +360,8 @@
           "lead": "X"
         },
         {
-          "id": "SH",
-          "name": "Shared",
-          "shared": true
-        }
-      ],
-      [
-        {
-          "id": "M3",
-          "name": "Three",
-          "lead": "X"
-        },
-        {
-          "id": "SH2",
-          "name": "Shared two",
-          "shared": true
-        }
-      ],
-      [
-        {
-          "id": "M3",
-          "name": "Three",
-          "lead": "X"
-        },
-        {
-          "id": "SM",
-          "name": "Shared member",
-          "shared": true,
-          "lead": "L"
+          "id": "S2",
+          "name": "Solo two"
         }
       ],
       [
@@ -553,47 +431,21 @@
           "name": "Solo"
         },
         {
-          "id": "SH",
-          "name": "Shared",
-          "shared": true
+          "id": "S2",
+          "name": "Solo two"
         }
       ],
       [
         {
-          "id": "S",
-          "name": "Solo"
-        },
-        {
-          "id": "SH2",
-          "name": "Shared two",
-          "shared": true
-        }
-      ],
-      [
-        {
-          "id": "S",
-          "name": "Solo"
-        },
-        {
-          "id": "SM",
-          "name": "Shared member",
-          "shared": true,
-          "lead": "L"
-        }
-      ],
-      [
-        {
-          "id": "SH",
-          "name": "Shared",
-          "shared": true
+          "id": "S2",
+          "name": "Solo two"
         },
         null
       ],
       [
         {
-          "id": "SH",
-          "name": "Shared",
-          "shared": true
+          "id": "S2",
+          "name": "Solo two"
         },
         {
           "id": "L",
@@ -603,9 +455,8 @@
       ],
       [
         {
-          "id": "SH",
-          "name": "Shared",
-          "shared": true
+          "id": "S2",
+          "name": "Solo two"
         },
         {
           "id": "M1",
@@ -615,9 +466,8 @@
       ],
       [
         {
-          "id": "SH",
-          "name": "Shared",
-          "shared": true
+          "id": "S2",
+          "name": "Solo two"
         },
         {
           "id": "M2",
@@ -627,9 +477,8 @@
       ],
       [
         {
-          "id": "SH",
-          "name": "Shared",
-          "shared": true
+          "id": "S2",
+          "name": "Solo two"
         },
         {
           "id": "M3",
@@ -639,9 +488,8 @@
       ],
       [
         {
-          "id": "SH",
-          "name": "Shared",
-          "shared": true
+          "id": "S2",
+          "name": "Solo two"
         },
         {
           "id": "S",
@@ -650,256 +498,12 @@
       ],
       [
         {
-          "id": "SH",
-          "name": "Shared",
-          "shared": true
+          "id": "S2",
+          "name": "Solo two"
         },
         {
-          "id": "SH",
-          "name": "Shared",
-          "shared": true
-        }
-      ],
-      [
-        {
-          "id": "SH",
-          "name": "Shared",
-          "shared": true
-        },
-        {
-          "id": "SH2",
-          "name": "Shared two",
-          "shared": true
-        }
-      ],
-      [
-        {
-          "id": "SH",
-          "name": "Shared",
-          "shared": true
-        },
-        {
-          "id": "SM",
-          "name": "Shared member",
-          "shared": true,
-          "lead": "L"
-        }
-      ],
-      [
-        {
-          "id": "SH2",
-          "name": "Shared two",
-          "shared": true
-        },
-        null
-      ],
-      [
-        {
-          "id": "SH2",
-          "name": "Shared two",
-          "shared": true
-        },
-        {
-          "id": "L",
-          "name": "Lead",
-          "leads": true
-        }
-      ],
-      [
-        {
-          "id": "SH2",
-          "name": "Shared two",
-          "shared": true
-        },
-        {
-          "id": "M1",
-          "name": "One",
-          "lead": "L"
-        }
-      ],
-      [
-        {
-          "id": "SH2",
-          "name": "Shared two",
-          "shared": true
-        },
-        {
-          "id": "M2",
-          "name": "Two",
-          "lead": "L"
-        }
-      ],
-      [
-        {
-          "id": "SH2",
-          "name": "Shared two",
-          "shared": true
-        },
-        {
-          "id": "M3",
-          "name": "Three",
-          "lead": "X"
-        }
-      ],
-      [
-        {
-          "id": "SH2",
-          "name": "Shared two",
-          "shared": true
-        },
-        {
-          "id": "S",
-          "name": "Solo"
-        }
-      ],
-      [
-        {
-          "id": "SH2",
-          "name": "Shared two",
-          "shared": true
-        },
-        {
-          "id": "SH",
-          "name": "Shared",
-          "shared": true
-        }
-      ],
-      [
-        {
-          "id": "SH2",
-          "name": "Shared two",
-          "shared": true
-        },
-        {
-          "id": "SH2",
-          "name": "Shared two",
-          "shared": true
-        }
-      ],
-      [
-        {
-          "id": "SH2",
-          "name": "Shared two",
-          "shared": true
-        },
-        {
-          "id": "SM",
-          "name": "Shared member",
-          "shared": true,
-          "lead": "L"
-        }
-      ],
-      [
-        {
-          "id": "SM",
-          "name": "Shared member",
-          "shared": true,
-          "lead": "L"
-        },
-        null
-      ],
-      [
-        {
-          "id": "SM",
-          "name": "Shared member",
-          "shared": true,
-          "lead": "L"
-        },
-        {
-          "id": "L",
-          "name": "Lead",
-          "leads": true
-        }
-      ],
-      [
-        {
-          "id": "SM",
-          "name": "Shared member",
-          "shared": true,
-          "lead": "L"
-        },
-        {
-          "id": "M1",
-          "name": "One",
-          "lead": "L"
-        }
-      ],
-      [
-        {
-          "id": "SM",
-          "name": "Shared member",
-          "shared": true,
-          "lead": "L"
-        },
-        {
-          "id": "M2",
-          "name": "Two",
-          "lead": "L"
-        }
-      ],
-      [
-        {
-          "id": "SM",
-          "name": "Shared member",
-          "shared": true,
-          "lead": "L"
-        },
-        {
-          "id": "M3",
-          "name": "Three",
-          "lead": "X"
-        }
-      ],
-      [
-        {
-          "id": "SM",
-          "name": "Shared member",
-          "shared": true,
-          "lead": "L"
-        },
-        {
-          "id": "S",
-          "name": "Solo"
-        }
-      ],
-      [
-        {
-          "id": "SM",
-          "name": "Shared member",
-          "shared": true,
-          "lead": "L"
-        },
-        {
-          "id": "SH",
-          "name": "Shared",
-          "shared": true
-        }
-      ],
-      [
-        {
-          "id": "SM",
-          "name": "Shared member",
-          "shared": true,
-          "lead": "L"
-        },
-        {
-          "id": "SH2",
-          "name": "Shared two",
-          "shared": true
-        }
-      ],
-      [
-        {
-          "id": "SM",
-          "name": "Shared member",
-          "shared": true,
-          "lead": "L"
-        },
-        {
-          "id": "SM",
-          "name": "Shared member",
-          "shared": true,
-          "lead": "L"
+          "id": "S2",
+          "name": "Solo two"
         }
       ]
     ]
@@ -913,14 +517,10 @@
     true,
     true,
     true,
-    false,
-    true,
     true,
     true,
     true,
     false,
-    true,
-    true,
     true,
     true,
     false,
@@ -932,22 +532,16 @@
     false,
     false,
     true,
-    false,
     true,
     true,
-    true,
     false,
     false,
     false,
-    false,
-    true,
     false,
     false,
     false,
     false,
     true,
-    false,
-    false,
     false,
     false,
     true,
@@ -958,33 +552,11 @@
     true,
     true,
     true,
-    false,
-    true,
     true,
     false,
     false,
     false,
     true,
-    true,
-    true,
-    false,
-    true,
-    true,
-    false,
-    false,
-    false,
-    true,
-    true,
-    true,
-    false,
-    false,
-    true,
-    true,
-    true,
-    false,
-    false,
-    false,
-    false,
     true
   ]
 }

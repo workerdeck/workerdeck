@@ -1,5 +1,5 @@
 import type { TranscriptItem } from '@workerdeck/react'
-import { needsBlank, type LeafBlock, type TerminalBlock } from '../terminal/blocks.ts'
+import { needsBlank, taskChildItems, type LeafBlock, type TerminalBlock, type ToolCallItem } from '../terminal/blocks.ts'
 
 const absorbedCache = new WeakMap<readonly TranscriptRow[], Map<number, number>>()
 const positionCache = new WeakMap<readonly TranscriptRow[], Map<number, RowPosition>>()
@@ -168,4 +168,12 @@ function rowPositions(rows: readonly TranscriptRow[]): Map<number, RowPosition> 
 
 export function positionInRow(rows: readonly TranscriptRow[], itemIndex: number): RowPosition | undefined {
   return rowPositions(rows).get(itemIndex)
+}
+
+export function answeredCalls(row: TranscriptRow): ToolCallItem[] {
+  if ('line' in row || 'text' in row) {
+    return []
+  }
+  const items = 'task' in row ? [row.task, ...taskChildItems(row)] : 'run' in row ? row.run : [row.item]
+  return items.filter((item): item is ToolCallItem => item.kind === 'tool_call' && item.answeredBy !== undefined)
 }

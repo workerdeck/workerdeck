@@ -137,7 +137,11 @@ export function AgentHeading({ row, conversation, className }: AgentHeadingProps
     return null
   }
   const n = conversation ?? agent.conversation ?? 1
-  const detail = [agent.lead !== undefined && agent.team ? `${agent.team} team` : undefined, `conversation ${n}`]
+  const detail = [
+    agent.lead !== undefined && agent.team ? `${agent.team} team` : undefined,
+    agent.exposure ? `exposed: ${agent.exposure}` : undefined,
+    `conversation ${n}`,
+  ]
     .filter(Boolean)
     .join(' · ')
   return (

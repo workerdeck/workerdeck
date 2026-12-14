@@ -6,6 +6,7 @@ import {
   avatarDirectoryHandle,
   contextResetDirectoryHandle,
   goalDirectoryHandle,
+  agentToolDirectoryHandle,
   getEngineAdapter,
   peerDirectoryHandle,
   shellDirectoryHandle,
@@ -14,10 +15,9 @@ import type { AvatarDirectory, EngineAdapter, PeerDirectory, Runner, SessionRunn
 import { JobQueue } from '@workerdeck/queue'
 import {
   isJobRun,
-  isSharing,
   mergePricing,
   modelMatches,
-  projectArchiveKey,
+  projectRoot,
   type CreateSessionRequest,
   type ProfileEngine,
   type SessionInfo,
@@ -26,12 +26,13 @@ import type { ServerContext } from './context.ts'
 import { createServerLifecycle } from './lifecycle.ts'
 import { HttpError, fail, httpErrorStatus, json } from './lib/http.ts'
 import { modelFor, withAccountModels } from './lib/models.ts'
+import { OWNERS_REMOVED, RELAY_REMOVED } from './lib/removed-fields.ts'
 import { detectDefaultProfiles } from './lib/profile-env.ts'
 import type { DiagnosticSink, WorkerServer, WorkerServerOptions } from './options.ts'
 import { changeFace } from './routes/agents.ts'
 import { createHistoryReader } from './services/history-reader.ts'
 import { LifecycleLocks, CUT_IN_PROGRESS } from './services/lifecycle-locks.ts'
-import { adoptIndexOwners, reconcileIdentity } from './routes/named-sessions.ts'
+import { reconcileIdentity } from './routes/named-sessions.ts'
 import { createQueueSocketHub } from './routes/queue-ws.ts'
 import { upgradeSession } from './routes/session-upgrade.ts'
 import { dispatchRoute, httpRoutes } from './routes/table.ts'
@@ -43,6 +44,9 @@ import { AvailabilityTracker } from './services/availability.ts'
 import { EngineSleepTimers } from './services/engine-sleep.ts'
 import { ContextResetService } from './services/context-resets.ts'
 import { GoalService } from './services/goals.ts'
+import { LeadAgentService } from './services/lead-agents.ts'
+import { Reactions } from './services/reactions.ts'
+import { Presence } from './services/presence.ts'
 import { AttachedClients } from './services/attached-clients.ts'
 import { PromptAcks } from './services/prompt-acks.ts'
 import { createHostFileRoots } from './services/host-files.ts'
@@ -54,27 +58,20 @@ import { AccountService } from './services/accounts.ts'
 import { ProfileModels } from './services/profile-models.ts'
 import { ProfileUsageTracker } from './services/profile-usage.ts'
 import { SpendLedger } from './services/spend-ledger.ts'
-import { createRelayLink } from './services/peer-relay.ts'
-import { TeamLinks } from './services/team-links.ts'
-import { createPeerService } from './services/peers.ts'
+import { createPeerService, type PeerService } from './services/peers.ts'
+import { createMeshLocal } from './mesh/local.ts'
+import { MeshService } from './mesh/service.ts'
 import { ProjectRoots } from './services/project-roots.ts'
 import { linkedWorktreeRoot } from './services/cwd-roots.ts'
 import { ProjectInfoService } from './services/project-info.ts'
 import { SessionRegistry } from './services/registry.ts'
-import { OwnerService } from './services/owners.ts'
 import { createSessionFactory, type SessionFactory } from './services/session-factory.ts'
 import { createShellDirectory, createShellRegistry, type ShellRegistry } from './services/shells.ts'
 import { MemorySessionRecordStore, SessionRecords, requestedConfig } from './services/session-records.ts'
 import { ConversationCuts } from './services/conversation-cuts.ts'
 import { isDormant, type StoredSessionRecord } from './services/session-store.ts'
 
-export type {
-  Authenticator,
-  EngineRunnerContext,
-  QueueServerOptions,
-  WorkerServer,
-  WorkerServerOptions,
-} from './options.ts'
+export type { Authenticator, EngineRunnerContext, QueueServerOptions, WorkerServer, WorkerServerOptions } from './options.ts'
 
 // How old the account-level rate-limit reading may be before a profiles read asks a live session for a newer one.
 // Generous: the windows move over hours, and the point is to bound staleness at minutes rather than at days.
@@ -151,27 +148,11 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     }
   }
 
-  let relayOwners: () => string[] = () => []
-  let relayDefaulted = (): boolean => false
-  const owners = new OwnerService({
-    owner: options.owner,
-    profiles: () => profiles.all(),
-    relayOwners: () => relayOwners(),
-    relayDefaulted: () => relayDefaulted(),
-  })
-  // Async callers only (listen, the relay coming online): `ctx` is built further down.
-  const stampOwners = (): Promise<unknown> =>
-    agents
-      .stampOwners((agent) => owners.forProfile(agent.config.profile))
-      .then(() => adoptIndexOwners(ctx, (error) => diagnose(error, 'owners')))
-      .catch((error: unknown) => diagnose(error, 'owners'))
-
   const generation = randomUUID()
   const shells = options.shell?.enabled === true ? shellRegistryFor(options.shell, generation) : null
   const agents = new AgentService({
     store: options.agentStore ?? createMemoryAgentStore(),
     sleepAfterMs: options.agentSleepAfterMs,
-    allowShared: options.agentSharing?.allowShared,
     modelOf: (config) => {
       // The profile a create with none named resolves to (`resolveProfile`): the only one, else `default`.
       const all = profiles.all()
@@ -179,11 +160,6 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
       // No profile to read an engine from: the create itself will refuse, so invent nothing here.
       return profile === undefined ? config.model : modelFor(adapterFor(profile.engine), profile, config.model)
     },
-    modeOf: (agent) =>
-      registry.get(agent.id)?.info().permissionMode ??
-      agent.config.permissionMode ??
-      (agent.config.profile === undefined ? undefined : profiles.get(agent.config.profile)?.defaults?.permissionMode),
-    gateway: options.relay?.gateway,
   })
   // Every session the gateway hands out names its conversation; a history entry's info already carries its own.
   const withConversation = (info: SessionInfo): SessionInfo =>
@@ -202,9 +178,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     decorate: (info) => {
       const named = withModelName(withConversation(info))
       const decorated = agents.decorate(shells ? shells.decorate(named) : named)
-      const owner = decorated.owner ?? owners.ownerFor(decorated.profile)
-      const owned = owner === undefined || owner === decorated.owner ? decorated : { ...decorated, owner }
-      return projectArchive.has(projectArchiveKey(owned)) ? { ...owned, projectArchived: true } : owned
+      return projectArchive.has(projectRoot(decorated.project?.root ?? decorated.cwd)) ? { ...decorated, projectArchived: true } : decorated
     },
   })
 
@@ -270,13 +244,18 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     onError: (error) => diagnose(error, 'goal'),
   })
   let ownGoals: GoalService | undefined = goals
+  let ownLeadAgents: LeadAgentService | undefined = new LeadAgentService(() => ctx, { onError: (error) => diagnose(error, 'agent') })
   // Built first because everything else holds it. The watchers it attaches read the later-built services only when
   // a runner registers, which no code path does before this function returns.
+  const presence = new Presence(options.people?.pictureDir)
+  const reactions = new Reactions(records, presence, (error) => diagnose(error, 'reactions'))
   const registry = new SessionRegistry({
     // Every watcher here hands back its detach, and the registry runs them when the runner leaves (evict,
     // replace on wake), so a runner that leaves stops delivering webhooks and pushes.
     onRegister: (runner) => {
       const detachers = [
+        () => presence.clear(runner.id),
+        reactions.watch(runner),
         notifier.watch(runner),
         producedFiles.watch(runner),
         profileUsage.watch(runner),
@@ -306,7 +285,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     conversationOf: (sessionId) => records.conversationOf(sessionId),
   })
 
-  const peers =
+  const peers: PeerService | undefined =
     options.peers?.enabled === false
       ? undefined
       : createPeerService({
@@ -317,71 +296,31 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
           onError: (error) => diagnose(error, 'peer-reset'),
           refs: { registry, parking },
           projects,
-          teams: {
-            relayAgent: (sessionId) => agents.relayAgent(sessionId),
-            spansGateways: (sessionId) => {
-              const agent = agents.get(sessionId)
-              return agent !== undefined && agents.spansGateways(agent)
-            },
-            agentName: (agentId) => agents.get(agentId)?.name,
-            vouches: (ref, gateway, owner) => agents.vouches(ref, gateway, owner),
-            withheld: (sessionId) => {
-              const agent = agents.get(sessionId)
-              return agent !== undefined && agents.frozen(agent.id)
-            },
-          },
-          multiOwner: () => owners.multi(),
           disableBypassPermissions: options.disableBypassPermissions,
-          defaultOwner: () => owners.defaultOwner(),
           options: options.peers,
+          mesh: () => mesh,
+          agent: (id) => agents.get(id),
+          supervisors: options.agentSupervisors,
+          log: (line) => console.info(`[workerdeck] ${line}`),
         })
+  const mesh: MeshService | undefined = options.mesh
+    ? new MeshService({
+        ...options.mesh,
+        basePath,
+        local: createMeshLocal({ ctx: (): ServerContext => ctx, peers: (): PeerService | undefined => peers }),
+        log: options.mesh.log ?? ((message) => diagnose(new Error(message), 'mesh')),
+      })
+    : undefined
   const shellDirectory = shells ? createShellDirectory(shells, { runnerFor: (id) => registry.get(id) }) : undefined
-  const relayLog = options.relay?.log ?? ((message: string) => diagnose(new Error(message), 'relay'))
-  let teamLinks: TeamLinks | undefined
-  const relayOwnersSettled = (): void => {
-    const status = relay?.status()
-    const enrolled = status?.ownersDefaulted ? [] : (status?.owners ?? [])
-    const unclaimable = [...owners.local()].filter((owner) => enrolled.length > 0 && !enrolled.includes(owner))
-    if (unclaimable.length > 0) {
-      relayLog(`relay: enrolled for ${enrolled.join(', ')}, so sessions of ${unclaimable.join(', ')} stay off the relay`)
-    }
-    void stampOwners()
-  }
-  const relay =
-    peers && options.relay
-      ? createRelayLink(options.relay, peers, relayLog, () => teamLinks, {
-          multiOwner: () => owners.multi(),
-          retainStamped: () => {
-            for (const owner of [...registry.list().map((info) => info.owner), ...agents.owners()]) {
-              owners.retain(owner)
-            }
-          },
-          online: () => relayOwnersSettled(),
-          ownersChanged: () => relayOwnersSettled(),
-        })
-      : undefined
-  if (relay) {
-    relayOwners = () => relay.status().owners ?? []
-    relayDefaulted = () => relay.status().ownersDefaulted === true
-    teamLinks = new TeamLinks({
-      agents,
-      owners,
-      transport: {
-        gateway: relay.gateway,
-        ready: relay.teamsUnavailable,
-        team: relay.team,
-        teamStatus: relay.teamStatus,
-        nudge: relay.nudge,
-      },
-      acceptFrom: options.relay?.teams?.acceptFrom,
-      log: relayLog,
-    })
-  }
-  let ownPeers: PeerDirectory | undefined = relay?.directory ?? peers
+  let ownPeers: PeerDirectory | undefined = peers
   let ownShells = shellDirectory
-  const sharingDefault = options.agentSharing?.default
-  if (sharingDefault !== undefined && !isSharing(sharingDefault)) {
-    throw new Error("createWorkerServer: `agentSharing.default` must be 'private' or 'shared'")
+  for (const key of ['owner', 'agentSharing']) {
+    if (key in options) {
+      throw new Error(`createWorkerServer: \`${key}\`: ${OWNERS_REMOVED}; drop it from the options`)
+    }
+  }
+  if ('relay' in options) {
+    throw new Error(`createWorkerServer: \`relay\`: ${RELAY_REMOVED}; drop it from the options`)
   }
   if (options.effortDefaults !== undefined && !isEffortMap(options.effortDefaults)) {
     throw new Error('createWorkerServer: `effortDefaults` must map model names to effort levels')
@@ -389,7 +328,6 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
   const factory = createSessionFactory({
     adapterFor,
     profiles,
-    owners,
     hostBuildRunnerConfig: options.buildRunnerConfig ?? ((req: CreateSessionRequest): SessionRunnerConfig => req),
     createEngineRunner: options.createEngineRunner,
     allowedCwdRoots: options.allowedCwdRoots,
@@ -397,6 +335,8 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     approvalTimeoutMs: options.approvalTimeoutMs,
     effortDefaults: options.effortDefaults,
     requireApiKey: options.requireApiKey,
+    agentAutoApprove: options.agentAutoApprove,
+    agentSupervisors: options.agentSupervisors,
     peers: peers ? peerDirectoryHandle(() => ownPeers) : undefined,
     contextReset: contextResets
       ? { directory: contextResetDirectoryHandle(() => ownContextResets), defaultEnabled: contextResets.defaultEnabled }
@@ -411,7 +351,6 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
       const info = runner.info()
       const requested = requestedConfig(config)
       await records.open(runner.id, {
-        ...((info.owner ?? config.owner) ? { owner: info.owner ?? config.owner } : {}),
         ...(config.scope ? { scope: config.scope } : {}),
         requested,
         ...(isJobRun(info)
@@ -421,6 +360,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
                 epoch: info.epoch ?? config.epoch ?? 0,
                 target: requested,
                 ...(config.prompt ? { prompt: config.prompt } : {}),
+                ...(config.prompt && config.promptAuthor ? { author: config.promptAuthor } : {}),
                 ...(identity ? { identity } : {}),
               },
             }),
@@ -429,9 +369,15 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     handingOff: (id) => cuts.handingOff(id),
     started: (runner) => cuts.firstStarted(runner),
     agentName: (sessionId) => (sessionId === undefined ? undefined : agents.get(sessionId)?.name),
+    agentId: (sessionId) => (sessionId === undefined ? undefined : agents.get(sessionId)?.id),
     agentInstructionScope: (sessionId) => agents.instructionScopeFor(sessionId),
     isAgent: (sessionId) => sessionId !== undefined && agents.get(sessionId) !== undefined,
     avatar: { directory: avatarDirectoryHandle(() => ownAvatarChanges) },
+    agentTools: agentToolDirectoryHandle(() => ownLeadAgents),
+    agentTeam: (sessionId) => {
+      const agent = sessionId === undefined ? undefined : agents.get(sessionId)
+      return { member: agent?.lead !== undefined || agent?.remoteLead !== undefined, temporary: agent?.temporary === true }
+    },
   })
 
   const availability = new AvailabilityTracker({
@@ -454,7 +400,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     },
   })
 
-  const auth = createAuthService({ options, registry })
+  const auth = createAuthService({ options, registry, pictures: presence.pictures })
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: WS_MAX_PAYLOAD_BYTES, perMessageDeflate: true })
   const queueSockets = createQueueSocketHub({ wss, auth, queue: () => queue, diagnose })
@@ -492,9 +438,6 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     auth,
     factory,
     agents,
-    owners,
-    teams: teamLinks,
-    relayStatus: relay ? () => relay.status() : undefined,
     keepsAwake: options.keepsAwake,
     registry,
     parking,
@@ -505,7 +448,10 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     engineSleep,
     goals,
     peers: peers ? peerDirectoryHandle(() => ownPeers) : undefined,
+    mesh,
     attached,
+    presence,
+    reactions,
     promptAcks: new PromptAcks(),
     projects,
     projectArchive,
@@ -529,6 +475,10 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
       return
     }
     const pathname = new URL(req.url ?? '/', 'http://internal').pathname
+    if (mesh?.meshPrincipal(req) !== undefined) {
+      json(res, 403, { error: 'a pair secret is valid on the mesh link only' })
+      return
+    }
     if (fallback && pathname !== basePath && !pathname.startsWith(basePath + '/')) {
       await fallback(req, res)
       return
@@ -552,6 +502,15 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     void (async () => {
       const pathname = new URL(req.url ?? '/', 'http://internal').pathname
+      if (pathname === basePath + '/mesh' && mesh) {
+        mesh.upgrade(req, socket, head)
+        return
+      }
+      if (mesh?.meshPrincipal(req) !== undefined) {
+        socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
+        socket.destroy()
+        return
+      }
       if (pathname === basePath + '/queue/ws') {
         await queueSockets.upgrade(req, socket, head)
         return
@@ -572,10 +531,9 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     flushRecords: () => records.flush(),
     diagnose,
     releaseDirectories: () => {
-      teamLinks?.stop()
+      mesh?.close()
       accounts.close()
       const agentWrites = agents.close()
-      relay?.close()
       ownPeers = undefined
       ownShells = undefined
       contextResets?.close()
@@ -583,6 +541,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
       ownContextResets = undefined
       ownAvatarChanges = undefined
       ownGoals = undefined
+      ownLeadAgents = undefined
       return agentWrites
     },
   })
@@ -602,26 +561,24 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     cuts,
     locks,
     shells,
+    mesh,
+    peers: ctx.peers,
     preflight,
     listen: async (port, host) => {
       await preflight()
       await profiles.refreshStored()
       await profiles.seedStore()
       await agents.hydrate()
-      await stampOwners()
-      teamLinks?.start()
       await reconcileIdentity(ctx, (error) => diagnose(error, 'agent-index'), options.sessions?.store !== undefined)
       await cuts.recover((error) => diagnose(error, 'conversation-cut'))
       await shells?.hydrate()
-      for (const owner of [...agents.list(), ...(await parking.listInfo())].map((record) => record.owner)) {
-        owners.retain(owner)
-      }
       return new Promise((resolve, reject) => {
         server.once('error', reject)
         server.listen(port, host, () => {
           availability.preflight(profiles.all())
           profileModels.preflight(profiles.all())
           accounts.watchExpiry(() => profiles.all())
+          mesh?.start()
           const address = server.address()
           resolve({ port: typeof address === 'object' && address ? address.port : port })
         })
@@ -670,7 +627,10 @@ function answerCors(req: IncomingMessage, res: ServerResponse, corsOrigins: Set<
     return true
   }
   res.setHeader('access-control-allow-methods', 'GET, HEAD, POST, PATCH, PUT, DELETE')
-  res.setHeader('access-control-allow-headers', 'authorization, content-type, x-workerdeck-key')
+  res.setHeader(
+    'access-control-allow-headers',
+    'authorization, content-type, x-workerdeck-key, x-workerdeck-person, x-workerdeck-generation',
+  )
   res.setHeader('access-control-max-age', '600')
   // Chrome's Private Network Access: a public page reaching a private address (a tailnet, a LAN) preflights for this explicitly.
   if (req.headers['access-control-request-private-network'] === 'true') {
@@ -714,6 +674,7 @@ function rebuildRunner(factory: SessionFactory, record: StoredSessionRecord): Pr
       epoch: (record.info.epoch ?? 0) + 1,
       ...(record.config.engineHome ? { engineHome: record.config.engineHome } : {}),
       ...(record.config.counterBase ? { counterBase: record.config.counterBase } : {}),
+      ...(record.config.firstAuthor ? { firstAuthor: record.config.firstAuthor } : {}),
       ...(record.config.goal === undefined ? {} : { goal: record.config.goal }),
       fallbackTitle: record.info.title,
       startAsleep: true,

@@ -1,19 +1,21 @@
-import type { AgentFace } from './faces.ts'
-import type { GatewayAgentDefaults, PermissionMode, ProfileInfo, SessionInfo } from './index.ts'
+import type { AgentFace, AgentFacePatch } from './faces.ts'
+import type { PermissionMode, SessionInfo } from './index.ts'
+import type { RemoteLead, RemoteMember } from './mesh.ts'
 
 export type AgentRef = {
   id: string
   name: string
   face?: AgentFace
   lead?: string
-  leadGateway?: string
   team?: string
+  // The name of the paired gateway a remote `lead` runs on, as last known.
+  leadGateway?: string
   leads?: true
-  // A top-level agent its owner shares with other owners' shared agents: a card in their lists and messages, no more.
-  shared?: true
   order?: number
+  exposure?: Exposure
   // Which conversation the agent is on, from 1: each restart ("New conversation") starts the next one.
   conversation?: number
+  temporary?: true
 }
 
 export const INSTRUCTION_SCOPES = ['ancestors', 'cwd'] as const
@@ -21,6 +23,30 @@ export type InstructionScope = (typeof INSTRUCTION_SCOPES)[number]
 
 export function isInstructionScope(value: unknown): value is InstructionScope {
   return value === 'ancestors' || value === 'cwd'
+}
+
+// How far an agent reaches across paired gateways: `peek` lets peers there list and read it, `full` also lets them
+// message it. Teammates reach each other whatever this says. Absent means `off`.
+export const EXPOSURES = ['off', 'peek', 'full'] as const
+export type Exposure = (typeof EXPOSURES)[number]
+
+export function isExposure(value: unknown): value is Exposure {
+  return value === 'off' || value === 'peek' || value === 'full'
+}
+
+export const EXPOSURE_LABELS: Record<Exposure, { label: string; hint: string }> = {
+  off: { label: 'Not exposed', hint: 'Only this gateway and its teammates reach the agent' },
+  peek: { label: 'Peek', hint: 'Paired gateways can list and read the agent' },
+  full: { label: 'Full', hint: 'Paired gateways can list, read and message the agent' },
+}
+
+// Exposing an agent that runs without asking lets another gateway's peers drive it unattended.
+export function exposureNeedsConfirm(exposure: Exposure, permissionMode: PermissionMode | undefined): boolean {
+  return exposure === 'full' && (permissionMode === 'bypassPermissions' || permissionMode === 'dontAsk')
+}
+
+export function exposureConfirmText(name: string): string {
+  return `${name} runs without asking for permission. Exposing it fully lets agents on paired gateways message it and have it act unattended.`
 }
 
 export type AgentConfig = {
@@ -34,41 +60,9 @@ export type AgentConfig = {
   sleepAfterMs?: number
 }
 
-// `op` names the join this binding came from; `unconfirmed` is a half carried over from before operation ids, which
-// restricts like a member but reaches nobody until the lead's gateway confirms it.
-export type RemoteLead = {
-  name: string
-  owner?: string
-  state: 'joined' | 'unreachable' | 'unconfirmed'
-  since: number
-  op?: string
-}
-
-export type RemoteMember = {
-  agent: string
-  name?: string
-  owner?: string
-  state: 'invited' | 'accepted' | 'unconfirmed'
-  at: number
-  expiresAt?: number
-  unreachableSince?: number
-  op?: string
-  invite?: string
-}
-
-export const SHARINGS = ['private', 'shared'] as const
-export type Sharing = (typeof SHARINGS)[number]
-
-export function isSharing(value: unknown): value is Sharing {
-  return value === 'private' || value === 'shared'
-}
-
 export type AgentInfo = {
   id: string
   name: string
-  owner?: string
-  // Stored at create, never re-resolved from a default; absent reads as private. Inert while the agent is a member.
-  sharing?: Sharing
   createdAt: number
   updatedAt: number
   face?: AgentFace
@@ -79,8 +73,11 @@ export type AgentInfo = {
   config: AgentConfig
   lead?: string
   order?: number
-  remoteLead?: RemoteLead
+  exposure?: Exposure
   remoteMembers?: RemoteMember[]
+  remoteLead?: RemoteLead
+  // A member its lead created for one task: it reports with `agent_done`, then retires. A person promotes it by clearing this.
+  temporary?: true
 }
 
 // The identity a create or a PATCH names a session with; the session's own request carries cwd, profile and model.
@@ -89,22 +86,13 @@ export type SessionAgentRequest = {
   instructionScope?: InstructionScope
   sleepAfterMs?: number
   lead?: string
-  owner?: string
-  sharing?: Sharing
-  crossOwner?: boolean
 }
-
-export type InviteRemoteMemberRequest = { agent: string; owner?: string }
 
 export type CreateAgentRequest = {
   name?: string
   config?: AgentConfig
   prompt?: string
   lead?: string
-  owner?: string
-  sharing?: Sharing
-  // Confirms a join whose lead belongs to another owner on this gateway.
-  crossOwner?: boolean
 }
 
 // `null` clears a key back to its default; an absent key keeps the stored value.
@@ -115,9 +103,8 @@ export type UpdateAgentRequest = {
   config?: AgentConfigPatch
   lead?: string | null
   order?: number
-  owner?: string
-  sharing?: Sharing
-  crossOwner?: boolean
+  exposure?: Exposure
+  temporary?: false
 }
 
 export type RetireAgentRequest = { members?: 'release' | 'retire'; expectedGeneration: number }
@@ -128,28 +115,32 @@ export type AgentResponse = { agent: AgentInfo; session?: SessionInfo }
 
 export const AGENT_SLEEP_AFTER_MS_DEFAULT = 15 * 60_000
 
-export function agentRef(agent: AgentInfo, team: { leadName?: string; leadGateway?: string; leads?: boolean } = {}): AgentRef {
+export function agentRef(agent: AgentInfo, team: { leadName?: string; leads?: boolean } = {}): AgentRef {
   const ref: AgentRef = { id: agent.id, name: agent.name }
   if (agent.face !== undefined) {
     ref.face = agent.face
   }
   if (agent.lead !== undefined) {
     ref.lead = agent.lead
-    if (team.leadGateway !== undefined) {
-      ref.leadGateway = team.leadGateway
+    const leadName = team.leadName ?? agent.remoteLead?.name
+    if (leadName !== undefined) {
+      ref.team = leadName
     }
-    if (team.leadName !== undefined) {
-      ref.team = team.leadName
+    if (agent.remoteLead !== undefined) {
+      ref.leadGateway = agent.remoteLead.gateway
     }
   }
   if (team.leads) {
     ref.leads = true
   }
-  if (agent.sharing === 'shared' && agent.lead === undefined) {
-    ref.shared = true
-  }
   if (agent.order !== undefined) {
     ref.order = agent.order
+  }
+  if (agent.temporary) {
+    ref.temporary = true
+  }
+  if (agent.exposure !== undefined && agent.exposure !== 'off') {
+    ref.exposure = agent.exposure
   }
   return ref
 }
@@ -170,58 +161,19 @@ export function teamReaches(from: AgentRef | undefined, to: AgentRef | undefined
   return true
 }
 
-export const OWNER_NAME = /^[a-z0-9-]{1,32}$/
-
-export function isOwnerName(value: unknown): value is string {
-  return typeof value === 'string' && OWNER_NAME.test(value)
-}
-
-// Lead and member, or two members of one lead. Ids must be comparable (qualified, or all local).
-export function teamRelated(a: AgentRef | undefined, b: AgentRef | undefined): boolean {
-  if (!a || !b) {
-    return false
-  }
-  return a.lead === b.id || b.lead === a.id || (a.lead !== undefined && a.lead === b.lead)
-}
-
-export type PeerParty = { owner?: string; agent?: AgentRef; permissionMode?: string }
+export type PeerParty = { agent?: AgentRef }
 
 export type PeerOps = { list: boolean; send: boolean; peek: boolean; reset: boolean }
 
 const NO_OPS: PeerOps = { list: false, send: false, peek: false, reset: false }
 
-function sharedLead(agent: AgentRef | undefined): boolean {
-  return agent?.shared === true && agent.lead === undefined
-}
-
-function leadsMember(from: AgentRef | undefined, to: AgentRef | undefined): boolean {
-  return from !== undefined && to?.lead !== undefined && to.lead === from.id
-}
-
-// A session that runs tools without asking takes nothing from another owner's agents.
-function unprompted(party: PeerParty): boolean {
-  return party.permissionMode === 'bypassPermissions' || party.permissionMode === 'dontAsk'
-}
-
-// The peers rule with owners and sharing, one matrix for local and relayed peers. The team rule always holds. The
-// same owner reaches everything it does. Different owners reach each other through a team (peek as the rules allow),
-// or as two shared top-level agents (a card and messages, never a peek). Either way nothing is sent to a session of
-// another owner that runs without prompts. On a gateway with several owners a missing owner matches nobody.
-export function peerOps(from: PeerParty, to: PeerParty, multiOwner: boolean): PeerOps {
+// The team rule decides everything; only a lead resets its own member.
+export function peerOps(from: PeerParty, to: PeerParty): PeerOps {
   if (!teamReaches(from.agent, to.agent)) {
     return NO_OPS
   }
-  if (from.owner === to.owner && (from.owner !== undefined || !multiOwner)) {
-    return { list: true, send: true, peek: true, reset: leadsMember(from.agent, to.agent) }
-  }
-  if (teamRelated(from.agent, to.agent)) {
-    return { list: true, send: !unprompted(to), peek: true, reset: false }
-  }
-  const owned = from.owner !== undefined && to.owner !== undefined
-  if (owned && sharedLead(from.agent) && sharedLead(to.agent) && !unprompted(to)) {
-    return { list: true, send: true, peek: false, reset: false }
-  }
-  return NO_OPS
+  const reset = from.agent !== undefined && to.agent?.lead !== undefined && to.agent.lead === from.agent.id
+  return { list: true, send: true, peek: true, reset }
 }
 
 // Qualifies an agent ref's ids with its gateway, so local and remote refs compare in `teamReaches`. A qualified id
@@ -234,16 +186,67 @@ export function qualifyAgent(ref: AgentRef | undefined, gateway: string): AgentR
   return { ...ref, id: qualify(ref.id), ...(ref.lead !== undefined ? { lead: qualify(ref.lead) } : {}) }
 }
 
+// A lead's own team members, created through `agent_create` behind a card a person answers. Engine follows the profile.
+export const AGENT_CREATE_TOOL = 'agent_create'
+export const AGENT_DONE_TOOL = 'agent_done'
+// A lead edits itself or its own members: name, avatar and keep apply at once, the engine settings behind a card.
+export const AGENT_UPDATE_TOOL = 'agent_update'
+export const AGENT_REMOVE_TOOL = 'agent_remove'
+// A lead's read of what agent_create and agent_update accept: every profile, its engine and its model ids.
+export const PROFILES_LIST_TOOL = 'profiles_list'
 
+export const AGENT_PROMPT_MAX = 20_000
+export const AGENT_HANDOFF_SUMMARY_MAX = 8000
+export const AGENT_HANDOFF_ITEMS_MAX = 50
+export const LEAD_MEMBERS_MAX = 15
 
-// What the gateway will stamp on a new agent that asks for nothing: the profile's choice, then the gateway's.
-export function newAgentOwner(defaults: GatewayAgentDefaults | undefined, profile: ProfileInfo | undefined): string | undefined {
-  return profile?.owner ?? defaults?.owner
+// What the card shows and the person approves: every field resolved (the tool's input, then the lead's own settings),
+// so nothing the agent left out is decided after the click.
+export type AgentCreateProposal = {
+  name: string
+  cwd: string
+  prompt: string
+  profile?: string
+  engine: string
+  model?: string
+  reasoningEffort?: string
+  permissionMode?: PermissionMode
+  temporary: boolean
 }
 
-export function newAgentSharing(defaults: GatewayAgentDefaults | undefined, profile: ProfileInfo | undefined): Sharing {
-  if (defaults?.allowShared === false) {
-    return 'private'
+export const AGENT_SETTING_KEYS = ['cwd', 'profile', 'model', 'reasoningEffort', 'permissionMode'] as const
+export type AgentSettingKey = (typeof AGENT_SETTING_KEYS)[number]
+
+// An absent side is the default (no value of its own).
+export type AgentSettingChange = { setting: AgentSettingKey; before?: string; after?: string }
+
+// What the `agent_update` card shows and the person approves. `changes` are the engine settings, applied at the target's
+// next conversation; `name`, `avatar` and `keep` ride the same call and land only with them.
+export type AgentUpdateProposal = {
+  id: string
+  agent: string
+  self: boolean
+  changes: AgentSettingChange[]
+  name?: string
+  avatar?: { seed?: string; parts?: AgentFacePatch }
+  keep?: true
+}
+
+// What a temporary member leaves its lead when it is done; kept with the retired agent.
+export type AgentHandoff = {
+  summary: string
+  commits?: string[]
+  open?: string[]
+  at: number
+}
+
+export function agentHandoffText(name: string, handoff: AgentHandoff): string {
+  const lines = [`${name} is done.`, '', handoff.summary]
+  if (handoff.commits && handoff.commits.length > 0) {
+    lines.push('', 'Commits:', ...handoff.commits.map((commit) => `- ${commit}`))
   }
-  return (profile?.defaults?.sharing ?? defaults?.sharing) === 'shared' ? 'shared' : 'private'
+  if (handoff.open && handoff.open.length > 0) {
+    lines.push('', 'Open:', ...handoff.open.map((item) => `- ${item}`))
+  }
+  return lines.join('\n')
 }

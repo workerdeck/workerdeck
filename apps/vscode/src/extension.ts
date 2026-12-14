@@ -4,7 +4,9 @@ import { hostCommands, pickCommand, registerCommands, sessionCommands, viewComma
 import { startDevReload } from './dev-reload.ts'
 import { WorkerdeckFileSystem } from './fsp.ts'
 import { AgentSettingsFileSystem } from './agent-settings.ts'
-import { FilesViewProvider } from './files-view.ts'
+import { FilesViewProvider, type FolderScope } from './files-view.ts'
+import { agentFolder } from './folder-scope.ts'
+import { clientFor } from './gateway.ts'
 import { GatewaysViewProvider } from './gateways-view.ts'
 import { AgentFaceIcons, peerRowsOf } from './agent-faces.ts'
 import { addGateway, editGateway, type GatewayFlowDeps } from './new-gateway.ts'
@@ -27,7 +29,8 @@ import { HOST_SECTION, needsRestart } from './host/settings.ts'
 import { SessionsModel } from './sessions-model.ts'
 import { SidebarProvider } from './sidebar.ts'
 import { SessionStatusBar, SubagentStatusItem, ThinkingStatusItem, UnreadStatusItem, badgeEnabled } from './status-bar.ts'
-import { showThinking } from './webview-html.ts'
+import { showMyPresence, showThinking, transcriptExperience } from './webview-html.ts'
+import { syncPresence } from './presence-focus.ts'
 import { catchUpFrom, createWatermarks, unseenCount } from './watermarks.ts'
 
 const SECTION_VIEWS: Record<SectionKind, string> = {
@@ -123,6 +126,14 @@ export function activate(context: vscode.ExtensionContext): void {
     refresh: () => model.refresh(),
     setWatching: (watching) => model.setWatching(GatewaysViewProvider.viewId, watching),
     edit: (hostId) => editGateway(gatewayFlow, hostId),
+    meshChanged: () => {
+      model.meshChanged()
+      void model.refresh()
+    },
+    client: async (hostId) => {
+      const host = store.get(hostId)
+      return host && (await clientFor(store, host))
+    },
   })
   model.onDidChange(() => gateways.push())
 
@@ -144,6 +155,12 @@ export function activate(context: vscode.ExtensionContext): void {
   // Surfaces, the registry and the sidebar reference each other only through these delegates; construction order breaks the cycle.
   let sidebar: SidebarProvider
   let registry: SurfaceRegistry
+  const pushPresence = () => {
+    // The surface delegate can ask before the registry exists.
+    if (registry && transcriptExperience()) {
+      syncPresence(registry.all(), registry.focused, { focused: vscode.window.state.focused, showMine: showMyPresence() })
+    }
+  }
   const lastStatus = new WeakMap<AnySurface, string | undefined>()
   const surfaceDelegate: SurfaceDelegate = {
     openPanel: async (surface, p) => {
@@ -190,6 +207,7 @@ export function activate(context: vscode.ExtensionContext): void {
     },
     unseen: (hostId, sessionId) => catchUpFrom(watermarks.get(hostId, sessionId)),
     visibilityChanged: (surface) => {
+      pushPresence()
       markSeen(surface)
       // The mark is written from the last poll, so refresh and mark once more - with `force`, the surface being already hidden.
       void model.refresh().then(() => markSeen(surface, true))
@@ -202,6 +220,7 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     },
     peerRows: (hostId) => peerRowsOf(hostId, model.sessionsOf(hostId)),
+    presenceChanged: () => pushPresence(),
   }
   const panel = new SessionPanelView(context.extensionUri, store, {
     ...surfaceDelegate,
@@ -295,7 +314,34 @@ export function activate(context: vscode.ExtensionContext): void {
         : undefined,
     )
   }
+  let agentScopeKey: string | undefined
+  let pickedScope: (FolderScope & { worktree: string }) | undefined
+  const syncFolderScope = () => {
+    const session = registry.focused.session
+    const agent = session && agentFolder(session.cwd, infoOf(session.host.id, session.sessionId))
+    const key = session && agent && `${session.host.id}\n${session.sessionId}\n${agent.folder}\n${agent.reveal ?? ''}`
+    if (key !== agentScopeKey) {
+      agentScopeKey = key
+      pickedScope = undefined
+    }
+    if (pickedScope) {
+      void files.setScope(pickedScope)
+      model.setFolderScope({ hostId: pickedScope.host.id, worktree: pickedScope.worktree })
+      return
+    }
+    void files.setScope(session && agent ? { host: session.host, folder: agent.folder, reveal: agent.reveal } : undefined)
+    model.setFolderScope(session && agent?.worktree ? { hostId: session.host.id, worktree: agent.worktree } : undefined)
+  }
+  const scopeWorktree = (hostId: string, worktree: string, folder: string) => {
+    const host = store.get(hostId)
+    if (!host) {
+      return
+    }
+    pickedScope = { host, folder, worktree }
+    syncFolderScope()
+  }
   const selectSession = async (hostId: string, sessionId: string, options: SelectOptions = {}) => {
+    pickedScope = undefined
     const ref = sessionRef(hostId, sessionId, undefined, options.conversation)
     if (!ref) {
       return
@@ -322,6 +368,7 @@ export function activate(context: vscode.ExtensionContext): void {
       surface = panel
     }
     registry.setFocused(surface)
+    syncFolderScope()
     if (options.subagentToolUseId) {
       surface.openSubagent(options.subagentToolUseId)
     } else if (options.revealToolUseId) {
@@ -349,6 +396,7 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     },
     newAgent: (preset) => createAgent(agentFlow, preset),
+    scopeWorktree,
     unread: (rows, waiting) => unread.update(rows, waiting),
     subagents: (running, sessions) => subagents.update(running, sessions),
   }
@@ -368,21 +416,28 @@ export function activate(context: vscode.ExtensionContext): void {
     void vscode.commands.executeCommand('setContext', PANEL_HAS_SESSION_KEY, panel.session !== undefined)
   }
   const syncSurfaces = () => {
-    void files.setSession(registry.focused.session)
+    syncFolderScope()
     syncSelected()
     syncContextKeys()
     model.setOpen(registry.openMap())
     pushStatusBar()
     pushSections()
   }
-  registry.onDidChange(() => syncSurfaces())
-  registry.onDidChangeFocus(() => syncSurfaces())
+  registry.onDidChange(() => {
+    syncSurfaces()
+    pushPresence()
+  })
+  registry.onDidChangeFocus(() => {
+    syncSurfaces()
+    pushPresence()
+  })
   const pushPeerRows = () => {
     for (const surface of registry.all()) {
       surface.pushPeerRows()
     }
   }
   model.onDidChange(() => {
+    syncFolderScope()
     for (const tab of registry.tabs()) {
       syncTab(tab)
     }
@@ -453,17 +508,31 @@ export function activate(context: vscode.ExtensionContext): void {
       files,
       ...Object.values(sections),
     ]),
+    vscode.window.onDidChangeWindowState(() => pushPresence()),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (
         e.affectsConfiguration('workerdeck.fontSize') ||
         e.affectsConfiguration('workerdeck.fontFamily') ||
         e.affectsConfiguration('workerdeck.catchUpMode') ||
         e.affectsConfiguration('workerdeck.terminal') ||
+        e.affectsConfiguration('workerdeck.transcript') ||
         e.affectsConfiguration('workerdeck.actionStyle') ||
         e.affectsConfiguration('editor.fontSize') ||
         e.affectsConfiguration('editor.lineHeight')
       ) {
         registry.reloadAll()
+      }
+      if (e.affectsConfiguration('workerdeck.transcript.experience')) {
+        sidebar.reloadWebview()
+        archived.reloadWebview()
+      }
+      if (e.affectsConfiguration('workerdeck.personPicture')) {
+        model.pictureChanged()
+      } else if (e.affectsConfiguration('workerdeck.person')) {
+        void model.refresh()
+      }
+      if (e.affectsConfiguration('workerdeck.showMyPresence')) {
+        pushPresence()
       }
       if (e.affectsConfiguration('workerdeck.showThinking')) {
         registry.pushThinking()
@@ -566,6 +635,7 @@ export function activate(context: vscode.ExtensionContext): void {
         'workerdeck.refreshSessions': () => model.refresh(),
       },
       files.commands(),
+      gateways.commands(),
       sidebar.menuCommands(),
     ),
   )

@@ -1,4 +1,12 @@
-import { ENGINE_CAPABILITIES, goalNoticeRow, mergeUsage, orderUsageWindows } from '@workerdeck/protocol'
+import {
+  assistantBlockId,
+  LOCAL_COMMAND_OUTPUT,
+  LOCAL_COMMAND_CAVEAT,
+  ENGINE_CAPABILITIES,
+  goalNoticeRow,
+  mergeUsage,
+  orderUsageWindows,
+} from '@workerdeck/protocol'
 import type {
   ApiMessage,
   ByModel,
@@ -8,6 +16,7 @@ import type {
   EngineCapabilities,
   FilePatch,
   MessageAttachment,
+  MessageAuthor,
   MessageOrigin,
   ModelOption,
   PermissionMode,
@@ -36,6 +45,7 @@ export type TranscriptItem =
       text: string
       attachments?: MessageAttachment[]
       origin?: MessageOrigin
+      author?: MessageAuthor
       // Optional, not `string | null` like the other kinds: there forgetting to stamp it must not typecheck; here almost every prompt has no parent.
       parentToolUseId?: string
       // Sent while a turn ran and not yet taken by the engine; cleared by `input_consumed`.
@@ -71,6 +81,8 @@ export type TranscriptItem =
       backend?: ToolExecutionBackend
       logs?: string[]
       liveTail?: string
+      // The person who answered its approval, when the gateway names people.
+      answeredBy?: { author: MessageAuthor; behavior: 'allow' | 'deny' }
     }
   | {
       kind: 'turn_result'
@@ -159,9 +171,7 @@ export const initialTranscriptState: TranscriptState = {
 const STREAMING_ID = 'streaming'
 const STREAMING_THINKING_ID = 'streaming-thinking'
 
-const LOCAL_COMMAND_OUTPUT = /^<local-command-(stdout|stderr)>([\s\S]*?)<\/local-command-\1>$/
 const LOCAL_COMMAND_ELEMENT = /<local-command-(stdout|stderr)>([\s\S]*?)<\/local-command-\1>/g
-const LOCAL_COMMAND_CAVEAT = '<local-command-caveat>'
 
 const SHELL_MORE_OUTPUT = /^\[\.\.\. more output \.\.\.\]$/
 const SHELL_END_LINE = /^\[(exit -?\d+|killed|timed out|ended|failed to start)[^\]]*\]$/
@@ -228,6 +238,29 @@ function isStreamingItem(item: TranscriptItem): boolean {
     (item.kind === 'assistant_text' && item.id.startsWith(STREAMING_ID)) ||
     (item.kind === 'thinking' && item.id.startsWith(STREAMING_THINKING_ID))
   )
+}
+
+// A thought is live while its turn runs and nothing has streamed after it in its own lane (the main turn or one subagent).
+export function liveThoughtIds(state: Pick<TranscriptState, 'status' | 'items'>): string[] {
+  if (state.status !== 'running') {
+    return []
+  }
+  const decided = new Set<string | null>()
+  const live: string[] = []
+  for (let index = state.items.length - 1; index >= 0; index--) {
+    const item = state.items[index]!
+    if (item.kind === 'turn_result') {
+      break
+    }
+    if ((item.kind !== 'thinking' && item.kind !== 'assistant_text') || !isStreamingItem(item) || decided.has(item.parentToolUseId)) {
+      continue
+    }
+    decided.add(item.parentToolUseId)
+    if (item.kind === 'thinking') {
+      live.push(item.id)
+    }
+  }
+  return live.reverse()
 }
 
 export function blockText(content: ToolResultBlock['content']): string {
@@ -593,6 +626,7 @@ export function applyEvent(state: TranscriptState, event: SessionEvent): Transcr
               text: slashCommandText(text) ?? text,
               attachments: event.attachments,
               ...(event.origin && { origin: event.origin }),
+              ...(event.author && { author: event.author }),
               ...(event.parentToolUseId != null && {
                 parentToolUseId: event.parentToolUseId,
               }),
@@ -617,7 +651,7 @@ export function applyEvent(state: TranscriptState, event: SessionEvent): Transcr
       )
       const blocks = contentToBlocks(event.message.content)
       blocks.forEach((block, index) => {
-        const id = `${event.uuid}-${index}`
+        const id = assistantBlockId(event.uuid, index)
         if (block.type === 'text') {
           items = upsert(items, {
             kind: 'assistant_text',
@@ -731,9 +765,17 @@ export function applyEvent(state: TranscriptState, event: SessionEvent): Transcr
     }
 
     case 'permission_resolved': {
+      const pendingApprovals = base.pendingApprovals.filter((r) => r.id !== event.requestId)
+      const toolUseId = base.pendingApprovals.find((r) => r.id === event.requestId)?.toolUseId
+      const author = event.author
+      if (!author || toolUseId === undefined) {
+        return { ...base, pendingApprovals }
+      }
+      const answeredBy = { author, behavior: event.behavior }
       return {
         ...base,
-        pendingApprovals: base.pendingApprovals.filter((r) => r.id !== event.requestId),
+        pendingApprovals,
+        items: base.items.map((item) => (item.kind === 'tool_call' && item.id === toolUseId ? { ...item, answeredBy } : item)),
       }
     }
 

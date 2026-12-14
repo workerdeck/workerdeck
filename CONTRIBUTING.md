@@ -76,7 +76,7 @@ looks like it works.
 Two rules the review will hold you to:
 
 - **The dependency direction.** `protocol ← core ← queue ← server ← cli`,
-  `protocol ← relay-client ← {server, relay ← cli}` and `protocol ← client ← react ← ui ← web`, with `sandbox` a leaf either side may use. The browser
+  and `protocol ← client ← react ← ui ← web`, with `sandbox` a leaf either side may use. The browser
   side must never import core, server, the Agent SDK, or any model SDK; the wire protocol is the
   only bridge. Anything a client needs must be expressible as protocol events and commands.
 - **Breaking the wire means bumping the wire.** A breaking change to

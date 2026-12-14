@@ -48,16 +48,22 @@ export {
   peerContextPreview,
   peerMessageEnvelope,
   peerSummary,
+  personEnvelope,
   peerToolSpecs,
   recentLines,
   runPeerTool,
+  runSupervisorTool,
+  SUPERVISOR_TOOL_NAMES,
   withPeerContext,
   withoutPeerContext,
 } from './lib/peers.ts'
 export type {
   PeerDirectory,
+  PeerDenyResult,
+  PeerInterruptResult,
   PeerMention,
   PeerPeek,
+  PersonAttribution,
   PeerResetResult,
   PeerSendOptions,
   PeerSendResult,
@@ -77,9 +83,22 @@ export {
   type GoalToolName,
   type GoalToolTarget,
 } from './lib/goal-tool.ts'
+export {
+  AGENT_TOOL_NAMES,
+  AGENT_TEAM_TOOL_REFUSAL,
+  AGENT_TOOL_REFUSAL,
+  agentToolDirectoryHandle,
+  isAgentToolName,
+  type AgentCreateInput,
+  type AgentDoneInput,
+  type AgentRemoveInput,
+  type AgentToolDirectory,
+  type AgentUpdateInput,
+  type AgentToolName,
+} from './lib/agent-tools.ts'
 export { MCP_RECONNECT_TOOL, MCP_RELOAD_TOOL, type McpControl } from './lib/mcp-tool.ts'
 export { AVATAR_SEED_MAX, CHANGE_AVATAR_TOOL, avatarDirectoryHandle } from './lib/avatar-tool.ts'
-export type { AvatarDirectory } from './lib/avatar-tool.ts'
+export type { AvatarDirectory, AvatarRequest } from './lib/avatar-tool.ts'
 export type { SessionContextReport, SessionRateLimitReport, SessionReport } from './lib/session-report.ts'
 export {
   SHELL_KEY_NAMES,

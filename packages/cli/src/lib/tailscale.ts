@@ -77,6 +77,23 @@ export async function inspectTailscale(exec: Exec = execTailscale): Promise<Tail
   return { version: current, dnsName, httpsEnabled: (parsed.CertDomains ?? []).length > 0 }
 }
 
+// The tailnet login of this node's owner: the gateway's default person, so its operator on loopback and on a phone
+// through `serve` is one person. Undefined without a running, signed-in tailscale; never throws.
+export async function tailnetOwner(exec: Exec = execTailscale): Promise<{ login: string; name?: string } | undefined> {
+  try {
+    const status = await exec(['status', '--json'])
+    const parsed = JSON.parse(status.stdout) as {
+      Self?: { UserID?: number }
+      User?: Record<string, { LoginName?: string; DisplayName?: string }>
+    }
+    const id = parsed.Self?.UserID
+    const user = id === undefined ? undefined : parsed.User?.[String(id)]
+    return user?.LoginName ? { login: user.LoginName, ...(user.DisplayName ? { name: user.DisplayName } : {}) } : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export async function serveStatus(exec: Exec = execTailscale): Promise<ServeStatus> {
   const result = await exec(['serve', 'status', '--json'])
   if (result.code !== 0) {

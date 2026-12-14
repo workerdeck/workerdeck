@@ -40,9 +40,6 @@ export function gatewayArgv(settings: HostSettings): string[] {
   if (settings.agentContextReset !== 'off') {
     args.push('--agent-context-reset', settings.agentContextReset)
   }
-  if (settings.agentSharing !== 'private') {
-    args.push('--agent-sharing', settings.agentSharing)
-  }
   if (settings.keepAwake === 'always') {
     args.push('--keep-awake', 'always')
   } else if (settings.keepAwake === 'off') {

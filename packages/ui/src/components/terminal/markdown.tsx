@@ -6,7 +6,7 @@ import { findUrls } from '../../lib/terminal-links.ts'
 import { CopyAction, WithActions } from './affordances.tsx'
 import { useFileLinks } from './file-link.tsx'
 import { Band } from './row.tsx'
-import { MARKDOWN_REHYPE_PLUGINS, MarkdownImage } from '../agent/markdown-image.tsx'
+import { MARKDOWN_REHYPE_PLUGINS, MarkdownImage, localLinkTarget } from '../agent/markdown-image.tsx'
 
 function codeText(node: ReactNode): string {
   if (node === null || node === undefined || typeof node === 'boolean') {
@@ -73,7 +73,8 @@ function CodeUrls({ text }: { text: string }) {
 
 function Link({ href, children }: { href?: string; children: ReactNode }) {
   const links = useFileLinks()
-  const file = links ? parseFileLink(href, links.cwd) : undefined
+  const local = localLinkTarget(href)
+  const file = links ? parseFileLink(local ?? href, links.cwd) : undefined
   if (file) {
     return (
       <button
@@ -88,6 +89,13 @@ function Link({ href, children }: { href?: string; children: ReactNode }) {
       >
         {children}
       </button>
+    )
+  }
+  if (local !== undefined) {
+    return (
+      <span data-tone="blue" title={local}>
+        {children}
+      </span>
     )
   }
   return (

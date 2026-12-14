@@ -162,8 +162,17 @@ export function toolInputPreview(input: unknown, max = 80): string {
       return primary.length > max ? primary.slice(0, max - 1) + '…' : primary
     }
   }
-  const text = JSON.stringify(input) ?? ''
+  const text = safeJson(input)
   return text.length > max ? text.slice(0, max - 1) + '…' : text
+}
+
+// `JSON.stringify` throws on a BigInt and on a cycle, and tool input is whatever a host handed over.
+export function safeJson(value: unknown, space?: number): string {
+  try {
+    return JSON.stringify(value, (_key, member: unknown) => (typeof member === 'bigint' ? `${member}n` : member), space) ?? ''
+  } catch {
+    return '[unserializable]'
+  }
 }
 
 const MODEL_FAMILIES: Record<string, { name: string; joiner?: string }> = {

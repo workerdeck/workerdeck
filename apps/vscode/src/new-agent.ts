@@ -3,20 +3,18 @@ import {
   ENGINE_CAPABILITIES,
   errorMessage,
   modelMatches,
-  newAgentSharing,
   PROJECT_NAME_MAX,
   projectRouteFailure,
 } from '@workerdeck/protocol'
-import type { HostFileRoot, PermissionMode, ProfileInfo, SessionInfo, Sharing } from '@workerdeck/protocol'
+import type { HostFileRoot, PermissionMode, ProfileInfo, SessionInfo } from '@workerdeck/protocol'
 import { clientFor } from './gateway.ts'
-import { agentDefaultsCached, relayOfCached } from './machine.ts'
 import type { HostStore } from './hosts.ts'
 import type { SidebarState, WireHost } from './bridge-protocol.ts'
 import { workspaceScope } from './workspace-scope.ts'
 import { BACK, CANCEL, showPick, type Answer } from './quick-input.ts'
 import { pickModel } from './model-pick.ts'
 
-type NewAgentAnswers = { name: string; sharing?: Sharing }
+type NewAgentAnswers = { name: string }
 
 type AdapterChoice = {
   host: WireHost
@@ -506,7 +504,7 @@ async function pickModelAndCreate(deps: FlowDeps, adapter: AdapterChoice, cwd: s
   const mode = resolveMode(adapter, previous)
   const models = adapter.profile.models ?? []
   if (models.length === 0) {
-    const named = await askAgent(deps, adapter)
+    const named = await askAgent(deps)
     if (named === CANCEL) {
       return CANCEL
     }
@@ -529,7 +527,7 @@ async function pickModelAndCreate(deps: FlowDeps, adapter: AdapterChoice, cwd: s
   if (picked === BACK) {
     return BACK
   }
-  const named = await askAgent(deps, adapter)
+  const named = await askAgent(deps)
   if (named === CANCEL) {
     return CANCEL
   }
@@ -537,9 +535,7 @@ async function pickModelAndCreate(deps: FlowDeps, adapter: AdapterChoice, cwd: s
   return undefined
 }
 
-// The name is required. Sharing is asked only where another owner could see the agent at all: a
-// gateway that allows sharing and either dials a relay or hosts several owners itself.
-async function askAgent(deps: FlowDeps, adapter: AdapterChoice): Promise<NewAgentAnswers | typeof CANCEL> {
+async function askAgent(deps: FlowDeps): Promise<NewAgentAnswers | typeof CANCEL> {
   const name = await vscode.window.showInputBox({
     title: `${deps.noun}: agent name`,
     prompt: 'What should this agent be called?',
@@ -549,27 +545,7 @@ async function askAgent(deps: FlowDeps, adapter: AdapterChoice): Promise<NewAgen
   if (name === undefined) {
     return CANCEL
   }
-  const answers = { name: name.trim() }
-  const host = deps.store.get(adapter.host.id)
-  const defaults = host ? agentDefaultsCached(host) : undefined
-  if (!host || !(relayOfCached(host) || defaults?.multiOwner) || defaults?.allowShared === false) {
-    return answers
-  }
-  const fallback = newAgentSharing(defaults, adapter.profile)
-  const items: Array<vscode.QuickPickItem & { sharing: Sharing }> = [
-    { label: 'Private', detail: 'Invisible to other owners', sharing: 'private' },
-    { label: 'Shared', detail: 'Other owners see a card, and their shared agents can message this one', sharing: 'shared' },
-  ]
-  const sharing = await vscode.window.showQuickPick(
-    items
-      .map((item) => (item.sharing === fallback ? { ...item, description: 'default' } : item))
-      .sort((a, b) => Number(b.sharing === fallback) - Number(a.sharing === fallback)),
-    { title: `${deps.noun}: other owners`, ignoreFocusOut: true },
-  )
-  if (sharing === undefined) {
-    return CANCEL
-  }
-  return { ...answers, sharing: sharing.sharing }
+  return { name: name.trim() }
 }
 
 function resolveMode(adapter: AdapterChoice, previous: SessionInfo | undefined): PermissionMode | undefined {
@@ -628,7 +604,6 @@ async function create(deps: NewAgentDeps, adapter: AdapterChoice, body: CreateBo
             model: body.model,
             permissionMode: body.permissionMode,
           },
-          ...(body.agent.sharing ? { sharing: body.agent.sharing } : {}),
         })
         if (!created.session) {
           throw new Error('the gateway created the agent without a session')

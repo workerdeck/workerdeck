@@ -1,16 +1,16 @@
-import type { OwnerService } from './services/owners.ts'
 import type { EngineAdapter, PeerDirectory } from '@workerdeck/core'
 import type { JobQueue } from '@workerdeck/queue'
 import type { PricingOverrides, ProfileEngine } from '@workerdeck/protocol'
 import type { WorkerServerOptions } from './options.ts'
+import type { MeshService } from './mesh/service.ts'
 import type { AccountService } from './services/accounts.ts'
 import type { AgentService } from './services/agents.ts'
-import type { RelayLinkStatus } from './services/peer-relay.ts'
-import type { TeamLinks } from './services/team-links.ts'
 import type { AttachmentStore } from './services/attachments.ts'
 import type { AuthService } from './services/auth.ts'
 import type { AvailabilityTracker } from './services/availability.ts'
 import type { ProfileModels } from './services/profile-models.ts'
+import type { Reactions } from './services/reactions.ts'
+import type { Presence } from './services/presence.ts'
 import type { AttachedClients } from './services/attached-clients.ts'
 import type { EngineSleepTimers } from './services/engine-sleep.ts'
 import type { GoalService } from './services/goals.ts'
@@ -42,10 +42,6 @@ export type ServerContext = {
   auth: AuthService
   factory: SessionFactory
   agents: AgentService
-  owners: OwnerService
-  // Present when the gateway dials a relay: the cross-gateway half of teams.
-  teams?: TeamLinks
-  relayStatus?: () => RelayLinkStatus
   keepsAwake?: () => boolean | 'always'
 
   registry: SessionRegistry
@@ -57,8 +53,10 @@ export type ServerContext = {
   engineSleep: EngineSleepTimers
   goals: GoalService
   // Undefined when peer messaging is off; the send path then resolves no `#` mentions.
-  // The composed directory, relay included: what a session's `peers_list` answers.
   peers: PeerDirectory | undefined
+  mesh: MeshService | undefined
+  reactions: Reactions
+  presence: Presence
   attached: AttachedClients
   promptAcks: PromptAcks
   projects: ProjectInfoService

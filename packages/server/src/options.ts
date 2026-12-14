@@ -1,22 +1,21 @@
 import type { HistoryReader } from './services/history-reader.ts'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
-import type { ClaudeAuthProbe, ClaudeModelsProbe, EngineAdapter, Runner, RunnerSnapshot, SessionRunnerConfig } from '@workerdeck/core'
+import type { ClaudeAuthProbe, ClaudeModelsProbe, EngineAdapter, PeerDirectory, Runner, RunnerSnapshot, SessionRunnerConfig } from '@workerdeck/core'
 import type { JobQueue, QueueAdapter } from '@workerdeck/queue'
 import type {
   CreateSessionRequest,
   JobEvent,
+  MessageAuthor,
   ModelRate,
   ProfileEngine,
   ProfileInfo,
   SessionInfo,
-  Sharing,
 } from '@workerdeck/protocol'
 import type { AccountOptions } from './services/accounts.ts'
 import type { AttachedClients } from './services/attached-clients.ts'
 import type { AgentContextResetOptions } from './services/context-resets.ts'
 import type { SessionNotificationOptions } from './services/notifications.ts'
 import type { ParkErrorContext, SessionParkManager } from './services/parking.ts'
-import type { RelayLinkOptions } from './services/peer-relay.ts'
 import type { PeerServiceOptions } from './services/peers.ts'
 import type { ProfileStore } from './services/profile-store.ts'
 import type { AgentStore } from './services/agent-store.ts'
@@ -29,14 +28,20 @@ import type { ShellRegistry } from './services/shells.ts'
 
 export type ShellAgentWriteOption = 'read-only' | 'gated' | 'allow'
 import type { SpendStore } from './services/spend-ledger.ts'
+import type { MeshService, MeshServiceOptions } from './mesh/service.ts'
 
 
 export type Authenticator = (req: IncomingMessage) => unknown | Promise<unknown>
+
+export type PeopleOptions = { pictureDir?: string; identityHeaders?: boolean; default?: MessageAuthor }
 
 export type WorkerServerOptions = {
   authenticate?: Authenticator
   allowUnauthenticated?: boolean
   authorizeSession?: (principal: unknown, session: SessionInfo) => boolean
+  // Who wrote a message or approved a tool: attribution only, never authorization. `identityHeaders` trusts
+  // `tailscale serve`'s `Tailscale-User-*` headers (remote mode); `default` is the person of a request that names none.
+  people?: PeopleOptions
   allowedCwdRoots?: string[]
   hostFiles?: {
     roots?: string[]
@@ -89,6 +94,12 @@ export type WorkerServerOptions = {
   // Omitted or null: never - a prompt waits for a human for as long as the session lives. A session may
   // override it per request with CreateSessionRequest.approvalTimeoutMs.
   approvalTimeoutMs?: number | null
+  // Lead agents, by agent id (never by name: a rename needs no card), whose agent_create and agent_update on their own team apply without an operator's card, for
+  // unattended runs. A change to bypassPermissions still asks.
+  agentAutoApprove?: string[]
+  // Supervisor agent id -> the lead agent ids it supervises (ids, never names: a rename needs no card). A supervisor reaches those leads and their members with every
+  // peer op, and may interrupt them and deny their pending approvals; it can never approve. Granted here only.
+  agentSupervisors?: Record<string, string[]>
   requireApiKey?: boolean
   checkCredentials?: boolean | { probe?: ClaudeAuthProbe; timeoutMs?: number }
   // Asks each Claude profile's account for its model list at startup and on a profile save, without sending a prompt.
@@ -98,11 +109,8 @@ export type WorkerServerOptions = {
   // Session-to-session messaging (`peers_list` / `peers_peek` / `peers_send` on every engine). On by default; an
   // operator who wants sessions unable to see each other turns it off here.
   peers?: PeerServiceOptions
-  // Dial out to a `workerdeck relay` so sessions can reach peers on other gateways. Needs `peers` on.
-  relay?: RelayLinkOptions
-  // Whom sessions answer to when their profile names no owner (the unnamed profile included). With several owners
-  // across the profiles and no default here, a session whose profile names none is refused.
-  owner?: string
+  // Paired gateways (`workerdeck mesh`): this gateway's identity and its pair store; absent, there is no mesh.
+  mesh?: Omit<MeshServiceOptions, 'local' | 'basePath'>
   notifications?: SessionNotificationOptions
   // Stop a live session's engine child after it has sat idle with no client attached this long; 0 or omitted: never.
   engineSleepAfterMs?: number
@@ -111,10 +119,6 @@ export type WorkerServerOptions = {
   goalConfirmWaitMs?: number
   // The same for an agent's session when the agent sets no `sleepAfterMs` of its own; omitted: 15 minutes, 0: never.
   agentSleepAfterMs?: number
-  // Private or shared with other owners' shared agents (a card in their lists and messages, no more). `default` is what
-  // a new agent gets when neither its request nor its profile's `defaults.sharing` says; `allowShared: false` refuses
-  // sharing and stops publishing agents stored as shared, without rewriting them.
-  agentSharing?: { default?: Sharing; allowShared?: boolean }
   // The `context_reset` tool: an agent clears its own conversation between turns and continues from a prompt it wrote.
   // Available unless `false`; a session gets it from its request, then its profile's `defaults`, then `default` here.
   agentContextReset?: false | AgentContextResetOptions
@@ -213,6 +217,9 @@ export type WorkerServer = {
   locks: LifecycleLocks
   // Null unless `shell.enabled`. The CLI's force-shutdown path reaches `killAllSync` through it.
   shells: ShellRegistry | null
+  mesh?: MeshService
+  // The peer directory every session's `peers_*` tools call; undefined with `peers.enabled: false`.
+  peers?: PeerDirectory
   // Rejects stored state this gateway cannot read, writing nothing. `listen` runs it first; a host with startup writes
   // of its own runs it before them. Covers the built-in stores; a custom store validates its own raw data.
   preflight: () => Promise<void>

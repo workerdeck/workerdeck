@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { errorMessage, type ConversationRow, type RetiredAgentInfo } from '@workerdeck/protocol'
+import { errorMessage, type AgentHandoff, type ConversationRow, type RetiredAgentInfo } from '@workerdeck/protocol'
 import {
   Dialog,
   DialogBody,
@@ -158,18 +158,46 @@ function PastAgentList({ onPick }: { onPick: (target: ConversationsTarget) => vo
               <span className="truncate text-body-sm text-fg-1">{agent.name}</span>
               <span className="text-label text-fg-4">
                 {[
-                  `Deleted ${conversationDate(agent.retiredAt)}`,
+                  `${agent.handoff ? 'Done' : 'Deleted'} ${conversationDate(agent.retiredAt)}`,
                   `${count} conversation${count === 1 ? '' : 's'}`,
                   many ? hostName : undefined,
-                  agent.owner ? `owner ${agent.owner}` : undefined,
                 ]
                   .filter(Boolean)
                   .join(' · ')}
               </span>
             </button>
+            {agent.handoff ? <Handoff handoff={agent.handoff} /> : null}
           </li>
         )
       })}
     </ul>
+  )
+}
+
+function Handoff({ handoff }: { handoff: AgentHandoff }) {
+  return (
+    <div data-slot="agent-handoff" className="mx-2 mb-1.5 flex flex-col gap-1 border-l-2 border-border pl-2 text-label">
+      <p className="max-h-40 overflow-y-auto whitespace-pre-wrap text-fg-2">{handoff.summary}</p>
+      <HandoffList title="Commits" items={handoff.commits} mono />
+      <HandoffList title="Open" items={handoff.open} />
+    </div>
+  )
+}
+
+function HandoffList({ title, items, mono }: { title: string; items: string[] | undefined; mono?: boolean }) {
+  if (!items || items.length === 0) {
+    return null
+  }
+  return (
+    <div>
+      <div className="text-fg-4">{title}</div>
+      <ul className={mono ? 'font-mono text-fg-3' : 'text-fg-3'}>
+        {items.map((item, index) => (
+          <li key={index} className="truncate" title={item}>
+            {item}
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }

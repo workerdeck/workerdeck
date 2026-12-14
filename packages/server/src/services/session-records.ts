@@ -1,8 +1,9 @@
 import { readFile, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { CounterBase, RunnerSnapshot, SessionRunnerConfig } from '@workerdeck/core'
-import type { PendingPromptInfo, ProfileEngine, SessionFailure } from '@workerdeck/protocol'
+import type { MessageAuthor, PendingPromptInfo, ProfileEngine, SessionFailure } from '@workerdeck/protocol'
 import { isMissing, writeFileAtomic } from '../lib/atomic-file.ts'
+import type { StoredReactions } from './reactions.ts'
 import type { StoredAgent } from './agent-store.ts'
 import {
   durableConfig,
@@ -13,9 +14,10 @@ import {
   type StoredSessionRecord,
 } from './session-store.ts'
 
-export type FrozenAuth = { owner?: string; scope?: Record<string, string>; originalSessionId?: string }
+export type FrozenAuth = { scope?: Record<string, string>; originalSessionId?: string }
 
 export type ConversationEntry = {
+  reactions?: StoredReactions
   n: number
   engine: ProfileEngine
   profile?: string
@@ -42,16 +44,19 @@ export type SessionCut = {
   counters?: CounterBase
 }
 
-export type PendingPrompt = PendingPromptInfo
+export type PendingPrompt = PendingPromptInfo & { author?: MessageAuthor }
+
+// The people of conversation `n`: its first author, and whether a second person has written since. Another `n` reads
+// as absent, so a cut resets it without a write.
+export type ConversationPeople = { n: number; first: MessageAuthor; multi?: true }
 
 export type StartFailure = { n: number; error: string }
 
 // A named create's identity, kept with its first-start intent: the first conversation never starts without its index row.
-export type PendingIdentity = { agent: StoredAgent; crossOwner?: boolean; remoteLead?: string }
+export type PendingIdentity = { agent: StoredAgent }
 
 export type SessionRecord = {
   id: string
-  owner?: string
   scope?: Record<string, string>
   conversation: number
   running?: SessionRunnerConfig
@@ -66,6 +71,8 @@ export type SessionRecord = {
   // The lifetime counts when the current conversation began. Kept here, not in a runtime, so no sleep, wake or
   // restart drops it: every runtime read hands it to the config a runner is rebuilt from.
   counters?: CounterBase
+  reactions?: StoredReactions
+  people?: ConversationPeople
   closedAt?: number
   createdAt: number
 }
@@ -84,7 +91,7 @@ export type FileSessionRecordStoreOptions = {
   onError?: (error: unknown, context: { path: string; op: 'save' | 'read' | 'delete' }) => void
 }
 
-const FORMAT_VERSION = 1
+const FORMAT_VERSION = 2
 
 export class UnsupportedStateError extends Error {
   constructor(
@@ -133,8 +140,8 @@ export class MemorySessionRecordStore implements SessionRecordStore {
 }
 
 // `firstStart`: the create's start intent (and its first message) land with the record, so no crash loses either.
-export type SessionOpening = Pick<SessionRecord, 'owner' | 'scope' | 'requested'> & {
-  firstStart?: { epoch: number; target: SessionRunnerConfig; prompt?: string; identity?: PendingIdentity }
+export type SessionOpening = Pick<SessionRecord, 'scope' | 'requested'> & {
+  firstStart?: { epoch: number; target: SessionRunnerConfig; prompt?: string; author?: MessageAuthor; identity?: PendingIdentity }
 }
 
 export class SessionRecords {
@@ -204,7 +211,7 @@ export class SessionRecords {
     return this.transactDurable(id, (current) => {
       const { closedAt: _closed, ...base } = current ?? freshRecord(id)
       const next: SessionRecord = { ...base }
-      for (const key of ['owner', 'scope', 'requested'] as const) {
+      for (const key of ['scope', 'requested'] as const) {
         if (opening[key] === undefined) {
           delete next[key]
         } else {
@@ -215,7 +222,10 @@ export class SessionRecords {
       if (first && next.conversation === 1 && next.conversations.length === 0 && next.runtime === undefined) {
         next.cut = { from: 0, to: 1, phase: 'committed', epoch: first.epoch, target: first.target }
         if (first.prompt) {
-          next.pendingPrompt = { text: first.prompt, n: 1, state: 'pending' }
+          next.pendingPrompt = { text: first.prompt, n: 1, state: 'pending', ...(first.author ? { author: first.author } : {}) }
+          if (first.author) {
+            next.people = { n: 1, first: first.author }
+          }
         }
         if (first.identity) {
           next.identity = first.identity
@@ -335,39 +345,6 @@ export function requestedConfig(config: SessionRunnerConfig): SessionRunnerConfi
   return rest
 }
 
-// An owner rename, not a transfer: the same person under a new name, so every copy follows, past conversations too.
-export function withOwnerRenamed(record: SessionRecord, from: string, to: string): SessionRecord | undefined {
-  let changed = false
-  const owned = <T extends { owner?: string }>(value: T): T => {
-    if (value.owner !== from) {
-      return value
-    }
-    changed = true
-    return { ...value, owner: to }
-  }
-  const next: SessionRecord = { ...owned(record) }
-  for (const key of ['requested', 'running'] as const) {
-    if (next[key]) {
-      next[key] = owned(next[key])
-    }
-  }
-  if (next.runtime) {
-    next.runtime = { ...next.runtime, info: owned(next.runtime.info), config: owned(next.runtime.config) }
-  }
-  if (next.cut) {
-    next.cut = { ...next.cut, target: owned(next.cut.target) }
-  }
-  if (next.identity) {
-    next.identity = { ...next.identity, agent: owned(next.identity.agent) }
-  }
-  next.conversations = next.conversations.map((entry) => {
-    const auth = owned(entry.auth)
-    const running = entry.running && owned(entry.running)
-    return auth === entry.auth && running === entry.running ? entry : { ...entry, auth, ...(running ? { running } : {}) }
-  })
-  return changed ? next : undefined
-}
-
 export function freshRecord(id: string): SessionRecord {
   return { id, conversation: 1, conversations: [], createdAt: Date.now() }
 }
@@ -382,7 +359,7 @@ function checkConversation(id: string, current: SessionRecord | null, conversati
   }
 }
 
-// Owner, scope and config are the session's own: they go with it. Anything a cut or a close wrote keeps the record.
+// Scope and config are the session's own: they go with it. Anything a cut or a close wrote keeps the record.
 export function disposable(record: SessionRecord): boolean {
   return (
     record.conversation === 1 &&
@@ -395,16 +372,25 @@ export function disposable(record: SessionRecord): boolean {
   )
 }
 
+export function peopleOf(record: SessionRecord | null | undefined): ConversationPeople | undefined {
+  return record?.people !== undefined && record.people.n === record.conversation ? record.people : undefined
+}
+
 function runtimeOf(record: SessionRecord | null): StoredSessionRecord | null {
   const runtime = record?.runtime
-  if (!runtime || !record.counters) {
+  const first = peopleOf(record)?.first
+  if (!runtime || (!record.counters && !first)) {
     return runtime ?? null
   }
-  return { ...runtime, config: { ...runtime.config, counterBase: record.counters } }
+  return {
+    ...runtime,
+    config: { ...runtime.config, ...(record.counters ? { counterBase: record.counters } : {}), ...(first ? { firstAuthor: first } : {}) },
+  }
 }
 
 function durableView(record: SessionRecord): string {
-  const { conversation, cut, pendingPrompt, startFailed, failure, closedAt, conversations, owner, scope, counters } = toDurableSessionRecord(record)
+  const { conversation, cut, pendingPrompt, startFailed, failure, closedAt, reactions, conversations, scope, counters } =
+    toDurableSessionRecord(record)
   return JSON.stringify({
     conversation,
     counters,
@@ -413,8 +399,8 @@ function durableView(record: SessionRecord): string {
     startFailed,
     failure,
     closedAt,
-    entries: conversations.map((entry) => entry.n),
-    owner,
+    reactions,
+    entries: conversations.map(({ n, reactions }) => ({ n, reactions })),
     scope,
   })
 }

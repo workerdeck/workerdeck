@@ -1,3 +1,4 @@
+import { transcriptExperience } from './webview-html.ts'
 import {
   NEW_CONVERSATION_HINT,
   STATUS_LABEL_EMOJI_MAX,
@@ -9,24 +10,23 @@ import {
   canSleep as canSleepRule,
   errorMessage,
   newConversationGate,
-  hostProjectKey,
+  hostProjectRef,
   projectKey,
+  projectRefOf,
   splitArchived,
   splitArchivedProjects,
+  splitQualified,
   type SessionInfo,
   type StatusLabelInput,
+  EXPOSURE_LABELS,
+  EXPOSURES,
+  exposureConfirmText,
+  exposureNeedsConfirm,
 } from '@workerdeck/protocol'
 import * as vscode from 'vscode'
 import { agentFileUri } from './agent-settings.ts'
 import type { HostStore } from './hosts.ts'
-import {
-  runTeamMove,
-  teamMoveMessage,
-  withdrawTeamInvitation,
-  type SessionHandle,
-  type TeamMovePlan,
-  type WorkerDeckClient,
-} from '@workerdeck/client'
+import { runTeamMove, teamMoveMessage, type SessionHandle, type TeamMovePlan, type WorkerDeckClient } from '@workerdeck/client'
 import {
   conversationRecovery,
   startNewConversation,
@@ -36,7 +36,6 @@ import {
 } from '@workerdeck/ui/format'
 import { clientFor } from './gateway.ts'
 import { deleteAgentDetail, showConversations } from './conversations.ts'
-import { agentDefaultsCached, relayOfCached } from './machine.ts'
 import type { SessionsModel } from './sessions-model.ts'
 import { WebviewTransportHost } from './webview-transports.ts'
 import type { HostToSidebar, SidebarToHost, SurfaceTarget } from './bridge-protocol.ts'
@@ -48,6 +47,7 @@ import {
   sessionActionCommand,
   sessionActions,
   teamLeadsFor,
+  remoteLeadsFor,
   type SessionAction,
   type SessionMenuContext,
 } from './session-menu.ts'
@@ -76,6 +76,7 @@ export type SidebarDelegate = {
   surfaceOf: (hostId: string, sessionId: string) => 'panel' | 'editor' | undefined
   moveToPanel: (hostId: string, sessionId: string) => Promise<void>
   newAgent: (preset: { hostId: string; cwd?: string }) => Promise<void>
+  scopeWorktree: (hostId: string, worktree: string, folder: string) => void
   unread: (rows: number, waiting: number) => void
   subagents: (running: number, sessions: number) => void
 }
@@ -153,7 +154,7 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
   }
 
   protected override rootAttrs(): Record<string, string> {
-    return { 'data-mode': this.#mode }
+    return { 'data-mode': this.#mode, 'data-experience-on': transcriptExperience() ? 'on' : 'off' }
   }
 
   protected override intercept(msg: SidebarToHost): Promise<boolean> | boolean {
@@ -193,7 +194,10 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
     const state = this.#model.sidebarState()
     const rows = splitArchived(buildRows(state)).archived
     const projects = splitArchivedProjects(buildProjects(state)).archived
-    const count = new Set([...rows.map((row) => projectKey(row)), ...projects.map(hostProjectKey)]).size
+    const count = new Set([
+      ...rows.map((row) => projectKey(projectRefOf(row))),
+      ...projects.map((project) => projectKey(hostProjectRef(project))),
+    ]).size
     this.view.badge = count > 0 ? { value: count, tooltip: `${count} archived project${count === 1 ? '' : 's'}` } : undefined
   }
 
@@ -265,6 +269,10 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
         await this.#delegate.newAgent({ hostId: msg.hostId, cwd: msg.cwd })
         return
       }
+      case 'wd-worktree-scope': {
+        this.#delegate.scopeWorktree(msg.hostId, msg.worktree, msg.folder)
+        return
+      }
       case 'wd-select-session': {
         await this.#delegate.selectSession(msg.hostId, msg.sessionId, {
           subagentToolUseId: msg.subagentToolUseId,
@@ -318,7 +326,7 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
     // Read here, not from the list: only the session's conversations carry a failed start or an uncertain first message.
     const withRecovery = this.#recovery(hostId, info.id).then((recovery) => [...this.#recoveryItems(hostId, info, recovery), ...items])
     const picked = await vscode.window.showQuickPick(withRecovery, {
-      title: info.owner ? `${name} · owner ${info.owner}` : name,
+      title: name,
       placeHolder: 'Session actions',
     })
     await picked?.run()
@@ -342,10 +350,8 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
     const sessions = this.#model.sessionsOf(hostId)
     const leads = teamLeadsFor(sessions, info)
     const surface = this.#delegate.surfaceOf(hostId, info.id)
-    return sessionActions(info, { surface, hasLeads: leads.length > 0 }).map((action) => [
-      action,
-      this.#actionItem(action, hostId, info, sessions, leads),
-    ])
+    const hasLeads = leads.length > 0 || remoteLeadsFor(this.#model.meshOf(hostId)?.rows).length > 0
+    return sessionActions(info, { surface, hasLeads }).map((action) => [action, this.#actionItem(action, hostId, info, sessions, leads)])
   }
 
   #actionItem(action: SessionAction, hostId: string, info: SessionInfo, sessions: SessionInfo[], leads: SessionInfo[]): ActionItem {
@@ -441,12 +447,16 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
           label: '$(organization) Add to team…',
           detail: 'Join another agent as a team member',
           run: async () => {
+            const away = remoteLeadsFor(this.#model.meshOf(hostId)?.rows)
             const target = await vscode.window.showQuickPick(
-              leads.map((lead) => ({ label: lead.agent!.name, description: lead.title, session: lead })),
+              [
+                ...leads.map((lead) => ({ label: lead.agent!.name, description: lead.title, at: { hostId, sessionId: lead.id } })),
+                ...away.map((row) => ({ label: row.agent!.name, description: `on ${row.gateway}`, at: { agentId: row.agent!.id } })),
+              ],
               { title: `Add ${agent?.name ?? info.title ?? 'session'} to a team`, placeHolder: 'Lead' },
             )
             if (target) {
-              await this.#moveIntoTeam({ hostId, sessionId }, { hostId, sessionId: target.session.id })
+              await this.#moveIntoTeam({ hostId, sessionId }, target.at)
             }
           },
         }
@@ -464,15 +474,26 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
             }),
         }
       }
-      case 'makePrivate':
-      case 'share': {
-        return this.#sharingItem(hostId, agent!.id, action === 'makePrivate')
-      }
       case 'changeAvatar': {
         return {
           label: '$(smiley) Change avatar',
           detail: 'Pick a new avatar from a few candidates',
           run: () => this.#changeAvatar(hostId, sessionId),
+        }
+      }
+      case 'expose': {
+        const current = agent?.exposure ?? 'off'
+        return {
+          label: '$(broadcast) Paired gateways…',
+          detail: `How far ${agent?.name ?? 'the agent'} reaches across paired gateways: ${EXPOSURE_LABELS[current].label}`,
+          run: () => this.#expose(hostId, info),
+        }
+      }
+      case 'keepAgent': {
+        return {
+          label: '$(bookmark) Keep agent',
+          detail: `Keep ${agent?.name ?? 'the agent'} after it reports back, instead of retiring it`,
+          run: () => this.#agentCall(hostId, 'could not keep the agent', (client) => client.updateAgent(agent!.id, { temporary: false })),
         }
       }
       case 'editSettings': {
@@ -632,6 +653,36 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
     )
   }
 
+  async #expose(hostId: string, info: SessionInfo): Promise<void> {
+    const agent = info.agent
+    if (!agent) {
+      return
+    }
+    const current = agent.exposure ?? 'off'
+    const picked = await vscode.window.showQuickPick(
+      EXPOSURES.map((exposure) => ({
+        label: `${exposure === current ? '$(check) ' : ''}${EXPOSURE_LABELS[exposure].label}`,
+        detail: EXPOSURE_LABELS[exposure].hint,
+        exposure,
+      })),
+      { title: `Expose ${agent.name} to paired gateways` },
+    )
+    if (!picked || picked.exposure === current) {
+      return
+    }
+    if (exposureNeedsConfirm(picked.exposure, info.permissionMode)) {
+      const sure = await vscode.window.showWarningMessage(
+        `Expose ${agent.name} fully?`,
+        { modal: true, detail: exposureConfirmText(agent.name) },
+        'Expose fully',
+      )
+      if (sure !== 'Expose fully') {
+        return
+      }
+    }
+    await this.#agentCall(hostId, 'could not change the exposure', (client) => client.updateAgent(agent.id, { exposure: picked.exposure }))
+  }
+
   // The editor draws the faces, so it lives in this webview; a request before the view has booted waits for `onReady`.
   async #changeAvatar(hostId: string, sessionId: string): Promise<void> {
     const picker = { kind: 'wd-avatar-picker' as const, hostId, sessionId }
@@ -700,76 +751,32 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
     })
   }
 
-  #sharingItem(hostId: string, agentId: string, shared: boolean): vscode.QuickPickItem & { run: () => Promise<void> } {
-    if (shared) {
-      return {
-        label: '$(lock) Make private',
-        detail: 'Hide this agent from other owners',
-        run: () => this.#agentCall(hostId, 'could not change sharing', (client) => client.updateAgent(agentId, { sharing: 'private' })),
-      }
-    }
-    const host = this.#store.get(hostId)
-    const allowed = (host ? agentDefaultsCached(host)?.allowShared : undefined) !== false
-    return {
-      label: '$(globe) Share with other owners',
-      description: allowed ? undefined : 'turned off on this gateway',
-      detail: 'Other owners see a card and their shared agents can message this one',
-      run: async () => {
-        if (!allowed) {
-          void vscode.window.showInformationMessage('WorkerDeck: this gateway shares no agents (`--agent-sharing never`).')
-          return
-        }
-        await this.#agentCall(hostId, 'could not change sharing', (client) => client.updateAgent(agentId, { sharing: 'shared' }))
-      },
-    }
-  }
-
   async #teamMove(msg: Extract<SidebarToHost, { kind: 'wd-team-move' }>): Promise<void> {
     const leadHostId = msg.leadHostId ?? msg.hostId
+    const away = msg.leadAgentId !== undefined && splitQualified(msg.leadAgentId) ? msg.leadAgentId : undefined
     await this.#moveIntoTeam(
       { hostId: msg.hostId, sessionId: msg.sessionId },
-      msg.leadSessionId === null ? null : { hostId: leadHostId, sessionId: msg.leadSessionId },
+      msg.leadSessionId === null ? null : away ? { agentId: away } : { hostId: leadHostId, sessionId: msg.leadSessionId },
       { order: msg.order, siblings: msg.siblings },
     )
   }
 
-  // One path for a drag and the `Add to team` item: asks before a join across owners, then reports what the move left
-  // behind (a kept adoption, an open invitation, an unsaved order) with the one safe next action.
+  // One path for a drag and the `Add to team` item: reports what the move left
+  // behind (a kept adoption, an unsaved order). A lead named by `agentId` (`gatewayId:agentId`) runs on a paired
+  // gateway: the mover's own gateway asks it, so the plan names the mover's host for both.
   async #moveIntoTeam(
     mover: { hostId: string; sessionId: string },
-    leadAt: { hostId: string; sessionId: string } | null,
+    leadAt: { hostId: string; sessionId: string } | { agentId: string } | null,
     placement: { order?: number; siblings?: Array<{ hostId?: string; sessionId: string; order: number }> } = {},
   ): Promise<void> {
     const sessionOn = (hostId: string, sessionId: string) => this.#model.sessionsOf(hostId).find((s) => s.id === sessionId)
     const moverInfo = sessionOn(mover.hostId, mover.sessionId)
-    const leadInfo = leadAt === null ? null : sessionOn(leadAt.hostId, leadAt.sessionId)
-    const lead = leadInfo === null ? null : leadInfo?.agent?.id
-    if (!moverInfo || lead === undefined || leadInfo === undefined) {
+    const leadHostId = leadAt === null || 'agentId' in leadAt ? mover.hostId : leadAt.hostId
+    const lead = leadAt === null ? null : 'agentId' in leadAt ? leadAt.agentId : sessionOn(leadAt.hostId, leadAt.sessionId)?.agent?.id
+    if (!moverInfo || lead === undefined) {
       return
     }
-    const moverOwner = this.#ownerOf(mover.hostId, moverInfo)
-    const leadOwner = leadAt && leadInfo ? this.#ownerOf(leadAt.hostId, leadInfo) : undefined
-    const crossOwner = leadInfo !== null && moverOwner !== leadOwner
-    // A reorder inside the team it is already in was confirmed when it joined.
-    if (crossOwner && moverInfo.agent?.lead !== lead) {
-      const leadName = leadInfo.agent?.name ?? 'that lead'
-      const ok = await vscode.window.showWarningMessage(
-        `Join ${leadName}'s team across owners?`,
-        {
-          modal: true,
-          detail: `${moverInfo.agent?.name ?? moverInfo.title ?? 'This session'} belongs to ${moverOwner ?? 'no owner'}, ${leadName} to ${leadOwner ?? 'no owner'}. In one team they can message each other; shells, files and approvals stay on their own gateway.`,
-        },
-        'Join across owners',
-      )
-      if (ok !== 'Join across owners') {
-        return
-      }
-    }
-    const hostIds = new Set([
-      mover.hostId,
-      ...(leadAt ? [leadAt.hostId] : []),
-      ...(placement.siblings ?? []).map((s) => s.hostId ?? mover.hostId),
-    ])
+    const hostIds = new Set([mover.hostId, leadHostId, ...(placement.siblings ?? []).map((s) => s.hostId ?? mover.hostId)])
     const clients = new Map<string, WorkerDeckClient>()
     for (const id of hostIds) {
       const host = this.#store.get(id)
@@ -779,57 +786,32 @@ export class SidebarProvider extends WebviewViewHost<SidebarToHost, HostToSideba
       }
     }
     const plan: TeamMovePlan = {
-      mover: { hostId: mover.hostId, sessionId: mover.sessionId, agentId: moverInfo.agent?.id, owner: moverOwner },
-      lead: lead && leadAt ? { hostId: leadAt.hostId, agentId: lead } : null,
+      mover: { hostId: mover.hostId, sessionId: mover.sessionId, agentId: moverInfo.agent?.id },
+      lead: lead ? { hostId: leadHostId, agentId: lead } : null,
       order: placement.order,
       siblings: (placement.siblings ?? []).flatMap((s) => {
         const hostId = s.hostId ?? mover.hostId
         const agentId = sessionOn(hostId, s.sessionId)?.agent?.id
         return agentId ? [{ hostId, agentId, order: s.order }] : []
       }),
-      ...(crossOwner ? { crossOwner: true as const } : {}),
     }
     const failure = lead ? 'could not join the team' : 'could not leave the team'
     try {
-      const outcome = await runTeamMove(
-        plan,
-        (id) => clients.get(id),
-        (id) => {
-          const host = this.#store.get(id)
-          return host ? relayOfCached(host) : undefined
-        },
-      )
+      const outcome = await runTeamMove(plan, (id) => clients.get(id))
       await this.#model.refresh()
       const message = teamMoveMessage(outcome)
-      const invitation = outcome.invitation?.state === 'open' ? outcome.invitation : undefined
       if (!message) {
         return
       }
-      if (outcome.committed === 'yes' && !invitation) {
+      if (outcome.committed === 'yes') {
         void vscode.window.showWarningMessage(`WorkerDeck: ${message}`)
         return
       }
-      const action = invitation ? 'Withdraw invitation' : undefined
-      const picked = await vscode.window.showErrorMessage(`WorkerDeck: ${message}`, ...(action ? [action] : []))
-      if (picked && invitation) {
-        try {
-          await withdrawTeamInvitation(invitation, (id) => clients.get(id))
-          void vscode.window.showInformationMessage('WorkerDeck: invitation withdrawn.')
-        } catch (err) {
-          void vscode.window.showErrorMessage(`WorkerDeck: could not withdraw the invitation - ${errorMessage(err)}`)
-        }
-        await this.#model.refresh()
-      }
+      void vscode.window.showErrorMessage(`WorkerDeck: ${message}`)
     } catch (err) {
       void vscode.window.showErrorMessage(`WorkerDeck: ${failure} - ${errorMessage(err)}`)
       await this.#model.refresh()
     }
-  }
-
-  // The session's own owner; a gateway from before owners has only its relay's.
-  #ownerOf(hostId: string, info: SessionInfo): string | undefined {
-    const host = this.#store.get(hostId)
-    return info.owner ?? (host ? relayOfCached(host)?.owner : undefined)
   }
 
   async #agentCall(hostId: string, failure: string, call: (client: WorkerDeckClient) => Promise<unknown>): Promise<void> {

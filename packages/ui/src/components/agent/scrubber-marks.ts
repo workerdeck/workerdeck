@@ -13,6 +13,7 @@ export type Mark = {
   itemIndex: number
   rowIndex?: number
   turnIndex?: number
+  hue?: number
 }
 
 export type Placement = (mark: Mark) => { y: number; h: number }
@@ -22,6 +23,7 @@ export type Cluster = {
   kind: MarkKind
   y: number
   h: number
+  hue?: number
   marks: { mark: Mark; y: number }[]
 }
 
@@ -250,10 +252,11 @@ export function clusterMarks(marks: readonly Mark[], place: Placement): Cluster[
         current.h = Math.max(current.h, y + h - current.y)
         if (LOUDNESS[mark.kind] > LOUDNESS[current.kind]) {
           current.kind = mark.kind
+          current.hue = mark.hue
         }
         current.marks.push({ mark, y })
       } else {
-        current = { lane, kind: mark.kind, y, h, marks: [{ mark, y }] }
+        current = { lane, kind: mark.kind, y, h, ...(mark.hue === undefined ? null : { hue: mark.hue }), marks: [{ mark, y }] }
         clusters.push(current)
       }
     }

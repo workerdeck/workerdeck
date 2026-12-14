@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { runPeerTool } from '@workerdeck/core'
+import { runPeerTool, runSupervisorTool, type PermissionDecision } from '@workerdeck/core'
 import { peerDeliveredTo, type AgentRef, type PeerSessionSummary, type SessionInfo } from '@workerdeck/protocol'
 import { ProjectInfoService } from '../src/services/project-info.ts'
 import { SessionRegistry } from '../src/services/registry.ts'
@@ -269,16 +269,6 @@ describe('peer service: `#` mentions', () => {
   })
 })
 
-function macVouches(ref: { id: string; lead?: string }, gateway: string, accepts: Record<string, string[]>): boolean {
-  if (gateway === 'mac' || !ref.id.startsWith(`${gateway}:`)) {
-    return false
-  }
-  if (ref.lead === undefined || !ref.lead.startsWith('mac:')) {
-    return true
-  }
-  return (accepts[ref.lead.slice(4)] ?? []).includes(ref.id)
-}
-
 describe('peer service: teams', () => {
   const refs: Record<string, AgentRef> = {
     lead: { id: 'A', name: 'Atlas', leads: true },
@@ -289,17 +279,11 @@ describe('peer service: teams', () => {
     otherMember: { id: 'F', name: 'Fern', lead: 'O', team: 'Orbit' },
   }
 
-  function teamRig(spanning: string[] = []) {
+  function teamRig() {
     const registry = new SessionRegistry()
     const service = createPeerService({
       refs: { registry },
       projects: new ProjectInfoService({ decorate: (info) => (refs[info.id] ? { ...info, agent: refs[info.id] } : info) }),
-      teams: {
-        relayAgent: (id) => (refs[id] ? { id: refs[id].id, name: refs[id].name, ...(refs[id].lead ? { lead: refs[id].lead } : {}) } : undefined),
-        spansGateways: (id) => spanning.includes(id),
-        agentName: (id) => Object.values(refs).find((ref) => ref.id === id)?.name,
-        vouches: (ref, gateway) => macVouches(ref, gateway, { A: ['pi:T'] }),
-      },
     })
     for (const id of [...Object.keys(refs), 'plain']) {
       registry.register(new PeerRunner(id))
@@ -334,48 +318,6 @@ describe('peer service: teams', () => {
     expect(rows.find((row) => row.id === 'plain')).not.toHaveProperty('agent')
   })
 
-  it('never publishes a member of a team that stays on this gateway', async () => {
-    const service = teamRig()
-    const published = (await service.relayEntries(undefined, true)).map((entry) => entry.id)
-    expect(published).not.toContain('m1')
-    expect(published).toContain('lead')
-    const origin = { gateway: 'pi', sessionId: 'x', agent: { id: 'mac:lead', name: 'Atlas' }, hops: [] }
-    expect(await service.relayPeek(origin, 'm1', 3, undefined, 'mac')).toBeUndefined()
-  })
-
-  it('publishes a member whose team spans gateways, and answers only its lead and teammates', async () => {
-    const service = teamRig(['m1'])
-    const entry = (await service.relayEntries(undefined, true)).find((row) => row.id === 'm1')
-    expect(entry?.agent).toEqual({ id: refs.m1!.id, name: 'Pip', lead: refs.m1!.lead })
-    const lead = `mac:${refs.m1!.lead}`
-    const outsider = { gateway: 'pi', sessionId: 'x', agent: { id: 'pi:Z', name: 'Zed' }, hops: [] }
-    const teammate = { gateway: 'pi', sessionId: 'y', agent: { id: 'pi:T', name: 'Tee', lead }, hops: [] }
-    const invented = { gateway: 'pi', sessionId: 'w', agent: { id: 'pi:X', name: 'Forged', lead }, hops: [] }
-    const misplaced = { gateway: 'evil', sessionId: 'v', agent: { id: 'pi:T', name: 'Tee', lead }, hops: [] }
-    expect(await service.relayPeek(outsider, 'm1', 0, undefined, 'mac')).toBeUndefined()
-    expect(await service.relayPeek({ ...outsider, agent: undefined }, 'm1', 0, undefined, 'mac')).toBeUndefined()
-    expect(await service.relaySend(outsider, 'm1', 'hi', undefined, 'mac')).toEqual({ delivered: false, reason: 'no such session: m1' })
-    expect(await service.relayPeek(teammate, 'm1', 0, undefined, 'mac')).toMatchObject({ id: 'm1' })
-    expect(await service.relayPeek(invented, 'm1', 0, undefined, 'mac')).toBeUndefined()
-    expect(await service.relaySend(invented, 'm1', 'hi', undefined, 'mac')).toEqual({ delivered: false, reason: 'no such session: m1' })
-    expect(await service.relayPeek(misplaced, 'm1', 0, undefined, 'mac')).toBeUndefined()
-  })
-
-  it('answers a peek with ids qualified by this gateway, and publishes members only once teams are negotiated', async () => {
-    const service = teamRig(['m1'])
-    const teammate = { gateway: 'pi', sessionId: 'y', agent: { id: 'pi:T', name: 'Tee', lead: 'mac:A' }, hops: [] }
-    expect((await service.relayPeek(teammate, 'm1', 0, undefined, 'mac'))?.agent).toEqual({ id: 'mac:P', name: 'Pip', lead: 'mac:A' })
-    expect((await service.relayEntries(undefined, false)).map((entry) => entry.id)).not.toContain('m1')
-  })
-
-  it('refuses a remote member reaching an outsider here, whatever the relay routed', async () => {
-    const service = teamRig()
-    const member = { gateway: 'pi', sessionId: 'y', agent: { id: 'pi:Q', name: 'Q', lead: 'pi:K' }, hops: [] }
-    expect(await service.relaySend(member, 'solo', 'hi', undefined, 'mac')).toEqual({ delivered: false, reason: 'no such session: solo' })
-    expect(await service.relayPeek({ ...member, agent: { id: 'pi:K', name: 'K' } }, 'solo', 0, undefined, 'mac')).toMatchObject({
-      id: 'solo',
-    })
-  })
 })
 
 describe('peer service: a job running in bypass', () => {
@@ -495,5 +437,256 @@ describe('peer service: reset', () => {
     expect(out).toMatchObject({ isError: false, text: expect.stringMatching(/^Reset scheduled for Pip \(m1\)/) })
     const refused = await runPeerTool(service, 'm2', 'peers_reset', { sessionId: 'm1' })
     expect(refused).toMatchObject({ isError: true, text: 'not reset: only its own team lead can reset m1' })
+  })
+})
+
+describe('peer service: supervisors', () => {
+  const baseRefs: Record<string, AgentRef> = {
+    sup: { id: 'S', name: 'Sentry' },
+    lead: { id: 'A', name: 'Atlas', leads: true },
+    m1: { id: 'P', name: 'Pip', lead: 'A', team: 'Atlas' },
+    otherLead: { id: 'O', name: 'Orbit', leads: true },
+    otherMember: { id: 'F', name: 'Fern', lead: 'O', team: 'Orbit' },
+  }
+
+  class SupervisedRunner extends PeerRunner {
+    readonly decisions: Array<{ id: string; decision: PermissionDecision }> = []
+    interrupts = 0
+    engine: 'claude' | 'provider' = 'claude'
+    failInterrupt = false
+    override info() {
+      return { ...super.info(), engine: this.engine }
+    }
+    override resolvePermission(requestId: string, decision: PermissionDecision): boolean {
+      const index = this.pendingApprovals.findIndex((request) => request.id === requestId)
+      if (index < 0) {
+        return false
+      }
+      this.pendingApprovals.splice(index, 1)
+      this.decisions.push({ id: requestId, decision })
+      return true
+    }
+    async interruptDenying(message: string): Promise<number> {
+      const ids = this.pendingApprovals.map((request) => request.id)
+      const denied = ids.filter((id) => this.resolvePermission(id, { behavior: 'deny', message, interrupt: true })).length
+      await this.interrupt()
+      return denied
+    }
+    override async interrupt(): Promise<void> {
+      if (this.failInterrupt) {
+        throw new Error('engine gone')
+      }
+      this.interrupts++
+      this.status = 'idle'
+    }
+  }
+
+  function supervisorRig(
+    opts: { supervisors?: Record<string, string[]>; refs?: Record<string, AgentRef>; maxHops?: number; dropped?: string[] } = {
+      supervisors: { S: ['A'] },
+    },
+  ) {
+    const refs = opts.refs ?? baseRefs
+    const agentIds = new Set(Object.values(refs).map((ref) => ref.id))
+    const registry = new SessionRegistry()
+    const requests: Array<{ sessionId: string; reason: string; guard?: () => Promise<string | undefined> }> = []
+    const logs: string[] = []
+    const service = createPeerService({
+      refs: { registry },
+      projects: new ProjectInfoService({ decorate: (info) => (refs[info.id] ? { ...info, agent: refs[info.id] } : info) }),
+      resets: { requestMember: (sessionId, request) => void requests.push({ sessionId, ...request }) },
+      supervisors: opts.supervisors,
+      agent: (id) => (agentIds.has(id) && !opts.dropped?.includes(id) ? { id } : undefined),
+      log: (line) => void logs.push(line),
+      ...(opts.maxHops ? { options: { maxHops: opts.maxHops, perMinute: 100 } } : {}),
+    })
+    registry.observe((runner) => service.watch(runner))
+    const runners = Object.fromEntries([...Object.keys(refs), 'plain'].map((id) => [id, new SupervisedRunner(id)]))
+    for (const runner of Object.values(runners)) {
+      registry.register(runner)
+    }
+    return { service, requests, runners, logs }
+  }
+
+  const approval = (id: string) => ({ id, toolName: 'Bash', input: {}, toolUseId: `t-${id}`, title: `Run ${id}` })
+
+  it('reaches a listed lead and its members by agent id with every op, but no other team, and logs each access without bodies', async () => {
+    const { service, runners, logs } = supervisorRig()
+    expect((await service.list('sup')).map((row) => row.id).sort()).toEqual(['lead', 'm1', 'otherLead', 'plain'])
+    expect(await service.peek('sup', 'm1')).toMatchObject({ id: 'm1' })
+    expect(await service.send('sup', 'm1', 'status?')).toMatchObject({ delivered: true, sessionId: 'm1' })
+    expect(runners.m1!.sent[0]).toMatchObject({ options: { origin: { kind: 'peer', sessionId: 'sup', name: 'Sentry' } } })
+    expect(await service.send('sup', 'otherLead', 'hello')).toMatchObject({ delivered: true })
+    expect(await service.peek('sup', 'otherMember')).toBeUndefined()
+    expect(await service.send('sup', 'otherMember', 'hi')).toEqual({ delivered: false, reason: 'no such session: otherMember' })
+    expect(logs).toEqual([
+      'supervisor Sentry (sup) listed 2 supervised sessions',
+      'supervisor Sentry (sup) peeked at m1',
+      'supervisor Sentry (sup) sent a message to m1',
+    ])
+  })
+
+  it('grants by agent id only: no config, another id, an inherited key or a rename gains nothing', async () => {
+    const grants: Array<Record<string, string[]> | undefined> = [undefined, {}, { O: ['A'] }, { Sentry: ['Atlas'] }]
+    for (const supervisors of grants) {
+      const { service } = supervisorRig({ supervisors })
+      expect((await service.list('sup')).map((row) => row.id)).not.toContain('m1')
+      expect(await service.reset('sup', 'lead')).toMatchObject({ scheduled: false })
+    }
+    const inherited = supervisorRig({ supervisors: {}, refs: { ...baseRefs, sup: { id: 'constructor', name: 'Sentry' } } })
+    expect((await inherited.service.list('sup')).map((row) => row.id)).not.toContain('m1')
+    const renamed = supervisorRig({
+      supervisors: { S: ['A'] },
+      refs: { ...baseRefs, otherLead: { id: 'O', name: 'Sentry', leads: true }, otherMember: { id: 'F', name: 'Atlas', lead: 'O' } },
+    })
+    expect((await renamed.service.list('otherLead')).map((row) => row.id)).not.toContain('m1')
+    expect((await renamed.service.list('sup')).map((row) => row.id)).not.toContain('otherMember')
+  })
+
+  it('shows pending approval ids to a supervisor only', async () => {
+    const { service, runners } = supervisorRig()
+    runners.m1!.pendingApprovals = [approval('r1')]
+    expect(await service.peek('sup', 'm1')).toMatchObject({
+      pendingApprovals: ['Run r1'],
+      approvals: [{ requestId: 'r1', title: 'Run r1' }],
+    })
+    const byLead = await service.peek('lead', 'm1')
+    expect(byLead).toMatchObject({ pendingApprovals: ['Run r1'] })
+    expect(byLead).not.toHaveProperty('approvals')
+  })
+
+  it('resets a supervised lead and member under the same refusals, re-checked at cut time', async () => {
+    const { service, requests, runners, logs } = supervisorRig()
+    expect(await service.reset('sup', 'lead')).toEqual({ scheduled: true, sessionId: 'lead', name: 'Atlas' })
+    expect(await service.reset('sup', 'm1')).toEqual({ scheduled: true, sessionId: 'm1', name: 'Pip' })
+    expect(requests.map((request) => [request.sessionId, request.reason])).toEqual([
+      ['lead', 'reset by supervisor Sentry'],
+      ['m1', 'reset by supervisor Sentry'],
+    ])
+    expect(logs).toEqual(['supervisor Sentry (sup) scheduled a reset of lead', 'supervisor Sentry (sup) scheduled a reset of m1'])
+    await expect(requests[0]!.guard!()).resolves.toBeUndefined()
+    runners.lead!.pendingApprovals = [approval('r1')]
+    await expect(requests[0]!.guard!()).resolves.toMatch(/approval/)
+    runners.sup!.status = 'closed'
+    await expect(requests[1]!.guard!()).resolves.toBe('its supervisor has ended')
+    expect(await service.reset('lead', 'm1')).toMatchObject({ scheduled: true })
+    expect(requests.at(-1)!.reason).toBe('reset by its lead Atlas')
+  })
+
+  it('interrupts a running supervised turn, denies what it waits on, then tells it why as a message from the supervisor', async () => {
+    const { service, runners, logs } = supervisorRig()
+    runners.m1!.status = 'awaiting_approval'
+    runners.m1!.pendingApprovals = [approval('r1')]
+    expect(await service.interrupt('sup', 'm1', 'stop pushing to master')).toEqual({
+      interrupted: true,
+      sessionId: 'm1',
+      name: 'Pip',
+      told: true,
+    })
+    expect(runners.m1!.interrupts).toBe(1)
+    expect(runners.m1!.decisions).toEqual([
+      { id: 'r1', decision: { behavior: 'deny', message: 'denied by supervisor Sentry: stop pushing to master', interrupt: true } },
+    ])
+    expect(runners.m1!.sent).toEqual([
+      {
+        text: 'stop pushing to master',
+        options: { origin: { kind: 'peer', sessionId: 'sup', name: 'Sentry', engine: 'claude', hops: ['sup'] } },
+      },
+    ])
+    expect(logs).toEqual(['supervisor Sentry (sup) interrupted m1, denying 1 pending approval(s)'])
+    expect(await service.interrupt('sup', 'lead', 'x')).toEqual({ interrupted: false, reason: 'Atlas is not running a turn' })
+    runners.otherMember!.status = 'running'
+    expect(await service.interrupt('sup', 'otherMember', 'x')).toEqual({ interrupted: false, reason: 'no such session: otherMember' })
+    runners.m1!.status = 'running'
+    expect(await service.interrupt('lead', 'm1', 'x')).toEqual({ interrupted: false, reason: 'you do not supervise m1' })
+    expect(runners.otherMember!.interrupts + runners.m1!.interrupts).toBe(1)
+  })
+
+  it('refuses an interrupt whose reason could not be delivered before stopping anything', async () => {
+    const { service, runners } = supervisorRig({ supervisors: { S: ['A'] }, maxHops: 1 })
+    await service.send('lead', 'sup', 'one')
+    runners.m1!.status = 'running'
+    expect(await service.interrupt('sup', 'm1', 'stop')).toMatchObject({
+      interrupted: false,
+      reason: expect.stringContaining('without a person'),
+    })
+    expect(runners.m1!.interrupts).toBe(0)
+    expect(runners.m1!.sent).toEqual([])
+  })
+
+  it('denies one pending approval or all of them, and only ever denies', async () => {
+    const { service, runners } = supervisorRig()
+    runners.lead!.pendingApprovals = [approval('r1'), approval('r2'), approval('r3')]
+    expect(await service.deny('sup', 'lead', { requestId: 'r2', reason: 'not on main' })).toEqual({
+      denied: 1,
+      sessionId: 'lead',
+      name: 'Atlas',
+    })
+    expect(await service.deny('sup', 'lead', { requestId: 'nope', reason: 'x' })).toMatchObject({
+      denied: 0,
+      reason: 'no pending approval nope on lead',
+    })
+    const out = await runSupervisorTool(service, 'sup', 'peers_deny', {
+      sessionId: 'lead',
+      reason: 'too risky',
+      behavior: 'allow',
+      allow: true,
+    })
+    expect(out).toEqual({ isError: false, text: 'Denied 2 pending approvals of Atlas (lead).' })
+    expect(runners.lead!.decisions).toEqual([
+      { id: 'r2', decision: { behavior: 'deny', message: 'denied by supervisor Sentry: not on main' } },
+      { id: 'r1', decision: { behavior: 'deny', message: 'denied by supervisor Sentry: too risky' } },
+      { id: 'r3', decision: { behavior: 'deny', message: 'denied by supervisor Sentry: too risky' } },
+    ])
+    expect(await service.deny('sup', 'lead', { reason: 'x' })).toMatchObject({ denied: 0, reason: 'lead has no pending approvals' })
+    runners.otherMember!.pendingApprovals = [approval('r9')]
+    expect(await service.deny('sup', 'otherMember', { reason: 'x' })).toMatchObject({ denied: 0 })
+    runners.m1!.pendingApprovals = [approval('r8')]
+    expect(await service.deny('lead', 'm1', { reason: 'x' })).toEqual({ denied: 0, reason: 'you do not supervise m1' })
+    expect(runners.otherMember!.decisions).toEqual([])
+    expect(runners.m1!.decisions).toEqual([])
+  })
+
+  it('never reaches an orphan whose lead record is gone, nor anything by a qualified mesh id', async () => {
+    const orphaned = supervisorRig({ supervisors: { S: ['A'] }, dropped: ['A'] })
+    expect((await orphaned.service.list('sup')).map((row) => row.id)).not.toContain('m1')
+    expect(await orphaned.service.reset('sup', 'm1')).toMatchObject({ scheduled: false })
+    const meshLead = supervisorRig({
+      supervisors: { S: ['gw:A'], 'gw:S': ['A'] },
+      refs: { ...baseRefs, m1: { id: 'P', name: 'Pip', lead: 'gw:A' } },
+    })
+    expect((await meshLead.service.list('sup')).map((row) => row.id)).not.toContain('m1')
+    const meshSelf = supervisorRig({ supervisors: { 'gw:S': ['A'] }, refs: { ...baseRefs, sup: { id: 'gw:S', name: 'Sentry' } } })
+    expect((await meshSelf.service.list('sup')).map((row) => row.id)).not.toContain('m1')
+  })
+
+  it('refuses to interrupt a runner without a batch stop', async () => {
+    const { service, runners } = supervisorRig()
+    runners.m1!.status = 'running'
+    Object.defineProperty(runners.m1!, 'interruptDenying', { value: undefined })
+    expect(await service.interrupt('sup', 'm1', 'stop')).toMatchObject({ interrupted: false })
+    expect(runners.m1!.interrupts).toBe(0)
+  })
+
+  it('refuses to interrupt or deny a provider session, whose deny follow-up would start a turn', async () => {
+    const { service, runners } = supervisorRig()
+    runners.m1!.engine = 'provider'
+    runners.m1!.status = 'awaiting_approval'
+    runners.m1!.pendingApprovals = [approval('r1')]
+    expect(await service.interrupt('sup', 'm1', 'stop')).toMatchObject({ interrupted: false, reason: expect.stringContaining('provider') })
+    expect(await service.deny('sup', 'm1', { reason: 'no' })).toMatchObject({ denied: 0, reason: expect.stringContaining('provider') })
+    expect(runners.m1!.decisions).toEqual([])
+    expect(runners.m1!.interrupts).toBe(0)
+  })
+
+  it('logs the denial when the interrupt itself fails', async () => {
+    const { service, runners, logs } = supervisorRig()
+    runners.m1!.status = 'awaiting_approval'
+    runners.m1!.pendingApprovals = [approval('r1')]
+    runners.m1!.failInterrupt = true
+    await expect(service.interrupt('sup', 'm1', 'stop')).rejects.toThrow('engine gone')
+    expect(runners.m1!.decisions).toHaveLength(1)
+    expect(logs).toEqual(['supervisor Sentry (sup) failed to interrupt m1; its pending approvals were denied'])
+    expect(runners.m1!.sent).toEqual([])
   })
 })

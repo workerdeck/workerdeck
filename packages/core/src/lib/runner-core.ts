@@ -143,6 +143,16 @@ export class RunnerCore {
     this.emit({ type: 'status_changed', status, detail })
   }
 
+  // A run the engine started on its own: always announced as fresh, so per-run state restarts whatever the status read.
+  startRun(): void {
+    if (this.#hooks.holdStatus?.('running') || this.terminal) {
+      return
+    }
+    this.#status = 'running'
+    this.#statusDetail = undefined
+    this.emit({ type: 'status_changed', status: 'running', fresh: true })
+  }
+
   subscribe(listener: SessionEventListener, afterSeq = 0, options?: SubscribeOptions): () => void {
     return this.#subscribers.subscribe(this.log.events, listener, afterSeq, options, this.log.resetSeq)
   }
@@ -264,16 +274,18 @@ export class RunnerCore {
     const settle: ApprovalSettle = outcome.ok
       ? outcome.value
       : { decision: { behavior: 'deny', message: APPROVAL_TIMED_OUT }, resolvedBy: 'timeout', followUp: true }
-    const resolution = handler.respond(settle.decision, settle.resolvedBy)
+    const { author, ...decision } = settle.decision
+    const resolution = handler.respond(decision, settle.resolvedBy)
     this.emit({
       type: 'permission_resolved',
       requestId: request.id,
       behavior: resolution.behavior,
       resolvedBy: resolution.resolvedBy,
       message: resolution.message,
+      ...(author && resolution.resolvedBy === 'client' ? { author } : {}),
     })
     if (settle.followUp) {
-      handler.after?.(resolution, settle.decision)
+      handler.after?.(resolution, decision)
     }
   }
 }

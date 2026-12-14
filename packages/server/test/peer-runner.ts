@@ -1,4 +1,4 @@
-import type { Runner, SendMessageOptions } from '@workerdeck/core'
+import type { PermissionDecision, Runner, SendMessageOptions } from '@workerdeck/core'
 import type { PermissionRequest, SessionEvent, SessionEventBody, SessionInfo, SessionStatus } from '@workerdeck/protocol'
 
 export type Sent = { text: string; options?: SendMessageOptions }
@@ -10,14 +10,12 @@ export class PeerRunner implements Runner {
   status: SessionStatus = 'idle'
   scope: Record<string, string> | undefined
   title: string | undefined
-  owner: string | undefined
   events: SessionEvent[] = []
   #listeners = new Set<(event: SessionEvent) => void>()
   #seq = 0
 
-  constructor(id: string, opts: { scope?: Record<string, string>; title?: string; status?: SessionStatus; owner?: string } = {}) {
+  constructor(id: string, opts: { scope?: Record<string, string>; title?: string; status?: SessionStatus } = {}) {
     this.id = id
-    this.owner = opts.owner
     this.scope = opts.scope
     this.title = opts.title
     this.status = opts.status ?? 'idle'
@@ -35,7 +33,6 @@ export class PeerRunner implements Runner {
       pendingPermissionCount: this.pendingApprovals.length,
       scope: this.scope,
       title: this.title,
-      ...(this.owner === undefined ? {} : { owner: this.owner }),
       lastActivityAt: this.#seq,
     }
   }
@@ -62,7 +59,7 @@ export class PeerRunner implements Runner {
     this.sent.push({ text, options })
   }
   setTitle(): void {}
-  resolvePermission(): boolean {
+  resolvePermission(_requestId: string, _decision: PermissionDecision): boolean {
     return false
   }
   async interrupt(): Promise<void> {}

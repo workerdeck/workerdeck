@@ -1,23 +1,28 @@
 import { Archive, Layers, Plug } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { DEFAULT_VIEW_CONFIG, splitArchived, splitArchivedProjects, type SessionRow } from '@workerdeck/protocol'
+import { DEFAULT_VIEW_CONFIG, localRows, splitArchived, splitArchivedProjects, type SessionRow } from '@workerdeck/protocol'
 import type { SidebarState, SidebarToHost, SurfaceTarget } from '../../src/bridge-protocol.ts'
 import type { AppHostMessage, Bridge } from '../bridge.ts'
 import { useGatewayClients } from '../gateway-clients.ts'
 import {
+  ViewerPictureProvider,
   AvatarDialog,
   SessionBrowser,
   SessionFilters,
   SessionSearch,
   faceProjectOf,
+  peopleOf,
+  teamMoveLead,
+  type MeshLinks,
   type SelectModifiers,
 } from '@workerdeck/ui'
 import { Empty, Key } from '../ui/Empty.tsx'
 import { CardActions } from './CardActions.tsx'
 import { SubsetLine } from './SubsetLine.tsx'
-import { sessionMenuContext, teamLeadsFor } from '../../src/session-menu.ts'
+import { PeopleLine } from './PeopleLine.tsx'
+import { remoteLeadsFor, sessionMenuContext, teamLeadsFor } from '../../src/session-menu.ts'
 import { clearFilters, filterRows, normalizeViewConfig, subsetSummary, type ViewConfig } from '@workerdeck/protocol'
-import { buildProjects, buildRows } from '../../src/view-config.ts'
+import { buildListRows, buildProjects, buildRows } from '../../src/view-config.ts'
 
 type Persisted = { config?: ViewConfig }
 
@@ -25,8 +30,13 @@ type RowMessage = Extract<SidebarToHost, { hostId: string; sessionId: string }>
 
 type RowExtra<K extends RowMessage['kind']> = Omit<Extract<RowMessage, { kind: K }>, 'kind' | 'hostId' | 'sessionId'>
 
+// A remote row is no session of this window, so VS Code's menu for one stays empty.
+const NO_MENU = { 'data-vscode-context': JSON.stringify({ preventDefaultContextMenuItems: true }) } as const
+
 // Stamped on #root by the host: the Archived Projects view runs this same app over the archived rows.
 const ARCHIVED = typeof document !== 'undefined' && document.getElementById('root')?.dataset.mode === 'archived'
+
+const EXPERIENCE = typeof document !== 'undefined' && document.getElementById('root')?.dataset.experienceOn === 'on'
 
 const ARCHIVED_CONFIG: ViewConfig = { ...DEFAULT_VIEW_CONFIG, scoped: false }
 
@@ -100,20 +110,23 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
   )
 
   const hosts = state?.hosts ?? []
-  const relays = useMemo(() => Object.fromEntries(hosts.map((host) => [host.id, host.relay])), [hosts])
   const scope = state?.scope
-  const rows = useMemo(() => {
-    const split = splitArchived(buildRows(state))
-    return ARCHIVED ? split.archived : split.active
-  }, [state])
+  const rows = useMemo(() => (ARCHIVED ? splitArchived(buildRows(state)).archived : splitArchived(buildListRows(state)).active), [state])
+  const held = useMemo(() => localRows(rows), [rows])
+  const mesh = state?.mesh
+  const meshLinks = useCallback<MeshLinks>(
+    (hostId, gatewayId) => mesh?.[hostId]?.pairs.find((pair) => pair.gatewayId === gatewayId)?.link,
+    [mesh],
+  )
   const projects = useMemo(() => {
     const split = splitArchivedProjects(buildProjects(state))
     return ARCHIVED ? split.archived : split.active
   }, [state])
   const gateways = useMemo(() => hosts.map((host) => ({ id: host.id, name: host.name })), [hosts])
   const filtered = useMemo(() => filterRows(rows, config, scope), [rows, config, scope])
+  const people = useMemo(() => (EXPERIENCE && !ARCHIVED ? peopleOf(filtered) : []), [filtered])
   const connected = hosts.filter((h) => h.probe === 'connected')
-  const subset = subsetSummary(config, scope, filtered.length, rows.length)
+  const subset = subsetSummary(config, scope, localRows(filtered).length, held.length)
   const selected = state?.selected
   const isActive = (row: SessionRow) => selected?.hostId === row.hostId && selected.sessionId === row.info.id
   const avatarInfo = avatarFor ? state?.sessions[avatarFor.hostId]?.find((s) => s.id === avatarFor.sessionId) : undefined
@@ -127,7 +140,7 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
   const postRow = <K extends RowMessage['kind']>(kind: K, row: SessionRow, extra: RowExtra<K>) =>
     bridge.post({ kind, hostId: row.hostId, sessionId: row.info.id, ...extra } as RowMessage)
 
-  return (
+  const sidebar = (
     <div className="flex h-screen flex-col text-body-sm">
       {searchOpen ? (
         <SessionSearch
@@ -151,7 +164,7 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
             }}
             className="fixed top-1 right-1 z-50 max-h-[calc(100vh-0.5rem)] w-[min(20rem,calc(100vw-0.5rem))] overflow-y-auto rounded-md border border-border bg-surface p-2 shadow-(--shadow-lg)"
           >
-            <SessionFilters config={config} onConfigChange={setConfig} rows={rows} scope={scope} gateways={gateways} />
+            <SessionFilters config={config} onConfigChange={setConfig} rows={held} scope={scope} gateways={gateways} />
           </div>
         </>
       ) : null}
@@ -181,21 +194,26 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
             showSearch={false}
             showSubset={false}
             showTime={false}
+            liveStatus
+            viewers={EXPERIENCE}
             gatewayCount={hosts.length}
-            relays={relays}
             projectIcons={projectIcons}
             isActive={isActive}
             activeSubagentId={selected?.subagentToolUseId}
             activeShellId={selected?.shellId}
-            rowActions={(row) => (
-              <CardActions inEditor={state?.open?.[`${row.hostId}:${row.info.id}`] === 'editor'} />
-            )}
-            rowAttributes={(row) => ({
-              'data-vscode-context': sessionMenuContext(row.info, row.hostId, {
-                surface: state?.open?.[`${row.hostId}:${row.info.id}`] === 'editor' ? 'editor' : 'panel',
-                hasLeads: teamLeadsFor(state?.sessions[row.hostId] ?? [], row.info).length > 0,
-              }),
-            })}
+            rowActions={(row) => <CardActions inEditor={state?.open?.[`${row.hostId}:${row.info.id}`] === 'editor'} />}
+            rowAttributes={(row) =>
+              row.remote
+                ? NO_MENU
+                : {
+                    'data-vscode-context': sessionMenuContext(row.info, row.hostId, {
+                      surface: state?.open?.[`${row.hostId}:${row.info.id}`] === 'editor' ? 'editor' : 'panel',
+                      hasLeads:
+                        teamLeadsFor(state?.sessions[row.hostId] ?? [], row.info).length > 0 ||
+                        remoteLeadsFor(mesh?.[row.hostId]?.rows).length > 0,
+                    }),
+                  }
+            }
             onSelect={(row, modifiers) => postRow('wd-select-session', row, { target: targetOf(modifiers) })}
             onSelectSubagent={(row, subagentToolUseId) => postRow('wd-select-session', row, { subagentToolUseId })}
             onSelectTask={(row, task) => postRow('wd-select-session', row, { revealToolUseId: task.toolUseId })}
@@ -209,21 +227,28 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
             onTeamMove={
               ARCHIVED
                 ? undefined
-                : (move) =>
+                : (move) => {
+                    const away = move.lead && (move.lead.remote || move.lead.hostId !== move.row.hostId)
+                    const leadAgentId = away ? teamMoveLead(move) : undefined
                     postRow('wd-team-move', move.row, {
                       leadSessionId: move.lead?.info.id ?? null,
                       ...(move.lead && move.lead.hostId !== move.row.hostId ? { leadHostId: move.lead.hostId } : {}),
+                      ...(leadAgentId ? { leadAgentId } : {}),
                       order: move.order,
                       siblings: move.siblings?.map((s) => ({ hostId: s.row.hostId, sessionId: s.row.info.id, order: s.order })),
                     })
+                  }
             }
-            onCreateInGroup={ARCHIVED ? undefined : (target) => bridge.post({ kind: 'wd-new-agent', hostId: target.hostId, cwd: target.cwd })}
-            onArchiveGroup={(target, archived) =>
-              target.cwd ? bridge.post({ kind: 'wd-archive-project', hostId: target.hostId, root: target.cwd, archived }) : undefined
+            meshLinks={meshLinks}
+            onCreateInGroup={
+              ARCHIVED ? undefined : (ref) => bridge.post({ kind: 'wd-new-agent', hostId: ref.hostId, cwd: ref.root || undefined })
             }
+            onArchiveGroup={(ref, archived) => bridge.post({ kind: 'wd-archive-project', hostId: ref.hostId, root: ref.root, archived })}
             projects={projects}
-            onRemoveGroup={(target) => bridge.post({ kind: 'wd-remove-project', hostId: target.hostId, root: target.cwd })}
+            onRemoveGroup={(ref) => bridge.post({ kind: 'wd-remove-project', hostId: ref.hostId, root: ref.root })}
             worktreeSource={ARCHIVED ? undefined : worktreeClients}
+            onSelectWorktree={(hostId, worktree, folder) => bridge.post({ kind: 'wd-worktree-scope', hostId, worktree, folder })}
+            selectedWorktree={state?.folderScope}
             emptyState={
               ARCHIVED ? (
                 <Empty
@@ -246,9 +271,11 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
           />
         )}
       </div>
+      {people.length > 0 ? <PeopleLine people={people} /> : null}
       <AvatarDialog client={avatarClient} agent={avatarAgent} onClose={() => setAvatarFor(undefined)} />
     </div>
   )
+  return <ViewerPictureProvider clientFor={worktreeClients}>{sidebar}</ViewerPictureProvider>
 }
 
 function Unreachable({ hosts }: { hosts: SidebarState['hosts'] }) {

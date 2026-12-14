@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { ENGINE_CAPABILITIES } from '@workerdeck/protocol'
+import { reactionTargets, ENGINE_CAPABILITIES } from '@workerdeck/protocol'
 import type { SessionEvent, SessionEventBody, SessionInfo } from '@workerdeck/protocol'
-import { applyEvent, initialTranscriptState, seedFromSessionInfo, type TranscriptState } from '../src/lib/transcript.ts'
+import { applyEvent, initialTranscriptState, liveThoughtIds, seedFromSessionInfo, type TranscriptState } from '../src/lib/transcript.ts'
 
 let seq = 0
 function ev(body: SessionEventBody): SessionEvent {
@@ -13,6 +13,40 @@ function run(state: TranscriptState, bodies: SessionEventBody[]): TranscriptStat
 }
 
 describe('transcript reducer', () => {
+  it('uses only stable top-level rows as reaction targets', () => {
+    const user = { type: 'user_message', message: { role: 'user', content: 'hi' }, parentToolUseId: null, uuid: 'u' } as const
+    const assistant: SessionEventBody = {
+      type: 'assistant_message',
+      message: {
+        role: 'assistant',
+        content: [
+          { type: 'thinking', thinking: 'wait' },
+          { type: 'text', text: 'done' },
+          { type: 'tool_use', id: 't', name: 'foo', input: {} },
+        ],
+      },
+      parentToolUseId: null,
+      uuid: 'a',
+    }
+    const rows = run(initialTranscriptState, [user, assistant])
+      .items.filter((item) => item.kind !== 'thinking')
+      .map(({ kind, id }) => ({ kind, id }))
+    expect([user, assistant].flatMap(reactionTargets)).toEqual(rows)
+    expect(rows).toEqual([
+      { kind: 'user', id: 'u' },
+      { kind: 'assistant_text', id: 'a-1' },
+      { kind: 'tool_call', id: 't' },
+    ])
+    const excluded: SessionEventBody[] = [
+      { ...user, synthetic: true },
+      { ...user, uuid: undefined },
+      { ...user, uuid: 'u'.repeat(257) },
+      { ...user, message: { role: 'user', content: '<local-command-stdout>output</local-command-stdout>' } },
+      { ...assistant, parentToolUseId: 'nested' },
+      { type: 'stream_delta', event: { type: 'content_block_delta' }, uuid: 'd', parentToolUseId: null },
+    ]
+    expect(excluded.flatMap(reactionTargets)).toEqual([])
+  })
   it('builds a transcript from a full turn', () => {
     seq = 0
     const state = run(initialTranscriptState, [
@@ -158,6 +192,24 @@ describe('transcript reducer', () => {
     expect(applyEvent(first, { type: 'permission_requested', request, seq: 1, ts: 0 })).toBe(first)
     const resolved = applyEvent(first, ev({ type: 'permission_resolved', requestId: 'req-1', behavior: 'deny', resolvedBy: 'timeout' }))
     expect(resolved.pendingApprovals).toHaveLength(0)
+  })
+
+  it('stamps who answered an approval on its tool row', () => {
+    seq = 0
+    const request = { id: 'req-1', toolName: 'Bash', input: { command: 'ls' }, toolUseId: 'tool-1' }
+    const ben = { name: 'Ben' }
+    const state = run(initialTranscriptState, [
+      {
+        type: 'assistant_message',
+        message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tool-1', name: 'Bash', input: { command: 'ls' } }] },
+        parentToolUseId: null,
+        uuid: 'a1',
+      },
+      { type: 'permission_requested', request },
+      { type: 'permission_resolved', requestId: 'req-1', behavior: 'allow', resolvedBy: 'client', author: ben },
+    ])
+    const tool = state.items.find((item) => item.kind === 'tool_call')
+    expect(tool?.kind === 'tool_call' ? tool.answeredBy : undefined).toEqual({ author: ben, behavior: 'allow' })
   })
 
   it('accumulates thinking deltas and supersedes them with the full message', () => {
@@ -1092,5 +1144,55 @@ describe('transcript reducer', () => {
       expect(prompts[0]).not.toHaveProperty('parentToolUseId')
       expect((prompts[1] as { parentToolUseId?: string }).parentToolUseId).toBe('toolu_a')
     })
+  })
+})
+
+describe('liveThoughtIds', () => {
+  const running: TranscriptState = { ...initialTranscriptState, status: 'running' }
+  function thought(text: string, parentToolUseId: string | null = null): SessionEventBody {
+    return {
+      type: 'stream_delta',
+      event: { type: 'content_block_delta', delta: { type: 'thinking_delta', thinking: text } },
+      parentToolUseId,
+      uuid: 'd',
+    }
+  }
+  function said(text: string, parentToolUseId: string | null = null): SessionEventBody {
+    return { type: 'stream_delta', event: { type: 'content_block_delta', delta: { type: 'text_delta', text } }, parentToolUseId, uuid: 'd' }
+  }
+
+  it('names the thought that is streaming in a running turn', () => {
+    const state = run(running, [thought('hm')])
+    expect(liveThoughtIds(state)).toEqual([state.items[0]!.id])
+  })
+
+  it('names nothing once the turn no longer runs', () => {
+    const state = run(running, [thought('hm')])
+    expect(liveThoughtIds({ ...state, status: 'idle' })).toEqual([])
+    expect(liveThoughtIds({ ...state, status: 'awaiting_approval' })).toEqual([])
+  })
+
+  it('lets go of a thought once text streams after it', () => {
+    expect(liveThoughtIds(run(running, [thought('hm'), said('so')]))).toEqual([])
+  })
+
+  it('keeps a thought that streams after text', () => {
+    const state = run(running, [said('so'), thought('hm')])
+    expect(liveThoughtIds(state)).toHaveLength(1)
+  })
+
+  it('never names a thought the engine delivered whole', () => {
+    const whole: SessionEventBody = {
+      type: 'assistant_message',
+      message: { role: 'assistant', content: [{ type: 'thinking', thinking: 'done thinking' }] },
+      parentToolUseId: null,
+      uuid: 'w',
+    }
+    expect(liveThoughtIds(run(running, [thought('hm'), whole]))).toEqual([])
+  })
+
+  it('judges the main turn and each subagent on their own', () => {
+    const state = run(running, [thought('main'), thought('sub', 'task-1'), said('sub says', 'task-1')])
+    expect(liveThoughtIds(state)).toEqual([state.items.find((item) => item.kind === 'thinking' && item.parentToolUseId === null)!.id])
   })
 })

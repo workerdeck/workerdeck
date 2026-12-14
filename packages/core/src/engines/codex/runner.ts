@@ -1297,7 +1297,7 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
         read = false
         turns = await this.#resumeLostThread()
       }
-      replayTurns(this.#sink, turns)
+      replayTurns(this.#sink, turns, this.config.firstAuthor)
       if (read) {
         await this.#hydrateGoal(connection)
       }
@@ -1430,7 +1430,7 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
     this.#adoptTurnId(active, turnId)
     this.#activeTurn = active
     this.#idleScope = { nonce: active.nonce, toolUseEmitted: new Set(), sectionIndex: new Map() }
-    this.core.setStatus('running')
+    this.core.startRun()
     void this.#settleTurn(active, outcome, Date.now())
     if (this.#stopping > 0) {
       void this.#interruptTurn()

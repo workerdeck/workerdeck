@@ -1,0 +1,52 @@
+{
+  "cwd": "/work/acme",
+  "items": [
+    {
+      "author": {
+        "login": "ana@example.com",
+        "name": "Ana"
+      },
+      "id": "u-74",
+      "kind": "user",
+      "text": "My favourite colour is teal."
+    },
+    {
+      "id": "a-75-0",
+      "kind": "assistant_text",
+      "streaming": false,
+      "text": "Noted."
+    },
+    {
+      "author": {
+        "name": "Ben"
+      },
+      "id": "u-76",
+      "kind": "user",
+      "text": "Delete the build folder."
+    },
+    {
+      "answeredBy": {
+        "author": {
+          "login": "ana@example.com",
+          "name": "Ana"
+        },
+        "behavior": "deny"
+      },
+      "id": "toolu_rm",
+      "input": {
+        "command": "rm -rf build"
+      },
+      "kind": "tool_call",
+      "name": "Bash",
+      "status": "running",
+      "ts": 1760000006600
+    }
+  ],
+  "lastSeq": 8,
+  "model": "claude-opus-5-5",
+  "pendingApprovals": [],
+  "permissionMode": "default",
+  "sdkSessionId": "sdk-conformance",
+  "status": "running",
+  "totalCostUsd": 0
+}

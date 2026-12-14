@@ -5,26 +5,26 @@ import {
   STATUS_LABEL_EMOJI_MAX,
   STATUS_LABEL_TEXT_MAX,
   filterRows,
+  localRows,
   sessionLabel,
-  type HostRelays,
+  splitArchived,
+  splitArchivedProjects,
+  type ProjectRef,
   type SessionRow,
   type SessionTask,
   type StatusLabelInput,
   errorMessage,
+  exposureNeedsConfirm,
+  type AgentRef,
+  type Exposure,
 } from '@workerdeck/protocol'
 import {
   runTeamMove,
   teamMoveMessage,
-  withdrawTeamInvitation,
-  type TeamInvitation,
   type TeamMoveOutcome,
   type WorkerDeckClient,
 } from '@workerdeck/client'
 import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
   Button,
   Dialog,
   DialogBody,
@@ -40,27 +40,25 @@ import {
   MenuTrigger,
   SessionBrowser,
   type TeamMove,
+  teamMoveLead,
   SessionFiltersButton,
   SessionStatusIcon,
   cn,
   toast,
   AvatarDialog,
   faceProjectOf,
-  alreadyInTeam,
-  crossOwnerDrop,
-  rowOwner,
   conversationRecovery,
   startNewConversation,
   uncertainPromptOf,
   useDiscardConfirmation,
   type ConversationRecovery,
-  type GroupTarget,
 } from '@workerdeck/ui'
-import { ChevronDown, FolderPlus, History, Layers, RefreshCw, Search } from 'lucide-react'
+import { Archive, ArrowLeft, ChevronDown, FolderPlus, History, Layers, RefreshCw, Search } from 'lucide-react'
 import { NewAgentDialog } from '@/components/NewAgentDialog.tsx'
 import { NewProjectDialog } from '@/components/NewProjectDialog.tsx'
 import { ConversationsDialog, PastAgentsDialog, type ConversationsTarget } from '@/components/ConversationsDialog.tsx'
 import { DeleteAgentDialog, type DeleteAgentTarget } from '@/components/DeleteAgentDialog.tsx'
+import { ExposeAgentDialog } from '@/components/ExposeAgentDialog.tsx'
 import { SessionCardMenu, teamLeads, teamMembers, type CardAction } from './SessionCardMenu.tsx'
 import { SidebarBody, SidebarFrame } from './SidebarFrame.tsx'
 import { clientFor, hostById, primaryHost } from '@/lib/hosts.ts'
@@ -68,6 +66,7 @@ import { getSearchShown, setSearchShown } from '@/lib/sidebar.ts'
 import { useProjectIcons } from '@workerdeck/react'
 import { useHostProjects, useSessionRows, useSessions, type HostSnapshot } from '@/hooks/useSessions.ts'
 import { useHostMeta } from '@/hooks/useHostMeta.ts'
+import { meshLink, useMesh, useMeshRows } from '@/hooks/useMesh.ts'
 import { useViewConfig } from '@/hooks/useViewConfig.ts'
 
 export function SessionsSidebar() {
@@ -79,11 +78,20 @@ export function SessionsSidebar() {
   const activeSubagentId = useSearch({ strict: false }).subagent
   const activeShellId = useSearch({ strict: false }).shell
   const { snapshots, refresh } = useSessions()
-  const { relays, agentDefaults, keepAwake } = useHostMeta()
-  const rows = useSessionRows(snapshots)
-  const projects = useHostProjects(snapshots)
+  const { keepAwake } = useHostMeta()
+  const allRows = useSessionRows(snapshots)
+  const allProjects = useHostProjects(snapshots)
+  // The archived projects draw in the same list, on their own, while `showArchived` is on.
+  const [showArchived, setShowArchived] = useState(false)
+  const splitRows = useMemo(() => splitArchived(allRows), [allRows])
+  const splitProjects = useMemo(() => splitArchivedProjects(allProjects), [allProjects])
+  const mesh = useMesh()
+  // What the list draws: the held rows plus the ones paired gateways reported. Everything that acts stays on `allRows`.
+  const listRows = useMeshRows(splitRows.active, snapshots, mesh)
+  const rows = showArchived ? splitRows.archived : listRows
+  const projects = showArchived ? splitProjects.archived : splitProjects.active
   // `clientFor` is module scope and stable, so it is not a dependency that would re-fire the fetch.
-  const projectIcons = useProjectIcons(rows, clientFor)
+  const projectIcons = useProjectIcons(allRows, clientFor)
   const failures = snapshots.filter((s) => s.error !== undefined)
   const primary = primaryHost()
   const [config, setConfig] = useViewConfig()
@@ -95,13 +103,13 @@ export function SessionsSidebar() {
   const [goalFor, setGoalFor] = useState<SessionRow>()
   const [avatarFor, setAvatarFor] = useState<SessionRow>()
   const [deleting, setDeleting] = useState<DeleteAgentTarget>()
+  const [exposing, setExposing] = useState<{ row: SessionRow; agent: AgentRef }>()
   const [conversationsOf, setConversationsOf] = useState<ConversationsTarget>()
   const discard = useDiscardConfirmation()
   const [pastAgents, setPastAgents] = useState(false)
-  const [crossing, setCrossing] = useState<CrossOwnerQuestion>()
   // Kept after close so the dialog does not re-render against another gateway while it fades out.
-  const [target, setTarget] = useState<Partial<GroupTarget>>({})
-  const startAgent = (next: Partial<GroupTarget>) => {
+  const [target, setTarget] = useState<{ hostId?: string; cwd?: string }>({})
+  const startAgent = (next: { hostId?: string; cwd?: string }) => {
     setTarget(next)
     setCreatingAgent(true)
   }
@@ -120,7 +128,7 @@ export function SessionsSidebar() {
   }
   const [searchOpen, setSearchOpen] = useState(getSearchShown)
   // The rail renders rows itself, so it has to apply the filter `SessionBrowser` would: collapsing must not widen the list.
-  const visible = useMemo(() => filterRows(rows, config), [rows, config])
+  const visible = useMemo(() => localRows(filterRows(rows, config)), [rows, config])
 
   const open = (row: SessionRow) =>
     void navigate({
@@ -192,31 +200,9 @@ export function SessionsSidebar() {
     }
   }
 
-  // Asks before a join between two owners' agents, never for a reorder inside a team; false when the person declines.
-  const confirmCrossOwner = (move: TeamMove) =>
-    !crossOwnerDrop(move.row, move.lead, relays) || alreadyInTeam(move.row, move.lead)
-      ? Promise.resolve(true)
-      : new Promise<boolean>((resolve) => setCrossing({ move, resolve }))
-
-  const offerWithdraw = (invitation: TeamInvitation) =>
-    toast('The invitation is still open', {
-      duration: 15_000,
-      action: {
-        label: 'Withdraw invitation',
-        onClick: () =>
-          void withdrawTeamInvitation(invitation, clientFor)
-            .then(() => toast.success('Invitation withdrawn'))
-            .catch((e: unknown) => toast.error(errorMessage(e, 'Could not withdraw the invitation')))
-            .finally(() => void refresh()),
-      },
-    })
-
   // Rejects with the gateway's message, which the list draws under the card it was dropped on.
   const teamMove = async (move: TeamMove) => {
-    const lead = move.lead?.info.agent?.id ?? null
-    if (!(await confirmCrossOwner(move))) {
-      return
-    }
+    const lead = teamMoveLead(move) ?? null
     const failure = lead ? 'Could not join the team' : 'Could not leave the team'
     let outcome: TeamMoveOutcome
     try {
@@ -226,17 +212,15 @@ export function SessionsSidebar() {
             hostId: move.row.hostId,
             sessionId: move.row.info.id,
             agentId: move.row.info.agent?.id,
-            owner: rowOwner(move.row, relays),
           },
-          lead: lead && move.lead ? { hostId: move.lead.hostId, agentId: lead } : null,
+          // Always the mover's gateway: it knows a lead elsewhere by `gatewayId:agentId` and asks that gateway itself.
+          lead: lead ? { hostId: move.row.hostId, agentId: lead } : null,
           order: move.order,
           siblings: (move.siblings ?? []).flatMap(({ row, order }) =>
-            row.info.agent ? [{ hostId: row.hostId, agentId: row.info.agent.id, order }] : [],
+            row.info.agent && !row.remote ? [{ hostId: row.hostId, agentId: row.info.agent.id, order }] : [],
           ),
-          ...(crossOwnerDrop(move.row, move.lead, relays) ? { crossOwner: true as const } : {}),
         },
         clientFor,
-        (hostId) => relays[hostId],
       )
     } catch (e) {
       throw new Error(errorMessage(e, failure), { cause: e })
@@ -244,9 +228,6 @@ export function SessionsSidebar() {
       void refresh()
     }
     const message = teamMoveMessage(outcome)
-    if (outcome.invitation?.state === 'open') {
-      offerWithdraw(outcome.invitation)
-    }
     if (outcome.committed !== 'yes') {
       throw new Error(message ?? failure)
     }
@@ -265,9 +246,16 @@ export function SessionsSidebar() {
       .catch((e: unknown) => toast.error(errorMessage(e, failure)))
   }
 
-  const removeProject = ({ hostId, cwd }: GroupTarget & { cwd: string }) => {
+  const archiveProject = ({ hostId, root }: ProjectRef, archived: boolean) => {
     void clientFor(hostId)
-      ?.removeProject(cwd)
+      ?.archiveProject({ root, archived })
+      .then(() => refresh())
+      .catch((e: unknown) => toast.error(errorMessage(e, archived ? 'Could not archive the project' : 'Could not restore the project')))
+  }
+
+  const removeProject = ({ hostId, root }: ProjectRef) => {
+    void clientFor(hostId)
+      ?.removeProject(root)
       .then(() => refresh())
       .catch((e: unknown) => toast.error(errorMessage(e, 'Could not remove the project')))
   }
@@ -315,6 +303,9 @@ export function SessionsSidebar() {
       .finally(() => void refresh())
   }
 
+  const exposeAgent = (row: SessionRow, agent: AgentRef, exposure: Exposure) =>
+    agentCall(row, 'Could not change the exposure', (client) => client.updateAgent(agent.id, { exposure }))
+
   const onCardAction = (row: SessionRow, action: CardAction) => {
     const agent = row.info.agent
     switch (action.kind) {
@@ -328,6 +319,22 @@ export function SessionsSidebar() {
       }
       case 'avatar': {
         setAvatarFor(row)
+        break
+      }
+      case 'expose': {
+        if (agent && (agent.exposure ?? 'off') !== action.exposure) {
+          if (exposureNeedsConfirm(action.exposure, row.info.permissionMode)) {
+            setExposing({ row, agent })
+          } else {
+            exposeAgent(row, agent, action.exposure)
+          }
+        }
+        break
+      }
+      case 'keep': {
+        if (agent?.temporary) {
+          agentCall(row, 'Could not keep the agent', (client) => client.updateAgent(agent.id, { temporary: false }))
+        }
         break
       }
       case 'set-goal': {
@@ -356,12 +363,6 @@ export function SessionsSidebar() {
         teamMove({ row, lead: action.lead }).catch((e: unknown) => toast.error(errorMessage(e, 'Could not join the team')))
         break
       }
-      case 'sharing': {
-        if (agent) {
-          agentCall(row, 'Could not change sharing', (client) => client.updateAgent(agent.id, { sharing: action.sharing }))
-        }
-        break
-      }
       case 'leave': {
         if (agent) {
           agentCall(row, 'Could not leave the team', (client) => client.updateAgent(agent.id, { lead: null }))
@@ -369,7 +370,7 @@ export function SessionsSidebar() {
         break
       }
       case 'dissolve': {
-        const members = teamMembers(row, rows)
+        const members = teamMembers(row, allRows)
         agentCall(row, 'Could not dissolve the team', async (client) => {
           for (const member of members) {
             await client.updateAgent(member.info.agent!.id, { lead: null })
@@ -451,6 +452,9 @@ export function SessionsSidebar() {
           <MenuItem onClick={() => setPastAgents(true)}>
             <History className="size-3.5 text-fg-3" /> Past agents…
           </MenuItem>
+          <MenuItem onClick={() => setShowArchived(true)}>
+            <Archive className="size-3.5 text-fg-3" /> Archived projects
+          </MenuItem>
         </MenuContent>
       </Menu>
     </span>
@@ -473,7 +477,7 @@ export function SessionsSidebar() {
             >
               <Search className={cn('size-3.5', searchOpen && 'text-fg-1')} />
             </Button>
-            <SessionFiltersButton config={config} onConfigChange={setConfig} rows={rows} />
+            <SessionFiltersButton config={config} onConfigChange={setConfig} rows={localRows(rows)} />
             <Button variant="ghost" size="icon-sm" aria-label="Refresh" onClick={() => void refresh()}>
               <RefreshCw className="size-3.5" />
             </Button>
@@ -504,6 +508,15 @@ export function SessionsSidebar() {
         ))}
 
         <SidebarBody>
+          {showArchived ? (
+            <button
+              type="button"
+              onClick={() => setShowArchived(false)}
+              className="mx-2 mb-1 flex items-center gap-1.5 rounded-md px-1.5 py-1 text-label text-fg-2 hover:bg-row-hover"
+            >
+              <ArrowLeft className="size-3.5" /> Archived projects
+            </button>
+          ) : null}
           <SessionBrowser
             rows={rows}
             config={config}
@@ -523,26 +536,32 @@ export function SessionsSidebar() {
             onKillShell={killShell}
             onShellAgentWrite={shellAgentWrite}
             onShellKeepAwake={shellKeepAwake}
-            onCreateInGroup={startAgent}
+            onArchiveGroup={archiveProject}
+            onCreateInGroup={showArchived ? undefined : (ref) => startAgent({ hostId: ref.hostId, ...(ref.root ? { cwd: ref.root } : {}) })}
             projects={projects}
             onRemoveGroup={removeProject}
             worktreeSource={clientFor}
             onRename={rename}
             onRenameAgent={renameAgent}
             onTeamMove={teamMove}
-            relays={relays}
+            meshLinks={(hostId, gatewayId) => meshLink(mesh, hostId, gatewayId)}
             keepAwake={keepAwake}
             onAgentConversations={(row) => setConversationsOf(conversationsTarget(row))}
             rowMenu={(row) => (
               <SessionCardMenu
                 row={row}
-                rows={rows}
-                allowShared={agentDefaults[row.hostId]?.allowShared !== false}
+                rows={showArchived ? allRows : listRows}
                 loadRecovery={() => loadRecovery(row)}
                 onAction={(action) => onCardAction(row, action)}
               />
             )}
-            emptyState={<Empty icon={<Layers />} title="No projects yet" description={<>Start a project from the button above.</>} />}
+            emptyState={
+              showArchived ? (
+                <Empty icon={<Archive />} title="No archived projects" description={<>Archive a project from its heading to put it aside here.</>} />
+              ) : (
+                <Empty icon={<Layers />} title="No projects yet" description={<>Start a project from the button above.</>} />
+              )
+            }
           />
         </SidebarBody>
       </SidebarFrame>
@@ -550,8 +569,7 @@ export function SessionsSidebar() {
       <NewAgentDialog
         open={creatingAgent}
         onOpenChange={setCreatingAgent}
-        leads={teamLeads(rows, createHostId)}
-        agentDefaults={createHostId ? agentDefaults[createHostId] : undefined}
+        leads={teamLeads(allRows, createHostId)}
         target={target}
         gatewayName={createGatewayName}
         onCreated={(id) => {
@@ -614,16 +632,12 @@ export function SessionsSidebar() {
         onRename={(row, name) => (row.info.agent ? renameAgent(row, name) : rename(row, name))}
       />
 
-      <CrossOwnerDialog
-        question={crossing}
-        relays={relays}
-        onAnswer={(yes) => {
-          crossing?.resolve(yes)
-          setCrossing(undefined)
-        }}
-      />
-
       {discard.dialog}
+      <ExposeAgentDialog
+        name={exposing?.agent.name}
+        onClose={() => setExposing(undefined)}
+        onConfirm={() => exposing && exposeAgent(exposing.row, exposing.agent, 'full')}
+      />
       <DeleteAgentDialog target={deleting} onClose={() => setDeleting(undefined)} onDeleted={() => void refresh()} />
 
       <ConversationsDialog
@@ -644,8 +658,6 @@ export function SessionsSidebar() {
   )
 }
 
-type CrossOwnerQuestion = { move: TeamMove; resolve: (yes: boolean) => void }
-
 async function loadRecovery(row: SessionRow): Promise<ConversationRecovery | undefined> {
   const answer = await clientFor(row.hostId)
     ?.conversations(row.info.id)
@@ -661,39 +673,6 @@ function createGateways(snapshots: HostSnapshot[], selected: string | undefined)
 function conversationsTarget(row: SessionRow): ConversationsTarget {
   const name = row.info.agent?.name ?? row.info.title ?? row.info.id.slice(0, 8)
   return { hostId: row.hostId, sessionId: row.info.id, name, ...(row.info.title ? { title: row.info.title } : {}) }
-}
-
-function CrossOwnerDialog({
-  question,
-  relays,
-  onAnswer,
-}: {
-  question?: CrossOwnerQuestion
-  relays: HostRelays
-  onAnswer: (yes: boolean) => void
-}) {
-  const move = question?.move
-  const mover = move ? (move.row.info.agent?.name ?? sessionLabel(move.row.info)) : ''
-  const lead = move?.lead?.info.agent?.name ?? 'that lead'
-  const moverOwner = move ? (rowOwner(move.row, relays) ?? 'no owner') : ''
-  const leadOwner = move?.lead ? (rowOwner(move.lead, relays) ?? 'no owner') : ''
-  return (
-    <AlertDialog open={question !== undefined} onOpenChange={(next) => !next && onAnswer(false)}>
-      <AlertDialogContent>
-        <AlertDialogTitle>Join {lead}&apos;s team across owners?</AlertDialogTitle>
-        <AlertDialogDescription>
-          {mover} belongs to {moverOwner}, {lead} to {leadOwner}. In one team they can message each other; shells, files and approvals stay
-          on their own gateway.
-        </AlertDialogDescription>
-        <div className="mt-4 flex justify-end gap-2">
-          <Button variant="outline" onClick={() => onAnswer(false)}>
-            Cancel
-          </Button>
-          <Button onClick={() => onAnswer(true)}>Join across owners</Button>
-        </div>
-      </AlertDialogContent>
-    </AlertDialog>
-  )
 }
 
 function RenameDialog({

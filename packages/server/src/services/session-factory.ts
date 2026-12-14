@@ -4,6 +4,7 @@ import {
   type CreateSessionRequest,
   type EngineCapabilities,
   type InstructionScope,
+  type MessageAuthor,
   type PermissionMode,
   type PricingTable,
   type ProfileEngine,
@@ -11,6 +12,7 @@ import {
 } from '@workerdeck/protocol'
 import { SET_STATUS_GUIDANCE, composeInstructions } from '@workerdeck/core'
 import type {
+  AgentToolDirectory,
   AvatarDirectory,
   ContextResetDirectory,
   GoalDirectory,
@@ -30,14 +32,13 @@ import { sessionCwdAllowed } from './cwd-roots.ts'
 import { accountSessionEnv } from '../accounts/session-env.ts'
 import type { EngineRunnerContext, ShellAgentWriteOption } from '../options.ts'
 import type { SessionParkManager } from './parking.ts'
-import type { OwnerService } from './owners.ts'
 import type { ProfileService } from './profiles.ts'
 import type { SessionRegistry } from './registry.ts'
+import { supervisedLeads } from './peers.ts'
 
 export type SessionFactoryDeps = {
   adapterFor: (engine: ProfileEngine | undefined) => EngineAdapter
   profiles: ProfileService
-  owners?: OwnerService
   hostBuildRunnerConfig: (req: CreateSessionRequest) => SessionRunnerConfig
   createEngineRunner?: (context: EngineRunnerContext) => Runner | Promise<Runner>
   allowedCwdRoots?: string[]
@@ -45,6 +46,8 @@ export type SessionFactoryDeps = {
   approvalTimeoutMs?: number | null
   effortDefaults?: Record<string, string>
   requireApiKey?: boolean
+  agentAutoApprove?: string[]
+  agentSupervisors?: Record<string, string[]>
   peers?: PeerDirectory
   contextReset?: { directory: ContextResetDirectory; defaultEnabled: boolean }
   goals?: GoalDirectory
@@ -59,9 +62,12 @@ export type SessionFactoryDeps = {
   handingOff?: (id: string) => Promise<unknown>
   started?: (runner: Runner) => void
   agentName?: (sessionId: string | undefined) => string | undefined
+  agentId?: (sessionId: string | undefined) => string | undefined
   agentInstructionScope?: (sessionId: string | undefined) => InstructionScope | undefined
   isAgent?: (sessionId: string | undefined) => boolean
   avatar?: { directory: AvatarDirectory }
+  agentTools?: AgentToolDirectory
+  agentTeam?: (sessionId: string | undefined) => { member: boolean; temporary: boolean }
 }
 
 // `agent` marks a named create whose index row is written in `beforeStart`: after the record, before the first event.
@@ -69,6 +75,9 @@ export type BuildOptions = {
   name?: string
   instructionScope?: InstructionScope
   agent?: boolean
+  // A named create's place in a team, before its index row exists for `agentTeam` to read.
+  member?: boolean
+  temporary?: boolean
   id?: string
   // A named create's identity, written with the record's first-start intent before `beforeStart` writes the index row.
   identity?: (runner: Runner) => Promise<PendingIdentity>
@@ -77,10 +86,9 @@ export type BuildOptions = {
 
 // A dormant rebuild spreads the stored config back in, so the principal's flag can arrive on the request; a create
 // door passes it beside the request instead, because the host's hook and a job record see only the wire type.
-export type CreateRequestWithPrincipal = CreateSessionRequest & { createdByOperator?: boolean; owner?: string }
+export type CreateRequestWithPrincipal = CreateSessionRequest & { createdByOperator?: boolean }
 
-// `owner`: an agent's, which its session takes whatever its profile says.
-export type SessionPrincipal = { operator: boolean; owner?: string }
+export type SessionPrincipal = { operator: boolean; person?: MessageAuthor }
 
 export type SessionFactory = ReturnType<typeof createSessionFactory>
 
@@ -124,9 +132,8 @@ const ENGINE_GRANTS: readonly EngineGrant[] = [
 ]
 
 // Applied after the host's hook for the same reason as scope: the hook may rebuild the config from the request.
-function withPrincipal(config: SessionRunnerConfig, operator: boolean | undefined, owner: string | undefined): SessionRunnerConfig {
-  const stamped = owner === undefined ? config : { ...config, owner }
-  return operator === undefined ? stamped : { ...stamped, createdByOperator: operator }
+function withPrincipal(config: SessionRunnerConfig, operator: boolean | undefined): SessionRunnerConfig {
+  return operator === undefined ? config : { ...config, createdByOperator: operator }
 }
 
 export function createSessionFactory(deps: SessionFactoryDeps) {
@@ -236,7 +243,8 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
   const buildRunnerConfig = (req: CreateRequestWithPrincipal, principal?: SessionPrincipal): SessionRunnerConfig => {
     const profile = req.profile !== undefined ? profiles.get(req.profile) : undefined
     const model = modelFor(adapterFor(profile?.engine), profile, req.model)
-    const offered = profile && (profile.capabilities ?? offeredCapabilities(profile, adapterFor(profile.engine).capabilities)).defaultPermissionMode
+    const offered =
+      profile && (profile.capabilities ?? offeredCapabilities(profile, adapterFor(profile.engine).capabilities)).defaultPermissionMode
     const effective = {
       ...req,
       ...(model === undefined ? {} : { model }),
@@ -244,13 +252,10 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
         ? { permissionMode: req.permissionMode ?? profile.defaults?.permissionMode ?? (offered === 'default' ? undefined : offered) }
         : {}),
     }
-    const config = withApprovalDefault(
-      withPrincipal(
-        withScope(deps.hostBuildRunnerConfig(effective), req.scope),
-        principal?.operator ?? req.createdByOperator,
-        principal?.owner ?? req.owner ?? deps.owners?.forProfile(req.profile),
-      ),
+    const principled = withApprovalDefault(
+      withPrincipal(withScope(deps.hostBuildRunnerConfig(effective), req.scope), principal?.operator ?? req.createdByOperator),
     )
+    const config = principled.prompt && principal?.person ? { ...principled, promptAuthor: principal.person } : principled
     const sessionEnv = profile ? adapterFor(profile.engine).sessionEnv : undefined
     if (!profile || !sessionEnv) {
       return withEngineHome(config, profile, config.env ?? process.env)
@@ -283,7 +288,9 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
     if (name !== undefined && !profile) {
       throw new Error(`unknown profile: ${name}`)
     }
-    const capabilities = profile?.capabilities ?? (profile ? offeredCapabilities(profile, adapterFor(profile.engine).capabilities) : adapterFor(undefined).capabilities)
+    const capabilities =
+      profile?.capabilities ??
+      (profile ? offeredCapabilities(profile, adapterFor(profile.engine).capabilities) : adapterFor(undefined).capabilities)
     // Applied here rather than in buildRunnerConfig so a stored record, which keeps its config, gets it too. The shell
     // tools are offered only where a shell of this session's could exist at all: enabled on the gateway, host cwd
     // engine. The write tools need, on top, the gateway's say-so and a session an operator created; both are read
@@ -299,6 +306,11 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
     delete config.shells
     delete config.shellAgentWrite
     delete config.shellPropose
+    delete config.agentTools
+    delete config.agentCreate
+    delete config.agentAutoApprove
+    delete config.peerSupervisor
+    delete config.agentDone
     delete config.effortDefaults
     if (profile) {
       // Read on every build and never stored: `env` is transient, so a stored record cannot carry the token to disk.
@@ -331,6 +343,31 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
     const agent = options?.agent === true || deps.isAgent?.(id ?? restore?.id) === true
     if (deps.avatar && agent) {
       config.avatar = deps.avatar.directory
+    }
+    if (deps.peers && agent) {
+      const supervisor = deps.agentId?.(id ?? restore?.id)
+      if (supervisor !== undefined && supervisedLeads(deps.agentSupervisors, supervisor).length > 0) {
+        config.peerSupervisor = true
+      }
+    }
+    if (deps.agentTools && agent) {
+      const team = deps.agentTeam?.(id ?? restore?.id)
+      const temporary = options?.temporary === true || team?.temporary === true
+      const member = options?.member === true || team?.member === true
+      const create = built.createdByOperator === true && !member
+      if (create || temporary) {
+        config.agentTools = deps.agentTools
+        if (create) {
+          config.agentCreate = true
+          const agentId = deps.agentId?.(id ?? restore?.id)
+          if (agentId !== undefined && deps.agentAutoApprove?.includes(agentId)) {
+            config.agentAutoApprove = true
+          }
+        }
+        if (temporary) {
+          config.agentDone = true
+        }
+      }
     }
     // Not over a host's own system prompt: the Claude runner refuses `instructions` beside `extraOptions.systemPrompt`.
     const ownPrompt = (config.extraOptions as { systemPrompt?: unknown } | undefined)?.systemPrompt !== undefined

@@ -42,8 +42,8 @@ fn patches_cross_as_three_state_edits() {
         update_session_call("s".into(), patch, 1).body.as_deref(),
         Some(r#"{"title":null,"statusLabel":{"text":"on it","emoji":"x"}}"#)
     );
-    let patch = AgentPatch { lead: Some(TextEdit::Set { value: "l".into() }), sharing: Some(Sharing::Private), ..Default::default() };
-    assert_eq!(update_agent_call("a".into(), patch), call("PATCH", "/agents/a", Some(r#"{"lead":"l","sharing":"private"}"#)));
+    let patch = AgentPatch { lead: Some(TextEdit::Set { value: "l".into() }), ..Default::default() };
+    assert_eq!(update_agent_call("a".into(), patch), call("PATCH", "/agents/a", Some(r#"{"lead":"l"}"#)));
 }
 
 #[test]

@@ -5,6 +5,7 @@ import type { Runner } from '@workerdeck/core'
 import type { ServerContext } from '../context.ts'
 import { refuseUpgrade } from '../lib/http.ts'
 import { parseSessionRoute } from '../lib/parse-route.ts'
+import { historyReactions } from '../services/reactions.ts'
 import { entryInfo, historyEvents } from './conversations.ts'
 import { sessionInfoOf } from './session-lookup.ts'
 import { attachPast, attachClient } from './ws.ts'
@@ -45,7 +46,9 @@ export async function upgradeSession(
       lastSeq: events?.at(-1)?.seq ?? 0,
       ...(history?.transcript ? { transcript: history.transcript } : {}),
     }
-    wss.handleUpgrade(req, socket, head, (ws) => attachPast(ctx, ws, info, events, req))
+    wss.handleUpgrade(req, socket, head, (ws) =>
+      attachPast(ctx, ws, info, events, req, authCtx.person && events && historyReactions(ctx.presence, entry, events)),
+    )
     return
   }
   const known = await sessionInfoOf(ctx, route.id)

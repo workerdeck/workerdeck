@@ -1,5 +1,6 @@
 import { defaultRehypePlugins, type StreamdownProps } from 'streamdown'
 import { parseFileLink } from '../../lib/file-link.ts'
+import { REMOTE_IMAGE_NOTICE } from '../../lib/url-policy.ts'
 import { useFileLinks } from '../terminal/file-link.tsx'
 import { IMAGE_BOX_LINES, IMAGE_UNAVAILABLE, baseName } from '../terminal/image-box.ts'
 import { ViewableImage } from './image-viewer.tsx'
@@ -9,11 +10,13 @@ import { useHostImageSrc } from './tool-result-image.tsx'
 // a host path is carried through both as an address on a reserved, never-resolving host.
 const LOCAL_PREFIX = 'https://local-image.invalid/'
 
+const LOCAL_LINK_PREFIX = 'https://local-link.invalid/'
+
 const WEB_SOURCE = /^(?:https?:|data:image\/|blob:)/i
 
 const REMOTE_SOURCE = /^https?:/i
 
-export const REMOTE_IMAGE_NOTICE = 'remote image, not loaded'
+export { REMOTE_IMAGE_NOTICE }
 
 type HastNode = { type: string; tagName?: string; properties?: Record<string, unknown>; children?: HastNode[] }
 
@@ -30,6 +33,12 @@ function walk(node: HastNode): void {
       node.properties.src = LOCAL_PREFIX + encodeURIComponent(src.trim())
     }
   }
+  if (node.type === 'element' && node.tagName === 'a' && node.properties) {
+    const href = node.properties.href
+    if (typeof href === 'string' && parseFileLink(href, '/')) {
+      node.properties.href = LOCAL_LINK_PREFIX + encodeURIComponent(href.trim())
+    }
+  }
   for (const child of node.children ?? []) {
     walk(child)
   }
@@ -40,15 +49,23 @@ export const MARKDOWN_REHYPE_PLUGINS: NonNullable<StreamdownProps['rehypePlugins
   ...Object.values(defaultRehypePlugins),
 ]
 
-export function localImagePath(src: string | undefined): string | undefined {
-  if (!src?.startsWith(LOCAL_PREFIX)) {
+function unshield(value: string | undefined, prefix: string): string | undefined {
+  if (!value?.startsWith(prefix)) {
     return undefined
   }
   try {
-    return decodeURIComponent(src.slice(LOCAL_PREFIX.length))
+    return decodeURIComponent(value.slice(prefix.length))
   } catch {
     return undefined
   }
+}
+
+export function localImagePath(src: string | undefined): string | undefined {
+  return unshield(src, LOCAL_PREFIX)
+}
+
+export function localLinkTarget(href: string | undefined): string | undefined {
+  return unshield(href, LOCAL_LINK_PREFIX)
 }
 
 // A remote image loads the moment it renders, so a transcript an agent was talked into writing could beacon out

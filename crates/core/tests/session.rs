@@ -251,10 +251,17 @@ fn encodes_set_effort_on_the_wire() {
 #[test]
 fn ignores_unknown_frames() {
     let mut wire = Wire::connected(0, false);
+    let hello = attached_frame(PROTOCOL_VERSION)
+        .replace(r#""replayingFrom":0"#, r#""replayingFrom":0,"presence":{"selfKey":"a"}"#)
+        .replace(r#""conversation":3"#, r#""conversation":3,"viewers":[{"key":"a","name":"Ada","hue":82}],"viewerSelfKey":"a""#);
+    assert!(matches!(decode_frame(hello.as_bytes()), Some(Frame::Attached(_))));
     wire.push(r#"{"type":"something_new","payload":{}}"#);
     wire.push("not json at all");
     wire.push(&event_frame(1));
-    assert_eq!(wire.event_seqs(), [1]);
+    wire.push(r#"{"type":"presence","conversation":1,"viewers":[{"key":"a","name":"Ada","hue":82}],"typing":[{"key":"a","length":7,"ttlMs":6000}]}"#);
+    wire.push(r#"{"type":"reactions","conversation":1,"revision":2,"items":[]}"#);
+    wire.push(&event_frame(2));
+    assert_eq!(wire.event_seqs(), [1, 2]);
     assert!(wire.sent.is_empty());
     assert_eq!(wire.labels().iter().filter(|l| *l == "connection true").count(), 1);
 }
@@ -708,7 +715,7 @@ fn encodes_background_task_with_and_without_an_id() {
 
 #[test]
 fn decodes_attached_frame() {
-    let json = r#"{"type":"attached","protocolVersion":2,"replayingFrom":0,
+    let json = r#"{"type":"attached","protocolVersion":1,"replayingFrom":0,
        "session":{"id":"s1","status":"idle","cwd":"/x","createdAt":1722300000000,
                   "lastSeq":12,"pendingPermissionCount":0}}"#;
     let Some(Frame::Attached(attached)) = decode_frame(json.as_bytes()) else { panic!("expected attached") };
@@ -719,7 +726,7 @@ fn decodes_attached_frame() {
 
 #[test]
 fn decodes_the_shell_offer_on_the_attached_frame() {
-    let json = r#"{"type":"attached","protocolVersion":2,"replayingFrom":0,"shell":true,
+    let json = r#"{"type":"attached","protocolVersion":1,"replayingFrom":0,"shell":true,
        "session":{"id":"s1","status":"idle","cwd":"/x","createdAt":1722300000000,
                   "lastSeq":0,"pendingPermissionCount":0}}"#;
     let Some(Frame::Attached(attached)) = decode_frame(json.as_bytes()) else { panic!("expected attached") };

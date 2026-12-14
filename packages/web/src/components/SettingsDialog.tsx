@@ -1,10 +1,12 @@
 import { useState, type ReactNode } from 'react'
-import { Dialog, DialogBody, DialogContent, DialogHeader, OptionSelect } from '@workerdeck/ui'
+import { Dialog, DialogBody, DialogContent, DialogHeader, Input, OptionSelect } from '@workerdeck/ui'
+import { GatewaysSection } from './GatewaysSection.tsx'
 import { ThemeToggle } from './shell/ThemeToggle.tsx'
 import {
   getActionStyle,
   getFontSize,
   getCatchUp,
+  getPersonName,
   getThinking,
   setActionStyle,
   setFontSize,
@@ -14,6 +16,7 @@ import {
   type CatchUp,
   type ThinkingPref,
 } from '@/lib/settings.ts'
+import { setPersonName } from '@/lib/hosts.ts'
 
 // Reads its stored value on open rather than tracking it live: the panel stamps these at mount, and reshaping every
 // row under a reader is not worth the jump.
@@ -36,6 +39,23 @@ function PrefSelect<T extends string>({
   return <OptionSelect label={label} value={value} options={options} onChange={change} className="min-w-40" />
 }
 
+function PersonField() {
+  const [name, setName] = useState(getPersonName)
+  return (
+    <Input
+      aria-label="Your name"
+      placeholder="Unnamed"
+      value={name}
+      maxLength={64}
+      onChange={(event) => {
+        setName(event.target.value)
+        setPersonName(event.target.value)
+      }}
+      className="w-40"
+    />
+  )
+}
+
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-3">
@@ -51,7 +71,7 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
       <DialogContent size="md" className="w-[min(30rem,calc(100vw-2rem))]">
         <DialogHeader
           title="Settings"
-          description="Preferences held by this browser. What a run defaults to lives on its profile; server policy lives where the gateway runs."
+          description="Preferences held by this browser, and the gateways this one is paired with. What a run defaults to lives on its profile; server policy lives where the gateway runs."
         />
         <DialogBody>
           <div className="flex flex-col gap-6">
@@ -107,6 +127,17 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
                 />
               </div>
             </Section>
+            <Section title="You">
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-body-sm text-fg-2">
+                  Your name
+                  <span className="block text-label text-fg-4">
+                    Shown on your messages and approvals when others share an agent with you. A tailnet login wins.
+                  </span>
+                </span>
+                <PersonField />
+              </div>
+            </Section>
             <Section title="Sessions">
               <div className="flex items-center justify-between gap-4">
                 <span className="text-body-sm text-fg-2">
@@ -125,6 +156,9 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
                   write={setCatchUp}
                 />
               </div>
+            </Section>
+            <Section title="Gateways">
+              <GatewaysSection />
             </Section>
           </div>
         </DialogBody>

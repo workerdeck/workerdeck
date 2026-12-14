@@ -397,7 +397,7 @@ function ArchivedPane({
               config={config}
               onConfigChange={setConfig}
               rowMenu={menu}
-              onArchiveGroup={(target) => target.cwd && toggle(target.cwd)}
+              onArchiveGroup={(ref) => toggle(ref.root)}
             />
           ) : (
             <div className="px-5 py-3 text-label text-fg-4">Archive a project from its heading to put it aside.</div>
@@ -426,7 +426,7 @@ function ArchivedPanel({ initialOpen = false }: { initialOpen?: boolean }) {
         onConfigChange={setConfig}
         rowMenu={menu}
         onCreateInGroup={() => {}}
-        onArchiveGroup={(target) => target.cwd && toggle(target.cwd)}
+        onArchiveGroup={(ref) => toggle(ref.root)}
       />
     </SessionsPane>
   )

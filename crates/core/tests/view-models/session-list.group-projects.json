@@ -28,7 +28,6 @@
                 "name": "WD-Lead",
                 "leads": true
               },
-              "owner": "tobias",
               "lastActivityAt": 1760000005000,
               "proseCount": 12,
               "numTurns": 4,
@@ -221,7 +220,6 @@
                 "id": "ag-magwin",
                 "name": "AC-MagWin",
                 "lead": "mini:ag-lead",
-                "leadGateway": "mini",
                 "team": "WD-Lead",
                 "order": 3
               },
@@ -415,7 +413,6 @@
               "agent": {
                 "id": "ag-solo",
                 "name": "Solo",
-                "shared": true,
                 "conversation": 2
               },
               "engineAsleep": true,
@@ -505,7 +502,6 @@
                   "name": "WD-Lead",
                   "leads": true
                 },
-                "owner": "tobias",
                 "lastActivityAt": 1760000005000,
                 "proseCount": 12,
                 "numTurns": 4,
@@ -698,7 +694,6 @@
                   "id": "ag-magwin",
                   "name": "AC-MagWin",
                   "lead": "mini:ag-lead",
-                  "leadGateway": "mini",
                   "team": "WD-Lead",
                   "order": 3
                 },
@@ -892,7 +887,6 @@
                 "agent": {
                   "id": "ag-solo",
                   "name": "Solo",
-                  "shared": true,
                   "conversation": 2
                 },
                 "engineAsleep": true,
@@ -1039,7 +1033,6 @@
                 "name": "WD-Lead",
                 "leads": true
               },
-              "owner": "tobias",
               "lastActivityAt": 1760000005000,
               "proseCount": 12,
               "numTurns": 4,
@@ -1232,7 +1225,6 @@
                 "id": "ag-magwin",
                 "name": "AC-MagWin",
                 "lead": "mini:ag-lead",
-                "leadGateway": "mini",
                 "team": "WD-Lead",
                 "order": 3
               },
@@ -1426,7 +1418,6 @@
               "agent": {
                 "id": "ag-solo",
                 "name": "Solo",
-                "shared": true,
                 "conversation": 2
               },
               "engineAsleep": true,
@@ -1516,7 +1507,6 @@
                   "name": "WD-Lead",
                   "leads": true
                 },
-                "owner": "tobias",
                 "lastActivityAt": 1760000005000,
                 "proseCount": 12,
                 "numTurns": 4,
@@ -1709,7 +1699,6 @@
                   "id": "ag-magwin",
                   "name": "AC-MagWin",
                   "lead": "mini:ag-lead",
-                  "leadGateway": "mini",
                   "team": "WD-Lead",
                   "order": 3
                 },
@@ -1903,7 +1892,6 @@
                 "agent": {
                   "id": "ag-solo",
                   "name": "Solo",
-                  "shared": true,
                   "conversation": 2
                 },
                 "engineAsleep": true,
@@ -2085,7 +2073,6 @@
                   "name": "WD-Lead",
                   "leads": true
                 },
-                "owner": "tobias",
                 "lastActivityAt": 1760000005000,
                 "proseCount": 12,
                 "numTurns": 4,
@@ -2278,7 +2265,6 @@
                   "id": "ag-magwin",
                   "name": "AC-MagWin",
                   "lead": "mini:ag-lead",
-                  "leadGateway": "mini",
                   "team": "WD-Lead",
                   "order": 3
                 },
@@ -2472,7 +2458,6 @@
                 "agent": {
                   "id": "ag-solo",
                   "name": "Solo",
-                  "shared": true,
                   "conversation": 2
                 },
                 "engineAsleep": true,
@@ -2727,8 +2712,10 @@
             "unseen": 0
           }
         ],
-        "hostId": "box",
-        "cwd": "C:\\work\\api\\",
+        "ref": {
+          "hostId": "box",
+          "root": "C:/work/api"
+        },
         "gateway": "Build Box",
         "project": "api"
       },
@@ -2754,7 +2741,6 @@
                 "id": "ag-magwin",
                 "name": "AC-MagWin",
                 "lead": "mini:ag-lead",
-                "leadGateway": "mini",
                 "team": "WD-Lead",
                 "order": 3
               },
@@ -2763,8 +2749,10 @@
             "unseen": 0
           }
         ],
-        "hostId": "box",
-        "cwd": "/srv/magwin",
+        "ref": {
+          "hostId": "box",
+          "root": "/srv/magwin"
+        },
         "gateway": "Build Box",
         "project": "magwin"
       },
@@ -2772,8 +2760,10 @@
         "key": "box:C:/work/solo",
         "label": "Build Box Solo",
         "rows": [],
-        "hostId": "box",
-        "cwd": "C:\\work\\solo",
+        "ref": {
+          "hostId": "box",
+          "root": "C:/work/solo"
+        },
         "gateway": "Build Box",
         "project": "Solo"
       },
@@ -2931,7 +2921,6 @@
               "agent": {
                 "id": "ag-solo",
                 "name": "Solo",
-                "shared": true,
                 "conversation": 2
               },
               "engineAsleep": true,
@@ -2962,8 +2951,10 @@
             "unseen": 0
           }
         ],
-        "hostId": "mac",
-        "cwd": "/work/alpha",
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/alpha"
+        },
         "gateway": "Mac mini",
         "project": "alpha"
       },
@@ -3013,8 +3004,10 @@
             "unseen": 0
           }
         ],
-        "hostId": "mac",
-        "cwd": "/work/api",
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/api"
+        },
         "gateway": "Mac mini",
         "project": "api"
       },
@@ -3047,8 +3040,10 @@
             "unseen": 0
           }
         ],
-        "hostId": "mac",
-        "cwd": "/work/beta",
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/beta"
+        },
         "gateway": "Mac mini",
         "project": "beta"
       },
@@ -3056,8 +3051,10 @@
         "key": "mac:/work/empty",
         "label": "Mac mini Empty",
         "rows": [],
-        "hostId": "mac",
-        "cwd": "/work/empty",
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/empty"
+        },
         "gateway": "Mac mini",
         "project": "Empty"
       },
@@ -3089,7 +3086,6 @@
                 "name": "WD-Lead",
                 "leads": true
               },
-              "owner": "tobias",
               "lastActivityAt": 1760000005000,
               "proseCount": 12,
               "numTurns": 4,
@@ -3184,8 +3180,10 @@
             "teamState": "attention"
           }
         ],
-        "hostId": "mac",
-        "cwd": "/work/workerdeck",
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/workerdeck"
+        },
         "gateway": "Mac mini",
         "project": "WD"
       },
@@ -3193,8 +3191,10 @@
         "key": "mac:/work/zeta",
         "label": "Mac mini Z",
         "rows": [],
-        "hostId": "mac",
-        "cwd": "/work/zeta",
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/zeta"
+        },
         "gateway": "Mac mini",
         "project": "Z"
       },
@@ -3202,8 +3202,10 @@
         "key": "pi:/work/gone",
         "label": "pibo Gone",
         "rows": [],
-        "hostId": "pi",
-        "cwd": "/work/gone",
+        "ref": {
+          "hostId": "pi",
+          "root": "/work/gone"
+        },
         "gateway": "pibo",
         "project": "Gone"
       },
@@ -3230,7 +3232,10 @@
             "unseen": 0
           }
         ],
-        "hostId": "pi",
+        "ref": {
+          "hostId": "pi",
+          "root": ""
+        },
         "gateway": "pibo",
         "project": "No project"
       },
@@ -3462,7 +3467,6 @@
               "agent": {
                 "id": "ag-solo",
                 "name": "Solo",
-                "shared": true,
                 "conversation": 2
               },
               "engineAsleep": true,
@@ -3471,8 +3475,10 @@
             "unseen": 0
           }
         ],
-        "hostId": "mac",
-        "cwd": "/work/alpha"
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/alpha"
+        }
       },
       {
         "key": "box:C:/work/api",
@@ -3497,8 +3503,10 @@
             "unseen": 0
           }
         ],
-        "hostId": "box",
-        "cwd": "C:\\work\\api\\"
+        "ref": {
+          "hostId": "box",
+          "root": "C:/work/api"
+        }
       },
       {
         "key": "mac:/work/api",
@@ -3546,8 +3554,10 @@
             "unseen": 0
           }
         ],
-        "hostId": "mac",
-        "cwd": "/work/api"
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/api"
+        }
       },
       {
         "key": "mac:/work/beta",
@@ -3578,22 +3588,28 @@
             "unseen": 0
           }
         ],
-        "hostId": "mac",
-        "cwd": "/work/beta"
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/beta"
+        }
       },
       {
         "key": "mac:/work/empty",
         "label": "Empty",
         "rows": [],
-        "hostId": "mac",
-        "cwd": "/work/empty"
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/empty"
+        }
       },
       {
         "key": "pi:/work/gone",
         "label": "Gone",
         "rows": [],
-        "hostId": "pi",
-        "cwd": "/work/gone"
+        "ref": {
+          "hostId": "pi",
+          "root": "/work/gone"
+        }
       },
       {
         "key": "box:/srv/magwin",
@@ -3617,7 +3633,6 @@
                 "id": "ag-magwin",
                 "name": "AC-MagWin",
                 "lead": "mini:ag-lead",
-                "leadGateway": "mini",
                 "team": "WD-Lead",
                 "order": 3
               },
@@ -3626,8 +3641,10 @@
             "unseen": 0
           }
         ],
-        "hostId": "box",
-        "cwd": "/srv/magwin"
+        "ref": {
+          "hostId": "box",
+          "root": "/srv/magwin"
+        }
       },
       {
         "key": "pi:",
@@ -3652,14 +3669,19 @@
             "unseen": 0
           }
         ],
-        "hostId": "pi"
+        "ref": {
+          "hostId": "pi",
+          "root": ""
+        }
       },
       {
         "key": "box:C:/work/solo",
         "label": "Solo",
         "rows": [],
-        "hostId": "box",
-        "cwd": "C:\\work\\solo"
+        "ref": {
+          "hostId": "box",
+          "root": "C:/work/solo"
+        }
       },
       {
         "key": "mac:/work/workerdeck",
@@ -3689,7 +3711,6 @@
                 "name": "WD-Lead",
                 "leads": true
               },
-              "owner": "tobias",
               "lastActivityAt": 1760000005000,
               "proseCount": 12,
               "numTurns": 4,
@@ -3784,15 +3805,19 @@
             "teamState": "attention"
           }
         ],
-        "hostId": "mac",
-        "cwd": "/work/workerdeck"
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/workerdeck"
+        }
       },
       {
         "key": "mac:/work/zeta",
         "label": "Z",
         "rows": [],
-        "hostId": "mac",
-        "cwd": "/work/zeta"
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/zeta"
+        }
       },
       {
         "key": "earlier",
@@ -3850,8 +3875,10 @@
         "key": "box:C:/work/solo",
         "label": "Build Box Solo",
         "rows": [],
-        "hostId": "box",
-        "cwd": "C:\\work\\solo",
+        "ref": {
+          "hostId": "box",
+          "root": "C:/work/solo"
+        },
         "gateway": "Build Box",
         "project": "Solo"
       },
@@ -3859,8 +3886,10 @@
         "key": "mac:/work/empty",
         "label": "Mac mini Empty",
         "rows": [],
-        "hostId": "mac",
-        "cwd": "/work/empty",
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/empty"
+        },
         "gateway": "Mac mini",
         "project": "Empty"
       },
@@ -3868,8 +3897,10 @@
         "key": "mac:/work/zeta",
         "label": "Mac mini Z",
         "rows": [],
-        "hostId": "mac",
-        "cwd": "/work/zeta",
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/zeta"
+        },
         "gateway": "Mac mini",
         "project": "Z"
       },
@@ -3877,8 +3908,10 @@
         "key": "pi:/work/gone",
         "label": "pibo Gone",
         "rows": [],
-        "hostId": "pi",
-        "cwd": "/work/gone",
+        "ref": {
+          "hostId": "pi",
+          "root": "/work/gone"
+        },
         "gateway": "pibo",
         "project": "Gone"
       },
@@ -3917,8 +3950,10 @@
         "key": "mac:/work/empty",
         "label": "Empty",
         "rows": [],
-        "hostId": "mac",
-        "cwd": "/work/empty"
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/empty"
+        }
       }
     ],
     [
@@ -3926,8 +3961,10 @@
         "key": "box:C:/work/solo",
         "label": "Build Box Solo",
         "rows": [],
-        "hostId": "box",
-        "cwd": "C:\\work\\solo",
+        "ref": {
+          "hostId": "box",
+          "root": "C:/work/solo"
+        },
         "gateway": "Build Box",
         "project": "Solo"
       },
@@ -3935,8 +3972,10 @@
         "key": "mac:/work/api",
         "label": "Mac mini api",
         "rows": [],
-        "hostId": "mac",
-        "cwd": "/work/api",
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/api"
+        },
         "gateway": "Mac mini",
         "project": "api"
       },
@@ -3944,8 +3983,10 @@
         "key": "mac:/work/empty",
         "label": "Mac mini Empty",
         "rows": [],
-        "hostId": "mac",
-        "cwd": "/work/empty",
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/empty"
+        },
         "gateway": "Mac mini",
         "project": "Empty"
       },
@@ -3953,8 +3994,10 @@
         "key": "mac:/work/workerdeck",
         "label": "Mac mini WD",
         "rows": [],
-        "hostId": "mac",
-        "cwd": "/work/workerdeck/",
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/workerdeck"
+        },
         "gateway": "Mac mini",
         "project": "WD"
       },
@@ -3962,8 +4005,10 @@
         "key": "mac:/work/zeta",
         "label": "Mac mini Z",
         "rows": [],
-        "hostId": "mac",
-        "cwd": "/work/zeta",
+        "ref": {
+          "hostId": "mac",
+          "root": "/work/zeta"
+        },
         "gateway": "Mac mini",
         "project": "Z"
       },
@@ -3971,8 +4016,10 @@
         "key": "pi:/work/gone",
         "label": "pibo Gone",
         "rows": [],
-        "hostId": "pi",
-        "cwd": "/work/gone",
+        "ref": {
+          "hostId": "pi",
+          "root": "/work/gone"
+        },
         "gateway": "pibo",
         "project": "Gone"
       }

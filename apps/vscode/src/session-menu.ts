@@ -1,4 +1,4 @@
-import { sessionCardActions, type SessionCardAction, type SessionInfo } from '@workerdeck/protocol'
+import { sessionCardActions, type MeshRow, type SessionCardAction, type SessionInfo } from '@workerdeck/protocol'
 
 export const SESSION_ACTIONS = [
   'stop',
@@ -14,10 +14,10 @@ export const SESSION_ACTIONS = [
   'leaveTeam',
   'addToTeam',
   'dissolveTeam',
-  'makePrivate',
-  'share',
   'changeAvatar',
+  'keepAgent',
   'editSettings',
+  'expose',
   'conversations',
   'deleteAgent',
   'delete',
@@ -36,6 +36,11 @@ export function teamLeadsFor(sessions: readonly SessionInfo[], info: SessionInfo
   return sessions.filter((s) => s.agent && s.agent.lead === undefined && s.agent.id !== agent?.id && s.id !== info.id)
 }
 
+// The leads on paired gateways an agent here can join: online, top-level, reported by this agent's own gateway.
+export function remoteLeadsFor(mesh: readonly MeshRow[] | undefined): MeshRow[] {
+  return (mesh ?? []).filter((row) => row.online && row.agent !== undefined && row.agent.lead === undefined)
+}
+
 export function sessionActions(info: SessionInfo, at: { surface?: 'editor' | 'panel'; hasLeads: boolean }): SessionAction[] {
   const card = sessionCardActions(info, at.hasLeads)
   const agent = info.agent !== undefined
@@ -44,6 +49,7 @@ export function sessionActions(info: SessionInfo, at: { surface?: 'editor' | 'pa
     moveToPanel: at.surface === 'editor',
     openInEditor: at.surface !== 'editor',
     setStatus: true,
+    keepAgent: info.agent?.temporary === true,
     editSettings: agent,
     conversations: true,
     deleteAgent: agent,

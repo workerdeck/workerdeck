@@ -1,7 +1,7 @@
 import { existsSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { FOLDER_MISSING_CODE, isProjectGlyph, PROJECT_NAME_MAX, projectArchiveKey } from '@workerdeck/protocol'
+import { FOLDER_MISSING_CODE, isProjectGlyph, PROJECT_NAME_MAX, projectRoot } from '@workerdeck/protocol'
 import type { CreateProjectResponse, ProjectEntry } from '@workerdeck/protocol'
 import type { ServerContext } from '../context.ts'
 import { absolutePath, CONTROL_RE, fail, json, readJsonBody, requireMethod } from '../lib/http.ts'
@@ -39,7 +39,7 @@ export async function handleProjects(ctx: ServerContext, req: IncomingMessage, r
   if (!project) {
     fail(500, 'the project file did not resolve to a project')
   }
-  const root = projectArchiveKey({ cwd: project.root })
+  const root = projectRoot(project.root)
   ctx.projectRegistry.set(root, true)
   const entry = projectEntry(ctx, root)
   if (!entry) {
@@ -63,7 +63,7 @@ function projectEntry(ctx: ServerContext, root: string): ProjectEntry | undefine
     return { root, name: root.slice(root.lastIndexOf('/') + 1) || root, ...archived, missing: true }
   }
   const project = ctx.projects.identity(root).project
-  if (!project || projectArchiveKey({ cwd: project.root }) !== root) {
+  if (!project || projectRoot(project.root) !== root) {
     return undefined
   }
   return {
@@ -92,7 +92,7 @@ function requestedRoot(value: unknown): string {
   if (requested.length > MAX_ROOT_CHARS || CONTROL_RE.test(requested)) {
     fail(400, 'root must be an absolute path')
   }
-  return projectArchiveKey({ cwd: requested })
+  return projectRoot(requested)
 }
 
 // No roots check and no folder check: the key only marks a list heading, and a deleted project must still restore.

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CircleX, Globe, Hand, Pin, ShieldAlert } from 'lucide-react'
+import { CircleX, Hand, Pin, ShieldAlert, Unplug, Waypoints } from 'lucide-react'
 import type { ReactNode } from 'react'
 import {
   ATTENTION_LABELS,
@@ -13,16 +13,17 @@ import {
   projectSubpath,
   sessionLabel,
 } from '@workerdeck/protocol'
-import type { FoldableStepKind, SessionInfo, SessionRow, SessionTask } from '@workerdeck/protocol'
+import type { FoldableStepKind, RemoteGateway, SessionInfo, SessionRow, SessionTask } from '@workerdeck/protocol'
+import { cardViewers, type CardViewers } from '../../lib/viewers.ts'
+import { ViewerFaces } from './PersonFace.tsx'
 import { AgentAvatar } from './AgentAvatar.tsx'
 import { ModelBadge } from './EngineIcon.tsx'
 import { StepChips, StepRow, sessionSteps } from './SessionSteps.tsx'
 import type { Step } from './SessionSteps.tsx'
 import { cn } from '../../lib/utils.ts'
+import { liveCardStatus } from '../../lib/live-card-status.ts'
 import { WorktreeChip } from '../worktree/WorktreeChip.tsx'
 import { formatRelativeTime, friendlyModel } from '../../lib/format.ts'
-
-const SHARED_TITLE = 'Shared with other owners'
 
 export type SelectModifiers = { meta: boolean; ctrl: boolean; alt: boolean }
 
@@ -45,6 +46,8 @@ export interface SessionItemProps {
   onShellKeepAwake?: (shellId: string, enabled: boolean) => void
   now?: number
   showTime?: boolean
+  liveStatus?: boolean
+  viewers?: boolean
   rootAttributes?: Record<`data-${string}`, string>
   onRename?: (title: string) => void
   actions?: ReactNode
@@ -60,6 +63,8 @@ export interface SessionItemProps {
 }
 
 const NO_MODIFIERS: SelectModifiers = { meta: false, ctrl: false, alt: false }
+
+const NO_VIEWERS: CardViewers = { faces: [], more: 0 }
 
 export function SessionItem({
   row,
@@ -79,6 +84,8 @@ export function SessionItem({
   onShellKeepAwake,
   now,
   showTime = true,
+  liveStatus = false,
+  viewers = false,
   rootAttributes,
   onRename,
   actions,
@@ -117,7 +124,9 @@ export function SessionItem({
   // Nothing here for a person right now: the face greys out so the cards that do want attention stand out.
   const shownState = row.teamState ?? row.state
   const quiet = !active && !needsYou && row.unseen === 0 && (shownState === 'idle' || shownState === 'ended')
-  const quietAvatar = quiet && 'opacity-50 grayscale'
+  const remote = row.remote
+  const unavailable = remote?.online === false
+  const quietAvatar = (quiet || unavailable) && 'opacity-50 grayscale'
   const steps = sessionSteps(
     info,
     (toolUseId) => (onSelectSubagent ? onSelectSubagent(toolUseId) : onSelect?.(NO_MODIFIERS)),
@@ -138,8 +147,15 @@ export function SessionItem({
   const shown = steps.filter((step) => expanded.includes(step.fold))
   const chips = <StepChips steps={steps} expanded={expanded} activeStepKey={activeStepKey} onToggle={toggleSteps} />
   const agent = info.agent
-  const line = agent ? cardStatus(info, row.state) : undefined
-  const lineTone = line?.source === 'label' || line?.source === 'goal' ? 'text-fg-3' : 'text-fg-4'
+  const live = liveStatus && agent ? liveCardStatus(info) : undefined
+  const watchers = viewers && agent ? cardViewers(info) : NO_VIEWERS
+  const line = agent ? (liveStatus ? live : cardStatus(info, row.state)) : undefined
+  const lineTone =
+    live?.state === 'attention'
+      ? 'text-warning'
+      : line?.source === 'label' || line?.source === 'goal' || live?.state === 'working'
+        ? 'text-fg-3'
+        : 'text-fg-4'
   const lineTitle = line?.source === 'goal' && goalHoldsEngine(info) ? `${line.text}\n${GOAL_HOLDS_ENGINE_HINT}` : line?.text
   const label = agent ? agent.name : sessionLabel(info)
   const editable = agent ? agent.name : (info.title ?? '')
@@ -167,7 +183,7 @@ export function SessionItem({
               }
             : undefined
         }
-        title={agent ? agentTitle(info) : undefined}
+        title={agent ? info.agent?.name : undefined}
         className={cn(
           'text-body-sm font-medium tracking-[-0.005em]',
           agent ? 'shrink-0 whitespace-nowrap' : 'min-w-0 truncate',
@@ -183,7 +199,8 @@ export function SessionItem({
       data-slot="session-item"
       data-active={active || undefined}
       data-asleep={info.engineAsleep || undefined}
-      title={info.engineAsleep ? 'Asleep, wakes on your next message' : undefined}
+      data-remote={remote ? (unavailable ? 'offline' : 'online') : undefined}
+      title={remote ? remoteTitle(remote) : info.engineAsleep ? 'Asleep, wakes on your next message' : undefined}
       role="button"
       tabIndex={0}
       onClick={(e) => {
@@ -202,7 +219,8 @@ export function SessionItem({
         }
       }}
       className={cn(
-        'group group/session flex w-full cursor-pointer flex-col p-1 text-left outline-none',
+        'group group/session flex w-full flex-col p-1 text-left outline-none',
+        remote ? 'cursor-default' : 'cursor-pointer',
         'rounded-[6px]',
         'transition-colors focus-visible:ring-2',
         needsYou
@@ -212,22 +230,19 @@ export function SessionItem({
       )}
     >
       <div className="flex h-7 items-center gap-2">
-        <AgentAvatar
-          row={row}
-          size={28}
-          context
-          className={cn(quietAvatar)}
-        />
-        <div className={cn('flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden', info.engineAsleep && 'opacity-60')}>
+        <AgentAvatar row={row} size={28} context className={cn(quietAvatar)} />
+        <div className={cn('flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden', (info.engineAsleep || unavailable) && 'opacity-60')}>
           {nameLabel}
           {model ? <ModelBadge engine={engine} model={info.model} name={model} className="text-label" /> : null}
-          {agent?.shared ? (
-            <span title={SHARED_TITLE} aria-label={SHARED_TITLE} className="flex shrink-0 text-fg-4">
-              <Globe className="size-3" />
+          <WorktreeChip worktree={info.worktree} className={watchers.faces.length > 0 ? 'shrink' : undefined} />
+          {agent?.temporary ? <TempChip /> : null}
+          {remote ? <GatewayChip remote={remote} /> : null}
+          {variant === 'card' && row.leadGateway ? <AwayLeadChip team={agent?.team} gateway={row.leadGateway} /> : null}
+          {isEditing ? null : unavailable ? (
+            <span className="min-w-0 truncate text-label tracking-[-0.005em] text-fg-4">
+              {remote?.unpaired ? 'Unavailable' : 'Offline'}
             </span>
-          ) : null}
-          <WorktreeChip worktree={info.worktree} />
-          {isEditing ? null : line ? (
+          ) : line ? (
             <span title={lineTitle} className={cn('min-w-0 truncate text-label tracking-[-0.005em]', lineTone)}>
               {line.text}
             </span>
@@ -236,9 +251,10 @@ export function SessionItem({
               {[status, project, showGateway ? row.hostName : undefined, time].filter(Boolean).join(' · ')}
             </span>
           )}
+          {isEditing || unavailable ? null : <ViewerFaces hostId={remote ? undefined : row.hostId} viewers={watchers} />}
           {isEditing ? null : <span className="flex-1" />}
           {chips}
-          {attentionOf(info).reasons.length > 0 ? reasons : unreadCount}
+          {live?.state === 'attention' ? null : attentionOf(info).reasons.length > 0 ? reasons : unreadCount}
           {onTogglePin && attentionOf(info).reasons.length === 0 ? <PinButton name={label} pinned={pinned} onToggle={onTogglePin} /> : null}
           {teamTray}
           {actions}
@@ -253,6 +269,52 @@ export function SessionItem({
         </div>
       ) : null}
     </div>
+  )
+}
+
+function remoteTitle(remote: RemoteGateway): string {
+  if (remote.online) {
+    return `Runs on ${remote.gateway}, a paired gateway`
+  }
+  return remote.unpaired ? `${remote.gateway} is unavailable: it is no longer paired with this gateway` : `${remote.gateway} is offline`
+}
+
+function GatewayChip({ remote }: { remote: RemoteGateway }) {
+  const Icon = remote.online ? Waypoints : Unplug
+  return (
+    <span
+      data-slot="gateway-chip"
+      className="flex max-w-24 shrink-0 items-center gap-1 rounded-[3px] border border-border px-1 text-label leading-4 text-fg-3"
+    >
+      <Icon className="size-3 shrink-0" />
+      <span className="truncate">{remote.gateway}</span>
+    </span>
+  )
+}
+
+function TempChip() {
+  return (
+    <span
+      data-slot="temp-chip"
+      title="Temporary: created by its lead for one task, retires when it reports back"
+      className="flex shrink-0 items-center rounded-[3px] border border-border px-1 text-label leading-4 whitespace-nowrap text-fg-4"
+    >
+      temp
+    </span>
+  )
+}
+
+// A member whose lead runs on a paired gateway that is not answering: it draws on its own and says whose it is.
+function AwayLeadChip({ team, gateway }: { team: string | undefined; gateway: string }) {
+  return (
+    <span
+      data-slot="away-lead-chip"
+      title={`Member of ${team ?? 'a team'} on ${gateway}, which is unavailable`}
+      className="flex shrink-0 items-center gap-1 rounded-[3px] border border-border px-1 text-label leading-4 whitespace-nowrap text-fg-4"
+    >
+      <Unplug className="size-3 shrink-0" />
+      Lead unavailable
+    </span>
   )
 }
 
@@ -359,15 +421,4 @@ function NameEditor({
 
 export function statusLine(label: SessionInfo['statusLabel']): string | undefined {
   return label?.text
-}
-
-function agentTitle(info: SessionInfo): string {
-  const parts = [info.agent?.name ?? '']
-  if (info.owner) {
-    parts.push(`owner ${info.owner}`)
-  }
-  if (info.agent?.shared) {
-    parts.push(SHARED_TITLE.toLowerCase())
-  }
-  return parts.join(' · ')
 }

@@ -36,15 +36,14 @@ Detail for every one of these is in `docs/PACKAGES.md` / `docs/CLIENTS.md`.
 
 | Package | What it is |
 | --- | --- |
-| `packages/protocol` | Wire types **and the few rules both sides must agree on** (`transcriptActivity`, `transcriptProse`, `transcriptContent`, `replayCoalesceKey`, `logCoalesceKey`, `snapshotRetains`, `replayRetains`, result truncation, image refs, tool titles, `teamReaches`, `SessionAddress`, the cut's wire and `worktrees.ts`; the sessions-list, unread and usage view models). Dependency-free, browser-safe. Breaking → bump `PROTOCOL_VERSION` (currently **2**: since 4.0.0 a session id spans many conversations and every mutation must name its own, which an older client cannot; **locked**, so every breaking change costs a bump and a mismatch banner). |
+| `packages/protocol` | Wire types **and the few rules both sides must agree on** (`transcriptActivity`, `transcriptProse`, `transcriptContent`, `replayCoalesceKey`, `logCoalesceKey`, `snapshotRetains`, `replayRetains`, result truncation, image refs, tool titles, `teamReaches`, `SessionAddress`, the cut's wire and `worktrees.ts`; the sessions-list, unread and usage view models). Dependency-free, browser-safe. Breaking → bump `PROTOCOL_VERSION` (currently **1**: reset in 5.0, before the official launch; **locked**, so every breaking change costs a bump and a mismatch banner). |
 | `packages/core` | The engines, shipped as adapters: `SessionRunner` (Claude SDK), `CodexRunner` (codex app-server), `AiSdkRunner` (provider), `AcpRunner` (`agy acp`, Gemini). No transport. |
 | `packages/sandbox` | Untrusted-code boundary: QuickJS-NG WASM guest, map VFS, by-value host bridge. Leaf. |
 | `packages/queue` | `JobQueue` + `QueueAdapter`. `claimNext` must stay atomic. |
-| `packages/relay-client` | Gateway side of the cross-gateway relay: wire frames, `connectRelay`, the registry publisher. Server-to-server; not in `protocol`. |
-| `packages/relay` | The relay itself (`workerdeck-relay`, also `workerdeck relay`): enrollment, rules, registry, routing. |
 | `packages/server` | HTTP + WS gateway, session registry, profiles, parking/dormancy, scope enforcement, host-filesystem routes. |
 | `packages/client` | REST + WS client on platform `fetch`/`WebSocket`. Zero runtime deps. |
 | `packages/react` | Headless: `useClaudeSession`, the pure transcript reducer, the replay hold, the companion hooks. |
+| `packages/transcript` | Stateless transcript render model (`Transcript`, `TranscriptItem`, prompts, live status) plus pure adapters (`fromUIMessages`, `fromClaudeCode`). Dependency-free, browser-safe leaf. |
 | `packages/ui` | Styled layer: `SessionPanel`, `SessionWorkspace`, `SessionItem` (the session card, one drawing for every client), the **terminal transcript theme**, the scrubber. Ships source styles; Storybook is its component catalog. |
 | `packages/web` | The dashboard. Four sections and a dialog. Prebuilt static, zero runtime deps. |
 | `packages/cli` | Published unscoped as **`workerdeck`**. Gateway + dashboard on one port. |
@@ -56,8 +55,8 @@ Detail for every one of these is in `docs/PACKAGES.md` / `docs/CLIENTS.md`.
 | `apps/native` | The coming iOS + Android app in [Native Shell](https://nsh.dev) (nsh 0.9.0, pinned): TSX screens over `ext/wd-core`, an nshm crate wrapping `crates/core`; the transcript stays a native renderer (Swift on iOS, a Kotlin View on Android) wrapped as an nsh native component. Outside pnpm/turbo. Replaces `apps/ios` + `apps/android` when it reaches parity. |
 | `crates/` | Rust core shared by the **native** clients only (iOS and Android): decode, reducer, planner, VT, and every piece of app logic both apps need (view models, controllers); Kotlin never mirrors Swift. Ports the Swift kit; TS stays the source of truth, checked by `pnpm fixtures:golden` goldens. Cargo, outside pnpm/turbo. |
 
-**Dependency direction:** `protocol ← core ← queue ← server ← cli`, `protocol ← relay-client ← {server, relay ← cli}`,
-`protocol ← client ← react ← ui ← web`, `sandbox` a leaf either side may use. `crates/` depends on nothing in the TS tree and nothing TS loads it. The browser side
+**Dependency direction:** `protocol ← core ← queue ← server ← cli`,
+`protocol ← client ← react ← ui ← web`, `sandbox` a leaf either side may use, `transcript` a leaf `ui` depends on. `crates/` depends on nothing in the TS tree and nothing TS loads it. The browser side
 (client/react/ui/apps) must never import core/server, the Agent SDK, or any model SDK;
 `client` must never devDep on `react` - that edge is the build-graph cycle turbo refuses.
 
@@ -83,9 +82,11 @@ Detail for every one of these is in `docs/PACKAGES.md` / `docs/CLIENTS.md`.
   publish itself and move every `latest` backwards; `docs/RELEASING.md` has the incident.
 - Real-SDK smokes cost tokens and never run in `pnpm test`, but permission-path,
   CLI-control-request and codex process-contract changes need one. See `docs/DEVELOPMENT.md`.
-- **Wrap up before 350k context.** Run `/dev:wrapup` (commit, notes in `_docs/NEXT-SESSION.md`) before the context
-  window passes ~350k tokens; an agent may then restart itself on a clean session with `context_reset`, its prompt
-  pointing at the next-session notes.
+- **Context health.** The lead wraps up (`/dev:wrapup`, notes in `_docs/NEXT-SESSION.md`) before ~350k
+  tokens and may then `context_reset` itself onto the notes. It checks every member's absolute
+  `contextUsage.totalTokens` (`peers_list`) at each report and at least every half hour, and checkpoints members
+  at natural breaks: Claude 250k (hard cap 600k), Gemini 200k (500k), Codex 70% of its window.
+  `docs/DEVELOPMENT.md` § Context health.
 - Docs conventions: `docs/` and `_docs/` are `UPPER-CASE-DASH.md`. `_docs/` is **gitignored**, so
   harvest anything worth keeping out of it before deleting.
 

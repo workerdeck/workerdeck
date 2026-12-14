@@ -1,6 +1,8 @@
 import { goalCardText } from './goal.ts'
-import { SHELL_PROMOTE_MS } from './index.ts'
-import type { GatewayRelayMeta, ProjectEntry, SessionInfo, ShellInfo, SubagentInfo } from './index.ts'
+import { projectKey, projectRoot, SHELL_PROMOTE_MS } from './index.ts'
+import type { ProjectEntry, ProjectRef, SessionInfo, ShellInfo, SubagentInfo } from './index.ts'
+import { gatewayLabel, splitQualified } from './mesh.ts'
+import type { MeshPairInfo, MeshRow } from './mesh.ts'
 
 export type SessionState = 'attention' | 'working' | 'idle' | 'ended'
 
@@ -178,6 +180,89 @@ export type SessionRow = {
   teamState?: SessionState
   // A lead drawn only because a filter matched one of its members.
   context?: true
+  // The mesh id of the gateway the session runs on, where the client knows it.
+  gatewayId?: string
+  // A session on a paired gateway (`meshSessionRows`): `hostId` is the gateway that reported it and nothing here can
+  // act on it. Drawn only inside a team that reaches a session this client holds.
+  remote?: RemoteGateway
+  // The paired gateway this member's lead runs on. A card draws it only while the lead itself is not in the list.
+  leadGateway?: string
+}
+
+// `unpaired`: the gateway is no longer paired with the one that reported the row, so it is unavailable, not just offline.
+export type RemoteGateway = { gateway: string; online: boolean; unpaired?: true }
+
+export type MeshHost = Pick<SessionRow, 'hostId' | 'hostName' | 'local'>
+
+// The rows one gateway reports for its paired gateways. `held` names the gateways this client lists itself: their
+// sessions are already rows, so a second copy is left out. An offline row is a member its lead keeps on record: never
+// working, never asking for anyone, and dropped once the same agent answers for itself.
+export function meshSessionRows(mesh: readonly MeshRow[], host: MeshHost, held: ReadonlySet<string> = new Set()): SessionRow[] {
+  const online = new Set(mesh.flatMap((row) => (row.online && row.agent ? row.agent.id : [])))
+  return mesh.flatMap((row) => {
+    const { session, agent } = row
+    if (agent === undefined || held.has(row.gatewayId) || (!row.online && online.has(agent.id))) {
+      return []
+    }
+    const at = session.lastActivityAt ?? 0
+    const info: SessionInfo = {
+      id: session.id,
+      status: row.online ? session.status : 'idle',
+      cwd: session.cwd,
+      createdAt: at,
+      lastSeq: 0,
+      pendingPermissionCount: row.online ? session.pendingPermissionCount : 0,
+      agent,
+      ...(session.engine !== undefined ? { engine: session.engine } : {}),
+      ...(session.model !== undefined ? { model: session.model } : {}),
+      ...(session.title !== undefined ? { title: session.title } : {}),
+      ...(session.lastActivityAt !== undefined ? { lastActivityAt: at } : {}),
+      ...(session.contextUsage !== undefined ? { contextUsage: session.contextUsage } : {}),
+      ...(session.project !== undefined ? { project: { name: session.project, root: session.projectRoot ?? session.cwd } } : {}),
+    }
+    return [
+      {
+        ...host,
+        adapter: session.engine ?? 'claude',
+        state: sessionState(info),
+        info,
+        unseen: 0,
+        gatewayId: row.gatewayId,
+        remote: { gateway: row.gateway, online: row.online, ...(row.unpaired ? { unpaired: true } : {}) },
+      },
+    ]
+  })
+}
+
+// What one gateway reports of its mesh; `gatewayId` is its own id.
+export type MeshReport = { gatewayId?: string; pairs: ReadonlyArray<Pick<MeshPairInfo, 'gatewayId' | 'name'>>; rows: readonly MeshRow[] }
+
+// The list a client draws: its own rows, each stamped with what its gateway's mesh says about it, then the rows the
+// paired gateways reported. `mesh` is keyed by host id.
+export function meshListRows(
+  rows: readonly SessionRow[],
+  hosts: readonly MeshHost[],
+  mesh: Readonly<Record<string, MeshReport | undefined>>,
+): SessionRow[] {
+  const held = new Set(hosts.flatMap((host) => mesh[host.hostId]?.gatewayId ?? []))
+  const stamped = rows.map((row) => {
+    const own = mesh[row.hostId]
+    const far = splitQualified(row.info.agent?.lead ?? '')
+    if (!own) {
+      return far && row.info.agent?.leadGateway ? { ...row, leadGateway: row.info.agent.leadGateway } : row
+    }
+    if (own.gatewayId === undefined && !far) {
+      return row
+    }
+    const pair = far && own.pairs.find((other) => other.gatewayId === far.gatewayId)
+    const leadGateway = far && (pair ? gatewayLabel(pair.name, pair.gatewayId, own.pairs) : (row.info.agent?.leadGateway ?? far.gatewayId))
+    return { ...row, ...(own.gatewayId !== undefined ? { gatewayId: own.gatewayId } : {}), ...(leadGateway ? { leadGateway } : {}) }
+  })
+  return [...stamped, ...hosts.flatMap((host) => meshSessionRows(mesh[host.hostId]?.rows ?? [], host, held))]
+}
+
+export function localRows<T extends Pick<SessionRow, 'remote'>>(rows: readonly T[]): T[] {
+  return rows.filter((row) => row.remote === undefined)
 }
 
 export type SessionGroup = {
@@ -187,29 +272,25 @@ export type SessionGroup = {
   gateway?: string
   project?: string
   rows: SessionRow[]
-  // Set on a project group: where a session started from its header runs.
-  hostId?: string
-  cwd?: string
+  // Set on a project group: the project, and where a session started from its header runs.
+  ref?: ProjectRef
   // The trailing fold of ended sessions that belong to no agent.
   earlier?: true
 }
 
 // `all` is the unfiltered list: a member matched by a filter pulls its lead in from there as a context row.
-// `relayHosts` maps a relay gateway name to this client's host id for it, so a member whose lead lives on another
-// configured gateway (`AgentRef.lead` = `gateway:agentId`) still draws under that lead.
 // `projects` (already through `filterProjects`) adds a heading for each registered project no row draws.
 export type GroupOptions = {
   gatewayCount?: number
   all?: readonly SessionRow[]
-  relayHosts?: Readonly<Record<string, string>>
   projects?: readonly HostProject[]
 }
 
 // A gateway's registered project (`GET /v1/projects`), carried with the host it came from.
 export type HostProject = { hostId: string; hostName: string; local: boolean; entry: ProjectEntry }
 
-export function hostProjectKey(project: Pick<HostProject, 'hostId' | 'entry'>): string {
-  return `${project.hostId}:${normalizePath(project.entry.root)}`
+export function hostProjectRef(project: Pick<HostProject, 'hostId' | 'entry'>): ProjectRef {
+  return { hostId: project.hostId, root: projectRoot(project.entry.root) }
 }
 
 export function splitArchivedProjects<T extends Pick<HostProject, 'entry'>>(projects: readonly T[]): { active: T[]; archived: T[] } {
@@ -227,7 +308,7 @@ export function filterProjects(projects: readonly HostProject[], config: ViewCon
   return projects.filter(
     (project) =>
       (config.gateways.length === 0 || config.gateways.includes(project.hostId)) &&
-      (!config.projects?.length || config.projects.includes(hostProjectKey(project))) &&
+      (!config.projects?.length || config.projects.includes(projectKey(hostProjectRef(project)))) &&
       (!scoping ||
         scoping.roots.some(
           (root) =>
@@ -238,19 +319,6 @@ export function filterProjects(projects: readonly HostProject[], config: ViewCon
         project.entry.name.toLowerCase().includes(needle) ||
         (project.entry.shortcode?.toLowerCase().includes(needle) ?? false)),
   )
-}
-
-export type HostRelays = Readonly<Record<string, GatewayRelayMeta | undefined>>
-
-// Each configured gateway's relay identity (from its `GatewayMeta.relay`, keyed by host id), inverted for `relayHosts`.
-export function relayHostsOf(relays: HostRelays): Record<string, string> {
-  const hosts: Record<string, string> = {}
-  for (const [hostId, relay] of Object.entries(relays)) {
-    if (relay) {
-      hosts[relay.gateway] = hostId
-    }
-  }
-  return hosts
 }
 
 export function splitArchived<T extends Pick<SessionRow, 'info'>>(rows: readonly T[]): { active: T[]; archived: T[] } {
@@ -307,8 +375,8 @@ export function adaptersOf(rows: readonly SessionRow[]): string[] {
 
 export function projectsOf(rows: readonly SessionRow[]): { key: string; label: string }[] {
   const byKey = new Map<string, string>()
-  for (const row of rows) {
-    byKey.set(projectKey(row), projectLabel(row))
+  for (const row of localRows(rows)) {
+    byKey.set(projectKey(projectRefOf(row)), projectLabel(row))
   }
   return [...byKey].map(([key, label]) => ({ key, label })).sort((a, b) => a.label.toLowerCase().localeCompare(b.label.toLowerCase()))
 }
@@ -317,8 +385,8 @@ export function sessionLabel(info: SessionInfo): string {
   return info.title ?? info.id.slice(0, 8)
 }
 
-export function projectKey(row: SessionRow): string {
-  return `${row.hostId}:${normalizePath(row.info.project?.root ?? row.info.cwd)}`
+export function projectRefOf(row: Pick<SessionRow, 'hostId' | 'info'>): ProjectRef {
+  return { hostId: row.hostId, root: projectRoot(row.info.project?.root ?? row.info.cwd) }
 }
 
 export function projectLabel(row: Pick<SessionRow, 'info'>): string {
@@ -415,7 +483,7 @@ export function filterRows(rows: readonly SessionRow[], config: ViewConfig, scop
       (config.gateways.length === 0 || config.gateways.includes(row.hostId)) &&
       (config.adapters.length === 0 || config.adapters.includes(row.adapter)) &&
       (config.states.length === 0 || config.states.includes(listState(row))) &&
-      (!config.projects?.length || config.projects.includes(projectKey(row))) &&
+      (!config.projects?.length || config.projects.includes(projectKey(projectRefOf(row)))) &&
       (!scoping || inScope(row, scoping)) &&
       matchesSearch(row, needle),
   )
@@ -455,7 +523,7 @@ function compare(a: SessionRow, b: SessionRow, sortBy: SortBy): number {
 // `gatewayCount` defaults to the gateways among `rows`; a host passing filtered rows passes the unfiltered count, so a
 // filter never renames a project heading.
 export function groupRows(rows: readonly SessionRow[], config: ViewConfig, options: GroupOptions = {}): SessionGroup[] {
-  const units = teamUnits(rows, options.all ?? rows, options.relayHosts ?? {}).sort((a, b) => compare(a, b, config.sortBy))
+  const units = teamUnits(rows, options.all ?? rows).sort((a, b) => compare(a, b, config.sortBy))
   const earlier = units.filter(isEarlier)
   const sorted = earlier.length ? units.filter((row) => !isEarlier(row)) : units
   const trailing: SessionGroup[] = earlier.length ? [{ key: 'earlier', label: 'Earlier', rows: earlier, earlier: true }] : []
@@ -464,26 +532,30 @@ export function groupRows(rows: readonly SessionRow[], config: ViewConfig, optio
   const groups = new Map<string, SessionGroup>()
   const ranks = new Map<string, string>()
   for (const row of sorted) {
-    const key = projectKey(row)
+    const anchor = groupAnchor(row)
+    const ref = projectRefOf(anchor)
+    const key = projectKey(ref)
     const group = groups.get(key)
     if (group) {
       group.rows.push(row)
     } else {
-      ranks.set(key, projectGroupRank(row, multiGateway))
+      ranks.set(key, projectGroupRank(anchor, multiGateway))
       groups.set(key, {
         key,
-        label: projectGroupLabel(row, multiGateway),
+        label: projectGroupLabel(anchor, multiGateway),
         rows: [row],
-        ...projectTarget(row),
-        ...(multiGateway ? { gateway: row.hostName, project: projectLabel(row) } : {}),
+        ref,
+        ...(multiGateway ? { gateway: anchor.hostName, project: projectLabel(anchor) } : {}),
       })
     }
   }
   // Judged on the unfiltered list: a project whose agents a filter hid, or whose only agent draws under a lead
   // elsewhere, has agents. An ended session outside any agent is not one.
-  const drawn = new Set((options.all ?? rows).filter((row) => !isEarlier(row)).map(projectKey))
+  const held = localRows(options.all ?? rows)
+  const drawn = new Set(held.filter((row) => !isEarlier(row)).map((row) => projectKey(projectRefOf(row))))
   for (const project of options.projects ?? []) {
-    const key = hostProjectKey(project)
+    const ref = hostProjectRef(project)
+    const key = projectKey(ref)
     if (groups.has(key) || drawn.has(key)) {
       continue
     }
@@ -493,8 +565,7 @@ export function groupRows(rows: readonly SessionRow[], config: ViewConfig, optio
       key,
       label: multiGateway ? `${project.hostName} ${label}` : label,
       rows: [],
-      hostId: project.hostId,
-      cwd: project.entry.root,
+      ref,
       ...(multiGateway ? { gateway: project.hostName, project: label } : {}),
     })
   }
@@ -506,17 +577,21 @@ export function teamKey(row: Pick<SessionRow, 'hostId' | 'info'>): string | unde
   return agent ? `${row.hostId}:${agent.id}` : undefined
 }
 
-function leadKeyOf(row: SessionRow, relayHosts: Readonly<Record<string, string>>): string | undefined {
-  const agent = row.info.agent
-  const lead = agent?.lead
+// A lead on a paired gateway is named `gatewayId:agentId`. Where this client lists that gateway itself, the name
+// resolves to the row it already holds.
+function leadKeyOf(row: SessionRow, hosts: ReadonlyMap<string, string>): string | undefined {
+  const lead = row.info.agent?.lead
   if (lead === undefined) {
     return undefined
   }
-  if (agent?.leadGateway === undefined) {
-    return `${row.hostId}:${lead}`
-  }
-  const host = relayHosts[agent.leadGateway]
-  return host === undefined ? undefined : `${host}:${lead.slice(agent.leadGateway.length + 1)}`
+  const far = splitQualified(lead)
+  const host = far && hosts.get(far.gatewayId)
+  return host === undefined ? `${row.hostId}:${lead}` : `${host}:${far!.id}`
+}
+
+// A remote lead has no project on a gateway this client holds, so it draws in its first held member's.
+function groupAnchor(row: SessionRow): SessionRow {
+  return (row.remote && row.members?.find((member) => !member.remote)) || row
 }
 
 function isEarlier(row: SessionRow): boolean {
@@ -524,19 +599,23 @@ function isEarlier(row: SessionRow): boolean {
 }
 
 // A member whose lead is not in the list at all (its session gone) stays top-level rather than vanish.
-function teamUnits(rows: readonly SessionRow[], all: readonly SessionRow[], relayHosts: Readonly<Record<string, string>>): SessionRow[] {
+function teamUnits(rows: readonly SessionRow[], all: readonly SessionRow[]): SessionRow[] {
   const leads = new Map<string, SessionRow>()
+  const hosts = new Map<string, string>()
   for (const row of all) {
     const key = teamKey(row)
     if (key !== undefined && row.info.agent?.lead === undefined) {
       leads.set(key, row)
+    }
+    if (row.gatewayId !== undefined && !row.remote) {
+      hosts.set(row.gatewayId, row.hostId)
     }
   }
   const shown = new Set(rows.map((row) => sessionKey(row)))
   const members = new Map<string, SessionRow[]>()
   const top: SessionRow[] = []
   for (const row of rows) {
-    const lead = leadKeyOf(row, relayHosts)
+    const lead = leadKeyOf(row, hosts)
     if (lead !== undefined && leads.has(lead)) {
       members.set(lead, [...(members.get(lead) ?? []), row])
     } else {
@@ -549,7 +628,7 @@ function teamUnits(rows: readonly SessionRow[], all: readonly SessionRow[], rela
       top.push({ ...leadRow, context: true })
     }
   }
-  return top.map((row) => {
+  const units = top.map((row) => {
     const key = teamKey(row)
     const crew = key === undefined ? undefined : members.get(key)
     if (!crew) {
@@ -558,6 +637,7 @@ function teamUnits(rows: readonly SessionRow[], all: readonly SessionRow[], rela
     const ordered = [...crew].sort(byTeamOrder)
     return { ...row, members: ordered, teamState: teamState([row, ...ordered]) }
   })
+  return units.filter((row) => !row.remote || row.members?.some((member) => !member.remote))
 }
 
 function byTeamOrder(a: SessionRow, b: SessionRow): number {
@@ -602,7 +682,8 @@ export type TeamView = { expanded: boolean; shown: SessionRow[]; tray: SessionRo
 
 // Auto draws a member that needs a person (`attentionOf`), runs a turn, is pinned or is selected; the rest sit in the lead's
 // tray. An expanded team, or one under a search or facet filter, draws every member. Either way a member that needs a
-// person draws first, and goes back to its place once it no longer does.
+// person draws first, and goes back to its place once it no longer does. Under a remote lead a held member always draws:
+// the lead is a guest here, and a person's own agent must not fold away behind it.
 export function teamView(lead: SessionRow, config: ViewConfig, selected: string | undefined): TeamView {
   const members = lead.members ?? []
   const expanded = isTeamExpanded(config, lead)
@@ -611,9 +692,11 @@ export function teamView(lead: SessionRow, config: ViewConfig, selected: string 
   }
   const shown: SessionRow[] = []
   const tray: SessionRow[] = []
+  const guest = lead.remote !== undefined
   for (const member of members) {
     const state = listState(member)
-    const auto = state === 'attention' || state === 'working' || sessionKey(member) === selected || isMemberPinned(config, member)
+    const own = guest && !member.remote
+    const auto = own || state === 'attention' || state === 'working' || sessionKey(member) === selected || isMemberPinned(config, member)
     ;(auto ? shown : tray).push(member)
   }
   return { expanded, shown: attentionFirst(shown), tray }
@@ -731,6 +814,12 @@ export function groupFoldSummary(group: Pick<SessionGroup, 'rows'>): { text: str
   return parts.length ? { text: parts.join(' · '), attention: summary.attention } : undefined
 }
 
+// What a folded group still draws: the units that need a person (a team by its lead, whose Auto view shows the
+// member). The Team Auto rule, list-wide; a unit goes back into the fold once it no longer needs anyone.
+export function foldedRows(group: Pick<SessionGroup, 'rows'>): SessionRow[] {
+  return group.rows.filter((row) => unitState(row) === 'attention')
+}
+
 export type FoldableStep = { key: string; fold: FoldableStepKind; state: 'done' | 'running' | 'failed' | 'pending' }
 
 export type StepChip = {
@@ -813,9 +902,7 @@ export function leadFleet(lead: Pick<SessionRow, 'hostId' | 'info'>, rows: Itera
   if (!agent || agent.lead !== undefined) {
     return []
   }
-  const members = [...rows].filter(
-    (row) => row.hostId === lead.hostId && row.info.agent?.lead === agent.id && row.info.agent.leadGateway === undefined,
-  )
+  const members = [...rows].filter((row) => row.hostId === lead.hostId && row.info.agent?.lead === agent.id)
   return members.sort(byTeamOrder).flatMap((row) => {
     const { reasons } = attentionOf(row.info)
     if (reasons.length === 0) {
@@ -827,11 +914,6 @@ export function leadFleet(lead: Pick<SessionRow, 'hostId' | 'info'>, rows: Itera
       { key: sessionKey(row), id: row.info.id, name: row.info.agent!.name, reasons, text: attentionTitle(reasons[0]!, row.info), ...retry },
     ]
   })
-}
-
-function projectTarget(row: SessionRow): { hostId: string; cwd?: string } {
-  const cwd = row.info.project?.root ?? row.info.cwd
-  return cwd ? { hostId: row.hostId, cwd } : { hostId: row.hostId }
 }
 
 export type SubsetSummary = { shown: number; total: number; causes: string[] }
