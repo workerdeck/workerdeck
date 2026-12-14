@@ -3,7 +3,7 @@ use crate::vm::text::{collapse_whitespace, js_trim};
 
 pub const TOOL_TITLE_MAX_CHARS: usize = 64;
 
-pub const BUILTIN_TOOL_TITLES: [(&str, &str); 31] = [
+pub const BUILTIN_TOOL_TITLES: [(&str, &str); 41] = [
     ("fs_read", "Reading a file"),
     ("fs_write", "Writing a file"),
     ("fs_list", "Listing files"),
@@ -17,6 +17,16 @@ pub const BUILTIN_TOOL_TITLES: [(&str, &str); 31] = [
     ("CodexWebSearch", "Searching the web"),
     ("CodexImageGeneration", "Generating an image"),
     ("CodexImageView", "Viewing an image"),
+    ("agent_create", "Creating an agent"),
+    ("agent_update", "Updating an agent"),
+    ("agent_remove", "Removing an agent"),
+    ("agent_done", "Reporting back to the lead"),
+    ("profiles_list", "Listing profiles"),
+    ("mcp__workerdeck__agent_create", "Creating an agent"),
+    ("mcp__workerdeck__agent_update", "Updating an agent"),
+    ("mcp__workerdeck__agent_remove", "Removing an agent"),
+    ("mcp__workerdeck__agent_done", "Reporting back to the lead"),
+    ("mcp__workerdeck__profiles_list", "Listing profiles"),
     ("peers_list", "Listing peer sessions"),
     ("peers_peek", "Peeking at a peer session"),
     ("peers_send", "Messaging a peer session"),
