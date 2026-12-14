@@ -23,6 +23,16 @@ extern "system" fn visible(_: JNIEnv, _: JClass, handle: jint, first: jint, last
     session::visible(handle as u32, first as u32, last as u32);
 }
 
+extern "system" fn identity(_: JNIEnv, _: JClass, hue: jint, dark: jint, role: jint) -> jint {
+    use wd_native::vm::face::{FaceTheme, IdentityRole, identity_color};
+    let role = match role {
+        1 => IdentityRole::Band,
+        2 => IdentityRole::FaceWash,
+        _ => IdentityRole::Name,
+    };
+    identity_color(hue as u16, if dark == 0 { FaceTheme::Light } else { FaceTheme::Dark }, role) as jint
+}
+
 extern "system" fn cells(mut env: JNIEnv, _: JClass, text: JString) -> jint {
     let text: String = env.get_string(&text).map(Into::into).unwrap_or_default();
     wd_native::cells::text_width(&text) as jint
@@ -158,6 +168,7 @@ pub(super) fn create(context: ComponentContext) -> Box<dyn NativeComponent> {
                 sig: "(ILjava/lang/Object;Ljava/lang/String;JJLjava/lang/String;)V".into(),
                 fn_ptr: image as *mut c_void,
             },
+            NativeMethod { name: "identity".into(), sig: "(III)I".into(), fn_ptr: identity as *mut c_void },
             NativeMethod { name: "cells".into(), sig: "(Ljava/lang/String;)I".into(), fn_ptr: cells as *mut c_void },
             NativeMethod { name: "metrics".into(), sig: "(IDDDD)V".into(), fn_ptr: metrics as *mut c_void },
             NativeMethod { name: "visible".into(), sig: "(III)V".into(), fn_ptr: visible as *mut c_void },
@@ -166,10 +177,17 @@ pub(super) fn create(context: ComponentContext) -> Box<dyn NativeComponent> {
         let theme = env.new_string(include_str!("../../../../theme.json"))?;
         let tones = env.new_string(wdffi::tone_names().join("\n"))?;
         let bands = env.new_string(wdffi::band_names().join("\n"))?;
+        let marks = env.new_string(wdffi::mark_names().join("\n"))?;
         let view = env.new_object(
             class,
-            "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
-            &[JValue::Object(context.android_context().as_obj()), JValue::Object(&theme), JValue::Object(&tones), JValue::Object(&bands)],
+            "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+            &[
+                JValue::Object(context.android_context().as_obj()),
+                JValue::Object(&theme),
+                JValue::Object(&tones),
+                JValue::Object(&bands),
+                JValue::Object(&marks),
+            ],
         )?;
         env.new_global_ref(view)
     });

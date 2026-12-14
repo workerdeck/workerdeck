@@ -1,5 +1,6 @@
 package bi.atomic.workerdeck;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -18,11 +19,13 @@ import java.util.Arrays;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import bi.atomic.workerdeck.TranscriptSnapshot.Ink;
 import bi.atomic.workerdeck.TranscriptSnapshot.Layout;
 import bi.atomic.workerdeck.TranscriptSnapshot.Line;
 import bi.atomic.workerdeck.TranscriptSnapshot.Lines;
 
 public final class TranscriptView extends View {
+    static native int identity(int hue, int dark, int role);
     private static native int cells(String text);
     private static native void pin(int handle, int row);
     private static native void press(int handle, int row, int index);
@@ -36,6 +39,8 @@ public final class TranscriptView extends View {
     private final float density, cell, baseline;
     private final int line;
     private final TerminalPalette light, night;
+    private final RowMarks marks;
+    private final SpeakerTiles tiles;
     private TerminalPalette colors;
     private final GestureDetector gestures;
     private final OverScroller scroller;
@@ -54,16 +59,18 @@ public final class TranscriptView extends View {
     private long revealed, nextTick;
     private final Runnable tick = this::invalidate;
 
-    public TranscriptView(Context context, String theme, String tones, String bands) throws JSONException {
+    public TranscriptView(Context context, String theme, String tones, String bands, String markNames) throws JSONException {
         super(context);
         JSONObject vars = new JSONObject(theme).getJSONObject("cssVars");
         String[] names = tones.split("\n"), fills = bands.split("\n");
-        light = new TerminalPalette(vars.getJSONObject("light"), names, fills);
-        night = new TerminalPalette(vars.getJSONObject("dark"), names, fills);
+        light = new TerminalPalette(vars.getJSONObject("light"), names, fills, false);
+        night = new TerminalPalette(vars.getJSONObject("dark"), names, fills, true);
         colors = light;
         density = getResources().getDisplayMetrics().density;
         paint.setTypeface(Typeface.MONOSPACE);
         paint.setTextSize(12 * density);
+        marks = new RowMarks(markNames, paint.getTextSize() - density);
+        tiles = new SpeakerTiles(density);
         cell = paint.measureText("0");
         line = Math.max(Math.round(17 * density), (int) Math.ceil(paint.getFontSpacing()));
         baseline = (line - paint.ascent() - paint.descent()) / 2;
@@ -284,7 +291,7 @@ public final class TranscriptView extends View {
             int top = contentTop(row) - offset;
             int start = Math.max(0, -top / line);
             for (int i = start; i < plan.length && top + i * line < viewport(); i++) {
-                drawLine(canvas, plan[i], top + i * line, row < layout.recap);
+                drawLine(canvas, plan[i], top + i * line, row < layout.recap, false);
             }
             int height = lines.imageHeights[row - lines.start];
             if (height == 0) { continue; }
@@ -322,16 +329,18 @@ public final class TranscriptView extends View {
         if (index + 1 < prompts.length) { stripBottom = Math.min(stripBottom, contentTop(prompts[index + 1]) - offset); }
         int top = stripBottom - line - rule;
         fill(canvas, top, colors.background);
-        drawLine(canvas, prompt, top, false);
+        drawLine(canvas, prompt, top, false, true);
         paint.setColor(colors.faint);
         canvas.drawRect(0, stripBottom - rule, getWidth(), stripBottom, paint);
     }
 
-    private void drawLine(Canvas canvas, Line item, int y, boolean read) {
-        int band = colors.bands[item.band];
-        if (band != 0) { fill(canvas, y, band); }
-        if (item.has(16)) { fill(canvas, y, colors.open); }
-        else if (band == 0 && item.has(32)) { fill(canvas, y, colors.press); }
+    private void drawLine(Canvas canvas, Line item, int y, boolean read, boolean strip) {
+        if (!strip) {
+            int band = colors.band(item.band, item.hue);
+            if (band != 0) { fill(canvas, y, band); }
+            if (item.has(16)) { fill(canvas, y, colors.open); }
+            else if (band == 0 && item.has(32)) { fill(canvas, y, colors.press); }
+        }
         if (item.has(4)) {
             paint.setColor(colors.faint);
             paint.setAlpha(128);
@@ -341,23 +350,15 @@ public final class TranscriptView extends View {
         float x = gutter + cell * item.columns;
         float base = y + baseline;
         long now = System.currentTimeMillis();
-        paint.setColor(item.has(8) ? colors.mark : colors.tones[item.gutterTone]);
-        if (read) { paint.setAlpha(115); }
-        canvas.drawText(item.has(8) ? PULSE[(int) (now / 90 % 10)] : item.gutter, gutter, base, paint);
-        if (item.has(8)) { nextTick = 90; }
-        paint.setColor(colors.tones[item.tone]);
-        if (read) { paint.setAlpha(115); }
-        int from = 0;
-        int column = 0;
-        for (int i = 0; i < item.runs.length; i += 3) {
-            int start = item.runs[i], end = item.runs[i + 1];
-            segment(canvas, item, from, start, 0, x + column * cell, base);
-            column += columns(item.text, from, start);
-            segment(canvas, item, start, end, item.runs[i + 2], x + column * cell, base);
-            column += columns(item.text, start, end);
-            from = end;
+        float center = y + line / 2f;
+        String mark = marks.name(item.mark);
+        boolean todo = mark.startsWith("todo-");
+        if (todo) {
+            marks.draw(canvas, mark, x + cell / 2, center, faded(colors.tones[item.tone], read));
+            mark = item.gutter.isEmpty() ? "none" : "result";
         }
-        segment(canvas, item, from, item.text.length(), 0, x + column * cell, base);
+        drawGutter(canvas, item, mark, gutter, x, center, base, read);
+        drawText(canvas, item, x, center, base, read, todo);
         paint.setColor(colors.faint);
         if (item.since != 0) {
             long seconds = (now - item.since) / 1000;
@@ -368,6 +369,68 @@ public final class TranscriptView extends View {
                 canvas.drawText((end == 0 ? "" : " · ") + elapsed, x + columns(item.text, 0, end) * cell, base, paint);
             }
             nextTick = Math.min(nextTick, 1000);
+        }
+    }
+
+    private static int faded(int color, boolean read) {
+        return read ? (color & 0xffffff) | (115 << 24) : color;
+    }
+
+    private void drawGutter(Canvas canvas, Line item, String mark, float left, float right, float y, float base, boolean read) {
+        float center = (left + right) / 2;
+        if (!item.face.isEmpty()) {
+            int hue = item.hue < 360 ? item.hue : 128;
+            for (Ink ink : item.inks) {
+                if (ink.kind != 1) { hue = ink.value; break; }
+            }
+            tiles.draw(canvas, colors, item.face, item.text, 0, item.text.length(), hue, center, y, false, read);
+            return;
+        }
+        int color = colors.tones[item.gutterTone];
+        if (mark.equals("prompt") && item.hue < 360) { color = colors.name(item.hue); }
+        if (mark.equals("tool-running") || item.has(8)) { color = colors.mark; }
+        if (!mark.equals("none")) {
+            if (marks.draw(canvas, mark, center, y, faded(color, read))) { nextTick = Math.min(nextTick, 33); }
+            return;
+        }
+        boolean pulse = item.has(8) && ValueAnimator.areAnimatorsEnabled();
+        if (pulse) { nextTick = Math.min(nextTick, 90); }
+        String glyph = pulse ? PULSE[(int) (System.currentTimeMillis() / 90 % 10)] : item.gutter;
+        if (glyph.isEmpty()) { return; }
+        paint.setColor(faded(color, read));
+        canvas.drawText(glyph, item.role == 2 ? center - paint.measureText(glyph) / 2 : left, base, paint);
+    }
+
+    private void drawText(Canvas canvas, Line item, float x, float center, float base, boolean read, boolean todo) {
+        int style = 0, color = 0;
+        int from = todo && !item.text.isEmpty() ? item.text.offsetByCodePoints(0, 1) : 0;
+        if (from > 0) { x += cell; }
+        while (from < item.text.length()) {
+            int end = item.text.length(), intent = 0, tone = colors.tones[item.tone];
+            while (style < item.runs.length && item.runs[style + 1] <= from) { style += 3; }
+            if (style < item.runs.length) {
+                if (item.runs[style] > from) { end = item.runs[style]; }
+                else {
+                    end = item.runs[style + 1];
+                    intent = item.runs[style + 2];
+                }
+            }
+            while (color < item.inks.length && item.inks[color].end <= from) { color++; }
+            if (color < item.inks.length) {
+                Ink ink = item.inks[color];
+                if (ink.start > from) { end = Math.min(end, ink.start); }
+                else {
+                    end = Math.min(end, ink.end);
+                    tone = ink.kind == 1 ? colors.tones[ink.value] : colors.name(ink.value);
+                    if (ink.start == from && !ink.face.isEmpty()) {
+                        tiles.draw(canvas, colors, ink.face, item.text, from, ink.end, ink.value, x - cell, center, true, read);
+                    }
+                }
+            }
+            paint.setColor(faded(tone, read));
+            segment(canvas, item, from, end, intent, x, base);
+            if (end < item.text.length()) { x += columns(item.text, from, end) * cell; }
+            from = end;
         }
     }
 
