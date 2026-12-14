@@ -3,6 +3,7 @@ use crate::planner::{self, Metrics, Scene, TermLine};
 use crate::rows::{Block, Leaf, Row, TerminalRows};
 use crate::speakers::{Cast, Opening, opening};
 use crate::transcript::Item;
+use crate::vm::reactions::{Marks, ReactionGroup, row_groups};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -11,6 +12,7 @@ use std::sync::Arc;
 pub struct Lane<'a> {
     pub cast: Option<&'a Cast>,
     pub live_thoughts: &'a [String],
+    pub marks: Option<Marks<'a>>,
 }
 
 impl<'a> Lane<'a> {
@@ -19,12 +21,13 @@ impl<'a> Lane<'a> {
             Some(cast) => opening(index.checked_sub(1).map(|before| &rows[before]), &rows[index], cast.you.as_ref()),
             None => Opening::default(),
         };
-        Scene { live_thoughts: self.live_thoughts, cast: self.cast, opening }
+        Scene { live_thoughts: self.live_thoughts, cast: self.cast, opening, marks: self.marks }
     }
 }
 
-// The part of a scene that changes a row's lines without changing the row: how it opens and whether its thought is live.
-type Mood = (Opening, bool);
+// The part of a scene that changes a row's lines without changing the row: how it opens, whether its thought is live
+// and the reactions under it.
+type Mood = (Opening, bool, Vec<ReactionGroup>);
 
 fn mood(row: &Row, scene: &Scene) -> Mood {
     let live = |item: &Item| matches!(item, Item::Thinking { id, .. } if scene.live_thoughts.iter().any(|live| **live == **id));
@@ -34,7 +37,7 @@ fn mood(row: &Row, scene: &Scene) -> Mood {
             Row::Block(Block::Task(task)) => task.children.iter().any(|child| matches!(child, Leaf::Item(leaf) if live(&leaf.item))),
             _ => false,
         };
-    (scene.opening, thinks)
+    (scene.opening, thinks, row_groups(row, scene.marks))
 }
 
 struct Entry {

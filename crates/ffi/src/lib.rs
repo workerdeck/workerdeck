@@ -99,6 +99,14 @@ pub struct Changed {
     pub prompt: bool,
     pub presence: bool,
     pub fresh_allows: Vec<u16>,
+    // The marks under rows, whether this client may react, or who it reacts as.
+    pub reactions: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ReactionPicture {
+    pub key: String,
+    pub picture: String,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
@@ -136,6 +144,7 @@ impl From<live::Effect> for Effect {
                     prompt: c.prompt,
                     presence: c.presence,
                     fresh_allows: c.fresh_allows,
+                    reactions: c.reactions,
                 },
             },
         }
@@ -554,6 +563,16 @@ impl Session {
 
     pub fn picture_version(&self) -> Option<i64> {
         self.live().picture_version()
+    }
+
+    // Whether this client may react on the conversation on screen.
+    pub fn reactions_allowed(&self) -> bool {
+        self.live().reactions_allowed()
+    }
+
+    // The people a reactions footer names (`person-key:<key>`) who have a picture, at its revision.
+    pub fn reaction_pictures(&self) -> Vec<ReactionPicture> {
+        self.live().reaction_pictures().into_iter().map(|(key, picture)| ReactionPicture { key, picture }).collect()
     }
 
     pub fn set_focused(&self, focused: bool, now: f64) -> Vec<Effect> {

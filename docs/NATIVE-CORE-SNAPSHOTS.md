@@ -93,7 +93,8 @@ roles `Name`, `Band` and `FaceWash`, from the oklch sets in `packages/ui/src/sty
 person tile's edge is the `Name` colour at 60%.
 
 A face key is opaque to a renderer: `self` (the session's own agent), `session:<id>` or `agent:<name>` (a peer
-agent), `person:<authorKey>` (a person, `person:` alone for the reader with no name). The host answers a key with an
+agent), `person:<authorKey>` (a person, `person:` alone for the reader with no name), `person-key:<presence key>` (a
+person a reactions footer names, by the key the gateway's presence gives them). The host answers a key with an
 agent's face drawing or a person's tile (an initial on the hue, later a picture); that call lands with the speaker
 lane itself.
 
@@ -116,6 +117,11 @@ What the lane plans, checked by the `*.cast.lines.jsonl` goldens:
 - A **footer** carries its seal as the gutter glyph (`✓` green, `✕` red, no mark), drawn centred in the gutter box
   like a mark: "Approved by  Name · Tool(subject)",
   the verb strong in the line tone, " by" `dim`, the name a `face` ink, the rest `faint`.
+- **Reactions** close a row as one more `footer` line, after any approval footer, in the line tone `dim` with an empty
+  gutter: for each group, in the order heart, thumbs up, laugh, celebrate, its glyph as a `tone` ink (`♡` red, `△`
+  blue, `☺` yellow, `✧` magenta; filled `♥ ▲ ☻ ✦` when one of the marks is yours), then up to three people as
+  `face` inks keyed `person-key:<presence key>` (the reader's own name reads "You"), then ` +n` `faint` for the rest;
+  groups are three spaces apart. Planned whether or not the lane is on; a reaction-only change re-plans its row.
 - A wrapped `face` ink arrives as a `hue` ink wherever its two cells are not before it on the same line.
 - The recap row moves its `※` into the gutter with the `fold` mark.
 
@@ -127,7 +133,7 @@ Additive: no field moved or changed meaning.
 - Lines (`transcript_lines`, `frame_lines`, `prompt_plan_lines`, the pinned prompt): each line gains the tail above,
   after the optional image block. The smallest tail is 8 bytes (`role` 0, `mark` 0, `hue` 0xFFFF, empty `face`, no ink).
 - New accessor `mark_names()` beside `tone_names()` and `band_names()`.
-- Reactions under a row are not in 5; they will be a later version with their own line role.
+- Reactions under a row are an ordinary `footer` line (below), so they need no new role and no version bump.
 
 ## Scrubber rail (`Sink::rail`)
 

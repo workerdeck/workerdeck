@@ -1,4 +1,5 @@
 use crate::book::{HeightBook, Lane, PlanCache};
+use crate::vm::reactions::{Marks, Reactions};
 use crate::expansion::{ExpansionKey, TermPress, TerminalExpansion, row_expansion_keys};
 use crate::planner::{Metrics, TermLine, plan_scene};
 use crate::rows::{BuildOptions, Row, TerminalRows};
@@ -55,6 +56,8 @@ pub struct TranscriptView {
     cache: PlanCache,
     cast: Option<Cast>,
     live_thoughts: Vec<String>,
+    reactions: Reactions,
+    self_key: Option<String>,
 }
 
 impl TranscriptView {
@@ -74,6 +77,8 @@ impl TranscriptView {
             cache: PlanCache::new(),
             cast: None,
             live_thoughts: Vec::new(),
+            reactions: Reactions::default(),
+            self_key: None,
         }
     }
 
@@ -211,7 +216,22 @@ impl TranscriptView {
     }
 
     fn lane(&self) -> Lane<'_> {
-        Lane { cast: self.cast.as_ref(), live_thoughts: &self.live_thoughts }
+        Lane { cast: self.cast.as_ref(), live_thoughts: &self.live_thoughts, marks: self.marks() }
+    }
+
+    fn marks(&self) -> Option<Marks<'_>> {
+        (!self.reactions.is_empty()).then_some(Marks { reactions: &self.reactions, self_key: self.self_key.as_deref() })
+    }
+
+    // The marks under the rows and who this client is among them. True when the rows were planned again.
+    pub fn set_reactions(&mut self, reactions: &Reactions, self_key: Option<&str>) -> bool {
+        if self.reactions == *reactions && self.self_key.as_deref() == self_key {
+            return false;
+        }
+        self.reactions = reactions.clone();
+        self.self_key = self_key.map(str::to_owned);
+        self.remeasure();
+        true
     }
 
     pub fn cast(&self) -> Option<&Cast> {
@@ -302,7 +322,8 @@ impl TranscriptView {
     }
 
     fn remeasure(&mut self) {
-        let lane = Lane { cast: self.cast.as_ref(), live_thoughts: &self.live_thoughts };
+        let marks = (!self.reactions.is_empty()).then_some(Marks { reactions: &self.reactions, self_key: self.self_key.as_deref() });
+        let lane = Lane { cast: self.cast.as_ref(), live_thoughts: &self.live_thoughts, marks };
         self.book =
             HeightBook::in_lane(&self.rows, &self.metrics, Some(&mut self.cache), &self.expansion, self.frame_parent_id.as_deref(), &lane);
     }

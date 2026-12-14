@@ -33,7 +33,7 @@ enum SpeakerFace {
     return CGRect(x: box.midX - side / 2, y: box.maxY - box.height * 0.09375 - side, width: side, height: side)
   }
 
-  // A person's face key (`person:<authorKey>`): their picture on the tile once the core has it, else the initial.
+  // A person's face key (`person:<authorKey>`, or a reaction's `person-key:<presence key>`): their picture on the tile once the core has it, else the initial.
   static func drawPerson(handle: UInt64, key: String, initial: String, hue: Int, in box: CGRect, context: CGContext) {
     guard let picture = PersonPicture.image(handle: handle, key: key) else {
       drawTile(initial: initial, hue: hue, in: box, context: context)
@@ -92,7 +92,7 @@ enum PersonPicture {
   private static var cache: [String: UIImage] = [:]
 
   static func image(handle: UInt64, key: String) -> UIImage? {
-    guard handle != 0, key.hasPrefix("person:") else { return nil }
+    guard handle != 0, key.hasPrefix("person:") || key.hasPrefix("person-key:") else { return nil }
     let id = "\(handle)|\(wdSpeakerFaceGeneration(handle))|\(key)"
     if let held = cache[id] { return held }
     var len = 0

@@ -438,18 +438,30 @@ pub(crate) fn author_picture(host_id: &str, author: &str) -> Option<Bytes> {
         match host.lookup(author, now) {
             Lookup::Known(None) | Lookup::Waiting | Lookup::Asked { flush: false } => Err(None),
             Lookup::Asked { flush: true } => Ok(Want::Flush(Flushing { host_id: host_id.to_owned(), batch: Some(Vec::new()) })),
-            Lookup::Known(Some(found)) => {
-                let id = load_id(host_id, &found.key, &found.picture);
-                if let Some(entry) = s.loads.get(&id) {
-                    return Err(entry.bytes.clone());
-                }
-                if s.loads.backing_off(&id, now) {
-                    return Err(None);
-                }
-                landing(s, host_id, &found).map(|landing| Want::Land(landing, host_id.to_owned(), found)).ok_or(None)
-            }
+            Lookup::Known(Some(found)) => held_or_land(s, host_id, found, now),
         }
     });
+    answer(want)
+}
+
+// The picture of the person `key` at revision `picture` (a reactions footer's `person-key:<key>`), the same way.
+pub(crate) fn person_picture(host_id: &str, key: &str, picture: &str) -> Option<Bytes> {
+    let found = PictureRef { key: key.to_owned(), picture: picture.to_owned() };
+    answer(with(|s| held_or_land(s, host_id, found, Instant::now())))
+}
+
+fn held_or_land(s: &mut State, host_id: &str, found: PictureRef, now: Instant) -> Result<Want, Option<Bytes>> {
+    let id = load_id(host_id, &found.key, &found.picture);
+    if let Some(entry) = s.loads.get(&id) {
+        return Err(entry.bytes.clone());
+    }
+    if s.loads.backing_off(&id, now) {
+        return Err(None);
+    }
+    landing(s, host_id, &found).map(|landing| Want::Land(landing, host_id.to_owned(), found)).ok_or(None)
+}
+
+fn answer(want: Result<Want, Option<Bytes>>) -> Option<Bytes> {
     match want {
         Ok(want) => {
             post(want);

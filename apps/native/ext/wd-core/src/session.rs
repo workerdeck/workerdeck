@@ -760,6 +760,7 @@ impl Worker {
     fn changed(&mut self, changed: Changed) {
         // The own face goes first: a push with the same lines would not redraw the heading that shows it.
         let own_face = changed.chrome && crate::cast::set_own(self.handle, self.core.self_face());
+        let people = changed.reactions && crate::cast::set_people(self.handle, self.core.reaction_pictures());
         if changed.transcript {
             self.push();
         } else if changed.prompt {
@@ -767,7 +768,7 @@ impl Worker {
                 binding.refresh_rail(&self.core);
             }
         }
-        if own_face {
+        if own_face || people {
             self.repaint_faces();
         }
         let mut view = self.view.clone();

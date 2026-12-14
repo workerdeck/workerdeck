@@ -239,7 +239,7 @@ fn planned_in_lane(rows: &TerminalRows, expansion: &TerminalExpansion, live: &[S
     let cast = cast();
     for (index, row) in rows.rows.iter().enumerate() {
         let previous = index.checked_sub(1).map(|before| &rows.rows[before]);
-        let scene = Scene { live_thoughts: live, cast: Some(&cast), opening: opening(previous, row, cast.you.as_ref()) };
+        let scene = Scene { live_thoughts: live, cast: Some(&cast), opening: opening(previous, row, cast.you.as_ref()), marks: None };
         out.extend(plan_scene(row, &metrics, expansion, None, &scene).into_iter().map(encode));
     }
 }

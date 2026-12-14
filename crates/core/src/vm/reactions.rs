@@ -55,6 +55,23 @@ pub fn row_targets(row: &Row) -> Vec<ReactionTarget> {
     }
 }
 
+// Every group under a row, target by target: the footer line draws them in this order.
+pub fn row_groups(row: &Row, marks: Option<Marks>) -> Vec<ReactionGroup> {
+    match marks {
+        Some(marks) if !marks.reactions.is_empty() => {
+            row_targets(row).iter().flat_map(|target| reaction_groups(marks.reactions.marks(target), marks.self_key)).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+// The marks a transcript is planned with, and who this client is among the people in them.
+#[derive(Debug, Clone, Copy)]
+pub struct Marks<'a> {
+    pub reactions: &'a Reactions,
+    pub self_key: Option<&'a str>,
+}
+
 pub fn reaction_groups(marks: &[Reaction], self_key: Option<&str>) -> Vec<ReactionGroup> {
     REACTION_EMOJI
         .iter()
@@ -102,6 +119,14 @@ impl Reactions {
 
     pub fn is_empty(&self) -> bool {
         self.index.is_empty()
+    }
+
+    // Every person with a mark, once each, by key.
+    pub fn people(&self) -> Vec<&Person> {
+        let mut people: Vec<&Person> = self.index.values().flatten().map(|mark| &mark.by).collect();
+        people.sort_by(|a, b| a.key.cmp(&b.key));
+        people.dedup_by(|a, b| a.key == b.key);
+        people
     }
 }
 

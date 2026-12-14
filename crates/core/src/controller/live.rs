@@ -780,6 +780,11 @@ impl LiveSession {
         self.room.picture_version()
     }
 
+    // The pictures of the people the footers draw (`person-key:<key>`), as (key, revision), for the host's loads.
+    pub fn reaction_pictures(&self) -> Vec<(String, String)> {
+        self.reactions.people().into_iter().filter_map(|p| Some((p.key.clone(), p.picture.clone()?))).collect()
+    }
+
     pub fn set_focused(&mut self, focused: bool, now: f64) {
         self.now = now;
         self.focused = focused;
@@ -1252,6 +1257,7 @@ impl LiveSession {
         let live = live_thought_ids(self.state.status, &self.state.items);
         self.changed.transcript |= self.view.set_cast(self.cast());
         self.changed.transcript |= self.view.set_live_thoughts(live.clone());
+        self.changed.transcript |= self.view.set_reactions(&self.reactions, self.conn.presence_key());
         let changed = self.view.update(Update {
             items: &self.state.items,
             metrics: self.metrics,

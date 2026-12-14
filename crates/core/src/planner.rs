@@ -3,6 +3,7 @@ use crate::expansion::{ExpansionKey, TermPress, TerminalExpansion};
 use crate::markdown::{self, Block as MdBlock, ListItem};
 use crate::rows::{Block, Leaf, Row, RunBlock, TaskBlock, is_peer_send, leaf_needs_blank, task_brief, task_child_items};
 use crate::speakers::{Cast, Opening, Speaker, author_of, row_speech};
+use crate::vm::reactions::{Marks, ReactionGroup, row_groups};
 use crate::transcript::{CompactionItem, ImageRef, Item, NoticeLevel, ShellItem, ToolCall, ToolCallStatus};
 use serde_json::Value;
 use std::borrow::Cow;
@@ -936,6 +937,7 @@ pub struct Scene<'a> {
     pub live_thoughts: &'a [String],
     pub cast: Option<&'a Cast>,
     pub opening: Opening,
+    pub marks: Option<Marks<'a>>,
 }
 
 pub const RAIL_CELLS: usize = 4;
@@ -975,8 +977,12 @@ pub fn plan_with(row: &Row, m: &Metrics, x: &TerminalExpansion, frame_parent_id:
 }
 
 pub fn plan_scene(row: &Row, m: &Metrics, x: &TerminalExpansion, frame_parent_id: Option<&str>, scene: &Scene) -> Vec<TermLine> {
+    let groups = row_groups(row, scene.marks);
     let Some(cast) = scene.cast else {
-        return row_lines(row, &Ctx { m: *m, scene: *scene }, x, frame_parent_id);
+        let ctx = &Ctx { m: *m, scene: *scene };
+        let mut lines = row_lines(row, ctx, x, frame_parent_id);
+        lines.extend(reaction_lines(&groups, scene.marks, ctx));
+        return lines;
     };
     let m = &Ctx { m: Metrics { width: m.width - RAIL_SHIFT as f64 * m.cell, ..*m }, scene: *scene };
     let speaker = row_speech(Some(row), cast.you.as_ref()).speaker;
@@ -997,6 +1003,7 @@ pub fn plan_scene(row: &Row, m: &Metrics, x: &TerminalExpansion, frame_parent_id
             lines.extend(footer_lines(&call, cast, m));
         }
     }
+    lines.extend(reaction_lines(&groups, scene.marks, m));
     for line in &mut lines {
         let railed = line.indent == 0
             && line.columns == 2
@@ -1130,6 +1137,44 @@ fn footer_lines(call: &ToolCall, cast: &Cast, m: &Metrics) -> Vec<TermLine> {
     text.push(&format!(" · {}{subject}", call.name), Some(Ink::Tone(Tone::Faint)), false);
     let seal = if allow { "✓" } else { glyph::KILL };
     inked_body(&text, m, &Wrap { gutter: Cow::Borrowed(seal), gutter_tone: tone, tone, ..Wrap::default() }, Role::Footer)
+}
+
+// A reaction's glyph in the theme's own tones, never a system emoji; filled when one of them is yours.
+fn reaction_glyph(emoji: &str, mine: bool) -> (&'static str, Tone) {
+    match emoji {
+        "heart" => (if mine { "♥" } else { "♡" }, Tone::Red),
+        "thumbs_up" => (if mine { "▲" } else { "△" }, Tone::Blue),
+        "laugh" => (if mine { "☻" } else { "☺" }, Tone::Yellow),
+        _ => (if mine { "✦" } else { "✧" }, Tone::Magenta),
+    }
+}
+
+pub const REACTION_GAP: &str = "   ";
+
+// The marks under a row as one footer: each group's glyph, then up to `REACTION_FACES` people as mini faces with their
+// names (`person-key:<presence key>`), then `+n` for the rest.
+fn reaction_lines(groups: &[ReactionGroup], marks: Option<Marks>, m: &Metrics) -> Vec<TermLine> {
+    if groups.is_empty() {
+        return Vec::new();
+    }
+    let self_key = marks.and_then(|marks| marks.self_key);
+    let mut text = Inked::default();
+    for (i, group) in groups.iter().enumerate() {
+        if i > 0 {
+            text.push(REACTION_GAP, None, false);
+        }
+        let (glyph, tone) = reaction_glyph(&group.emoji, group.mine);
+        text.push(glyph, Some(Ink::Tone(tone)), false);
+        for person in group.people.iter().take(crate::vm::reactions::REACTION_FACES) {
+            let name = if Some(person.key.as_str()) == self_key { crate::speakers::YOU } else { person.name.as_str() };
+            text.face(name, person.hue.rem_euclid(360.0) as u16 % 360, format!("person-key:{}", person.key));
+        }
+        let more = group.people.len().saturating_sub(crate::vm::reactions::REACTION_FACES);
+        if more > 0 {
+            text.push(&format!(" +{more}"), Some(Ink::Tone(Tone::Faint)), false);
+        }
+    }
+    inked_body(&text, m, &Wrap { tone: Tone::Dim, ..Wrap::default() }, Role::Footer)
 }
 
 pub fn plan_block(block: &Block, m: &Metrics, x: &TerminalExpansion, in_open: bool, frame: Option<&str>) -> Vec<TermLine> {

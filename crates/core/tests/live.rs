@@ -1314,3 +1314,30 @@ fn a_history_attach_takes_the_marks_of_the_conversation_it_asked_for() {
         assert!(!host.live.reactions_allowed());
     }
 }
+
+#[test]
+fn marks_plan_a_footer_line_of_glyphs_and_faces_under_their_row() {
+    let mut host = reacting_host(true);
+    let lines = host.live.view().plan(0).len();
+    let three = &["dan", "me", "ada", "bo"];
+    host.frame(reactions_frame(2, three), 2.0);
+    assert!(host.changed().transcript, "a reaction-only frame plans the row again");
+    let plan = host.live.view().plan(0);
+    assert_eq!(plan.len(), lines + 1);
+    let footer = plan.last().unwrap();
+    assert_eq!(footer.tail.role, Role::Footer);
+    assert_eq!(footer.text, "♥  dan  You  ada +1", "mine fills the glyph, the reader is You, three faces then the rest");
+    let faces: Vec<String> = footer
+        .tail
+        .inks
+        .iter()
+        .filter_map(|run| match &run.ink {
+            wd_native::planner::Ink::Face { face, .. } => Some(face.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(faces, ["person-key:dan", "person-key:me", "person-key:ada"]);
+    host.frame(reactions_frame(3, &[]), 3.0);
+    assert!(host.changed().transcript);
+    assert_eq!(host.live.view().plan(0).len(), lines);
+}
