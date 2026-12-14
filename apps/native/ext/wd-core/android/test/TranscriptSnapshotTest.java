@@ -66,14 +66,17 @@ public final class TranscriptSnapshotTest {
         ByteBuffer bytes = snapshot().putInt(0).putInt(1).putInt(1);
         bytes.putLong(0);
         string(bytes, "");
-        byte[] text = "👍  Ana".getBytes(StandardCharsets.UTF_8);
+        byte[] text = "☺  Ana".getBytes(StandardCharsets.UTF_8);
         bytes.putInt(text.length).put(text).putShort((short) 0);
         bytes.putInt(0xffff0002);
         string(bytes, "");
-        bytes.putShort((short) 1).putInt(6).putInt(3).put((byte) 3).putShort((short) 58);
+        bytes.putShort((short) 2).putInt(0).putInt(3).put((byte) 1).putShort((short) 8);
+        bytes.putInt(5).putInt(3).put((byte) 3).putShort((short) 58);
         string(bytes, "person-key:ana");
         Line footer = new Lines(new TranscriptSnapshot(bytes.array())).at(0)[0];
-        TranscriptSnapshot.Ink ink = footer.inks[0];
+        assert footer.inks[0].glyph.equals("☺\uFE0E");
+        TranscriptSnapshot.Ink ink = footer.inks[1];
+        assert ink.glyph == null;
         assert footer.role == 2 && footer.text.substring(ink.start, ink.end).equals("Ana");
         assert ink.face.equals("person-key:ana");
     }

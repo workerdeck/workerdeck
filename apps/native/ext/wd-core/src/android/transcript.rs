@@ -91,6 +91,24 @@ extern "system" fn press(_: JNIEnv, _: JClass, handle: jint, row: jint, line: ji
     session::press(handle as u32, row as u32, line as u32);
 }
 
+extern "system" fn menu(mut env: JNIEnv, _: JClass, handle: jint, id: jlong, token: jlong, row: jint, key: JString) {
+    if let Ok(key) = env.get_string(&key) {
+        session::menu(handle as u32, id as u64, token as u64, row as u32, key.into());
+    }
+}
+
+extern "system" fn react(mut env: JNIEnv, _: JClass, handle: jint, epoch: jlong, kind: JString, id: JString, emoji: JString) {
+    if let (Ok(kind), Ok(id), Ok(emoji)) = (env.get_string(&kind), env.get_string(&id), env.get_string(&emoji)) {
+        session::react(handle as u32, epoch as u64, kind.into(), id.into(), emoji.into());
+    }
+}
+
+extern "system" fn background(mut env: JNIEnv, _: JClass, handle: jint, epoch: jlong, call_id: JString) {
+    if let Ok(call_id) = env.get_string(&call_id) {
+        session::background(handle as u32, epoch as u64, call_id.into());
+    }
+}
+
 extern "system" fn image(
     mut env: JNIEnv,
     _: JClass,
@@ -127,6 +145,10 @@ impl Sink {
 }
 
 impl session::Sink for Sink {
+    fn menu(&self, bytes: &[u8]) {
+        self.send("menu", bytes);
+    }
+
     fn rail(&self, bytes: &[u8]) {
         self.send("rail", bytes);
     }
@@ -231,6 +253,13 @@ pub(super) fn create(context: ComponentContext) -> Box<dyn NativeComponent> {
             NativeMethod { name: "railHit".into(), sig: "(IJJDDDD)V".into(), fn_ptr: rail_hit as *mut c_void },
             NativeMethod { name: "railBand".into(), sig: "(DDD)J".into(), fn_ptr: rail_band as *mut c_void },
             NativeMethod { name: "scrubOffset".into(), sig: "(DDD)D".into(), fn_ptr: scrub_offset as *mut c_void },
+            NativeMethod { name: "menu".into(), sig: "(IJJILjava/lang/String;)V".into(), fn_ptr: menu as *mut c_void },
+            NativeMethod {
+                name: "react".into(),
+                sig: "(IJLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V".into(),
+                fn_ptr: react as *mut c_void,
+            },
+            NativeMethod { name: "background".into(), sig: "(IJLjava/lang/String;)V".into(), fn_ptr: background as *mut c_void },
             NativeMethod { name: "pin".into(), sig: "(II)V".into(), fn_ptr: pin as *mut c_void },
             NativeMethod { name: "press".into(), sig: "(III)V".into(), fn_ptr: press as *mut c_void },
             NativeMethod {

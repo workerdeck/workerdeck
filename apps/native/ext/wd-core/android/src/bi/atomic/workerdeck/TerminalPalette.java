@@ -6,13 +6,15 @@ import org.json.JSONObject;
 
 final class TerminalPalette {
     final int[] tones, bands;
+    private final String[] toneNames;
     private final int[][] identities = new int[3][360];
     private final boolean dark;
     private int userBand = -1;
-    final int mark, faint, open, press, background, dim;
+    final int mark, faint, open, press, background, dim, popover, border;
 
     TerminalPalette(JSONObject vars, String[] names, String[] fills, boolean dark) throws JSONException {
         this.dark = dark;
+        toneNames = names;
         tones = new int[names.length];
         bands = new int[fills.length];
         for (int i = 0; i < names.length; i++) {
@@ -34,11 +36,20 @@ final class TerminalPalette {
             }
         }
         background = Color.parseColor(vars.getString("background"));
+        popover = Color.parseColor(vars.getString("popover"));
+        border = Color.parseColor(vars.getString("border"));
         mark = Color.parseColor(vars.getString("term-mark"));
         faint = Color.parseColor(vars.getString("term-faint"));
         dim = Color.parseColor(vars.getString("term-dim"));
         open = rgba(vars.getString("term-open-wash"));
         press = rgba(vars.getString("term-row-hover"));
+    }
+
+    int tone(String name) {
+        for (int i = 0; i < toneNames.length; i++) {
+            if (toneNames[i].equals(name)) { return tones[i]; }
+        }
+        return dim;
     }
 
     private int identity(int hue, int role) {

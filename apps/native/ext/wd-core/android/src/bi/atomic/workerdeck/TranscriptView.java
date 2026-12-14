@@ -15,6 +15,7 @@ import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.widget.OverScroller;
 import android.view.inputmethod.InputMethodManager;
+import java.nio.charset.StandardCharsets;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -37,6 +38,9 @@ public final class TranscriptView extends View {
     private static native double scrubOffset(double fraction, double total, double height);
     private static native void pin(int handle, int row);
     private static native void press(int handle, int row, int index);
+    private static native void menu(int handle, long id, long token, int row, String key);
+    static native void react(int handle, long epoch, String kind, String id, String emoji);
+    static native void background(int handle, long epoch, String callId);
     static native void image(int handle, Object request, String tool, long seq, long part, String path);
     private static native void metrics(int handle, double cell, double line, double width, double fontSize);
     private static native void visible(int handle, int first, int last);
@@ -56,6 +60,7 @@ public final class TranscriptView extends View {
     private final SpeakerTiles tiles;
     private TerminalPalette colors;
     private final GestureDetector gestures;
+    private final TranscriptMenu rowMenu;
     private final OverScroller scroller;
     private final ViewTreeObserver.OnGlobalLayoutListener keyboardLayout = this::measureKeyboard;
     private final Rect visibleFrame = new Rect();
@@ -90,10 +95,11 @@ public final class TranscriptView extends View {
         baseline = (line - paint.ascent() - paint.descent()) / 2;
         scroller = new OverScroller(context);
         gestures = new GestureDetector(context, new Gestures());
-        gestures.setIsLongpressEnabled(false);
+        rowMenu = new TranscriptMenu(this, density);
     }
 
     public Object bind(int session, long id) {
+        rowMenu.reset();
         binding = id;
         scrubber = new ScrubberRail(density);
         railHeight = 0;
@@ -154,6 +160,15 @@ public final class TranscriptView extends View {
             });
         }
 
+        public void menu(byte[] bytes) {
+            try {
+                JSONObject payload = new JSONObject(new String(bytes, StandardCharsets.UTF_8));
+                main.post(() -> {
+                    if (sink == this && isAttachedToWindow()) { rowMenu.show(handle, colors, payload); }
+                });
+            } catch (JSONException ignored) {}
+        }
+
         public void faces() {
             main.post(() -> {
                 if (sink == this) { invalidate(); }
@@ -190,6 +205,7 @@ public final class TranscriptView extends View {
         lines = window;
         if (pair != null) {
             if (!pinned && layout != null) { offset = pair.anchor(layout, offset); }
+            rowMenu.reshaped(pair);
             layout = pair;
             sticky = requested = -1;
             prompt = null;
@@ -221,6 +237,7 @@ public final class TranscriptView extends View {
     }
 
     @Override protected void onDetachedFromWindow() {
+        rowMenu.reset();
         getViewTreeObserver().removeOnGlobalLayoutListener(keyboardLayout);
         super.onDetachedFromWindow();
     }
@@ -272,12 +289,35 @@ public final class TranscriptView extends View {
     private final class Gestures extends GestureDetector.SimpleOnGestureListener {
         private int start;
         private boolean moving;
+        private Sink pressedSink;
+        private String pressedKey;
+
+        private int hit(float y) {
+            if (first < 0 || y < 0 || y >= viewport() || (sticky >= 0 && y < stripBottom)) { return -1; }
+            int point = offset + (int) y;
+            return point < layout.offsets[layout.keys.length] ? layout.row(point) : -1;
+        }
 
         @Override public boolean onDown(MotionEvent e) {
             start = offset;
+            pressedSink = sink;
+            int row = hit(e.getY());
+            pressedKey = row < 0 ? null : layout.keys[row];
             moving = !scroller.isFinished();
             scroller.forceFinished(true);
             return true;
+        }
+
+        @Override public void onLongPress(MotionEvent event) {
+            if (moving || offset != start || sink != pressedSink || !isAttachedToWindow()) { return; }
+            int row = hit(event.getY());
+            if (row < 0 || !layout.keys[row].equals(pressedKey)) { return; }
+            int y = offset + (int) event.getY();
+            Line[] plan = lines.at(row);
+            if (plan == null || plan.length == 0) { return; }
+            int index = Math.max(0, Math.min(plan.length - 1, (y - contentTop(row)) / line));
+            long token = rowMenu.ask(row, pressedKey, index, event.getX(), event.getY());
+            menu(handle, binding, token, row, pressedKey);
         }
 
         @Override public boolean onSingleTapUp(MotionEvent event) {
@@ -287,9 +327,9 @@ public final class TranscriptView extends View {
                 jump(contentTop(sticky));
                 return true;
             }
+            int row = hit(event.getY());
+            if (row < 0) { return true; }
             int y = offset + (int) event.getY();
-            if (y >= layout.offsets[layout.keys.length]) { return true; }
-            int row = layout.row(y);
             Line[] plan = lines.at(row);
             int index = Math.max(0, (y - contentTop(row)) / line);
             if (plan != null && index < plan.length && plan[index].has(32)) { press(handle, row, index); }
@@ -366,6 +406,7 @@ public final class TranscriptView extends View {
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) { rowMenu.reset(); }
         if (railTouch(event)) { return true; }
         gestures.onTouchEvent(event);
         if (event.getActionMasked() == MotionEvent.ACTION_UP && pinned && scroller.isFinished()) {
@@ -380,6 +421,11 @@ public final class TranscriptView extends View {
             if (pinned && scroller.isFinished()) { position(bottom()); }
             postInvalidateOnAnimation();
         }
+    }
+
+    Line[] selectionLines(int row, String key) {
+        if (layout == null || row >= layout.keys.length || !layout.keys[row].equals(key)) { return null; }
+        return lines.at(row);
     }
 
     private int contentTop(int row) {
@@ -522,6 +568,7 @@ public final class TranscriptView extends View {
         if (from > 0) { x += cell; }
         while (from < item.text.length()) {
             int end = item.text.length(), intent = 0, tone = colors.tones[item.tone];
+            String glyph = null;
             while (style < item.runs.length && item.runs[style + 1] <= from) { style += 3; }
             if (style < item.runs.length) {
                 if (item.runs[style] > from) { end = item.runs[style]; }
@@ -537,13 +584,15 @@ public final class TranscriptView extends View {
                 else {
                     end = Math.min(end, ink.end);
                     tone = ink.kind == 1 ? colors.tones[ink.value] : colors.name(ink.value);
+                    glyph = ink.glyph;
                     if (ink.start == from && !ink.face.isEmpty()) {
                         tiles.draw(canvas, colors, ink.face, item.text, from, ink.end, ink.value, x - cell, center, true, read);
                     }
                 }
             }
             paint.setColor(faded(tone, read));
-            segment(canvas, item, from, end, intent, x, base);
+            if (glyph != null) { canvas.drawText(glyph, x, base, paint); }
+            else { segment(canvas, item, from, end, intent, x, base); }
             if (end < item.text.length()) { x += columns(item.text, from, end) * cell; }
             from = end;
         }

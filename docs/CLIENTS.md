@@ -1748,6 +1748,10 @@ far:
   the safe area came out one home indicator short with the keyboard up. A tap on the transcript ends editing; a drag
   takes the keyboard down (`keyboardDismissMode = .interactive`). The top scroll edge effect is off (iOS 26), so rows
   do not fade under the pinned prompt.
+- A row long press asks the worker for a menu by binding, token, row and key. Android's `TranscriptMenu` checks the token
+  and row key before opening the popup. The four picks use the row's last target. Each chip carries its own earlier
+  target. The worker checks the menu epoch on a reaction or background action and reads the current reaction state
+  when toggling. Copy uses the core's text. Select Text opens the planned lines in a selectable dialog because the transcript draws on a Canvas.
 - Transcript pictures load per box as rows mount: Swift calls `wd_transcript_image(handle, request, …)`, the worker
   resolves the tool-result or host path, nsh `fetch` brings the bytes with the gateway's key (a `/fs/read` answer is
   decoded through `host_image_base64`), and `wd_transcript_image_done` hands them to a shared `NSCache` on main. The

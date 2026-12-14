@@ -217,15 +217,16 @@ final class TranscriptSnapshot {
 
     static final class Ink {
         final int start, end, kind, value;
-        final String face;
+        final String face, glyph;
 
-        Ink(TranscriptSnapshot data, Offsets offsets) {
+        Ink(TranscriptSnapshot data, Offsets offsets, int role, String text) {
             int from = data.buffer.getInt();
             start = offsets.at(from);
             end = offsets.at(from + data.buffer.getInt());
             kind = data.u8();
             value = data.u16();
             face = kind == 3 ? data.string() : "";
+            glyph = role == 2 && kind == 1 && end == start + 1 && text.charAt(start) > 127 ? text.charAt(start) + "\uFE0E" : null;
         }
     }
 
@@ -266,7 +267,7 @@ final class TranscriptSnapshot {
             face = data.string();
             int count = data.bounded(data.u16(), 11);
             inks = count == 0 ? NO_INK : new Ink[count];
-            for (int i = 0; i < count; i++) { inks[i] = new Ink(data, offsets); }
+            for (int i = 0; i < count; i++) { inks[i] = new Ink(data, offsets, role, text); }
         }
 
         static int firstBody(Line[] lines) {

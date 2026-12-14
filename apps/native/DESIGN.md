@@ -119,9 +119,8 @@ trailing, native UIMenus); elsewhere the drawn `Menu`s. Search floats at the bot
 
 ## Motion inventory: Session screen
 
-The transcript is the native renderer (`wd.transcript`: the iOS Swift `UICollectionView` renderer; Android's Canvas View
-comes in step (e) and shows an empty state until then). Its motion is the renderer's own, carried over unchanged. It
-fills the page under the status line and runs under the dock (prompt card and composer), which floats over its bottom:
+The transcript is the native renderer (`wd.transcript` uses a Swift `UICollectionView` on iOS and a Canvas View on Android).
+It fills the page under the status line and runs under the dock (prompt card and composer), which floats over its bottom:
 the `inset` prop tells it how much the dock and the keyboard cover.
 
 | Change | Motion | Reduced motion |
@@ -133,6 +132,7 @@ the `inset` prop tells it how much the dock and the keyboard cover.
 | Status line dot | Green live, amber connecting, red offline; it pulses (`animate-pulse`) while connecting and while a turn runs | Still |
 | A ring pressed, or Context, Usage, Session info picked in More | The bottom `Sheet` slides up (`src/pages/Meters.tsx`): bars at their share, a plan window's pace marker over its bar; the ring dims while pressed | Sheet's |
 | Status line text, rings, cost | Values swap in place, no motion; a ring's arc redraws at its new share | Same |
+| Android row long press | A haptic accompanies the reaction and action popup. Select Text opens a native dialog with the pressed line selected | Platform defaults |
 | New rows while pinned to the bottom | The renderer keeps the tail in view, no animation: the bottom is the scroll position | Same |
 | New rows while scrolled up | None: the row under the top edge holds still (anchored by key) | Same |
 | Replay of a long log | A thin progress bar under the status line fills with the replay, then goes without a fade | Same |
