@@ -1,0 +1,77 @@
+[
+  {
+    "you": null,
+    "recapAt": null,
+    "rows": [
+      {
+        "key": "user:u-24",
+        "speaker": "person:",
+        "peerSend": false,
+        "face": "person:",
+        "heading": {
+          "label": "You",
+          "to": null
+        },
+        "band": 128
+      },
+      {
+        "key": "compaction:cmp-1",
+        "speaker": "self",
+        "peerSend": false,
+        "face": "self",
+        "heading": {
+          "label": "Agent",
+          "to": null
+        },
+        "band": null
+      },
+      {
+        "key": "assistant_text:a-25-0",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      }
+    ]
+  },
+  {
+    "you": {
+      "name": "Ana",
+      "login": "ana@example.com"
+    },
+    "recapAt": null,
+    "rows": [
+      {
+        "key": "user:u-24",
+        "speaker": "person:ana@example.com",
+        "peerSend": false,
+        "face": "person:ana@example.com",
+        "heading": {
+          "label": "You",
+          "to": null
+        },
+        "band": 58
+      },
+      {
+        "key": "compaction:cmp-1",
+        "speaker": "self",
+        "peerSend": false,
+        "face": "self",
+        "heading": {
+          "label": "Agent",
+          "to": null
+        },
+        "band": null
+      },
+      {
+        "key": "assistant_text:a-25-0",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      }
+    ]
+  }
+]

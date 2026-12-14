@@ -1,0 +1,77 @@
+[
+  {
+    "you": null,
+    "recapAt": null,
+    "rows": [
+      {
+        "key": "user:u-5",
+        "speaker": "person:",
+        "peerSend": false,
+        "face": "person:",
+        "heading": {
+          "label": "You",
+          "to": null
+        },
+        "band": 128
+      },
+      {
+        "key": "assistant_text:streaming",
+        "speaker": "self",
+        "peerSend": false,
+        "face": "self",
+        "heading": {
+          "label": "Agent",
+          "to": null
+        },
+        "band": null
+      },
+      {
+        "key": "thinking:streaming-thinking",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      }
+    ]
+  },
+  {
+    "you": {
+      "name": "Ana",
+      "login": "ana@example.com"
+    },
+    "recapAt": null,
+    "rows": [
+      {
+        "key": "user:u-5",
+        "speaker": "person:ana@example.com",
+        "peerSend": false,
+        "face": "person:ana@example.com",
+        "heading": {
+          "label": "You",
+          "to": null
+        },
+        "band": 58
+      },
+      {
+        "key": "assistant_text:streaming",
+        "speaker": "self",
+        "peerSend": false,
+        "face": "self",
+        "heading": {
+          "label": "Agent",
+          "to": null
+        },
+        "band": null
+      },
+      {
+        "key": "thinking:streaming-thinking",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      }
+    ]
+  }
+]
