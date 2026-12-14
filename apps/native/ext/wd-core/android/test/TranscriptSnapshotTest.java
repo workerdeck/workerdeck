@@ -62,7 +62,24 @@ public final class TranscriptSnapshotTest {
         invalidCount(() -> new RailHit(new TranscriptSnapshot(snapshot().putLong(1).putInt(0).putInt(0xffff0000).array())));
     }
 
+    private static void reactionPortrait() {
+        ByteBuffer bytes = snapshot().putInt(0).putInt(1).putInt(1);
+        bytes.putLong(0);
+        string(bytes, "");
+        byte[] text = "👍  Ana".getBytes(StandardCharsets.UTF_8);
+        bytes.putInt(text.length).put(text).putShort((short) 0);
+        bytes.putInt(0xffff0002);
+        string(bytes, "");
+        bytes.putShort((short) 1).putInt(6).putInt(3).put((byte) 3).putShort((short) 58);
+        string(bytes, "person-key:ana");
+        Line footer = new Lines(new TranscriptSnapshot(bytes.array())).at(0)[0];
+        TranscriptSnapshot.Ink ink = footer.inks[0];
+        assert footer.role == 2 && footer.text.substring(ink.start, ink.end).equals("Ana");
+        assert ink.face.equals("person-key:ana");
+    }
+
     public static void main(String[] args) {
+        reactionPortrait();
         scrubber();
         for (int count : new int[]{-1, Integer.MAX_VALUE}) {
             invalidCount(() -> new Layout(new TranscriptSnapshot(snapshot().putInt(count).array()), 1));

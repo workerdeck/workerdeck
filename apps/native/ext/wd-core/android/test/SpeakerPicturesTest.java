@@ -64,7 +64,17 @@ public final class SpeakerPicturesTest {
         assert redraws == 1;
     }
 
+    private static void reactionPortrait() {
+        SpeakerPictures<Byte> pictures = new SpeakerPictures<>(Runnable::run, Runnable::run, () -> 1L,
+            key -> new byte[]{(byte) (key.equals("person-key:ana") ? 2 : 1)}, data -> data[0], () -> {});
+        assert pictures.get("person:ana", 1) == null;
+        assert pictures.get("person-key:ana", 1) == null;
+        assert pictures.get("person-key:ana", 1) == 2;
+        assert pictures.get("person:ana", 1) == 1;
+    }
+
     public static void main(String[] args) {
+        reactionPortrait();
         new SpeakerPicturesTest().reuse();
         new SpeakerPicturesTest().stale();
     }
