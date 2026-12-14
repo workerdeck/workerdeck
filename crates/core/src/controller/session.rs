@@ -53,6 +53,7 @@ pub enum Signal {
     // A prompt the gateway refused before the engine saw it: the text is the sender's to resubmit.
     Undelivered(Undelivered),
     Presence(Option<Box<PresenceFrame>>),
+    Reactions(Box<crate::protocol::ReactionsFrame>),
     Finished,
 }
 
@@ -271,6 +272,11 @@ impl SessionConnection {
             Frame::ShellAttached(attached) => self.signals.push(Signal::ShellAttached(attached)),
             Frame::ShellOutput { shell_id, data } => self.signals.push(Signal::ShellOutput { shell_id, data }),
             Frame::ShellDetached { shell_id, reason } => self.signals.push(Signal::ShellDetached { shell_id, reason }),
+            Frame::Reactions(frame) => {
+                if Some(frame.conversation) == self.conversation {
+                    self.signals.push(Signal::Reactions(frame));
+                }
+            }
             Frame::Presence(frame) => {
                 if self.presence_key.is_some() && Some(frame.conversation) == self.conversation {
                     if frame.ended {

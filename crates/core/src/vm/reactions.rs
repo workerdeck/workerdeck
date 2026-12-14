@@ -1,0 +1,161 @@
+// Reactions under a transcript row, as master's `protocol/src/reactions.ts` and `presence-view.ts` (`reactionGroups`,
+// `rowReactionTargets`): a person marks a user message, an assistant text block or a top-level tool call with one of
+// four emoji. Claude and provider sessions only; the gateway says so in `attached.presence.reactions`.
+use crate::protocol::{Reaction, ReactionsFrame};
+use crate::rest::Person;
+use crate::rows::{Block, Row};
+use crate::transcript::Item;
+use serde::Serialize;
+use std::collections::HashMap;
+
+pub const REACTION_EMOJI: [&str; 4] = ["heart", "thumbs_up", "laugh", "celebrate"];
+pub const REACTION_ID_MAX: usize = 256;
+pub const REACTION_FACES: usize = 3;
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
+pub struct ReactionTarget {
+    pub kind: &'static str,
+    pub id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ReactionGroup {
+    pub emoji: String,
+    pub people: Vec<Person>,
+    pub mine: bool,
+}
+
+pub fn valid_reaction_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= REACTION_ID_MAX
+}
+
+// The reducer's stand-in ids (`user-<seq>`, `text-<seq>`) name no message the gateway knows.
+fn fallback(prefix: &str, id: &str) -> bool {
+    id.strip_prefix(prefix).is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
+}
+
+pub fn item_target(item: &Item) -> Option<ReactionTarget> {
+    let (kind, id) = match item {
+        Item::User { id, parent_tool_use_id: None, .. } if !fallback("user-", id) => ("user", id.to_string()),
+        Item::AssistantText { id, streaming: false, parent_tool_use_id: None, .. } if !fallback("text-", id) => {
+            ("assistant_text", id.to_string())
+        }
+        Item::ToolCall(call) if call.parent_tool_use_id.is_none() => ("tool_call", call.id.to_string()),
+        _ => return None,
+    };
+    valid_reaction_id(&id).then_some(ReactionTarget { kind, id })
+}
+
+pub fn row_targets(row: &Row) -> Vec<ReactionTarget> {
+    match row {
+        Row::Block(Block::Item(leaf)) => item_target(&leaf.item).into_iter().collect(),
+        Row::Block(Block::Run(leaf)) => leaf.run.iter().filter_map(|call| item_target(&Item::ToolCall(call.clone()))).collect(),
+        Row::Block(Block::Task(leaf)) => item_target(&Item::ToolCall(leaf.task.clone())).into_iter().collect(),
+        Row::Recap { .. } | Row::Brief { .. } => Vec::new(),
+    }
+}
+
+pub fn reaction_groups(marks: &[Reaction], self_key: Option<&str>) -> Vec<ReactionGroup> {
+    REACTION_EMOJI
+        .iter()
+        .filter_map(|emoji| {
+            let people: Vec<Person> = marks.iter().filter(|mark| mark.emoji == *emoji).map(|mark| mark.by.clone()).collect();
+            let mine = self_key.is_some_and(|key| people.iter().any(|person| person.key == key));
+            (!people.is_empty()).then(|| ReactionGroup { emoji: (*emoji).to_owned(), people, mine })
+        })
+        .collect()
+}
+
+// The marks of the conversation on screen, by target; a frame of another conversation or an older revision is ignored.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Reactions {
+    conversation: Option<i64>,
+    revision: i64,
+    index: HashMap<(String, String), Vec<Reaction>>,
+}
+
+impl Reactions {
+    // True when what shows changed.
+    pub fn apply(&mut self, frame: &ReactionsFrame) -> bool {
+        if self.conversation == Some(frame.conversation) && frame.revision <= self.revision {
+            return false;
+        }
+        let mut index: HashMap<(String, String), Vec<Reaction>> = HashMap::new();
+        for mark in &frame.items {
+            index.entry((mark.kind.clone(), mark.id.clone())).or_default().push(mark.clone());
+        }
+        let changed = index != self.index;
+        *self = Reactions { conversation: Some(frame.conversation), revision: frame.revision, index };
+        changed
+    }
+
+    pub fn clear(&mut self) -> bool {
+        let had = !self.index.is_empty();
+        *self = Reactions::default();
+        had
+    }
+
+    pub fn marks(&self, target: &ReactionTarget) -> &[Reaction] {
+        self.index.get(&(target.kind.to_owned(), target.id.clone())).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.index.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rows::ItemBlock;
+
+    fn person(key: &str) -> Person {
+        Person { key: key.into(), name: key.to_uppercase(), hue: 30.0, picture: None }
+    }
+
+    fn mark(kind: &str, id: &str, emoji: &str, by: &str) -> Reaction {
+        Reaction { kind: kind.into(), id: id.into(), emoji: emoji.into(), by: person(by) }
+    }
+
+    fn row(item: Item) -> Row {
+        Row::Block(Block::Item(ItemBlock { key: "k".into(), item, index: 0 }))
+    }
+
+    fn user(id: &str, parent: Option<&str>) -> Item {
+        Item::User { id: id.into(), text: "hi".into(), parent_tool_use_id: parent.map(Into::into), attachments: None, origin: None, author: None }
+    }
+
+    #[test]
+    fn only_settled_top_level_messages_with_real_ids_take_reactions() {
+        assert_eq!(row_targets(&row(user("u1", None))), vec![ReactionTarget { kind: "user", id: "u1".into() }]);
+        assert!(row_targets(&row(user("user-12", None))).is_empty());
+        assert_eq!(row_targets(&row(user("user-x", None))).len(), 1);
+        assert!(row_targets(&row(user("u1", Some("t")))).is_empty());
+        let text = |id: &str, streaming| Item::AssistantText { id: id.into(), text: "t".into(), streaming, parent_tool_use_id: None };
+        assert_eq!(row_targets(&row(text("m-0", false))), vec![ReactionTarget { kind: "assistant_text", id: "m-0".into() }]);
+        assert!(row_targets(&row(text("m-0", true))).is_empty());
+        assert!(row_targets(&row(text("text-4", false))).is_empty());
+        assert!(row_targets(&row(user(&"x".repeat(REACTION_ID_MAX + 1), None))).is_empty());
+    }
+
+    #[test]
+    fn groups_follow_the_emoji_order_and_say_which_are_mine() {
+        let marks = [mark("user", "u", "laugh", "bo"), mark("user", "u", "heart", "ada"), mark("user", "u", "laugh", "me")];
+        let groups = reaction_groups(&marks, Some("me"));
+        assert_eq!(groups.iter().map(|g| (g.emoji.as_str(), g.people.len(), g.mine)).collect::<Vec<_>>(), [("heart", 1, false), ("laugh", 2, true)]);
+        assert!(reaction_groups(&[], Some("me")).is_empty());
+    }
+
+    #[test]
+    fn a_frame_replaces_the_marks_unless_it_is_older() {
+        let mut reactions = Reactions::default();
+        let frame = |revision, items| ReactionsFrame { conversation: 2, revision, items };
+        assert!(reactions.apply(&frame(3, vec![mark("user", "u", "heart", "ada")])));
+        let target = ReactionTarget { kind: "user", id: "u".into() };
+        assert_eq!(reactions.marks(&target).len(), 1);
+        assert!(!reactions.apply(&frame(2, vec![])), "an older revision is late");
+        assert!(reactions.apply(&frame(4, vec![])));
+        assert!(reactions.marks(&target).is_empty());
+        assert!(!reactions.apply(&ReactionsFrame { conversation: 3, revision: 1, items: vec![] }), "nothing shows either way");
+    }
+}

@@ -151,6 +151,7 @@ fn label(signal: &Signal) -> String {
         Signal::ShellDetached { shell_id, reason } => format!("shell_detached {shell_id} {reason}"),
         Signal::Undelivered(prompt) => format!("undelivered {} {}", prompt.text, prompt.uncertain),
         Signal::Presence(frame) => format!("presence {}", frame.as_ref().map_or(0, |frame| frame.viewers.len())),
+        Signal::Reactions(frame) => format!("reactions {} {}", frame.revision, frame.items.len()),
         Signal::Finished => "finished".into(),
     }
 }

@@ -18,6 +18,7 @@ pub enum Frame {
     ShellDetached { shell_id: String, reason: String },
     Ack(Ack),
     Presence(Box<PresenceFrame>),
+    Reactions(Box<ReactionsFrame>),
     Unknown,
 }
 
@@ -78,6 +79,25 @@ pub struct AttachedFrame {
     pub you: Option<Value>,
     #[serde(default)]
     pub presence: Option<AttachedPresence>,
+    #[serde(default)]
+    pub reactions: Option<ReactionsFrame>,
+}
+
+// One person's mark on a target (`kind`: `user`, `assistant_text`, `tool_call`; `emoji` one of `REACTION_EMOJI`).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Reaction {
+    pub kind: String,
+    pub id: String,
+    pub emoji: String,
+    pub by: Person,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct ReactionsFrame {
+    pub conversation: i64,
+    pub revision: i64,
+    #[serde(default)]
+    pub items: Vec<Reaction>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -629,6 +649,7 @@ fn decode_cold_frame(ty: &str, line: &[u8]) -> Option<Frame> {
         "protocol_error" => Frame::ProtocolError(serde_json::from_slice::<RawProtocolError>(line).ok()?.message),
         "ack" => Frame::Ack(serde_json::from_slice(line).ok()?),
         "presence" => Frame::Presence(Box::new(serde_json::from_slice(line).ok()?)),
+        "reactions" => Frame::Reactions(Box::new(serde_json::from_slice(line).ok()?)),
         "shell_attached" => Frame::ShellAttached(Box::new(serde_json::from_slice(line).ok()?)),
         "shell_detached" => {
             let raw: RawShellDetached = serde_json::from_slice(line).ok()?;

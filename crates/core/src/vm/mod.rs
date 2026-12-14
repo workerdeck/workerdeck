@@ -25,6 +25,7 @@ pub mod pickers;
 pub mod presence;
 pub mod pricing;
 pub mod prompt;
+pub mod reactions;
 pub mod recap;
 pub mod session_chrome;
 pub mod session_cost;

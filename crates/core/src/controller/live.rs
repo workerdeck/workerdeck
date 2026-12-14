@@ -10,6 +10,7 @@ use crate::planner::{Metrics, SubagentStripLine, TermLine, prompt_markdown, suba
 use crate::protocol::{AttachedFrame, Body, Event};
 use crate::rest::{ModelOption, PermissionMode, SessionInfo, ShellInfo, encode_component, shell_record, tool_result_text};
 use crate::row_menu::{RowMenu, row_menu};
+use crate::vm::reactions::{ReactionGroup, ReactionTarget, Reactions, reaction_groups, row_targets};
 use crate::rows::{subagent_items, subagent_task, tool_call_item_index};
 use crate::scrubber::{Cluster, Peek};
 use crate::transcript::{
@@ -173,6 +174,7 @@ pub struct LiveSession {
     published_presence: Option<LiveBarPresence>,
     published_picture_version: Option<i64>,
     room: Room,
+    reactions: Reactions,
     publisher: Publisher,
     focused: bool,
     draft: DraftTracker,
@@ -229,6 +231,7 @@ impl LiveSession {
             published_presence: None,
             published_picture_version: None,
             room: Room::default(),
+            reactions: Reactions::default(),
             publisher: Publisher::default(),
             focused: false,
             draft: DraftTracker::default(),
@@ -749,6 +752,21 @@ impl LiveSession {
         self.conn.presence_key()
     }
 
+    // Whether this client may react here: a Claude or provider session whose gateway knows who this client is.
+    pub fn reactions_allowed(&self) -> bool {
+        self.conn.presence_key().is_some() && self.attached.as_ref().and_then(|a| a.presence.as_ref()).is_some_and(|p| p.reactions)
+    }
+
+    // A row's targets and their groups, the last target the one a new reaction lands on (master's `RowReactions`).
+    pub fn row_reactions(&self, row: usize) -> Vec<(ReactionTarget, Vec<ReactionGroup>)> {
+        let Some(row) = self.view.row(row) else { return Vec::new() };
+        let self_key = self.conn.presence_key();
+        row_targets(row).into_iter().map(|target| {
+            let groups = reaction_groups(self.reactions.marks(&target), self_key);
+            (target, groups)
+        }).collect()
+    }
+
     pub fn picture_version(&self) -> Option<i64> {
         self.room.picture_version()
     }
@@ -993,6 +1011,11 @@ impl LiveSession {
             }
             Signal::Event(event) => self.event(event),
             Signal::Presence(frame) => self.room.set(frame.map(|frame| *frame), self.now),
+            Signal::Reactions(frame) => {
+                if self.reactions.apply(&frame) {
+                    self.dirty = true;
+                }
+            }
             Signal::ConnectionChange(open) => {
                 if !open {
                     self.room.set(None, self.now);
@@ -1105,6 +1128,10 @@ impl LiveSession {
             self.request(Pending::Catalog(profile));
         }
         self.activity = frame.session.activity.clone();
+        self.reactions.clear();
+        if let Some(reactions) = &frame.reactions {
+            self.reactions.apply(reactions);
+        }
         self.attached = Some(frame);
     }
 
