@@ -22,6 +22,7 @@ import {
   GlassButton,
   Spinner,
   Submenu,
+  ViewerFaces,
 } from '../ui'
 import { wash } from '../ui/motion'
 import { AgentMenu } from './AgentMenu'
@@ -217,6 +218,9 @@ function Card(props: { card: SessionCard; first: boolean; last: boolean }) {
                 )}
               </If>
               <Chips card={props.card} />
+              <If when={!props.card.remoteStatus}>
+                <ViewerFaces viewers={props.card.viewers} more={props.card.viewersMore} />
+              </If>
               <If when={props.card.pinned}>
                 <Icon name="pin" size="sm" tone="fg-4" />
               </If>

@@ -453,6 +453,29 @@ test('cards carry worktree and temp chips, an approval says so in place of its c
   expect(app.shows('Sonnet-Waiter')).toBe(true)
 })
 
+test("an agent's card shows the other people looking at it, never this app's own person", async () => {
+  const people = [
+    { key: 'me', name: 'Toby', hue: 30 },
+    { key: 'dan', name: 'Dan', hue: 200 },
+    { key: 'eve', name: 'eve', hue: 120 },
+    { key: 'kai', name: 'Kai', hue: 300 },
+  ]
+  const watched = { ...lead, id: 's2', agent: { id: 'W', name: 'Opus-Watched' }, viewers: people, viewerSelfKey: 'me' }
+  const app = await open('./App.tsx', {
+    network: {
+      'GET http://localhost:9999/v1/sessions': { body: { sessions: [watched] } },
+      'GET http://localhost:9999/v1/meta': { body: {} },
+    },
+  })
+  await app.press('role:button[Add gateway]')
+  await app.type('label:Address', 'http://localhost:9999')
+  await app.press('role:button[Save]')
+  await app.waitFor('label:Dan, eve and 1 more here')
+  expect(app.shows('label:Toby')).toBe(false)
+  expect(app.shows('E')).toBe(true)
+  expect(app.shows('+1')).toBe(true)
+})
+
 test('a permission reads as the approval card, a lead proposal shows its member and its changes', async () => {
   const app = await gallery()
   await app.press('id:sample-permission')

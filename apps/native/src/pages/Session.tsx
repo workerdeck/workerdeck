@@ -1,4 +1,4 @@
-import { cleanup, colorScheme, nativeComponent, signal, Text, View, type HeaderItem, type JSX } from 'nsh'
+import { cleanup, colorScheme, effect, lifecycle, nativeComponent, signal, Text, View, type HeaderItem, type JSX } from 'nsh'
 import { platform } from 'os'
 import { Session as Core, Sessions, type Meter, type SessionCard, type SessionView } from 'wd-core'
 import { nav } from '../nav'
@@ -115,12 +115,25 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
     (opened) => (gone ? void Core.close(opened) : handle.set(opened)),
     (error: unknown) => failure.set(String(error)),
   )
+  effect(() => {
+    const opened = handle()
+    if (opened !== null) {
+      void Core.setFocused(opened, lifecycle() === 'active')
+    }
+  })
+  effect(() => {
+    const opened = handle()
+    if (opened !== null) {
+      void Core.draftChanged(opened, draft(), false)
+    }
+  })
   cleanup(() => {
     gone = true
     const last = view()
     void Sessions.markRead(props.hostId, props.sessionId, last?.conversation ?? null, last?.items ?? null)
     const opened = handle()
     if (opened !== null) {
+      void Core.draftGone(opened)
       void Core.close(opened)
     }
   })
@@ -337,7 +350,7 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
                   </Each>
                 )}
               </If>
-              <LiveBar live={view()?.live} />
+              <LiveBar live={view()?.live} presence={view()?.presence} />
               <Composer
                 value={draft()}
                 onChange={draft.set}
