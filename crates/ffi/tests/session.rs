@@ -111,3 +111,17 @@ fn agent_proposals_show_the_full_decision_without_an_editable_input() {
     assert_eq!(update.changes[0].after, "Bypass permissions");
     assert!(update.changes[0].unsupervised);
 }
+
+#[test]
+fn the_card_reads_when_the_call_asked_who_you_are_and_a_fresh_context_reset() {
+    let session = Session::new(0, true, "n".into(), Metrics { cell: 8.0, line: 16.0, width: 800.0, font_size: 13.0 }, None, None);
+    session.opened();
+    let attached = r#"{"type":"attached","protocolVersion":1,"replayingFrom":0,"acks":true,"you":{"name":"Dan"},"session":{"id":"s1","status":"awaiting_approval","cwd":"/r","createdAt":1,"lastSeq":0,"pendingPermissionCount":0}}"#;
+    let call = r#"{"type":"event","event":{"type":"assistant_message","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}}]},"parentToolUseId":null,"uuid":"a1","seq":1,"ts":1700}}"#;
+    let ask = r#"{"type":"event","event":{"type":"permission_requested","request":{"id":"r1","toolName":"Bash","toolUseId":"t1","input":{"command":"ls"}},"seq":2,"ts":1800}}"#;
+    session.received_batch(format!("{attached}\n{call}\n{ask}\n"), 0.0);
+    assert_eq!((session.you().as_deref(), session.prompt_asked_at(), session.reset_notice()), (Some("Dan"), Some(1700.0), None));
+    let reset = r#"{"type":"event","event":{"type":"conversation_reset","agentReason":"fresh start","seq":3,"ts":1900}}"#;
+    session.received(reset.into(), 0.0);
+    assert_eq!(session.reset_notice().as_deref(), Some("The agent cleared its context: fresh start"));
+}

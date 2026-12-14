@@ -279,6 +279,12 @@ impl LiveSession {
         self.attached.as_ref().and_then(|frame| frame.pricing_overrides.as_ref())
     }
 
+    // The person the gateway takes this client for, by name.
+    pub fn you(&self) -> Option<String> {
+        let you = self.attached.as_ref()?.you.as_ref()?;
+        you.get("name").and_then(Value::as_str).filter(|name| !name.is_empty()).map(str::to_owned)
+    }
+
     pub fn can_run_shell(&self) -> bool {
         self.attached.as_ref().is_some_and(|frame| frame.shell == Some(true))
     }
@@ -338,6 +344,23 @@ impl LiveSession {
     pub fn prompt(&self) -> Option<Prompt> {
         let pending = &self.state.pending_approvals;
         prompt_for(pending.first()?, pending.len())
+    }
+
+    // When the head prompt's tool call started (epoch ms), for the card's "asked Ns ago".
+    pub fn prompt_asked_at(&self) -> Option<f64> {
+        let id = self.state.pending_approvals.first()?.get("toolUseId")?.as_str()?;
+        match self.state.items.get(tool_call_item_index(&self.state.items, id)?)? {
+            Item::ToolCall(call) => call.ts,
+            _ => None,
+        }
+    }
+
+    // The agent cleared its context and nothing followed yet: the empty state carries the reset line.
+    pub fn reset_notice(&self) -> Option<String> {
+        match self.state.items.as_slice() {
+            [Item::Notice { id, text, .. }] if id.starts_with("reset-") => Some(text.to_string()),
+            _ => None,
+        }
     }
 
     pub fn prompt_plan_lines(&self) -> Vec<TermLine> {

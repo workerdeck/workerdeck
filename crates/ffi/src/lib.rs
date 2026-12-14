@@ -514,6 +514,18 @@ impl Session {
         self.live().prompt().map(Prompt::from)
     }
 
+    pub fn prompt_asked_at(&self) -> Option<f64> {
+        self.live().prompt_asked_at()
+    }
+
+    pub fn reset_notice(&self) -> Option<String> {
+        self.live().reset_notice()
+    }
+
+    pub fn you(&self) -> Option<String> {
+        self.live().you()
+    }
+
     // A plan prompt's markdown, laid out at the session's metrics, in the `transcript_lines` shape (one row).
     pub fn prompt_plan_lines(&self) -> Vec<u8> {
         snapshot::lines_block(&self.live().prompt_plan_lines())

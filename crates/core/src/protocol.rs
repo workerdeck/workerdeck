@@ -42,6 +42,9 @@ pub struct AttachedFrame {
     pub shell: Option<bool>,
     #[serde(default)]
     pub pricing_overrides: Option<Value>,
+    // Who the gateway takes this client for (its serve headers, else its default person); absent when it names nobody.
+    #[serde(default)]
+    pub you: Option<Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
