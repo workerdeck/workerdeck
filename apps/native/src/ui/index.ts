@@ -1,5 +1,6 @@
 export { Badge, type BadgeTone } from './Badge'
 export { Banner, type BannerTone } from './Banner'
+export { Chip } from './Chip'
 export { Button, ButtonRow, IconButton, type ButtonSize, type ButtonVariant } from './Button'
 export { Composer } from './Composer'
 export { Empty } from './Empty'

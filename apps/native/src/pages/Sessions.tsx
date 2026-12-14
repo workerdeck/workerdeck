@@ -1,4 +1,4 @@
-import { colorScheme, computed, List, signal, Text, View, type HeaderItem } from 'nsh'
+import { colorScheme, computed, List, signal, Text, View, type HeaderItem, type JSX } from 'nsh'
 import { Button as BaseButton } from 'nsh/base'
 import { platform } from 'os'
 import { Faces, Sessions as Core, type SessionCard, type SessionGroup } from 'wd-core'
@@ -7,6 +7,7 @@ import { gateways, sessions } from '../store'
 import {
   Banner,
   Button,
+  Chip,
   Empty,
   Face,
   Icon,
@@ -29,22 +30,28 @@ type Edge = { first: boolean; last: boolean }
 type Item =
   | { kind: 'heading'; key: string; group: SessionGroup; spans: boolean }
   | ({ kind: 'card'; key: string; card: SessionCard } & Edge)
-  | { kind: 'folded'; key: string; group: SessionGroup }
+  | ({ kind: 'folded'; key: string; group: SessionGroup } & Edge)
 
+function cards(list: SessionCard[], after: boolean): Item[] {
+  return list.map((card, i): Item => ({ kind: 'card', key: card.key, card, first: i === 0 && !after, last: i === list.length - 1 }))
+}
+
+// A folded heading keeps its summary row and, under it, the agents that still need a person.
 function items(): Item[] {
   const groups = sessions().groups
   const spans = new Set(groups.map((g) => g.hostId)).size > 1
   return groups.flatMap((group): Item[] => [
     { kind: 'heading', key: `h:${group.key}`, group, spans },
     ...(group.collapsed
-      ? [{ kind: 'folded', key: `f:${group.key}`, group } as Item]
-      : group.cards.map(
-          (card, i): Item => ({ kind: 'card', key: card.key, card, first: i === 0, last: i === group.cards.length - 1 }),
-        )),
+      ? [{ kind: 'folded', key: `f:${group.key}`, group, first: true, last: group.folded.length === 0 } as Item, ...cards(group.folded, true)]
+      : cards(group.cards, false)),
   ])
 }
 
 function open(card: SessionCard) {
+  if (!card.actionable) {
+    return
+  }
   Core.markSeen(card.hostId, card.sessionId)
   nav.push({ name: 'session', hostId: card.hostId, sessionId: card.sessionId, title: card.title })
 }
@@ -54,7 +61,16 @@ function quiet(card: SessionCard) {
   return !card.needsYou && card.unseen === 0 && (card.state === 'idle' || card.state === 'ended')
 }
 
+// While the line itself says it waits on you, the reasons and the count give way to it.
 function Trailing(props: { card: SessionCard }) {
+  return (
+    <If when={props.card.detailTone !== 'attention'}>
+      <Counts card={props.card} />
+    </If>
+  )
+}
+
+function Counts(props: { card: SessionCard }) {
   return (
     <If
       when={props.card.reasons.length > 0}
@@ -100,15 +116,72 @@ function Tray(props: { card: SessionCard }) {
   )
 }
 
+const TONES: Record<string, string> = { attention: 'text-warning', working: 'text-fg-3', label: 'text-fg-3' }
+
+// The markers after the model badge, in master's order: worktree, temp, the paired gateway it runs on, an away lead.
+function Chips(props: { card: SessionCard }) {
+  return (
+    <>
+      <If when={props.card.worktree}>{(name) => <Chip label={name()} icon="git-branch" testID="chip-worktree" />}</If>
+      <If when={props.card.temporary}>
+        <Chip label="temp" outlined faint testID="chip-temp" />
+      </If>
+      <If when={props.card.remoteGateway}>
+        {(gateway) => <Chip label={gateway()} icon={props.card.remoteStatus ? 'unplug' : 'waypoints'} outlined testID="chip-gateway" />}
+      </If>
+      <If when={props.card.leadGateway}>
+        <Chip label="Lead unavailable" icon="unplug" outlined faint testID="chip-away-lead" />
+      </If>
+    </>
+  )
+}
+
+function Detail(props: { card: SessionCard }) {
+  return (
+    <If
+      when={props.card.remoteStatus}
+      else={<Text class={`line-clamp-1 text-sm ${TONES[props.card.detailTone] ?? 'text-fg-4'}`}>{props.card.detail}</Text>}
+    >
+      {(status) => <Text class="line-clamp-1 text-sm text-fg-4">{status()}</Text>}
+    </If>
+  )
+}
+
+// A card on a paired gateway is drawn but never opened or acted on: no press, no menu.
+function Actions(props: { card: SessionCard; children: JSX.Element }) {
+  return (
+    <If when={props.card.actionable} else={props.children}>
+      <AgentMenu card={props.card} onOpen={() => open(props.card)}>
+        {props.children}
+      </AgentMenu>
+    </If>
+  )
+}
+
+function remoteLabel(card: SessionCard) {
+  return card.remoteGateway ? `on ${card.remoteGateway}` : ''
+}
+
 function Card(props: { card: SessionCard; first: boolean; last: boolean }) {
   const member = () => props.card.depth > 0
   const label = () =>
-    [props.card.title, props.card.modelLabel, props.card.stateLabel, props.card.detail].filter(Boolean).join(', ')
+    [
+      props.card.title,
+      props.card.modelLabel,
+      props.card.worktree ? `worktree ${props.card.worktree}` : '',
+      props.card.temporary ? 'temporary' : '',
+      remoteLabel(props.card),
+      props.card.remoteStatus ?? props.card.stateLabel,
+      props.card.detail,
+    ]
+      .filter(Boolean)
+      .join(', ')
   return (
     <View class="px-4">
-      <AgentMenu card={props.card} onOpen={() => open(props.card)}>
+      <Actions card={props.card}>
         <BaseButton
           onPress={() => open(props.card)}
+          disabled={!props.card.actionable}
           accessibilityLabel={label()}
           testID={`card-${props.card.key}`}
           class={`flex-row items-center gap-3 bg-card pe-4 active:bg-row-hover ${wash} ${props.first ? 'rounded-t-2xl' : ''} ${
@@ -123,7 +196,7 @@ function Card(props: { card: SessionCard; first: boolean; last: boolean }) {
               {(face) => <Face face={face()} size={member() ? 28 : 40} context={!member()} quiet={quiet(props.card)} />}
             </If>
           </View>
-          <View class={`min-w-0 flex-1 gap-0.5 py-2.5 ${props.card.asleep ? 'opacity-60' : ''}`}>
+          <View class={`min-w-0 flex-1 gap-0.5 py-2.5 ${props.card.asleep || props.card.remoteStatus ? 'opacity-60' : ''}`}>
             <View class="flex-row items-center gap-2">
               <Text
                 class={`line-clamp-1 shrink font-semibold ${member() ? 'text-[15px]' : 'text-base'} ${
@@ -143,6 +216,7 @@ function Card(props: { card: SessionCard; first: boolean; last: boolean }) {
                   />
                 )}
               </If>
+              <Chips card={props.card} />
               <If when={props.card.pinned}>
                 <Icon name="pin" size="sm" tone="fg-4" />
               </If>
@@ -151,11 +225,7 @@ function Card(props: { card: SessionCard; first: boolean; last: boolean }) {
             </View>
             <If
               when={props.card.lead && props.card.tray.length > 0}
-              else={
-                <Text class={`line-clamp-1 text-sm ${props.card.detailIsLabel ? 'text-fg-2' : 'text-fg-3'}`}>
-                  {props.card.detail}
-                </Text>
-              }
+              else={<Detail card={props.card} />}
             >
               <View class="flex-row items-center gap-2">
                 <Tray card={props.card} />
@@ -174,7 +244,7 @@ function Card(props: { card: SessionCard; first: boolean; last: boolean }) {
             </BaseButton>
           </If>
         </BaseButton>
-      </AgentMenu>
+      </Actions>
       <If when={!props.last}>
         <View class={`h-px bg-card ${member() ? 'ps-[86px]' : 'ps-[68px]'}`}>
           <View class="h-px bg-border" />
@@ -238,18 +308,25 @@ function Heading(props: { group: SessionGroup; spans: boolean }) {
   )
 }
 
-function Folded(props: { group: SessionGroup }) {
+function Folded(props: { group: SessionGroup; first: boolean; last: boolean }) {
   return (
     <View class="px-4">
       <BaseButton
         onPress={() => Core.toggleGroup(props.group.key)}
         accessibilityLabel={`Unfold ${props.group.label}`}
-        class={`min-h-11 flex-row items-center rounded-2xl bg-card px-4 active:bg-row-hover ${wash}`}
+        class={`min-h-11 flex-row items-center bg-card px-4 active:bg-row-hover ${wash} ${props.first ? 'rounded-t-2xl' : ''} ${
+          props.last ? 'rounded-b-2xl' : ''
+        }`}
       >
         <Text class={`line-clamp-1 flex-1 text-sm ${props.group.foldAttention ? 'text-warning' : 'text-fg-3'}`}>
           {props.group.foldSummary ?? `${props.group.sessions} agents`}
         </Text>
       </BaseButton>
+      <If when={!props.last}>
+        <View class="h-px bg-card ps-4">
+          <View class="h-px bg-border" />
+        </View>
+      </If>
     </View>
   )
 }
@@ -272,7 +349,7 @@ function Row(props: { item: () => Item }) {
     <If
       when={heading()}
       else={
-        <If when={card()} else={<If when={folded()}>{(f) => <Folded group={f().group} />}</If>}>
+        <If when={card()} else={<If when={folded()}>{(f) => <Folded group={f().group} first={f().first} last={f().last} />}</If>}>
           {(c) => <Card card={c().card} first={c().first} last={c().last} />}
         </If>
       }

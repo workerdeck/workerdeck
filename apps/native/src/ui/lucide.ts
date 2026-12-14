@@ -302,6 +302,14 @@ export const lucide = {
     { tag: 'path', d: 'M12 9v4' },
     { tag: 'path', d: 'M12 17h.01' },
   ],
+  unplug: [
+    { tag: 'path', d: 'm19 5 3-3' },
+    { tag: 'path', d: 'm2 22 3-3' },
+    { tag: 'path', d: 'M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z' },
+    { tag: 'path', d: 'M7.5 13.5 10 11' },
+    { tag: 'path', d: 'M10.5 16.5 13 14' },
+    { tag: 'path', d: 'm12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z' },
+  ],
   user: [
     { tag: 'path', d: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2' },
     { tag: 'circle', cx: 12, cy: 7, r: 4 },
@@ -311,6 +319,15 @@ export const lucide = {
     { tag: 'path', d: 'M16 3.128a4 4 0 0 1 0 7.744' },
     { tag: 'path', d: 'M22 21v-2a4 4 0 0 0-3-3.87' },
     { tag: 'circle', cx: 9, cy: 7, r: 4 },
+  ],
+  waypoints: [
+    { tag: 'path', d: 'm10.586 5.414-5.172 5.172' },
+    { tag: 'path', d: 'm18.586 13.414-5.172 5.172' },
+    { tag: 'path', d: 'M6 12h12' },
+    { tag: 'circle', cx: 12, cy: 20, r: 2 },
+    { tag: 'circle', cx: 12, cy: 4, r: 2 },
+    { tag: 'circle', cx: 20, cy: 12, r: 2 },
+    { tag: 'circle', cx: 4, cy: 12, r: 2 },
   ],
   'wifi-off': [
     { tag: 'path', d: 'M12 20h.01' },
