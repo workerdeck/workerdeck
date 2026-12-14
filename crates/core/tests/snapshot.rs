@@ -105,7 +105,7 @@ fn lines_decode_to_the_planned_text_and_skip_nothing() {
                 r.str16();
                 r.str16();
             }
-            assert_eq!(r.take(8), [0, 0, 0xFF, 0xFF, 0, 0, 0, 0], "an untouched line carries the empty tail");
+            assert_eq!(r.take(8), [0, line.tail.mark as u8, 0xFF, 0xFF, 0, 0, 0, 0], "a plain line's tail carries its mark only");
         }
     }
     assert_eq!(r.at, bytes.len());

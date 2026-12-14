@@ -72,6 +72,8 @@ transcript in the old look: `gutter` keeps its glyph, `tone` and `runs` keep the
   is that file's 12 unit paths, centred in the line's gutter box (`columns` cells wide). Three marks move:
   `thinking-live` and `fold-pending` breathe, `tool-running` runs a dash round the diamond; none under reduced motion.
   A line with a mark still carries the classic glyph in `gutter`, and `pulsing` still says the row is live.
+  The three `todo-*` marks are the exception to the place: they stand over the first cell of `text`, where the classic
+  box glyph is, and such a line's `gutter` glyph (`⎿` on the first todo) is drawn as the `result` mark.
 - `hue`: the identity this line belongs to, 0 to 359, `0xFFFF` for none. On a `user` band it tints the band (a
   person's prompt wears their colour); the pinned copy of that prompt drops the band and keeps the heading.
 - `face`: a face key, empty for none. Set on a heading that opens a turn: draw that speaker's face in the gutter box,
