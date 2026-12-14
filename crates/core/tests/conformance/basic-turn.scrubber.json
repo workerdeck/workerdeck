@@ -18,11 +18,13 @@
       {
         "lane": "l",
         "kind": "user",
+        "hue": 128,
         "y": 0,
         "h": 117,
         "marks": [
           {
             "kind": "user",
+            "hue": 128,
             "itemIndex": 0,
             "rowIndex": 0,
             "turnIndex": null,
@@ -33,11 +35,13 @@
       {
         "lane": "r",
         "kind": "turn",
+        "hue": 250,
         "y": 235,
         "h": 147,
         "marks": [
           {
             "kind": "turn",
+            "hue": 250,
             "itemIndex": 3,
             "rowIndex": 3,
             "turnIndex": 4,
@@ -71,11 +75,13 @@
       {
         "lane": "l",
         "kind": "user",
+        "hue": 128,
         "y": 0,
         "h": 25,
         "marks": [
           {
             "kind": "user",
+            "hue": 128,
             "itemIndex": 0,
             "rowIndex": 0,
             "turnIndex": null,
@@ -86,11 +92,13 @@
       {
         "lane": "r",
         "kind": "turn",
+        "hue": 250,
         "y": 82,
         "h": 13,
         "marks": [
           {
             "kind": "turn",
+            "hue": 250,
             "itemIndex": 3,
             "rowIndex": 4,
             "turnIndex": 4,
@@ -101,11 +109,13 @@
       {
         "lane": "f",
         "kind": "bookmark",
+        "hue": null,
         "y": 25,
         "h": 26,
         "marks": [
           {
             "kind": "bookmark",
+            "hue": null,
             "itemIndex": 1,
             "rowIndex": 1,
             "turnIndex": null,
@@ -113,6 +123,7 @@
           },
           {
             "kind": "recap",
+            "hue": null,
             "itemIndex": null,
             "rowIndex": 2,
             "turnIndex": null,
@@ -123,11 +134,13 @@
       {
         "lane": "f",
         "kind": "bookmark",
+        "hue": null,
         "y": 95,
         "h": 25,
         "marks": [
           {
             "kind": "bookmark",
+            "hue": null,
             "itemIndex": 4,
             "rowIndex": 5,
             "turnIndex": null,
@@ -138,6 +151,7 @@
       {
         "lane": "f",
         "kind": "approval",
+        "hue": null,
         "y": 118,
         "h": 2,
         "marks": []

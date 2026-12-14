@@ -1,6 +1,7 @@
 use crate::book::HeightBook;
 use crate::planner::{Tone, fmt_cost, fmt_duration, tool_input_preview};
 use crate::rows::{TerminalRows, parent_tool_use_id};
+use crate::speakers::{Cast, item_speaker};
 use crate::transcript::{Item, NoticeLevel, ToolCallStatus};
 use crate::vm::prompt::permission_prompt_model;
 use serde_json::Value;
@@ -98,6 +99,7 @@ impl MarkKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Mark {
     pub kind: MarkKind,
+    pub hue: Option<u16>,
     // `None` for the recap seam, which is a row and not an item.
     pub item_index: Option<usize>,
     pub row_index: usize,
@@ -114,6 +116,7 @@ pub struct Member {
 pub struct Cluster {
     pub lane: Lane,
     pub kind: MarkKind,
+    pub hue: Option<u16>,
     pub y: f64,
     pub h: f64,
     pub marks: Vec<Member>,
@@ -139,6 +142,7 @@ pub struct Recap {
 
 pub struct ScrubberInput<'a> {
     pub items: &'a [Item],
+    pub cast: Option<&'a Cast>,
     pub rows: &'a TerminalRows,
     pub book: &'a HeightBook,
     pub pending_approvals: usize,
@@ -204,8 +208,14 @@ const SUBAGENT_TOOLS: [&str; 2] = ["Agent", "Task"];
 
 pub fn build_marks(input: &ScrubberInput) -> Vec<Mark> {
     let ScrubberInput { items, rows, frame_parent_id, .. } = *input;
-    let at =
-        |kind: MarkKind, index: usize| Mark { kind, item_index: Some(index), row_index: rows.row_index_for_item(index), turn_index: None };
+    let at = |kind: MarkKind, index: usize| {
+        let hue = input.cast.and_then(|cast| match kind {
+            MarkKind::Turn => Some(cast.self_hue),
+            MarkKind::User => Some(cast.hue(&item_speaker(&items[index], cast.you.as_ref()))),
+            _ => None,
+        });
+        Mark { kind, hue, item_index: Some(index), row_index: rows.row_index_for_item(index), turn_index: None }
+    };
     let subagent_parents: HashSet<&str> = items.iter().filter_map(parent_tool_use_id).collect();
     let outcomes = row_outcomes(items, frame_parent_id, rows);
     let mut marks = Vec::new();
@@ -257,7 +267,7 @@ pub fn build_marks(input: &ScrubberInput) -> Vec<Mark> {
         }
     }
     if let Some(recap) = &input.recap {
-        marks.push(Mark { kind: MarkKind::Recap, item_index: None, row_index: recap.row_index, turn_index: None });
+        marks.push(Mark { hue: None, kind: MarkKind::Recap, item_index: None, row_index: recap.row_index, turn_index: None });
     }
     marks
 }
@@ -294,11 +304,12 @@ pub fn cluster_marks(marks: Vec<Mark>, place: impl Fn(&Mark) -> (f64, f64)) -> V
                 cluster.h = cluster.h.max(y + h - cluster.y);
                 if mark.kind.loudness() > cluster.kind.loudness() {
                     cluster.kind = mark.kind;
+                    cluster.hue = mark.hue;
                 }
                 cluster.marks.push(Member { mark, y });
                 continue;
             }
-            clusters.push(Cluster { lane, kind: mark.kind, y, h, marks: vec![Member { mark, y }] });
+            clusters.push(Cluster { lane, kind: mark.kind, hue: mark.hue, y, h, marks: vec![Member { mark, y }] });
             current = Some(clusters.len() - 1);
         }
     }
@@ -306,7 +317,7 @@ pub fn cluster_marks(marks: Vec<Mark>, place: impl Fn(&Mark) -> (f64, f64)) -> V
 }
 
 pub fn approval_cluster(rail_h: f64) -> Cluster {
-    Cluster { lane: Lane::Full, kind: MarkKind::Approval, y: (rail_h - MIN_MARK).max(0.0), h: MIN_MARK, marks: Vec::new() }
+    Cluster { hue: None, lane: Lane::Full, kind: MarkKind::Approval, y: (rail_h - MIN_MARK).max(0.0), h: MIN_MARK, marks: Vec::new() }
 }
 
 pub fn build_clusters(input: &ScrubberInput, rail_h: f64) -> Vec<Cluster> {
@@ -471,11 +482,11 @@ mod tests {
     }
 
     fn mark(kind: MarkKind, item_index: Option<usize>, turn_index: Option<usize>) -> Mark {
-        Mark { kind, item_index, row_index: 0, turn_index }
+        Mark { kind, hue: None, item_index, row_index: 0, turn_index }
     }
 
     fn cluster(kind: MarkKind, marks: &[Mark]) -> Cluster {
-        Cluster { lane: kind.lane(), kind, y: 0.0, h: 2.0, marks: marks.iter().map(|&mark| Member { mark, y: 0.0 }).collect() }
+        Cluster { hue: None, lane: kind.lane(), kind, y: 0.0, h: 2.0, marks: marks.iter().map(|&mark| Member { mark, y: 0.0 }).collect() }
     }
 
     #[test]
@@ -551,15 +562,27 @@ mod tests {
     #[test]
     fn a_press_finds_the_nearest_lane_within_slop() {
         let clusters = [
-            Cluster { lane: Lane::Left, kind: MarkKind::User, y: 10.0, h: 2.0, marks: Vec::new() },
-            Cluster { lane: Lane::Right, kind: MarkKind::Turn, y: 10.0, h: 2.0, marks: Vec::new() },
-            Cluster { lane: Lane::Full, kind: MarkKind::Bookmark, y: 40.0, h: 2.0, marks: Vec::new() },
+            Cluster { hue: None, lane: Lane::Left, kind: MarkKind::User, y: 10.0, h: 2.0, marks: Vec::new() },
+            Cluster { hue: None, lane: Lane::Right, kind: MarkKind::Turn, y: 10.0, h: 2.0, marks: Vec::new() },
+            Cluster { hue: None, lane: Lane::Full, kind: MarkKind::Bookmark, y: 40.0, h: 2.0, marks: Vec::new() },
         ];
         assert_eq!(cluster_at(&clusters, 2.0, 11.0, 12.0, 8.0), Some(0));
         assert_eq!(cluster_at(&clusters, 10.0, 11.0, 12.0, 8.0), Some(1));
         assert_eq!(cluster_at(&clusters, -10.0, 16.0, 12.0, 8.0), Some(0));
         assert_eq!(cluster_at(&clusters, 6.0, 36.0, 12.0, 8.0), Some(2));
         assert_eq!(cluster_at(&clusters, 6.0, 25.0, 12.0, 8.0), None);
+    }
+
+    #[test]
+    fn the_loudest_mark_owns_the_hue_and_an_alarm_clears_it() {
+        let turn = Mark { hue: Some(0), ..mark(MarkKind::Turn, Some(0), None) };
+        let other = Mark { hue: Some(120), ..turn };
+        let alarm = mark(MarkKind::Error, Some(2), None);
+        let merged = |marks| cluster_marks(marks, |_| (0.0, 2.0));
+        assert_eq!(merged(vec![turn, other])[0].hue, Some(0));
+        let clusters = merged(vec![turn, alarm]);
+        assert_eq!(clusters[0].hue, None);
+        assert_eq!(clusters[0].marks[0].mark.hue, Some(0));
     }
 
     #[test]

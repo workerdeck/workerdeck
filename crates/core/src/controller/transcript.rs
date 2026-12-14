@@ -254,6 +254,7 @@ impl TranscriptView {
             .recap_row()
             .map(|row_index| Recap { row_index, label: self.rows.rows[row_index].recap_label().unwrap_or_default().to_owned() });
         let input = ScrubberInput {
+            cast: self.cast(),
             items: &self.items,
             rows: &self.rows,
             book: &self.book,

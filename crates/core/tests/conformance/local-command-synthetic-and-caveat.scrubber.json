@@ -17,11 +17,13 @@
       {
         "lane": "r",
         "kind": "error",
+        "hue": null,
         "y": 147,
         "h": 88,
         "marks": [
           {
             "kind": "error",
+            "hue": null,
             "itemIndex": 2,
             "rowIndex": 2,
             "turnIndex": null,
@@ -32,11 +34,13 @@
       {
         "lane": "l",
         "kind": "user",
+        "hue": 128,
         "y": 235,
         "h": 147,
         "marks": [
           {
             "kind": "user",
+            "hue": 128,
             "itemIndex": 3,
             "rowIndex": 3,
             "turnIndex": null,
@@ -68,11 +72,13 @@
       {
         "lane": "r",
         "kind": "error",
+        "hue": null,
         "y": 64,
         "h": 40,
         "marks": [
           {
             "kind": "error",
+            "hue": null,
             "itemIndex": 2,
             "rowIndex": 3,
             "turnIndex": null,
@@ -83,11 +89,13 @@
       {
         "lane": "l",
         "kind": "user",
+        "hue": 128,
         "y": 104,
         "h": 16,
         "marks": [
           {
             "kind": "user",
+            "hue": 128,
             "itemIndex": 3,
             "rowIndex": 4,
             "turnIndex": null,
@@ -98,11 +106,13 @@
       {
         "lane": "f",
         "kind": "bookmark",
+        "hue": null,
         "y": 32,
         "h": 32,
         "marks": [
           {
             "kind": "bookmark",
+            "hue": null,
             "itemIndex": 1,
             "rowIndex": 1,
             "turnIndex": null,
@@ -110,6 +120,7 @@
           },
           {
             "kind": "recap",
+            "hue": null,
             "itemIndex": null,
             "rowIndex": 2,
             "turnIndex": null,
@@ -120,6 +131,7 @@
       {
         "lane": "f",
         "kind": "approval",
+        "hue": null,
         "y": 118,
         "h": 2,
         "marks": []

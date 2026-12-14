@@ -53,7 +53,7 @@ pub use pickers::{ModePicker, ModeRow, ModelPicker, PickerRow};
 pub use presence::{LiveBarPresence, PresencePerson, PresenceTypist};
 pub use prompt::{ChoiceKey, Prompt, PromptCard, PromptChoice, PromptKind, Question, QuestionOption, Selection};
 pub use rest::*;
-pub use scrubber::{ScrubBand, ScrubCluster, ScrubMark, ScrubPeek, ScrubPeekLine};
+pub use scrubber::{Rail, ScrubBand, ScrubCluster, ScrubMark, ScrubPeek, ScrubPeekLine};
 pub use usage::{ContextSlice, ContextView, CostModelRow, CostView, SessionUsageView, Severity, SpendView, UsageWindowView};
 
 uniffi::setup_scaffolding!();
