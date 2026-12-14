@@ -1,4 +1,4 @@
-import { colorScheme, computed, List, signal, Text, View, type HeaderItem, type JSX } from 'nsh'
+import { colorScheme, computed, keyboardFrame, List, safeArea, signal, Text, View, type HeaderItem, type JSX } from 'nsh'
 import { Button as BaseButton } from 'nsh/base'
 import { platform } from 'os'
 import { Faces, Sessions as Core, type SessionCard, type SessionGroup } from 'wd-core'
@@ -31,21 +31,18 @@ type Edge = { first: boolean; last: boolean }
 type Item =
   | { kind: 'heading'; key: string; group: SessionGroup; spans: boolean }
   | ({ kind: 'card'; key: string; card: SessionCard } & Edge)
-  | ({ kind: 'folded'; key: string; group: SessionGroup } & Edge)
 
-function cards(list: SessionCard[], after: boolean): Item[] {
-  return list.map((card, i): Item => ({ kind: 'card', key: card.key, card, first: i === 0 && !after, last: i === list.length - 1 }))
+function cards(list: SessionCard[]): Item[] {
+  return list.map((card, i): Item => ({ kind: 'card', key: card.key, card, first: i === 0, last: i === list.length - 1 }))
 }
 
-// A folded heading keeps its summary row and, under it, the agents that still need a person.
+// A folded project is its heading alone, and under it only the agents that still need a person.
 function items(): Item[] {
   const groups = sessions().groups
   const spans = new Set(groups.map((g) => g.hostId)).size > 1
   return groups.flatMap((group): Item[] => [
     { kind: 'heading', key: `h:${group.key}`, group, spans },
-    ...(group.collapsed
-      ? [{ kind: 'folded', key: `f:${group.key}`, group, first: true, last: group.folded.length === 0 } as Item, ...cards(group.folded, true)]
-      : cards(group.cards, false)),
+    ...cards(group.collapsed ? group.folded : group.cards),
   ])
 }
 
@@ -312,52 +309,18 @@ function Heading(props: { group: SessionGroup; spans: boolean }) {
   )
 }
 
-function Folded(props: { group: SessionGroup; first: boolean; last: boolean }) {
-  return (
-    <View class="px-4">
-      <BaseButton
-        onPress={() => Core.toggleGroup(props.group.key)}
-        accessibilityLabel={`Unfold ${props.group.label}`}
-        class={`min-h-11 flex-row items-center bg-card px-4 active:bg-row-hover ${wash} ${props.first ? 'rounded-t-2xl' : ''} ${
-          props.last ? 'rounded-b-2xl' : ''
-        }`}
-      >
-        <Text class={`line-clamp-1 flex-1 text-sm ${props.group.foldAttention ? 'text-warning' : 'text-fg-3'}`}>
-          {props.group.foldSummary ?? `${props.group.sessions} agents`}
-        </Text>
-      </BaseButton>
-      <If when={!props.last}>
-        <View class="h-px bg-card ps-4">
-          <View class="h-px bg-border" />
-        </View>
-      </If>
-    </View>
-  )
-}
-
 // A recycled cell: read `item()` inside bindings only, so the cell follows the item it shows.
 function Row(props: { item: () => Item }) {
   const heading = () => {
     const it = props.item()
     return it.kind === 'heading' ? it : null
   }
-  const folded = () => {
-    const it = props.item()
-    return it.kind === 'folded' ? it : null
-  }
   const card = () => {
     const it = props.item()
     return it.kind === 'card' ? it : null
   }
   return (
-    <If
-      when={heading()}
-      else={
-        <If when={card()} else={<If when={folded()}>{(f) => <Folded group={f().group} first={f().first} last={f().last} />}</If>}>
-          {(c) => <Card card={c().card} first={c().first} last={c().last} />}
-        </If>
-      }
-    >
+    <If when={heading()} else={<If when={card()}>{(c) => <Card card={c().card} first={c().first} last={c().last} />}</If>}>
       {(h) => <Heading group={h().group} spans={h().spans} />}
     </If>
   )
@@ -559,16 +522,17 @@ export function Sessions() {
                 />
               }
               class="flex-1"
-              contentClass="pb-[calc(env(safe-area-inset-bottom)+88px)]"
+              contentClass="pb-[calc(env(safe-area-inset-bottom)+64px)]"
               testID="sessions"
             >
               {(item) => <Row item={item} />}
             </List>
+            {/* Docked as the session composer is: in the home indicator's band, which the keyboard's height already spans. */}
             <View
               class="absolute inset-x-0 bottom-0 flex-row items-center gap-3 px-4"
               style={{
                 pointerEvents: 'box-none',
-                paddingBottom: 'calc(env(safe-area-inset-bottom) + 8px)',
+                paddingBottom: keyboardFrame().height > 0 ? 8 : Math.max(safeArea().bottom - 14, 8),
                 marginBottom: 'env(keyboard-inset-height)',
               }}
             >
