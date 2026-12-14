@@ -1563,6 +1563,14 @@ const events = [
 ].map((event, seq) => ({ ...event, seq: seq + 1, ts: T0 + seq }))
 
 export const VM_CORPUS: VmCase[] = [
+  { module: 'face', name: 'agent-hue', fn: 'agentHue', calls: [undefined, FACE_STEEL, FACE_NATIVE, FACE_ODD,
+    { tile: { color: 'steel/deep' }, backdrop: { color: 'amber/base' } }, { tile: { color: 'rose' } }
+  ].map(face => [{ ...info('a'), agent: { name: 'A', id: 'a', face } }]) },
+  { module: 'face', name: 'name-hue', fn: 'nameHue', calls: [['A'], ['Ada'], ['🦀']] },
+  { module: 'authors', name: 'person-hue', fn: 'personHue', calls: [[], [{ name: 'Ada' }], [{ name: '🦀', login: '' }],
+    [{ name: 'A', login: 'TEST' }], [{ name: 'B', login: 'test' }]] },
+  { module: 'face', name: 'identity-color', fn: 'identityColor', calls: [32, 128, 250, 355].flatMap(h =>
+    ['light', 'dark'].flatMap(theme => ['name', 'faceWash', 'band'].map(role => [h, theme, role]))) },
   {
     module: 'agent-status',
     name: 'status',

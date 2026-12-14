@@ -468,6 +468,10 @@ fn list_drag_fn(fn_name: &str, a: &Args) -> Value {
 fn run(module: &str, fn_name: &str, args: &[Value]) -> Value {
     let a = Args(args);
     match module {
+        "authors" => out(face::person_hue(a.opt(0).as_ref())),
+        "face" if fn_name == "identityColor" => out(face::identity_color(a.get(0), a.get(1), a.get(2))),
+        "face" if fn_name == "agentHue" => out(face::agent_hue(&a.info(0))),
+        "face" if fn_name == "nameHue" => out(face::name_hue(a.raw(0).as_str().unwrap())),
         "agent-status" if fn_name == "liveCardStatus" => out(wd_native::vm::agent_status::live_card_status(&a.info(0))),
         "agent-status" => {
             let info = a.info(0);
