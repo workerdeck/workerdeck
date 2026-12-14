@@ -722,3 +722,33 @@ fn a_sibling_on_a_second_configured_gateway_is_written_on_its_own() {
     );
 }
 
+#[test]
+fn a_card_the_rows_lost_while_it_is_still_measured_under_the_finger_is_no_gap() {
+    let (list, frame) = team_of_three();
+    let frames = || vec![frame("lead", 0.0), frame("a", 40.0), frame("b", 80.0), frame("other", 120.0), frame("solo", 160.0)];
+    let agent = |id: &str, extra: &str| format!(r#","agent":{{"id":"{id}","name":"{id}"{extra}}}"#);
+    let without_solo = [
+        idle("lead", &agent("L", r#","leads":true"#)),
+        idle("a", &agent("A", r#","lead":"L","order":0"#)),
+        idle("b", &agent("B", r#","lead":"L","order":1"#)),
+        idle("other", &agent("O", r#","leads":true"#)),
+        idle("o1", &agent("O1", r#","lead":"O","order":0"#)),
+    ];
+    list.begin_drag("h1:a".into());
+    assert_eq!(list.drag_move(frames(), 180.0).unwrap().join.as_deref(), Some("h1:solo"));
+    list.set_host("h1".into(), "mac".into(), true, body(&without_solo)).unwrap();
+    assert_eq!(list.drag_move(frames(), 180.0), None, "the other cards still have frames, the one under the finger is gone");
+    assert_eq!(list.drag_settle(frames(), 180.0), None);
+    assert!(matches!(list.end_drag(true), ListDrop::Nothing), "never a leave");
+
+    list.begin_drag("h1:a".into());
+    list.set_host("h1".into(), "mac".into(), true, body(&without_solo)).unwrap();
+    assert_eq!(list.drag_settle(frames(), 140.0).unwrap().join.as_deref(), Some("h1:other"), "a stale frame elsewhere does not block a known card");
+    assert!(matches!(list.end_drag(true), ListDrop::Team { .. }));
+
+    list.begin_drag("h1:a".into());
+    let headed = vec![frame("lead", 0.0), frame("a", 40.0), frame("b", 80.0), DragFrame { key: "head:g".into(), top: 120.0, height: 40.0 }, frame("other", 160.0)];
+    assert!(list.drag_settle(headed, 130.0).unwrap().leave, "a heading under the finger is a real gap");
+    assert!(matches!(list.end_drag(true), ListDrop::Leave));
+}
+

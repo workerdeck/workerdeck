@@ -1034,7 +1034,11 @@ impl SessionList {
             })
             .collect();
         layout.sort_by(|a, b| a.top.total_cmp(&b.top));
-        if layout.iter().all(|r| r.key == key) {
+        // A card measured under the finger that the rows no longer hold (a poll took it) is not a gap.
+        let gone = frames.iter().any(|f| {
+            y >= f.top && y < f.top + f.height && f.key != "spacer" && !f.key.starts_with("head:") && !lanes.contains_key(&f.key)
+        });
+        if gone || layout.iter().all(|r| r.key == key) {
             state.drag.as_mut()?.target = None;
             return None;
         }
