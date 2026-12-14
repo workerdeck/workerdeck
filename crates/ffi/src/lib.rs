@@ -70,6 +70,14 @@ impl From<Metrics> for planner::Metrics {
     }
 }
 
+// A peer agent the speaker lane can name: its hue is `agent_hue` of its listed session.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CastAgent {
+    pub session_id: String,
+    pub name: String,
+    pub hue: u16,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum ConnectionState {
     Connecting,
@@ -463,6 +471,14 @@ impl Session {
 
     pub fn set_hide_thinking(&self, hide: bool) -> Vec<Effect> {
         self.act(|live| live.set_hide_thinking(hide))
+    }
+
+    // The speaker lane of the main transcript: `Some` turns it on with the peer agents it can name, `None` off.
+    pub fn set_speaker_lane(&self, agents: Option<Vec<CastAgent>>) -> Vec<Effect> {
+        let agents = agents.map(|agents| {
+            agents.into_iter().map(|a| wd_native::speakers::CastAgent { session_id: a.session_id, name: a.name, hue: a.hue }).collect()
+        });
+        self.act(|live| live.set_speaker_lane(agents))
     }
 
     pub fn set_navigation(&self, subagents: bool, shells: bool) -> Vec<Effect> {

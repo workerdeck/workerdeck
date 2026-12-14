@@ -1,8 +1,9 @@
-use crate::book::{HeightBook, PlanCache};
+use crate::book::{HeightBook, Lane, PlanCache};
 use crate::expansion::{ExpansionKey, TermPress, TerminalExpansion, row_expansion_keys};
-use crate::planner::{Metrics, TermLine, plan_with};
+use crate::planner::{Metrics, TermLine, plan_scene};
 use crate::rows::{BuildOptions, Row, TerminalRows};
 use crate::scrubber::{self, Cluster, Peek, Recap, ScrubberInput, build_clusters};
+use crate::speakers::Cast;
 use crate::transcript::{Item, ShellItem, ToolCall};
 use crate::vm::fmt::ago;
 use crate::vm::recap::{CatchUp, catch_up, recap_line, summarize_since};
@@ -52,6 +53,8 @@ pub struct TranscriptView {
     frame_parent_id: Option<String>,
     metrics: Metrics,
     cache: PlanCache,
+    cast: Option<Cast>,
+    live_thoughts: Vec<String>,
 }
 
 impl TranscriptView {
@@ -69,6 +72,8 @@ impl TranscriptView {
             frame_parent_id,
             metrics,
             cache: PlanCache::new(),
+            cast: None,
+            live_thoughts: Vec::new(),
         }
     }
 
@@ -199,9 +204,37 @@ impl TranscriptView {
         let Some(row) = self.rows.rows.get(index) else {
             return Arc::default();
         };
-        self.cache
-            .planned(row, &self.expansion)
-            .unwrap_or_else(|| Arc::new(plan_with(row, &self.metrics, &self.expansion.subset(row), self.frame_parent_id.as_deref())))
+        let scene = self.lane().scene(&self.rows.rows, index);
+        self.cache.planned(row, &self.expansion, &scene).unwrap_or_else(|| {
+            Arc::new(plan_scene(row, &self.metrics, &self.expansion.subset(row), self.frame_parent_id.as_deref(), &scene))
+        })
+    }
+
+    fn lane(&self) -> Lane<'_> {
+        Lane { cast: self.cast.as_ref(), live_thoughts: &self.live_thoughts }
+    }
+
+    pub fn cast(&self) -> Option<&Cast> {
+        self.cast.as_ref()
+    }
+
+    // The speaker lane is on while there is a cast. True when the rows were planned again.
+    pub fn set_cast(&mut self, cast: Option<Cast>) -> bool {
+        if self.cast == cast {
+            return false;
+        }
+        self.cast = cast;
+        self.remeasure();
+        true
+    }
+
+    // True when a thought went live or settled, so its mark must be drawn again; no height moves.
+    pub fn set_live_thoughts(&mut self, live: Vec<String>) -> bool {
+        if self.live_thoughts == live {
+            return false;
+        }
+        self.live_thoughts = live;
+        true
     }
 
     pub fn gap_above(&self, index: usize) -> bool {
@@ -260,7 +293,9 @@ impl TranscriptView {
     }
 
     fn remeasure(&mut self) {
-        self.book = HeightBook::with(&self.rows, &self.metrics, Some(&mut self.cache), &self.expansion, self.frame_parent_id.as_deref());
+        let lane = Lane { cast: self.cast.as_ref(), live_thoughts: &self.live_thoughts };
+        self.book =
+            HeightBook::in_lane(&self.rows, &self.metrics, Some(&mut self.cache), &self.expansion, self.frame_parent_id.as_deref(), &lane);
     }
 }
 

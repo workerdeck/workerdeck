@@ -5,7 +5,7 @@ use wd_native::controller::replay::STALL_SECONDS;
 use wd_native::controller::shell::ShellPhase;
 use wd_native::controller::transcript::{Navigation, TranscriptView, Update};
 use wd_native::expansion::TermPress;
-use wd_native::planner::Metrics;
+use wd_native::planner::{Metrics, RAIL_CELLS, Role};
 use wd_native::transcript::Item;
 use wd_native::vt::VtKey;
 
@@ -201,6 +201,35 @@ fn live_events_after_the_hold_reach_the_state_and_the_view_at_once() {
     assert_eq!(host.live.state().last_seq, 15);
     assert!(host.changed().transcript);
     assert!(!host.live.view().rows().rows.is_empty());
+}
+
+#[test]
+fn the_speaker_lane_opens_turns_with_name_lines_and_seats_rows_on_the_rail() {
+    let mut host = Host::new();
+    host.open();
+    host.attach(0, 0, 1.0, 0.0);
+    host.events("basic-turn", 1.0);
+    let plain: Vec<usize> = (0..host.live.view().rows().len()).map(|row| host.live.view().lines(row).len()).collect();
+    assert!(host.live.view().lines(0).iter().all(|line| line.tail.role == Role::Body && line.columns == 2));
+    host.take();
+
+    host.live.set_speaker_lane(Some(Vec::new()));
+    host.live.tick(2.0);
+    host.drain();
+    assert!(host.changed().transcript);
+    let view = host.live.view();
+    let first = view.lines(0);
+    assert_eq!((first[0].tail.role, first[0].text.as_str(), first[0].tail.face.as_str()), (Role::Heading, "You", "person:"));
+    assert_eq!((first[0].columns, first[1].columns, first[1].tail.hue), (RAIL_CELLS, RAIL_CELLS, Some(128)));
+    assert_eq!(first.len(), plain[0] + 1);
+    assert_eq!(view.book().height(0), first.len() as f64 * METRICS.line);
+    let named = (0..view.rows().len()).filter(|&row| view.lines(row).iter().any(|line| line.text == "Agent")).count();
+    assert_eq!(named, 1, "the agent's turn is named once, where it opens");
+
+    host.live.set_speaker_lane(None);
+    host.live.tick(3.0);
+    host.drain();
+    assert_eq!((0..plain.len()).map(|row| host.live.view().lines(row).len()).collect::<Vec<_>>(), plain);
 }
 
 #[test]

@@ -3,6 +3,8 @@ use crate::controller::seq_index::TranscriptSeqIndex;
 use crate::controller::session::{self as connection, SessionConnection, Signal, Undelivered};
 use crate::controller::shell::{ShellAction, ShellSession};
 use crate::controller::transcript::{self as view, Navigation, TranscriptView, Update};
+use crate::speakers::{Cast, CastAgent, author_of};
+use crate::vm::face::agent_hue;
 use crate::expansion::TermPress;
 use crate::planner::{Metrics, SubagentStripLine, TermLine, prompt_markdown, subagent_strip_line};
 use crate::protocol::{AttachedFrame, Body, Event};
@@ -11,7 +13,8 @@ use crate::row_menu::{RowMenu, row_menu};
 use crate::rows::{subagent_items, subagent_task, tool_call_item_index};
 use crate::scrubber::{Cluster, Peek};
 use crate::transcript::{
-    Item, TranscriptState, apply_event, hydrate_shell_output, hydrate_shell_row, hydrate_tool_result, seed_from_session_info,
+    Item, TranscriptState, apply_event, hydrate_shell_output, hydrate_shell_row, hydrate_tool_result, live_thought_ids,
+    seed_from_session_info,
 };
 use crate::vm::composer_lists::{Skill, SlashCommand, skills, slash_commands};
 use crate::vm::conversations::{
@@ -150,6 +153,7 @@ pub struct LiveSession {
     shells: HashMap<String, ShellSession>,
     frames: HashMap<String, TranscriptView>,
     hide_thinking: bool,
+    speaker_lane: Option<Vec<CastAgent>>,
     read_mark: Option<ReadMark>,
     navigation: Navigation,
     metrics: Metrics,
@@ -199,6 +203,7 @@ impl LiveSession {
             shells: HashMap::new(),
             frames: HashMap::new(),
             hide_thinking: false,
+            speaker_lane: None,
             read_mark: None,
             navigation: Navigation::default(),
             metrics,
@@ -568,6 +573,23 @@ impl LiveSession {
             self.hide_thinking = hide;
             self.dirty = true;
         }
+    }
+
+    // The speaker lane of the main transcript: on with the peer agents it can name (`None` turns it off). The session's
+    // own agent and the reader come from the attach frame, so the lane starts with the first one.
+    pub fn set_speaker_lane(&mut self, agents: Option<Vec<CastAgent>>) {
+        if self.speaker_lane != agents {
+            self.speaker_lane = agents;
+            self.dirty = true;
+        }
+    }
+
+    fn cast(&self) -> Option<Cast> {
+        let agents = self.speaker_lane.clone()?;
+        let info = self.session_info()?;
+        let you = self.attached.as_ref().and_then(|frame| author_of(frame.you.as_ref()));
+        let self_name = info.agent.as_ref().map_or_else(|| "Agent".to_owned(), |agent| agent.name.clone());
+        Some(Cast { self_name, self_hue: agent_hue(info), you, agents })
     }
 
     pub fn set_navigation(&mut self, navigation: Navigation) {
@@ -1084,6 +1106,9 @@ impl LiveSession {
             let items = catch_up_items(mark.items as f64, mark.conversation.map(f64::from), attached);
             self.view.set_recap(Some(items as usize), mark.since_ms);
         }
+        let live = live_thought_ids(self.state.status, &self.state.items);
+        self.changed.transcript |= self.view.set_cast(self.cast());
+        self.changed.transcript |= self.view.set_live_thoughts(live.clone());
         let changed = self.view.update(Update {
             items: &self.state.items,
             metrics: self.metrics,
@@ -1095,6 +1120,7 @@ impl LiveSession {
         self.changed.transcript |= changed;
         let mut frames = std::mem::take(&mut self.frames);
         for (task_id, frame) in &mut frames {
+            self.changed.frames |= frame.set_live_thoughts(live.clone());
             self.changed.frames |= self.fold_frame(task_id, frame);
         }
         self.frames = frames;
