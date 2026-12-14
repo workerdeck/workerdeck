@@ -42,7 +42,10 @@ export class QueueHandle {
     }
     const ws = this.#client.openQueueSocket()
     this.#ws = ws
+    let opened = false
+    let ended = false
     ws.onopen = () => {
+      opened = true
       this.#retries = 0
       this.#events.emit('connectionChange', true)
     }
@@ -57,7 +60,11 @@ export class QueueHandle {
         this.#events.emit('stats', frame.stats)
       }
     }
-    ws.onclose = () => {
+    const end = (): void => {
+      if (ended) {
+        return
+      }
+      ended = true
       this.#events.emit('connectionChange', false)
       if (this.#closed || !this.#reconnect) {
         return
@@ -65,6 +72,12 @@ export class QueueHandle {
       const delay = reconnectDelay(this.#retries++)
       this.#connectTimer = setTimeout(() => this.#connect(), delay)
     }
-    ws.onerror = () => {}
+    ws.onclose = end
+    // Node 22's WebSocket fires only error, never close, when the handshake fails.
+    ws.onerror = () => {
+      if (!opened) {
+        end()
+      }
+    }
   }
 }
