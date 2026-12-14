@@ -21,6 +21,7 @@ use crate::vm::conversations::{
     PastView, CurrentConversation, SessionAddress, past_view, clear_context_offered, new_conversation_gate,
 };
 use crate::vm::pickers::{ModePicker, ModelPicker, PickerSource, mode_picker, model_picker};
+use crate::vm::presence::{DraftTracker, Hint, LiveBarPresence, Publisher, Room, live_bar_presence};
 use crate::vm::prompt::{Prompt, PromptBody, Selection, ShellRequest, answered_input, prompt_for, shell_proposal_input, shell_proposal_of};
 use crate::vm::session_chrome::{SessionChrome, session_chrome};
 use crate::vm::session_list::subagent_label;
@@ -50,6 +51,7 @@ pub struct Changed {
     pub shells: bool,
     pub frames: bool,
     pub prompt: bool,
+    pub presence: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -168,6 +170,11 @@ pub struct LiveSession {
     published_pickers: (ModelPicker, ModePicker),
     published_usage: UsageMark,
     published_lists: (usize, usize),
+    published_presence: Option<LiveBarPresence>,
+    room: Room,
+    publisher: Publisher,
+    focused: bool,
+    draft: DraftTracker,
     sleep_sent_at: Option<i64>,
     catalog: Vec<ModelOption>,
     catalog_requested: bool,
@@ -218,6 +225,11 @@ impl LiveSession {
             published_pickers: Default::default(),
             published_usage: UsageMark::default(),
             published_lists: (0, 0),
+            published_presence: None,
+            room: Room::default(),
+            publisher: Publisher::default(),
+            focused: false,
+            draft: DraftTracker::default(),
             sleep_sent_at: None,
             catalog: Vec::new(),
             catalog_requested: false,
@@ -552,6 +564,8 @@ impl LiveSession {
     pub fn tick(&mut self, now: f64) {
         self.now = now;
         self.conn.tick(now);
+        let hints = self.publisher.tick(now);
+        self.hint(hints);
         if self.hold.is_some_and(|hold| hold.expired(now)) {
             self.end_hold();
         }
@@ -720,7 +734,58 @@ impl LiveSession {
     }
 
     pub fn send(&mut self, text: String, attachment_ids: Vec<String>) {
+        let hints = self.publisher.prompt_sent();
+        self.hint(hints);
         self.act(|c| c.send(text, attachment_ids));
+    }
+
+    pub fn presence(&self) -> Option<LiveBarPresence> {
+        live_bar_presence(self.room.viewers(), &self.room.typing(self.now), self.conn.presence_key())
+    }
+
+    pub fn presence_key(&self) -> Option<&str> {
+        self.conn.presence_key()
+    }
+
+    pub fn picture_version(&self) -> Option<i64> {
+        self.room.picture_version()
+    }
+
+    pub fn set_focused(&mut self, focused: bool, now: f64) {
+        self.now = now;
+        self.focused = focused;
+        self.sync_presence();
+        self.pump();
+    }
+
+    pub fn draft_changed(&mut self, text: &str, shell_mode: bool, now: f64) {
+        self.now = now;
+        let Some(length) = self.draft.update(text, shell_mode, true) else { return };
+        let hints = self.publisher.draft(length, self.now);
+        self.hint(hints);
+        self.pump();
+    }
+
+    pub fn draft_gone(&mut self, now: f64) {
+        self.now = now;
+        let Some(length) = self.draft.dispose() else { return };
+        let hints = self.publisher.draft(length, self.now);
+        self.hint(hints);
+        self.pump();
+    }
+
+    fn sync_presence(&mut self) {
+        let hints = self.publisher.update(self.conn.presence_key().is_some(), self.focused, self.now);
+        self.hint(hints);
+    }
+
+    fn hint(&mut self, hints: Vec<Hint>) {
+        for hint in hints {
+            match hint {
+                Hint::Viewing(focused) => self.conn.set_viewing(focused),
+                Hint::Typing(length) => self.conn.typing(length),
+            }
+        }
     }
 
     pub fn approve(&mut self, request_id: String, updated_input: Option<Map<String, Value>>) {
@@ -914,14 +979,22 @@ impl LiveSession {
             for signal in signals {
                 self.signal(signal);
             }
+            self.sync_presence();
         }
     }
 
     fn signal(&mut self, signal: Signal) {
         match signal {
-            Signal::Attached(frame) => self.attach(frame),
+            Signal::Attached(frame) => {
+                self.room.set(None, self.now);
+                self.attach(frame);
+            }
             Signal::Event(event) => self.event(event),
+            Signal::Presence(frame) => self.room.set(frame.map(|frame| *frame), self.now),
             Signal::ConnectionChange(open) => {
+                if !open {
+                    self.room.set(None, self.now);
+                }
                 self.set_connection(if open { ConnectionState::Live } else { ConnectionState::Reconnecting });
                 if open {
                     let ids: Vec<String> = self.shells.keys().cloned().collect();
@@ -1175,10 +1248,15 @@ impl LiveSession {
             self.published_asked_at = asked_at;
             self.changed.prompt = true;
         }
-        let wake = match (self.conn.wake_at(), self.hold.map(|hold| hold.deadline())) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (a, b) => a.or(b),
-        };
+        let presence = self.presence();
+        if presence != self.published_presence {
+            self.published_presence = presence;
+            self.changed.presence = true;
+        }
+        let wake = [self.conn.wake_at(), self.hold.map(|hold| hold.deadline()), self.publisher.wake_at(), self.room.wake_at(self.now)]
+            .into_iter()
+            .flatten()
+            .reduce(f64::min);
         if wake != self.wake {
             self.wake = wake;
             if let Some(at) = wake {

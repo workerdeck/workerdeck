@@ -1,0 +1,108 @@
+{
+  "input": {
+    "fn": "typists",
+    "calls": [
+      [
+        [
+          {
+            "key": "p1",
+            "name": "Ada",
+            "hue": 32
+          },
+          {
+            "key": "p2",
+            "name": "Bo",
+            "hue": 128.5,
+            "picture": "r1"
+          },
+          {
+            "key": "p3",
+            "name": "Cy",
+            "hue": 250
+          }
+        ],
+        [
+          {
+            "key": "p2",
+            "length": 40,
+            "ttlMs": 6000
+          },
+          {
+            "key": "p1",
+            "length": 9,
+            "ttlMs": 6000
+          },
+          {
+            "key": "p3",
+            "length": 0,
+            "ttlMs": 6000
+          },
+          {
+            "key": "zz",
+            "length": 5,
+            "ttlMs": 6000
+          }
+        ],
+        "p1"
+      ],
+      [
+        [
+          {
+            "key": "p1",
+            "name": "Ada",
+            "hue": 32
+          },
+          {
+            "key": "p2",
+            "name": "Bo",
+            "hue": 128.5,
+            "picture": "r1"
+          }
+        ],
+        [
+          {
+            "key": "p1",
+            "length": 3,
+            "ttlMs": 100
+          }
+        ],
+        null
+      ],
+      [
+        [],
+        [
+          {
+            "key": "p1",
+            "length": 3,
+            "ttlMs": 100
+          }
+        ],
+        null
+      ]
+    ]
+  },
+  "output": [
+    [
+      {
+        "person": {
+          "key": "p2",
+          "name": "Bo",
+          "hue": 128.5,
+          "picture": "r1"
+        },
+        "length": 40
+      }
+    ],
+    [
+      {
+        "person": {
+          "key": "p1",
+          "name": "Ada",
+          "hue": 32
+        },
+        "length": 3
+      }
+    ],
+    []
+  ]
+}

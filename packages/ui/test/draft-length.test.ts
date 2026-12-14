@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DraftTracker, draftReport, type DraftSeen } from '../src/components/agent/Composer.tsx'
+import { DraftTracker, draftReport, type DraftSeen } from '../src/components/agent/draft-report.ts'
 
 function run(start: DraftSeen, steps: [string, boolean][]): (number | undefined)[] {
   let seen = start

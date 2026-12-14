@@ -20,6 +20,13 @@ const T0 = 1_760_000_000_000
 
 const GOAL: SessionGoal = { text: 'Ship the port', state: 'active', setAt: T0, setBy: { kind: 'human' } }
 
+const ada = { key: 'p1', name: 'Ada', hue: 32 }
+const bo = { key: 'p2', name: 'Bo', hue: 128.5, picture: 'r1' }
+const cy = { key: 'p3', name: 'Cy', hue: 250 }
+const di = { key: 'p4', name: 'Di', hue: 355 }
+const ed = { key: 'p5', name: 'Ed', hue: 0 }
+const fy = { key: 'p6', name: 'Fy', hue: 200 }
+
 function info(id: string, over: Partial<SessionInfo> = {}): SessionInfo {
   return { id, status: 'idle', cwd: '/work/alpha', createdAt: T0, lastSeq: 0, pendingPermissionCount: 0, ...over }
 }
@@ -1683,6 +1690,31 @@ export const VM_CORPUS: VmCase[] = [
   { module: 'face', name: 'name-hue', fn: 'nameHue', calls: [['A'], ['Ada'], ['🦀']] },
   { module: 'authors', name: 'person-hue', fn: 'personHue', calls: [[], [{ name: 'Ada' }], [{ name: '🦀', login: '' }],
     [{ name: 'A', login: 'TEST' }], [{ name: 'B', login: 'test' }]] },
+  { module: 'presence', name: 'has-company', fn: 'hasCompany', calls: [[[], 'p1'], [[ada], 'p1'], [[ada, bo], 'p1'], [[ada], undefined], [[bo], 'p1']] },
+  { module: 'presence', name: 'live-bar-viewers', fn: 'liveBarViewers', calls: [[[]], [[ada, bo]], [[ada, bo, cy, di, ed, fy]], [[ada, bo, cy], 2]] },
+  { module: 'presence', name: 'typists', fn: 'typists', calls: [
+    [[ada, bo, cy], [{ key: 'p2', length: 40, ttlMs: 6000 }, { key: 'p1', length: 9, ttlMs: 6000 }, { key: 'p3', length: 0, ttlMs: 6000 }, { key: 'zz', length: 5, ttlMs: 6000 }], 'p1'],
+    [[ada, bo], [{ key: 'p1', length: 3, ttlMs: 100 }], undefined],
+    [[], [{ key: 'p1', length: 3, ttlMs: 100 }], undefined],
+  ] },
+  { module: 'presence', name: 'viewers-label', fn: 'viewersLabel', calls: [[[]], [[ada]], [[ada, bo, cy]]] },
+  { module: 'presence', name: 'typing-bar-ch', fn: 'typingBarCh', calls: [[0], [1], [11], [12], [100], [252], [253], [4096]] },
+  { module: 'presence', name: 'card-viewers', fn: 'cardViewers', calls: [
+    [info('a')],
+    [{ ...info('a'), viewers: [ada], viewerSelfKey: 'p1' }],
+    [{ ...info('a'), viewers: [ada, bo], viewerSelfKey: 'p1' }],
+    [{ ...info('a'), viewers: [ada, bo, cy, di], viewerSelfKey: 'p1' }],
+    [{ ...info('a'), viewers: [bo, cy, di] }],
+    [{ ...info('a'), viewers: [ada, bo, cy, di], viewerSelfKey: 'p1' }, 3],
+  ] },
+  { module: 'presence', name: 'draft', fn: 'draftScript', calls: [
+    [[['', false, true], ['h', false, true], ['hi', false, true], ['hi', false, true], ['', false, true], ['', false, true]]],
+    [[['seed', false, true], ['seed!', false, true], ['dispose']]],
+    [[['x', false, true], ['!ls', true, true], ['!ls -la', true, true], ['ls', false, true], ['l', false, true]]],
+    [[['a', false, true], ['ab', false, false], ['abc', false, true], ['abcd', false, true]]],
+    [[['', false, true], ['dispose']]],
+    [[['', false, true], ['😀 é', false, true]]],
+  ] },
   { module: 'face', name: 'identity-color', fn: 'identityColor', calls: [32, 128, 250, 355].flatMap(h =>
     ['light', 'dark'].flatMap(theme => ['name', 'faceWash', 'band'].map(role => [h, theme, role]))) },
   {

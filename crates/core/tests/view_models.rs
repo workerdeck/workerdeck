@@ -94,6 +94,37 @@ fn task_sources(value: &Value) -> (Vec<ChecklistItem>, Vec<SubagentInfo>) {
     (serde_json::from_value(field("checklist")).expect("checklist"), serde_json::from_value(field("subagents")).expect("subagents"))
 }
 
+fn presence(fn_name: &str, a: &Args) -> Value {
+    use wd_native::vm::presence as p;
+    let viewers = || a.get::<Vec<wd_native::rest::Person>>(0);
+    match fn_name {
+        "hasCompany" => out(p::has_company(&viewers(), a.str(1).as_deref())),
+        "liveBarViewers" => out(p::live_bar_viewers(&viewers(), a.opt(1).unwrap_or(p::LIVE_BAR_FACES))),
+        "typists" => out(p::typists(&viewers(), &a.get::<Vec<wd_native::protocol::TypingSample>>(1), a.str(2).as_deref())),
+        "viewersLabel" => out(p::viewers_label(&viewers())),
+        "typingBarCh" => out(p::typing_bar_ch(a.get(0))),
+        "cardViewers" => out(p::card_viewers(&a.info(0), a.opt(1).unwrap_or(p::CARD_FACES))),
+        "draftScript" => {
+            let mut tracker = p::DraftTracker::default();
+            let steps: Vec<Vec<Value>> = a.get(0);
+            out(steps
+                .iter()
+                .map(|step| {
+                    let report = match step.as_slice() {
+                        [Value::String(op)] if op == "dispose" => tracker.dispose(),
+                        [text, shell, reporting] => {
+                            tracker.update(text.as_str().unwrap(), shell.as_bool().unwrap(), reporting.as_bool().unwrap())
+                        }
+                        other => panic!("draft step {other:?}"),
+                    };
+                    report.into_iter().collect::<Vec<u32>>()
+                })
+                .collect::<Vec<_>>())
+        }
+        other => panic!("no presence fn {other}"),
+    }
+}
+
 fn session_list(fn_name: &str, a: &Args) -> Value {
     match fn_name {
         "groupRows" => {
@@ -510,6 +541,7 @@ fn run(module: &str, fn_name: &str, args: &[Value]) -> Value {
         "session-list" if fn_name == "humanProjectName" => out(sl::human_project_name(a.raw(0).as_str().unwrap(), a.raw(1).as_str(), a.raw(2).as_str())),
         "session-list" if fn_name == "cardChips" => out(sl::card_chips(&a.info(0))),
         "authors" => out(face::person_hue(a.opt(0).as_ref())),
+        "presence" => presence(fn_name, &a),
         "face" if fn_name == "identityColor" => out(face::identity_color(a.get(0), a.get(1), a.get(2))),
         "face" if fn_name == "agentHue" => out(face::agent_hue(&a.info(0))),
         "face" if fn_name == "nameHue" => out(face::name_hue(a.raw(0).as_str().unwrap())),

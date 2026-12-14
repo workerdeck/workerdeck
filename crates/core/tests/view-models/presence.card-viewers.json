@@ -1,0 +1,230 @@
+{
+  "input": {
+    "fn": "cardViewers",
+    "calls": [
+      [
+        {
+          "id": "a",
+          "status": "idle",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 0
+        }
+      ],
+      [
+        {
+          "id": "a",
+          "status": "idle",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 0,
+          "viewers": [
+            {
+              "key": "p1",
+              "name": "Ada",
+              "hue": 32
+            }
+          ],
+          "viewerSelfKey": "p1"
+        }
+      ],
+      [
+        {
+          "id": "a",
+          "status": "idle",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 0,
+          "viewers": [
+            {
+              "key": "p1",
+              "name": "Ada",
+              "hue": 32
+            },
+            {
+              "key": "p2",
+              "name": "Bo",
+              "hue": 128.5,
+              "picture": "r1"
+            }
+          ],
+          "viewerSelfKey": "p1"
+        }
+      ],
+      [
+        {
+          "id": "a",
+          "status": "idle",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 0,
+          "viewers": [
+            {
+              "key": "p1",
+              "name": "Ada",
+              "hue": 32
+            },
+            {
+              "key": "p2",
+              "name": "Bo",
+              "hue": 128.5,
+              "picture": "r1"
+            },
+            {
+              "key": "p3",
+              "name": "Cy",
+              "hue": 250
+            },
+            {
+              "key": "p4",
+              "name": "Di",
+              "hue": 355
+            }
+          ],
+          "viewerSelfKey": "p1"
+        }
+      ],
+      [
+        {
+          "id": "a",
+          "status": "idle",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 0,
+          "viewers": [
+            {
+              "key": "p2",
+              "name": "Bo",
+              "hue": 128.5,
+              "picture": "r1"
+            },
+            {
+              "key": "p3",
+              "name": "Cy",
+              "hue": 250
+            },
+            {
+              "key": "p4",
+              "name": "Di",
+              "hue": 355
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "id": "a",
+          "status": "idle",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 0,
+          "viewers": [
+            {
+              "key": "p1",
+              "name": "Ada",
+              "hue": 32
+            },
+            {
+              "key": "p2",
+              "name": "Bo",
+              "hue": 128.5,
+              "picture": "r1"
+            },
+            {
+              "key": "p3",
+              "name": "Cy",
+              "hue": 250
+            },
+            {
+              "key": "p4",
+              "name": "Di",
+              "hue": 355
+            }
+          ],
+          "viewerSelfKey": "p1"
+        },
+        3
+      ]
+    ]
+  },
+  "output": [
+    {
+      "faces": [],
+      "more": 0
+    },
+    {
+      "faces": [],
+      "more": 0
+    },
+    {
+      "faces": [
+        {
+          "key": "p2",
+          "name": "Bo",
+          "hue": 128.5,
+          "picture": "r1"
+        }
+      ],
+      "more": 0
+    },
+    {
+      "faces": [
+        {
+          "key": "p2",
+          "name": "Bo",
+          "hue": 128.5,
+          "picture": "r1"
+        },
+        {
+          "key": "p3",
+          "name": "Cy",
+          "hue": 250
+        }
+      ],
+      "more": 1
+    },
+    {
+      "faces": [
+        {
+          "key": "p2",
+          "name": "Bo",
+          "hue": 128.5,
+          "picture": "r1"
+        },
+        {
+          "key": "p3",
+          "name": "Cy",
+          "hue": 250
+        }
+      ],
+      "more": 1
+    },
+    {
+      "faces": [
+        {
+          "key": "p2",
+          "name": "Bo",
+          "hue": 128.5,
+          "picture": "r1"
+        },
+        {
+          "key": "p3",
+          "name": "Cy",
+          "hue": 250
+        },
+        {
+          "key": "p4",
+          "name": "Di",
+          "hue": 355
+        }
+      ],
+      "more": 0
+    }
+  ]
+}

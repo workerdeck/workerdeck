@@ -150,6 +150,7 @@ fn label(signal: &Signal) -> String {
         Signal::ShellOutput { shell_id, data } => format!("shell_output {shell_id} {data}"),
         Signal::ShellDetached { shell_id, reason } => format!("shell_detached {shell_id} {reason}"),
         Signal::Undelivered(prompt) => format!("undelivered {} {}", prompt.text, prompt.uncertain),
+        Signal::Presence(frame) => format!("presence {}", frame.as_ref().map_or(0, |frame| frame.viewers.len())),
         Signal::Finished => "finished".into(),
     }
 }
@@ -158,7 +159,7 @@ fn attached_frame(protocol_version: i64) -> String {
     format!(
         r#"{{"type":"attached","protocolVersion":{protocol_version},"replayingFrom":0,
    "session":{{"id":"s1","status":"running","cwd":"/repo","createdAt":1,"lastSeq":0,
-   "conversation":3,"pendingPermissionCount":0}}}}"#
+   "conversation":3,"pendingPermissionCount":0}},"presence":{{"selfKey":"p1"}}}}"#
     )
 }
 
@@ -252,7 +253,6 @@ fn encodes_set_effort_on_the_wire() {
 fn ignores_unknown_frames() {
     let mut wire = Wire::connected(0, false);
     let hello = attached_frame(PROTOCOL_VERSION)
-        .replace(r#""replayingFrom":0"#, r#""replayingFrom":0,"presence":{"selfKey":"a"}"#)
         .replace(r#""conversation":3"#, r#""conversation":3,"viewers":[{"key":"a","name":"Ada","hue":82}],"viewerSelfKey":"a""#);
     assert!(matches!(decode_frame(hello.as_bytes()), Some(Frame::Attached(_))));
     wire.push(r#"{"type":"something_new","payload":{}}"#);
@@ -748,7 +748,7 @@ fn client_frames_match_the_typescript_client() {
     assert_eq!(golden["protocolVersion"], PROTOCOL_VERSION);
     assert_eq!(golden["shellInputMax"], SHELL_INPUT_MAX);
     let calls = golden["calls"].as_array().unwrap();
-    assert_eq!(calls.len(), 33);
+    assert_eq!(calls.len(), 38);
     for entry in calls {
         let call = entry["call"].as_str().unwrap();
         let args = entry["args"].as_array().unwrap().as_slice();
@@ -774,6 +774,8 @@ fn client_frames_match_the_typescript_client() {
             "setModel" => wire.act(|c| c.set_model(text(args, 0))),
             "setEffort" => wire.act(|c| c.set_effort(text(args, 0))),
             "closeSession" => wire.act(|c| c.close_session()),
+            "setViewing" => wire.act(|c| c.set_viewing(args[0].as_bool().unwrap())),
+            "typing" => wire.act(|c| c.typing(args[0].as_u64().unwrap() as u32)),
             other => panic!("no Rust command for {other}"),
         }
         assert_eq!(&Value::Array(wire.sent_raw()), &entry["frames"], "{call} {args:?}");

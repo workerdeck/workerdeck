@@ -1,5 +1,6 @@
 use crate::protocol::{
-    Ack, AttachedFrame, ClientFrame, Event, Frame, PROTOCOL_VERSION, PermissionBehavior, SHELL_INPUT_MAX, ShellAttachedFrame, decode_frame,
+    Ack, AttachedFrame, ClientFrame, Event, Frame, PROTOCOL_VERSION, PermissionBehavior, PresenceFrame, SHELL_INPUT_MAX, ShellAttachedFrame,
+    decode_frame,
 };
 use crate::rest::PermissionMode;
 use serde_json::{Map, Value};
@@ -51,6 +52,7 @@ pub enum Signal {
     ShellDetached { shell_id: String, reason: String },
     // A prompt the gateway refused before the engine saw it: the text is the sender's to resubmit.
     Undelivered(Undelivered),
+    Presence(Option<Box<PresenceFrame>>),
     Finished,
 }
 
@@ -74,6 +76,7 @@ struct Queued {
     frame: ClientFrame,
     generation: Option<i64>,
     client_id: Option<String>,
+    hint: bool,
 }
 
 pub struct SessionConnection {
@@ -85,6 +88,7 @@ pub struct SessionConnection {
     unacked: VecDeque<Queued>,
     attached: bool,
     conversation: Option<i64>,
+    presence_key: Option<String>,
     history: bool,
     ever_connected: bool,
     nonce: String,
@@ -109,6 +113,7 @@ impl SessionConnection {
             unacked: VecDeque::new(),
             attached: false,
             conversation: history,
+            presence_key: None,
             history: history.is_some(),
             ever_connected: false,
             nonce,
@@ -171,6 +176,7 @@ impl SessionConnection {
         self.retries = 0;
         self.in_flight = None;
         self.attached = false;
+        self.outbox.retain(|queued| !queued.hint);
         while let Some(prompt) = self.unacked.pop_back() {
             self.outbox.push_front(prompt);
         }
@@ -179,6 +185,7 @@ impl SessionConnection {
     }
 
     pub fn closed(&mut self, now: f64) {
+        self.presence_key = None;
         match self.phase {
             Phase::Connected => self.signals.push(Signal::ConnectionChange(false)),
             Phase::Connecting => {}
@@ -248,6 +255,10 @@ impl SessionConnection {
                 {
                     self.conversation = Some(conversation);
                 }
+                self.presence_key = match (self.history, attached.session.conversation, attached.presence.as_ref()) {
+                    (false, Some(_), Some(presence)) => Some(presence.self_key.clone()),
+                    _ => None,
+                };
                 let server_version = attached.protocol_version;
                 self.signals.push(Signal::Attached(attached));
                 if server_version != PROTOCOL_VERSION {
@@ -260,6 +271,16 @@ impl SessionConnection {
             Frame::ShellAttached(attached) => self.signals.push(Signal::ShellAttached(attached)),
             Frame::ShellOutput { shell_id, data } => self.signals.push(Signal::ShellOutput { shell_id, data }),
             Frame::ShellDetached { shell_id, reason } => self.signals.push(Signal::ShellDetached { shell_id, reason }),
+            Frame::Presence(frame) => {
+                if self.presence_key.is_some() && Some(frame.conversation) == self.conversation {
+                    if frame.ended {
+                        self.presence_key = None;
+                        self.signals.push(Signal::Presence(None));
+                    } else {
+                        self.signals.push(Signal::Presence(Some(frame)));
+                    }
+                }
+            }
             Frame::Unknown => {}
         }
     }
@@ -362,6 +383,28 @@ impl SessionConnection {
         self.enqueue(ClientFrame::SetEffort { effort });
     }
 
+    pub fn presence_key(&self) -> Option<&str> {
+        self.presence_key.as_deref()
+    }
+
+    pub fn set_viewing(&mut self, focused: bool) {
+        self.hint(ClientFrame::Presence { focused });
+    }
+
+    pub fn typing(&mut self, length: u32) {
+        if length as usize <= crate::vm::presence::TYPING_LENGTH_MAX {
+            self.hint(ClientFrame::Typing { length });
+        }
+    }
+
+    fn hint(&mut self, frame: ClientFrame) {
+        if self.phase != Phase::Connected || !self.attached || self.presence_key.is_none() || self.conversation.is_none() {
+            return;
+        }
+        self.outbox.push_back(Queued { frame, generation: self.conversation, client_id: None, hint: true });
+        self.flush();
+    }
+
     pub fn close_session(&mut self) {
         self.enqueue(ClientFrame::Close);
         if self.phase == Phase::Connected {
@@ -430,7 +473,7 @@ impl SessionConnection {
         if self.phase == Phase::Finished {
             return;
         }
-        self.outbox.push_back(Queued { frame, generation: self.conversation, client_id });
+        self.outbox.push_back(Queued { frame, generation: self.conversation, client_id, hint: false });
         self.flush();
     }
 

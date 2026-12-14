@@ -26,6 +26,9 @@ import { agentStatus } from '../packages/ui/src/lib/agent-status.ts'
 import { liveCardStatus } from '../packages/ui/src/lib/live-card-status.ts'
 import { agentHue, nameHue } from '../packages/ui/src/lib/identity-hue.ts'
 import { humanProjectName } from '../packages/ui/src/lib/project-name.ts'
+import { hasCompany, liveBarViewers, typingBarCh, typists, viewersLabel } from '../packages/ui/src/components/agent/presence-view.ts'
+import { cardViewers } from '../packages/ui/src/lib/viewers.ts'
+import { DraftTracker } from '../packages/ui/src/components/agent/draft-report.ts'
 
 import { watchActivity, type LiveSource } from '../packages/ui/src/lib/live-watch.ts'
 import { AGENT_PROMPT_PREVIEW_LINES, agentCreateRuntime, agentPromptLines, agentRunsUnsupervised } from '../packages/ui/src/lib/agent-create.ts'
@@ -259,6 +262,27 @@ const FNS: Record<string, Fn> = {
   nameHue,
   identityColor,
   humanProjectName,
+  hasCompany,
+  liveBarViewers,
+  typists,
+  viewersLabel,
+  typingBarCh,
+  cardViewers,
+  draftScript: (steps: ([string, boolean, boolean] | ['dispose'])[]) => {
+    const tracker = new DraftTracker()
+    const reports: number[] = []
+    const report = (length: number) => reports.push(length)
+    return steps.map((step) => {
+      const before = reports.length
+      if (step[0] === 'dispose' && step.length === 1) {
+        tracker.dispose()
+      } else {
+        const [text, shellMode, reporting] = step as [string, boolean, boolean]
+        tracker.update(text, shellMode, reporting ? report : undefined)
+      }
+      return reports.slice(before)
+    })
+  },
   cardChips: (session: protocol.SessionInfo) => [session.worktree?.primary ? null : session.worktree?.name, !!session.agent?.temporary],
   meshScript: (local: protocol.SessionRow[], hosts: protocol.MeshHost[], reports: Record<string, protocol.MeshReport>) => {
     const rows = protocol.meshListRows(local, hosts, reports)

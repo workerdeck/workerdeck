@@ -1,0 +1,149 @@
+{
+  "input": {
+    "fn": "liveBarViewers",
+    "calls": [
+      [
+        []
+      ],
+      [
+        [
+          {
+            "key": "p1",
+            "name": "Ada",
+            "hue": 32
+          },
+          {
+            "key": "p2",
+            "name": "Bo",
+            "hue": 128.5,
+            "picture": "r1"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "key": "p1",
+            "name": "Ada",
+            "hue": 32
+          },
+          {
+            "key": "p2",
+            "name": "Bo",
+            "hue": 128.5,
+            "picture": "r1"
+          },
+          {
+            "key": "p3",
+            "name": "Cy",
+            "hue": 250
+          },
+          {
+            "key": "p4",
+            "name": "Di",
+            "hue": 355
+          },
+          {
+            "key": "p5",
+            "name": "Ed",
+            "hue": 0
+          },
+          {
+            "key": "p6",
+            "name": "Fy",
+            "hue": 200
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "key": "p1",
+            "name": "Ada",
+            "hue": 32
+          },
+          {
+            "key": "p2",
+            "name": "Bo",
+            "hue": 128.5,
+            "picture": "r1"
+          },
+          {
+            "key": "p3",
+            "name": "Cy",
+            "hue": 250
+          }
+        ],
+        2
+      ]
+    ]
+  },
+  "output": [
+    {
+      "faces": [],
+      "more": 0,
+      "count": 0
+    },
+    {
+      "faces": [
+        {
+          "key": "p1",
+          "name": "Ada",
+          "hue": 32
+        },
+        {
+          "key": "p2",
+          "name": "Bo",
+          "hue": 128.5,
+          "picture": "r1"
+        }
+      ],
+      "more": 0,
+      "count": 2
+    },
+    {
+      "faces": [
+        {
+          "key": "p1",
+          "name": "Ada",
+          "hue": 32
+        },
+        {
+          "key": "p2",
+          "name": "Bo",
+          "hue": 128.5,
+          "picture": "r1"
+        },
+        {
+          "key": "p3",
+          "name": "Cy",
+          "hue": 250
+        },
+        {
+          "key": "p4",
+          "name": "Di",
+          "hue": 355
+        }
+      ],
+      "more": 2,
+      "count": 6
+    },
+    {
+      "faces": [
+        {
+          "key": "p1",
+          "name": "Ada",
+          "hue": 32
+        },
+        {
+          "key": "p2",
+          "name": "Bo",
+          "hue": 128.5,
+          "picture": "r1"
+        }
+      ],
+      "more": 1,
+      "count": 3
+    }
+  ]
+}

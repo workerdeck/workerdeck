@@ -1,0 +1,44 @@
+{
+  "input": {
+    "fn": "viewersLabel",
+    "calls": [
+      [
+        []
+      ],
+      [
+        [
+          {
+            "key": "p1",
+            "name": "Ada",
+            "hue": 32
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "key": "p1",
+            "name": "Ada",
+            "hue": 32
+          },
+          {
+            "key": "p2",
+            "name": "Bo",
+            "hue": 128.5,
+            "picture": "r1"
+          },
+          {
+            "key": "p3",
+            "name": "Cy",
+            "hue": 250
+          }
+        ]
+      ]
+    ]
+  },
+  "output": [
+    "0 here: ",
+    "1 here: Ada",
+    "3 here: Ada, Bo, Cy"
+  ]
+}

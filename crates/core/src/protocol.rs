@@ -1,4 +1,4 @@
-use crate::rest::{PermissionMode, SessionInfo, ShellInfo};
+use crate::rest::{PermissionMode, Person, SessionInfo, ShellInfo};
 use serde::de::{self, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
@@ -17,7 +17,38 @@ pub enum Frame {
     ShellAttached(Box<ShellAttachedFrame>),
     ShellDetached { shell_id: String, reason: String },
     Ack(Ack),
+    Presence(Box<PresenceFrame>),
     Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TypingSample {
+    pub key: String,
+    pub length: u32,
+    pub ttl_ms: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PresenceFrame {
+    #[serde(default)]
+    pub picture_version: Option<i64>,
+    pub conversation: i64,
+    #[serde(default)]
+    pub ended: bool,
+    #[serde(default)]
+    pub viewers: Vec<Person>,
+    #[serde(default)]
+    pub typing: Vec<TypingSample>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachedPresence {
+    pub self_key: String,
+    #[serde(default)]
+    pub reactions: bool,
 }
 
 // `not_delivered`: refused before the engine saw it, the text is the sender's to resubmit. `uncertain`: refused now, and
@@ -45,6 +76,8 @@ pub struct AttachedFrame {
     // Who the gateway takes this client for (its serve headers, else its default person); absent when it names nobody.
     #[serde(default)]
     pub you: Option<Value>,
+    #[serde(default)]
+    pub presence: Option<AttachedPresence>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -121,6 +154,12 @@ pub enum ClientFrame {
     },
     ShellDetach {
         shell_id: String,
+    },
+    Presence {
+        focused: bool,
+    },
+    Typing {
+        length: u32,
     },
     Close,
 }
@@ -589,6 +628,7 @@ fn decode_cold_frame(ty: &str, line: &[u8]) -> Option<Frame> {
         },
         "protocol_error" => Frame::ProtocolError(serde_json::from_slice::<RawProtocolError>(line).ok()?.message),
         "ack" => Frame::Ack(serde_json::from_slice(line).ok()?),
+        "presence" => Frame::Presence(Box::new(serde_json::from_slice(line).ok()?)),
         "shell_attached" => Frame::ShellAttached(Box::new(serde_json::from_slice(line).ok()?)),
         "shell_detached" => {
             let raw: RawShellDetached = serde_json::from_slice(line).ok()?;

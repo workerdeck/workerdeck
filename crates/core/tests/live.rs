@@ -107,6 +107,7 @@ impl Host {
                 shells: acc.shells || c.shells,
                 frames: acc.frames || c.frames,
                 prompt: acc.prompt || c.prompt,
+                presence: acc.presence || c.presence,
             },
             _ => acc,
         })
@@ -1066,4 +1067,99 @@ fn activity_starts_at_attach_and_ignores_replay_on_every_connection() {
         host.drain();
         host.open();
     }
+}
+
+fn presence_host() -> Host {
+    let mut host = Host::new();
+    host.open();
+    host.frame(
+        json!({"type": "attached", "protocolVersion": 1, "replayingFrom": 0, "presence": {"selfKey": "me"},
+            "session": {"id": "s1", "status": "running", "cwd": "/repo", "createdAt": 1.0, "lastSeq": 0, "conversation": 2, "pendingPermissionCount": 0}}),
+        1.0,
+    );
+    host.sent.clear();
+    host
+}
+
+fn hints(host: &mut Host) -> Vec<Value> {
+    std::mem::take(&mut host.sent).into_iter().filter(|frame| frame["type"] == "presence" || frame["type"] == "typing").collect()
+}
+
+#[test]
+fn presence_shows_company_and_expires_typing() {
+    let mut host = presence_host();
+    let viewers = json!([{"key": "me", "name": "Toby", "hue": 30}, {"key": "dan", "name": "Dan", "hue": 200}]);
+    host.frame(json!({"type": "presence", "conversation": 2, "viewers": [{"key": "me", "name": "Toby", "hue": 30}], "typing": []}), 2.0);
+    assert_eq!(host.live.presence(), None);
+    host.effects.clear();
+    host.frame(json!({"type": "presence", "conversation": 2, "viewers": viewers, "typing": [{"key": "dan", "length": 30, "ttlMs": 6000}]}), 3.0);
+    assert!(host.effects.iter().any(|effect| matches!(effect, Effect::WakeAt(at) if (*at - 9.0).abs() < 1e-9)));
+    assert!(host.changed().presence);
+    let bar = host.live.presence().unwrap();
+    assert_eq!((bar.count, bar.more, bar.faces.len(), bar.label.as_str()), (2, 0, 2, "2 here: Toby, Dan"));
+    assert_eq!((bar.typists.len(), bar.typists[0].bar_ch, bar.typing_keys.clone()), (1, 5, vec!["dan".to_owned()]));
+    host.live.tick(9.5);
+    host.drain();
+    assert!(host.changed().presence);
+    assert!(host.live.presence().unwrap().typists.is_empty());
+    host.frame(json!({"type": "presence", "conversation": 1, "viewers": [], "typing": []}), 10.0);
+    assert!(host.live.presence().is_some());
+    host.frame(json!({"type": "presence", "conversation": 2, "ended": true, "viewers": [], "typing": []}), 11.0);
+    assert_eq!((host.live.presence(), host.live.presence_key()), (None, None));
+}
+
+#[test]
+fn focus_publishes_a_renewed_lease_and_throttled_draft_lengths() {
+    let mut host = presence_host();
+    host.live.draft_changed("ignored", false, 1.0);
+    host.drain();
+    assert!(hints(&mut host).is_empty());
+    host.live.set_focused(true, 1.0);
+    host.drain();
+    assert_eq!(hints(&mut host), [json!({"type": "presence", "focused": true, "generation": 2})]);
+    host.live.draft_changed("", false, 1.0);
+    host.live.draft_changed("h", false, 1.1);
+    host.live.draft_changed("hi", false, 1.2);
+    host.live.draft_changed("hi!", false, 1.3);
+    host.drain();
+    assert_eq!(hints(&mut host), [json!({"type": "typing", "length": 0, "generation": 2}), json!({"type": "typing", "length": 1, "generation": 2})]);
+    host.live.tick(4.1);
+    host.drain();
+    assert_eq!(hints(&mut host), [json!({"type": "typing", "length": 3, "generation": 2})]);
+    host.live.tick(16.0);
+    host.drain();
+    assert_eq!(hints(&mut host), [json!({"type": "presence", "focused": true, "generation": 2})]);
+    host.live.send("hi!".into(), Vec::new());
+    host.drain();
+    assert_eq!(host.sent[0], json!({"type": "typing", "length": 0, "generation": 2}));
+    assert_eq!(host.sent[1]["type"], "user_message");
+    host.sent.clear();
+    host.live.set_focused(false, 17.0);
+    host.drain();
+    assert_eq!(hints(&mut host), [json!({"type": "presence", "focused": false, "generation": 2})]);
+    host.live.tick(40.0);
+    host.drain();
+    assert!(hints(&mut host).is_empty());
+}
+
+#[test]
+fn focus_is_republished_after_a_reconnect_and_never_queued_while_down() {
+    let mut host = presence_host();
+    host.live.set_focused(true, 1.0);
+    host.drain();
+    hints(&mut host);
+    host.live.closed(2.0);
+    host.drain();
+    host.live.draft_changed("x", false, 2.5);
+    host.drain();
+    host.live.tick(100.0);
+    host.drain();
+    host.open();
+    assert!(hints(&mut host).is_empty());
+    host.frame(
+        json!({"type": "attached", "protocolVersion": 1, "replayingFrom": 0, "presence": {"selfKey": "me"},
+            "session": {"id": "s1", "status": "running", "cwd": "/repo", "createdAt": 1.0, "lastSeq": 0, "conversation": 2, "pendingPermissionCount": 0}}),
+        100.0,
+    );
+    assert_eq!(hints(&mut host), [json!({"type": "presence", "focused": true, "generation": 2})]);
 }
