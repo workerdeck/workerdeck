@@ -93,8 +93,8 @@ describe('model catalogs', () => {
     }
   })
 
-  // The raw `supportedModels()` extraction the claude catalog was generated from (2026-11-19,
-  // SDK 0.3.328, account-gated Mythos rows left out), replayed through the live shaping rules.
+  // The raw `supportedModels()` extraction the claude catalog was generated from (2026-12-14,
+  // SDK 0.3.337, account-gated Mythos rows left out), replayed through the live shaping rules.
   const RAW_CLAUDE: SdkModelInfo[] = [
     {
       value: 'default',

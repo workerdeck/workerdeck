@@ -7,10 +7,34 @@ gateway and protocol it talks to.
 
 ## [Unreleased]
 
+## [5.1.0] - 2026-12-14
+
 ### Added
 
+- **Leads build their own team.** A lead can propose a new member (`agent_create`), change or remove
+  its own members (`agent_update`, `agent_remove`) and list profiles (`profiles_list`). Each proposal
+  is a card you allow or deny; a temporary member reports with `agent_done` and retires, and
+  *Keep Agent* on its card turns it into a permanent one. Past agents show a temporary member's
+  handoff.
+- **What each agent is doing now.** The Agents list shows each agent's current activity, *Waiting
+  for approval* in yellow, and nothing when idle.
+- **Presence.** The session panel shows who else is watching (viewer faces and *N here* on the live
+  bar), typing bars, and reactions under transcript rows; agent rows show viewer faces.
+  `workerdeck.showMyPresence` turns your own presence off.
 - Set `workerdeck.personPicture` to a PNG, JPEG, WebP or GIF file up to 512 KiB to show your picture on
   messages, approvals, reactions and viewer lists. Clear the setting to remove your upload.
+- **Experience transcript look** behind `workerdeck.transcript.experience`.
+- **WorkerDeck: Apply Recommended Layout**, and the recommended layout as the manifest defaults.
+
+### Changed
+
+- Files and Search scope to the project in the agent's worktree; a worktree row in the Agents view
+  picks the scope until the next agent click.
+
+### Fixed
+
+- High Contrast Light webviews get the light palette.
+- Markdown links to host files no longer render as blocked.
 
 ## [5.0.0] - 2026-12-11
 
