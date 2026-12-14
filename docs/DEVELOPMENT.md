@@ -123,6 +123,25 @@ segments are 16 KB aligned (NDK r28 and later default to it), which Google Play 
 native library; check with `llvm-readelf -lW` (alignment `0x4000`) after any linker-flag change. The fixtures are
 synthetic by rule: never real transcripts in the repo.
 
+## Native build lock
+
+Agents build Rust one at a time, in one shared checkout (Tobias, 2026-12-14; adapted from CDDA's setup).
+
+- **Every Rust build goes through the lock:** `scripts/locked <member> <command...>`, e.g.
+  `scripts/locked astra-builder nsh test` or `scripts/locked opus-builder cargo test -p wd-native`. That covers
+  `cargo check/clippy/build/test` and every `nsh` command that compiles (`check`, `test`, `run`, `build`, `package`).
+  Formatting and file reads need no lock. `scripts/locked --status` shows the holder, the queue and the machine slots.
+- **Enforced:** the root `.cargo/config.toml` runs rustc through `scripts/rustc-guard`, which refuses a compile from an
+  agent session (Claude Code, Codex, Gemini) outside the lock. Tobias's terminal and editors pass.
+- **Machine slots:** besides the project lock, a build takes one of `WD_BUILD_SLOTS` (default 2) flock files in
+  `~/.cache/build-slots`, which other projects (CDDA) can share, so two projects never oversubscribe the cores. Jobs and
+  test threads are capped at 6. Locks live in `~/.cache/workerdeck-locks`, outside `target/`.
+- **One tree, folders per agent.** Native work happens in one checkout; each member owns its folders, stages explicit
+  paths only (never `git add -A` or `commit -a`) and never commits another member's hunks. Worktrees only for a change
+  that cannot keep HEAD building in small commits.
+- **Build the least you need:** `-p <crate>` while working, `nsh test` once before reporting. Never `cargo fmt --all`
+  (it rewrites files other members own); format the files you changed.
+
 ## Isolated instance
 
 Feature work runs against a throwaway instance, never the everyday gateway (which hosts the fleet and restarts only
