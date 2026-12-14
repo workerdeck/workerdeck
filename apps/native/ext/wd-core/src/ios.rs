@@ -20,7 +20,7 @@ use crate::session;
 unsafe extern "C" {
     fn wd_probe_view_new() -> *mut c_void;
     fn wd_probe_view_set_text(view: *mut c_void, text: *const c_char);
-    fn wd_transcript_names(tones: *const c_char, bands: *const c_char);
+    fn wd_transcript_names(tones: *const c_char, bands: *const c_char, marks: *const c_char);
     fn wd_transcript_view_new() -> *mut c_void;
     fn wd_transcript_view_set_session(view: *mut c_void, handle: u64);
     fn wd_transcript_view_set_inset(view: *mut c_void, bottom: f64);
@@ -91,6 +91,18 @@ fn owned(text: *const c_char) -> String {
 extern "C" fn wd_transcript_image(handle: u64, request: u64, tool_use_id: *const c_char, seq: i64, part: i64, host_path: *const c_char) {
     let ask = session::ImageAsk { request, tool_use_id: owned(tool_use_id), seq, part, host_path: owned(host_path) };
     session::image(handle as u32, ask);
+}
+
+// A hue's colour in a theme, ARGB: `role` 0 a name, 1 a prompt band, 2 a face's wash.
+#[unsafe(no_mangle)]
+extern "C" fn wd_identity_color(hue: u16, dark: bool, role: u8) -> u32 {
+    use wd_native::vm::face::{FaceTheme, IdentityRole, identity_color};
+    let role = match role {
+        1 => IdentityRole::Band,
+        2 => IdentityRole::FaceWash,
+        _ => IdentityRole::Name,
+    };
+    identity_color(hue, if dark { FaceTheme::Dark } else { FaceTheme::Light }, role)
 }
 
 #[unsafe(no_mangle)]
@@ -212,7 +224,8 @@ fn names() {
     NAMES.call_once(|| {
         let tones = CString::new(wdffi::tone_names().join("\n")).unwrap_or_default();
         let bands = CString::new(wdffi::band_names().join("\n")).unwrap_or_default();
-        unsafe { wd_transcript_names(tones.as_ptr(), bands.as_ptr()) };
+        let marks = CString::new(wdffi::mark_names().join("\n")).unwrap_or_default();
+        unsafe { wd_transcript_names(tones.as_ptr(), bands.as_ptr(), marks.as_ptr()) };
     });
 }
 

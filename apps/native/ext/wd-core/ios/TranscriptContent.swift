@@ -100,9 +100,11 @@ struct CoreTranscriptContent {
 enum CoreNames {
   nonisolated(unsafe) static var tones: [TermTone] = []
   nonisolated(unsafe) static var bands: [TermBand] = []
+  nonisolated(unsafe) static var marks: [TermMark] = []
 
   static func tone(_ index: UInt8) -> TermTone { tones.indices.contains(Int(index)) ? tones[Int(index)] : .fg }
   static func band(_ index: UInt8) -> TermBand { bands.indices.contains(Int(index)) ? bands[Int(index)] : .none }
+  static func mark(_ index: UInt8) -> TermMark { marks.indices.contains(Int(index)) ? marks[Int(index)] : .none }
 }
 
 extension TranscriptLine {
@@ -118,7 +120,7 @@ extension TranscriptLine {
           mediaType: $0.mediaType, bytes: Int($0.bytes), lines: $0.lines,
           hostPath: $0.hostPath.isEmpty ? nil : $0.hostPath, placeholder: $0.placeholder.isEmpty ? nil : $0.placeholder)
       },
-      inOpen: inOpen, elapsedSince: elapsedSince)
+      inOpen: inOpen, elapsedSince: elapsedSince, role: role, mark: CoreNames.mark(mark), hue: hue, face: face, inks: inks)
   }
 
   private var attributed: NSAttributedString? {

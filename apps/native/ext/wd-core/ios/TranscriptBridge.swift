@@ -86,7 +86,8 @@ public func wdTranscriptSinkRelease(_ sink: UnsafeMutableRawPointer) {
 }
 
 @_cdecl("wd_transcript_names")
-public func wdTranscriptNames(_ tones: UnsafePointer<CChar>, _ bands: UnsafePointer<CChar>) {
+public func wdTranscriptNames(_ tones: UnsafePointer<CChar>, _ bands: UnsafePointer<CChar>, _ marks: UnsafePointer<CChar>) {
   CoreNames.tones = names(tones).map { TermTone(rawValue: $0) ?? .fg }
   CoreNames.bands = names(bands).map { TermBand(rawValue: $0) ?? .none }
+  CoreNames.marks = names(marks).map { TermMark(rawValue: $0) ?? .none }
 }

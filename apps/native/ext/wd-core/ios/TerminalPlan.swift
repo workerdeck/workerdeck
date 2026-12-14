@@ -40,6 +40,11 @@ struct TermLine: Equatable {
   var image: TermImageBox?
   var inOpen = false
   var elapsedSince: Double?
+  var role: LineRole = .body
+  var mark: TermMark = .none
+  var hue: Int?
+  var face = ""
+  var inks: [InkRun] = []
 }
 
 // A press on a line: the core recovers what it means from the row and this line index (`press_line`).

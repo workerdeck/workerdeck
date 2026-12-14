@@ -255,9 +255,14 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
   // A pinned prompt's first line read on its own, for a row outside the held window.
   func pinned(_ snapshot: TranscriptLines) {
     let row = snapshot.startRow
-    guard rows.rows.indices.contains(row), let line = snapshot.rows.first?.first else { return }
+    guard rows.rows.indices.contains(row), let line = snapshot.rows.first.flatMap(Self.promptLine) else { return }
     stickyLine = (row, rows.rows[row].key, line)
     updateSticky()
+  }
+
+  // Under the speaker lane a prompt row opens with its name line: the pinned copy is the prompt itself.
+  private static func promptLine(_ lines: [TranscriptLine]) -> TranscriptLine? {
+    lines.first { $0.role == .body } ?? lines.first
   }
 
   private func updateSticky() {
@@ -280,7 +285,7 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     }
     let key = all[pin.row].key
     let line: TranscriptLine? =
-      rows.linesAt(pin.row)?.first ?? stickyLine.flatMap { $0.key == key ? $0.line : nil }
+      rows.linesAt(pin.row).flatMap(Self.promptLine) ?? stickyLine.flatMap { $0.key == key ? $0.line : nil }
     guard let line else {
       sticky.isHidden = true
       if stickyAsked != key, handle != 0 {

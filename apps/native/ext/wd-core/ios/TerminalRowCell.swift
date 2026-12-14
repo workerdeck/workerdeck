@@ -82,7 +82,7 @@ final class TerminalRowCell: UICollectionViewCell {
   }
 
   private func syncPulse() {
-    let pulsing = !UIAccessibility.isReduceMotionEnabled && lines.contains(where: \.pulsing)
+    let pulsing = !UIAccessibility.isReduceMotionEnabled && lines.contains { $0.pulsing || $0.mark.moves }
     let ticking = lines.contains { $0.elapsedSince != nil }
     let interval: TimeInterval? = window == nil ? nil : pulsing ? TermGlyph.pulseInterval : ticking ? 1 : nil
     guard let interval else { return stopPulse() }
@@ -208,6 +208,13 @@ enum TerminalTextRun {
       piece.addAttributes(
         [.foregroundColor: TerminalPalette.uiColor(line.tone), .paragraphStyle: paragraphStyle(for: line, geometry: geometry)],
         range: whole)
+      let drawn = (line.text as NSString).length
+      for ink in line.inks where ink.end > ink.start && ink.end <= drawn {
+        piece.addAttribute(.foregroundColor, value: ink.ink.uiColor, range: NSRange(location: ink.start, length: ink.end - ink.start))
+      }
+      if line.mark.overText, drawn > 0 {
+        piece.addAttribute(.foregroundColor, value: UIColor.clear, range: (line.text as NSString).rangeOfComposedCharacterSequence(at: 0))
+      }
       run.append(piece)
     }
     return run
@@ -241,7 +248,8 @@ extension TerminalRowCell {
         let box = geometry.lineRect(index, width: bounds.width)
         guard box.intersects(rect) else { continue }
         if line.band != .none {
-          context.setFillColor(TerminalPalette.uiBand(line.band).cgColor)
+          let band = line.band == .user ? line.hue.map { IdentityColor.ui($0, .band) } : nil
+          context.setFillColor((band ?? TerminalPalette.uiBand(line.band)).resolvedColor(with: traitCollection).cgColor)
           context.fill(box)
         }
         if line.inOpen {
@@ -283,7 +291,7 @@ extension TerminalRowCell {
     }
 
     override func draw(_ rect: CGRect) {
-      guard let geometry, let typography else { return }
+      guard let geometry, let typography, let context = UIGraphicsGetCurrentContext() else { return }
       let style = NSMutableParagraphStyle()
       style.minimumLineHeight = geometry.metrics.line
       style.maximumLineHeight = geometry.metrics.line
@@ -297,6 +305,44 @@ extension TerminalRowCell {
               x: geometry.bodyX(line) + CGFloat(LiveTool.elapsedColumn(line)) * geometry.metrics.cell,
               y: box.minY, width: bounds.width, height: box.height),
             withAttributes: [.font: typography.uiFont, .foregroundColor: TerminalPalette.uiColor(.faint), .paragraphStyle: style])
+        }
+        let slot = CGRect(x: geometry.gutterX(line), y: box.minY, width: CGFloat(line.columns) * geometry.metrics.cell, height: box.height)
+        let time = Date.timeIntervalSinceReferenceDate
+        let still = UIAccessibility.isReduceMotionEnabled
+        for ink in line.inks {
+          guard case .face(let hue, _) = ink.ink else { continue }
+          let text = line.text as NSString
+          let before = text.substring(to: min(ink.start, text.length)).reduce(0) { $0 + TerminalCells.clusterCells($1) }
+          let name = text.substring(with: NSRange(location: ink.start, length: max(0, min(ink.end, text.length) - ink.start)))
+          let side = min(SpeakerFace.mini, box.height)
+          let x = geometry.bodyX(line) + CGFloat(before - 2) * geometry.metrics.cell + (2 * geometry.metrics.cell - side) / 2
+          SpeakerFace.drawTile(
+            initial: SpeakerFace.initial(of: name), hue: hue, in: CGRect(x: x, y: box.midY - side / 2, width: side, height: side),
+            context: context)
+        }
+        if line.mark.overText {
+          let side = max(8, typography.fontSize - 1)
+          let cell = CGRect(x: geometry.bodyX(line), y: box.minY, width: geometry.metrics.cell, height: box.height)
+          RowMarkArt.draw(
+            line.mark, in: CGRect(x: cell.midX - side / 2, y: cell.midY - side / 2, width: side, height: side),
+            color: TerminalPalette.uiColor(line.tone), context: context, time: time, still: still)
+        }
+        if !line.face.isEmpty {
+          let side = SpeakerFace.size
+          let hue = line.inks.lazy.compactMap { $0.ink.hue }.first ?? line.hue ?? 128
+          SpeakerFace.drawTile(
+            initial: SpeakerFace.initial(of: line.text), hue: hue,
+            in: CGRect(x: slot.midX - side / 2, y: slot.midY - side / 2, width: side, height: side), context: context)
+          continue
+        }
+        // A todo line's own gutter glyph is the result elbow.
+        let mark = line.mark.overText ? (line.gutter.isEmpty ? TermMark.none : .result) : line.mark
+        if mark != .none {
+          let side = max(8, typography.fontSize - 1)
+          RowMarkArt.draw(
+            mark, in: CGRect(x: slot.midX - side / 2, y: slot.midY - side / 2, width: side, height: side),
+            color: TerminalPalette.uiColor(line.gutterTone), context: context, time: time, still: still)
+          continue
         }
         let glyph = line.pulsing ? Self.pulseFrame() : line.gutter
         guard !glyph.isEmpty else { continue }
@@ -396,6 +442,22 @@ extension TerminalRowCell {
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
       action == #selector(copy(_:)) || action == #selector(selectAll(_:))
+    }
+  }
+}
+
+extension LineInk {
+  var hue: Int? {
+    switch self {
+    case .tone: return nil
+    case .hue(let hue), .face(let hue, _): return hue
+    }
+  }
+
+  var uiColor: UIColor {
+    switch self {
+    case .tone(let tone): return TerminalPalette.uiColor(CoreNames.tone(tone))
+    case .hue(let hue), .face(let hue, _): return IdentityColor.ui(hue, .name)
     }
   }
 }

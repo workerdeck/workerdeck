@@ -917,6 +917,7 @@ impl Session {
             let mut effects = core.set_wall_clock(now_ms);
             effects.extend(core.set_navigation(true, true));
             effects.extend(core.set_hide_thinking(false));
+            effects.extend(core.set_speaker_lane(Some(Vec::new())));
             effects.extend(core.take_effects());
             worker.deliver(effects);
             worker.run().await;
