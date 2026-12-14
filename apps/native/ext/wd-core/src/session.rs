@@ -818,6 +818,7 @@ impl Worker {
         }
         if changed.presence {
             view.presence = self.core.presence().map(Into::into);
+            crate::pictures::version(&view.host_id, self.core.picture_version());
         }
         if changed.prompt || changed.chrome {
             view.prompt = self.core.prompt().map(|p| crate::prompt::prompt(p, self.core.prompt_plan_rows(), self.core.prompt_asked_at()));
@@ -1009,7 +1010,8 @@ impl Session {
             started: Instant::now(),
         };
         registry().lock().unwrap_or_else(|p| p.into_inner()).insert(handle, tx);
-        let lane = crate::cast::register(handle, crate::cast::peers_of(&host_id, &worker.session_id));
+        crate::pictures::start();
+        let lane = crate::cast::register(handle, &host_id, crate::cast::peers_of(&host_id, &worker.session_id));
         let now_ms = nsh_core::time::unix_ms() as f64;
         runtime().spawn(async move {
             let core = Arc::clone(&worker.core);

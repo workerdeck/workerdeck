@@ -1,39 +1,364 @@
-use std::collections::VecDeque;
-use std::sync::Mutex;
+// People's pictures per gateway: a message author's picture reference from the batched `POST /people/pictures`
+// (dropped when the room's `pictureVersion` moves), and the picture bytes by revision in a small cache the live bar's
+// faces (data URIs) and the transcript's gutter (bitmaps) share. A load in flight is shared; a failed one waits
+// `BACKOFF` before the next try, and a 404 or a body that is no image is remembered as none.
+
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::task::{Context, Poll};
+use std::time::{Duration, Instant};
 
 use base64::Engine;
+use futures_channel::mpsc::{UnboundedSender, unbounded};
+use futures_channel::oneshot;
+use futures_util::StreamExt;
 use nsh_core::prelude::*;
+use serde_json::{Value, json};
 use wd_native::rest::encode_component;
 use wd_native::vm::presence::{PERSON_PICTURE_MAX, person_picture_type};
 
+use crate::gateways::Record;
+
 const CACHED: usize = 32;
+const LOOKUP_MAX: usize = 128;
+const BACKOFF: Duration = Duration::from_secs(30);
 
-static CACHE: Mutex<VecDeque<(String, Option<String>)>> = Mutex::new(VecDeque::new());
+type Bytes = Arc<Vec<u8>>;
 
-fn cached(id: &str) -> Option<Option<String>> {
-    let mut cache = CACHE.lock().unwrap();
-    let at = cache.iter().position(|(key, _)| key == id)?;
-    let entry = cache.remove(at)?;
-    let src = entry.1.clone();
-    cache.push_back(entry);
-    Some(src)
+#[derive(Debug, Clone, PartialEq)]
+struct PictureRef {
+    key: String,
+    picture: String,
 }
 
-fn remember(id: String, src: Option<String>) {
-    let mut cache = CACHE.lock().unwrap();
-    cache.retain(|(key, _)| *key != id);
-    cache.push_back((id, src));
-    while cache.len() > CACHED {
-        cache.pop_front();
+struct Entry {
+    bytes: Option<Bytes>,
+    uri: Option<String>,
+}
+
+enum Begin {
+    Ready(Option<Bytes>),
+    Wait(oneshot::Receiver<()>),
+    Fetch,
+}
+
+#[derive(Default)]
+struct Loads {
+    cache: VecDeque<(String, Entry)>,
+    loading: HashMap<String, Vec<oneshot::Sender<()>>>,
+    failed: HashMap<String, Instant>,
+}
+
+impl Loads {
+    fn get(&mut self, id: &str) -> Option<&mut Entry> {
+        let at = self.cache.iter().position(|(key, _)| key == id)?;
+        let entry = self.cache.remove(at)?;
+        self.cache.push_back(entry);
+        self.cache.back_mut().map(|(_, entry)| entry)
     }
+
+    fn backing_off(&self, id: &str, now: Instant) -> bool {
+        self.failed.get(id).is_some_and(|until| *until > now)
+    }
+
+    fn begin(&mut self, id: &str, now: Instant) -> Begin {
+        if let Some(entry) = self.get(id) {
+            return Begin::Ready(entry.bytes.clone());
+        }
+        if self.backing_off(id, now) {
+            return Begin::Ready(None);
+        }
+        if let Some(waiters) = self.loading.get_mut(id) {
+            let (tx, rx) = oneshot::channel();
+            waiters.push(tx);
+            return Begin::Wait(rx);
+        }
+        self.failed.remove(id);
+        self.loading.insert(id.to_owned(), Vec::new());
+        Begin::Fetch
+    }
+
+    // `Ok` is an answer to keep (a picture or none), `Err` a failure to try again after the backoff.
+    fn finish(&mut self, id: &str, outcome: Result<Option<Vec<u8>>, ()>, now: Instant) {
+        match outcome {
+            Ok(bytes) => {
+                self.cache.retain(|(key, _)| key != id);
+                self.cache.push_back((id.to_owned(), Entry { bytes: bytes.map(Arc::new), uri: None }));
+                while self.cache.len() > CACHED {
+                    self.cache.pop_front();
+                }
+            }
+            Err(()) => {
+                self.failed.insert(id.to_owned(), now + BACKOFF);
+            }
+        }
+        for waiter in self.loading.remove(id).unwrap_or_default() {
+            let _ = waiter.send(());
+        }
+    }
+}
+
+enum Lookup {
+    Known(Option<PictureRef>),
+    Asked { flush: bool },
+    Waiting,
+}
+
+#[derive(Default)]
+struct Host {
+    version: Option<i64>,
+    epoch: u64,
+    refs: HashMap<String, Option<PictureRef>>,
+    asked: BTreeSet<String>,
+    in_flight: HashSet<String>,
+    retry_at: HashMap<String, Instant>,
+    flushing: bool,
+}
+
+impl Host {
+    fn lookup(&mut self, author: &str, now: Instant) -> Lookup {
+        if let Some(known) = self.refs.get(author) {
+            return Lookup::Known(known.clone());
+        }
+        if self.asked.contains(author) || self.in_flight.contains(author) || self.retry_at.get(author).is_some_and(|at| *at > now) {
+            return Lookup::Waiting;
+        }
+        self.retry_at.remove(author);
+        self.asked.insert(author.to_owned());
+        Lookup::Asked { flush: !std::mem::replace(&mut self.flushing, true) }
+    }
+
+    // The next batch to ask for, with the epoch its answer must still match; none ends the flush.
+    fn batch(&mut self) -> Option<(u64, Vec<String>)> {
+        if self.asked.is_empty() {
+            self.flushing = false;
+            return None;
+        }
+        let all: Vec<String> = std::mem::take(&mut self.asked).into_iter().collect();
+        let (batch, rest) = all.split_at(all.len().min(LOOKUP_MAX));
+        self.asked = rest.iter().cloned().collect();
+        self.in_flight.extend(batch.iter().cloned());
+        Some((self.epoch, batch.to_vec()))
+    }
+
+    // Stores a batch's answer (`None`: the lookup failed) and returns the pictures to load.
+    fn answered(&mut self, epoch: u64, batch: &[String], refs: Option<HashMap<String, PictureRef>>, now: Instant) -> Vec<PictureRef> {
+        for author in batch {
+            self.in_flight.remove(author);
+        }
+        if epoch != self.epoch {
+            return Vec::new();
+        }
+        let Some(mut refs) = refs else {
+            for author in batch {
+                self.retry_at.insert(author.clone(), now + BACKOFF);
+            }
+            return Vec::new();
+        };
+        let mut found = Vec::new();
+        for author in batch {
+            let known = refs.remove(author);
+            found.extend(known.clone());
+            self.refs.insert(author.clone(), known);
+        }
+        found
+    }
+
+    // True when the gateway's pictures changed since the refs were asked for: they are dropped.
+    fn version(&mut self, version: Option<i64>) -> bool {
+        let Some(version) = version else { return false };
+        let moved = self.version.is_some_and(|known| known != version);
+        self.version = Some(version);
+        if moved {
+            self.epoch += 1;
+            self.refs.clear();
+            self.retry_at.clear();
+        }
+        moved
+    }
+}
+
+#[derive(Default)]
+struct State {
+    loads: Loads,
+    hosts: HashMap<String, Host>,
+}
+
+static STATE: OnceLock<Mutex<State>> = OnceLock::new();
+
+fn with<T>(f: impl FnOnce(&mut State) -> T) -> T {
+    f(&mut STATE.get_or_init(Mutex::default).lock().unwrap_or_else(|p| p.into_inner()))
+}
+
+fn load_id(host_id: &str, key: &str, picture: &str) -> String {
+    format!("{host_id}\u{0}{key}\u{0}{picture}")
+}
+
+fn image(bytes: Vec<u8>) -> Option<Vec<u8>> {
+    (bytes.len() <= PERSON_PICTURE_MAX && person_picture_type(&bytes).is_some()).then_some(bytes)
 }
 
 fn data_uri(bytes: &[u8]) -> Option<String> {
-    if bytes.len() > PERSON_PICTURE_MAX {
-        return None;
-    }
     let mime = person_picture_type(bytes)?;
     Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
+
+fn authorized(record: &Record, ask: HttpRequest) -> HttpRequest {
+    if record.auth_key.is_empty() { ask } else { ask.header("authorization", format!("Bearer {}", record.auth_key)) }
+}
+
+fn gateway(host_id: &str) -> Option<Record> {
+    crate::gateways::load();
+    crate::gateways::records().into_iter().find(|r| r.id == host_id)
+}
+
+// nsh 0.9's `fetch` buffers the whole body before it answers, so the size limit bounds what is kept, not what is
+// read; the gateway stores at most `PERSON_PICTURE_MAX` per picture.
+async fn fetch_picture(host_id: &str, key: &str, picture: &str) -> Result<Option<Vec<u8>>, ()> {
+    let record = gateway(host_id).ok_or(())?;
+    let url = format!("{}/people/picture?key={}&picture={}", record.api(), encode_component(key), encode_component(picture));
+    match fetch(authorized(&record, HttpRequest::new("GET", url))).await {
+        Ok(response) if response.ok() => Ok(image(response.body)),
+        Ok(response) if response.status() == 404 => Ok(None),
+        _ => Err(()),
+    }
+}
+
+async fn load(host_id: &str, key: &str, picture: &str) -> Option<Bytes> {
+    let id = load_id(host_id, key, picture);
+    match with(|s| s.loads.begin(&id, Instant::now())) {
+        Begin::Ready(bytes) => bytes,
+        Begin::Wait(done) => {
+            let _ = done.await;
+            with(|s| s.loads.get(&id).and_then(|entry| entry.bytes.clone()))
+        }
+        Begin::Fetch => {
+            let outcome = fetch_picture(host_id, key, picture).await;
+            with(|s| {
+                s.loads.finish(&id, outcome, Instant::now());
+                s.loads.get(&id).and_then(|entry| entry.bytes.clone())
+            })
+        }
+    }
+}
+
+fn parse_refs(body: &Value) -> HashMap<String, PictureRef> {
+    let Some(authors) = body.get("authors").and_then(Value::as_object) else { return HashMap::new() };
+    authors
+        .iter()
+        .filter_map(|(author, value)| {
+            let text = |name: &str| value.get(name).and_then(Value::as_str).filter(|text| !text.is_empty()).map(str::to_owned);
+            Some((author.clone(), PictureRef { key: text("key")?, picture: text("picture")? }))
+        })
+        .collect()
+}
+
+async fn ask_refs(host_id: &str, authors: &[String]) -> Option<HashMap<String, PictureRef>> {
+    let record = gateway(host_id)?;
+    let body = json!({ "authors": authors, "keys": [] }).to_string().into_bytes();
+    let ask = HttpRequest::new("POST", format!("{}/people/pictures", record.api())).header("content-type", "application/json").body(body);
+    let response = fetch(authorized(&record, ask)).await.ok().filter(|response| response.ok())?;
+    Some(parse_refs(&serde_json::from_slice(&response.body).ok()?))
+}
+
+// One turn of the executor, so the faces a render asks for in one pass share a batch.
+struct YieldOnce(bool);
+
+impl Future for YieldOnce {
+    type Output = ();
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+        if std::mem::replace(&mut self.0, true) {
+            return Poll::Ready(());
+        }
+        cx.waker().wake_by_ref();
+        Poll::Pending
+    }
+}
+
+async fn flush(host_id: String) {
+    YieldOnce(false).await;
+    while let Some((epoch, batch)) = with(|s| s.hosts.entry(host_id.clone()).or_default().batch()) {
+        let refs = ask_refs(&host_id, &batch).await;
+        let found = with(|s| s.hosts.entry(host_id.clone()).or_default().answered(epoch, &batch, refs, Instant::now()));
+        for found in found {
+            drop(spawn(land(host_id.clone(), found)));
+        }
+    }
+}
+
+async fn land(host_id: String, found: PictureRef) {
+    let id = load_id(&host_id, &found.key, &found.picture);
+    let fresh = with(|s| s.loads.get(&id).is_none());
+    if fresh && load(&host_id, &found.key, &found.picture).await.is_some() {
+        crate::cast::repaint_host(&host_id);
+    }
+}
+
+enum Want {
+    Flush(String),
+    Land(String, PictureRef),
+    Repaint(String),
+}
+
+static WANTS: OnceLock<UnboundedSender<Want>> = OnceLock::new();
+
+// On the UI thread, before the first transcript asks for a face: what faces ask for from any thread runs here.
+pub(crate) fn start() {
+    WANTS.get_or_init(|| {
+        let (tx, mut rx) = unbounded();
+        drop(spawn(async move {
+            while let Some(want) = rx.next().await {
+                match want {
+                    Want::Flush(host_id) => drop(spawn(flush(host_id))),
+                    Want::Land(host_id, found) => drop(spawn(land(host_id, found))),
+                    Want::Repaint(host_id) => crate::cast::repaint_host(&host_id),
+                }
+            }
+        }));
+        tx
+    });
+}
+
+fn post(want: Want) {
+    if let Some(tx) = WANTS.get() {
+        let _ = tx.unbounded_send(want);
+    }
+}
+
+// The picture of the message author `author` (`authorKey`) on gateway `host_id` once it is here; until then `None`,
+// and its lookup and load start: a landed picture repaints the gateway's transcripts (`cast::repaint_host`).
+pub(crate) fn author_picture(host_id: &str, author: &str) -> Option<Bytes> {
+    let now = Instant::now();
+    let want = with(|s| {
+        let host = s.hosts.entry(host_id.to_owned()).or_default();
+        match host.lookup(author, now) {
+            Lookup::Known(None) | Lookup::Waiting | Lookup::Asked { flush: false } => Err(None),
+            Lookup::Asked { flush: true } => Ok(Want::Flush(host_id.to_owned())),
+            Lookup::Known(Some(found)) => {
+                let id = load_id(host_id, &found.key, &found.picture);
+                if let Some(entry) = s.loads.get(&id) {
+                    return Err(entry.bytes.clone());
+                }
+                if s.loads.loading.contains_key(&id) || s.loads.backing_off(&id, now) { Err(None) } else { Ok(Want::Land(host_id.to_owned(), found)) }
+            }
+        }
+    });
+    match want {
+        Ok(want) => {
+            post(want);
+            None
+        }
+        Err(bytes) => bytes,
+    }
+}
+
+// The room's `pictureVersion` for a session on `host_id`: when it moved, every author's picture is asked for again.
+pub(crate) fn version(host_id: &str, version: Option<i64>) {
+    if with(|s| s.hosts.entry(host_id.to_owned()).or_default().version(version)) {
+        post(Want::Repaint(host_id.to_owned()));
+    }
 }
 
 /// People's pictures, by the revision the gateway named.
@@ -45,24 +370,13 @@ impl Pictures {
     /// The picture of the person `key` on gateway `host_id` at revision `picture`, as a `data:` URI; `null` when it is
     /// gone, unreadable or not an image, and the initial tile stays.
     pub async fn src(host_id: String, key: String, picture: String) -> Option<String> {
-        let id = format!("{host_id}\u{0}{key}\u{0}{picture}");
-        if let Some(src) = cached(&id) {
-            return src;
-        }
-        crate::gateways::load();
-        let record = crate::gateways::records().into_iter().find(|r| r.id == host_id)?;
-        let url = format!("{}/people/picture?key={}&picture={}", record.api(), encode_component(&key), encode_component(&picture));
-        let mut ask = HttpRequest::new("GET", url);
-        if !record.auth_key.is_empty() {
-            ask = ask.header("authorization", format!("Bearer {}", record.auth_key));
-        }
-        let src = match fetch(ask).await {
-            Ok(response) if response.ok() => data_uri(&response.body),
-            Ok(response) if response.status() == 404 => None,
-            _ => return None,
-        };
-        remember(id, src.clone());
-        src
+        let bytes = load(&host_id, &key, &picture).await?;
+        let id = load_id(&host_id, &key, &picture);
+        let uri = with(|s| match s.loads.get(&id) {
+            Some(entry) => entry.uri.get_or_insert_with(|| data_uri(&bytes).unwrap_or_default()).clone(),
+            None => data_uri(&bytes).unwrap_or_default(),
+        });
+        (!uri.is_empty()).then_some(uri)
     }
 }
 
@@ -70,25 +384,114 @@ impl Pictures {
 mod tests {
     use super::*;
 
+    fn found(key: &str) -> PictureRef {
+        PictureRef { key: key.into(), picture: "r1".into() }
+    }
+
     #[test]
-    fn only_an_image_within_the_limit_becomes_a_data_uri() {
+    fn only_an_image_within_the_limit_is_kept() {
+        assert_eq!(image(vec![255, 216, 255, 1]), Some(vec![255, 216, 255, 1]));
         assert_eq!(data_uri(&[255, 216, 255, 1]).as_deref(), Some("data:image/jpeg;base64,/9j/AQ=="));
-        assert_eq!(data_uri(b"<svg/>"), None);
+        assert_eq!(image(b"<svg/>".to_vec()), None);
         let mut big = vec![255, 216, 255];
         big.resize(PERSON_PICTURE_MAX + 1, 0);
-        assert_eq!(data_uri(&big), None);
+        assert_eq!(image(big), None);
+    }
+
+    #[test]
+    fn a_load_in_flight_is_shared_and_its_waiters_wake_with_it() {
+        let now = Instant::now();
+        let mut loads = Loads::default();
+        assert!(matches!(loads.begin("a", now), Begin::Fetch));
+        let Begin::Wait(mut waiter) = loads.begin("a", now) else { panic!("a second load waits") };
+        loads.finish("a", Ok(Some(vec![1])), now);
+        assert_eq!(waiter.try_recv(), Ok(Some(())));
+        assert!(matches!(loads.begin("a", now), Begin::Ready(Some(bytes)) if *bytes == vec![1]));
+    }
+
+    #[test]
+    fn a_failure_backs_off_and_a_missing_picture_is_remembered() {
+        let now = Instant::now();
+        let mut loads = Loads::default();
+        assert!(matches!(loads.begin("a", now), Begin::Fetch));
+        loads.finish("a", Err(()), now);
+        assert!(matches!(loads.begin("a", now + Duration::from_secs(1)), Begin::Ready(None)));
+        assert!(matches!(loads.begin("a", now + BACKOFF + Duration::from_secs(1)), Begin::Fetch));
+        loads.finish("a", Ok(None), now);
+        assert!(matches!(loads.begin("a", now + BACKOFF * 9), Begin::Ready(None)));
     }
 
     #[test]
     fn the_cache_keeps_the_most_recent_and_drops_the_oldest() {
+        let now = Instant::now();
+        let mut loads = Loads::default();
         for n in 0..=CACHED {
-            remember(format!("t{n}"), Some(n.to_string()));
+            let id = format!("t{n}");
+            let _ = loads.begin(&id, now);
+            loads.finish(&id, Ok(Some(vec![n as u8])), now);
         }
-        assert_eq!(cached("t0"), None);
-        assert_eq!(cached("t1"), Some(Some("1".into())));
-        remember("new".into(), None);
-        assert_eq!(cached("t1"), Some(Some("1".into())));
-        assert_eq!(cached("t2"), None);
-        assert_eq!(cached("new"), Some(None));
+        assert!(loads.get("t0").is_none());
+        assert!(loads.get("t1").is_some());
+        let _ = loads.begin("new", now);
+        loads.finish("new", Ok(None), now);
+        assert!(loads.get("t1").is_some());
+        assert!(loads.get("t2").is_none());
+    }
+
+    #[test]
+    fn authors_are_asked_once_per_batch_and_their_answers_kept() {
+        let now = Instant::now();
+        let mut host = Host::default();
+        assert!(matches!(host.lookup("ada", now), Lookup::Asked { flush: true }));
+        assert!(matches!(host.lookup("name:Bo", now), Lookup::Asked { flush: false }));
+        assert!(matches!(host.lookup("ada", now), Lookup::Waiting));
+        let (epoch, batch) = host.batch().unwrap();
+        assert_eq!(batch, vec!["ada".to_owned(), "name:Bo".to_owned()]);
+        assert!(matches!(host.lookup("ada", now), Lookup::Waiting));
+        let refs = HashMap::from([("ada".to_owned(), found("p1"))]);
+        assert_eq!(host.answered(epoch, &batch, Some(refs), now), vec![found("p1")]);
+        assert!(matches!(host.lookup("ada", now), Lookup::Known(Some(r)) if r == found("p1")));
+        assert!(matches!(host.lookup("name:Bo", now), Lookup::Known(None)));
+        assert!(host.batch().is_none());
+        assert!(matches!(host.lookup("eve", now), Lookup::Asked { flush: true }));
+    }
+
+    #[test]
+    fn a_batch_holds_at_most_the_lookup_limit() {
+        let now = Instant::now();
+        let mut host = Host::default();
+        for n in 0..LOOKUP_MAX + 2 {
+            let _ = host.lookup(&format!("a{n:03}"), now);
+        }
+        assert_eq!(host.batch().unwrap().1.len(), LOOKUP_MAX);
+        assert_eq!(host.batch().unwrap().1.len(), 2);
+        assert!(host.batch().is_none());
+    }
+
+    #[test]
+    fn a_failed_lookup_waits_and_a_new_picture_version_drops_every_answer() {
+        let now = Instant::now();
+        let mut host = Host::default();
+        assert!(!host.version(Some(1)));
+        let _ = host.lookup("ada", now);
+        let (epoch, batch) = host.batch().unwrap();
+        assert!(host.answered(epoch, &batch, None, now).is_empty());
+        assert!(matches!(host.lookup("ada", now), Lookup::Waiting));
+        assert!(matches!(host.lookup("ada", now + BACKOFF + Duration::from_secs(1)), Lookup::Asked { .. }));
+        let (epoch, batch) = host.batch().unwrap();
+        let _ = host.answered(epoch, &batch, Some(HashMap::from([("ada".to_owned(), found("p1"))])), now);
+        assert!(!host.version(Some(1)));
+        assert!(matches!(host.lookup("ada", now), Lookup::Known(Some(_))));
+        let _ = host.lookup("bo", now);
+        let (stale, batch) = host.batch().unwrap();
+        assert!(host.version(Some(2)));
+        assert!(host.answered(stale, &batch, Some(HashMap::from([("bo".to_owned(), found("p2"))])), now).is_empty());
+        assert!(matches!(host.lookup("ada", now), Lookup::Asked { .. }));
+    }
+
+    #[test]
+    fn the_lookup_answer_reads_each_author_with_a_picture() {
+        let body = json!({ "authors": { "ada": { "key": "ada", "picture": "r1" }, "bo": { "key": "bo" } }, "keys": {} });
+        assert_eq!(parse_refs(&body), HashMap::from([("ada".to_owned(), PictureRef { key: "ada".into(), picture: "r1".into() })]));
     }
 }

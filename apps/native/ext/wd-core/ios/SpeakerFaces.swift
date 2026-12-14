@@ -28,9 +28,35 @@ enum SpeakerFace {
     name.trimmingCharacters(in: .whitespaces).first.map { String($0).uppercased() } ?? "?"
   }
 
-  static func drawTile(initial: String, hue: Int, in box: CGRect, context: CGContext) {
+  private static func tileRect(in box: CGRect) -> CGRect {
     let side = box.width * 0.8125
-    let tile = CGRect(x: box.midX - side / 2, y: box.maxY - box.height * 0.09375 - side, width: side, height: side)
+    return CGRect(x: box.midX - side / 2, y: box.maxY - box.height * 0.09375 - side, width: side, height: side)
+  }
+
+  // A person's face key (`person:<authorKey>`): their picture on the tile once the core has it, else the initial.
+  static func drawPerson(handle: UInt64, key: String, initial: String, hue: Int, in box: CGRect, context: CGContext) {
+    guard let picture = PersonPicture.image(handle: handle, key: key) else {
+      drawTile(initial: initial, hue: hue, in: box, context: context)
+      return
+    }
+    let tile = tileRect(in: box)
+    let shape = UIBezierPath(roundedRect: tile.insetBy(dx: 0.5, dy: 0.5), cornerRadius: tile.width * 0.23)
+    context.saveGState()
+    shape.addClip()
+    let scale = max(tile.width / picture.size.width, tile.height / picture.size.height)
+    let drawn = CGSize(width: picture.size.width * scale, height: picture.size.height * scale)
+    picture.draw(in: CGRect(x: tile.midX - drawn.width / 2, y: tile.midY - drawn.height / 2, width: drawn.width, height: drawn.height))
+    context.restoreGState()
+    context.saveGState()
+    IdentityColor.ui(hue, .name).withAlphaComponent(0.6).setStroke()
+    shape.lineWidth = 1
+    shape.stroke()
+    context.restoreGState()
+  }
+
+  static func drawTile(initial: String, hue: Int, in box: CGRect, context: CGContext) {
+    let tile = tileRect(in: box)
+    let side = tile.width
     let name = IdentityColor.ui(hue, .name)
     let shape = UIBezierPath(roundedRect: tile.insetBy(dx: 0.5, dy: 0.5), cornerRadius: side * 0.23)
     context.saveGState()
@@ -55,6 +81,28 @@ private func wdSpeakerFace(_ handle: UInt64, _ key: UnsafePointer<CChar>?, _ siz
 private func wdSpeakerFaceFree(_ ops: UnsafeMutablePointer<CChar>?)
 @_silgen_name("wd_speaker_face_generation")
 private func wdSpeakerFaceGeneration(_ handle: UInt64) -> UInt64
+@_silgen_name("wd_speaker_picture")
+private func wdSpeakerPicture(_ handle: UInt64, _ key: UnsafePointer<CChar>?, _ len: UnsafeMutablePointer<Int>) -> UnsafeMutablePointer<UInt8>?
+@_silgen_name("wd_speaker_picture_free")
+private func wdSpeakerPictureFree(_ bytes: UnsafeMutablePointer<UInt8>?, _ len: Int)
+
+// A person's picture for a face key, decoded once per handle, key and cast generation (a landed picture moves it).
+enum PersonPicture {
+  private static var cache: [String: UIImage?] = [:]
+
+  static func image(handle: UInt64, key: String) -> UIImage? {
+    guard handle != 0, key.hasPrefix("person:") else { return nil }
+    let id = "\(handle)|\(wdSpeakerFaceGeneration(handle))|\(key)"
+    if let held = cache[id] { return held }
+    if cache.count > 64 { cache.removeAll() }
+    var len = 0
+    let raw = key.withCString { wdSpeakerPicture(handle, $0, &len) }
+    let image = raw.flatMap { UIImage(data: Data(bytes: $0, count: len)) }
+    wdSpeakerPictureFree(raw, len)
+    cache[id] = image
+    return image
+  }
+}
 
 // An agent's robot for a face key, from the core's drawing ops (`cast::face_ops`), still. Parsed once per handle, key,
 // size, appearance and cast generation; nil (a person, an unknown peer) leaves the initial tile to the caller.

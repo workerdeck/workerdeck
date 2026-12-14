@@ -1,4 +1,4 @@
-import { colorScheme, effect, Image, signal, Text, View } from 'nsh'
+import { colorScheme, computed, effect, Image, signal, Text, View } from 'nsh'
 import { Faces, Pictures, type Person } from 'wd-core'
 
 // A person's face, as master's `PersonFace`: their picture on a tile in their hue, the initial until it loads or
@@ -6,13 +6,18 @@ import { Faces, Pictures, type Person } from 'wd-core'
 export function PersonFace(props: { person: Person; size: number; ring?: boolean; hostId?: string }) {
   const dark = () => colorScheme() === 'dark'
   const src = signal<string | null>(null)
-  effect(() => {
-    const { hostId } = props
+  // A fresh snapshot brings a new person object every poll: only another host, person or revision loads again.
+  const wanted = computed(() => {
     const { key, picture } = props.person
+    return props.hostId && picture ? [props.hostId, key, picture].join('\u0000') : ''
+  })
+  effect(() => {
+    const id = wanted()
     src.set(null)
-    if (!hostId || !picture) {
+    if (!id) {
       return
     }
+    const [hostId, key, picture] = id.split('\u0000') as [string, string, string]
     let live = true
     void Pictures.src(hostId, key, picture).then((uri) => live && src.set(uri))
     return () => {

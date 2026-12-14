@@ -550,6 +550,10 @@ impl Session {
         self.live().presence().map(Into::into)
     }
 
+    pub fn picture_version(&self) -> Option<i64> {
+        self.live().picture_version()
+    }
+
     pub fn set_focused(&self, focused: bool, now: f64) -> Vec<Effect> {
         self.act(|live| live.set_focused(focused, now))
     }

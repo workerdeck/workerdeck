@@ -1,10 +1,11 @@
 // The speaker lane's cast per open session: who the transcript can name and the faces the renderers draw for a line's
 // face key. `self` is the session's own agent (the worker's SessionInfo), `session:<id>` and `agent:<name>` are peers
-// on the same gateway (the sessions list); a person has no robot, so the renderer keeps its initial tile.
+// on the same gateway (the sessions list); `person:<authorKey>` is a message's author, drawn from their picture
+// (`face_picture`) once it is here and as an initial tile until then.
 
 use std::collections::HashMap;
 use std::fmt::Write;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use nsh_core::prelude::*;
 use wdffi::{CastAgent, CastPeer, FaceOp, FaceSeg, FaceSpec, FaceStroke};
@@ -13,6 +14,7 @@ use crate::session::SessionView;
 
 #[derive(Default)]
 struct Faces {
+    host_id: String,
     own: Option<FaceSpec>,
     peers: Vec<CastPeer>,
     generation: u64,
@@ -42,6 +44,31 @@ pub(crate) fn face_spec(handle: u32, key: &str) -> Option<FaceSpec> {
     })
 }
 
+// A person's picture for the face key `person:<authorKey>`, its bytes as the gateway sent them (PNG, JPEG, WebP or
+// GIF); `None` draws the initial tile, and asks for the picture: when it lands, `generation` moves and the faces
+// repaint.
+#[cfg_attr(not(any(target_os = "ios", target_os = "android")), allow(dead_code))]
+pub(crate) fn face_picture(handle: u32, key: &str) -> Option<Arc<Vec<u8>>> {
+    let author = key.strip_prefix("person:").filter(|author| !author.is_empty())?;
+    let host_id = with(|table| table.get(&handle).map(|faces| faces.host_id.clone()))?;
+    crate::pictures::author_picture(&host_id, author)
+}
+
+// A person's picture on `host_id` changed: every open session there draws its faces again.
+pub(crate) fn repaint_host(host_id: &str) {
+    let handles = with(|table| {
+        let mut handles = Vec::new();
+        for (handle, faces) in table.iter_mut().filter(|(_, faces)| faces.host_id == host_id) {
+            faces.generation += 1;
+            handles.push(*handle);
+        }
+        handles
+    });
+    for handle in handles {
+        crate::session::recast(handle, None);
+    }
+}
+
 // Bumps whenever a face of the session's cast changes: a renderer keys its cache on it.
 #[cfg_attr(not(any(target_os = "ios", target_os = "android")), allow(dead_code))]
 pub(crate) fn generation(handle: u32) -> u64 {
@@ -50,10 +77,10 @@ pub(crate) fn generation(handle: u32) -> u64 {
 
 // A slot lives from open to close: later updates never bring a closed session back.
 // Returns the lane's agents to open with.
-pub(crate) fn register(handle: u32, peers: Vec<CastPeer>) -> Vec<CastAgent> {
+pub(crate) fn register(handle: u32, host_id: &str, peers: Vec<CastPeer>) -> Vec<CastAgent> {
     let peers = ordered(peers);
     let lane = agents(&peers);
-    with(|table| table.insert(handle, Faces { peers, ..Faces::default() }));
+    with(|table| table.insert(handle, Faces { host_id: host_id.to_owned(), peers, ..Faces::default() }));
     lane
 }
 
@@ -199,7 +226,7 @@ mod tests {
     #[test]
     fn keys_resolve_to_the_own_face_and_listed_peers_and_a_change_bumps_the_generation() {
         let handle = 9001;
-        register(handle, vec![peer("s2", "Astra-Builder", Some(robot()))]);
+        register(handle, "h", vec![peer("s2", "Astra-Builder", Some(robot()))]);
         assert!(set_own(handle, Some(robot())));
         assert!(!set_own(handle, Some(robot())), "the same face repaints nothing");
         let generation = generation(handle);
@@ -208,6 +235,8 @@ mod tests {
         assert!(face_spec(handle, "agent:Astra-Builder").is_some());
         assert!(face_spec(handle, "agent:Nobody").is_none());
         assert!(face_spec(handle, "person:toby").is_none());
+        assert!(face_picture(handle, "person:toby").is_none(), "the tile until the picture lands");
+        assert!(face_picture(handle, "person:").is_none());
         let ops = face_ops(handle, "self", 20.0, true).unwrap();
         assert!(ops.starts_with("face ") && ops.lines().any(|l| l.starts_with("path ") || l.starts_with("rect ")), "{ops}");
         set_own(handle, None);
@@ -219,7 +248,7 @@ mod tests {
     #[test]
     fn a_closed_session_stays_closed_when_late_chrome_and_a_poll_arrive() {
         let handle = 9002;
-        register(handle, Vec::new());
+        register(handle, "h", Vec::new());
         forget(handle);
         assert!(!set_own(handle, Some(robot())));
         assert_eq!(set_peers(handle, vec![peer("s2", "Astra-Builder", None)]), Recast::default());
@@ -232,7 +261,7 @@ mod tests {
     fn a_reorder_plans_nothing_and_a_face_only_change_repaints_without_planning() {
         let handle = 9003;
         let (a, b) = (peer("s2", "Astra", Some(robot())), peer("s3", "Mythos", None));
-        register(handle, vec![a.clone(), b.clone()]);
+        register(handle, "h", vec![a.clone(), b.clone()]);
         assert_eq!(set_peers(handle, vec![b.clone(), a.clone()]), Recast::default());
         let mut asleep = robot();
         asleep.state = FaceState::Asleep;

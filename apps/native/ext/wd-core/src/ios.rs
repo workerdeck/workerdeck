@@ -111,6 +111,25 @@ extern "C" fn wd_speaker_face_free(ops: *mut c_char) {
     }
 }
 
+// A person's picture for a face key (`cast::face_picture`), its encoded bytes with their length in `len`; null for
+// none yet (the initial tile). The caller frees it with `wd_speaker_picture_free` and the same length.
+#[unsafe(no_mangle)]
+extern "C" fn wd_speaker_picture(handle: u64, key: *const c_char, len: *mut usize) -> *mut u8 {
+    let Some(bytes) = crate::cast::face_picture(handle as u32, &owned(key)) else { return std::ptr::null_mut() };
+    let boxed: Box<[u8]> = bytes.as_slice().into();
+    // SAFETY: `len` is the caller's out parameter, valid for one write.
+    unsafe { *len = boxed.len() };
+    Box::into_raw(boxed).cast::<u8>()
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn wd_speaker_picture_free(bytes: *mut u8, len: usize) {
+    if !bytes.is_null() {
+        // SAFETY: `bytes` and `len` came from `wd_speaker_picture`'s boxed slice and it is freed once.
+        drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(bytes, len)) });
+    }
+}
+
 // Bumps when a face of the session's cast changes: the renderer's face cache keys on it.
 #[unsafe(no_mangle)]
 extern "C" fn wd_speaker_face_generation(handle: u64) -> u64 {

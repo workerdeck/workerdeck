@@ -476,6 +476,36 @@ test("an agent's card shows the other people looking at it, never this app's own
   expect(app.shows('+1')).toBe(true)
 })
 
+test("a viewer's picture loads once while list polls bring fresh snapshots of the same revision", async () => {
+  const people = [
+    { key: 'me', name: 'Toby', hue: 30 },
+    { key: 'dan', name: 'Dan', hue: 200, picture: 'r1' },
+  ]
+  const watched = { ...lead, id: 's2', agent: { id: 'W', name: 'Opus-Watched' }, viewers: people, viewerSelfKey: 'me' }
+  const asked: string[] = []
+  const app = await open('./App.tsx', {
+    clock: {},
+    network: {
+      'GET http://localhost:9999/v1/sessions': { body: { sessions: [watched] } },
+      'GET http://localhost:9999/v1/meta': { body: {} },
+    },
+    modules: {
+      'wd-core': {
+        'Pictures.src': (_hostId: string, key: string, picture: string) => {
+          asked.push(`${key}@${picture}`)
+          return 'data:image/png;base64,iVBORw0KGgo='
+        },
+      },
+    },
+  })
+  await app.press('role:button[Add gateway]')
+  await app.type('label:Address', 'http://localhost:9999')
+  await app.press('role:button[Save]')
+  await app.waitFor('label:Dan here')
+  await app.wait(16_000)
+  expect(asked).toEqual(['dan@r1'])
+})
+
 test('a permission reads as the approval card, a lead proposal shows its member and its changes', async () => {
   const app = await gallery()
   await app.press('id:sample-permission')
