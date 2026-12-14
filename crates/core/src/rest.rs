@@ -584,6 +584,13 @@ pub struct StatusLabel {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SessionActivity {
+    pub text: String,
+    pub since: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SessionInfo {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -633,6 +640,8 @@ pub struct SessionInfo {
     pub usage_by_model: Option<ByModel>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub num_turns: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<SessionActivity>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activity_count: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

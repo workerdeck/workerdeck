@@ -543,7 +543,7 @@ pub fn apply_event(state: &mut TranscriptState, event: Event) {
             state.sdk_session_id = Some(sdk_session_id);
             state.permission_mode = Some(permission_mode);
         }
-        Body::StatusChanged { status, detail } => {
+        Body::StatusChanged { status, detail, .. } => {
             state.status = Some(status);
             state.status_detail = detail;
         }

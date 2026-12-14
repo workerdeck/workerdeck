@@ -468,6 +468,35 @@ fn list_drag_fn(fn_name: &str, a: &Args) -> Value {
 fn run(module: &str, fn_name: &str, args: &[Value]) -> Value {
     let a = Args(args);
     match module {
+        "agent-status" if fn_name == "liveCardStatus" => out(wd_native::vm::agent_status::live_card_status(&a.info(0))),
+        "agent-status" => {
+            let info = a.info(0);
+            let live = a.raw(1);
+            let activity = live.get("activity").map(|v| serde_json::from_value(v.clone()).unwrap()).unwrap_or(info.activity);
+            out(wd_native::vm::agent_status::agent_status(
+                live.get("status").map(|v| serde_json::from_value(v.clone()).unwrap()).unwrap_or(info.status),
+                live["pendingPermissionCount"].as_u64().map_or(info.pending_permission_count, |n| n as u32),
+                activity.as_ref(),
+            ))
+        }
+        "activity" if fn_name == "toolActivity" => out(wd_native::vm::agent_status::tool_activity(a.raw(0).as_str().unwrap(), a.raw(1))),
+        "activity" => {
+            let mut activity = None;
+            out(a
+                .raw(0)
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|event| {
+                    let Some(Frame::Event(event)) = decode_frame(json!({"type":"event","event":event}).to_string().as_bytes()) else {
+                        panic!("bad event")
+                    };
+                    wd_native::vm::agent_status::fold_activity(&mut activity, &event);
+                    activity.clone()
+                })
+                .collect::<Vec<_>>())
+        }
+
         "session-list" => session_list(fn_name, &a),
         "agents" => agents_fn(fn_name, &a),
         "pricing" => pricing_fn(fn_name, &a),
@@ -528,7 +557,7 @@ fn forgetting_a_host_drops_only_its_marks() {
 }
 
 #[test]
-fn session_info_tolerates_the_activity_field() {
+fn session_info_decodes_activity() {
     let info: SessionInfo = serde_json::from_value(json!({
         "id": "s1",
         "status": "running",
@@ -538,6 +567,6 @@ fn session_info_tolerates_the_activity_field() {
         "pendingPermissionCount": 0,
         "activity": { "text": "Reading a.ts", "since": 1 }
     }))
-    .expect("an unknown optional field decodes");
-    assert_eq!(info.id, "s1");
+    .expect("activity decodes");
+    assert_eq!(info.activity.unwrap().text, "Reading a.ts");
 }

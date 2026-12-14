@@ -22,6 +22,8 @@ import { faceStateOf, faceSvg, type FaceSvgOptions } from '../packages/ui/src/li
 import { groupSlot, originSlot, sessionTarget, type DragRow, type DragTarget, type SessionDragContext } from '../packages/ui/src/lib/row-drag.ts'
 import { placeMember } from '../packages/ui/src/lib/team-drop.ts'
 import { answerFor, EMPTY_SELECTION, toggleLabel, toggleOther, type Selection } from '../packages/ui/src/lib/question-answers.ts'
+import { agentStatus } from '../packages/ui/src/lib/agent-status.ts'
+import { liveCardStatus } from '../packages/ui/src/lib/live-card-status.ts'
 import { caseEvents } from './corpus.ts'
 import { VM_CORPUS } from './view-models.ts'
 
@@ -214,6 +216,12 @@ function placeMemberOf(orders: (number | null)[], index: number) {
 
 const FNS: Record<string, Fn> = {
   ...(protocol as unknown as Record<string, Fn>),
+  agentStatus,
+  liveCardStatus,
+  activityScript: (events: protocol.SessionEvent[]) => {
+    let activity: protocol.SessionActivity | undefined
+    return events.map((event) => (activity = protocol.foldActivity(activity, event)))
+  },
   sessionTargetOf,
   placeMemberOf,
   groupSlot,

@@ -1523,7 +1523,87 @@ const LIST_DRAG: VmCase[] = [
   },
 ]
 
+const activity = { text: 'Editing x.ts…', since: T0 }
+const statusCalls = [
+  info('i'),
+  info('a', { status: 'starting' }),
+  info('b', { status: 'running' }),
+  info('c', { status: 'running', activity }),
+  info('d', { status: 'awaiting_approval', activity }),
+  info('e', { pendingPermissionCount: 2 }),
+  info('f', { status: 'idle', activity, statusLabel: { text: 'Waiting on CI', setAt: T0 } }),
+  info('g', { status: 'running', activity: { text: '', since: 0 } }),
+].map((session) => [session])
+const tool = { type: 'tool_use', id: 't', name: 'Read', input: { file_path: '/x/y.ts' } }
+function assistant(content: unknown, parentToolUseId?: string) {
+  return { type: 'assistant_message', message: { role: 'assistant', content }, uuid: 'a', parentToolUseId }
+}
+const running = { type: 'status_changed', status: 'running' }
+const events = [
+  assistant([tool]),
+  running,
+  assistant([tool]),
+  assistant('  '),
+  assistant([{ type: 'text', text: '' }]),
+  assistant([tool], 'sub'),
+  assistant([{ type: 'thinking' }, tool]),
+  { type: 'status_changed', status: 'awaiting_approval' },
+  running,
+  { ...running, fresh: true },
+  assistant([tool, { type: 'thinking' }]),
+  assistant([tool]),
+  assistant('answer'),
+  { type: 'engine_sleep', asleep: true },
+  running,
+  { type: 'conversation_reset' },
+  running,
+  { type: 'session_closed', reason: 'done' },
+  running,
+  { type: 'status_changed', status: 'idle' },
+].map((event, seq) => ({ ...event, seq: seq + 1, ts: T0 + seq }))
+
 export const VM_CORPUS: VmCase[] = [
+  {
+    module: 'agent-status',
+    name: 'status',
+    fn: 'agentStatus',
+    calls: [...statusCalls, [info('z', { status: 'running', activity }), { pendingPermissionCount: 1, activity: null }]],
+  },
+  { module: 'agent-status', name: 'card', fn: 'liveCardStatus', calls: statusCalls },
+  { module: 'activity', name: 'fold', fn: 'activityScript', calls: [[events]] },
+  {
+    module: 'activity',
+    name: 'tools',
+    fn: 'toolActivity',
+    calls: [
+      ...[
+        'Read',
+        'Edit',
+        'Write',
+        'MultiEdit',
+        'NotebookEdit',
+        'Bash',
+        'Grep',
+        'Glob',
+        'WebFetch',
+        'WebSearch',
+        'Task',
+        'Agent',
+        'TodoWrite',
+        'ToolSearch',
+        'Skill',
+        'fs_read',
+        'mcp__workerdeck__peers_send',
+        'mcp__other__custom__tool',
+        'unusual\x7f  name',
+        '  ',
+      ].map((name) => [name, { file_path: 'C:\\src\\a.ts/' }]),
+      ['NotebookEdit', { notebook_path: '/x/book' }],
+      ['Read', { file_path: null, notebook_path: 'ignored' }],
+      ['Write', { file_path: '🦀'.repeat(100) }],
+    ],
+  },
+
   ...LIST_DRAG,
   ...GOALS,
   ...SESSION_LIST,
