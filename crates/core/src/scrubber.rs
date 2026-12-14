@@ -346,7 +346,7 @@ pub fn cluster_at(clusters: &[Cluster], x: f64, y: f64, rail_w: f64, slop: f64) 
             continue;
         }
         let distance = vertical * 2.0 + lane_miss;
-        if best.is_none_or(|(_, d)| distance < d) {
+        if best.is_none_or(|(_, d)| distance < d || (distance == d && cluster.kind == MarkKind::Approval)) {
             best = Some((index, distance));
         }
     }
@@ -583,6 +583,13 @@ mod tests {
         let clusters = merged(vec![turn, alarm]);
         assert_eq!(clusters[0].hue, None);
         assert_eq!(clusters[0].marks[0].mark.hue, Some(0));
+    }
+
+    #[test]
+    fn a_full_width_approval_painted_over_a_turn_wins_the_hit_in_both_lanes() {
+        let clusters = [cluster(MarkKind::Turn, &[]), approval_cluster(2.0)];
+        assert_eq!(cluster_at(&clusters, 2.0, 1.0, 12.0, 8.0), Some(1));
+        assert_eq!(cluster_at(&clusters, 10.0, 1.0, 12.0, 8.0), Some(1));
     }
 
     #[test]
