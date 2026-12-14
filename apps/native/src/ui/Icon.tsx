@@ -7,9 +7,9 @@ export type Tone = {
   [K in keyof Tokens]: Tokens[K] extends string ? K : never
 }[keyof Tokens]
 
-export type IconSize = 'sm' | 'md' | 'lg'
+export type IconSize = 'xs' | 'sm' | 'md' | 'lg'
 
-const POINTS: Record<IconSize, number> = { sm: 16, md: 18, lg: 20 }
+const POINTS: Record<IconSize, number> = { xs: 12, sm: 16, md: 18, lg: 20 }
 
 function pairs(list: string): number[] {
   return list

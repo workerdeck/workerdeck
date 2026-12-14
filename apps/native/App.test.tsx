@@ -424,3 +424,31 @@ test('a project heading adds an agent: the form takes a name and a mode, and the
   await app.waitFor('WD-Lead')
   expect(created).toMatchObject({ name: 'Reviewer', config: { cwd: '/work/app' } })
 })
+
+test('cards carry worktree and temp chips, an approval says so in place of its chips, and a fold keeps it', async () => {
+  const builder = {
+    ...lead,
+    id: 's2',
+    agent: { id: 'B', name: 'Opus-Builder', temporary: true },
+    worktree: { root: '/work/app-list', main: '/work/app', name: 'app-list', primary: false, branch: 'list' },
+  }
+  const waiting = { ...lead, id: 's3', status: 'running', pendingPermissionCount: 1, agent: { id: 'W', name: 'Sonnet-Waiter' } }
+  const app = await open('./App.tsx', {
+    network: {
+      'GET http://localhost:9999/v1/sessions': { body: { sessions: [lead, builder, waiting] } },
+      'GET http://localhost:9999/v1/meta': { body: {} },
+    },
+  })
+  await app.press('role:button[Add gateway]')
+  await app.type('label:Address', 'http://localhost:9999')
+  await app.press('role:button[Save]')
+  await app.waitFor('Opus-Builder')
+  expect(app.shows('id:chip-worktree')).toBe(true)
+  expect(app.shows('id:chip-temp')).toBe(true)
+  await app.waitFor('Waiting for approval')
+  expect(app.shows('Approval')).toBe(false)
+  await app.press('label:app, unfolded')
+  await app.waitFor('label:app, folded')
+  expect(app.shows('Opus-Builder')).toBe(false)
+  expect(app.shows('Sonnet-Waiter')).toBe(true)
+})

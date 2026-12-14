@@ -171,6 +171,8 @@ pub struct SessionGroup {
     /// Its folder is gone: the heading can only be removed.
     pub missing: bool,
     pub cards: Vec<SessionCard>,
+    /// A folded heading's cards that still need a person; empty while unfolded.
+    pub folded: Vec<SessionCard>,
 }
 
 /// One choice of a filter facet.
@@ -311,6 +313,7 @@ fn group(group: ListGroup) -> SessionGroup {
         unseen: group.unseen,
         missing: group.missing,
         cards: group.rows.into_iter().map(card).collect(),
+        folded: group.folded.into_iter().map(card).collect(),
     }
 }
 

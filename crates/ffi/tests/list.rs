@@ -108,6 +108,20 @@ fn a_toggled_group_stays_collapsed_across_a_restore() {
 }
 
 #[test]
+fn a_folded_group_still_hands_over_the_sessions_that_need_a_person() {
+    let list = SessionList::new(None, None);
+    let waiting = session("w1", "idle", r#","pendingPermissionCount":1"#);
+    list.set_host("h1".into(), "mac".into(), true, body(&[idle("s1", ""), waiting])).unwrap();
+    let key = list.groups(0.0)[0].key.clone();
+    assert!(list.groups(0.0)[0].folded.is_empty(), "an open group hands over no folded rows");
+    list.toggle_group(key);
+    let group = list.groups(0.0).remove(0);
+    assert!(group.collapsed);
+    let folded: Vec<_> = group.folded.iter().map(|r| r.session_id.as_str()).collect();
+    assert_eq!(folded, ["w1"]);
+}
+
+#[test]
 fn a_session_of_another_shape_is_skipped_and_counted() {
     let list = SessionList::new(None, None);
     let partial = idle("old", r#","capabilities":{"interactiveApprovals":true}"#);

@@ -8,6 +8,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const NAMES = [
   'archive',
+  'unplug',
+  'waypoints',
   'archive-restore',
   'arrow-down',
   'arrow-left',

@@ -1,6 +1,7 @@
 import { colorScheme, nativeComponent, Scroll, setColorScheme, signal, Text, View, type JSX } from 'nsh'
 import {
   Badge,
+  Chip,
   Banner,
   Button,
   ButtonRow,
@@ -219,6 +220,12 @@ export function Gallery() {
             <Badge label="Waiting" tone="warning" />
             <Badge label="Failed" tone="danger" />
             <Spinner />
+          </View>
+          <View class="flex-row flex-wrap items-center gap-2">
+            <Chip label="native-list" icon="git-branch" />
+            <Chip label="temp" outlined faint />
+            <Chip label="mini" icon="waypoints" outlined />
+            <Chip label="Lead unavailable" icon="unplug" outlined faint />
           </View>
           <Banner
             tone="warning"
