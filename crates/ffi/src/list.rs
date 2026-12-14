@@ -324,6 +324,8 @@ pub struct ListGroup {
     pub attention: u32,
     pub unseen: u32,
     pub rows: Vec<ListRow>,
+    // A folded heading's units that still need a person, drawn under it as cards; empty while unfolded.
+    pub folded: Vec<ListRow>,
 }
 
 // A drawn row's layout frame, by `ListRow.key` (`head:<group key>` for a heading, `spacer` for the gap); the dragged
@@ -864,6 +866,17 @@ impl SessionList {
                     out.push(list_row(row, 0, &look, Some(&team), steps_of(row, &config, now_ms)));
                     out.extend(team.shown.iter().map(|m| list_row(m, 1, &look, None, steps_of(m, &config, now_ms))));
                 }
+                let folded = if collapsed && !earlier {
+                    vm::folded_rows(&group.rows)
+                        .iter()
+                        .map(|row| {
+                            let team = row.members.as_ref().map(|_| vm::team_view(row, &config, selected.as_deref()));
+                            list_row(row, 0, &look, team.as_ref(), steps_of(row, &config, now_ms))
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                };
                 let entry = if group.rows.is_empty() { projects.iter().find(|p| project_key(&host_project_ref(p)) == group.key) } else { None };
                 let icon = match group.rows.first() {
                     Some(row) => row.info.project.as_ref().and_then(|p| p.icon.clone()),
@@ -897,6 +910,7 @@ impl SessionList {
                     attention: summary.attention as u32,
                     unseen: summary.unseen as u32,
                     rows: out,
+                    folded,
                 }
             })
             .collect()
