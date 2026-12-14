@@ -29,6 +29,20 @@ final class TranscriptSink: @unchecked Sendable {
     }
   }
 
+  func rail(_ data: Data) {
+    guard let snapshot = try? Snapshots.rail(data) else { return }
+    DispatchQueue.main.async { [weak self] in
+      MainActor.assumeIsolated { self?.view?.rail(snapshot) }
+    }
+  }
+
+  func railHit(_ data: Data) {
+    guard let hit = try? Snapshots.railHit(data) else { return }
+    DispatchQueue.main.async { [weak self] in
+      MainActor.assumeIsolated { self?.view?.railHit(hit) }
+    }
+  }
+
   func faces() {
     DispatchQueue.main.async { [weak self] in
       MainActor.assumeIsolated { self?.view?.facesChanged() }
@@ -58,6 +72,13 @@ public func wdTranscriptViewSetSession(_ view: UnsafeMutableRawPointer, _ handle
   }
 }
 
+@_cdecl("wd_transcript_view_set_binding")
+public func wdTranscriptViewSetBinding(_ view: UnsafeMutableRawPointer, _ id: UInt64) {
+  MainActor.assumeIsolated {
+    (Unmanaged<UIView>.fromOpaque(view).takeUnretainedValue() as? TranscriptHostView)?.binding = id
+  }
+}
+
 @_cdecl("wd_transcript_view_set_inset")
 public func wdTranscriptViewSetInset(_ view: UnsafeMutableRawPointer, _ bottom: Double) {
   MainActor.assumeIsolated {
@@ -84,6 +105,16 @@ public func wdTranscriptSinkLines(_ sink: UnsafeMutableRawPointer, _ bytes: Unsa
 @_cdecl("wd_transcript_sink_pinned")
 public func wdTranscriptSinkPinned(_ sink: UnsafeMutableRawPointer, _ bytes: UnsafePointer<UInt8>?, _ len: Int) {
   Unmanaged<TranscriptSink>.fromOpaque(sink).takeUnretainedValue().pinned(copied(bytes, len))
+}
+
+@_cdecl("wd_transcript_sink_rail")
+public func wdTranscriptSinkRail(_ sink: UnsafeMutableRawPointer, _ bytes: UnsafePointer<UInt8>?, _ len: Int) {
+  Unmanaged<TranscriptSink>.fromOpaque(sink).takeUnretainedValue().rail(copied(bytes, len))
+}
+
+@_cdecl("wd_transcript_sink_rail_hit")
+public func wdTranscriptSinkRailHit(_ sink: UnsafeMutableRawPointer, _ bytes: UnsafePointer<UInt8>?, _ len: Int) {
+  Unmanaged<TranscriptSink>.fromOpaque(sink).takeUnretainedValue().railHit(copied(bytes, len))
 }
 
 @_cdecl("wd_transcript_sink_faces")

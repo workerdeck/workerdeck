@@ -23,11 +23,14 @@ unsafe extern "C" {
     fn wd_transcript_names(tones: *const c_char, bands: *const c_char, marks: *const c_char);
     fn wd_transcript_view_new() -> *mut c_void;
     fn wd_transcript_view_set_session(view: *mut c_void, handle: u64);
+    fn wd_transcript_view_set_binding(view: *mut c_void, id: u64);
     fn wd_transcript_view_set_inset(view: *mut c_void, bottom: f64);
     fn wd_transcript_sink_new(view: *mut c_void) -> *mut c_void;
     fn wd_transcript_sink_layout(sink: *mut c_void, bytes: *const u8, len: isize);
     fn wd_transcript_sink_lines(sink: *mut c_void, bytes: *const u8, len: isize);
     fn wd_transcript_sink_pinned(sink: *mut c_void, bytes: *const u8, len: isize);
+    fn wd_transcript_sink_rail(sink: *mut c_void, bytes: *const u8, len: isize);
+    fn wd_transcript_sink_rail_hit(sink: *mut c_void, bytes: *const u8, len: isize);
     fn wd_transcript_sink_faces(sink: *mut c_void);
     fn wd_transcript_sink_release(sink: *mut c_void);
     fn wd_transcript_image_done(request: u64, bytes: *const u8, len: isize, ok: bool);
@@ -168,6 +171,31 @@ extern "C" fn wd_transcript_press(handle: u64, row: i32, line: i32) {
     session::press(handle as u32, row.max(0) as u32, line.max(0) as u32);
 }
 
+// The iOS transcript rests at the top of its viewport when it is shorter, so the rail is never bottom aligned.
+#[unsafe(no_mangle)]
+extern "C" fn wd_transcript_rail_size(handle: u64, binding: u64, rail: f64, viewport: f64) {
+    session::rail_size(handle as u32, binding, rail, viewport, false);
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn wd_transcript_rail_hit(handle: u64, binding: u64, token: u64, x: f64, y: f64, width: f64, slop: f64) {
+    session::rail_hit(handle as u32, binding, token, x, y, width, slop);
+}
+
+// The viewport's band on the rail: its height, and its top in `top`.
+#[unsafe(no_mangle)]
+extern "C" fn wd_transcript_rail_band(rail: f64, total: f64, viewport: f64, offset: f64, top: *mut f64) -> f64 {
+    let band = wd_native::scrubber::band(rail, total, viewport, offset);
+    // SAFETY: `top` is the caller's out parameter, valid for one write.
+    unsafe { *top = band.top };
+    band.h
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn wd_transcript_scrub_offset(fraction: f64, total: f64, viewport: f64) -> f64 {
+    wd_native::scrubber::scrub_offset(fraction, total, viewport)
+}
+
 fn ptr(view: &Retained<UIView>) -> *mut c_void {
     Retained::as_ptr(view) as *mut c_void
 }
@@ -205,6 +233,14 @@ impl session::Sink for SwiftSink {
 
     fn pinned(&self, bytes: &[u8]) {
         unsafe { wd_transcript_sink_pinned(self.0, bytes.as_ptr(), bytes.len() as isize) };
+    }
+
+    fn rail(&self, bytes: &[u8]) {
+        unsafe { wd_transcript_sink_rail(self.0, bytes.as_ptr(), bytes.len() as isize) };
+    }
+
+    fn rail_hit(&self, bytes: &[u8]) {
+        unsafe { wd_transcript_sink_rail_hit(self.0, bytes.as_ptr(), bytes.len() as isize) };
     }
 
     fn faces(&self) {
@@ -290,7 +326,9 @@ pub(crate) fn register(components: &Components) {
             static NEXT: AtomicU64 = AtomicU64::new(1);
             names();
             let view = unsafe { Retained::from_raw(wd_transcript_view_new().cast::<UIView>()) }.expect("Swift returned a view");
-            Box::new(Transcript { view, id: NEXT.fetch_add(1, Ordering::Relaxed), session: None })
+            let id = NEXT.fetch_add(1, Ordering::Relaxed);
+            unsafe { wd_transcript_view_set_binding(ptr(&view), id) };
+            Box::new(Transcript { view, id, session: None })
         }),
     );
     components.register(

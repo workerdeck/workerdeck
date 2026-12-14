@@ -8,6 +8,35 @@ struct SnapshotError: Error, Equatable {
   let message: String
 }
 
+struct RailCluster: Equatable, Sendable {
+  let lane: UInt8
+  let tone: UInt8
+  let style: UInt8
+  let hue: Int
+  let y: CGFloat
+  let height: CGFloat
+}
+
+struct RailSnapshot: Equatable, Sendable {
+  let height: CGFloat
+  let clusters: [RailCluster]
+}
+
+struct RailPeekLine: Equatable, Sendable {
+  let tone: UInt8
+  let excerpt: Bool
+  let glyph: String
+  let text: String
+}
+
+// `row` is -2 for a miss, -1 for the approval at the foot, else the row under the finger.
+struct RailHit: Equatable, Sendable {
+  let token: UInt64
+  let row: Int
+  let title: String
+  let lines: [RailPeekLine]
+}
+
 struct LayoutRow: Equatable, Sendable {
   let key: String
   let height: Float
@@ -99,6 +128,18 @@ enum Snapshots {
     try reader.version()
     return try reader.lines()
   }
+
+  static func rail(_ bytes: Data) throws -> RailSnapshot {
+    var reader = SnapshotReader(bytes)
+    try reader.version()
+    return try reader.rail()
+  }
+
+  static func railHit(_ bytes: Data) throws -> RailHit {
+    var reader = SnapshotReader(bytes)
+    try reader.version()
+    return try reader.railHit()
+  }
 }
 
 private struct SnapshotReader {
@@ -143,6 +184,34 @@ private struct SnapshotReader {
       throw SnapshotError(message: "snapshot claims \(claimed) records in \(bytes.count - at) bytes")
     }
     return claimed
+  }
+
+  mutating func rail() throws -> RailSnapshot {
+    let height = CGFloat(try f32())
+    let count = try bounded(Int(try u32()), by: 13)
+    var clusters: [RailCluster] = []
+    clusters.reserveCapacity(count)
+    for _ in 0..<count {
+      clusters.append(
+        RailCluster(
+          lane: try u8(), tone: try u8(), style: try u8(), hue: Int(try u16()), y: CGFloat(try f32()),
+          height: CGFloat(try f32())))
+    }
+    return RailSnapshot(height: height, clusters: clusters)
+  }
+
+  mutating func railHit() throws -> RailHit {
+    let token = try u64()
+    let row = Int(try i32())
+    guard row != -2 else { return RailHit(token: token, row: row, title: "", lines: []) }
+    let title = try str16()
+    let count = try bounded(Int(try u16()), by: 6)
+    var lines: [RailPeekLine] = []
+    lines.reserveCapacity(count)
+    for _ in 0..<count {
+      lines.append(RailPeekLine(tone: try u8(), excerpt: try u8() != 0, glyph: try str16(), text: try str16()))
+    }
+    return RailHit(token: token, row: row, title: title, lines: lines)
   }
 
   mutating func layout() throws -> LayoutSnapshot {

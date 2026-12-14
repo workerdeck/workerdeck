@@ -101,6 +101,7 @@ private let transcriptRowReuseIdentifier = "term-row"
 // Only user scrolls move the pin, so our own offset writes never read as an escape.
 final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollectionViewDelegate {
   private var handle: UInt64 = 0
+  var binding: UInt64 = 0
   private let typography = TerminalTypography.session
   private let layout = TranscriptCollectionLayout()
   private let collectionView: TranscriptCollectionView
@@ -128,6 +129,16 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
   private var stickyLine: (row: Int, key: String, line: TranscriptLine, lead: Int)?
   private var stickyAsked: String?
 
+  private let scrubber = ScrubberRail()
+  private let peek = ScrubberPeek()
+  private var railSized: (rail: CGFloat, viewport: CGFloat)?
+  private var probe: UInt64 = 0
+  private var railTouching = false
+  private var railDragging = false
+  private var railTapping = false
+  private var railStart: CGFloat = 0
+  private var railFinger = CGPoint.zero
+
   init() {
     collectionView = TranscriptCollectionView(frame: .zero, collectionViewLayout: layout)
     super.init(frame: .zero)
@@ -140,7 +151,7 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     cv.keyboardDismissMode = .interactive
     cv.alwaysBounceVertical = true
     cv.showsHorizontalScrollIndicator = false
-    cv.showsVerticalScrollIndicator = true
+    cv.showsVerticalScrollIndicator = false
     cv.isPrefetchingEnabled = true
     // A cell must never invalidate its own size: every frame comes from the book.
     cv.selfSizingInvalidation = .disabled
@@ -163,6 +174,9 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     addSubview(cv)
     sticky.onTap = { [weak self] in self?.goToSticky() }
     addSubview(sticky)
+    scrubber.onTouch = { [weak self] phase, point in self?.railTouch(phase, point) }
+    addSubview(scrubber)
+    addSubview(peek)
   }
 
   @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -219,6 +233,7 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     guard cv.contentInset.bottom != bottom else { return }
     cv.contentInset.bottom = bottom
     cv.verticalScrollIndicatorInsets.bottom = max(0, covered - system)
+    updateRail()
   }
 
   func setSession(_ handle: UInt64) {
@@ -234,6 +249,10 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     stickyLine = nil
     stickyAsked = nil
     sticky.isHidden = true
+    railSized = nil
+    scrubber.rail = nil
+    scrubber.band = nil
+    cancelRail()
     layout.setBook(nil, rowCount: 0)
     collectionView.reloadData()
     if lastWidth > 0 { reportMetrics(width: lastWidth) }
@@ -315,6 +334,111 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     sticky.tag = pin.row
   }
 
+  // The rail spans what is seen of the transcript: from the pinned strip's edge to whatever covers the bottom.
+  private func railFrame() -> CGRect {
+    let cv = collectionView
+    let top = stickyEdge
+    let bottom = bounds.height - max(0, cv.adjustedContentInset.bottom - typography.line)
+    return CGRect(x: bounds.width - ScrubberRail.reach, y: top, width: ScrubberRail.reach, height: max(0, bottom - top))
+  }
+
+  private func railViewport() -> CGFloat {
+    let inset = collectionView.adjustedContentInset
+    return max(1, collectionView.bounds.height - inset.top - inset.bottom)
+  }
+
+  private func updateRail() {
+    let frame = railFrame()
+    if scrubber.frame != frame { scrubber.frame = frame }
+    guard handle != 0, binding != 0, let book, count > 0, frame.height > 0 else {
+      scrubber.band = nil
+      return
+    }
+    let viewport = railViewport()
+    if railSized.map({ $0 != (frame.height, viewport) }) ?? true {
+      railSized = (frame.height, viewport)
+      cancelRail()
+      wdTranscriptRailSize(handle, binding, Double(frame.height), Double(viewport))
+    }
+    let offset = max(0, collectionView.contentOffset.y + collectionView.adjustedContentInset.top)
+    var top = 0.0
+    let height = wdTranscriptRailBand(Double(frame.height), Double(book.totalHeight), Double(viewport), Double(offset), &top)
+    scrubber.band = (CGFloat(top), CGFloat(height))
+  }
+
+  func rail(_ snapshot: RailSnapshot) {
+    scrubber.rail = snapshot
+  }
+
+  func railHit(_ hit: RailHit) {
+    guard hit.token == probe else { return }
+    if railTapping {
+      railTapping = false
+      if hit.row == -1 {
+        pinned = true
+        pinToBottom()
+      } else if hit.row >= 0, hit.row < count {
+        jump(to: hit.row, anchor: .top, animated: false)
+      } else {
+        scrub(railFinger.y)
+      }
+    } else if railTouching {
+      guard hit.row != -2 else { return peek.hide() }
+      let strip = CGRect(
+        x: scrubber.frame.maxX - ScrubberRail.width, y: scrubber.frame.minY, width: ScrubberRail.width,
+        height: scrubber.frame.height)
+      peek.show(hit, font: typography.uiFont, strip: strip, finger: railFinger.y)
+    }
+  }
+
+  // The point under the finger, centred.
+  private func scrub(_ y: CGFloat) {
+    guard let book, scrubber.bounds.height > 0 else { return }
+    let cv = collectionView
+    let geometry = geometry()
+    let offset = wdTranscriptScrubOffset(Double(y / scrubber.bounds.height), Double(book.totalHeight), Double(railViewport()))
+    let target = geometry.clamped(CGFloat(offset) - geometry.insetTop)
+    pinned = target >= geometry.bottom
+    cv.contentOffset.y = target
+  }
+
+  // A new token makes every answer still on its way stale.
+  private func cancelRail() {
+    probe &+= 1
+    railTouching = false
+    railDragging = false
+    railTapping = false
+    peek.hide()
+  }
+
+  private func railTouch(_ phase: ScrubberRail.Phase, _ point: CGPoint) {
+    if phase == .began {
+      cancelRail()
+      guard handle != 0, count > 0, scrubber.ready else { return }
+      let cv = collectionView
+      cv.setContentOffset(cv.contentOffset, animated: false)
+      railTouching = true
+      railStart = point.y
+    }
+    guard railTouching else { return }
+    if phase == .cancelled { return cancelRail() }
+    if abs(point.y - railStart) >= 3 { railDragging = true }
+    if railDragging { scrub(point.y) }
+    if phase == .ended {
+      railTouching = false
+      peek.hide()
+      if railDragging { return cancelRail() }
+      railTapping = true
+    } else if phase == .moved, abs(point.y - railFinger.y) < 2, abs(point.x - railFinger.x) < 1 {
+      return
+    }
+    railFinger = point
+    probe &+= 1
+    wdTranscriptRailHit(
+      handle, binding, probe, Double(point.x - (ScrubberRail.reach - ScrubberRail.width)), Double(point.y),
+      Double(ScrubberRail.width), Double(ScrubberRail.slop))
+  }
+
   private func goToSticky() {
     guard !sticky.isHidden else { return }
     jump(to: sticky.tag, anchor: .top, animated: true)
@@ -365,6 +489,7 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     }
     reportVisibleRows()
     updateSticky()
+    updateRail()
   }
 
   // A face of the speaker lane's cast changed (`cast::generation`): the gutters on screen draw theirs again.
@@ -453,11 +578,12 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
       if pinned, !cv.isTracking { pinToBottom() }
     }
     reportVisibleRows()
+    updateRail()
   }
 
   private func reportMetrics(width: CGFloat) {
     guard handle != 0 else { return }
-    let measured = typography.metrics(width: width - 2 * bleed)
+    let measured = typography.metrics(width: width - 2 * bleed - ScrubberRail.width)
     guard measured.width > 0, measured != metrics else { return }
     metrics = measured
     wdTranscriptMetrics(handle, Double(measured.cell), Double(measured.line), Double(measured.width), Double(measured.fontSize))
@@ -544,6 +670,7 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     }
     reportVisibleRows()
     updateSticky()
+    updateRail()
   }
 
   func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {

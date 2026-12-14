@@ -113,7 +113,7 @@ final class TerminalRowCell: UICollectionViewCell {
       let x = geometry.bodyX(lines[view.lineIndex])
       view.frame = CGRect(
         x: x, y: topInset + CGFloat(view.lineIndex) * geometry.metrics.line,
-        width: max(0, bounds.width - x - geometry.bleed), height: CGFloat(view.box.lines) * geometry.metrics.line)
+        width: max(0, bounds.width - x - geometry.bleed - ScrubberRail.width), height: CGFloat(view.box.lines) * geometry.metrics.line)
     }
   }
 

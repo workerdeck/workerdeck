@@ -161,6 +161,11 @@ before placing the approval pin, which always stays at the bottom. Draw and hit-
 coordinates without any extra translation. Android passes false. The painted width is 12 dp and the
 touch strip extends to 28 dp from the trailing edge. Hit coordinates are local to the painted rail.
 
+iOS (`ios/ScrubberRail.swift`) passes false as well: a short transcript rests at the top of its viewport there. Its
+rail runs from the pinned strip's edge to whatever covers the bottom (the dock, the keyboard), so `rail_height` is
+that span and `viewport_height` the scroll view's own, one line shorter at each end. The rail replaces the scroll
+indicator, and the wrap width gives up the rail's 12 points so no text runs under it.
+
 ### Scrubber hit and preview (`Sink::rail_hit`)
 
 Send `session::rail_hit(handle, binding_id, token, x, y, width, slop)` with a fresh token on a
