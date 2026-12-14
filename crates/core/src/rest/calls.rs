@@ -128,6 +128,14 @@ pub fn remove_project(root: &str) -> HttpCall {
     HttpCall { method: "DELETE", path: format!("/projects?root={}", encode_component(root)), body: None, generation: None }
 }
 
+pub fn mesh_rows() -> HttpCall {
+    HttpCall::get("/mesh/rows".into())
+}
+
+pub fn mesh_pairs() -> HttpCall {
+    HttpCall::get("/mesh/pairs".into())
+}
+
 pub fn list_sessions() -> HttpCall {
     HttpCall::get("/sessions".to_owned())
 }
@@ -377,6 +385,8 @@ mod tests {
 
     #[test]
     fn session_calls_encode_their_ids_and_name_their_conversation() {
+        assert_eq!(mesh_rows(), call("GET", "/mesh/rows", None));
+        assert_eq!(mesh_pairs(), call("GET", "/mesh/pairs", None));
         assert_eq!(list_sessions(), call("GET", "/sessions", None));
         assert_eq!(get_session("a/b c"), call("GET", "/sessions/a%2Fb%20c", None));
         assert_eq!(sleep_session("s 1", 2), at("POST", "/sessions/s%201/sleep", None, 2));

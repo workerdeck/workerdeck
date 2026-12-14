@@ -1,0 +1,38 @@
+{
+  "input": {
+    "fn": "personHue",
+    "calls": [
+      [],
+      [
+        {
+          "name": "Ada"
+        }
+      ],
+      [
+        {
+          "name": "🦀",
+          "login": ""
+        }
+      ],
+      [
+        {
+          "name": "A",
+          "login": "TEST"
+        }
+      ],
+      [
+        {
+          "name": "B",
+          "login": "test"
+        }
+      ]
+    ]
+  },
+  "output": [
+    128,
+    58,
+    250,
+    32,
+    32
+  ]
+}

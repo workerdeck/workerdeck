@@ -22,6 +22,14 @@ import { faceStateOf, faceSvg, type FaceSvgOptions } from '../packages/ui/src/li
 import { groupSlot, originSlot, sessionTarget, type DragRow, type DragTarget, type SessionDragContext } from '../packages/ui/src/lib/row-drag.ts'
 import { placeMember } from '../packages/ui/src/lib/team-drop.ts'
 import { answerFor, EMPTY_SELECTION, toggleLabel, toggleOther, type Selection } from '../packages/ui/src/lib/question-answers.ts'
+import { agentStatus } from '../packages/ui/src/lib/agent-status.ts'
+import { liveCardStatus } from '../packages/ui/src/lib/live-card-status.ts'
+import { agentHue, nameHue } from '../packages/ui/src/lib/identity-hue.ts'
+import { humanProjectName } from '../packages/ui/src/lib/project-name.ts'
+
+import { watchActivity, type LiveSource } from '../packages/ui/src/lib/live-watch.ts'
+import { AGENT_PROMPT_PREVIEW_LINES, agentCreateRuntime, agentPromptLines, agentRunsUnsupervised } from '../packages/ui/src/lib/agent-create.ts'
+import { agentSettingLabel, agentSettingValue, agentUpdateAlso } from '../packages/ui/src/lib/agent-update.ts'
 import { caseEvents } from './corpus.ts'
 import { VM_CORPUS } from './view-models.ts'
 
@@ -212,8 +220,97 @@ function placeMemberOf(orders: (number | null)[], index: number) {
   return { order: move.order, siblings: (move.siblings ?? []).map(({ row, order }) => ({ index: others.indexOf(row), order })) }
 }
 
+function identityColor(hue: number, theme: string, role: string) {
+  const css = readFileSync(new URL('../packages/ui/src/styles/terminal.css', import.meta.url), 'utf8')
+  const light = theme === 'light'
+  const token = (name: string) => Number.parseFloat(css.split('--xp-' + name + ':')[light ? 2 : 1]!)
+  let l = token('l')
+  let c = token('c')
+  if (role === 'band') {
+    const mix = token('band-a') / 100
+    l = token('band-l') * mix + (light ? 1 - mix : 0)
+    c = Number(css.match(/var\(--xp-band-l\) ([\d.]+)/)![1]) * mix
+  }
+  const a = c * Math.cos(hue * Math.PI / 180)
+  const b = c * Math.sin(hue * Math.PI / 180)
+  const x = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3
+  const y = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3
+  const z = (l - 0.0894841775 * a - 1.291485548 * b) ** 3
+  const alpha = Math.round(255 * (role === 'faceWash' ? token('face-a') : 1))
+  return [
+    4.0767416621 * x - 3.3077115913 * y + 0.2309699292 * z,
+    -1.2684380046 * x + 2.6097574011 * y - 0.3413193965 * z,
+    -0.0041960863 * x - 0.7034186147 * y + 1.707614701 * z,
+  ].reduce((argb, v) => {
+    const channel = v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055
+    return argb * 256 + Math.round(255 * Math.min(1, Math.max(0, channel)))
+  }, alpha)
+}
+
 const FNS: Record<string, Fn> = {
   ...(protocol as unknown as Record<string, Fn>),
+  agentStatus,
+  liveCardStatus,
+  activityScript: (events: protocol.SessionEvent[]) => {
+    let activity: protocol.SessionActivity | undefined
+    return events.map((event) => (activity = protocol.foldActivity(activity, event)))
+  },
+  agentHue,
+  nameHue,
+  identityColor,
+  humanProjectName,
+  cardChips: (session: protocol.SessionInfo) => [session.worktree?.primary ? null : session.worktree?.name, !!session.agent?.temporary],
+  meshScript: (local: protocol.SessionRow[], hosts: protocol.MeshHost[], reports: Record<string, protocol.MeshReport>) => {
+    const rows = protocol.meshListRows(local, hosts, reports)
+    const groups = protocol.groupRows(rows, protocol.DEFAULT_VIEW_CONFIG)
+    const teams = groups.flatMap(group => group.rows.map(lead => protocol.teamView(lead, protocol.DEFAULT_VIEW_CONFIG, undefined)))
+    return { rows, groups, teams }
+  },
+  watchActivityScript: (session: protocol.SessionInfo, events: protocol.SessionEvent[]) => {
+    let send: (event: protocol.SessionEvent) => void = () => {}
+    let activity: protocol.SessionActivity | null = null
+    const source: LiveSource = {
+      everConnected: true,
+      on(kind, listener) {
+        if (kind === 'event') {
+          send = listener as (event: protocol.SessionEvent) => void
+        }
+        return () => {}
+      },
+    }
+    watchActivity(source, session, next => { activity = next })
+    return events.map(event => {
+      send(event)
+      return agentStatus(session, { activity })
+    })
+  },
+  agentPromptScript: (request: protocol.PermissionRequest) => {
+    const model = permissionPromptModel(request)
+    if (model.agent) {
+      const agent = model.agent
+      return {
+        model,
+        runtime: agentCreateRuntime(agent),
+        lines: agentPromptLines(agent.prompt),
+        previewLines: AGENT_PROMPT_PREVIEW_LINES,
+        unsupervised: agentRunsUnsupervised(agent.permissionMode),
+      }
+    }
+    if (model.agentUpdate) {
+      const agent = model.agentUpdate
+      return {
+        model,
+        also: agentUpdateAlso(agent),
+        changes: agent.changes.map(c => [
+          agentSettingLabel(c.setting),
+          agentSettingValue(c.setting, c.before),
+          agentSettingValue(c.setting, c.after),
+          c.setting === 'permissionMode' && agentRunsUnsupervised(c.after as protocol.PermissionMode),
+        ]),
+      }
+    }
+    return null
+  },
   sessionTargetOf,
   placeMemberOf,
   groupSlot,

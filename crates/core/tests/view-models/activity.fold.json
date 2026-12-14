@@ -1,0 +1,302 @@
+{
+  "input": {
+    "fn": "activityScript",
+    "calls": [
+      [
+        [
+          {
+            "type": "assistant_message",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "t",
+                  "name": "Read",
+                  "input": {
+                    "file_path": "/x/y.ts"
+                  }
+                }
+              ]
+            },
+            "uuid": "a",
+            "seq": 1,
+            "ts": 1760000000000
+          },
+          {
+            "type": "status_changed",
+            "status": "running",
+            "seq": 2,
+            "ts": 1760000000001
+          },
+          {
+            "type": "assistant_message",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "t",
+                  "name": "Read",
+                  "input": {
+                    "file_path": "/x/y.ts"
+                  }
+                }
+              ]
+            },
+            "uuid": "a",
+            "seq": 3,
+            "ts": 1760000000002
+          },
+          {
+            "type": "assistant_message",
+            "message": {
+              "role": "assistant",
+              "content": "  "
+            },
+            "uuid": "a",
+            "seq": 4,
+            "ts": 1760000000003
+          },
+          {
+            "type": "assistant_message",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "text",
+                  "text": ""
+                }
+              ]
+            },
+            "uuid": "a",
+            "seq": 5,
+            "ts": 1760000000004
+          },
+          {
+            "type": "assistant_message",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "t",
+                  "name": "Read",
+                  "input": {
+                    "file_path": "/x/y.ts"
+                  }
+                }
+              ]
+            },
+            "uuid": "a",
+            "parentToolUseId": "sub",
+            "seq": 6,
+            "ts": 1760000000005
+          },
+          {
+            "type": "assistant_message",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "thinking"
+                },
+                {
+                  "type": "tool_use",
+                  "id": "t",
+                  "name": "Read",
+                  "input": {
+                    "file_path": "/x/y.ts"
+                  }
+                }
+              ]
+            },
+            "uuid": "a",
+            "seq": 7,
+            "ts": 1760000000006
+          },
+          {
+            "type": "status_changed",
+            "status": "awaiting_approval",
+            "seq": 8,
+            "ts": 1760000000007
+          },
+          {
+            "type": "status_changed",
+            "status": "running",
+            "seq": 9,
+            "ts": 1760000000008
+          },
+          {
+            "type": "status_changed",
+            "status": "running",
+            "fresh": true,
+            "seq": 10,
+            "ts": 1760000000009
+          },
+          {
+            "type": "assistant_message",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "t",
+                  "name": "Read",
+                  "input": {
+                    "file_path": "/x/y.ts"
+                  }
+                },
+                {
+                  "type": "thinking"
+                }
+              ]
+            },
+            "uuid": "a",
+            "seq": 11,
+            "ts": 1760000000010
+          },
+          {
+            "type": "assistant_message",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "t",
+                  "name": "Read",
+                  "input": {
+                    "file_path": "/x/y.ts"
+                  }
+                }
+              ]
+            },
+            "uuid": "a",
+            "seq": 12,
+            "ts": 1760000000011
+          },
+          {
+            "type": "assistant_message",
+            "message": {
+              "role": "assistant",
+              "content": "answer"
+            },
+            "uuid": "a",
+            "seq": 13,
+            "ts": 1760000000012
+          },
+          {
+            "type": "engine_sleep",
+            "asleep": true,
+            "seq": 14,
+            "ts": 1760000000013
+          },
+          {
+            "type": "status_changed",
+            "status": "running",
+            "seq": 15,
+            "ts": 1760000000014
+          },
+          {
+            "type": "conversation_reset",
+            "seq": 16,
+            "ts": 1760000000015
+          },
+          {
+            "type": "status_changed",
+            "status": "running",
+            "seq": 17,
+            "ts": 1760000000016
+          },
+          {
+            "type": "session_closed",
+            "reason": "done",
+            "seq": 18,
+            "ts": 1760000000017
+          },
+          {
+            "type": "status_changed",
+            "status": "running",
+            "seq": 19,
+            "ts": 1760000000018
+          },
+          {
+            "type": "status_changed",
+            "status": "idle",
+            "seq": 20,
+            "ts": 1760000000019
+          }
+        ]
+      ]
+    ]
+  },
+  "output": [
+    [
+      null,
+      {
+        "text": "Thinking",
+        "since": 1760000000001
+      },
+      {
+        "text": "Reading y.ts",
+        "since": 1760000000001
+      },
+      {
+        "text": "Reading y.ts",
+        "since": 1760000000001
+      },
+      {
+        "text": "Thinking",
+        "since": 1760000000001
+      },
+      {
+        "text": "Thinking",
+        "since": 1760000000001
+      },
+      {
+        "text": "Reading y.ts",
+        "since": 1760000000001
+      },
+      {
+        "text": "Reading y.ts",
+        "since": 1760000000001
+      },
+      {
+        "text": "Reading y.ts",
+        "since": 1760000000001
+      },
+      {
+        "text": "Thinking",
+        "since": 1760000000009
+      },
+      {
+        "text": "Thinking",
+        "since": 1760000000009
+      },
+      {
+        "text": "Reading y.ts",
+        "since": 1760000000009
+      },
+      {
+        "text": "Thinking",
+        "since": 1760000000009
+      },
+      null,
+      {
+        "text": "Thinking",
+        "since": 1760000000014
+      },
+      null,
+      {
+        "text": "Thinking",
+        "since": 1760000000016
+      },
+      null,
+      {
+        "text": "Thinking",
+        "since": 1760000000018
+      },
+      null
+    ]
+  ]
+}

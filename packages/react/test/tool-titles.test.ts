@@ -13,6 +13,17 @@ function run(state: TranscriptState, bodies: SessionEventBody[]): TranscriptStat
 }
 
 describe('tool titles', () => {
+  it.each([
+    ['agent_create', 'Creating an agent'],
+    ['agent_update', 'Updating an agent'],
+    ['agent_remove', 'Removing an agent'],
+    ['agent_done', 'Reporting back to the lead'],
+    ['profiles_list', 'Listing profiles'],
+  ])('names %s under both wire spellings', (name, title) => {
+    expect(toolTitle(name)).toBe(title)
+    expect(toolTitle('mcp__workerdeck__' + name)).toBe(title)
+  })
+
   it('prefers a declared title, falls back to the built-in table, then to the wire name', () => {
     const titles = { knowledge_upload: 'Uploading knowledge' }
     expect(toolTitle('knowledge_upload', titles)).toBe('Uploading knowledge')

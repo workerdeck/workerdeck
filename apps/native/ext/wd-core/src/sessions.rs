@@ -7,7 +7,7 @@ use std::{cell::RefCell, rc::Rc, sync::Arc, time::Duration};
 use nsh_core::{prelude::*, storage::Storage};
 use wd_native::{
     rest::calls::{
-        create_project, get_session, list_sessions, meta, new_conversation, reroll_avatar, retire_agent, sleep_session, update_agent, AgentPatch, HttpCall,
+        create_project, get_session, list_sessions, mesh_pairs, mesh_rows, meta, new_conversation, reroll_avatar, retire_agent, sleep_session, update_agent, AgentPatch, HttpCall,
         GENERATION_HEADER,
     },
     rest::error::Answer,
@@ -76,6 +76,7 @@ pub struct CardReason {
 /// A team member's picture in its lead's tray.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct TrayFace {
+    pub remote: bool,
     pub key: String,
     pub host_id: String,
     pub session_id: String,
@@ -94,9 +95,14 @@ pub struct SessionCard {
     pub title: String,
     /// An agent (named, with a face) rather than a plain session.
     pub agent: bool,
-    /// What it is doing, in a few words: an agent's own status, else its goal, task, title or state.
     pub detail: String,
-    /// `detail` is the agent's own status label or goal (drawn a step brighter than the fallbacks).
+    pub detail_tone: String,
+    pub worktree: Option<String>,
+    pub temporary: bool,
+    pub remote_gateway: Option<String>,
+    pub remote_status: Option<String>,
+    pub lead_gateway: Option<String>,
+    pub actionable: bool,
     pub detail_is_label: bool,
     /// `attention`, `working`, `idle` or `ended`.
     pub state: String,
@@ -236,7 +242,7 @@ fn mark_name(mark: Mark) -> &'static str {
 
 fn card(row: ListRow) -> SessionCard {
     let agent = row.agent.is_some();
-    let detail = if agent { row.card_status.clone() } else { row.status_text.clone().or(row.status.clone()).unwrap_or_else(|| row.state_label.clone()) };
+    let detail = if agent { row.live_detail } else { row.status_text.clone().or(row.status.clone()).unwrap_or_else(|| row.state_label.clone()) };
     SessionCard {
         key: row.key,
         host_id: row.host_id,
@@ -244,7 +250,14 @@ fn card(row: ListRow) -> SessionCard {
         title: row.agent.unwrap_or(row.title),
         agent,
         detail,
-        detail_is_label: agent && row.card_status_is_label,
+        detail_is_label: agent && row.detail_tone == "label",
+        detail_tone: if agent { row.detail_tone } else { "quiet".into() },
+        worktree: row.worktree,
+        temporary: row.temporary,
+        remote_gateway: row.remote_gateway,
+        remote_status: row.remote_status,
+        lead_gateway: row.lead_gateway,
+        actionable: row.actionable,
         state: state_name(row.state).into(),
         state_label: row.state_label,
         engine: row.engine,
@@ -266,7 +279,7 @@ fn card(row: ListRow) -> SessionCard {
         tray: row
             .tray
             .into_iter()
-            .map(|m| TrayFace { key: m.key, host_id: m.host_id, session_id: m.session_id, title: m.title, face: m.face.map(Face::from) })
+            .map(|m| TrayFace { remote: m.remote, key: m.key, host_id: m.host_id, session_id: m.session_id, title: m.title, face: m.face.map(Face::from) })
             .collect(),
         tray_overflow: row.tray_overflow,
         pinned: row.pinned,
@@ -418,6 +431,9 @@ pub(crate) async fn poll_once() {
         {
             poll().meta_read.borrow_mut().push(record.id.clone());
         }
+        let pairs = if error.is_none() { call(record, mesh_pairs()).await.ok() } else { None };
+        let rows = if pairs.is_some() { call(record, mesh_rows()).await.ok() } else { None };
+        list.set_mesh(record.id.clone(), pairs, rows);
         probes.push(GatewayProbe { id: record.id.clone(), name, error });
     }
     redraw(probes, true);

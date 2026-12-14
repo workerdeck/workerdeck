@@ -1,0 +1,44 @@
+{
+  "input": {
+    "fn": "humanProjectName",
+    "calls": [
+      [
+        "workerdeck-native",
+        "/work/workerdeck-native/"
+      ],
+      [
+        "some_API.ui",
+        "C:\\work\\some_API.ui"
+      ],
+      [
+        "custom-label",
+        "/x/other"
+      ],
+      [
+        "wd",
+        "/wd",
+        "wd"
+      ],
+      [
+        "...",
+        "/..."
+      ],
+      [
+        "no-root"
+      ],
+      [
+        "über  iOS",
+        "/über  iOS"
+      ]
+    ]
+  },
+  "output": [
+    "Workerdeck Native",
+    "Some API Ui",
+    "custom-label",
+    "wd",
+    "...",
+    "no-root",
+    "Über IOS"
+  ]
+}

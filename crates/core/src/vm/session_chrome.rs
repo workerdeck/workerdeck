@@ -6,8 +6,9 @@ use crate::transcript::{Item, TranscriptState};
 use crate::vm::goal::{GoalView, goal_capabilities, goal_view};
 use crate::vm::model_name::friendly_model;
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct SessionChrome {
+    pub live: Option<super::agent_status::AgentStatus>,
     pub status: String,
     pub status_label: String,
     pub busy: bool,
@@ -77,6 +78,7 @@ pub fn session_chrome(
     let permission_mode = state.permission_mode.clone().filter(|mode| !mode.is_empty());
     let model = friendly_model(model);
     SessionChrome {
+        live: None,
         status: state.status.map(|status| status.raw().to_owned()).unwrap_or_default(),
         status_label: state.status.map(|status| status_label(status).to_owned()).unwrap_or_default(),
         busy: state.status.is_some_and(is_busy),

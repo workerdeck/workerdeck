@@ -206,8 +206,18 @@ pub struct ReplayProgress {
     pub target: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct LiveStatus {
+    pub state: String,
+    pub text: String,
+    pub since: Option<f64>,
+    pub hue: u16,
+    pub face: Option<face::FaceSpec>,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct SessionChrome {
+    pub live: Option<LiveStatus>,
     pub status: String,
     pub status_label: String,
     pub busy: bool,
@@ -238,6 +248,7 @@ pub struct SessionChrome {
 impl From<wd_native::vm::session_chrome::SessionChrome> for SessionChrome {
     fn from(c: wd_native::vm::session_chrome::SessionChrome) -> Self {
         Self {
+            live: None,
             status: c.status,
             status_label: c.status_label,
             busy: c.busy,
@@ -666,7 +677,24 @@ impl Session {
     }
 
     pub fn chrome(&self) -> SessionChrome {
-        self.live().chrome().into()
+        use wd_native::vm::agent_status::AgentState;
+        let session = self.live();
+        let mut chrome = session.chrome();
+        let live = chrome.live.take().zip(session.session_info()).map(|(status, info)| {
+            let (state, pose) = match status.state {
+                AgentState::Idle => ("idle", face::FaceState::Idle),
+                AgentState::Working => ("working", face::FaceState::Working),
+                AgentState::Attention => ("attention", face::FaceState::Attention),
+            };
+            LiveStatus {
+                state: state.into(),
+                text: status.text,
+                since: status.since,
+                hue: wd_native::vm::face::agent_hue(info),
+                face: face::session_face(info, pose),
+            }
+        });
+        SessionChrome { live, ..chrome.into() }
     }
 
     pub fn commands(&self) -> Vec<SlashCommand> {

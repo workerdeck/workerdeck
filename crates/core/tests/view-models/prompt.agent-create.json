@@ -1,0 +1,193 @@
+{
+  "input": {
+    "fn": "agentPromptScript",
+    "calls": [
+      [
+        {
+          "id": "c",
+          "toolName": "agent_create",
+          "description": "duplicate prompt",
+          "decisionReason": "approval required",
+          "input": {
+            "name": "Build",
+            "cwd": "/src",
+            "temporary": true,
+            "prompt": "  ship\nthis  \n",
+            "engine": "codex",
+            "profile": "team",
+            "model": "m",
+            "reasoningEffort": "high",
+            "permissionMode": "dontAsk"
+          }
+        }
+      ],
+      [
+        {
+          "id": "c2",
+          "toolName": "mcp__team__agent_create",
+          "input": {
+            "profile": " ",
+            "permissionMode": "unknown",
+            "name": 42,
+            "prompt": null
+          }
+        }
+      ],
+      [
+        {
+          "id": "c3",
+          "toolName": "agent_create",
+          "input": {
+            "permissionMode": "acceptEdits",
+            "prompt": "x\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\n"
+          }
+        }
+      ],
+      [
+        {
+          "id": "c4",
+          "toolName": "other",
+          "input": {}
+        }
+      ]
+    ]
+  },
+  "output": [
+    {
+      "model": {
+        "agent": {
+          "name": "Build",
+          "cwd": "/src",
+          "prompt": "  ship\nthis  \n",
+          "engine": "codex",
+          "temporary": true,
+          "profile": "team",
+          "model": "m",
+          "reasoningEffort": "high",
+          "permissionMode": "dontAsk"
+        },
+        "heading": "Create temporary agent Build?",
+        "question": "Create this agent and send it the prompt?",
+        "decisionReason": "approval required",
+        "choices": [
+          {
+            "key": "allow",
+            "button": "Create",
+            "option": "Yes, create it"
+          },
+          {
+            "key": "deny",
+            "button": "Don't create",
+            "option": "No, and tell the lead why"
+          },
+          {
+            "key": "stop",
+            "button": "Don't create & stop",
+            "option": "No, and stop the turn",
+            "danger": true
+          }
+        ],
+        "denyPlaceholder": "Reason (optional) - the lead reads this"
+      },
+      "runtime": "profile team · codex · m · high",
+      "lines": [
+        "  ship",
+        "this"
+      ],
+      "previewLines": 12,
+      "unsupervised": true
+    },
+    {
+      "model": {
+        "agent": {
+          "name": "",
+          "cwd": "",
+          "prompt": "",
+          "engine": "",
+          "temporary": false
+        },
+        "heading": "Create agent an agent?",
+        "question": "Create this agent and send it the prompt?",
+        "choices": [
+          {
+            "key": "allow",
+            "button": "Create",
+            "option": "Yes, create it"
+          },
+          {
+            "key": "deny",
+            "button": "Don't create",
+            "option": "No, and tell the lead why"
+          },
+          {
+            "key": "stop",
+            "button": "Don't create & stop",
+            "option": "No, and stop the turn",
+            "danger": true
+          }
+        ],
+        "denyPlaceholder": "Reason (optional) - the lead reads this"
+      },
+      "runtime": "default profile",
+      "lines": [
+        ""
+      ],
+      "previewLines": 12,
+      "unsupervised": false
+    },
+    {
+      "model": {
+        "agent": {
+          "name": "",
+          "cwd": "",
+          "prompt": "x\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\n",
+          "engine": "",
+          "temporary": false,
+          "permissionMode": "acceptEdits"
+        },
+        "heading": "Create agent an agent?",
+        "question": "Create this agent and send it the prompt?",
+        "choices": [
+          {
+            "key": "allow",
+            "button": "Create",
+            "option": "Yes, create it"
+          },
+          {
+            "key": "deny",
+            "button": "Don't create",
+            "option": "No, and tell the lead why"
+          },
+          {
+            "key": "stop",
+            "button": "Don't create & stop",
+            "option": "No, and stop the turn",
+            "danger": true
+          }
+        ],
+        "denyPlaceholder": "Reason (optional) - the lead reads this"
+      },
+      "runtime": "default profile",
+      "lines": [
+        "x",
+        "x",
+        "x",
+        "x",
+        "x",
+        "x",
+        "x",
+        "x",
+        "x",
+        "x",
+        "x",
+        "x",
+        "x",
+        "x",
+        "x"
+      ],
+      "previewLines": 12,
+      "unsupervised": false
+    },
+    null
+  ]
+}

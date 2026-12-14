@@ -1,0 +1,101 @@
+{
+  "input": {
+    "fn": "watchActivityScript",
+    "calls": [
+      [
+        {
+          "id": "s",
+          "status": "running",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 2,
+          "pendingPermissionCount": 0,
+          "activity": {
+            "text": "Editing x.ts…",
+            "since": 1760000000000
+          }
+        },
+        [
+          {
+            "type": "status_changed",
+            "status": "running",
+            "seq": 1,
+            "ts": 1760000000000
+          },
+          {
+            "type": "assistant_message",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "t",
+                  "name": "Read",
+                  "input": {
+                    "file_path": "/x/y.ts"
+                  }
+                }
+              ]
+            },
+            "uuid": "a",
+            "seq": 2,
+            "ts": 1760000000001
+          },
+          {
+            "type": "assistant_message",
+            "message": {
+              "role": "assistant",
+              "content": "ok"
+            },
+            "uuid": "a",
+            "seq": 3,
+            "ts": 1760000000002
+          },
+          {
+            "type": "assistant_message",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "t",
+                  "name": "Read",
+                  "input": {
+                    "file_path": "/x/y.ts"
+                  }
+                }
+              ]
+            },
+            "uuid": "a",
+            "seq": 4,
+            "ts": 1760000000003
+          }
+        ]
+      ]
+    ]
+  },
+  "output": [
+    [
+      {
+        "state": "working",
+        "text": "Editing x.ts…",
+        "since": 1760000000000
+      },
+      {
+        "state": "working",
+        "text": "Editing x.ts…",
+        "since": 1760000000000
+      },
+      {
+        "state": "working",
+        "text": "Thinking",
+        "since": 1760000000000
+      },
+      {
+        "state": "working",
+        "text": "Reading y.ts",
+        "since": 1760000000000
+      }
+    ]
+  ]
+}

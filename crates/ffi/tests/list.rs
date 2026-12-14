@@ -451,7 +451,7 @@ fn a_top_level_card_never_reorders() {
     let list = SessionList::new(Some(r#"{"groupBy":"custom","customGroups":[{"id":"g","name":"G","members":[]}]}"#.into()), None);
     list.set_host("h1".into(), "mac".into(), true, body(&[idle("a", ""), idle("b", "")])).unwrap();
     let groups = list.groups(0.0);
-    assert_eq!(groups.iter().map(|g| g.label.clone().unwrap_or_default()).collect::<Vec<_>>(), ["app"]);
+    assert_eq!(groups.iter().map(|g| g.label.clone().unwrap_or_default()).collect::<Vec<_>>(), ["App"]);
     assert!(!list.config_json().contains("customGroups"));
     list.begin_drag("h1:b".into());
     let frames = vec![DragFrame { key: "h1:a".into(), top: 0.0, height: 36.0 }, DragFrame { key: "h1:b".into(), top: 40.0, height: 36.0 }];
@@ -475,4 +475,27 @@ fn a_registered_project_without_agents_draws_an_empty_heading() {
     assert!(!empty.missing);
     assert!(groups.iter().find(|g| g.key == "h1:/work/gone").expect("missing heading").missing);
     assert_eq!(groups.iter().filter(|g| g.key == "h1:/work/app").count(), 1);
+}
+
+#[test]
+fn remote_cards_are_display_only_and_drop_when_the_report_clears() {
+    let list = SessionList::new(None, None);
+    let lead = idle("a", r#","agent":{"id":"lead","name":"Lead","leads":true}"#);
+    list.set_host("mac".into(), "Mac".into(), true, body(&[lead])).unwrap();
+    let pairs = r#"{"gatewayId":"mac-id","pairs":[]}"#;
+    let rows = r#"{"rows":[{"gatewayId":"far","gateway":"Linux","online":false,"unpaired":true,
+        "agent":{"id":"far:b","name":"B","lead":"lead"},"session":{"id":"far:s","cwd":"/away","status":"running","pendingPermissionCount":1}}]}"#;
+    list.set_mesh("mac".into(), Some(pairs.into()), Some(rows.into()));
+    let groups = list.groups(0.0);
+    assert!(groups[0].rows[0].actionable);
+    assert!(groups[0].rows[0].tray[0].remote);
+    list.toggle_team("mac".into(), "a".into());
+    let groups = list.groups(0.0);
+    let remote = &groups[0].rows[1];
+    assert!(!remote.actionable);
+    assert_eq!(remote.remote_gateway.as_deref(), Some("Linux"));
+    assert_eq!(remote.remote_status.as_deref(), Some("Unavailable"));
+    assert_eq!(remote.detail_tone, "quiet");
+    list.set_mesh("mac".into(), None, None);
+    assert_eq!(list.groups(0.0)[0].rows.len(), 1);
 }

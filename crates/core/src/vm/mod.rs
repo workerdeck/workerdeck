@@ -1,3 +1,5 @@
+pub mod agent_prompt;
+pub mod agent_status;
 pub mod agents;
 pub mod attachments;
 pub mod bookmarks;
@@ -15,6 +17,7 @@ pub mod gateway;
 pub mod goal;
 pub mod host_files;
 pub mod list_drag;
+pub mod mesh;
 pub mod model_menu;
 pub mod model_name;
 pub mod peer_mentions;

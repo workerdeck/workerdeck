@@ -257,6 +257,7 @@ pub struct UserMessage {
 }
 
 pub struct AssistantMessage {
+    pub string_content: bool,
     pub content: Vec<ContentBlock>,
     pub parent_tool_use_id: Option<String>,
     pub uuid: String,
@@ -292,7 +293,7 @@ pub struct Compaction {
 
 pub enum Body {
     SystemInit { model: String, cwd: String, sdk_session_id: String, permission_mode: String },
-    StatusChanged { status: SessionStatus, detail: Option<String> },
+    StatusChanged { status: SessionStatus, fresh: bool, detail: Option<String> },
     ContextUsage(ContextUsage),
     UserMessage(UserMessage),
     AssistantMessage(AssistantMessage),
@@ -409,6 +410,8 @@ struct RawEvent<'a> {
     status: LStr,
     #[serde(default)]
     detail: LStr,
+    #[serde(default)]
+    fresh: LBool,
     #[serde(borrow, default)]
     message: Option<&'a RawValue>,
     #[serde(borrow, default)]
@@ -628,7 +631,11 @@ fn decode_body(ty: &str, raw: RawEvent) -> Option<Body> {
             }
             Some(Body::SystemInit { model: raw.model.0?, cwd: raw.cwd.0?, sdk_session_id: raw.sdk_session_id.0?, permission_mode: mode })
         }
-        "status_changed" => Some(Body::StatusChanged { status: SessionStatus::parse(raw.status.0.as_deref()?)?, detail: raw.detail.0 }),
+        "status_changed" => Some(Body::StatusChanged {
+            status: SessionStatus::parse(raw.status.0.as_deref()?)?,
+            fresh: raw.fresh.0 == Some(true),
+            detail: raw.detail.0,
+        }),
         "context_usage" => {
             let u: RawUsage = serde_json::from_str(raw.usage?.get()).ok()?;
             Some(Body::ContextUsage(ContextUsage {
@@ -640,7 +647,7 @@ fn decode_body(ty: &str, raw: RawEvent) -> Option<Body> {
             }))
         }
         "user_message" => {
-            let content = decode_message(raw.message?)?;
+            let (content, _) = decode_message(raw.message?)?;
             Some(Body::UserMessage(UserMessage {
                 content,
                 parent_tool_use_id: raw.parent_tool_use_id.0,
@@ -655,8 +662,13 @@ fn decode_body(ty: &str, raw: RawEvent) -> Option<Body> {
             }))
         }
         "assistant_message" => {
-            let content = decode_message(raw.message?)?;
-            Some(Body::AssistantMessage(AssistantMessage { content, parent_tool_use_id: raw.parent_tool_use_id.0, uuid: raw.uuid.0? }))
+            let (content, string_content) = decode_message(raw.message?)?;
+            Some(Body::AssistantMessage(AssistantMessage {
+                content,
+                string_content,
+                parent_tool_use_id: raw.parent_tool_use_id.0,
+                uuid: raw.uuid.0?,
+            }))
         }
         "stream_delta" => {
             let body: RawStreamBody = serde_json::from_str(raw.event?.get()).ok()?;
@@ -693,20 +705,20 @@ fn decode_body(ty: &str, raw: RawEvent) -> Option<Body> {
     }
 }
 
-fn decode_message(raw: &RawValue) -> Option<Vec<ContentBlock>> {
+fn decode_message(raw: &RawValue) -> Option<(Vec<ContentBlock>, bool)> {
     let message: RawMessage = serde_json::from_str(raw.get()).ok()?;
     message.role.0.as_ref()?;
     let content = message.content?.get();
     if content.starts_with('"') {
         let text: String = serde_json::from_str(content).ok()?;
-        return Some(vec![ContentBlock::Text(text)]);
+        return Some((vec![ContentBlock::Text(text)], true));
     }
     let blocks: Vec<RawBlock> = serde_json::from_str(content).ok()?;
     let mut out = Vec::with_capacity(blocks.len());
     for block in blocks {
         out.push(decode_block(block).unwrap_or(ContentBlock::Unknown));
     }
-    Some(out)
+    Some((out, false))
 }
 
 fn decode_block(b: RawBlock) -> Option<ContentBlock> {

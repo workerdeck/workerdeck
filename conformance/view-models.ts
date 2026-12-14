@@ -1040,6 +1040,16 @@ const TOOL_TITLES: VmCase[] = [
     calls: [
       ['fs_read'],
       ['Bash'],
+      ['agent_create'],
+      ['agent_update'],
+      ['agent_remove'],
+      ['agent_done'],
+      ['profiles_list'],
+      ['mcp__workerdeck__agent_create'],
+      ['mcp__workerdeck__agent_update'],
+      ['mcp__workerdeck__agent_remove'],
+      ['mcp__workerdeck__agent_done'],
+      ['mcp__workerdeck__profiles_list'],
       ['mcp__workerdeck__peers_send'],
       ['custom', { custom: 'Custom tool' }],
       ['fs_read', { fs_read: 'Reading carefully' }],
@@ -1523,7 +1533,199 @@ const LIST_DRAG: VmCase[] = [
   },
 ]
 
+const activity = { text: 'Editing x.ts…', since: T0 }
+const statusCalls = [
+  info('i'),
+  info('a', { status: 'starting' }),
+  info('b', { status: 'running' }),
+  info('c', { status: 'running', activity }),
+  info('d', { status: 'awaiting_approval', activity }),
+  info('e', { pendingPermissionCount: 2 }),
+  info('f', { status: 'idle', activity, statusLabel: { text: 'Waiting on CI', setAt: T0 } }),
+  info('g', { status: 'running', activity: { text: '', since: 0 } }),
+].map((session) => [session])
+const tool = { type: 'tool_use', id: 't', name: 'Read', input: { file_path: '/x/y.ts' } }
+function assistant(content: unknown, parentToolUseId?: string) {
+  return { type: 'assistant_message', message: { role: 'assistant', content }, uuid: 'a', parentToolUseId }
+}
+const running = { type: 'status_changed', status: 'running' }
+const events = [
+  assistant([tool]),
+  running,
+  assistant([tool]),
+  assistant('  '),
+  assistant([{ type: 'text', text: '' }]),
+  assistant([tool], 'sub'),
+  assistant([{ type: 'thinking' }, tool]),
+  { type: 'status_changed', status: 'awaiting_approval' },
+  running,
+  { ...running, fresh: true },
+  assistant([tool, { type: 'thinking' }]),
+  assistant([tool]),
+  assistant('answer'),
+  { type: 'engine_sleep', asleep: true },
+  running,
+  { type: 'conversation_reset' },
+  running,
+  { type: 'session_closed', reason: 'done' },
+  running,
+  { type: 'status_changed', status: 'idle' },
+].map((event, seq) => ({ ...event, seq: seq + 1, ts: T0 + seq }))
+
+const meshHost = { hostId: 'mac', hostName: 'Mac mini', local: true }
+const meshSessions = [
+  { agent: { id: 'far:a', name: 'Member', lead: 'lead', temporary: true }, online: false },
+  { agent: { id: 'far:a', name: 'Member', lead: 'lead', exposure: 'peek' }, online: true },
+  { agent: { id: 'far:b', name: 'Lost', lead: 'lead' }, online: false, unpaired: true },
+  { agent: { id: 'far:l', name: 'Leader' }, online: true },
+  { agent: { id: 'far:solo', name: 'Solo' }, online: true },
+  { online: true },
+].map((entry, i) => ({
+  ...entry,
+  gateway: 'Linux',
+  gatewayId: 'far',
+  session: {
+    id: 'far:s' + i, status: 'running', pendingPermissionCount: 1, cwd: '/far', project: 'Remote', engine: 'codex', model: 'm', lastActivityAt: T0,
+  },
+}))
+const meshLocal = [
+  row('mac', info('s1', { agent: { id: 'lead', name: 'Lead' } })),
+  row('mac', info('s2', { agent: { id: 'member', name: 'Member', lead: 'far:l' } })),
+  row('mac', info('s3', { agent: { id: 'other', name: 'Other', lead: 'lost:l', leadGateway: 'Retired' } })),
+]
+const meshMac = { gatewayId: 'mac-id', pairs: [{ gatewayId: 'far', name: 'Linux' }, { gatewayId: 'other', name: 'linux' }], rows: meshSessions }
+
 export const VM_CORPUS: VmCase[] = [
+  {
+    module: 'prompt',
+    name: 'agent-create',
+    fn: 'agentPromptScript',
+    calls: [
+      [{
+        id: 'c', toolName: 'agent_create', description: 'duplicate prompt', decisionReason: 'approval required',
+        input: {
+          name: 'Build', cwd: '/src', temporary: true, prompt: '  ship\nthis  \n', engine: 'codex',
+          profile: 'team', model: 'm', reasoningEffort: 'high', permissionMode: 'dontAsk',
+        },
+      }],
+      [{ id: 'c2', toolName: 'mcp__team__agent_create', input: { profile: ' ', permissionMode: 'unknown', name: 42, prompt: null } }],
+      [{ id: 'c3', toolName: 'agent_create', input: { permissionMode: 'acceptEdits', prompt: 'x\n'.repeat(15) } }],
+      [{ id: 'c4', toolName: 'other', input: {} }],
+    ],
+  },
+  {
+    module: 'prompt',
+    name: 'agent-update',
+    fn: 'agentPromptScript',
+    calls: [
+      [{
+        id: 'u', toolName: 'agent_update', description: 'Changes on restart', decisionReason: 'requested by lead',
+        input: {
+          id: 'id', agent: 'Build', self: true, name: 'Ship', avatar: { seed: 'x' }, keep: true,
+          changes: [
+            { setting: 'cwd', before: '/work', after: '/other' },
+            { setting: 'profile', after: 'team' },
+            { setting: 'model', before: 'm' },
+            { setting: 'reasoningEffort', after: 'high' },
+            { setting: 'permissionMode', before: 'plan', after: 'bypassPermissions' },
+            { setting: 'unknown' }, null,
+          ],
+        },
+      }],
+      [{ id: 'u2', toolName: 'mcp__team__agent_update', input: { avatar: [], keep: 'yes', changes: [{ setting: 'model', before: ' ' }] } }],
+      [{ id: 'u3', toolName: 'agent_update', input: null }],
+    ],
+  },
+  {
+    module: 'activity',
+    name: 'watch',
+    fn: 'watchActivityScript',
+    calls: [[info('s', { status: 'running', lastSeq: 2, activity }), [running, assistant([tool]), assistant('ok'), assistant([tool])]
+      .map((event, i) => ({ ...event, seq: i + 1, ts: T0 + i }))]],
+  },
+  {
+    module: 'session-list',
+    name: 'mesh',
+    fn: 'meshScript',
+    calls: [
+      [meshLocal, [meshHost], { mac: meshMac }],
+      [meshLocal, [meshHost], {}],
+      [[...meshLocal, row('box', info('s4', { agent: { id: 'l', name: 'Held' } }))],
+        [meshHost, { hostId: 'box', hostName: 'Build Box', local: false }], { mac: meshMac, box: { gatewayId: 'far', pairs: [], rows: [] } }],
+    ],
+  },
+  {
+    module: 'session-list',
+    name: 'human-project-names',
+    fn: 'humanProjectName',
+    calls: [
+      ['workerdeck-native', '/work/workerdeck-native/'],
+      ['some_API.ui', 'C:\\work\\some_API.ui'],
+      ['custom-label', '/x/other'],
+      ['wd', '/wd', 'wd'],
+      ['...','/...'],
+      ['no-root'],
+      ['über  iOS', '/über  iOS'],
+    ],
+  },
+  {
+    module: 'session-list',
+    name: 'card-chips',
+    fn: 'cardChips',
+    calls: [[info('a')], ...[true, false].map(primary => [info('b', {
+      worktree: { name: 'feature', root: '/x', main: '/y', primary },
+      agent: { name: 'B', id: 'b', temporary: true },
+    })])],
+  },
+  { module: 'face', name: 'agent-hue', fn: 'agentHue', calls: [undefined, FACE_STEEL, FACE_NATIVE, FACE_ODD,
+    { tile: { color: 'steel/deep' }, backdrop: { color: 'amber/base' } }, { tile: { color: 'rose' } }
+  ].map(face => [{ ...info('a'), agent: { name: 'A', id: 'a', face } }]) },
+  { module: 'face', name: 'name-hue', fn: 'nameHue', calls: [['A'], ['Ada'], ['🦀']] },
+  { module: 'authors', name: 'person-hue', fn: 'personHue', calls: [[], [{ name: 'Ada' }], [{ name: '🦀', login: '' }],
+    [{ name: 'A', login: 'TEST' }], [{ name: 'B', login: 'test' }]] },
+  { module: 'face', name: 'identity-color', fn: 'identityColor', calls: [32, 128, 250, 355].flatMap(h =>
+    ['light', 'dark'].flatMap(theme => ['name', 'faceWash', 'band'].map(role => [h, theme, role]))) },
+  {
+    module: 'agent-status',
+    name: 'status',
+    fn: 'agentStatus',
+    calls: [...statusCalls, [info('z', { status: 'running', activity }), { pendingPermissionCount: 1, activity: null }]],
+  },
+  { module: 'agent-status', name: 'card', fn: 'liveCardStatus', calls: statusCalls },
+  { module: 'activity', name: 'fold', fn: 'activityScript', calls: [[events]] },
+  {
+    module: 'activity',
+    name: 'tools',
+    fn: 'toolActivity',
+    calls: [
+      ...[
+        'Read',
+        'Edit',
+        'Write',
+        'MultiEdit',
+        'NotebookEdit',
+        'Bash',
+        'Grep',
+        'Glob',
+        'WebFetch',
+        'WebSearch',
+        'Task',
+        'Agent',
+        'TodoWrite',
+        'ToolSearch',
+        'Skill',
+        'fs_read',
+        'mcp__workerdeck__peers_send',
+        'mcp__other__custom__tool',
+        'unusual\x7f  name',
+        '  ',
+      ].map((name) => [name, { file_path: 'C:\\src\\a.ts/' }]),
+      ['NotebookEdit', { notebook_path: '/x/book' }],
+      ['Read', { file_path: null, notebook_path: 'ignored' }],
+      ['Write', { file_path: '🦀'.repeat(100) }],
+    ],
+  },
+
   ...LIST_DRAG,
   ...GOALS,
   ...SESSION_LIST,
