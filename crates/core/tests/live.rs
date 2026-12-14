@@ -1393,6 +1393,27 @@ fn a_menu_toggle_puts_the_reaction_with_the_conversation_and_takes_the_answer() 
 }
 
 #[test]
+fn a_menu_entry_toggles_the_target_it_names_reading_mine_when_chosen() {
+    let mut host = reacting_host(true);
+    let menu = host.live.row_reaction_menu(0).expect("a menu");
+    assert_eq!((menu.target.kind, menu.target.id.as_str()), ("user", "u1"));
+    assert!(menu.picks.iter().all(|pick| !pick.mine) && menu.chips.is_empty());
+    host.frame(reactions_frame(2, &["me"]), 2.0);
+    host.changed();
+    assert!(host.live.row_reaction_menu(0).unwrap().picks[0].mine);
+    assert!(!host.live.toggle_target_reaction("shell", "u1", "heart"), "not a target kind");
+    assert!(!host.live.toggle_target_reaction("user", "", "heart"), "no id");
+    assert!(host.live.toggle_target_reaction("user", "u1", "heart"));
+    let body = host.live.take_effects().into_iter().find_map(|effect| match effect {
+        Effect::Request { body: Some(body), .. } => Some(body),
+        _ => None,
+    });
+    let body: Value = serde_json::from_str(&body.unwrap()).unwrap();
+    assert_eq!(body, json!({"kind": "user", "id": "u1", "emoji": "heart", "present": false, "expectedSelfKey": "me"}));
+    assert!(reacting_host(false).live.row_reaction_menu(0).is_none());
+}
+
+#[test]
 fn a_refused_or_late_answer_changes_nothing_and_no_set_goes_out_without_the_capability() {
     let mut host = reacting_host(true);
     host.frame(reactions_frame(4, &["dan"]), 2.0);

@@ -53,6 +53,11 @@ final class TranscriptSink: @unchecked Sendable {
   func faces() {
     apply { $0.facesChanged() }
   }
+
+  func menu(_ data: Data) {
+    guard let spec = try? JSONDecoder().decode(RowMenuSpec.self, from: data) else { return }
+    apply { $0.menu(spec) }
+  }
 }
 
 private func copied(_ bytes: UnsafePointer<UInt8>?, _ len: Int) -> Data {
@@ -131,6 +136,11 @@ public func wdTranscriptSinkRailHit(_ sink: UnsafeMutableRawPointer, _ bytes: Un
 @_cdecl("wd_transcript_sink_faces")
 public func wdTranscriptSinkFaces(_ sink: UnsafeMutableRawPointer) {
   Unmanaged<TranscriptSink>.fromOpaque(sink).takeUnretainedValue().faces()
+}
+
+@_cdecl("wd_transcript_sink_menu")
+public func wdTranscriptSinkMenu(_ sink: UnsafeMutableRawPointer, _ bytes: UnsafePointer<UInt8>?, _ len: Int) {
+  Unmanaged<TranscriptSink>.fromOpaque(sink).takeUnretainedValue().menu(copied(bytes, len))
 }
 
 @_cdecl("wd_transcript_sink_release")

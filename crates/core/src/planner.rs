@@ -3,7 +3,7 @@ use crate::expansion::{ExpansionKey, TermPress, TerminalExpansion};
 use crate::markdown::{self, Block as MdBlock, ListItem};
 use crate::rows::{Block, Leaf, Row, RunBlock, TaskBlock, is_peer_send, leaf_needs_blank, task_brief, task_child_items};
 use crate::speakers::{Cast, Opening, Speaker, author_of, row_speech};
-use crate::vm::reactions::{Marks, ReactionGroup, row_groups};
+use crate::vm::reactions::{Marks, ReactionGroup, reaction_glyph, row_groups};
 use crate::transcript::{CompactionItem, ImageRef, Item, NoticeLevel, ShellItem, ToolCall, ToolCallStatus};
 use serde_json::Value;
 use std::borrow::Cow;
@@ -1140,15 +1140,6 @@ fn footer_lines(call: &ToolCall, cast: &Cast, m: &Metrics) -> Vec<TermLine> {
 }
 
 // A reaction's glyph in the theme's own tones, never a system emoji; filled when one of them is yours.
-fn reaction_glyph(emoji: &str, mine: bool) -> (&'static str, Tone) {
-    match emoji {
-        "heart" => (if mine { "♥" } else { "♡" }, Tone::Red),
-        "thumbs_up" => (if mine { "▲" } else { "△" }, Tone::Blue),
-        "laugh" => (if mine { "☻" } else { "☺" }, Tone::Yellow),
-        _ => (if mine { "✦" } else { "✧" }, Tone::Magenta),
-    }
-}
-
 pub const REACTION_GAP: &str = "   ";
 
 // The marks under a row as one footer: each group's glyph, then up to `REACTION_FACES` people as mini faces with their

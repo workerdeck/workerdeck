@@ -10,7 +10,10 @@ use crate::planner::{Metrics, SubagentStripLine, TermLine, prompt_markdown, suba
 use crate::protocol::{AttachedFrame, Body, Event, ReactionsFrame};
 use crate::rest::{ModelOption, PermissionMode, SessionInfo, ShellInfo, encode_component, shell_record, tool_result_text};
 use crate::row_menu::{RowMenu, row_menu};
-use crate::vm::reactions::{REACTION_EMOJI, ReactionGroup, ReactionTarget, Reactions, reaction_groups, row_targets};
+use crate::vm::reactions::{
+    REACTION_EMOJI, ReactionGroup, ReactionMenu, ReactionTarget, Reactions, reaction_groups, reaction_menu, row_targets, target_kind,
+    valid_reaction_id,
+};
 use crate::rows::{subagent_items, subagent_task, tool_call_item_index};
 use crate::scrubber::{Cluster, Peek};
 use crate::transcript::{
@@ -820,9 +823,29 @@ impl LiveSession {
 
     // A menu's emoji on a row: takes this client's mark back where the row's last target has it, else adds it there.
     pub fn toggle_reaction(&mut self, row: usize, emoji: &str) -> bool {
-        let Some((target, groups)) = self.row_reactions(row).pop() else { return false };
+        let Some((target, _)) = self.row_reactions(row).pop() else { return false };
+        self.toggle_target(&target, emoji)
+    }
+
+    // A menu entry's own target, as the menu named it: whether this client's mark is there is read now, not when the
+    // menu opened, so a frame that landed in between is honoured.
+    pub fn toggle_target_reaction(&mut self, kind: &str, id: &str, emoji: &str) -> bool {
+        let Some(kind) = target_kind(kind).filter(|_| valid_reaction_id(id)) else { return false };
+        self.toggle_target(&ReactionTarget { kind, id: id.to_owned() }, emoji)
+    }
+
+    fn toggle_target(&mut self, target: &ReactionTarget, emoji: &str) -> bool {
+        let groups = reaction_groups(self.reactions.marks(target), self.conn.presence_key());
         let mine = groups.iter().any(|group| group.emoji == emoji && group.mine);
-        self.set_reaction(&target, emoji, !mine)
+        self.set_reaction(target, emoji, !mine)
+    }
+
+    // A row menu's reactions, none where this client may not react or the row has no target.
+    pub fn row_reaction_menu(&self, row: usize) -> Option<ReactionMenu> {
+        if !self.reactions_allowed() {
+            return None;
+        }
+        reaction_menu(self.row_reactions(row))
     }
 
     pub fn picture_version(&self) -> Option<i64> {

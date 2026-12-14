@@ -141,6 +141,7 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
   private var railTapping = false
   private var railStart: CGFloat = 0
   private var railFinger = CGPoint.zero
+  private let rowMenu = TranscriptRowMenu()
 
   init() {
     collectionView = TranscriptCollectionView(frame: .zero, collectionViewLayout: layout)
@@ -180,6 +181,8 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     scrubber.onTouch = { [weak self] phase, point in self?.railTouch(phase, point) }
     addSubview(scrubber)
     addSubview(peek)
+    rowMenu.install(on: cv)
+    rowMenu.onSelectText = { [weak self] row, point in self?.selectText(row: row, at: point) }
   }
 
   @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -243,6 +246,8 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     guard handle != self.handle else { return }
     self.handle = handle
     sinkEpoch &+= 1
+    rowMenu.handle = handle
+    rowMenu.reset()
     rows = CoreRows()
     metrics = nil
     content = nil
@@ -381,6 +386,16 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
   func rail(_ snapshot: RailSnapshot) {
     guard let railAsked, let railAnswered, railAsked == railAnswered else { return }
     scrubber.rail = snapshot
+  }
+
+  func menu(_ spec: RowMenuSpec) {
+    rowMenu.answered(spec)
+  }
+
+  private func selectText(row: Int, at point: CGPoint) {
+    let cv = collectionView
+    guard let cell = cv.cellForItem(at: IndexPath(item: row, section: 0)) as? TerminalRowCell else { return }
+    cell.beginSelecting(at: cv.convert(point, to: cell.contentView))
   }
 
   func railHit(_ hit: RailHit) {
@@ -673,6 +688,10 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
       onPress: { press in
         guard handle != 0, case .line(let line) = press else { return }
         wdTranscriptPress(handle, Int32(clamping: index), Int32(clamping: line))
+      },
+      onLongPress: { [weak self] point in
+        guard let self else { return }
+        self.rowMenu.ask(row: index, at: point, binding: self.binding)
       })
     return row
   }

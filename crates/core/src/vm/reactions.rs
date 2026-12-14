@@ -1,6 +1,7 @@
 // Reactions under a transcript row, as master's `protocol/src/reactions.ts` and `presence-view.ts` (`reactionGroups`,
 // `rowReactionTargets`): a person marks a user message, an assistant text block or a top-level tool call with one of
 // four emoji. Claude and provider sessions only; the gateway says so in `attached.presence.reactions`.
+use crate::planner::Tone;
 use crate::protocol::{Reaction, ReactionsFrame};
 use crate::rest::Person;
 use crate::rows::{Block, Row};
@@ -83,6 +84,70 @@ pub fn reaction_groups(marks: &[Reaction], self_key: Option<&str>) -> Vec<Reacti
         .collect()
 }
 
+// A target kind a host hands back from a menu, as the core's own `&'static str`; anything else names nothing.
+pub fn target_kind(kind: &str) -> Option<&'static str> {
+    ["user", "assistant_text", "tool_call"].into_iter().find(|known| *known == kind)
+}
+
+// An emoji's glyph and ink, never the system emoji (the web rule): filled when it is this client's.
+pub fn reaction_glyph(emoji: &str, mine: bool) -> (&'static str, Tone) {
+    match emoji {
+        "heart" => (if mine { "♥" } else { "♡" }, Tone::Red),
+        "thumbs_up" => (if mine { "▲" } else { "△" }, Tone::Blue),
+        "laugh" => (if mine { "☻" } else { "☺" }, Tone::Yellow),
+        _ => (if mine { "✦" } else { "✧" }, Tone::Magenta),
+    }
+}
+
+// A row menu's reactions: the picker's four land on the row's last target (master's `own`); every earlier target's
+// groups are chips, each toggling its own target, never the last one. `tone` is the ink's `Tone::raw` name.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ReactionMenu {
+    pub target: ReactionTarget,
+    pub picks: Vec<ReactionPick>,
+    pub chips: Vec<ReactionChip>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ReactionPick {
+    pub emoji: &'static str,
+    pub glyph: &'static str,
+    pub tone: &'static str,
+    pub mine: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ReactionChip {
+    pub target: ReactionTarget,
+    pub emoji: String,
+    pub glyph: &'static str,
+    pub tone: &'static str,
+    pub mine: bool,
+    pub count: usize,
+}
+
+pub fn reaction_menu(mut targets: Vec<(ReactionTarget, Vec<ReactionGroup>)>) -> Option<ReactionMenu> {
+    let (target, groups) = targets.pop()?;
+    let picks = REACTION_EMOJI
+        .iter()
+        .map(|emoji| {
+            let mine = groups.iter().any(|group| group.emoji == *emoji && group.mine);
+            let (glyph, tone) = reaction_glyph(emoji, mine);
+            ReactionPick { emoji, glyph, tone: tone.raw(), mine }
+        })
+        .collect();
+    let chips = targets
+        .into_iter()
+        .flat_map(|(target, groups)| {
+            groups.into_iter().map(move |group| {
+                let (glyph, tone) = reaction_glyph(&group.emoji, group.mine);
+                ReactionChip { target: target.clone(), count: group.people.len(), mine: group.mine, glyph, tone: tone.raw(), emoji: group.emoji }
+            })
+        })
+        .collect();
+    Some(ReactionMenu { target, picks, chips })
+}
+
 // The marks of the conversation on screen, by target; a frame of another conversation or an older revision is ignored.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Reactions {
@@ -152,6 +217,25 @@ mod tests {
 
     fn user(id: &str, parent: Option<&str>) -> Item {
         Item::User { id: id.into(), text: "hi".into(), parent_tool_use_id: parent.map(Into::into), attachments: None, origin: None, author: None }
+    }
+
+    #[test]
+    fn a_menu_picks_on_the_last_target_and_chips_keep_their_own() {
+        let target = |id: &str| ReactionTarget { kind: "tool_call", id: id.into() };
+        let groups = |marks: &[Reaction]| reaction_groups(marks, Some("me"));
+        let first = [mark("tool_call", "a", "heart", "me"), mark("tool_call", "a", "laugh", "dan"), mark("tool_call", "a", "laugh", "ada")];
+        let last = [mark("tool_call", "b", "celebrate", "me")];
+        let menu = reaction_menu(vec![(target("a"), groups(&first)), (target("b"), groups(&last))]).unwrap();
+        assert_eq!(menu.target, target("b"));
+        let picks: Vec<(&str, &str, bool)> = menu.picks.iter().map(|pick| (pick.emoji, pick.glyph, pick.mine)).collect();
+        assert_eq!(picks, [("heart", "♡", false), ("thumbs_up", "△", false), ("laugh", "☺", false), ("celebrate", "✦", true)]);
+        assert_eq!(menu.picks[0].tone, "red");
+        let chips: Vec<(&str, &str, bool, usize)> =
+            menu.chips.iter().map(|chip| (chip.target.id.as_str(), chip.emoji.as_str(), chip.mine, chip.count)).collect();
+        assert_eq!(chips, [("a", "heart", true, 1), ("a", "laugh", false, 2)]);
+        assert!(reaction_menu(Vec::new()).is_none());
+        assert_eq!(target_kind("assistant_text"), Some("assistant_text"));
+        assert_eq!(target_kind("shell"), None);
     }
 
     #[test]

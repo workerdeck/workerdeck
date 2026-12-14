@@ -33,6 +33,7 @@ unsafe extern "C" {
     fn wd_transcript_sink_rail(sink: *mut c_void, bytes: *const u8, len: isize);
     fn wd_transcript_sink_rail_hit(sink: *mut c_void, bytes: *const u8, len: isize);
     fn wd_transcript_sink_faces(sink: *mut c_void);
+    fn wd_transcript_sink_menu(sink: *mut c_void, bytes: *const u8, len: isize);
     fn wd_transcript_sink_release(sink: *mut c_void);
     fn wd_transcript_image_done(request: u64, bytes: *const u8, len: isize, ok: bool);
     fn wd_scanner_view_new(id: u64) -> *mut c_void;
@@ -172,6 +173,21 @@ extern "C" fn wd_transcript_press(handle: u64, row: i32, line: i32) {
     session::press(handle as u32, row.max(0) as u32, line.max(0) as u32);
 }
 
+#[unsafe(no_mangle)]
+extern "C" fn wd_transcript_menu(handle: u64, binding: u64, token: u64, row: i32) {
+    session::menu(handle as u32, binding, token, row.max(0) as u32);
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn wd_transcript_react(handle: u64, kind: *const c_char, id: *const c_char, emoji: *const c_char) {
+    session::react(handle as u32, owned(kind), owned(id), owned(emoji));
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn wd_transcript_background(handle: u64, call_id: *const c_char) {
+    session::background(handle as u32, owned(call_id));
+}
+
 // The iOS transcript rests at the top of its viewport when it is shorter, so the rail is never bottom aligned.
 #[unsafe(no_mangle)]
 extern "C" fn wd_transcript_rail_size(handle: u64, binding: u64, rail: f64, viewport: f64) {
@@ -251,6 +267,10 @@ impl session::Sink for SwiftSink {
 
     fn faces(&self) {
         unsafe { wd_transcript_sink_faces(self.0) };
+    }
+
+    fn menu(&self, bytes: &[u8]) {
+        unsafe { wd_transcript_sink_menu(self.0, bytes.as_ptr(), bytes.len() as isize) };
     }
 }
 

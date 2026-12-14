@@ -393,6 +393,11 @@ impl Session {
         }
     }
 
+    // A row menu's reactions for a host that builds its menu in Rust (`LiveSession::row_reaction_menu`).
+    pub fn row_reaction_menu(&self, row: u32) -> Option<wd_native::vm::reactions::ReactionMenu> {
+        self.live().row_reaction_menu(row as usize)
+    }
+
     // A plan prompt's markdown as plain rows (gutter and text) for a host that draws it as text, not as a snapshot.
     pub fn prompt_plan_rows(&self) -> Vec<String> {
         self.live().prompt_plan_lines().into_iter().map(|line| format!("{}{}", line.gutter, line.text)).collect()
@@ -564,6 +569,13 @@ impl Session {
     pub fn toggle_reaction(&self, row: u32, emoji: String) -> Vec<Effect> {
         self.act(|live| {
             live.toggle_reaction(row as usize, &emoji);
+        })
+    }
+
+    // A menu entry's emoji on the target the menu named (a chip's own, or the picker's row target).
+    pub fn toggle_target_reaction(&self, kind: String, id: String, emoji: String) -> Vec<Effect> {
+        self.act(|live| {
+            live.toggle_target_reaction(&kind, &id, &emoji);
         })
     }
 

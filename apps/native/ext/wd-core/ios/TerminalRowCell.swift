@@ -8,6 +8,7 @@ final class TerminalRowCell: UICollectionViewCell {
   private let body = BodyTextView()
   private var imageBoxes: [ImageBoxView] = []
   private var press: ((TermPress) -> Void)?
+  private var longPress: ((CGPoint) -> Void)?
   private var selectionAtTouchDown = 0
   private var scrollWasMovingAtTouchDown = false
   private var contentOffsetAtTouchDown: CGPoint = .zero
@@ -31,18 +32,24 @@ final class TerminalRowCell: UICollectionViewCell {
     // Simultaneous with the text view's own single tap, or the first tap on a row only makes it first responder.
     tap.delegate = self
     contentView.addGestureRecognizer(tap)
+
+    let hold = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress))
+    contentView.addGestureRecognizer(hold)
+    body.delegate = self
   }
 
   @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
   func configure(
     lines: [TermLine], typography: TerminalTypography, metrics: TerminalMetrics, gapAbove: Bool, bleed: CGFloat,
-    read: Bool = false, handle: UInt64 = 0, onPress: @escaping (TermPress) -> Void
+    read: Bool = false, handle: UInt64 = 0, onPress: @escaping (TermPress) -> Void,
+    onLongPress: ((CGPoint) -> Void)? = nil
   ) {
     self.lines = lines
     geometry = TerminalRowGeometry(metrics: metrics, bleed: bleed)
     topInset = gapAbove ? metrics.line : 0
     press = onPress
+    longPress = onLongPress
     contentView.alpha = read ? Self.readAlpha : 1
 
     body.attributedText = TerminalTextRun.make(lines: lines, typography: typography, geometry: geometry)
@@ -65,6 +72,8 @@ final class TerminalRowCell: UICollectionViewCell {
     contentView.alpha = 1
     stopPulse()
     press = nil
+    longPress = nil
+    endSelecting()
     lines = []
     imageBoxes.forEach { $0.removeFromSuperview() }
     imageBoxes = []
@@ -117,8 +126,29 @@ final class TerminalRowCell: UICollectionViewCell {
     }
   }
 
+  // The body is selectable only after the menu's Select Text, so a long-press offers the row menu, not a word.
+  @objc private func handleLongPress(_ recognizer: UILongPressGestureRecognizer) {
+    guard recognizer.state == .began, !body.isSelectable, !lines.isEmpty, let longPress else { return }
+    longPress(recognizer.location(in: enclosingScrollView ?? contentView))
+  }
+
+  func beginSelecting(at point: CGPoint) {
+    body.isSelectable = true
+    body.becomeFirstResponder()
+    let start = body.closestPosition(to: contentView.convert(point, to: body))
+    let line = start.flatMap { body.tokenizer.rangeEnclosingPosition($0, with: .paragraph, inDirection: .storage(.forward)) }
+    if let line { body.selectedTextRange = line } else { body.selectAll(nil) }
+  }
+
+  private func endSelecting() {
+    guard body.isSelectable else { return }
+    body.selectedTextRange = nil
+    body.isSelectable = false
+  }
+
   @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
-    guard selectionAtTouchDown == 0, body.selectedRange.length == 0 else { return }
+    if selectionAtTouchDown > 0 { return endSelecting() }
+    guard body.selectedRange.length == 0 else { return }
     // A tap that stopped a momentum scroll recognizes with zero movement, so the scroll state is read at touch down.
     guard !scrollWasMovingAtTouchDown else { return }
     if let scroll = enclosingScrollView, scroll.contentOffset != contentOffsetAtTouchDown { return }
@@ -138,6 +168,16 @@ final class TerminalRowCell: UICollectionViewCell {
       next = view.superview
     }
     return nil
+  }
+}
+
+extension TerminalRowCell: UITextViewDelegate {
+  func textViewDidChangeSelection(_ textView: UITextView) {
+    guard textView.isSelectable, textView.selectedRange.length == 0 else { return }
+    DispatchQueue.main.async { [weak self] in
+      guard let self, self.body.selectedRange.length == 0 else { return }
+      self.endSelecting()
+    }
   }
 }
 
@@ -438,7 +478,7 @@ extension TerminalRowCell {
     override init(frame: CGRect, textContainer: NSTextContainer?) {
       super.init(frame: frame, textContainer: textContainer)
       isEditable = false
-      isSelectable = true
+      isSelectable = false
       isScrollEnabled = false
       backgroundColor = .clear
       textContainerInset = .zero
