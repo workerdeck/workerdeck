@@ -88,3 +88,26 @@ fn a_dropped_session_leaves_its_transcript_for_the_next_open_with_its_key() {
     let other = Session::new(0, true, "n".into(), metrics(), None, Some("gw:other".into()));
     assert!(other.take_effects().contains(&Effect::Open { after_seq: 0 }));
 }
+
+#[test]
+fn agent_proposals_show_the_full_decision_without_an_editable_input() {
+    let create = r#"{"id":"c","toolName":"agent_create","toolUseId":"t1","input":{"name":"Build","permissionMode":"dontAsk","prompt":"a\nb"}}"#;
+    let prompt = attached_with(&[create]).prompt().unwrap();
+    assert_eq!(prompt.kind, PromptKind::AgentCreate);
+    assert!(prompt.subject.is_none() && prompt.proposal.is_none());
+    assert_eq!(prompt.choices.len(), 3);
+    let agent = prompt.agent_create.unwrap();
+    assert_eq!(agent.lines, ["a", "b"]);
+    assert!(agent.unsupervised);
+    assert_eq!(agent.permissions.as_deref(), Some("Don't ask"));
+
+    let update = r#"{"id":"u","toolName":"agent_update","toolUseId":"t2","input":{"agent":"Build","keep":true,"changes":[{"setting":"permissionMode","before":"default","after":"bypassPermissions"}]}}"#;
+    let prompt = attached_with(&[update]).prompt().unwrap();
+    assert_eq!(prompt.kind, PromptKind::AgentUpdate);
+    assert_eq!(prompt.choices.len(), 2);
+    let update = prompt.agent_update.unwrap();
+    assert_eq!(update.also, ["keeps it as a permanent member"]);
+    assert_eq!(update.changes[0].before, "Manual");
+    assert_eq!(update.changes[0].after, "Bypass permissions");
+    assert!(update.changes[0].unsupervised);
+}

@@ -54,6 +54,10 @@ pub struct PermissionChoice {
 #[serde(rename_all = "camelCase")]
 pub struct PermissionPromptModel {
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent: Option<super::agent_prompt::AgentCreate>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_update: Option<super::agent_prompt::AgentUpdate>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub plan: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shell: Option<ShellRequest>,
@@ -63,7 +67,7 @@ pub struct PermissionPromptModel {
     pub description: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decision_reason: Option<String>,
-    pub choices: [PermissionChoice; 3],
+    pub choices: Vec<PermissionChoice>,
     pub deny_placeholder: &'static str,
 }
 
@@ -227,13 +231,15 @@ pub fn permission_prompt_model(request: &Value) -> PermissionPromptModel {
     let decision_reason = owned(request, "decisionReason");
     if let Some(plan) = plan_from_request(request) {
         return PermissionPromptModel {
+            agent: None,
+            agent_update: None,
             plan: Some(plan),
             shell: None,
             heading: "Plan ready for review".into(),
             question: "Ready to implement this plan?",
             description,
             decision_reason,
-            choices: [
+            choices: vec![
                 choice(ChoiceKey::Allow, "Approve plan", "Approve plan", false),
                 choice(ChoiceKey::Deny, "Keep planning", "Keep planning - tell it what to change", false),
                 choice(ChoiceKey::Stop, "Stop the turn", "No, and stop the turn", true),
@@ -241,16 +247,57 @@ pub fn permission_prompt_model(request: &Value) -> PermissionPromptModel {
             deny_placeholder: "What should change? (optional) - the agent keeps planning and reads this",
         };
     }
+    let tool = text(request, "toolName").unwrap_or_default();
+    let bare = tool.strip_prefix("mcp__").and_then(|rest| rest.split_once("__")).map_or(tool, |(_, name)| name);
+    if bare == "agent_create" {
+        let agent = super::agent_prompt::AgentCreate::read(&request["input"]);
+        return PermissionPromptModel {
+            heading: agent.title(),
+            agent: Some(agent),
+            agent_update: None,
+            plan: None,
+            shell: None,
+            question: "Create this agent and send it the prompt?",
+            description: None,
+            decision_reason,
+            choices: vec![
+                choice(ChoiceKey::Allow, "Create", "Yes, create it", false),
+                choice(ChoiceKey::Deny, "Don't create", "No, and tell the lead why", false),
+                choice(ChoiceKey::Stop, "Don't create & stop", "No, and stop the turn", true),
+            ],
+            deny_placeholder: "Reason (optional) - the lead reads this",
+        };
+    }
+    if bare == "agent_update" {
+        let agent = super::agent_prompt::AgentUpdate::read(&request["input"]);
+        return PermissionPromptModel {
+            heading: agent.title(),
+            agent: None,
+            agent_update: Some(agent),
+            plan: None,
+            shell: None,
+            question: "Apply these settings at its next conversation?",
+            description,
+            decision_reason,
+            choices: vec![
+                choice(ChoiceKey::Allow, "Allow", "Yes, change them", false),
+                choice(ChoiceKey::Deny, "Deny", "No, and tell the lead why", false),
+            ],
+            deny_placeholder: "Reason (optional) - the lead reads this; nothing changes",
+        };
+    }
     let shell = shell_request_payload(request);
     if let Some(ShellRequest::Propose { description, .. }) = &shell {
         return PermissionPromptModel {
+            agent: None,
+            agent_update: None,
             description: Some(description.clone()),
             heading: shell_request_title(shell.as_ref().unwrap()),
             shell,
             plan: None,
             question: "Run it in a visible shell? The agent gets the exit code and the output.",
             decision_reason,
-            choices: [
+            choices: vec![
                 choice(ChoiceKey::Allow, "Run", "Yes, run it", false),
                 choice(ChoiceKey::Deny, "Don't run", "No, and tell the agent why", false),
                 choice(ChoiceKey::Stop, "Don't run & stop", "No, and stop the turn", true),
@@ -263,13 +310,15 @@ pub fn permission_prompt_model(request: &Value) -> PermissionPromptModel {
         None => owned(request, "title").or_else(|| owned(request, "displayName")).unwrap_or_else(|| "Permission needed".into()),
     };
     PermissionPromptModel {
+        agent: None,
+        agent_update: None,
         question: if shell.is_some() { "Do you want to let it?" } else { "Do you want to proceed?" },
         shell,
         plan: None,
         heading,
         description,
         decision_reason,
-        choices: [
+        choices: vec![
             choice(ChoiceKey::Allow, "Allow", "Yes", false),
             choice(ChoiceKey::Deny, "Deny", "No, and tell the agent what to do differently", false),
             choice(ChoiceKey::Stop, "Deny & stop", "No, and stop the turn", true),
@@ -383,6 +432,8 @@ pub fn tool_input_subject(tool_name: &str, input: &Value) -> Option<String> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PromptBody {
+    AgentCreate(Box<PermissionPromptModel>),
+    AgentUpdate(Box<PermissionPromptModel>),
     Permission { model: Box<PermissionPromptModel>, subject: Option<String>, shell_lines: Vec<String> },
     Question { title: String, questions: Vec<UserQuestion> },
 }
@@ -402,9 +453,15 @@ pub fn prompt_for(request: &Value, waiting: usize) -> Option<Prompt> {
     let questions = if tool_name == "AskUserQuestion" { parse_user_questions(input) } else { Vec::new() };
     let body = if questions.is_empty() {
         let model = permission_prompt_model(request);
-        let shell_lines = model.shell.as_ref().map(shell_request_lines).unwrap_or_default();
-        let subject = if model.plan.is_some() || model.shell.is_some() { None } else { tool_input_subject(&tool_name, input) };
-        PromptBody::Permission { model: Box::new(model), subject, shell_lines }
+        if model.agent.is_some() {
+            PromptBody::AgentCreate(Box::new(model))
+        } else if model.agent_update.is_some() {
+            PromptBody::AgentUpdate(Box::new(model))
+        } else {
+            let shell_lines = model.shell.as_ref().map(shell_request_lines).unwrap_or_default();
+            let subject = if model.plan.is_some() || model.shell.is_some() { None } else { tool_input_subject(&tool_name, input) };
+            PromptBody::Permission { model: Box::new(model), subject, shell_lines }
+        }
     } else {
         PromptBody::Question { title: owned(request, "title").unwrap_or_else(|| "The agent has a question".into()), questions }
     };

@@ -37,11 +37,38 @@ pub struct Proposal {
     pub no_input: bool,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct AgentCreate {
+    pub name: String,
+    pub runtime: String,
+    pub cwd: String,
+    pub permissions: Option<String>,
+    pub unsupervised: bool,
+    pub temporary: bool,
+    pub lines: Vec<String>,
+    pub preview_lines: u32,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct SettingChange {
+    pub label: String,
+    pub before: String,
+    pub after: String,
+    pub unsupervised: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct AgentUpdate {
+    pub changes: Vec<SettingChange>,
+    pub also: Vec<String>,
+}
+
 /// What the agent waits on.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct Prompt {
+    pub agent_create: Option<AgentCreate>,
+    pub agent_update: Option<AgentUpdate>,
     pub request_id: String,
-    /// `permission`, `plan`, `shell`, `proposal` or `question`.
     pub kind: String,
     /// Prompts queued, this one included.
     pub waiting: u32,
@@ -88,7 +115,25 @@ impl From<core::Selection> for Selection {
 pub(crate) fn prompt(p: wdffi::Prompt, plan_lines: Vec<String>) -> Prompt {
     Prompt {
         request_id: p.request_id,
+        agent_create: p.agent_create.map(|a| AgentCreate {
+            name: a.name,
+            runtime: a.runtime,
+            cwd: a.cwd,
+            permissions: a.permissions,
+            unsupervised: a.unsupervised,
+            temporary: a.temporary,
+            lines: a.lines,
+            preview_lines: a.preview_lines,
+        }),
+        agent_update: p.agent_update.map(|a| AgentUpdate {
+            also: a.also,
+            changes: a.changes.into_iter().map(|c| SettingChange {
+                label: c.label, before: c.before, after: c.after, unsupervised: c.unsupervised,
+            }).collect(),
+        }),
         kind: match p.kind {
+            PromptKind::AgentCreate => "agentCreate",
+            PromptKind::AgentUpdate => "agentUpdate",
             PromptKind::Permission => "permission",
             PromptKind::Plan => "plan",
             PromptKind::Shell => "shell",

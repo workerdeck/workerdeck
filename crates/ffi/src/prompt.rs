@@ -2,6 +2,8 @@ use wd_native::vm::prompt::{self as core, PromptBody};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum PromptKind {
+    AgentCreate,
+    AgentUpdate,
     Permission,
     Plan,
     Shell,
@@ -40,7 +42,35 @@ pub struct Question {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AgentCreate {
+    pub name: String,
+    pub runtime: String,
+    pub cwd: String,
+    pub permissions: Option<String>,
+    pub unsupervised: bool,
+    pub temporary: bool,
+    pub lines: Vec<String>,
+    pub preview_lines: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SettingChange {
+    pub label: String,
+    pub before: String,
+    pub after: String,
+    pub unsupervised: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AgentUpdate {
+    pub changes: Vec<SettingChange>,
+    pub also: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Prompt {
+    pub agent_create: Option<AgentCreate>,
+    pub agent_update: Option<AgentUpdate>,
     pub request_id: String,
     pub tool_name: String,
     pub kind: PromptKind,
@@ -105,6 +135,8 @@ impl From<core::Prompt> for Prompt {
             request_id: p.request_id,
             tool_name: p.tool_name,
             kind: PromptKind::Permission,
+            agent_create: None,
+            agent_update: None,
             waiting: p.waiting as u32,
             heading: String::new(),
             subject: None,
@@ -117,41 +149,12 @@ impl From<core::Prompt> for Prompt {
             questions: Vec::new(),
             proposal: None,
         };
-        match p.body {
+        let model = match p.body {
+            PromptBody::AgentCreate(model) | PromptBody::AgentUpdate(model) => model,
             PromptBody::Permission { model, subject, shell_lines } => {
-                if let Some(core::ShellRequest::Propose { command, secret, no_input, .. }) = &model.shell {
-                    prompt.proposal = Some(Proposal { command: command.clone(), secret: *secret, no_input: *no_input });
-                }
-                prompt.kind = if model.plan.is_some() {
-                    PromptKind::Plan
-                } else if prompt.proposal.is_some() {
-                    PromptKind::Proposal
-                } else if model.shell.is_some() {
-                    PromptKind::Shell
-                } else {
-                    PromptKind::Permission
-                };
-                prompt.heading = model.heading;
                 prompt.subject = subject;
                 prompt.shell_lines = shell_lines;
-                prompt.description = model.description;
-                prompt.decision_reason = model.decision_reason;
-                prompt.question = model.question.to_owned();
-                prompt.deny_placeholder = model.deny_placeholder.to_owned();
-                prompt.choices = model
-                    .choices
-                    .into_iter()
-                    .map(|c| PromptChoice {
-                        key: match c.key {
-                            core::ChoiceKey::Allow => ChoiceKey::Allow,
-                            core::ChoiceKey::Deny => ChoiceKey::Deny,
-                            core::ChoiceKey::Stop => ChoiceKey::Stop,
-                        },
-                        button: c.button.to_owned(),
-                        option: c.option.to_owned(),
-                        danger: c.danger == Some(true),
-                    })
-                    .collect();
+                model
             }
             PromptBody::Question { title, questions } => {
                 prompt.kind = PromptKind::Question;
@@ -169,8 +172,67 @@ impl From<core::Prompt> for Prompt {
                             .collect(),
                     })
                     .collect();
+                return prompt;
             }
+        };
+        if let Some(core::ShellRequest::Propose { command, secret, no_input, .. }) = &model.shell {
+            prompt.proposal = Some(Proposal { command: command.clone(), secret: *secret, no_input: *no_input });
         }
+        prompt.kind = if let Some(agent) = model.agent {
+            prompt.agent_create = Some(AgentCreate {
+                runtime: agent.runtime(),
+                lines: agent.lines(),
+                preview_lines: wd_native::vm::agent_prompt::PREVIEW_LINES,
+                unsupervised: agent.unsupervised(),
+                permissions: agent.permission_mode.map(|m| wd_native::vm::pickers::mode_label(m).into()),
+                temporary: agent.temporary,
+                name: agent.name,
+                cwd: agent.cwd,
+            });
+            PromptKind::AgentCreate
+        } else if let Some(agent) = model.agent_update {
+            prompt.agent_update = Some(AgentUpdate {
+                also: agent.also(),
+                changes: agent
+                    .changes
+                    .iter()
+                    .map(|change| SettingChange {
+                        label: change.label().into(),
+                        before: change.shown(change.before.as_deref()),
+                        after: change.shown(change.after.as_deref()),
+                        unsupervised: change.unsupervised(),
+                    })
+                    .collect(),
+            });
+            PromptKind::AgentUpdate
+        } else if model.plan.is_some() {
+            PromptKind::Plan
+        } else if prompt.proposal.is_some() {
+            PromptKind::Proposal
+        } else if model.shell.is_some() {
+            PromptKind::Shell
+        } else {
+            PromptKind::Permission
+        };
+        prompt.heading = model.heading;
+        prompt.description = model.description;
+        prompt.decision_reason = model.decision_reason;
+        prompt.question = model.question.to_owned();
+        prompt.deny_placeholder = model.deny_placeholder.to_owned();
+        prompt.choices = model
+            .choices
+            .into_iter()
+            .map(|c| PromptChoice {
+                key: match c.key {
+                    core::ChoiceKey::Allow => ChoiceKey::Allow,
+                    core::ChoiceKey::Deny => ChoiceKey::Deny,
+                    core::ChoiceKey::Stop => ChoiceKey::Stop,
+                },
+                button: c.button.to_owned(),
+                option: c.option.to_owned(),
+                danger: c.danger == Some(true),
+            })
+            .collect();
         prompt
     }
 }

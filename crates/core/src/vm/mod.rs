@@ -1,3 +1,4 @@
+pub mod agent_prompt;
 pub mod agent_status;
 pub mod agents;
 pub mod attachments;

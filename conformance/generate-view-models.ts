@@ -28,6 +28,8 @@ import { agentHue, nameHue } from '../packages/ui/src/lib/identity-hue.ts'
 import { humanProjectName } from '../packages/ui/src/lib/project-name.ts'
 
 import { watchActivity, type LiveSource } from '../packages/ui/src/lib/live-watch.ts'
+import { AGENT_PROMPT_PREVIEW_LINES, agentCreateRuntime, agentPromptLines, agentRunsUnsupervised } from '../packages/ui/src/lib/agent-create.ts'
+import { agentSettingLabel, agentSettingValue, agentUpdateAlso } from '../packages/ui/src/lib/agent-update.ts'
 import { caseEvents } from './corpus.ts'
 import { VM_CORPUS } from './view-models.ts'
 
@@ -281,6 +283,33 @@ const FNS: Record<string, Fn> = {
       send(event)
       return agentStatus(session, { activity })
     })
+  },
+  agentPromptScript: (request: protocol.PermissionRequest) => {
+    const model = permissionPromptModel(request)
+    if (model.agent) {
+      const agent = model.agent
+      return {
+        model,
+        runtime: agentCreateRuntime(agent),
+        lines: agentPromptLines(agent.prompt),
+        previewLines: AGENT_PROMPT_PREVIEW_LINES,
+        unsupervised: agentRunsUnsupervised(agent.permissionMode),
+      }
+    }
+    if (model.agentUpdate) {
+      const agent = model.agentUpdate
+      return {
+        model,
+        also: agentUpdateAlso(agent),
+        changes: agent.changes.map(c => [
+          agentSettingLabel(c.setting),
+          agentSettingValue(c.setting, c.before),
+          agentSettingValue(c.setting, c.after),
+          c.setting === 'permissionMode' && agentRunsUnsupervised(c.after as protocol.PermissionMode),
+        ]),
+      }
+    }
+    return null
   },
   sessionTargetOf,
   placeMemberOf,

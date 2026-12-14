@@ -1,0 +1,235 @@
+{
+  "input": {
+    "fn": "agentPromptScript",
+    "calls": [
+      [
+        {
+          "id": "u",
+          "toolName": "agent_update",
+          "description": "Changes on restart",
+          "decisionReason": "requested by lead",
+          "input": {
+            "id": "id",
+            "agent": "Build",
+            "self": true,
+            "name": "Ship",
+            "avatar": {
+              "seed": "x"
+            },
+            "keep": true,
+            "changes": [
+              {
+                "setting": "cwd",
+                "before": "/work",
+                "after": "/other"
+              },
+              {
+                "setting": "profile",
+                "after": "team"
+              },
+              {
+                "setting": "model",
+                "before": "m"
+              },
+              {
+                "setting": "reasoningEffort",
+                "after": "high"
+              },
+              {
+                "setting": "permissionMode",
+                "before": "plan",
+                "after": "bypassPermissions"
+              },
+              {
+                "setting": "unknown"
+              },
+              null
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "id": "u2",
+          "toolName": "mcp__team__agent_update",
+          "input": {
+            "avatar": [],
+            "keep": "yes",
+            "changes": [
+              {
+                "setting": "model",
+                "before": " "
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "id": "u3",
+          "toolName": "agent_update",
+          "input": null
+        }
+      ]
+    ]
+  },
+  "output": [
+    {
+      "model": {
+        "agentUpdate": {
+          "id": "id",
+          "agent": "Build",
+          "self": true,
+          "changes": [
+            {
+              "setting": "cwd",
+              "before": "/work",
+              "after": "/other"
+            },
+            {
+              "setting": "profile",
+              "after": "team"
+            },
+            {
+              "setting": "model",
+              "before": "m"
+            },
+            {
+              "setting": "reasoningEffort",
+              "after": "high"
+            },
+            {
+              "setting": "permissionMode",
+              "before": "plan",
+              "after": "bypassPermissions"
+            }
+          ],
+          "name": "Ship",
+          "avatar": {
+            "seed": "x"
+          },
+          "keep": true
+        },
+        "heading": "Change Build's own settings?",
+        "question": "Apply these settings at its next conversation?",
+        "description": "Changes on restart",
+        "decisionReason": "requested by lead",
+        "choices": [
+          {
+            "key": "allow",
+            "button": "Allow",
+            "option": "Yes, change them"
+          },
+          {
+            "key": "deny",
+            "button": "Deny",
+            "option": "No, and tell the lead why"
+          }
+        ],
+        "denyPlaceholder": "Reason (optional) - the lead reads this; nothing changes"
+      },
+      "also": [
+        "renames it to Ship",
+        "changes its avatar",
+        "keeps it as a permanent member"
+      ],
+      "changes": [
+        [
+          "folder",
+          "/work",
+          "/other",
+          false
+        ],
+        [
+          "profile",
+          "default profile",
+          "team",
+          false
+        ],
+        [
+          "model",
+          "m",
+          "profile default",
+          false
+        ],
+        [
+          "effort",
+          "default",
+          "high",
+          false
+        ],
+        [
+          "permissions",
+          "plan",
+          "bypassPermissions",
+          true
+        ]
+      ]
+    },
+    {
+      "model": {
+        "agentUpdate": {
+          "id": "",
+          "agent": "",
+          "self": false,
+          "changes": [
+            {
+              "setting": "model"
+            }
+          ]
+        },
+        "heading": "Change an agent's settings?",
+        "question": "Apply these settings at its next conversation?",
+        "choices": [
+          {
+            "key": "allow",
+            "button": "Allow",
+            "option": "Yes, change them"
+          },
+          {
+            "key": "deny",
+            "button": "Deny",
+            "option": "No, and tell the lead why"
+          }
+        ],
+        "denyPlaceholder": "Reason (optional) - the lead reads this; nothing changes"
+      },
+      "also": [],
+      "changes": [
+        [
+          "model",
+          "profile default",
+          "profile default",
+          false
+        ]
+      ]
+    },
+    {
+      "model": {
+        "agentUpdate": {
+          "id": "",
+          "agent": "",
+          "self": false,
+          "changes": []
+        },
+        "heading": "Change an agent's settings?",
+        "question": "Apply these settings at its next conversation?",
+        "choices": [
+          {
+            "key": "allow",
+            "button": "Allow",
+            "option": "Yes, change them"
+          },
+          {
+            "key": "deny",
+            "button": "Deny",
+            "option": "No, and tell the lead why"
+          }
+        ],
+        "denyPlaceholder": "Reason (optional) - the lead reads this; nothing changes"
+      },
+      "also": [],
+      "changes": []
+    }
+  ]
+}

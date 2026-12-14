@@ -1597,6 +1597,46 @@ const meshMac = { gatewayId: 'mac-id', pairs: [{ gatewayId: 'far', name: 'Linux'
 
 export const VM_CORPUS: VmCase[] = [
   {
+    module: 'prompt',
+    name: 'agent-create',
+    fn: 'agentPromptScript',
+    calls: [
+      [{
+        id: 'c', toolName: 'agent_create', description: 'duplicate prompt', decisionReason: 'approval required',
+        input: {
+          name: 'Build', cwd: '/src', temporary: true, prompt: '  ship\nthis  \n', engine: 'codex',
+          profile: 'team', model: 'm', reasoningEffort: 'high', permissionMode: 'dontAsk',
+        },
+      }],
+      [{ id: 'c2', toolName: 'mcp__team__agent_create', input: { profile: ' ', permissionMode: 'unknown', name: 42, prompt: null } }],
+      [{ id: 'c3', toolName: 'agent_create', input: { permissionMode: 'acceptEdits', prompt: 'x\n'.repeat(15) } }],
+      [{ id: 'c4', toolName: 'other', input: {} }],
+    ],
+  },
+  {
+    module: 'prompt',
+    name: 'agent-update',
+    fn: 'agentPromptScript',
+    calls: [
+      [{
+        id: 'u', toolName: 'agent_update', description: 'Changes on restart', decisionReason: 'requested by lead',
+        input: {
+          id: 'id', agent: 'Build', self: true, name: 'Ship', avatar: { seed: 'x' }, keep: true,
+          changes: [
+            { setting: 'cwd', before: '/work', after: '/other' },
+            { setting: 'profile', after: 'team' },
+            { setting: 'model', before: 'm' },
+            { setting: 'reasoningEffort', after: 'high' },
+            { setting: 'permissionMode', before: 'plan', after: 'bypassPermissions' },
+            { setting: 'unknown' }, null,
+          ],
+        },
+      }],
+      [{ id: 'u2', toolName: 'mcp__team__agent_update', input: { avatar: [], keep: 'yes', changes: [{ setting: 'model', before: ' ' }] } }],
+      [{ id: 'u3', toolName: 'agent_update', input: null }],
+    ],
+  },
+  {
     module: 'activity',
     name: 'watch',
     fn: 'watchActivityScript',

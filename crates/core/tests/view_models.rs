@@ -468,6 +468,24 @@ fn list_drag_fn(fn_name: &str, a: &Args) -> Value {
 fn run(module: &str, fn_name: &str, args: &[Value]) -> Value {
     let a = Args(args);
     match module {
+        "prompt" if fn_name == "agentPromptScript" => {
+            use wd_native::vm::prompt::{PromptBody, prompt_for};
+            match prompt_for(a.raw(0), 1).unwrap().body {
+                PromptBody::AgentCreate(model) => {
+                    let agent = model.agent.as_ref().unwrap();
+                    json!({"model":model,"runtime":agent.runtime(),"lines":agent.lines(),
+                        "previewLines":wd_native::vm::agent_prompt::PREVIEW_LINES,"unsupervised":agent.unsupervised()})
+                }
+                PromptBody::AgentUpdate(model) => {
+                    let agent = model.agent_update.as_ref().unwrap();
+                    let changes: Vec<_> = agent.changes.iter().map(|c| {
+                        (c.label(), c.value(c.before.as_deref()), c.value(c.after.as_deref()), c.unsupervised())
+                    }).collect();
+                    json!({"model":model,"also":agent.also(),"changes":changes})
+                }
+                _ => Value::Null,
+            }
+        },
         "activity" if fn_name == "watchActivityScript" => {
             use wd_native::controller::live::LiveSession;
             use wd_native::planner::Metrics;
