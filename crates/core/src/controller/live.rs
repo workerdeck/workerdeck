@@ -476,6 +476,7 @@ impl LiveSession {
             return;
         }
         let mut frame = TranscriptView::new(self.metrics, Some(task_id.to_owned()));
+        frame.set_live_thoughts(live_thought_ids(self.state.status, &self.state.items));
         self.fold_frame(task_id, &mut frame);
         self.frames.insert(task_id.to_owned(), frame);
         self.changed.frames = true;

@@ -29,9 +29,6 @@ struct TranscriptScrollGeometry: Equatable {
 
   func clamped(_ offset: CGFloat) -> CGFloat { min(max(offset, top), bottom) }
 
-  func pinsAfterJump(to offset: CGFloat, threshold: CGFloat, complete: Bool) -> Bool {
-    complete && offset >= bottom - threshold
-  }
 }
 
 // Every frame comes from the core's row heights: never estimated, never self-sized.
@@ -128,7 +125,7 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
   private var keyboardFrame: CGRect?
 
   private let sticky = StickyStrip()
-  private var stickyLine: (row: Int, key: String, line: TranscriptLine)?
+  private var stickyLine: (row: Int, key: String, line: TranscriptLine, lead: Int)?
   private var stickyAsked: String?
 
   init() {
@@ -255,14 +252,22 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
   // A pinned prompt's first line read on its own, for a row outside the held window.
   func pinned(_ snapshot: TranscriptLines) {
     let row = snapshot.startRow
-    guard rows.rows.indices.contains(row), let line = snapshot.rows.first.flatMap(Self.promptLine) else { return }
-    stickyLine = (row, rows.rows[row].key, line)
+    guard rows.rows.indices.contains(row), let lines = snapshot.rows.first, let line = Self.promptLine(lines) else { return }
+    stickyLine = (row, rows.rows[row].key, line, Self.promptLead(lines))
     updateSticky()
   }
 
   // Under the speaker lane a prompt row opens with its name line: the pinned copy is the prompt itself.
+  private static func promptLead(_ lines: [TranscriptLine]) -> Int {
+    lines.firstIndex { $0.role == .body } ?? 0
+  }
+
   private static func promptLine(_ lines: [TranscriptLine]) -> TranscriptLine? {
-    lines.first { $0.role == .body } ?? lines.first
+    lines.isEmpty ? nil : lines[promptLead(lines)]
+  }
+
+  private func contentTop(_ row: Int, book: CoreHeightBook, line: CGFloat) -> CGFloat {
+    book.offset(at: row) + (rows.rows[row].gapAbove ? line : 0)
   }
 
   private func updateSticky() {
@@ -275,9 +280,14 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     let all = rows.rows
     let edge = cv.adjustedContentInset.top - cv.contentInset.top
     let top = cv.contentOffset.y + edge
+    let lead: (Int) -> Int = { row in
+      if let lines = self.rows.linesAt(row) { return Self.promptLead(lines) }
+      return self.stickyLine.flatMap { $0.key == all[row].key ? $0.lead : nil } ?? 0
+    }
     let pin = StickyPrompt.resolve(
       promptRows: rows.promptRows,
-      contentTop: { book.offset(at: $0) + (all[$0].gapAbove ? lineHeight : 0) },
+      contentTop: { self.contentTop($0, book: book, line: lineHeight) },
+      bodyTop: { self.contentTop($0, book: book, line: lineHeight) + CGFloat(lead($0)) * lineHeight },
       top: top, strip: lineHeight + StickyStrip.rule)
     guard let pin else {
       sticky.isHidden = true
@@ -477,7 +487,7 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
   }
 
   private func jump(to index: Int, anchor: TranscriptRowAnchor, animated: Bool) {
-    guard let book, index >= 0, index < count else { return }
+    guard let book, let metrics, index >= 0, index < count else { return }
     let cv = collectionView
     let geometry = geometry()
     let visible = cv.bounds.height - geometry.insetTop - geometry.insetBottom
@@ -485,12 +495,12 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     let height = book.height(at: index)
     let contentY: CGFloat
     switch anchor {
-    case .top: contentY = top
+    case .top: contentY = contentTop(index, book: book, line: metrics.line)
     case .center: contentY = top + (height - visible) / 2
     case .bottom: contentY = top + height - visible
     }
     let target = geometry.clamped(contentY - geometry.insetTop)
-    pinned = geometry.pinsAfterJump(to: target, threshold: repinThreshold, complete: true)
+    pinned = target >= geometry.bottom
     cv.setContentOffset(CGPoint(x: cv.contentOffset.x, y: target), animated: animated)
     if !animated { reportVisibleRows() }
   }

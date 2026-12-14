@@ -5,7 +5,7 @@ use wd_native::controller::replay::STALL_SECONDS;
 use wd_native::controller::shell::ShellPhase;
 use wd_native::controller::transcript::{Navigation, TranscriptView, Update};
 use wd_native::expansion::TermPress;
-use wd_native::planner::{Metrics, RAIL_CELLS, Role};
+use wd_native::planner::{Mark, Metrics, RAIL_CELLS, Role};
 use wd_native::transcript::Item;
 use wd_native::vt::VtKey;
 
@@ -559,6 +559,23 @@ fn a_frame_folds_the_subagents_own_items_and_follows_the_stream() {
     host.drain();
     assert!(host.changed().frames);
     assert!(host.live.frame("toolu_task").is_none());
+}
+
+#[test]
+fn a_frame_opened_during_a_streaming_thought_draws_it_live_at_once() {
+    let mut host = Host::new();
+    host.open();
+    host.attach(0, 0, 1.0, 0.0);
+    host.events("subagent", 1.0);
+    let delta = json!({"type": "stream_delta", "event": {"type": "content_block_delta", "index": 0,
+        "delta": {"type": "thinking_delta", "thinking": "Weighing it."}}, "parentToolUseId": "toolu_task", "uuid": "d-1"});
+    host.frame(event_frame(14, json!({"type": "status_changed", "status": "running"})), 2.0);
+    host.frame(event_frame(15, delta), 2.0);
+    host.live.open_frame("toolu_task");
+    let frame = host.live.frame("toolu_task").unwrap();
+    let marks: Vec<Mark> = (0..frame.rows().rows.len()).flat_map(|row| frame.plan(row)).map(|line| line.tail.mark).collect();
+    assert!(marks.contains(&Mark::ThinkingLive));
+    assert!(!marks.contains(&Mark::Thinking));
 }
 
 #[test]

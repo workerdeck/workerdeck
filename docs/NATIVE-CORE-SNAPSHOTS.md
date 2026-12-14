@@ -75,7 +75,10 @@ transcript in the old look: `gutter` keeps its glyph, `tone` and `runs` keep the
   The three `todo-*` marks are the exception to the place: they stand over the first cell of `text`, where the classic
   box glyph is, and such a line's `gutter` glyph (`⎿` on the first todo) is drawn as the `result` mark.
 - `hue`: the identity this line belongs to, 0 to 359, `0xFFFF` for none. On a `user` band it tints the band (a
-  person's prompt wears their colour); the pinned copy of that prompt drops the band and keeps the heading.
+  person's prompt wears their colour). The pinned copy of a prompt is its first `body` line alone, never the heading:
+  it pins once that line's top is above the top edge, so a name line is never covered by its own copy, and the next
+  prompt pushes it out with its first line (heading included). A jump to a prompt lands on its first line, past the
+  row's blank line above, where no earlier prompt is pinned; a jump pins to the bottom only when it lands exactly there.
 - `face`: a face key, empty for none. Set on a heading that opens a turn: draw that speaker's face in the gutter box,
   centred on the line. A heading without one (the same speaker carrying on after a peer send) draws the name only.
 - ink runs colour parts of `text`, over the same UTF-8 byte offsets as `runs`, never overlapping each other:

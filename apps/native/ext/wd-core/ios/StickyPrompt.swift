@@ -5,28 +5,33 @@ func wdTranscriptPin(_ handle: UInt64, _ row: Int32)
 
 // The human's last prompt above the top edge stays pinned there as one line; the next prompt pushes it out. Content
 // offsets throughout: a row's blank line above belongs to the previous turn, so a frame would hand over a line early.
+// A prompt pins once its body line passes the edge, and is pushed out by the next row's first line: the name line
+// over a body is never covered by its own copy.
 enum StickyPrompt {
   struct Pin: Equatable {
     var row: Int
     var offset: CGFloat
   }
 
-  static func resolve(promptRows: [Int], contentTop: (Int) -> CGFloat, top: CGFloat, strip: CGFloat) -> Pin? {
+  static func resolve(
+    promptRows: [Int], contentTop: (Int) -> CGFloat, bodyTop: (Int) -> CGFloat, top: CGFloat, strip: CGFloat
+  ) -> Pin? {
     var low = 0
     var high = promptRows.count - 1
     var found: Int?
     while low <= high {
       let mid = (low + high) / 2
-      if contentTop(promptRows[mid]) <= top {
+      if bodyTop(promptRows[mid]) <= top {
         found = promptRows[mid]
         low = mid + 1
       } else {
         high = mid - 1
       }
     }
-    guard let row = found, contentTop(row) < top else { return nil }
+    guard let row = found, bodyTop(row) < top else { return nil }
     guard let next = promptRows.first(where: { $0 > row }) else { return Pin(row: row, offset: 0) }
     let distance = contentTop(next) - top
+    guard distance > 0 else { return nil }
     guard distance < strip else { return Pin(row: row, offset: 0) }
     return Pin(row: row, offset: max(-strip, distance - strip))
   }

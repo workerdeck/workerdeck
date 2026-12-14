@@ -137,8 +137,16 @@ private struct SnapshotReader {
 
   mutating func str16() throws -> String { String(decoding: try take(Int(try u16())), as: UTF8.self) }
 
+  // A count is believed only as far as the bytes left can hold records of its smallest size.
+  private func bounded(_ claimed: Int, by size: Int) throws -> Int {
+    guard claimed <= (bytes.count - at) / size else {
+      throw SnapshotError(message: "snapshot claims \(claimed) records in \(bytes.count - at) bytes")
+    }
+    return claimed
+  }
+
   mutating func layout() throws -> LayoutSnapshot {
-    let count = Int(try u32())
+    let count = try bounded(Int(try u32()), by: 7)
     var rows: [LayoutRow] = []
     rows.reserveCapacity(count)
     for _ in 0..<count {
@@ -155,11 +163,11 @@ private struct SnapshotReader {
 
   mutating func lines() throws -> TranscriptLines {
     let start = Int(try u32())
-    let count = Int(try u32())
+    let count = try bounded(Int(try u32()), by: 4)
     var rows: [[TranscriptLine]] = []
     rows.reserveCapacity(count)
     for _ in 0..<count {
-      let lineCount = Int(try u32())
+      let lineCount = try bounded(Int(try u32()), by: 24)
       var row: [TranscriptLine] = []
       row.reserveCapacity(lineCount)
       for _ in 0..<lineCount { row.append(try line()) }
@@ -179,7 +187,7 @@ private struct SnapshotReader {
     let raw = try take(Int(try u32()))
     let text = String(decoding: raw, as: UTF8.self)
     var units = Utf16Offsets(raw)
-    let runCount = Int(try u16())
+    let runCount = try bounded(Int(try u16()), by: 9)
     var runs: [TextRun] = []
     runs.reserveCapacity(runCount)
     for _ in 0..<runCount {
@@ -199,7 +207,7 @@ private struct SnapshotReader {
     let mark = try u8()
     let hue = Int(try u16())
     let face = try str16()
-    let inkCount = Int(try u16())
+    let inkCount = try bounded(Int(try u16()), by: 11)
     var inks: [InkRun] = []
     inks.reserveCapacity(inkCount)
     for _ in 0..<inkCount {
