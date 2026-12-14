@@ -29,7 +29,31 @@ public final class TranscriptSnapshotTest {
         return new Layout(new TranscriptSnapshot(bytes.array()), 2);
     }
 
+    private static void invalidCount(Runnable decode) {
+        try {
+            decode.run();
+            throw new AssertionError("Invalid count accepted");
+        } catch (IllegalArgumentException expected) {
+            assert expected.getMessage().contains("snapshot count");
+        }
+    }
+
     public static void main(String[] args) {
+        for (int count : new int[]{-1, Integer.MAX_VALUE}) {
+            invalidCount(() -> new Layout(new TranscriptSnapshot(snapshot().putInt(count).array()), 1));
+            invalidCount(() -> new Lines(new TranscriptSnapshot(snapshot().putInt(0).putInt(count).array())));
+            invalidCount(() -> new Lines(new TranscriptSnapshot(snapshot().putInt(0).putInt(1).putInt(count).array())));
+        }
+        ByteBuffer minimal = snapshot().putInt(0).putInt(1).putInt(1);
+        int line = minimal.position();
+        byte[] exact = Arrays.copyOf(minimal.array(), line + 24);
+        assert new Lines(new TranscriptSnapshot(exact)).at(0).length == 1;
+        ByteBuffer record = ByteBuffer.wrap(exact).order(ByteOrder.LITTLE_ENDIAN);
+        record.putShort(line + 14, (short) 1);
+        invalidCount(() -> new Lines(new TranscriptSnapshot(exact)));
+        record.putShort(line + 14, (short) 0).putShort(line + 22, (short) 1);
+        invalidCount(() -> new Lines(new TranscriptSnapshot(exact)));
+
         Layout old = layout("a", "b", "c");
         assert old.row(34) == 0 && old.row(35) == 1 && old.row(105) == 2;
         assert layout("x", "a", "b", "c").anchor(old, 38) == 73;

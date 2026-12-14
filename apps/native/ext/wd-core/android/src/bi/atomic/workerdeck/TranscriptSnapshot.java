@@ -18,6 +18,13 @@ final class TranscriptSnapshot {
     private int u8() { return buffer.get() & 255; }
     private int u16() { return buffer.getShort() & 65535; }
 
+    private int bounded(int count, int minSize) {
+        if (count < 0 || count > buffer.remaining() / minSize) {
+            throw new IllegalArgumentException("Invalid snapshot count: " + count);
+        }
+        return count;
+    }
+
     private String text(int length) {
         int start = buffer.position();
         buffer.position(start + length);
@@ -35,7 +42,7 @@ final class TranscriptSnapshot {
         int recap = -1;
 
         Layout(TranscriptSnapshot data, float density) {
-            int count = data.buffer.getInt();
+            int count = data.bounded(data.buffer.getInt(), 7);
             keys = new String[count];
             offsets = new int[count + 1];
             flags = new int[count];
@@ -98,10 +105,10 @@ final class TranscriptSnapshot {
 
         Lines(TranscriptSnapshot data) {
             start = data.buffer.getInt();
-            rows = new Line[data.buffer.getInt()][];
+            rows = new Line[data.bounded(data.buffer.getInt(), 4)][];
             imageHeights = new int[rows.length];
             for (int i = 0; i < rows.length; i++) {
-                Line[] row = new Line[data.buffer.getInt()];
+                Line[] row = new Line[data.bounded(data.buffer.getInt(), 24)];
                 for (int j = 0; j < row.length; j++) {
                     row[j] = new Line(data);
                     if (row[j].image != null) { imageHeights[i] = Math.max(imageHeights[i], row[j].image.lines); }
@@ -191,7 +198,7 @@ final class TranscriptSnapshot {
             int length = data.buffer.getInt();
             Offsets offsets = new Offsets(data.buffer);
             text = data.text(length);
-            runs = new int[data.u16() * 3];
+            runs = new int[data.bounded(data.u16(), 9) * 3];
             for (int i = 0; i < runs.length; i += 3) {
                 int from = data.buffer.getInt();
                 runs[i] = offsets.at(from);
@@ -204,7 +211,7 @@ final class TranscriptSnapshot {
             mark = data.u8();
             hue = data.u16();
             face = data.string();
-            int count = data.u16();
+            int count = data.bounded(data.u16(), 11);
             inks = count == 0 ? NO_INK : new Ink[count];
             for (int i = 0; i < count; i++) { inks[i] = new Ink(data, offsets); }
         }
