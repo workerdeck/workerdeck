@@ -221,7 +221,8 @@ public final class TranscriptView extends View {
             dismissKeyboard();
             if (moving || offset != start || first < 0 || event.getY() >= viewport()) { return true; }
             if (sticky >= 0 && event.getY() < stripBottom) {
-                scroll(contentTop(sticky));
+                position(contentTop(sticky));
+                pinned = offset == bottom();
                 return true;
             }
             int y = offset + (int) event.getY();
