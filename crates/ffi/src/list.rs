@@ -198,6 +198,10 @@ pub struct ListRow {
     pub card_status: String,
     // An agent's own status label or goal draws a step brighter; the fallbacks sit one shade dimmer.
     pub card_status_is_label: bool,
+    pub live_detail: String,
+    pub detail_tone: String,
+    pub worktree: Option<String>,
+    pub temporary: bool,
     pub agent: Option<String>,
     pub agent_id: Option<String>,
     pub face: Option<FaceSpec>,
@@ -621,6 +625,15 @@ fn list_row(row: &SessionRow, depth: u8, look: &RowLook, team: Option<&vm::TeamV
     let asleep = info.engine_asleep == Some(true);
     let model_label = info.model_name.clone().or_else(|| wd_native::vm::model_name::friendly_model(info.model.as_deref()));
     let card_status = vm::card_status(info, state);
+    use wd_native::vm::agent_status::{AgentState, live_card_status};
+    let live = live_card_status(info);
+    let detail_tone = match live.as_ref().map(|l| l.state) {
+        Some(AgentState::Attention) => "attention",
+        Some(AgentState::Working) => "working",
+        Some(AgentState::Idle) => "label",
+        None => "quiet",
+    };
+    let (worktree, temporary) = vm::card_chips(info);
     let tray = team.map_or(&[][..], |t| &t.tray[..]);
     let drawn = if tray.len() > TRAY_MAX { TRAY_MAX - 1 } else { tray.len() };
     ListRow {
@@ -651,6 +664,10 @@ fn list_row(row: &SessionRow, depth: u8, look: &RowLook, team: Option<&vm::TeamV
         model_label,
         card_status_is_label: matches!(card_status.source, vm::CardStatusSource::Label | vm::CardStatusSource::Goal),
         card_status: card_status.text,
+        live_detail: live.map(|l| l.text).unwrap_or_default(),
+        detail_tone: detail_tone.into(),
+        worktree,
+        temporary,
         agent: info.agent.as_ref().map(|a| a.name.clone()),
         agent_id: info.agent.as_ref().map(|a| a.id.clone()),
         face: face_spec(row),
@@ -823,8 +840,11 @@ impl SessionList {
                     Some(row) => row.info.project.as_ref().and_then(|p| p.icon.clone()),
                     None => entry.and_then(|p| p.entry.icon.clone()),
                 };
+                let shortcode = group.rows.first().and_then(|r| r.info.project.as_ref()).and_then(|p| p.shortcode.as_deref())
+                    .or_else(|| entry.and_then(|p| p.entry.shortcode.as_deref()));
+                let root = group.project_ref.as_ref().map(|r| r.root.as_str());
                 ListGroup {
-                    label: group.project.clone().or(group.label.clone()),
+                    label: group.project.as_ref().or(group.label.as_ref()).map(|label| vm::human_project_name(label, root, shortcode)),
                     gateway: group.gateway.clone(),
                     host_id: group.project_ref.as_ref().map(|r| r.host_id.clone()),
                     cwd: group.project_ref.as_ref().map(|r| r.root.clone()).filter(|root| !root.is_empty()),

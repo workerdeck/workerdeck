@@ -94,9 +94,10 @@ pub struct SessionCard {
     pub title: String,
     /// An agent (named, with a face) rather than a plain session.
     pub agent: bool,
-    /// What it is doing, in a few words: an agent's own status, else its goal, task, title or state.
     pub detail: String,
-    /// `detail` is the agent's own status label or goal (drawn a step brighter than the fallbacks).
+    pub detail_tone: String,
+    pub worktree: Option<String>,
+    pub temporary: bool,
     pub detail_is_label: bool,
     /// `attention`, `working`, `idle` or `ended`.
     pub state: String,
@@ -236,7 +237,7 @@ fn mark_name(mark: Mark) -> &'static str {
 
 fn card(row: ListRow) -> SessionCard {
     let agent = row.agent.is_some();
-    let detail = if agent { row.card_status.clone() } else { row.status_text.clone().or(row.status.clone()).unwrap_or_else(|| row.state_label.clone()) };
+    let detail = if agent { row.live_detail } else { row.status_text.clone().or(row.status.clone()).unwrap_or_else(|| row.state_label.clone()) };
     SessionCard {
         key: row.key,
         host_id: row.host_id,
@@ -244,7 +245,10 @@ fn card(row: ListRow) -> SessionCard {
         title: row.agent.unwrap_or(row.title),
         agent,
         detail,
-        detail_is_label: agent && row.card_status_is_label,
+        detail_is_label: agent && row.detail_tone == "label",
+        detail_tone: if agent { row.detail_tone } else { "quiet".into() },
+        worktree: row.worktree,
+        temporary: row.temporary,
         state: state_name(row.state).into(),
         state_label: row.state_label,
         engine: row.engine,

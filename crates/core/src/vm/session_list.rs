@@ -509,6 +509,28 @@ pub fn project_ref_of(row: &SessionRow) -> ProjectRef {
     ProjectRef { host_id: row.host_id.clone(), root: project_root(root) }
 }
 
+pub fn human_project_name(label: &str, root: Option<&str>, shortcode: Option<&str>) -> String {
+    let base = root.and_then(|r| r.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next());
+    if label.is_empty() || Some(label) != base || Some(label) == shortcode {
+        return label.into();
+    }
+    let mut words = Vec::new();
+    for word in label.split(|c| matches!(c, '-' | '_' | '.') || crate::vm::text::is_js_space(c)) {
+        if let Some(first) = word.chars().next() {
+            if first.len_utf16() == 1 {
+                words.push(format!("{}{}", first.to_uppercase(), &word[first.len_utf8()..]));
+            } else {
+                words.push(word.into());
+            }
+        }
+    }
+    if words.is_empty() { label.into() } else { words.join(" ") }
+}
+
+pub fn card_chips(info: &SessionInfo) -> (Option<String>, bool) {
+    (info.worktree.as_ref().filter(|w| !w.primary).map(|w| w.name.clone()), info.agent.as_ref().and_then(|a| a.temporary) == Some(true))
+}
+
 pub fn project_label(info: &SessionInfo) -> String {
     match info.project.as_ref().and_then(|p| p.shortcode.as_ref()) {
         Some(shortcode) if !shortcode.is_empty() => shortcode.clone(),

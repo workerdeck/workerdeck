@@ -25,6 +25,7 @@ import { answerFor, EMPTY_SELECTION, toggleLabel, toggleOther, type Selection } 
 import { agentStatus } from '../packages/ui/src/lib/agent-status.ts'
 import { liveCardStatus } from '../packages/ui/src/lib/live-card-status.ts'
 import { agentHue, nameHue } from '../packages/ui/src/lib/identity-hue.ts'
+import { humanProjectName } from '../packages/ui/src/lib/project-name.ts'
 import { caseEvents } from './corpus.ts'
 import { VM_CORPUS } from './view-models.ts'
 
@@ -253,6 +254,8 @@ const FNS: Record<string, Fn> = {
   agentHue,
   nameHue,
   identityColor,
+  humanProjectName,
+  cardChips: (session: protocol.SessionInfo) => [session.worktree?.primary ? null : session.worktree?.name, !!session.agent?.temporary],
   sessionTargetOf,
   placeMemberOf,
   groupSlot,

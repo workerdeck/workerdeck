@@ -1563,6 +1563,29 @@ const events = [
 ].map((event, seq) => ({ ...event, seq: seq + 1, ts: T0 + seq }))
 
 export const VM_CORPUS: VmCase[] = [
+  {
+    module: 'session-list',
+    name: 'human-project-names',
+    fn: 'humanProjectName',
+    calls: [
+      ['workerdeck-native', '/work/workerdeck-native/'],
+      ['some_API.ui', 'C:\\work\\some_API.ui'],
+      ['custom-label', '/x/other'],
+      ['wd', '/wd', 'wd'],
+      ['...','/...'],
+      ['no-root'],
+      ['über  iOS', '/über  iOS'],
+    ],
+  },
+  {
+    module: 'session-list',
+    name: 'card-chips',
+    fn: 'cardChips',
+    calls: [[info('a')], ...[true, false].map(primary => [info('b', {
+      worktree: { name: 'feature', root: '/x', main: '/y', primary },
+      agent: { name: 'B', id: 'b', temporary: true },
+    })])],
+  },
   { module: 'face', name: 'agent-hue', fn: 'agentHue', calls: [undefined, FACE_STEEL, FACE_NATIVE, FACE_ODD,
     { tile: { color: 'steel/deep' }, backdrop: { color: 'amber/base' } }, { tile: { color: 'rose' } }
   ].map(face => [{ ...info('a'), agent: { name: 'A', id: 'a', face } }]) },
