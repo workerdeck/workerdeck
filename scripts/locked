@@ -5,8 +5,9 @@
 #   scripts/locked --status                 who holds the lock, how many wait
 #
 # Covers cargo check/clippy/build/test and every nsh command that compiles (check, test, run,
-# build, package). The lock is a kernel flock held by the command itself, so a killed holder
-# never leaves it stale. Waiters queue first come, first served. Adapted from CDDA's
+# build, package). The lock is a kernel flock held by the wrapper, so a killed holder never
+# leaves it stale; its fds are close-on-exec, so a daemon the build starts (Xcode's ibtoold) never
+# inherits it. Waiters queue first come, first served. Adapted from CDDA's
 # scripts/locked; docs/DEVELOPMENT.md § Native build lock.
 set -u
 # Outside target/, so a cargo clean never wipes the queue (CDDA's advice); in /tmp because Codex sandboxes
@@ -70,7 +71,7 @@ done
 trap - EXIT INT TERM
 export WD_BUILD_LOCK="$owner"
 exec perl -e '
-  use Fcntl qw(:flock); $^F = 1023;
+  use Fcntl qw(:flock);
   my ($lockf, $info, $ticket, $slots, $n, @cmd) = @ARGV;
   open(my $fh, ">>", $lockf) or die "build-lock: $lockf: $!\n";
   flock($fh, LOCK_EX) or die "build-lock: flock: $!\n";
