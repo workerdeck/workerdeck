@@ -1759,6 +1759,26 @@ far:
   `pinned`).
 - The list's view config and read marks live in nsh app storage (`sessions.config`, `sessions.marks`): loaded into
   `SessionList::new` at launch, written on any redraw that changed them; a stored search is dropped at load.
+- Reordering by grip (`Grip` in `src/pages/Sessions.tsx`, lifted on `onTouchStart`; nsh's base `Button` has no
+  `onLongPress`). The list's container View takes the responder on move while something is lifted, which holds the
+  native scroll off, and hears the raw touch events. A lift measures first, so each gesture has an id and a measure
+  that answers after a release is dropped. **Projects** (`ProjectMove.tsx`): `Sessions.setGroupDrag` folds every
+  project to its heading without touching the stored folds, the slot under the finger is arithmetic over the fixed
+  heading height, and `Sessions.moveGroup` moves the heading live (the core's `groupOrder`, saved with the view
+  config). While it moves the scroll offset is the module's own. **Cards** (`CardMove.tsx`): frames are measured,
+  never assumed. `readFrames` (`CardFrames.ts`) measures every mounted cell and gives no reading when the list
+  scrolled, a cell mounted, went or took another card while it measured; only frames read since the last such shift
+  are aimed with, and the scroll offset is only ever the one `onScroll` reports. `Sessions.cardDragMove(frames, y)`
+  answers the target (`SessionList::drag_move`). Every drawn card gets a verdict from
+  `vm::list_drag::team_drop_refusal`, so a card's middle is a join or a refusal and never a leave; a lead on another
+  gateway is always refused, since a move goes through the mover's own gateway. `endCardDrag(target, frames, y,
+  commit)` reads the place once more at the drop, and `end_drag` judges a join again against the rows as they are.
+  The drag reads the mesh-aware rows the list draws: a paired gateway's member counts in the team's places and is
+  never written to, and each sibling's `order` PATCH goes to its own gateway (`SiblingMove.host_id`). There is no
+  batch: the mover's PATCH (`lead` + `order`, or `lead: null`) decides, then one `order` PATCH per renumbered
+  sibling, then a poll. The answer is `CardDropOutcome.committed`: a 4xx or 504 is `no`, a transport error or any
+  other answer is `unknown` (the move may have gone through), as `runTeamMove` in `packages/client`. Headless tests
+  read the alerts through `app.onDialog`; the frame reader has its own harness (`test/CardFrames.tsx`).
 - Goals: `SessionView.goal` (the core's `GoalView`) and `goals` (what the engine's goals take, `null` when the session
   cannot change one now). `Session.setGoal`/`pauseGoal`/`clearGoal` call the gateway with `SessionView.conversation`;
   `setGoal` runs the core's `goal_dialog_input`, so its refusal is a sentence for under the field

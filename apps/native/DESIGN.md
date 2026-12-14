@@ -96,13 +96,24 @@ reason chips or the unseen count. A lead with a tray shows its members' faces an
 On iOS the header is the system bar with a large title and glass bar items (gateways menu leading, filter menu
 trailing, native UIMenus); elsewhere the drawn `Menu`s. Search floats at the bottom as a glass capsule.
 
+Order is changed by a grip: a faint 3x16pt bar in a 20pt strip at the row's leading edge, inside the row's own
+padding, lifted on touch down with no long press. A project heading has one unless it is Earlier. A card has one
+when a drag can change something: a team member (it is placed in its team, leaves it, or moves to another agent),
+and an agent on its own when its gateway draws another top-level agent it could join, a folded project's waiting
+cards included. A lead, a plain session and a card on a paired gateway have none. Team order is the gateway's, so a
+card drag moves nothing until the drop; project order is the app's own and moves live.
+
 | Change | Motion | Reduced motion |
 |---|---|---|
 | Page push and pop (Gateways, editor, Gallery) | The platform's navigation transition, back gesture | Platform's |
 | List data changes (poll every 2 s busy, 5 s idle) | None: rows update in place, cells keep their key; a poll must never animate the list | Same |
 | Face | The core's motions per state (blink while idle, scan while working, ring for attention, Zz asleep), run as native keyframe animations at 30 fps; a quiet face (nothing for the reader) greys to 50% | Faces rest |
 | Unseen count, reason chips appear or go | None | Same |
-| Heading folds or unfolds | The cards give way to a one-line summary card in place, no motion | Same |
+| Heading folds or unfolds | The cards go and the heading reads their summary (counts; a warning icon and tone when someone waits); the agents that still need a person stay under it as cards. No motion | Same |
+| Project lifted by its grip | Medium impact on pickup. Every project folds to its heading and the list scrolls so the grabbed slot stays under the finger; the heading leaves a gap and follows the finger as a lifted copy. Each new place moves the headings at once (selection tick), no animation. Within 72pt of an edge the list creeps 12pt per tick once the finger has moved 4pt. On release the list unfolds and scrolls the heading into view | Same, haptics included |
+| Card lifted by its grip | Medium impact on pickup. Every team folds to its lead but the card's own, which shows whole; the card dims to 40% in place and a lifted copy (face, name, caption) follows the finger. Nothing else moves | Same |
+| Card drag target | A place among its team: a 2pt primary line above the card it lands before, or below the team's last. Onto an agent: a 2pt primary ring around it and the caption "Join <name>". Out of the team: the caption "Leave the team". A card that cannot take it: its reason as the caption in the warning tone, and the drop does nothing. Selection tick per change of target. The edge creep waits for the list's frames to be read again | Same |
+| Card dropped | The copy goes at once; the list changes when the gateway's answer is read, no motion. A refusal, an order that saved in part, or a gateway that never answered ("The move may have gone through") is a platform alert | Same |
 | Lead's team caret | The members appear or go under the lead, no motion | Same |
 | Filter or sort picked | The list re-sorts in place, no motion; the funnel fills while a filter is on | Same |
 | Search typed | The list narrows as you type; the clear button appears once there is text | Same |
