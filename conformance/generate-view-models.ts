@@ -263,7 +263,7 @@ const FNS: Record<string, Fn> = {
   meshScript: (local: protocol.SessionRow[], hosts: protocol.MeshHost[], reports: Record<string, protocol.MeshReport>) => {
     const rows = protocol.meshListRows(local, hosts, reports)
     const groups = protocol.groupRows(rows, protocol.DEFAULT_VIEW_CONFIG)
-    const teams = groups.flatMap(group => group.rows.map(lead => protocol.teamView(lead, protocol.DEFAULT_VIEW_CONFIG)))
+    const teams = groups.flatMap(group => group.rows.map(lead => protocol.teamView(lead, protocol.DEFAULT_VIEW_CONFIG, undefined)))
     return { rows, groups, teams }
   },
   watchActivityScript: (session: protocol.SessionInfo, events: protocol.SessionEvent[]) => {
