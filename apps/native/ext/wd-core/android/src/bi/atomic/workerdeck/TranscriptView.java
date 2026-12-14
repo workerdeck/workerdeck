@@ -334,7 +334,7 @@ public final class TranscriptView extends View {
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             cancelRail();
-            if (first < 0 || scrubber.rail == null || x < getWidth() - 28 * density || y >= viewport()) { return false; }
+            if (first < 0 || !scrubber.ready(viewport()) || x < getWidth() - 28 * density || y >= viewport()) { return false; }
             scroller.forceFinished(true);
             touchingRail = true;
             railStart = y;

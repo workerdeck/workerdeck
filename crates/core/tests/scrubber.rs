@@ -35,6 +35,7 @@ fn variant(items: &[wd_native::transcript::Item], golden: &Value) -> Value {
     let cast = Cast { self_hue: 250, ..Cast::default() };
     let input = ScrubberInput {
         cast: Some(&cast),
+        bottom_aligned: false,
         items,
         rows: &rows,
         book: &book,

@@ -44,14 +44,14 @@ pub(crate) trait Sink: Send {
 struct Binding {
     id: u64,
     sink: Box<dyn Sink>,
-    size: Option<(f64, f64)>,
+    size: Option<(f64, f64, bool)>,
     rail: Option<wdffi::Rail>,
 }
 
 impl Binding {
     fn refresh_rail(&mut self, core: &Core) {
-        let Some((height, viewport)) = self.size else { return };
-        let rail = core.rail(&[], height, viewport);
+        let Some((height, viewport, bottom_aligned)) = self.size else { return };
+        let rail = core.rail(&[], height, viewport, bottom_aligned);
         self.sink.rail(&rail.snapshot());
         self.rail = Some(rail);
     }
@@ -70,7 +70,7 @@ enum Cmd {
     Visible(u32, u32),
     Press(u32, u32),
     Pin(u32),
-    RailSize(u64, f64, f64),
+    RailSize(u64, f64, f64, bool),
     RailHit(u64, u64, f64, f64, f64, f64),
     Image(ImageAsk),
     Attach(u64, Box<dyn Sink>),
@@ -406,8 +406,8 @@ fn image_done(request: ImageRequest, bytes: Option<&[u8]>) {
 }
 
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
-pub(crate) fn rail_size(handle: u32, id: u64, height: f64, viewport: f64) {
-    command(handle, Cmd::RailSize(id, height, viewport));
+pub(crate) fn rail_size(handle: u32, id: u64, height: f64, viewport: f64, bottom_aligned: bool) {
+    command(handle, Cmd::RailSize(id, height, viewport, bottom_aligned));
 }
 
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
@@ -621,9 +621,9 @@ impl Worker {
                 let effects = self.core.press_line(row, line);
                 self.deliver(effects);
             }
-            Cmd::RailSize(id, height, viewport) => {
+            Cmd::RailSize(id, height, viewport, bottom_aligned) => {
                 if let Some(binding) = self.sinks.iter_mut().find(|binding| binding.id == id) {
-                    binding.size = Some((height, viewport));
+                    binding.size = Some((height, viewport, bottom_aligned));
                     binding.refresh_rail(&self.core);
                 }
             }

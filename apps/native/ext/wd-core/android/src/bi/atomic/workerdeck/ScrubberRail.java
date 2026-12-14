@@ -36,8 +36,12 @@ final class ScrubberRail {
         dash = new DashPathEffect(new float[]{3 * density, 3 * density}, 0);
     }
 
+    boolean ready(int viewport) {
+        return rail != null && Math.round(rail.height * density) == viewport;
+    }
+
     boolean draw(Canvas canvas, TerminalPalette colors, int right, int viewport, long band) {
-        if (rail == null || Math.round(rail.height * density) != viewport) { return false; }
+        if (!ready(viewport)) { return false; }
         float left = right - WIDTH * density;
         boolean pulse = false;
         for (Cluster item : rail.clusters) {

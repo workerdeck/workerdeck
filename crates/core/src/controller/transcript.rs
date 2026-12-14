@@ -249,7 +249,14 @@ impl TranscriptView {
         self.rows.rows.get(index)
     }
 
-    pub fn scrubber(&self, pending_approvals: usize, bookmarks: &[String], rail_h: f64, viewport_h: f64) -> Vec<Cluster> {
+    pub fn scrubber(
+        &self,
+        pending_approvals: usize,
+        bookmarks: &[String],
+        rail_h: f64,
+        viewport_h: f64,
+        bottom_aligned: bool,
+    ) -> Vec<Cluster> {
         let recap = self
             .recap_row()
             .map(|row_index| Recap { row_index, label: self.rows.rows[row_index].recap_label().unwrap_or_default().to_owned() });
@@ -263,6 +270,7 @@ impl TranscriptView {
             recap,
             frame_parent_id: self.frame_parent_id.as_deref(),
             viewport_h,
+            bottom_aligned,
         };
         build_clusters(&input, rail_h)
     }

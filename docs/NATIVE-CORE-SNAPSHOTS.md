@@ -132,7 +132,7 @@ Additive: no field moved or changed meaning.
 ## Scrubber rail (`Sink::rail`)
 
 A separate snapshot, requested once the view knows its geometry. Send
-`session::rail_size(handle, binding_id, rail_height, viewport_height)` after attach and whenever either
+`session::rail_size(handle, binding_id, rail_height, viewport_height, bottom_aligned)` after attach and whenever either
 height changes. Use points or dp throughout, in the same units as the transcript layout. The id is
 the one passed to `session::attach`. Each binding holds its own `wdffi::Rail`. The session worker
 refreshes it after a layout and on a prompt change. Scrolling alone moves the viewport band locally.
@@ -156,8 +156,9 @@ and hue, with the first winning ties. Alarms can therefore clear a hue. Draw in 
 | 4 | Centred horizontal recap rule, 1 unit thick, alternating 3 on and 3 off |
 
 Use `wd_native::scrubber::band` for the visible range over the marks and `scrub_offset` to centre
-a drag. A bottom-aligned short transcript adds `anchor_pad` to mark positions and subtracts it
-from touch positions. Android's transcript starts at the top. The painted width is 12 dp and the
+a drag. Set `bottom_aligned` for a transcript anchored at the foot. The core pads short content
+before placing the approval pin, which always stays at the bottom. Draw and hit-test in rail
+coordinates without any extra translation. Android passes false. The painted width is 12 dp and the
 touch strip extends to 28 dp from the trailing edge. Hit coordinates are local to the painted rail.
 
 ### Scrubber hit and preview (`Sink::rail_hit`)

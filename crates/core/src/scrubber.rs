@@ -150,6 +150,7 @@ pub struct ScrubberInput<'a> {
     pub recap: Option<Recap>,
     pub frame_parent_id: Option<&'a str>,
     pub viewport_h: f64,
+    pub bottom_aligned: bool,
 }
 
 pub fn rail_scale(rail_h: f64, total: f64, viewport_h: f64) -> f64 {
@@ -322,7 +323,11 @@ pub fn approval_cluster(rail_h: f64) -> Cluster {
 
 pub fn build_clusters(input: &ScrubberInput, rail_h: f64) -> Vec<Cluster> {
     let scale = rail_scale(rail_h, input.book.total_height(), input.viewport_h);
-    let mut clusters = cluster_marks(build_marks(input), |mark| place(mark, input, scale, rail_h));
+    let pad = if input.bottom_aligned { anchor_pad(rail_h, input.book.total_height(), input.viewport_h) } else { 0.0 };
+    let mut clusters = cluster_marks(build_marks(input), |mark| {
+        let (y, h) = place(mark, input, scale, rail_h);
+        ((y + pad).min((rail_h - h).max(0.0)), h)
+    });
     if input.pending_approvals > 0 {
         clusters.push(approval_cluster(rail_h));
     }

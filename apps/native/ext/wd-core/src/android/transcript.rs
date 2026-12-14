@@ -50,7 +50,7 @@ extern "system" fn cells(mut env: JNIEnv, _: JClass, text: JString) -> jint {
 }
 
 extern "system" fn rail_size(_: JNIEnv, _: JClass, handle: jint, id: jlong, height: jdouble) {
-    session::rail_size(handle as u32, id as u64, height, height);
+    session::rail_size(handle as u32, id as u64, height, height, false);
 }
 
 extern "system" fn rail_hit(

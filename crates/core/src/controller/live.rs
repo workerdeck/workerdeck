@@ -171,6 +171,7 @@ pub struct LiveSession {
     published_usage: UsageMark,
     published_lists: (usize, usize),
     published_presence: Option<LiveBarPresence>,
+    published_picture_version: Option<i64>,
     room: Room,
     publisher: Publisher,
     focused: bool,
@@ -226,6 +227,7 @@ impl LiveSession {
             published_usage: UsageMark::default(),
             published_lists: (0, 0),
             published_presence: None,
+            published_picture_version: None,
             room: Room::default(),
             publisher: Publisher::default(),
             focused: false,
@@ -344,7 +346,7 @@ impl LiveSession {
             Some(id) => (self.frames.get(id)?, &[][..]),
             None => (&self.view, bookmarks),
         };
-        Some(view.scrubber(self.state.pending_approvals.len(), bookmarks, rail_h, viewport_h))
+        Some(view.scrubber(self.state.pending_approvals.len(), bookmarks, rail_h, viewport_h, false))
     }
 
     pub fn scrubber_peek(&self, task_id: Option<&str>, cluster: &Cluster, y: f64) -> Option<Peek> {
@@ -1251,6 +1253,12 @@ impl LiveSession {
         let presence = self.presence();
         if presence != self.published_presence {
             self.published_presence = presence;
+            self.changed.presence = true;
+        }
+        // Apart from the bar: a solo viewer has none, yet a past author's picture can still change.
+        let picture_version = self.picture_version();
+        if picture_version != self.published_picture_version {
+            self.published_picture_version = picture_version;
             self.changed.presence = true;
         }
         let wake = [self.conn.wake_at(), self.hold.map(|hold| hold.deadline()), self.publisher.wake_at(), self.room.wake_at(self.now)]

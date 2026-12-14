@@ -26,8 +26,9 @@ impl Rail {
 }
 
 impl crate::Session {
-    pub fn rail(&self, bookmarks: &[String], height: f64, viewport: f64) -> Rail {
-        let clusters = self.live().scrubber(None, bookmarks, height, viewport).unwrap_or_default();
+    pub fn rail(&self, bookmarks: &[String], height: f64, viewport: f64, bottom_aligned: bool) -> Rail {
+        let live = self.live();
+        let clusters = live.view().scrubber(live.state().pending_approvals.len(), bookmarks, height, viewport, bottom_aligned);
         Rail { height, clusters }
     }
 }
@@ -209,7 +210,7 @@ mod tests {
                 r#"{"type":"event","event":{"seq":1,"ts":1,"type":"user_message","message":{"role":"user","content":"hello"},"parentToolUseId":null,"uuid":"m1"}}"#,
             ].join("\n"), 0.0,
         );
-        let rail = session.rail(&[], 500.0, 500.0);
+        let rail = session.rail(&[], 500.0, 500.0, false);
         let bytes = rail.snapshot();
         assert_eq!(bytes[0], VERSION);
         assert_eq!(bytes.len(), 9 + 13);
@@ -222,5 +223,19 @@ mod tests {
         assert!(hit.ends_with(b"hello"));
         let miss = rail.hit(&session, 124, 2.0, 490.0, 12.0, 8.0);
         assert_eq!(&miss[9..], &(-2_i32).to_le_bytes());
+
+        session.received_batch(
+            r#"{"type":"event","event":{"seq":2,"ts":2,"type":"permission_requested","request":{"id":"p","toolName":"Bash","input":{"command":"ls"},"toolUseId":"ls"}}}"#.into(),
+            1.0,
+        );
+        let bottom = session.rail(&[], 500.0, 500.0, true);
+        let pad = 500.0 - session.live().view().book().total_height();
+        assert!(pad > 0.0);
+        assert_eq!(bottom.clusters[0].y, pad);
+        assert_eq!(bottom.clusters.last().unwrap().y, 498.0);
+        let touch = |y| bottom.hit(&session, 125, 2.0, y, 12.0, 8.0);
+        assert_eq!(&touch(1.0)[9..], &(-2_i32).to_le_bytes());
+        assert_eq!(&touch(pad + 1.0)[9..13], &0_i32.to_le_bytes());
+        assert_eq!(&touch(499.0)[9..13], &(-1_i32).to_le_bytes());
     }
 }
