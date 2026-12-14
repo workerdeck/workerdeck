@@ -219,7 +219,7 @@ function Card(props: { card: SessionCard; first: boolean; last: boolean }) {
               </If>
               <Chips card={props.card} />
               <If when={!props.card.remoteStatus}>
-                <ViewerFaces viewers={props.card.viewers} more={props.card.viewersMore} />
+                <ViewerFaces viewers={props.card.viewers} more={props.card.viewersMore} hostId={props.card.hostId} />
               </If>
               <If when={props.card.pinned}>
                 <Icon name="pin" size="sm" tone="fg-4" />

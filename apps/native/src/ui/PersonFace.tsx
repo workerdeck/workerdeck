@@ -1,9 +1,24 @@
-import { colorScheme, Text, View } from 'nsh'
-import { Faces, type Person } from 'wd-core'
+import { colorScheme, effect, Image, signal, Text, View } from 'nsh'
+import { Faces, Pictures, type Person } from 'wd-core'
 
-// A person's face, as master's `PersonFace`: the initial on a tile in their hue. Pictures come with S10.
-export function PersonFace(props: { person: Person; size: number; ring?: boolean }) {
+// A person's face, as master's `PersonFace`: their picture on a tile in their hue, the initial until it loads or
+// when they have none.
+export function PersonFace(props: { person: Person; size: number; ring?: boolean; hostId?: string }) {
   const dark = () => colorScheme() === 'dark'
+  const src = signal<string | null>(null)
+  effect(() => {
+    const { hostId } = props
+    const { key, picture } = props.person
+    src.set(null)
+    if (!hostId || !picture) {
+      return
+    }
+    let live = true
+    void Pictures.src(hostId, key, picture).then((uri) => live && src.set(uri))
+    return () => {
+      live = false
+    }
+  })
   const ink = () => Faces.nameColor(props.person.hue, dark())
   return (
     <View
@@ -19,15 +34,30 @@ export function PersonFace(props: { person: Person; size: number; ring?: boolean
       }}
       accessibilityLabel={props.person.name}
     >
-      <Text class="font-semibold" style={{ color: ink(), fontSize: Math.round(props.size * 0.6), lineHeight: Math.round(props.size * 0.7) }}>
-        {props.person.initial}
-      </Text>
+      <If
+        when={src()}
+        else={
+          <Text class="font-semibold" style={{ color: ink(), fontSize: Math.round(props.size * 0.6), lineHeight: Math.round(props.size * 0.7) }}>
+            {props.person.initial}
+          </Text>
+        }
+      >
+        {(uri) => (
+          <Image
+            src={uri()}
+            class="absolute inset-0"
+            style={{ borderRadius: Math.round(props.size * 0.23) }}
+            onError={() => src.set(null)}
+            accessibilityElementsHidden
+          />
+        )}
+      </If>
     </View>
   )
 }
 
 // Other people on an agent's card, as master's `ViewerFaces`: a few faces and how many more.
-export function ViewerFaces(props: { viewers: Person[]; more: number; size?: number }) {
+export function ViewerFaces(props: { viewers: Person[]; more: number; size?: number; hostId?: string }) {
   const names = () => props.viewers.map((person) => person.name).join(', ')
   return (
     <If when={props.viewers.length > 0}>
@@ -38,7 +68,7 @@ export function ViewerFaces(props: { viewers: Person[]; more: number; size?: num
         testID="viewers"
       >
         <Each of={props.viewers} key={(person) => person.key}>
-          {(person) => <PersonFace person={person()} size={props.size ?? 14} />}
+          {(person) => <PersonFace person={person()} size={props.size ?? 14} hostId={props.hostId} />}
         </Each>
         <If when={props.more > 0}>
           <Text class="text-xs text-muted-foreground">{`+${props.more}`}</Text>

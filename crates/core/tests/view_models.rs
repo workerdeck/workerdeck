@@ -103,6 +103,7 @@ fn presence(fn_name: &str, a: &Args) -> Value {
         "typists" => out(p::typists(&viewers(), &a.get::<Vec<wd_native::protocol::TypingSample>>(1), a.str(2).as_deref())),
         "viewersLabel" => out(p::viewers_label(&viewers())),
         "typingBarCh" => out(p::typing_bar_ch(a.get(0))),
+        "pictureType" => out(p::person_picture_type(&a.get::<Vec<u8>>(0))),
         "cardViewers" => out(p::card_viewers(&a.info(0), a.opt(1).unwrap_or(p::CARD_FACES))),
         "draftScript" => {
             let mut tracker = p::DraftTracker::default();

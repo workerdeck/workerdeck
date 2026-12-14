@@ -268,6 +268,7 @@ const FNS: Record<string, Fn> = {
   viewersLabel,
   typingBarCh,
   cardViewers,
+  pictureType: (bytes: number[]) => protocol.personPictureType(new Uint8Array(bytes)) ?? null,
   draftScript: (steps: ([string, boolean, boolean] | ['dispose'])[]) => {
     const tracker = new DraftTracker()
     const reports: number[] = []

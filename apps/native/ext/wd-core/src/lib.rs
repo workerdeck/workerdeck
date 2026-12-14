@@ -8,6 +8,7 @@ mod face;
 mod gateways;
 mod mcp;
 mod pickers;
+mod pictures;
 mod presence;
 mod prompt;
 #[cfg(any(target_os = "android", test))]
@@ -19,7 +20,7 @@ mod sessions;
 /// What `wd-core` exports to TSX.
 #[native_module("wd-core")]
 fn native(registry: &mut Registry) {
-    registry.module::<Core>().module::<face::Faces>().module::<gateways::Gateways>().module::<sessions::Sessions>().module::<session::Session>().module::<prompt::Answers>();
+    registry.module::<Core>().module::<face::Faces>().module::<gateways::Gateways>().module::<sessions::Sessions>().module::<session::Session>().module::<prompt::Answers>().module::<pictures::Pictures>();
 }
 
 /// The shared Rust core: wire rules, view models and the session controller.

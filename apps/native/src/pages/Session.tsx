@@ -350,7 +350,7 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
                   </Each>
                 )}
               </If>
-              <LiveBar live={view()?.live} presence={view()?.presence} />
+              <LiveBar live={view()?.live} presence={view()?.presence} hostId={props.hostId} />
               <Composer
                 value={draft()}
                 onChange={draft.set}

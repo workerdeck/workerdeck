@@ -50,6 +50,23 @@ pub fn typists(viewers: &[Person], typing: &[TypingSample], self_key: Option<&st
         .collect()
 }
 
+pub const PERSON_PICTURE_MAX: usize = 512 * 1024;
+
+pub fn person_picture_type(bytes: &[u8]) -> Option<&'static str> {
+    let header = bytes.get(..12);
+    if bytes.starts_with(&[137, 80, 78, 71, 13, 10, 26, 10]) {
+        Some("image/png")
+    } else if bytes.starts_with(&[255, 216, 255]) {
+        Some("image/jpeg")
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some("image/gif")
+    } else if header.is_some_and(|h| h.starts_with(b"RIFF") && h.ends_with(b"WEBP")) {
+        Some("image/webp")
+    } else {
+        None
+    }
+}
+
 pub fn person_initial(name: &str) -> String {
     name.trim().chars().next().map_or_else(|| "?".to_owned(), |c| c.to_uppercase().collect())
 }

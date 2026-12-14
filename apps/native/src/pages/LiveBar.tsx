@@ -25,7 +25,7 @@ export function elapsed(ms: number): string {
 // long; yellow while it waits for a person. On the right, while anyone else is here, who types and who is here. Gone
 // when the agent is idle and nobody else is here. Opaque: the transcript scrolls behind the dock, and its text under
 // this line would make both unreadable.
-export function LiveBar(props: { live: LiveStatus | null | undefined; presence?: Presence | null }) {
+export function LiveBar(props: { live: LiveStatus | null | undefined; presence?: Presence | null; hostId?: string }) {
   const status = () => (props.live && props.live.state !== 'idle' ? props.live : null)
   const now = ticker(() => status()?.since != null)
   return (
@@ -60,7 +60,7 @@ export function LiveBar(props: { live: LiveStatus | null | undefined; presence?:
             )}
           </If>
         </View>
-        <If when={props.presence}>{(presence) => <LivePresence presence={presence()} />}</If>
+        <If when={props.presence}>{(presence) => <LivePresence presence={presence()} hostId={props.hostId} />}</If>
       </View>
     </If>
   )
@@ -70,7 +70,7 @@ const CELL = 7.2
 
 // As master's `LivePresence`: a bar per person who types (as long as their draft, never its text), then the faces of
 // who is here and how many.
-function LivePresence(props: { presence: Presence }) {
+function LivePresence(props: { presence: Presence; hostId?: string }) {
   const dark = () => colorScheme() === 'dark'
   const typing = (key: string) => props.presence.typingKeys.includes(key)
   return (
@@ -90,7 +90,7 @@ function LivePresence(props: { presence: Presence }) {
       </Each>
       <View class="flex-row items-center gap-1" accessible accessibilityLabel={props.presence.label}>
         <Each of={props.presence.faces} key={(person) => person.key}>
-          {(person) => <PersonFace person={person()} size={14} ring={typing(person().key)} />}
+          {(person) => <PersonFace person={person()} size={14} ring={typing(person().key)} hostId={props.hostId} />}
         </Each>
         <If when={props.presence.more > 0}>
           <Text class={`${term} text-term-faint`}>{`+${props.presence.more}`}</Text>

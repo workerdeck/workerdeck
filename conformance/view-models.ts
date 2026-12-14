@@ -1707,6 +1707,12 @@ export const VM_CORPUS: VmCase[] = [
     [{ ...info('a'), viewers: [bo, cy, di] }],
     [{ ...info('a'), viewers: [ada, bo, cy, di], viewerSelfKey: 'p1' }, 3],
   ] },
+  { module: 'presence', name: 'picture-type', fn: 'pictureType', calls: [
+    [[137, 80, 78, 71, 13, 10, 26, 10, 0]], [[137, 80, 78, 71]], [[255, 216, 255, 224]], [[255, 216]],
+    [[...'GIF89a!'].map((c) => c.charCodeAt(0))], [[...'GIF87a'].map((c) => c.charCodeAt(0))], [[...'GIF90a'].map((c) => c.charCodeAt(0))],
+    [[...'RIFF\0\0\0\0WEBP'].map((c) => c.charCodeAt(0))], [[...'RIFF\0\0\0\0WEBPVP8 '].map((c) => c.charCodeAt(0))],
+    [[...'RIFF\0\0\0\0WAVE'].map((c) => c.charCodeAt(0))], [[...'RIFF'].map((c) => c.charCodeAt(0))], [[]],
+  ] },
   { module: 'presence', name: 'draft', fn: 'draftScript', calls: [
     [[['', false, true], ['h', false, true], ['hi', false, true], ['hi', false, true], ['', false, true], ['', false, true]]],
     [[['seed', false, true], ['seed!', false, true], ['dispose']]],
