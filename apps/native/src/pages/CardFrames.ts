@@ -5,18 +5,27 @@ export type Cell = { ref: () => { measure(): Promise<Box | null | undefined> } |
 
 // The mounted cards' frames along the list's content (`offset` is what a page y lacks to be one). A measurement
 // answers a turn late: if the list moved meanwhile (`stamp` changed) or a cell shows another card by then, there is
-// no reading (null) and the caller reads again.
+// no reading (null) and the caller reads again. One cell without a frame (no view yet, a measure that fails) voids
+// the reading too: a card left out would read as a gap under the finger.
 export async function readFrames(cells: Iterable<Cell>, stamp: () => number, offset: () => number): Promise<CardFrame[] | null> {
   const at = stamp()
   const shift = offset()
   const seen = await Promise.all(
     [...cells].map(async (cell) => {
       const key = cell.key()
-      return { cell, key, box: await cell.ref()?.measure() }
+      const box = await cell
+        .ref()
+        ?.measure()
+        .catch(() => null)
+      return { cell, key, box }
     }),
   )
-  if (stamp() !== at || seen.some(({ cell, key }) => cell.key() !== key)) {
-    return null
+  const frames: CardFrame[] = []
+  for (const { cell, key, box } of seen) {
+    if (!box || cell.key() !== key) {
+      return null
+    }
+    frames.push({ key, top: box.pagePosition.y + shift, height: box.bounds.size.height })
   }
-  return seen.flatMap(({ key, box }) => (box ? [{ key, top: box.pagePosition.y + shift, height: box.bounds.size.height }] : []))
+  return stamp() === at ? frames : null
 }

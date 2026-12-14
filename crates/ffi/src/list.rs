@@ -998,13 +998,20 @@ impl SessionList {
     }
 
     // The drop the finger at `y` asks for, over the frames of what is drawn now (the dragged card's own excluded).
-    // Every drawn card answers a join with a verdict, so a drop on one is a join or a refusal. No frames, no target.
+    // Every drawn card answers a join with a verdict, so a drop on one is a join or a refusal. Without the frame of
+    // one other card the list knows, there is no target.
     pub fn drag_move(&self, frames: Vec<DragFrame>, y: f64) -> Option<ListDragTarget> {
+        self.aim(frames, y, false)
+    }
+
+    // The place a drop commits: as `drag_move`, but from the card's own place, so a finger over no card keeps no
+    // answer an earlier move gave.
+    pub fn drag_settle(&self, frames: Vec<DragFrame>, y: f64) -> Option<ListDragTarget> {
+        self.aim(frames, y, true)
+    }
+
+    fn aim(&self, frames: Vec<DragFrame>, y: f64, afresh: bool) -> Option<ListDragTarget> {
         let mut state = self.state();
-        if frames.is_empty() {
-            state.drag.as_mut()?.target = None;
-            return None;
-        }
         let rows = state.list_rows();
         let drawn = state.drawn(&rows);
         let drag_state = state.drag.as_ref()?;
@@ -1027,6 +1034,10 @@ impl SessionList {
             })
             .collect();
         layout.sort_by(|a, b| a.top.total_cmp(&b.top));
+        if layout.iter().all(|r| r.key == key) {
+            state.drag.as_mut()?.target = None;
+            return None;
+        }
         let origin = match &drag_state.origin {
             Some(origin) => origin.clone(),
             None => drag::origin_slot(&layout, &key)?,
@@ -1047,7 +1058,11 @@ impl SessionList {
                 .fold(lead_row.top + lead_row.height, f64::max);
             Some(TeamBlock { lane, lead: lead.clone(), top: lead_row.top, bottom })
         });
-        let current = drag_state.target.clone().unwrap_or_else(|| DragTarget { slot: origin.clone(), ..DragTarget::default() });
+        let current = drag_state
+            .target
+            .clone()
+            .filter(|_| !afresh)
+            .unwrap_or_else(|| DragTarget { slot: origin.clone(), ..DragTarget::default() });
         let ctx = SessionDragContext { dragged: key, origin: origin.clone(), joinable, team };
         let target = drag::session_target(&layout, y, &current, &ctx);
         let out = to_target(&target);
@@ -1105,7 +1120,7 @@ impl SessionList {
         }
         let held = dragged.info.agent.as_ref().and_then(|a| a.lead.clone());
         if target.leave == Some(true) {
-            return if member_of.is_some() && held.is_some() { ListDrop::Leave } else { ListDrop::Nothing };
+            return if own.is_some() && held.is_some() { ListDrop::Leave } else { ListDrop::Nothing };
         }
         if drag::same_slot(&target.slot, &origin) {
             return ListDrop::Nothing;

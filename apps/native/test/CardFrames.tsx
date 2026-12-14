@@ -9,8 +9,19 @@ mount(() => {
   let stamp = 0
   let shown = 'B'
   let answer: (() => void) | null = null
-  const measure = () => new Promise<typeof box>((done) => (answer = () => done(box)))
-  const cells: Cell[] = [{ key: () => shown, ref: () => ({ measure }) }]
+  let lose: (() => void) | null = null
+  let fail: (() => void) | null = null
+  const measure = () =>
+    new Promise<typeof box | null>((done, refuse) => {
+      answer = () => done(box)
+      lose = () => done(null)
+      fail = () => refuse(new Error('no view'))
+    })
+  const above = { pagePosition: { y: 200 }, bounds: { size: { height: 64 } } }
+  const cells: Cell[] = [
+    { key: () => 'A', ref: () => ({ measure: () => Promise.resolve(above) }) },
+    { key: () => shown, ref: () => ({ measure }) },
+  ]
   const read = async () => {
     const frames = await readFrames(cells, () => stamp, () => 100)
     said.set(frames ? frames.map((f) => `${f.key} at ${f.top}, ${f.height} high`).join('; ') : 'no reading')
@@ -23,6 +34,8 @@ mount(() => {
         <Button label="Recycle" onPress={() => (shown = 'C')} />
         <Button label="Scroll" onPress={() => (stamp += 1)} />
         <Button label="Answer" onPress={() => answer?.()} />
+        <Button label="Lose" onPress={() => lose?.()} />
+        <Button label="Fail" onPress={() => fail?.()} />
       </View>
     </Window>
   )

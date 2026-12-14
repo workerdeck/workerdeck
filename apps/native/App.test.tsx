@@ -558,6 +558,10 @@ test('a grip held still near the top of a scrolled list moves nothing, and a low
 
 type Answer = (agent: string) => StubResponse
 
+function lead0(id: string) {
+  return { ...lead, id: `m${id}` }
+}
+
 async function team(extra: object[] = [], answer: Answer = () => ({ body: {} }), mesh: Record<string, StubResponse> = {}) {
   const member = (id: string, order: number) => ({ ...lead, id: `m${id}`, agent: { id, name: `Member-${id}`, lead: 'L', order } })
   const solo = { ...lead, id: 's9', agent: { id: 'S', name: 'Solo' } }
@@ -646,7 +650,7 @@ test('an agent on its own dropped on another agent joins its team at the end', a
 
 test('a team member dropped on another agent moves to its team, and a card that cannot lead refuses without a leave', async () => {
   const plain = { ...lead, id: 's10', title: 'Plain-Session', agent: undefined }
-  const { app, patches } = await team([plain])
+  const { app, patches, said } = await team([plain])
   await app.press('label:Show the whole team')
   await app.waitFor('Member-C')
   await carry(app, 'Member-B', 'id:move-Solo')
@@ -660,6 +664,69 @@ test('a team member dropped on another agent moves to its team, and a card that 
   await app.drop()
   await app.wait(300)
   expect(patches.length).toBe(1)
+  expect(said).toEqual([])
+})
+
+test('a card released over no card asks for nothing, whatever it hovered on the way', async () => {
+  const shop = { ...lead, id: 's7', cwd: '/work/shop', agent: { id: 'P', name: 'Shop-Agent' } }
+  const { app, patches, said } = await team([shop])
+  const grip = app.layout('id:move-Solo')!
+  const middle = (selector: string) => {
+    const at = app.layout(selector)!
+    return { x: 10, y: at.y + at.height / 2 - grip.y }
+  }
+  const headings = ['label:App, unfolded', 'label:Shop, unfolded'].sort((a, b) => app.layout(a)!.y - app.layout(b)!.y)
+  await app.touch([{ id: 1, actions: [{ type: 'down', target: 'id:move-Solo' }, { type: 'pause', duration: 150 }, { type: 'move', position: middle('label:Show the whole team') }] }])
+  await app.waitFor('Join WD-Lead')
+  await app.touch([{ id: 1, actions: [{ type: 'move', position: middle(headings[1]!) }, { type: 'pause', duration: 300 }] }])
+  expect(app.shows('Join WD-Lead')).toBe(true)
+  await app.touch([{ id: 1, actions: [{ type: 'up' }] }])
+  await app.wait(400)
+  expect(app.shows('id:card-lifted')).toBe(false)
+  expect(patches).toEqual([])
+  expect(said).toEqual([])
+  await carry(app, 'Solo', 'label:Show the whole team')
+  await app.waitFor('Join WD-Lead')
+  await app.drop()
+  await app.waitUntil(() => patches.length === 1)
+})
+
+test("a team member on a second gateway is renumbered through its own gateway", async () => {
+  const member = (id: string, lead: string, order: number) => ({ ...lead0(id), agent: { id, name: `Member-${id}`, lead, order } })
+  const patches: string[] = []
+  const patch = (request: StubRequest) => (patches.push(`${request.url.slice(17)} ${JSON.stringify(JSON.parse(request.body ?? '{}'))}`), { body: {} })
+  const pairs = (own: string, other: string) => ({ body: { gatewayId: own, pairs: [{ gatewayId: other, name: other }] } })
+  const app = await open('./App.tsx', {
+    network: {
+      'GET http://localhost:9999/v1/sessions': { body: { sessions: [lead, member('A', 'L', 1), member('B', 'L', 2)] } },
+      'GET http://localhost:9999/v1/meta': { body: {} },
+      'GET http://localhost:9999/v1/mesh/pairs': pairs('mac-id', 'win-id'),
+      'GET http://localhost:9999/v1/mesh/rows': { body: { rows: [] } },
+      'PATCH http://localhost:9999/v1/agents/*': patch,
+      'GET http://localhost:9998/v1/sessions': { body: { sessions: [member('W', 'mac-id:L', 0)] } },
+      'GET http://localhost:9998/v1/meta': { body: {} },
+      'GET http://localhost:9998/v1/mesh/pairs': pairs('win-id', 'mac-id'),
+      'GET http://localhost:9998/v1/mesh/rows': { body: { rows: [] } },
+      'PATCH http://localhost:9998/v1/agents/*': patch,
+    },
+  })
+  await app.press('role:button[Add gateway]')
+  await app.type('label:Address', 'http://localhost:9999')
+  await app.press('role:button[Save]')
+  await app.waitFor('WD-Lead')
+  await app.press('id:more >> nth=1')
+  await app.press('Add gateway')
+  await app.type('label:Address', 'http://localhost:9998')
+  await app.press('role:button[Save]')
+  await app.waitUntil(() => app.requests().some((r) => r.url === 'http://localhost:9998/v1/mesh/rows'))
+  await app.press('label:Show the whole team')
+  await app.waitFor('Member-W')
+  const up = app.layout('id:move-Member-W')!.y - app.layout('id:move-Member-B')!.y - 10
+  await app.dragAndHold('id:move-Member-B', { x: 0, y: up })
+  await app.waitFor('id:card-drop-line')
+  await app.drop()
+  await app.waitUntil(() => patches.length === 3)
+  expect(patches).toEqual(['9999/v1/agents/B {"lead":"L","order":0}', '9998/v1/agents/W {"order":1}', '9999/v1/agents/A {"order":2}'])
 })
 
 test('a team order that saved in part says how many agents it missed', async () => {

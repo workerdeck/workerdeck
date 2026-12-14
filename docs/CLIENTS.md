@@ -1767,12 +1767,15 @@ far:
   heading height, and `Sessions.moveGroup` moves the heading live (the core's `groupOrder`, saved with the view
   config). While it moves the scroll offset is the module's own. **Cards** (`CardMove.tsx`): frames are measured,
   never assumed. `readFrames` (`CardFrames.ts`) measures every mounted cell and gives no reading when the list
-  scrolled, a cell mounted, went or took another card while it measured; only frames read since the last such shift
+  scrolled, a cell mounted, went or took another card while it measured, or when one cell has no frame (a card left
+  out would read as a gap under the finger); only frames read since the last such shift
   are aimed with, and the scroll offset is only ever the one `onScroll` reports. `Sessions.cardDragMove(frames, y)`
   answers the target (`SessionList::drag_move`). Every drawn card gets a verdict from
   `vm::list_drag::team_drop_refusal`, so a card's middle is a join or a refusal and never a leave; a lead on another
   gateway is always refused, since a move goes through the mover's own gateway. `endCardDrag(target, frames, y,
-  commit)` reads the place once more at the drop, and `end_drag` judges a join again against the rows as they are.
+  commit)` reads the place once more at the drop from the card's own place (`drag_settle`), so a finger over no card
+  keeps nothing an earlier move aimed at, and `end_drag` judges a join again against the rows as they are; a leave
+  or a reorder needs the card still in the team it was lifted from.
   The drag reads the mesh-aware rows the list draws: a paired gateway's member counts in the team's places and is
   never written to, and each sibling's `order` PATCH goes to its own gateway (`SiblingMove.host_id`). There is no
   batch: the mover's PATCH (`lead` + `order`, or `lead: null`) decides, then one `order` PATCH per renumbered

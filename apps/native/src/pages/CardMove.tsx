@@ -104,15 +104,20 @@ async function survey() {
     return
   }
   surveying = true
-  while (lifted && read !== shifts) {
-    const at = shifts
-    const got = await reading()
-    if (got && lifted) {
-      frames = got
-      read = at
+  try {
+    while (lifted && read !== shifts) {
+      const at = shifts
+      const got = await reading()
+      if (got && lifted) {
+        frames = got
+        read = at
+      } else if (at === shifts) {
+        break
+      }
     }
+  } finally {
+    surveying = false
   }
-  surveying = false
   void aim()
 }
 
@@ -124,6 +129,8 @@ function tick() {
   ticks += 1
   if (ticks % 20 === 0) {
     read = -1
+  }
+  if (read !== shifts) {
     void survey()
   }
   if (!moved || surveying || read !== shifts) {
@@ -204,17 +211,17 @@ function tell(title: string, description: string) {
 }
 
 // The card is down; the list is read as it is now and the finger's last place resolved against that. A list that
-// will not hold still for a reading gets no move.
+// gives no whole reading gets no move. A refusal the lifted card already showed is not said twice.
 async function settle(held: Carried, commit: boolean) {
-  let now: CardFrame[] | null = null
-  for (let tries = 0; commit && !now && tries < READS; tries += 1) {
-    now = await reading()
-  }
   const { hostId, sessionId, agentId, conversation } = held.card
   try {
+    let now: CardFrame[] | null = null
+    for (let tries = 0; commit && !now && tries < READS; tries += 1) {
+      now = await reading()
+    }
     const target = { hostId, sessionId, agentId: agentId ?? null, conversation }
     const outcome = await Core.endCardDrag(target, now ?? [], held.y - frame.top + scroll.y, now !== null)
-    if (outcome.message) {
+    if (outcome.message && outcome.message !== held.target?.refusal) {
       tell(TITLES[outcome.committed] ?? TITLES.no!, outcome.message)
     }
   } catch (error) {

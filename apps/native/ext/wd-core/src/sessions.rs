@@ -545,7 +545,7 @@ fn sentence(text: &str) -> String {
 // The mover's own change decides the move; a sibling whose order did not save only leaves the team's order off.
 async fn team_move(target: ActionTarget, drop: ListDrop) -> CardDropOutcome {
     let (lead, order, siblings) = match drop {
-        ListDrop::Nothing => return CardDropOutcome { committed: "yes".into(), message: None },
+        ListDrop::Nothing => return CardDropOutcome { committed: "no".into(), message: None },
         ListDrop::Leave => (Edit::Clear, None, Vec::new()),
         ListDrop::Team { lead_agent_id, order, siblings, .. } => (Edit::Set(lead_agent_id), Some(order), siblings),
     };
@@ -705,14 +705,20 @@ impl Sessions {
 
     /// Puts the lifted card down. With `commit` its place is read once more, with the finger at `y` over `frames`
     /// (the cards as they are drawn at the drop, as `card_drag_move` takes them), and the gateway is asked for what
-    /// that place means: join or leave a team, a new team order. Without frames nothing is asked. Then the list is
+    /// that place means: join or leave a team, a new team order. The place is read from the card's own, so a finger
+    /// over no card keeps nothing an earlier move aimed at. Without frames nothing is asked. A card that refuses the
+    /// drop answers `no` with its reason as the message, unpunctuated as `CardDragTarget.refusal`. Then the list is
     /// read again.
     pub async fn end_card_drag(target: ActionTarget, frames: Vec<CardFrame>, y: f64, commit: bool) -> CardDropOutcome {
         let list = list();
         let frames = frames.into_iter().map(|f| DragFrame { key: f.key, top: f.top, height: f.height }).collect();
-        let drop = list.end_drag(commit && list.drag_move(frames, y).is_some());
+        let place = if commit { list.drag_settle(frames, y) } else { None };
+        let drop = list.end_drag(place.is_some());
         redraw_now();
-        team_move(target, drop).await
+        match place.and_then(|p| p.refusal) {
+            Some(refusal) => CardDropOutcome { committed: "no".into(), message: Some(refusal) },
+            None => team_move(target, drop).await,
+        }
     }
 
     /// Shows a lead's whole team, or only its active members.
