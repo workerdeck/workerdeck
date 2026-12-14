@@ -140,6 +140,7 @@ pub struct LiveSession {
     view: TranscriptView,
     connection: ConnectionState,
     attached: Option<Box<AttachedFrame>>,
+    activity: Option<crate::rest::SessionActivity>,
     protocol_mismatch: Option<i64>,
     protocol_error: Option<String>,
     init_model: Option<String>,
@@ -187,6 +188,7 @@ impl LiveSession {
             view: TranscriptView::new(metrics, None),
             connection: ConnectionState::Connecting,
             attached: None,
+            activity: None,
             protocol_mismatch: None,
             protocol_error: None,
             init_model: None,
@@ -353,7 +355,12 @@ impl LiveSession {
         chrome.enabled &= !chrome.historical;
         chrome.conversation = self.conversation();
         if let Some(info) = self.session_info() {
-            let status = serde_json::from_value(Value::String(chrome.status.clone())).unwrap_or(info.status);
+            let status = if chrome.status.is_empty() { info.status } else {
+                serde_json::from_value(Value::String(chrome.status.clone())).unwrap_or(info.status)
+            };
+            if !chrome.historical {
+                chrome.live = Some(crate::vm::agent_status::agent_status(status, self.state.pending_approvals.len() as u32, self.activity.as_ref()));
+            }
             let live = SessionInfo {
                 status,
                 sdk_session_id: self.state.sdk_session_id.clone().or_else(|| info.sdk_session_id.clone()),
@@ -974,10 +981,14 @@ impl LiveSession {
             self.catalog_requested = true;
             self.request(Pending::Catalog(profile));
         }
+        self.activity = frame.session.activity.clone();
         self.attached = Some(frame);
     }
 
     fn event(&mut self, event: Event) {
+        if self.session_info().is_some_and(|info| event.seq > info.last_seq) {
+            crate::vm::agent_status::fold_activity(&mut self.activity, &event);
+        }
         match &event.body {
             Body::UserMessage(message) if message.replay => {
                 if let Some(id) = running_shell(message.shell.as_deref()) {

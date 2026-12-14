@@ -63,7 +63,10 @@ pub struct FaceSpec {
 }
 
 pub fn face_spec(row: &SessionRow) -> Option<FaceSpec> {
-    let info = &row.info;
+    session_face(&row.info, vm::face_state_of(row, None).into())
+}
+
+pub(crate) fn session_face(info: &wd_native::rest::SessionInfo, state: FaceState) -> Option<FaceSpec> {
     let agent = info.agent.as_ref()?;
     let face = vm::resolve_agent_face(agent.face.as_ref());
     let slot = |layer: vm::FaceLayer| FaceSlot { kind: layer.kind, color: layer.color };
@@ -76,7 +79,7 @@ pub fn face_spec(row: &SessionRow) -> Option<FaceSpec> {
         mouth: slot(face.mouth),
         project: vm::face_project_of(info).to_owned(),
         phase: agent.id.clone(),
-        state: vm::face_state_of(row, None).into(),
+        state,
         context: info.context_usage.as_ref().map(|c| c.percentage / 100.0),
     })
 }

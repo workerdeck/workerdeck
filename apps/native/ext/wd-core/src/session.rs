@@ -70,9 +70,20 @@ enum Ui {
     Request { handle: u32, id: u64, method: String, url: String, auth: String, generation: Option<i64> },
 }
 
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct LiveStatus {
+    pub state: String,
+    pub text: String,
+    pub since: Option<f64>,
+    pub hue: u32,
+    pub face: Option<crate::face::Face>,
+    pub name: Option<String>,
+}
+
 /// What the session screen draws around the transcript.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct SessionView {
+    pub live: Option<LiveStatus>,
     pub handle: u32,
     pub host_id: String,
     pub session_id: String,
@@ -662,6 +673,14 @@ impl Worker {
             view.title = self.core.session_title();
             view.connection = connection_name(self.core.connection()).into();
             view.error = self.core.take_protocol_error().or(view.error);
+            view.live = chrome.live.map(|live| LiveStatus {
+                state: live.state,
+                text: live.text,
+                since: live.since,
+                hue: live.hue.into(),
+                face: live.face.map(Into::into),
+                name: chrome.agent_name.clone(),
+            });
             view.status = chrome.status_label;
             view.state = chrome.status;
             view.queued = chrome.queued;

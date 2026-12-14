@@ -995,3 +995,29 @@ fn a_stored_snapshot_from_another_build_or_session_reads_as_nothing() {
     assert!(TranscriptSnapshot::decode(&bytes, "1.0 (7)", "gw s2").is_none());
     assert!(TranscriptSnapshot::decode(b"{\"format\":0}", "1.0 (7)", "gw s1").is_none());
 }
+
+#[test]
+fn activity_starts_at_attach_and_ignores_replay_on_every_connection() {
+    let mut host = Host::new();
+    host.open();
+    for (last, text) in [(2, "Editing a.ts"), (4, "Reading b.ts")] {
+        host.frame(json!({"type":"attached","protocolVersion":1,"replayingFrom":last-2,"session":{
+            "id":"s1","status":"running","cwd":"/repo","createdAt":1,"lastSeq":last,"pendingPermissionCount":0,
+            "activity":{"text":text,"since":100}
+        }}), 0.0);
+        let fresh = json!({"type":"status_changed","status":"running","fresh":true});
+        host.frame(event_frame(last, fresh.clone()), 1.0);
+        assert_eq!(host.live.chrome().live.unwrap().text, text);
+        host.changed();
+        host.frame(event_frame(last + 1, fresh), 2.0);
+        assert!(host.changed().chrome);
+        let live = host.live.chrome().live.unwrap();
+        assert_eq!(live.text, "Thinking");
+        assert_eq!(live.since, Some(1.0));
+        host.live.closed(5.0);
+        host.drain();
+        host.live.tick(100.0);
+        host.drain();
+        host.open();
+    }
+}

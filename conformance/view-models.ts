@@ -1587,6 +1587,13 @@ const meshMac = { gatewayId: 'mac-id', pairs: [{ gatewayId: 'far', name: 'Linux'
 
 export const VM_CORPUS: VmCase[] = [
   {
+    module: 'activity',
+    name: 'watch',
+    fn: 'watchActivityScript',
+    calls: [[info('s', { status: 'running', lastSeq: 2, activity }), [running, assistant([tool]), assistant('ok'), assistant([tool])]
+      .map((event, i) => ({ ...event, seq: i + 1, ts: T0 + i }))]],
+  },
+  {
     module: 'session-list',
     name: 'mesh',
     fn: 'meshScript',

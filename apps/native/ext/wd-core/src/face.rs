@@ -308,6 +308,12 @@ pub struct Faces;
 
 #[module]
 impl Faces {
+    pub fn name_color(hue: u32, dark: bool) -> String {
+        use wd_native::vm::face::{identity_color, FaceTheme, IdentityRole};
+        let theme = if dark { FaceTheme::Dark } else { FaceTheme::Light };
+        color(identity_color((hue % 360) as u16, theme, IdentityRole::Name))
+    }
+
     /// The face at `size` points in the dark or light appearance; `context` fills the backdrop to the context used.
     pub fn drawing(face: Face, size: f64, dark: bool, context: bool) -> FacePicture {
         picture(wdffi::face_drawing(face.into(), size, dark, context))

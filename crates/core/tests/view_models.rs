@@ -468,6 +468,17 @@ fn list_drag_fn(fn_name: &str, a: &Args) -> Value {
 fn run(module: &str, fn_name: &str, args: &[Value]) -> Value {
     let a = Args(args);
     match module {
+        "activity" if fn_name == "watchActivityScript" => {
+            use wd_native::controller::live::LiveSession;
+            use wd_native::planner::Metrics;
+            let mut live = LiveSession::new(0, true, "n".into(), Metrics { cell: 8.0, line: 16.0, width: 800.0, font_size: 13.0 }, None);
+            live.opened();
+            live.received(&json!({"type":"attached","protocolVersion":1,"replayingFrom":0,"session":a.raw(0)}).to_string(), 0.0);
+            out(a.raw(1).as_array().unwrap().iter().map(|event| {
+                live.received(&json!({"type":"event","event":event}).to_string(), 1.0);
+                live.chrome().live
+            }).collect::<Vec<_>>())
+        },
         "session-list" if fn_name == "meshScript" => {
             use wd_native::vm::mesh::{mesh_list_rows, MeshReport, MeshHost};
             let reports: std::collections::HashMap<String, MeshReport> = a.get(2);

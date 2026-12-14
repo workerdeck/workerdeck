@@ -27,6 +27,7 @@ import { liveCardStatus } from '../packages/ui/src/lib/live-card-status.ts'
 import { agentHue, nameHue } from '../packages/ui/src/lib/identity-hue.ts'
 import { humanProjectName } from '../packages/ui/src/lib/project-name.ts'
 
+import { watchActivity, type LiveSource } from '../packages/ui/src/lib/live-watch.ts'
 import { caseEvents } from './corpus.ts'
 import { VM_CORPUS } from './view-models.ts'
 
@@ -262,6 +263,24 @@ const FNS: Record<string, Fn> = {
     const groups = protocol.groupRows(rows, protocol.DEFAULT_VIEW_CONFIG)
     const teams = groups.flatMap(group => group.rows.map(lead => protocol.teamView(lead, protocol.DEFAULT_VIEW_CONFIG)))
     return { rows, groups, teams }
+  },
+  watchActivityScript: (session: protocol.SessionInfo, events: protocol.SessionEvent[]) => {
+    let send: (event: protocol.SessionEvent) => void = () => {}
+    let activity: protocol.SessionActivity | null = null
+    const source: LiveSource = {
+      everConnected: true,
+      on(kind, listener) {
+        if (kind === 'event') {
+          send = listener as (event: protocol.SessionEvent) => void
+        }
+        return () => {}
+      },
+    }
+    watchActivity(source, session, next => { activity = next })
+    return events.map(event => {
+      send(event)
+      return agentStatus(session, { activity })
+    })
   },
   sessionTargetOf,
   placeMemberOf,
