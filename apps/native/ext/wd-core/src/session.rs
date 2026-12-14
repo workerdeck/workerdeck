@@ -136,6 +136,8 @@ pub struct SessionView {
     pub cwd: Option<String>,
     /// The agent cleared its context and nothing followed yet.
     pub reset_notice: Option<String>,
+    /// Who else is here and who types, while this app is not alone.
+    pub presence: Option<crate::presence::Presence>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
@@ -766,6 +768,9 @@ impl Worker {
             view.you = self.core.you();
             view.cwd = chrome.cwd.clone();
         }
+        if changed.presence {
+            view.presence = self.core.presence().map(Into::into);
+        }
         if changed.prompt || changed.chrome {
             view.prompt = self.core.prompt().map(|p| crate::prompt::prompt(p, self.core.prompt_plan_rows(), self.core.prompt_asked_at()));
         }
@@ -989,6 +994,21 @@ impl Session {
     /// Sends a prompt.
     pub fn send(handle: u32, text: String) {
         act(handle, move |core| core.send(text, Vec::new()));
+    }
+
+    /// The session is on screen in the foreground app, or no longer: the room counts it only while it is.
+    pub fn set_focused(handle: u32, focused: bool) {
+        act(handle, move |core| core.set_focused(focused, now()));
+    }
+
+    /// The composer's message after an edit; only its length leaves the device, none in shell mode.
+    pub fn draft_changed(handle: u32, text: String, shell_mode: bool) {
+        act(handle, move |core| core.draft_changed(text, shell_mode, now()));
+    }
+
+    /// The composer left the screen: a draft it reported is cleared.
+    pub fn draft_gone(handle: u32) {
+        act(handle, move |core| core.draft_gone(now()));
     }
 
     /// Allows the pending approval.

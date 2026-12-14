@@ -212,6 +212,8 @@ pub struct ListRow {
     pub face: Option<FaceSpec>,
     pub asleep: bool,
     pub can_sleep: bool,
+    pub viewers: Vec<crate::PresencePerson>,
+    pub viewers_more: u32,
     pub members: u32,
     pub team_expanded: bool,
     pub tray: Vec<TrayMember>,
@@ -653,6 +655,11 @@ fn list_row(row: &SessionRow, depth: u8, look: &RowLook, team: Option<&vm::TeamV
         None => "quiet",
     };
     let (worktree, temporary) = vm::card_chips(info);
+    let viewers = info
+        .agent
+        .as_ref()
+        .map(|_| wd_native::vm::presence::card_viewers(info, wd_native::vm::presence::CARD_FACES))
+        .unwrap_or(wd_native::vm::presence::CardViewers { faces: Vec::new(), more: 0 });
     let tray = team.map_or(&[][..], |t| &t.tray[..]);
     let drawn = if tray.len() > TRAY_MAX { TRAY_MAX - 1 } else { tray.len() };
     ListRow {
@@ -698,6 +705,8 @@ fn list_row(row: &SessionRow, depth: u8, look: &RowLook, team: Option<&vm::TeamV
         face: face_spec(row),
         asleep,
         can_sleep: vm::can_sleep(info),
+        viewers: viewers.faces.iter().map(Into::into).collect(),
+        viewers_more: viewers.more as u32,
         members: row.members.as_ref().map_or(0, |m| m.len() as u32),
         team_expanded: team.is_some_and(|t| t.expanded),
         tray: tray[..drawn].iter().map(tray_member).collect(),

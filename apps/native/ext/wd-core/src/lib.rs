@@ -8,6 +8,7 @@ mod face;
 mod gateways;
 mod mcp;
 mod pickers;
+mod presence;
 mod prompt;
 #[cfg(any(target_os = "android", test))]
 mod qr;

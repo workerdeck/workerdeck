@@ -20,6 +20,7 @@ mod files;
 mod goal;
 mod list;
 mod pickers;
+mod presence;
 mod prompt;
 mod rest;
 mod scrubber;
@@ -49,6 +50,7 @@ pub use list::{
     NewAgentSeed, ReasonChip, RowState, SessionList, SiblingMove, StepFold, StepKind,
 };
 pub use pickers::{ModePicker, ModeRow, ModelPicker, PickerRow};
+pub use presence::{LiveBarPresence, PresencePerson, PresenceTypist};
 pub use prompt::{ChoiceKey, Prompt, PromptCard, PromptChoice, PromptKind, Question, QuestionOption, Selection};
 pub use rest::*;
 pub use scrubber::{ScrubBand, ScrubCluster, ScrubMark, ScrubPeek, ScrubPeekLine};
@@ -95,6 +97,7 @@ pub struct Changed {
     pub shells: bool,
     pub frames: bool,
     pub prompt: bool,
+    pub presence: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
@@ -130,6 +133,7 @@ impl From<live::Effect> for Effect {
                     shells: c.shells,
                     frames: c.frames,
                     prompt: c.prompt,
+                    presence: c.presence,
                 },
             },
         }
@@ -540,6 +544,22 @@ impl Session {
 
     pub fn you(&self) -> Option<String> {
         self.live().you()
+    }
+
+    pub fn presence(&self) -> Option<LiveBarPresence> {
+        self.live().presence().map(Into::into)
+    }
+
+    pub fn set_focused(&self, focused: bool, now: f64) -> Vec<Effect> {
+        self.act(|live| live.set_focused(focused, now))
+    }
+
+    pub fn draft_changed(&self, text: String, shell_mode: bool, now: f64) -> Vec<Effect> {
+        self.act(|live| live.draft_changed(&text, shell_mode, now))
+    }
+
+    pub fn draft_gone(&self, now: f64) -> Vec<Effect> {
+        self.act(|live| live.draft_gone(now))
     }
 
     // A plan prompt's markdown, laid out at the session's metrics, in the `transcript_lines` shape (one row).

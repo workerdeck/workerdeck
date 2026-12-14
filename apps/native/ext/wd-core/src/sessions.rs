@@ -146,6 +146,10 @@ pub struct SessionCard {
     pub can_sleep: bool,
     pub can_new_conversation: bool,
     pub cwd: String,
+    /// Other people looking at this agent now, this app's person left off.
+    pub viewers: Vec<crate::presence::Person>,
+    /// How many more look than `viewers` draws.
+    pub viewers_more: u32,
 }
 
 /// One heading of the list (a project) and its cards.
@@ -293,6 +297,8 @@ fn card(row: ListRow) -> SessionCard {
         can_sleep: row.can_sleep && !row.asleep,
         can_new_conversation: row.can_new_conversation,
         cwd: row.cwd,
+        viewers: row.viewers.into_iter().map(Into::into).collect(),
+        viewers_more: row.viewers_more,
     }
 }
 

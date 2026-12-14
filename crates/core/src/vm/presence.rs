@@ -50,6 +50,10 @@ pub fn typists(viewers: &[Person], typing: &[TypingSample], self_key: Option<&st
         .collect()
 }
 
+pub fn person_initial(name: &str) -> String {
+    name.trim().chars().next().map_or_else(|| "?".to_owned(), |c| c.to_uppercase().collect())
+}
+
 pub fn viewers_label(viewers: &[Person]) -> String {
     let names: Vec<&str> = viewers.iter().map(|person| person.name.as_str()).collect();
     format!("{} here: {}", viewers.len(), names.join(", "))
