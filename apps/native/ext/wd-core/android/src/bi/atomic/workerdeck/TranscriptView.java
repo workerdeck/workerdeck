@@ -15,7 +15,6 @@ import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.widget.OverScroller;
 import android.view.inputmethod.InputMethodManager;
-import java.util.Arrays;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -56,6 +55,7 @@ public final class TranscriptView extends View {
     private boolean pinned = true;
     private int sticky = -1, stripBottom, requested = -1;
     private Line prompt;
+    private int promptLead;
     private long revealed, nextTick;
     private final Runnable tick = this::invalidate;
 
@@ -116,7 +116,7 @@ public final class TranscriptView extends View {
                 if (sink != this || response.start != requested) { return; }
                 Line[] row = response.at(requested);
                 if (row != null && row.length > 0) {
-                    prompt = row[0];
+                    rememberPrompt(row);
                     invalidate();
                 }
             });
@@ -277,7 +277,7 @@ public final class TranscriptView extends View {
     }
 
     private int contentTop(int row) {
-        return layout.offsets[row] + ((layout.flags[row] & 1) != 0 ? line : 0);
+        return layout.contentTop(row, line);
     }
 
     @Override protected void onDraw(Canvas canvas) {
@@ -307,26 +307,28 @@ public final class TranscriptView extends View {
         if (nextTick != Long.MAX_VALUE) { main.postDelayed(tick, nextTick); }
     }
 
+    private void rememberPrompt(Line[] row) {
+        promptLead = Line.firstBody(row);
+        prompt = row[promptLead];
+    }
+
     private void drawSticky(Canvas canvas) {
         sticky = -1;
-        int[] prompts = layout.prompts;
-        int index = Arrays.binarySearch(prompts, first);
-        if (index < 0) { index = -index - 2; }
-        if (index >= 0 && contentTop(prompts[index]) > offset) { index--; }
-        if (index < 0 || contentTop(prompts[index]) == offset) { return; }
-        int row = prompts[index];
+        int index = layout.promptIndex(first, offset, line);
+        if (index < 0) { return; }
+        int row = layout.prompts[index];
         Line[] held = lines.at(row);
         if (requested != row) {
             requested = row;
             prompt = null;
             if (held == null) { pin(handle, row); }
         }
-        if (held != null && held.length > 0) { prompt = held[0]; }
+        if (held != null && held.length > 0) { rememberPrompt(held); }
         if (prompt == null) { return; }
-        sticky = row;
         int rule = Math.round(density);
-        stripBottom = line + rule;
-        if (index + 1 < prompts.length) { stripBottom = Math.min(stripBottom, contentTop(prompts[index + 1]) - offset); }
+        stripBottom = layout.stripBottom(index, offset, promptLead, line, rule);
+        if (stripBottom == 0) { return; }
+        sticky = row;
         int top = stripBottom - line - rule;
         fill(canvas, top, colors.background);
         drawLine(canvas, prompt, top, false, true);

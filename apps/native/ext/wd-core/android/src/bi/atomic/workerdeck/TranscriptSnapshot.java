@@ -62,6 +62,23 @@ final class TranscriptSnapshot {
             return Math.min(keys.length - 1, Math.max(0, index < 0 ? -index - 2 : index));
         }
 
+        int contentTop(int row, int line) {
+            return offsets[row] + ((flags[row] & 1) != 0 ? line : 0);
+        }
+
+        int promptIndex(int first, int offset, int line) {
+            int index = Arrays.binarySearch(prompts, first);
+            if (index < 0) { index = -index - 2; }
+            if (index >= 0 && contentTop(prompts[index], line) > offset) { index--; }
+            return index;
+        }
+
+        int stripBottom(int index, int offset, int lead, int line, int rule) {
+            if (contentTop(prompts[index], line) + lead * line >= offset) { return 0; }
+            if (index + 1 == prompts.length) { return line + rule; }
+            return Math.max(0, Math.min(line + rule, contentTop(prompts[index + 1], line) - offset));
+        }
+
         int anchor(Layout old, int y) {
             int row = old.row(y);
             if (row < 0) { return y; }
@@ -190,6 +207,13 @@ final class TranscriptSnapshot {
             int count = data.u16();
             inks = count == 0 ? NO_INK : new Ink[count];
             for (int i = 0; i < count; i++) { inks[i] = new Ink(data, offsets); }
+        }
+
+        static int firstBody(Line[] lines) {
+            for (int i = 0; i < lines.length; i++) {
+                if (lines[i].role == 0) { return i; }
+            }
+            return 0;
         }
 
         boolean has(int mask) { return (flags & mask) != 0; }

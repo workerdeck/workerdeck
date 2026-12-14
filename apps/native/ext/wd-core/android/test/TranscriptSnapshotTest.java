@@ -23,7 +23,7 @@ public final class TranscriptSnapshotTest {
         ByteBuffer bytes = snapshot().putInt(keys.length);
         for (String key : keys) {
             string(bytes, key);
-            bytes.putFloat(17.5f).put((byte) 0);
+            bytes.putFloat(17.5f).put((byte) (key.startsWith("prompt") ? 3 : 0));
         }
         bytes.putInt(-1).putLong(0);
         return new Layout(new TranscriptSnapshot(bytes.array()), 2);
@@ -36,6 +36,19 @@ public final class TranscriptSnapshotTest {
         assert layout("a", "b", "c", "d").anchor(old, 38) == 38;
         assert layout("a", "c").anchor(old, 38) == 38;
         assert layout().row(0) == -1;
+
+        Layout prompts = layout("prompt1", "a", "b", "prompt2", "c");
+        assert prompts.promptIndex(0, 16, 17) == -1;
+        assert prompts.contentTop(0, 17) == 17;
+        assert prompts.stripBottom(0, 34, 1, 17, 1) == 0;
+        assert prompts.stripBottom(0, 35, 1, 17, 1) == 18;
+        assert prompts.promptIndex(3, 115, 17) == 0;
+        assert prompts.stripBottom(0, 115, 1, 17, 1) == 7;
+        assert prompts.promptIndex(3, 122, 17) == 1;
+        assert prompts.stripBottom(0, 122, 1, 17, 1) == 0;
+        assert prompts.stripBottom(1, 139, 1, 17, 1) == 0;
+        assert prompts.stripBottom(1, 140, 1, 17, 1) == 18;
+        assert prompts.stripBottom(1, 123, 0, 17, 1) == 18;
 
         ByteBuffer bytes = snapshot().putInt(40).putInt(1).putInt(2);
         bytes.putInt(0xe0000102).putShort((short) 3).putShort((short) 2);
@@ -64,6 +77,8 @@ public final class TranscriptSnapshotTest {
         Lines lines = new Lines(new TranscriptSnapshot(bytes.array()));
         assert lines.at(39) == null && lines.at(41) == null;
         Line item = lines.at(40)[0];
+        assert Line.firstBody(lines.at(40)) == 1;
+        assert Line.firstBody(new Line[]{item}) == 0;
         assert lines.at(40)[1].text.equals("x");
         assert lines.at(40)[1].hue == 0xffff && lines.at(40)[1].inks.length == 0;
         assert item.role == 1 && item.mark == 5 && item.hue == 180 && item.face.equals("self");
