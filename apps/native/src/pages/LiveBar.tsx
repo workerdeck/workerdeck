@@ -38,16 +38,10 @@ export function LiveBar(props: { live: LiveStatus | null | undefined }) {
             )}
           </If>
           <Text class={`${term} line-clamp-1 flex-1`}>
-            <If when={live().name}>
-              {(name) => (
-                <>
-                  <Text class={`${term} font-semibold`} style={{ color: Faces.nameColor(live().hue, colorScheme() === 'dark') }}>
-                    {name()}
-                  </Text>
-                  <Text class={`${term} text-term-faint`}>{' · '}</Text>
-                </>
-              )}
-            </If>
+            <Text class={`${term} font-semibold`} style={{ color: Faces.nameColor(live().hue, colorScheme() === 'dark') }}>
+              {live().name ?? 'Agent'}
+            </Text>
+            <Text class={`${term} text-term-faint`}>{' · '}</Text>
             <Text
               class={`${term} ${live().state === 'attention' ? 'text-term-yellow' : 'text-term-dim animate-pulse motion-reduce:animate-none'}`}
             >

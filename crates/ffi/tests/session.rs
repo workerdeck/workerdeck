@@ -125,3 +125,17 @@ fn the_card_reads_when_the_call_asked_who_you_are_and_a_fresh_context_reset() {
     session.received(reset.into(), 0.0);
     assert_eq!(session.reset_notice().as_deref(), Some("The agent cleared its context: fresh start"));
 }
+
+#[test]
+fn a_call_that_lands_after_its_request_still_gives_the_card_its_asked_time() {
+    let session = Session::new(0, true, "n".into(), Metrics { cell: 8.0, line: 16.0, width: 800.0, font_size: 13.0 }, None, None);
+    session.opened();
+    let attached = r#"{"type":"attached","protocolVersion":1,"replayingFrom":0,"acks":true,"session":{"id":"s1","status":"awaiting_approval","cwd":"/r","createdAt":1,"lastSeq":0,"pendingPermissionCount":0}}"#;
+    let ask = r#"{"type":"event","event":{"type":"permission_requested","request":{"id":"r1","toolName":"Bash","toolUseId":"t1","input":{"command":"ls"}},"seq":1,"ts":1800}}"#;
+    session.received_batch(format!("{attached}\n{ask}\n"), 0.0);
+    assert_eq!(session.prompt_asked_at(), None);
+    let call = r#"{"type":"event","event":{"type":"assistant_message","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}}]},"parentToolUseId":null,"uuid":"a1","seq":2,"ts":1700}}"#;
+    let effects = session.received(call.into(), 0.0);
+    assert!(effects.iter().any(|effect| matches!(effect, Effect::Changed { changed } if changed.prompt)), "{effects:?}");
+    assert_eq!(session.prompt_asked_at(), Some(1700.0));
+}

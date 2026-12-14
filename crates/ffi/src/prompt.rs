@@ -69,6 +69,7 @@ pub struct AgentUpdate {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Prompt {
+    pub card: Option<PromptCard>,
     pub agent_create: Option<AgentCreate>,
     pub agent_update: Option<AgentUpdate>,
     pub request_id: String,
@@ -85,6 +86,14 @@ pub struct Prompt {
     pub deny_placeholder: String,
     pub questions: Vec<Question>,
     pub proposal: Option<Proposal>,
+}
+
+// A plain permission's card title: `label(subject)` and what the call says it does.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PromptCard {
+    pub label: String,
+    pub subject: String,
+    pub description: Option<String>,
 }
 
 // A shell_propose card: the command starts editable at `command`, a secret field shows when `secret`.
@@ -132,6 +141,7 @@ pub fn toggle_other(selection: Selection, multi_select: bool) -> Selection {
 impl From<core::Prompt> for Prompt {
     fn from(p: core::Prompt) -> Self {
         let mut prompt = Prompt {
+            card: p.card.map(|c| PromptCard { label: c.label, subject: c.subject, description: c.description }),
             request_id: p.request_id,
             tool_name: p.tool_name,
             kind: PromptKind::Permission,

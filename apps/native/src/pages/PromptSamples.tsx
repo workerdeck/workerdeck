@@ -5,7 +5,6 @@ import { PromptCard } from './Prompt'
 
 const BASE: Prompt = {
   requestId: '',
-  toolName: '',
   kind: 'permission',
   waiting: 1,
   heading: '',
@@ -65,9 +64,9 @@ const SAMPLES: Record<string, Prompt> = {
   permission: {
     ...BASE,
     requestId: 'permission',
-    toolName: 'Edit',
     heading: 'Edit file',
     subject: 'apps/native/src/pages/Prompt.tsx',
+    card: { label: 'Edit', subject: 'apps/native/src/pages/Prompt.tsx', description: 'Draw the approval card' },
     askedAt: Date.now() - 12_000,
     question: 'Do you want to make this edit?',
     choices: DECIDE,
@@ -75,7 +74,6 @@ const SAMPLES: Record<string, Prompt> = {
   agentCreate: {
     ...BASE,
     requestId: 'agentCreate',
-    toolName: 'agent_create',
     kind: 'agentCreate',
     heading: 'Create agent Opus-Builder',
     question: 'Create this agent?',
@@ -94,7 +92,6 @@ const SAMPLES: Record<string, Prompt> = {
   agentUpdate: {
     ...BASE,
     requestId: 'agentUpdate',
-    toolName: 'agent_update',
     kind: 'agentUpdate',
     heading: 'Change Opus-Builder',
     question: 'Apply these changes?',

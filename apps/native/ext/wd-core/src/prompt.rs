@@ -63,12 +63,21 @@ pub struct AgentUpdate {
     pub also: Vec<String>,
 }
 
+/// A plain permission's card title: `label(subject)` and what the call says it does.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct PromptCard {
+    pub label: String,
+    pub subject: String,
+    pub description: Option<String>,
+}
+
 /// What the agent waits on.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct Prompt {
     /// When the tool call asked (epoch ms), for "asked Ns ago".
     pub asked_at: Option<f64>,
-    pub tool_name: String,
+    /// Set on a plain permission, which draws as the approval card.
+    pub card: Option<PromptCard>,
     pub agent_create: Option<AgentCreate>,
     pub agent_update: Option<AgentUpdate>,
     pub request_id: String,
@@ -118,7 +127,7 @@ impl From<core::Selection> for Selection {
 pub(crate) fn prompt(p: wdffi::Prompt, plan_lines: Vec<String>, asked_at: Option<f64>) -> Prompt {
     Prompt {
         asked_at,
-        tool_name: p.tool_name,
+        card: p.card.map(|c| PromptCard { label: c.label, subject: c.subject, description: c.description }),
         request_id: p.request_id,
         agent_create: p.agent_create.map(|a| AgentCreate {
             name: a.name,

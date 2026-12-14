@@ -438,12 +438,21 @@ pub enum PromptBody {
     Question { title: String, questions: Vec<UserQuestion> },
 }
 
+// A plain permission's card title, as master's `CardTitle`: `label(subject)` and what the call says it does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PromptCard {
+    pub label: String,
+    pub subject: String,
+    pub description: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Prompt {
     pub request_id: String,
     pub tool_name: String,
     pub waiting: usize,
     pub body: PromptBody,
+    pub card: Option<PromptCard>,
 }
 
 pub fn prompt_for(request: &Value, waiting: usize) -> Option<Prompt> {
@@ -465,13 +474,42 @@ pub fn prompt_for(request: &Value, waiting: usize) -> Option<Prompt> {
     } else {
         PromptBody::Question { title: owned(request, "title").unwrap_or_else(|| "The agent has a question".into()), questions }
     };
-    Some(Prompt { request_id, tool_name, waiting, body })
+    let card = match &body {
+        PromptBody::Permission { model, subject, .. } if model.plan.is_none() && model.shell.is_none() => {
+            let subject = subject.clone().or_else(|| owned(request, "title")).unwrap_or_default();
+            let said = owned(input, "description").filter(|said| *said != subject);
+            Some(PromptCard {
+                label: owned(request, "displayName").unwrap_or_else(|| tool_name.clone()),
+                description: model.description.clone().or(said),
+                subject,
+            })
+        }
+        _ => None,
+    };
+    Some(Prompt { request_id, tool_name, waiting, body, card })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_plain_permission_card_names_the_tool_its_subject_and_what_the_call_says_it_does() {
+        let bash = json!({ "id": "r", "toolName": "Bash", "input": { "command": "pnpm build", "description": "Rebuild the dashboard" } });
+        let card = prompt_for(&bash, 1).unwrap().card.unwrap();
+        assert_eq!((card.label.as_str(), card.subject.as_str(), card.description.as_deref()), ("Bash", "pnpm build", Some("Rebuild the dashboard")));
+        let run = json!({ "id": "r", "toolName": "mcp__workerdeck__shell_run", "input": { "command": "ls" } });
+        assert_eq!(prompt_for(&run, 1).unwrap().card, None, "a shell request draws its own form");
+        let codex = json!({ "id": "r", "toolName": "CodexPermissions", "displayName": "Grant permissions", "title": "Network access", "input": {} });
+        let card = prompt_for(&codex, 1).unwrap().card.unwrap();
+        assert_eq!((card.label.as_str(), card.subject.as_str(), card.description), ("Grant permissions", "Network access", None));
+        let edit = json!({ "id": "r", "toolName": "Edit", "input": { "file_path": "a.ts", "description": "Fix the import" } });
+        let card = prompt_for(&edit, 1).unwrap().card.unwrap();
+        assert_eq!((card.label.as_str(), card.subject.as_str(), card.description.as_deref()), ("Edit", "a.ts", Some("Fix the import")));
+        let echo = json!({ "id": "r", "toolName": "Mystery", "input": { "description": "same" } });
+        assert_eq!(prompt_for(&echo, 1).unwrap().card.unwrap().description, None, "a description that is the subject is said once");
+    }
 
     #[test]
     fn the_subject_is_the_preferred_field_whole() {

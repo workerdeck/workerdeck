@@ -1,5 +1,14 @@
 import { Scroll, signal, Text, View } from 'nsh'
-import { Answers, Session as Core, type AgentCreate, type AgentUpdate, type Prompt, type Question, type Selection } from 'wd-core'
+import {
+  Answers,
+  Session as Core,
+  type AgentCreate,
+  type AgentUpdate,
+  type Prompt,
+  type PromptCard as Card,
+  type Question,
+  type Selection,
+} from 'wd-core'
 import { term, TermBlank, TermChip, TermInput, TermRow, TermRule, TermText } from '../ui'
 import { ticker } from './LiveBar'
 
@@ -13,11 +22,6 @@ function askedAgo(ms: number): string {
   return seconds < 3600 ? `${Math.floor(seconds / 60)}m` : `${Math.floor(seconds / 3600)}h`
 }
 
-// A plain permission reads as master's approval card: "Approval needed · asked Ns ago" over `Name(subject)`.
-function carded(prompt: Prompt) {
-  return prompt.kind === 'permission' && !prompt.proposal && prompt.planLines.length === 0 && prompt.shellLines.length === 0
-}
-
 function Waiting(props: { prompt: Prompt }) {
   return (
     <If when={props.prompt.waiting > 1}>
@@ -26,7 +30,9 @@ function Waiting(props: { prompt: Prompt }) {
   )
 }
 
-function CardTitle(props: { prompt: Prompt }) {
+// A plain permission reads as master's approval card: "Approval needed · asked Ns ago" over `Name(subject)`, then what
+// the call says it does.
+function CardTitle(props: { prompt: Prompt; card: Card }) {
   const now = ticker(() => props.prompt.askedAt != null)
   return (
     <View>
@@ -40,17 +46,18 @@ function CardTitle(props: { prompt: Prompt }) {
         <Waiting prompt={props.prompt} />
       </View>
       <Text class={term}>
-        <Text class={`${term} text-term-dim`}>{`${props.prompt.toolName}(`}</Text>
-        <Text class={`${term} font-semibold text-term-fg`}>{props.prompt.subject ?? props.prompt.heading}</Text>
+        <Text class={`${term} text-term-dim`}>{`${props.card.label}(`}</Text>
+        <Text class={`${term} font-semibold text-term-fg`}>{props.card.subject}</Text>
         <Text class={`${term} text-term-dim`}>)</Text>
       </Text>
+      <If when={props.card.description}>{(text) => <TermText tone="dim">{text()}</TermText>}</If>
     </View>
   )
 }
 
 function Header(props: { prompt: Prompt }) {
   return (
-    <If when={!carded(props.prompt)} else={<CardTitle prompt={props.prompt} />}>
+    <If when={!props.prompt.card} else={<CardTitle prompt={props.prompt} card={props.prompt.card!} />}>
       <View>
         <View class="flex-row items-baseline gap-2">
           <TermText tone="blue" bold class="flex-1">
@@ -193,7 +200,7 @@ function Decision(props: { handle: number; prompt: Prompt }) {
         <TermText>{props.prompt.planLines.join('\n')}</TermText>
         <TermRule />
       </If>
-      <If when={props.prompt.description}>
+      <If when={!props.prompt.card && props.prompt.description}>
         {(text) => (
           <>
             <TermText tone="dim">{text()}</TermText>

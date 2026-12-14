@@ -49,7 +49,7 @@ pub use list::{
     NewAgentSeed, ReasonChip, RowState, SessionList, SiblingMove, StepFold, StepKind,
 };
 pub use pickers::{ModePicker, ModeRow, ModelPicker, PickerRow};
-pub use prompt::{ChoiceKey, Prompt, PromptChoice, PromptKind, Question, QuestionOption, Selection};
+pub use prompt::{ChoiceKey, Prompt, PromptCard, PromptChoice, PromptKind, Question, QuestionOption, Selection};
 pub use rest::*;
 pub use scrubber::{ScrubBand, ScrubCluster, ScrubMark, ScrubPeek, ScrubPeekLine};
 pub use usage::{ContextSlice, ContextView, CostModelRow, CostView, SessionUsageView, Severity, SpendView, UsageWindowView};

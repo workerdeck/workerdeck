@@ -461,6 +461,7 @@ test('a permission reads as the approval card, a lead proposal shows its member 
   expect(card).toMatch(/Approval needed/)
   expect(card).toMatch(/asked \d+s ago/)
   expect(card).toMatch('apps/native/src/pages/Prompt.tsx')
+  expect(card).toMatch('Draw the approval card')
   await app.press('id:sample-agentCreate')
   await app.waitFor('id:prompt-expand')
   const create = app.texts().join('|')

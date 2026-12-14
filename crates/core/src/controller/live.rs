@@ -160,6 +160,7 @@ pub struct LiveSession {
     changed: Changed,
     published_chrome: SessionChrome,
     published_prompt: Option<Prompt>,
+    published_asked_at: Option<f64>,
     published_pickers: (ModelPicker, ModePicker),
     published_usage: UsageMark,
     published_lists: (usize, usize),
@@ -208,6 +209,7 @@ impl LiveSession {
             changed: Changed::default(),
             published_chrome: SessionChrome::default(),
             published_prompt: None,
+            published_asked_at: None,
             published_pickers: Default::default(),
             published_usage: UsageMark::default(),
             published_lists: (0, 0),
@@ -1138,6 +1140,12 @@ impl LiveSession {
         let prompt = self.prompt();
         if prompt != self.published_prompt {
             self.published_prompt = prompt;
+            self.changed.prompt = true;
+        }
+        // The call can land after its request (another batch): the card's asked time follows it.
+        let asked_at = self.prompt_asked_at();
+        if asked_at != self.published_asked_at {
+            self.published_asked_at = asked_at;
             self.changed.prompt = true;
         }
         let wake = match (self.conn.wake_at(), self.hold.map(|hold| hold.deadline())) {
