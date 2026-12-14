@@ -45,7 +45,7 @@ pub use files::{
     HostEntry, HostEntryKind, HostFileContent, HostFileEditor, HostFileState, HostFiles, HostFilesAvailability, HostListing, HostRoot,
 };
 pub use list::{
-    DragFrame, FleetRetry, ListChip, ListDragTarget, ListDrop, ListError, ListFacet, ListFilter, ListGroup, ListRow, ListSortBy, Mark,
+    CastPeer, DragFrame, FleetRetry, ListChip, ListDragTarget, ListDrop, ListError, ListFacet, ListFilter, ListGroup, ListRow, ListSortBy, Mark,
     NewAgentSeed, ReasonChip, RowState, SessionList, SiblingMove, StepFold, StepKind,
 };
 pub use pickers::{ModePicker, ModeRow, ModelPicker, PickerRow};
@@ -723,6 +723,12 @@ impl Session {
             }
         });
         SessionChrome { live, ..chrome.into() }
+    }
+
+    // The session's own agent's face for the speaker lane's `self` key, in its live pose.
+    pub fn self_face(&self) -> Option<FaceSpec> {
+        let live = self.chrome().live.and_then(|live| live.face);
+        live.or_else(|| face::session_face(self.live().session_info()?, face::FaceState::Idle))
     }
 
     pub fn commands(&self) -> Vec<SlashCommand> {

@@ -93,6 +93,29 @@ extern "C" fn wd_transcript_image(handle: u64, request: u64, tool_use_id: *const
     session::image(handle as u32, ask);
 }
 
+// A speaker lane face key's robot as drawing ops (`cast::face_ops`), null for none (a person, an unknown peer): the
+// caller frees it with `wd_speaker_face_free`.
+#[unsafe(no_mangle)]
+extern "C" fn wd_speaker_face(handle: u64, key: *const c_char, size: f64, dark: bool) -> *mut c_char {
+    crate::cast::face_ops(handle as u32, &owned(key), size, dark)
+        .and_then(|ops| CString::new(ops).ok())
+        .map_or(std::ptr::null_mut(), CString::into_raw)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn wd_speaker_face_free(ops: *mut c_char) {
+    if !ops.is_null() {
+        // SAFETY: `ops` came from `wd_speaker_face`'s `CString::into_raw` and is freed once.
+        drop(unsafe { CString::from_raw(ops) });
+    }
+}
+
+// Bumps when a face of the session's cast changes: the renderer's face cache keys on it.
+#[unsafe(no_mangle)]
+extern "C" fn wd_speaker_face_generation(handle: u64) -> u64 {
+    crate::cast::generation(handle as u32)
+}
+
 // A hue's colour in a theme, ARGB: `role` 0 a name, 1 a prompt band, 2 a face's wash.
 #[unsafe(no_mangle)]
 extern "C" fn wd_identity_color(hue: u16, dark: bool, role: u8) -> u32 {

@@ -763,6 +763,15 @@ struct SessionsResponse {
     projects: Vec<serde_json::Value>,
 }
 
+// A peer agent a session's speaker lane can name: `session:<id>` keys its face.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct CastPeer {
+    pub session_id: String,
+    pub name: String,
+    pub hue: u16,
+    pub face: Option<FaceSpec>,
+}
+
 #[derive(uniffi::Object)]
 pub struct SessionList {
     inner: Mutex<State>,
@@ -1267,6 +1276,25 @@ impl SessionList {
                         .collect(),
                     text: entry.text,
                     retry: entry.retry.map(|r| FleetRetry { n: r.n, at: r.at }),
+                })
+            })
+            .collect()
+    }
+
+    // The other agents on a session's gateway, for its speaker lane: who its transcript can name, their hue and face.
+    pub fn cast_peers(&self, host_id: String, session_id: String) -> Vec<CastPeer> {
+        let state = self.state();
+        state
+            .rows()
+            .iter()
+            .filter(|row| row.host_id == host_id && row.info.id != session_id)
+            .filter_map(|row| {
+                let agent = row.info.agent.as_ref()?;
+                Some(CastPeer {
+                    session_id: row.info.id.clone(),
+                    name: agent.name.clone(),
+                    hue: wd_native::vm::face::agent_hue(&row.info),
+                    face: face_spec(row),
                 })
             })
             .collect()

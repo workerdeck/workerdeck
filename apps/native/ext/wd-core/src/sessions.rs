@@ -440,6 +440,7 @@ pub(crate) async fn poll_once() {
         probes.push(GatewayProbe { id: record.id.clone(), name, error });
     }
     redraw(probes, true);
+    crate::cast::recast();
 }
 
 /// What a card action acts on, held from the moment the reader chose it: a poll that moves the list or a cut that

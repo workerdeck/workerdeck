@@ -46,6 +46,7 @@ final class TerminalRowCell: UICollectionViewCell {
     contentView.alpha = read ? Self.readAlpha : 1
 
     body.attributedText = TerminalTextRun.make(lines: lines, typography: typography, geometry: geometry)
+    gutter.handle = handle
     gutter.set(lines: lines, typography: typography, geometry: geometry)
     backdrop.set(lines: lines, geometry: geometry)
     rebuildImageBoxes(typography: typography, handle: handle)
@@ -269,6 +270,7 @@ extension TerminalRowCell {
   }
 
   final class GutterView: UIView {
+    var handle: UInt64 = 0
     private var lines: [TermLine] = []
     private var geometry: TerminalRowGeometry?
     private var typography: TerminalTypography?
@@ -310,15 +312,16 @@ extension TerminalRowCell {
         let time = Date.timeIntervalSinceReferenceDate
         let still = UIAccessibility.isReduceMotionEnabled
         for ink in line.inks {
-          guard case .face(let hue, _) = ink.ink else { continue }
+          guard case .face(let hue, let key) = ink.ink else { continue }
           let text = line.text as NSString
           let before = text.substring(to: min(ink.start, text.length)).reduce(0) { $0 + TerminalCells.clusterCells($1) }
           let name = text.substring(with: NSRange(location: ink.start, length: max(0, min(ink.end, text.length) - ink.start)))
           let side = min(SpeakerFace.mini, box.height)
           let x = geometry.bodyX(line) + CGFloat(before - 2) * geometry.metrics.cell + (2 * geometry.metrics.cell - side) / 2
-          SpeakerFace.drawTile(
-            initial: SpeakerFace.initial(of: name), hue: hue, in: CGRect(x: x, y: box.midY - side / 2, width: side, height: side),
-            context: context)
+          let mini = CGRect(x: x, y: box.midY - side / 2, width: side, height: side)
+          if !RobotFace.draw(handle: handle, key: key, in: mini, context: context) {
+            SpeakerFace.drawTile(initial: SpeakerFace.initial(of: name), hue: hue, in: mini, context: context)
+          }
         }
         if line.mark.overText {
           let side = max(8, typography.fontSize - 1)
@@ -330,9 +333,10 @@ extension TerminalRowCell {
         if !line.face.isEmpty {
           let side = SpeakerFace.size
           let hue = line.inks.lazy.compactMap { $0.ink.hue }.first ?? line.hue ?? 128
-          SpeakerFace.drawTile(
-            initial: SpeakerFace.initial(of: line.text), hue: hue,
-            in: CGRect(x: slot.midX - side / 2, y: slot.midY - side / 2, width: side, height: side), context: context)
+          let face = CGRect(x: slot.midX - side / 2, y: slot.midY - side / 2, width: side, height: side)
+          if !RobotFace.draw(handle: handle, key: line.face, in: face, context: context) {
+            SpeakerFace.drawTile(initial: SpeakerFace.initial(of: line.text), hue: hue, in: face, context: context)
+          }
           continue
         }
         // A todo line's own gutter glyph is the result elbow.

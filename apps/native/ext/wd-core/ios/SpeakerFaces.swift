@@ -48,3 +48,176 @@ enum SpeakerFace {
     context.restoreGState()
   }
 }
+
+@_silgen_name("wd_speaker_face")
+private func wdSpeakerFace(_ handle: UInt64, _ key: UnsafePointer<CChar>?, _ size: Double, _ dark: Bool) -> UnsafeMutablePointer<CChar>?
+@_silgen_name("wd_speaker_face_free")
+private func wdSpeakerFaceFree(_ ops: UnsafeMutablePointer<CChar>?)
+@_silgen_name("wd_speaker_face_generation")
+private func wdSpeakerFaceGeneration(_ handle: UInt64) -> UInt64
+
+// An agent's robot for a face key, from the core's drawing ops (`cast::face_ops`), still. Parsed once per handle, key,
+// size, appearance and cast generation; nil (a person, an unknown peer) leaves the initial tile to the caller.
+enum RobotFace {
+  private struct Paint {
+    var fill: CGColor?
+    var stroke: CGColor?
+    var width: CGFloat
+    var roundCap: Bool
+    var roundJoin: Bool
+    var opacity: CGFloat
+  }
+
+  private enum Op {
+    case push(CGAffineTransform, CGPath?)
+    case pop
+    case shape(CGPath, Paint)
+  }
+
+  private struct Drawing {
+    var opacity: CGFloat
+    var ops: [Op]
+  }
+
+  private static var cache: [String: Drawing?] = [:]
+
+  static func draw(handle: UInt64, key: String, in box: CGRect, context: CGContext) -> Bool {
+    guard handle != 0, !key.isEmpty else { return false }
+    let dark = UITraitCollection.current.userInterfaceStyle == .dark
+    let id = "\(handle)|\(wdSpeakerFaceGeneration(handle))|\(key)|\(box.width)|\(dark)"
+    let drawing: Drawing?
+    if let held = cache[id] {
+      drawing = held
+    } else {
+      if cache.count > 256 { cache.removeAll() }
+      let raw = key.withCString { wdSpeakerFace(handle, $0, Double(box.width), dark) }
+      drawing = raw.flatMap { parse(String(cString: $0)) }
+      wdSpeakerFaceFree(raw)
+      cache[id] = drawing
+    }
+    guard let drawing else { return false }
+    context.saveGState()
+    context.translateBy(x: box.minX, y: box.minY)
+    context.scaleBy(x: box.width / 32, y: box.height / 32)
+    for op in drawing.ops {
+      switch op {
+      case .push(let transform, let clip):
+        context.saveGState()
+        context.concatenate(transform)
+        if let clip {
+          context.addPath(clip)
+          context.clip()
+        }
+      case .pop:
+        context.restoreGState()
+      case .shape(let path, let paint):
+        context.setAlpha(drawing.opacity * paint.opacity)
+        if let fill = paint.fill {
+          context.addPath(path)
+          context.setFillColor(fill)
+          context.fillPath()
+        }
+        if let stroke = paint.stroke {
+          context.addPath(path)
+          context.setStrokeColor(stroke)
+          context.setLineWidth(paint.width)
+          context.setLineCap(paint.roundCap ? .round : .butt)
+          context.setLineJoin(paint.roundJoin ? .round : .miter)
+          context.strokePath()
+        }
+      }
+    }
+    context.restoreGState()
+    return true
+  }
+
+  private static func color(_ token: Substring) -> CGColor? {
+    guard token != "-", let argb = UInt32(token, radix: 16) else { return nil }
+    let part = { (shift: UInt32) in CGFloat((argb >> shift) & 0xff) / 255 }
+    return UIColor(displayP3Red: part(16), green: part(8), blue: part(0), alpha: part(24)).cgColor
+  }
+
+  private static func number(_ token: Substring?) -> CGFloat { CGFloat(Double(token ?? "") ?? 0) }
+
+  private static func paint(_ t: ArraySlice<Substring>) -> Paint {
+    let at = { (i: Int) in t.count > i ? t[t.startIndex + i] : "" }
+    return Paint(
+      fill: color(at(0)), stroke: color(at(1)), width: number(at(2)), roundCap: at(3) == "1", roundJoin: at(4) == "1",
+      opacity: number(at(5)))
+  }
+
+  private static func rounded(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ r: CGFloat) -> CGPath {
+    let radius = max(0, min(r, w / 2, h / 2))
+    return CGPath(roundedRect: CGRect(x: x, y: y, width: w, height: h), cornerWidth: radius, cornerHeight: radius, transform: nil)
+  }
+
+  private static func svg(_ d: Substring) -> CGPath {
+    let path = CGMutablePath()
+    var command: Character = "M"
+    var numbers: [CGFloat] = []
+    var token = ""
+    func flushNumber() {
+      if !token.isEmpty, let value = Double(token) { numbers.append(CGFloat(value)) }
+      token = ""
+    }
+    func flushCommand() {
+      switch command {
+      case "M" where numbers.count >= 2: path.move(to: CGPoint(x: numbers[0], y: numbers[1]))
+      case "L" where numbers.count >= 2: path.addLine(to: CGPoint(x: numbers[0], y: numbers[1]))
+      case "Q" where numbers.count >= 4:
+        path.addQuadCurve(to: CGPoint(x: numbers[2], y: numbers[3]), control: CGPoint(x: numbers[0], y: numbers[1]))
+      case "Z": path.closeSubpath()
+      default: break
+      }
+      numbers = []
+    }
+    for char in d {
+      if "MLQZ".contains(char) {
+        flushNumber()
+        flushCommand()
+        command = char
+      } else if char == " " {
+        flushNumber()
+      } else {
+        token.append(char)
+      }
+    }
+    flushNumber()
+    flushCommand()
+    return path
+  }
+
+  private static func parse(_ text: String) -> Drawing? {
+    var drawing = Drawing(opacity: 1, ops: [])
+    for line in text.split(separator: "\n") {
+      let t = line.split(separator: " ", omittingEmptySubsequences: true)
+      guard let head = t.first else { continue }
+      switch head {
+      case "face":
+        drawing.opacity = number(t.dropFirst().first)
+      case "push":
+        let n = (1...6).map { number(t.count > $0 ? t[$0] : nil) }
+        var clip: CGMutablePath?
+        var i = 7
+        while i + 5 < t.count, t[i] == "clip" {
+          clip = clip ?? CGMutablePath()
+          clip?.addPath(rounded(number(t[i + 1]), number(t[i + 2]), number(t[i + 3]), number(t[i + 4]), number(t[i + 5])))
+          i += 6
+        }
+        drawing.ops.append(.push(CGAffineTransform(a: n[0], b: n[1], c: n[2], d: n[3], tx: n[4], ty: n[5]), clip))
+      case "pop":
+        drawing.ops.append(.pop)
+      case "rect" where t.count >= 12:
+        let path = rounded(number(t[1]), number(t[2]), number(t[3]), number(t[4]), number(t[5]))
+        drawing.ops.append(.shape(path, paint(t[6...])))
+      case "path" where t.count >= 7:
+        // The `d` is everything after the six paint tokens: it holds spaces of its own.
+        let rest = line.split(separator: " ", maxSplits: 7, omittingEmptySubsequences: true)
+        drawing.ops.append(.shape(svg(rest.count > 7 ? rest[7] : ""), paint(t[1...6])))
+      default:
+        continue
+      }
+    }
+    return drawing.ops.isEmpty ? nil : drawing
+  }
+}

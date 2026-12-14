@@ -395,6 +395,11 @@ fn act(handle: u32, f: impl FnOnce(&Core) -> Vec<Effect> + Send + 'static) {
     command(handle, Cmd::Act(Box::new(f)));
 }
 
+// The speaker lane plans again with these peers.
+pub(crate) fn set_lane(handle: u32, agents: Vec<wdffi::CastAgent>) {
+    act(handle, move |core| core.set_speaker_lane(Some(agents)));
+}
+
 fn connection_name(state: ConnectionState) -> &'static str {
     match state {
         ConnectionState::Connecting => "connecting",
@@ -738,6 +743,7 @@ impl Worker {
             });
             view.pickers = crate::pickers::pickers(&self.core, chrome.model_label, chrome.mode_label);
             view.you = self.core.you();
+            crate::cast::set_own(self.handle, self.core.self_face());
             view.cwd = chrome.cwd.clone();
         }
         if changed.prompt || changed.chrome {
@@ -911,13 +917,16 @@ impl Session {
             started: Instant::now(),
         };
         registry().lock().unwrap_or_else(|p| p.into_inner()).insert(handle, tx);
+        let peers = crate::cast::peers_of(&host_id, &worker.session_id);
+        let lane = crate::cast::agents(&peers);
+        crate::cast::set_peers(handle, peers);
         let now_ms = nsh_core::time::unix_ms() as f64;
         runtime().spawn(async move {
             let core = Arc::clone(&worker.core);
             let mut effects = core.set_wall_clock(now_ms);
             effects.extend(core.set_navigation(true, true));
             effects.extend(core.set_hide_thinking(false));
-            effects.extend(core.set_speaker_lane(Some(Vec::new())));
+            effects.extend(core.set_speaker_lane(Some(lane)));
             effects.extend(core.take_effects());
             worker.deliver(effects);
             worker.run().await;
@@ -930,6 +939,7 @@ impl Session {
         if let Some(tx) = registry().lock().unwrap_or_else(|p| p.into_inner()).remove(&handle) {
             let _ = tx.send(Cmd::Close);
         }
+        crate::cast::forget(handle);
         let views = global::<Vec<SessionView>>();
         views.set(views.get().into_iter().filter(|v| v.handle != handle).collect());
     }
