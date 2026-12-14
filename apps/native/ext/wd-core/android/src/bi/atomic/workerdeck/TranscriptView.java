@@ -112,6 +112,12 @@ public final class TranscriptView extends View {
     private final class Sink {
         private Layout pending;
 
+        public void faces() {
+            main.post(() -> {
+                if (sink == this) { invalidate(); }
+            });
+        }
+
         public void pinned(byte[] bytes) {
             Lines response = new Lines(new TranscriptSnapshot(bytes));
             main.post(() -> {

@@ -93,6 +93,12 @@ impl Sink {
 }
 
 impl session::Sink for Sink {
+    fn faces(&self) {
+        if let Err(error) = nsh::with_env(|env| env.call_method(self.0.as_obj(), "faces", "()V", &[]).map(drop)) {
+            log::error!("wd.transcript faces: {error}");
+        }
+    }
+
     fn layout(&self, bytes: &[u8]) {
         self.send("layout", bytes);
     }
