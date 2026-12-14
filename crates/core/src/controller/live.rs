@@ -80,8 +80,9 @@ enum Pending {
     Verify(String),
     Kill(String),
     Catalog(String),
-    // The key of the (target, emoji) a set is in flight for, its body, and the conversation it was written for.
-    React(String, String, i64),
+    // The key of the (target, emoji) a set is in flight for, its body, the conversation it was written for, and the
+    // marks epoch it belongs to: an answer from before a teardown or attach is never taken.
+    React(String, String, i64, u64),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -185,6 +186,7 @@ pub struct LiveSession {
     room: Room,
     reactions: Reactions,
     reactions_seq: u64,
+    marks_epoch: u64,
     publisher: Publisher,
     focused: bool,
     draft: DraftTracker,
@@ -244,6 +246,7 @@ impl LiveSession {
             published_picture_version: None,
             published_reactions: (false, None, 0),
             reactions_seq: 0,
+            marks_epoch: 0,
             room: Room::default(),
             reactions: Reactions::default(),
             publisher: Publisher::default(),
@@ -681,7 +684,7 @@ impl LiveSession {
                 scoped = false;
                 ("GET", "/profiles".to_owned())
             }
-            Pending::React(_, json, conversation) => {
+            Pending::React(_, json, conversation, _) => {
                 generation = Some(*conversation);
                 body = Some(json.clone());
                 ("PUT", "/reactions".to_owned())
@@ -717,8 +720,8 @@ impl LiveSession {
             Pending::Catalog(profile) if ok => self.catalog = profile_models(body, &profile),
             Pending::Catalog(_) if status == 404 => {}
             Pending::Catalog(_) => self.catalog_requested = false,
-            Pending::React(..) => {
-                let answer = if ok { serde_json::from_str::<ReactionsFrame>(body).ok() } else { None };
+            Pending::React(_, _, _, epoch) => {
+                let answer = if ok && epoch == self.marks_epoch { serde_json::from_str::<ReactionsFrame>(body).ok() } else { None };
                 if let Some(frame) = answer
                     && self.conn.can_react()
                     && Some(frame.conversation) == self.conn.conversation()
@@ -806,11 +809,12 @@ impl LiveSession {
             return false;
         }
         let key = format!("{}\u{0}{}\u{0}{emoji}", target.kind, target.id);
-        if self.requests.values().any(|pending| matches!(pending, Pending::React(k, ..) if *k == key)) {
+        let epoch = self.marks_epoch;
+        if self.requests.values().any(|pending| matches!(pending, Pending::React(k, _, _, e) if *k == key && *e == epoch)) {
             return false;
         }
         let json = serde_json::json!({"kind": target.kind, "id": target.id, "emoji": emoji, "present": present, "expectedSelfKey": self_key});
-        self.request(Pending::React(key, json.to_string(), conversation));
+        self.request(Pending::React(key, json.to_string(), conversation, epoch));
         true
     }
 
@@ -1129,7 +1133,9 @@ impl LiveSession {
         }
     }
 
+    // Every teardown and attach: the sets in flight belong to the marks before it.
     fn clear_reactions(&mut self) {
+        self.marks_epoch += 1;
         if self.reactions.clear() {
             self.reactions_moved();
         }

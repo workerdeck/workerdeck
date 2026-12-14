@@ -1418,3 +1418,28 @@ fn a_refused_or_late_answer_changes_nothing_and_no_set_goes_out_without_the_capa
     assert!(!host.live.toggle_reaction(0, "heart"));
     assert!(host.live.take_effects().iter().all(|effect| !matches!(effect, Effect::Request { .. })));
 }
+
+#[test]
+fn a_set_from_before_a_reconnect_neither_lands_nor_blocks_the_same_set_after_it() {
+    let mut host = reacting_host(true);
+    assert!(host.live.toggle_reaction(0, "heart"));
+    let old = host.live.take_effects().into_iter().find_map(|effect| match effect {
+        Effect::Request { id, body: Some(_), .. } => Some(id),
+        _ => None,
+    });
+    host.live.closed(2.0);
+    host.drain();
+    host.live.tick(100.0);
+    host.drain();
+    host.open();
+    host.frame(
+        json!({"type": "attached", "protocolVersion": 1, "replayingFrom": 0, "presence": {"selfKey": "me", "reactions": true},
+            "session": {"id": "s1", "status": "running", "cwd": "/repo", "createdAt": 1.0, "lastSeq": 1, "conversation": 2, "pendingPermissionCount": 0}}),
+        101.0,
+    );
+    host.changed();
+    host.live.responded(old.unwrap(), 200, &reactions_frame(9, &["me"]).to_string());
+    host.drain();
+    assert_eq!(hearts(&host), 0, "the old socket's answer is not taken");
+    assert!(host.live.toggle_reaction(0, "heart"), "the old set no longer blocks the same one");
+}
