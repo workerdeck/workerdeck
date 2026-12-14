@@ -1,8 +1,8 @@
 use serde_json::json;
 use std::path::Path;
 use wd_native::controller::live::LiveSession;
-use wd_native::planner::Metrics;
-use wd_native::snapshot::{VERSION, shell_grid, transcript_layout, transcript_lines};
+use wd_native::planner::{Ink, InkRun, LineTail, Mark, Metrics, Role, Tone, Wrap, wrap_body};
+use wd_native::snapshot::{VERSION, lines_block, shell_grid, transcript_layout, transcript_lines};
 
 const METRICS: Metrics = Metrics { cell: 8.0, line: 16.0, width: 800.0, font_size: 13.0 };
 
@@ -101,10 +101,56 @@ fn lines_decode_to_the_planned_text_and_skip_nothing() {
                 r.take(16);
                 r.str16();
                 r.take(8 + 2);
+                r.str16();
+                r.str16();
+                r.str16();
             }
+            assert_eq!(r.take(8), [0, 0, 0xFF, 0xFF, 0, 0, 0, 0], "an untouched line carries the empty tail");
         }
     }
     assert_eq!(r.at, bytes.len());
+}
+
+#[test]
+fn the_line_tail_carries_role_mark_hue_face_and_ink() {
+    let mut line = wrap_body("Approved by   Ana", &METRICS, &Wrap { tone: Tone::Faint, ..Wrap::default() }).remove(0);
+    line.tail = LineTail {
+        role: Role::Footer,
+        mark: Mark::ToolDone,
+        hue: Some(58),
+        face: "self".into(),
+        inks: vec![
+            InkRun { start: 0, len: 8, ink: Ink::Tone(Tone::Green) },
+            InkRun { start: 9, len: 2, ink: Ink::Hue(355) },
+            InkRun { start: 14, len: 3, ink: Ink::Face { hue: 58, face: "person:ana@example.com".into() } },
+        ],
+    };
+    let bytes = lines_block(&[line]);
+    let mut r = Reader { bytes: &bytes, at: 0 };
+    assert_eq!(r.u8(), VERSION);
+    assert_eq!((r.u32(), r.u32(), r.u32()), (0, 1, 1));
+    r.take(8);
+    r.str16();
+    assert_eq!(r.str32(), "Approved by   Ana");
+    assert_eq!(r.u16(), 0);
+    assert_eq!(
+        (r.u8(), r.u8(), r.u16(), r.str16()),
+        (2, Mark::ALL.iter().position(|m| m.raw() == "tool-done").unwrap() as u8, 58, "self".to_owned())
+    );
+    assert_eq!(r.u16(), 3);
+    assert_eq!((r.u32(), r.u32(), r.u8(), r.u16()), (0, 8, 1, Tone::ALL.iter().position(|t| t.raw() == "green").unwrap() as u16));
+    assert_eq!((r.u32(), r.u32(), r.u8(), r.u16()), (9, 2, 2, 355));
+    assert_eq!((r.u32(), r.u32(), r.u8(), r.u16(), r.str16()), (14, 3, 3, 58, "person:ana@example.com".to_owned()));
+    assert_eq!(r.at, bytes.len());
+}
+
+#[test]
+fn mark_names_follow_the_web_row_marks() {
+    let web = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/ui/src/components/terminal/row-mark.tsx"))
+        .unwrap();
+    let union = web.split("export type RowMarkName =").nth(1).unwrap().split("\n\n").next().unwrap();
+    let names: Vec<&str> = union.split('\'').skip(1).step_by(2).collect();
+    assert_eq!(names, Mark::ALL[1..].iter().map(|mark| mark.raw()).collect::<Vec<_>>());
 }
 
 #[test]

@@ -817,6 +817,11 @@ pub fn band_names() -> Vec<String> {
 }
 
 #[uniffi::export]
+pub fn mark_names() -> Vec<String> {
+    planner::Mark::ALL.iter().map(|m| m.raw().to_owned()).collect()
+}
+
+#[uniffi::export]
 pub fn snapshot_version() -> u8 {
     snapshot::VERSION
 }

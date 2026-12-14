@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use wd_native::Engine;
 use wd_native::expansion::TerminalExpansion;
-use wd_native::planner::{TermLine, plan_with};
+use wd_native::planner::{Ink, Mark, Role, TermLine, plan_with};
 use wd_native::projection::project;
 use wd_native::rows::{BuildOptions, TerminalRows, parent_tool_use_id, subagent_items, subagent_task};
 use wd_native::transcript::Item;
@@ -179,6 +179,31 @@ fn encode(line: TermLine) -> Value {
         if let Some(path) = image.host_path {
             value["image"]["hostPath"] = json!(path);
         }
+    }
+    let tail = line.tail;
+    if tail.role != Role::Body {
+        value["role"] = json!(if tail.role == Role::Heading { "heading" } else { "footer" });
+    }
+    if tail.mark != Mark::None {
+        value["mark"] = json!(tail.mark.raw());
+    }
+    if let Some(hue) = tail.hue {
+        value["hue"] = json!(hue);
+    }
+    if !tail.face.is_empty() {
+        value["face"] = json!(tail.face);
+    }
+    if !tail.inks.is_empty() {
+        let inks: Vec<Value> = tail
+            .inks
+            .iter()
+            .map(|run| match &run.ink {
+                Ink::Tone(tone) => json!([run.start, run.len, "tone", tone.raw()]),
+                Ink::Hue(hue) => json!([run.start, run.len, "hue", hue]),
+                Ink::Face { hue, face } => json!([run.start, run.len, "face", hue, face]),
+            })
+            .collect();
+        value["inks"] = json!(inks);
     }
     value
 }

@@ -3,9 +3,9 @@
 use crate::controller::shell::{ShellPhase, ShellSession};
 use crate::controller::transcript::TranscriptView;
 use crate::engine::{ByteWriter, write_vt_line};
-use crate::planner::TermLine;
+use crate::planner::{Ink, NO_HUE, TermLine};
 
-pub const VERSION: u8 = 4;
+pub const VERSION: u8 = 5;
 
 pub fn transcript_layout(view: &TranscriptView) -> Vec<u8> {
     let rows = view.rows();
@@ -102,6 +102,32 @@ fn write_line(out: &mut ByteWriter, line: &TermLine) {
         out.str16(&image.name);
         out.str16(&image.placeholder);
         out.str16(image.host_path.as_deref().unwrap_or_default());
+    }
+    let tail = &line.tail;
+    out.u8(tail.role as u8);
+    out.u8(tail.mark as u8);
+    out.u16(tail.hue.unwrap_or(NO_HUE));
+    out.str16(&tail.face);
+    let n = tail.inks.len().min(u16::MAX as usize);
+    out.u16(n as u16);
+    for run in &tail.inks[..n] {
+        out.u32(run.start as u32);
+        out.u32(run.len as u32);
+        match &run.ink {
+            Ink::Tone(tone) => {
+                out.u8(1);
+                out.u16(*tone as u16);
+            }
+            Ink::Hue(hue) => {
+                out.u8(2);
+                out.u16(*hue);
+            }
+            Ink::Face { hue, face } => {
+                out.u8(3);
+                out.u16(*hue);
+                out.str16(face);
+            }
+        }
     }
 }
 
