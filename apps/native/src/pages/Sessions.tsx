@@ -1,4 +1,4 @@
-import { colorScheme, computed, keyboardFrame, List, safeArea, signal, Text, View, type HeaderItem, type JSX } from 'nsh'
+import { colorScheme, computed, keyboardFrame, List, safeArea, signal, Text, View, type HeaderItem, type JSX, type ListRef, type ViewRef } from 'nsh'
 import { Button as BaseButton } from 'nsh/base'
 import { platform } from 'os'
 import { Faces, Sessions as Core, type SessionCard, type SessionGroup } from 'wd-core'
@@ -26,6 +26,7 @@ import {
 } from '../ui'
 import { wash } from '../ui/motion'
 import { AgentMenu } from './AgentMenu'
+import { drop, HEADING, lift, Lifted, moving, scrolled, setHeader, track } from './ProjectMove'
 
 type Edge = { first: boolean; last: boolean }
 type Item =
@@ -36,13 +37,15 @@ function cards(list: SessionCard[]): Item[] {
   return list.map((card, i): Item => ({ kind: 'card', key: card.key, card, first: i === 0, last: i === list.length - 1 }))
 }
 
-// A folded project is its heading alone, and under it only the agents that still need a person.
+// A folded project is its heading alone, and under it only the agents that still need a person. While a project
+// moves, every project is its heading alone.
 function items(): Item[] {
   const groups = sessions().groups
   const spans = new Set(groups.map((g) => g.hostId)).size > 1
+  const headings = moving() !== null
   return groups.flatMap((group): Item[] => [
     { kind: 'heading', key: `h:${group.key}`, group, spans },
-    ...cards(group.collapsed ? group.folded : group.cards),
+    ...(headings ? [] : cards(group.collapsed ? group.folded : group.cards)),
   ])
 }
 
@@ -267,7 +270,24 @@ function Glyph(props: { group: SessionGroup }) {
   )
 }
 
-function Heading(props: { group: SessionGroup; spans: boolean }) {
+// The handle at the screen's leading edge: a faint bar in the row's own padding, grabbed to move the row at once.
+function Grip(props: { label: string; testID: string; onGrab: (y: number) => void }) {
+  return (
+    <View
+      class="absolute inset-y-0 start-0 w-5 items-center justify-center"
+      accessibilityLabel={props.label}
+      onTouchStart={(e) => props.onGrab(e.pageY)}
+      testID={props.testID}
+    >
+      <View class="mt-4 h-4 w-[3px] rounded-full bg-fg-4 opacity-40" />
+    </View>
+  )
+}
+
+// Grabbed by its grip, a heading lifts to be moved among the projects (`ProjectMove`); the list tells it where its frame is.
+type Lift = (group: SessionGroup, y: number) => void
+
+function Heading(props: { group: SessionGroup; spans: boolean; onLift: Lift }) {
   const add = () => {
     const { hostId, cwd } = props.group
     if (hostId && cwd) {
@@ -275,7 +295,7 @@ function Heading(props: { group: SessionGroup; spans: boolean }) {
     }
   }
   return (
-    <View class="flex-row items-center pe-2">
+    <View class={`flex-row items-center pe-2 ${moving()?.key === props.group.key ? 'opacity-0' : ''}`} style={{ height: HEADING }}>
       <BaseButton
         onPress={() => Core.toggleGroup(props.group.key)}
         accessibilityLabel={`${props.group.label}, ${props.group.collapsed ? 'folded' : 'unfolded'}`}
@@ -284,6 +304,18 @@ function Heading(props: { group: SessionGroup; spans: boolean }) {
       >
         <Glyph group={props.group} />
         <Text class="line-clamp-1 shrink text-[15px] font-semibold text-foreground">{props.group.label}</Text>
+        <If when={props.group.collapsed ? props.group.foldSummary : null}>
+          {(summary) => (
+            <View class="min-w-0 shrink flex-row items-center gap-1">
+              <If when={props.group.foldAttention}>
+                <Icon name="circle-alert" size="xs" tone="warning" />
+              </If>
+              <Text class={`line-clamp-1 shrink text-xs ${props.group.foldAttention ? 'text-warning' : 'text-fg-3'}`} testID="fold-summary">
+                {summary()}
+              </Text>
+            </View>
+          )}
+        </If>
         <If when={props.spans ? props.group.gateway : null}>
           {(gateway) => (
             <View class="h-5 justify-center rounded-md border border-border px-1.5">
@@ -300,6 +332,9 @@ function Heading(props: { group: SessionGroup; spans: boolean }) {
         </If>
         <Icon name={props.group.collapsed ? 'chevron-right' : 'chevron-down'} size="sm" tone="fg-4" />
       </BaseButton>
+      <If when={props.group.reorderable}>
+        <Grip label={`Move ${props.group.label}`} testID={`grip-${props.group.label}`} onGrab={(y) => props.onLift(props.group, y)} />
+      </If>
       <If when={props.group.hostId && props.group.cwd && !props.group.missing}>
         <View class="pt-4">
           <IconButton icon="plus" label={`New agent in ${props.group.label}`} onPress={add} testID="heading-add" />
@@ -310,7 +345,7 @@ function Heading(props: { group: SessionGroup; spans: boolean }) {
 }
 
 // A recycled cell: read `item()` inside bindings only, so the cell follows the item it shows.
-function Row(props: { item: () => Item }) {
+function Row(props: { item: () => Item; onLift: Lift }) {
   const heading = () => {
     const it = props.item()
     return it.kind === 'heading' ? it : null
@@ -321,7 +356,7 @@ function Row(props: { item: () => Item }) {
   }
   return (
     <If when={heading()} else={<If when={card()}>{(c) => <Card card={c().card} first={c().first} last={c().last} />}</If>}>
-      {(h) => <Heading group={h().group} spans={h().spans} />}
+      {(h) => <Heading group={h().group} spans={h().spans} onLift={props.onLift} />}
     </If>
   )
 }
@@ -342,7 +377,7 @@ function summary() {
 
 function Probes() {
   return (
-    <View class="gap-2 px-4 pt-2">
+    <View class="gap-2 px-4 pt-2" onLayout={(e) => setHeader(e.bounds.size.height)}>
       <View class="-mx-4">
         <Hero title="Agents" subtitle={summary()} />
       </View>
@@ -476,6 +511,21 @@ export function Sessions() {
     Core.search(text)
   }
   const ios = platform() === 'ios'
+  const around = signal<ViewRef>()
+  const list = signal<ListRef>()
+  const onLift: Lift = (group, y) => void lift(group, y, around(), list)
+  // The moved heading comes back into view once the list is whole again.
+  const land = () => {
+    const key = drop()
+    if (key) {
+      setTimeout(() => {
+        const index = items().findIndex((item) => item.key === `h:${key}`)
+        if (index >= 0) {
+          list()?.scrollToIndex({ index, viewPosition: 0.3, animated: false })
+        }
+      }, 0)
+    }
+  }
   return (
     <Page
       title="Agents"
@@ -504,8 +554,19 @@ export function Sessions() {
             </View>
           }
         >
-          <View class="flex-1">
+          <View
+            ref={around}
+            class="flex-1"
+            onMoveShouldSetResponderCapture={() => moving() !== null}
+            onResponderGrant={() => true}
+            onResponderTerminationRequest={() => false}
+            onTouchMove={(e) => track(e.pageY)}
+            onTouchEnd={(e) => e.touches.length === 0 && land()}
+            onTouchCancel={land}
+          >
             <List
+              ref={list}
+              onScroll={scrolled}
               each={items()}
               keyExtractor={(item) => item.key}
               estimatedItemSize={64}
@@ -525,8 +586,9 @@ export function Sessions() {
               contentClass="pb-[calc(env(safe-area-inset-bottom)+64px)]"
               testID="sessions"
             >
-              {(item) => <Row item={item} />}
+              {(item) => <Row item={item} onLift={onLift} />}
             </List>
+            <Lifted glyph={(group) => <Glyph group={group} />} />
             {/* Docked as the session composer is: in the home indicator's band, which the keyboard's height already spans. */}
             <View
               class="absolute inset-x-0 bottom-0 flex-row items-center gap-3 px-4"

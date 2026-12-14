@@ -165,6 +165,8 @@ pub struct SessionGroup {
     /// The project's emoji or letter glyph, when it has one.
     pub glyph: Option<String>,
     pub collapsed: bool,
+    /// Its heading can be moved among the projects (`move_group`); the Earlier group cannot.
+    pub reorderable: bool,
     /// A folded heading's reading ("2 need you · 1 working").
     pub fold_summary: Option<String>,
     pub fold_attention: bool,
@@ -311,6 +313,7 @@ fn group(group: ListGroup) -> SessionGroup {
         cwd: group.cwd,
         glyph: group.project_glyph,
         collapsed: group.collapsed,
+        reorderable: group.reorderable,
         fold_summary: group.fold_summary,
         fold_attention: group.fold_attention,
         sessions: group.sessions,
@@ -568,6 +571,13 @@ impl Sessions {
     /// Folds a project heading, or unfolds it.
     pub fn toggle_group(key: String, _cx: &mut ModuleCx) {
         list().toggle_group(key);
+        redraw_now();
+    }
+
+    /// Drops project heading `key` onto heading `onto`: further down lands after it, further up before it. The order
+    /// is kept with the list's other view settings.
+    pub fn move_group(key: String, onto: String, _cx: &mut ModuleCx) {
+        list().move_group(key, onto);
         redraw_now();
     }
 

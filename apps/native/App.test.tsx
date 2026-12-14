@@ -453,6 +453,31 @@ test('cards carry worktree and temp chips, an approval says so in place of its c
   expect(app.shows('Sonnet-Waiter')).toBe(true)
 })
 
+test('a project moves by its grip: the list folds to headings, the lifted one follows, and the order is kept', async () => {
+  const shop = { ...lead, id: 's7', cwd: '/work/shop', agent: { id: 'S', name: 'Shop-Lead', leads: true } }
+  const app = await open('./App.tsx', {
+    network: {
+      'GET http://localhost:9999/v1/sessions': { body: { sessions: [lead, shop] } },
+      'GET http://localhost:9999/v1/meta': { body: {} },
+    },
+  })
+  await app.press('role:button[Add gateway]')
+  await app.type('label:Address', 'http://localhost:9999')
+  await app.press('role:button[Save]')
+  await app.waitFor('Shop-Lead')
+  const before = app.layout('id:grip-Shop')!.y < app.layout('id:grip-App')!.y ? 'shop' : 'app'
+  const down = before === 'shop' ? 1 : -1
+  await app.dragAndHold('id:grip-Shop', { x: 0, y: down * 130 })
+  await app.waitFor('id:project-lifted')
+  expect(app.shows('WD-Lead')).toBe(false)
+  await app.waitUntil(() => (app.storage()['sessions.config'] ?? '').includes('groupOrder'))
+  await app.drop()
+  await app.waitFor('WD-Lead')
+  expect(app.shows('id:project-lifted')).toBe(false)
+  const after = app.layout('id:grip-Shop')!.y < app.layout('id:grip-App')!.y ? 'shop' : 'app'
+  expect(after === before).toBe(false)
+})
+
 test("an agent's card shows the other people looking at it, never this app's own person", async () => {
   const people = [
     { key: 'me', name: 'Toby', hue: 30 },
