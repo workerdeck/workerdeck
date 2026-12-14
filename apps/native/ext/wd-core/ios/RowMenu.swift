@@ -1,13 +1,21 @@
 import UIKit
 
 @_silgen_name("wd_transcript_menu")
-func wdTranscriptMenu(_ handle: UInt64, _ binding: UInt64, _ token: UInt64, _ row: Int32)
+func wdTranscriptMenu(_ handle: UInt64, _ binding: UInt64, _ token: UInt64, _ row: Int32, _ key: UnsafePointer<UInt8>?, _ keyLen: Int)
 
 @_silgen_name("wd_transcript_react")
-func wdTranscriptReact(_ handle: UInt64, _ kind: UnsafePointer<CChar>, _ id: UnsafePointer<CChar>, _ emoji: UnsafePointer<CChar>)
+func wdTranscriptReact(
+  _ handle: UInt64, _ epoch: UInt64, _ kind: UnsafePointer<UInt8>?, _ kindLen: Int, _ id: UnsafePointer<UInt8>?, _ idLen: Int,
+  _ emoji: UnsafePointer<UInt8>?, _ emojiLen: Int)
 
 @_silgen_name("wd_transcript_background")
-func wdTranscriptBackground(_ handle: UInt64, _ callId: UnsafePointer<CChar>)
+func wdTranscriptBackground(_ handle: UInt64, _ epoch: UInt64, _ callId: UnsafePointer<UInt8>?, _ callLen: Int)
+
+// Strings cross as UTF-8 with their length: an id may hold a NUL, which a C string would cut at.
+private func utf8<R>(_ text: String, _ body: (UnsafePointer<UInt8>?, Int) -> R) -> R {
+  var text = text
+  return text.withUTF8 { body($0.baseAddress, $0.count) }
+}
 
 // The worker's `menu_payload`: every action carries its own argument, so nothing is looked up by row when it runs.
 struct RowMenuSpec: Decodable, Sendable {
@@ -37,12 +45,21 @@ struct RowMenuSpec: Decodable, Sendable {
   }
 
   let token: UInt64
-  let row: Int
+  let row: Int?
+  let key: String?
+  let epoch: UInt64?
   let copy: String?
   let background: String?
   let react: React?
 
-  var isEmpty: Bool { copy == nil && background == nil && react == nil }
+}
+
+// Where a press landed, by the row's key and inside the row, so nothing reads it back as another row after a reshape.
+struct RowPress {
+  let row: Int
+  let key: String
+  let inRow: CGPoint
+  let inList: CGPoint
 }
 
 // A row's long-press menu: the press asks the worker with a fresh token, and only the answer to the latest press shows.
@@ -50,21 +67,28 @@ struct RowMenuSpec: Decodable, Sendable {
 @MainActor
 final class TranscriptRowMenu: NSObject, @preconcurrency UIEditMenuInteractionDelegate {
   private lazy var interaction = UIEditMenuInteraction(delegate: self)
-  private var asked: (token: UInt64, point: CGPoint)?
-  private var shown: RowMenuSpec?
+  private var asked: (token: UInt64, press: RowPress)?
+  private var shown: (spec: RowMenuSpec, press: RowPress)?
   private var token: UInt64 = 0
   var handle: UInt64 = 0
-  var onSelectText: ((Int, CGPoint) -> Void)?
+  var onSelectText: ((RowPress) -> Void)?
 
   func install(on view: UIView) {
     view.addInteraction(interaction)
   }
 
-  func ask(row: Int, at point: CGPoint, binding: UInt64) {
+  func ask(_ press: RowPress, binding: UInt64) {
     guard handle != 0 else { return }
     token &+= 1
-    asked = (token, point)
-    wdTranscriptMenu(handle, binding, token, Int32(clamping: row))
+    asked = (token, press)
+    let (handle, token) = (handle, token)
+    utf8(press.key) { wdTranscriptMenu(handle, binding, token, Int32(clamping: press.row), $0, $1) }
+  }
+
+  // A reshape that moved the pressed row drops the menu: its point and index would name another row.
+  func reshaped(_ keys: [String]) {
+    guard let press = asked?.press ?? shown?.press else { return }
+    if !keys.indices.contains(press.row) || keys[press.row] != press.key { reset() }
   }
 
   func reset() {
@@ -76,30 +100,33 @@ final class TranscriptRowMenu: NSObject, @preconcurrency UIEditMenuInteractionDe
   func answered(_ spec: RowMenuSpec) {
     guard let asked, asked.token == spec.token else { return }
     self.asked = nil
-    shown = spec
+    guard spec.key == asked.press.key, spec.row == asked.press.row, spec.epoch != nil else { return }
+    shown = (spec, asked.press)
     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-    interaction.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: asked.point))
+    interaction.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: asked.press.inList))
   }
 
   func editMenuInteraction(
     _ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration, suggestedActions: [UIMenuElement]
   ) -> UIMenu? {
-    guard let spec = shown else { return nil }
-    return menu(spec, at: configuration.sourcePoint)
+    guard let shown, let epoch = shown.spec.epoch else { return nil }
+    return menu(shown.spec, press: shown.press, epoch: epoch)
   }
 
-  private func menu(_ spec: RowMenuSpec, at point: CGPoint) -> UIMenu {
+  private func menu(_ spec: RowMenuSpec, press: RowPress, epoch: UInt64) -> UIMenu {
     let handle = handle
     var sections: [UIMenuElement] = []
     if let react = spec.react {
       let picks = react.picks.map { pick in
-        reaction(pick.glyph, label: Self.label(pick.emoji), mine: pick.mine, handle: handle, target: react.target, emoji: pick.emoji)
+        reaction(
+          pick.glyph, label: Self.label(pick.emoji), mine: pick.mine, handle: handle, epoch: epoch, target: react.target,
+          emoji: pick.emoji)
       }
       sections.append(UIMenu(options: .displayInline, children: picks))
       let chips = react.chips.map { chip in
         reaction(
-          "\(chip.glyph) \(chip.count)", label: Self.label(chip.emoji), mine: chip.mine, handle: handle, target: chip.target,
-          emoji: chip.emoji)
+          "\(chip.glyph) \(chip.count)", label: Self.label(chip.emoji), mine: chip.mine, handle: handle, epoch: epoch,
+          target: chip.target, emoji: chip.emoji)
       }
       if !chips.isEmpty { sections.append(UIMenu(options: .displayInline, children: chips)) }
     }
@@ -107,15 +134,14 @@ final class TranscriptRowMenu: NSObject, @preconcurrency UIEditMenuInteractionDe
     if let copy = spec.copy {
       rest.append(UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { _ in UIPasteboard.general.string = copy })
     }
-    let row = spec.row
     rest.append(
       UIAction(title: "Select Text", image: UIImage(systemName: "selection.pin.in.out")) { [weak self] _ in
-        self?.onSelectText?(row, point)
+        self?.onSelectText?(press)
       })
     if let call = spec.background {
       rest.append(
         UIAction(title: "Run in Background", image: UIImage(systemName: "arrow.down.right.and.arrow.up.left")) { _ in
-          call.withCString { wdTranscriptBackground(handle, $0) }
+          utf8(call) { wdTranscriptBackground(handle, epoch, $0, $1) }
         })
     }
     sections.append(UIMenu(options: .displayInline, children: rest))
@@ -123,11 +149,13 @@ final class TranscriptRowMenu: NSObject, @preconcurrency UIEditMenuInteractionDe
   }
 
   private func reaction(
-    _ title: String, label: String, mine: Bool, handle: UInt64, target: RowMenuSpec.Target, emoji: String
+    _ title: String, label: String, mine: Bool, handle: UInt64, epoch: UInt64, target: RowMenuSpec.Target, emoji: String
   ) -> UIAction {
     let action = UIAction(title: title) { _ in
-      target.kind.withCString { kind in
-        target.id.withCString { id in emoji.withCString { wdTranscriptReact(handle, kind, id, $0) } }
+      utf8(target.kind) { kind, kindLen in
+        utf8(target.id) { id, idLen in
+          utf8(emoji) { wdTranscriptReact(handle, epoch, kind, kindLen, id, idLen, $0, $1) }
+        }
       }
     }
     action.state = mine ? .on : .off

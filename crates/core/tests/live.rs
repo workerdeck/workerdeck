@@ -1401,9 +1401,11 @@ fn a_menu_entry_toggles_the_target_it_names_reading_mine_when_chosen() {
     host.frame(reactions_frame(2, &["me"]), 2.0);
     host.changed();
     assert!(host.live.row_reaction_menu(0).unwrap().picks[0].mine);
-    assert!(!host.live.toggle_target_reaction("shell", "u1", "heart"), "not a target kind");
-    assert!(!host.live.toggle_target_reaction("user", "", "heart"), "no id");
-    assert!(host.live.toggle_target_reaction("user", "u1", "heart"));
+    let epoch = host.live.menu_epoch();
+    assert!(!host.live.toggle_target_reaction(epoch, "shell", "u1", "heart"), "not a target kind");
+    assert!(!host.live.toggle_target_reaction(epoch, "user", "", "heart"), "no id");
+    assert!(!host.live.toggle_target_reaction(epoch + 1, "user", "u1", "heart"), "another epoch's menu");
+    assert!(host.live.toggle_target_reaction(epoch, "user", "u1", "heart"));
     let body = host.live.take_effects().into_iter().find_map(|effect| match effect {
         Effect::Request { body: Some(body), .. } => Some(body),
         _ => None,
@@ -1411,6 +1413,34 @@ fn a_menu_entry_toggles_the_target_it_names_reading_mine_when_chosen() {
     let body: Value = serde_json::from_str(&body.unwrap()).unwrap();
     assert_eq!(body, json!({"kind": "user", "id": "u1", "emoji": "heart", "present": false, "expectedSelfKey": "me"}));
     assert!(reacting_host(false).live.row_reaction_menu(0).is_none());
+}
+
+#[test]
+fn a_menu_answers_only_for_the_row_the_host_drew_and_acts_only_in_its_epoch() {
+    let mut host = reacting_host(true);
+    let key = host.live.view().row(0).unwrap().key().into_owned();
+    let actions = host.live.row_actions(0, &key).expect("the row under its key");
+    assert_eq!((actions.row, actions.copy.as_deref()), (0, Some("hi")));
+    assert_eq!(actions.react.unwrap().target.id, "u1");
+    assert!(host.live.row_actions(0, "another-row").is_none(), "the row there is not the one drawn");
+    assert!(host.live.row_actions(5, &key).is_none());
+    let epoch = actions.epoch;
+    host.live.closed(2.0);
+    host.drain();
+    host.live.tick(100.0);
+    host.drain();
+    host.open();
+    host.frame(
+        json!({"type": "attached", "protocolVersion": 1, "replayingFrom": 0, "presence": {"selfKey": "me", "reactions": true},
+            "session": {"id": "s1", "status": "running", "cwd": "/repo", "createdAt": 1.0, "lastSeq": 1, "conversation": 2, "pendingPermissionCount": 0}}),
+        101.0,
+    );
+    host.changed();
+    assert_ne!(host.live.menu_epoch(), epoch, "an attach moves the epoch");
+    assert!(!host.live.toggle_target_reaction(epoch, "user", "u1", "heart"), "a menu from before the attach");
+    assert!(!host.live.background_from_menu(epoch, "toolu_1".into()));
+    assert!(host.live.take_effects().iter().all(|effect| !matches!(effect, Effect::Request { .. } | Effect::Send { .. })));
+    assert!(host.live.toggle_target_reaction(host.live.menu_epoch(), "user", "u1", "heart"));
 }
 
 #[test]

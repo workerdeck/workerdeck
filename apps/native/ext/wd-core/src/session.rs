@@ -76,7 +76,7 @@ enum Cmd {
     Pin(u32),
     RailSize(u64, f64, f64, bool),
     RailHit(u64, u64, f64, f64, f64, f64),
-    Menu(u64, u64, u32),
+    Menu(u64, u64, u32, String),
     Image(ImageAsk),
     Attach(u64, Box<dyn Sink>),
     Detach(u64),
@@ -409,21 +409,11 @@ pub(crate) fn image(handle: u32, ask: ImageAsk) {
     }
 }
 
-// `{token, row, copy?, background?, react?: {target: {kind, id}, mine: [emoji], chips: [{target, emoji, mine, count}]}}`:
-// what a row offers, with every action's argument in it so a row index that moved since never redirects one. The
-// picker toggles on `react.target`, a chip on its own `target` (master's `Presence.tsx`).
-fn menu_payload(core: &Core, token: u64, row: u32) -> Vec<u8> {
-    let menu = core.row_menu(row);
-    let mut payload = serde_json::json!({ "token": token, "row": row });
-    if let Some(copy) = menu.as_ref().and_then(|menu| menu.copy_text.clone()) {
-        payload["copy"] = copy.into();
-    }
-    if let Some(call) = menu.and_then(|menu| menu.background_call_id) {
-        payload["background"] = call.into();
-    }
-    if let Some(react) = core.row_reaction_menu(row).and_then(|react| serde_json::to_value(react).ok()) {
-        payload["react"] = react;
-    }
+// `{token, row, key, epoch, copy?, background?, react?: {target: {kind, id}, picks: [..], chips: [..]}}`, or `{token}`
+// alone when the row under `key` moved (the host shows nothing): `RowActions` with the host's token.
+fn menu_payload(core: &Core, token: u64, row: u32, key: &str) -> Vec<u8> {
+    let mut payload = core.row_actions(row, key).and_then(|actions| serde_json::to_value(actions).ok()).unwrap_or_else(|| serde_json::json!({}));
+    payload["token"] = token.into();
     payload.to_string().into_bytes()
 }
 
@@ -446,18 +436,18 @@ pub(crate) fn rail_hit(handle: u32, id: u64, token: u64, x: f64, y: f64, width: 
     command(handle, Cmd::RailHit(id, token, x, y, width, slop));
 }
 
-// A long-press on `row`: the binding `id` gets the menu back with its `token`.
-pub(crate) fn menu(handle: u32, id: u64, token: u64, row: u32) {
-    command(handle, Cmd::Menu(id, token, row));
+// A long-press on `row`, drawn under `key`: the binding `id` gets the menu back with its `token`.
+pub(crate) fn menu(handle: u32, id: u64, token: u64, row: u32, key: String) {
+    command(handle, Cmd::Menu(id, token, row, key));
 }
 
-// A menu's emoji on the target the menu named; whether it is mine is read when it lands, not when the menu opened.
-pub(crate) fn react(handle: u32, kind: String, id: String, emoji: String) {
-    act(handle, move |core| core.toggle_target_reaction(kind, id, emoji));
+// A menu's emoji on the target the menu named, in the menu's `epoch`; whether it is mine is read when it lands.
+pub(crate) fn react(handle: u32, epoch: u64, kind: String, id: String, emoji: String) {
+    act(handle, move |core| core.toggle_target_reaction(epoch, kind, id, emoji));
 }
 
-pub(crate) fn background(handle: u32, call_id: String) {
-    act(handle, move |core| core.background_task(Some(call_id)));
+pub(crate) fn background(handle: u32, epoch: u64, call_id: String) {
+    act(handle, move |core| core.background_from_menu(epoch, call_id));
 }
 
 pub(crate) fn pin(handle: u32, row: u32) {
@@ -680,9 +670,9 @@ impl Worker {
                     binding.sink.rail_hit(&rail.hit(&self.core, token, x, y, width, slop));
                 }
             }
-            Cmd::Menu(id, token, row) => {
+            Cmd::Menu(id, token, row, key) => {
                 if let Some(binding) = self.sinks.iter().find(|binding| binding.id == id) {
-                    binding.sink.menu(&menu_payload(&self.core, token, row));
+                    binding.sink.menu(&menu_payload(&self.core, token, row, &key));
                 }
             }
             Cmd::Pin(row) => {

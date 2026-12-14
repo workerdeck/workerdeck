@@ -393,9 +393,9 @@ impl Session {
         }
     }
 
-    // A row menu's reactions for a host that builds its menu in Rust (`LiveSession::row_reaction_menu`).
-    pub fn row_reaction_menu(&self, row: u32) -> Option<wd_native::vm::reactions::ReactionMenu> {
-        self.live().row_reaction_menu(row as usize)
+    // A long-press menu for a host that builds it in Rust (`LiveSession::row_actions`).
+    pub fn row_actions(&self, row: u32, key: &str) -> Option<wd_native::vm::reactions::RowActions> {
+        self.live().row_actions(row as usize, key)
     }
 
     // A plan prompt's markdown as plain rows (gutter and text) for a host that draws it as text, not as a snapshot.
@@ -572,10 +572,16 @@ impl Session {
         })
     }
 
-    // A menu entry's emoji on the target the menu named (a chip's own, or the picker's row target).
-    pub fn toggle_target_reaction(&self, kind: String, id: String, emoji: String) -> Vec<Effect> {
+    // A menu entry's emoji on the target the menu named (a chip's own, or the picker's row target), in the menu's epoch.
+    pub fn toggle_target_reaction(&self, epoch: u64, kind: String, id: String, emoji: String) -> Vec<Effect> {
         self.act(|live| {
-            live.toggle_target_reaction(&kind, &id, &emoji);
+            live.toggle_target_reaction(epoch, &kind, &id, &emoji);
+        })
+    }
+
+    pub fn background_from_menu(&self, epoch: u64, tool_use_id: String) -> Vec<Effect> {
+        self.act(|live| {
+            live.background_from_menu(epoch, tool_use_id);
         })
     }
 

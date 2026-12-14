@@ -89,6 +89,22 @@ pub fn target_kind(kind: &str) -> Option<&'static str> {
     ["user", "assistant_text", "tool_call"].into_iter().find(|known| *known == kind)
 }
 
+// What a long-press on a row offers, for a host that drew the row under `key`: every action carries its argument and
+// the `epoch` it was offered in (`LiveSession::menu_epoch`), so a row that moved or a session attached again since
+// changes nothing.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RowActions {
+    pub row: usize,
+    pub key: String,
+    pub epoch: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub copy: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub react: Option<ReactionMenu>,
+}
+
 // An emoji's glyph and ink, never the system emoji (the web rule): filled when it is this client's.
 pub fn reaction_glyph(emoji: &str, mine: bool) -> (&'static str, Tone) {
     match emoji {

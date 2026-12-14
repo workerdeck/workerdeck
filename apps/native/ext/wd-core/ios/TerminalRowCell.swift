@@ -129,7 +129,7 @@ final class TerminalRowCell: UICollectionViewCell {
   // The body is selectable only after the menu's Select Text, so a long-press offers the row menu, not a word.
   @objc private func handleLongPress(_ recognizer: UILongPressGestureRecognizer) {
     guard recognizer.state == .began, !body.isSelectable, !lines.isEmpty, let longPress else { return }
-    longPress(recognizer.location(in: enclosingScrollView ?? contentView))
+    longPress(recognizer.location(in: contentView))
   }
 
   func beginSelecting(at point: CGPoint) {

@@ -11,7 +11,7 @@ use crate::protocol::{AttachedFrame, Body, Event, ReactionsFrame};
 use crate::rest::{ModelOption, PermissionMode, SessionInfo, ShellInfo, encode_component, shell_record, tool_result_text};
 use crate::row_menu::{RowMenu, row_menu};
 use crate::vm::reactions::{
-    REACTION_EMOJI, ReactionGroup, ReactionMenu, ReactionTarget, Reactions, reaction_groups, reaction_menu, row_targets, target_kind,
+    REACTION_EMOJI, ReactionGroup, ReactionMenu, ReactionTarget, RowActions, Reactions, reaction_groups, reaction_menu, row_targets, target_kind,
     valid_reaction_id,
 };
 use crate::rows::{subagent_items, subagent_task, tool_call_item_index};
@@ -828,8 +828,11 @@ impl LiveSession {
     }
 
     // A menu entry's own target, as the menu named it: whether this client's mark is there is read now, not when the
-    // menu opened, so a frame that landed in between is honoured.
-    pub fn toggle_target_reaction(&mut self, kind: &str, id: &str, emoji: &str) -> bool {
+    // menu opened, so a frame that landed in between is honoured. Refused when the menu came from another epoch.
+    pub fn toggle_target_reaction(&mut self, epoch: u64, kind: &str, id: &str, emoji: &str) -> bool {
+        if epoch != self.marks_epoch {
+            return false;
+        }
         let Some(kind) = target_kind(kind).filter(|_| valid_reaction_id(id)) else { return false };
         self.toggle_target(&ReactionTarget { kind, id: id.to_owned() }, emoji)
     }
@@ -838,6 +841,31 @@ impl LiveSession {
         let groups = reaction_groups(self.reactions.marks(target), self.conn.presence_key());
         let mine = groups.iter().any(|group| group.emoji == emoji && group.mine);
         self.set_reaction(target, emoji, !mine)
+    }
+
+    // Moves on every attach and teardown: a menu offered before one may not act after it.
+    pub fn menu_epoch(&self) -> u64 {
+        self.marks_epoch
+    }
+
+    // A long-press on `row` as the host drew it: `None` when the row there is no longer the one under `key`.
+    pub fn row_actions(&self, row: usize, key: &str) -> Option<RowActions> {
+        let shown = self.view.row(row)?;
+        if shown.key() != key {
+            return None;
+        }
+        let menu = row_menu(shown, self.can_background_tasks());
+        let react = self.row_reaction_menu(row);
+        Some(RowActions { row, key: key.to_owned(), epoch: self.marks_epoch, copy: menu.copy_text, background: menu.background_call_id, react })
+    }
+
+    // A menu's Run in Background, refused when the menu came from another epoch.
+    pub fn background_from_menu(&mut self, epoch: u64, tool_use_id: String) -> bool {
+        if epoch != self.marks_epoch {
+            return false;
+        }
+        self.background_task(Some(tool_use_id));
+        true
     }
 
     // A row menu's reactions, none where this client may not react or the row has no target.

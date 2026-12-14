@@ -173,19 +173,36 @@ extern "C" fn wd_transcript_press(handle: u64, row: i32, line: i32) {
     session::press(handle as u32, row.max(0) as u32, line.max(0) as u32);
 }
 
-#[unsafe(no_mangle)]
-extern "C" fn wd_transcript_menu(handle: u64, binding: u64, token: u64, row: i32) {
-    session::menu(handle as u32, binding, token, row.max(0) as u32);
+// UTF-8 with its length, so an id holding a NUL (legal in the protocol) arrives whole; `None` for invalid UTF-8.
+fn sized(bytes: *const u8, len: usize) -> Option<String> {
+    if bytes.is_null() {
+        return (len == 0).then(String::new);
+    }
+    // SAFETY: Swift passes `len` readable bytes that live for the call.
+    String::from_utf8(unsafe { std::slice::from_raw_parts(bytes, len) }.to_vec()).ok()
 }
 
 #[unsafe(no_mangle)]
-extern "C" fn wd_transcript_react(handle: u64, kind: *const c_char, id: *const c_char, emoji: *const c_char) {
-    session::react(handle as u32, owned(kind), owned(id), owned(emoji));
+extern "C" fn wd_transcript_menu(handle: u64, binding: u64, token: u64, row: i32, key: *const u8, key_len: usize) {
+    if let Some(key) = sized(key, key_len) {
+        session::menu(handle as u32, binding, token, row.max(0) as u32, key);
+    }
 }
 
 #[unsafe(no_mangle)]
-extern "C" fn wd_transcript_background(handle: u64, call_id: *const c_char) {
-    session::background(handle as u32, owned(call_id));
+extern "C" fn wd_transcript_react(
+    handle: u64, epoch: u64, kind: *const u8, kind_len: usize, id: *const u8, id_len: usize, emoji: *const u8, emoji_len: usize,
+) {
+    if let (Some(kind), Some(id), Some(emoji)) = (sized(kind, kind_len), sized(id, id_len), sized(emoji, emoji_len)) {
+        session::react(handle as u32, epoch, kind, id, emoji);
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn wd_transcript_background(handle: u64, epoch: u64, call_id: *const u8, call_len: usize) {
+    if let Some(call_id) = sized(call_id, call_len) {
+        session::background(handle as u32, epoch, call_id);
+    }
 }
 
 // The iOS transcript rests at the top of its viewport when it is shorter, so the rail is never bottom aligned.

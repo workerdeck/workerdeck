@@ -182,7 +182,7 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     addSubview(scrubber)
     addSubview(peek)
     rowMenu.install(on: cv)
-    rowMenu.onSelectText = { [weak self] row, point in self?.selectText(row: row, at: point) }
+    rowMenu.onSelectText = { [weak self] press in self?.selectText(press) }
   }
 
   @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -392,10 +392,11 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     rowMenu.answered(spec)
   }
 
-  private func selectText(row: Int, at point: CGPoint) {
-    let cv = collectionView
-    guard let cell = cv.cellForItem(at: IndexPath(item: row, section: 0)) as? TerminalRowCell else { return }
-    cell.beginSelecting(at: cv.convert(point, to: cell.contentView))
+  private func selectText(_ press: RowPress) {
+    guard keys.indices.contains(press.row), keys[press.row] == press.key,
+      let cell = collectionView.cellForItem(at: IndexPath(item: press.row, section: 0)) as? TerminalRowCell
+    else { return }
+    cell.beginSelecting(at: press.inRow)
   }
 
   func railHit(_ hit: RailHit) {
@@ -489,6 +490,7 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     content = newContent
     let newKeys = (0..<newContent.count).map(newContent.key(at:))
     keys = newKeys
+    rowMenu.reshaped(newKeys)
     layout.setBook(newContent.book, rowCount: newContent.count)
 
     UIView.performWithoutAnimation {
@@ -689,9 +691,11 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
         guard handle != 0, case .line(let line) = press else { return }
         wdTranscriptPress(handle, Int32(clamping: index), Int32(clamping: line))
       },
-      onLongPress: { [weak self] point in
-        guard let self else { return }
-        self.rowMenu.ask(row: index, at: point, binding: self.binding)
+      onLongPress: { [weak self, weak row] point in
+        guard let self, let row, self.keys.indices.contains(index) else { return }
+        let press = RowPress(
+          row: index, key: self.keys[index], inRow: point, inList: row.contentView.convert(point, to: self.collectionView))
+        self.rowMenu.ask(press, binding: self.binding)
       })
     return row
   }
