@@ -7,7 +7,7 @@ use std::{cell::RefCell, rc::Rc, sync::Arc, time::Duration};
 use nsh_core::{prelude::*, storage::Storage};
 use wd_native::{
     rest::calls::{
-        create_project, get_session, list_sessions, mesh_pairs, mesh_rows, meta, new_conversation, reroll_avatar, retire_agent, sleep_session, update_agent, AgentPatch, HttpCall,
+        create_project, get_session, list_sessions, mesh_pairs, mesh_rows, meta, new_conversation, reroll_avatar, retire_agent, sleep_session, update_agent, AgentPatch, Edit, HttpCall,
         GENERATION_HEADER,
     },
     rest::error::Answer,
@@ -16,7 +16,7 @@ use wd_native::{
         host_files::{Availability, HostBrowser},
     },
 };
-use wdffi::{ListFacet, ListGroup, ListRow, ListSortBy, Mark, RowState, SessionList};
+use wdffi::{DragFrame, ListDrop, ListFacet, ListGroup, ListRow, ListSortBy, Mark, RowState, SessionList};
 
 use crate::face::Face;
 
@@ -484,6 +484,58 @@ async fn act(target: ActionTarget, action: String, text: Option<String>) -> Resu
     outcome
 }
 
+/// A drawn card's frame while a card is dragged: `top` along the list's content, the unit `card_drag_move`'s `y` is in.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct CardFrame {
+    /// The card's `key`.
+    pub key: String,
+    pub top: f64,
+    pub height: f64,
+}
+
+/// Where a dragged card would land.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct CardDragTarget {
+    /// A project's key, or `team:<lead card key>` for a place among a team's members.
+    pub lane: String,
+    /// The card it lands before; null at the lane's end.
+    pub before: Option<String>,
+    /// The card whose team it joins.
+    pub join: Option<String>,
+    /// It leaves its team.
+    pub leave: bool,
+    /// Why the card under the finger cannot take it.
+    pub refusal: Option<String>,
+}
+
+// The mover's own change decides the move; a sibling whose order did not save only leaves the team's order off.
+async fn team_move(target: ActionTarget, drop: ListDrop) -> Result<(), String> {
+    let (lead, order, siblings) = match drop {
+        ListDrop::Nothing => return Ok(()),
+        ListDrop::Leave => (Edit::Clear, None, Vec::new()),
+        ListDrop::Team { lead_agent_id, order, siblings, .. } => (Edit::Set(lead_agent_id), Some(order), siblings),
+    };
+    let record = records().into_iter().find(|r| r.id == target.host_id).ok_or("That gateway is gone")?;
+    let agent = target.agent_id.ok_or("Only an agent can join a team")?;
+    let moved = call(&record, update_agent(&agent, &AgentPatch { lead: Some(lead), order, ..AgentPatch::default() })).await.map(|_| ());
+    let mut unordered = 0;
+    if moved.is_ok() {
+        for sibling in siblings {
+            let patch = AgentPatch { order: Some(sibling.order), ..AgentPatch::default() };
+            if call(&record, update_agent(&sibling.agent_id, &patch)).await.is_err() {
+                unordered += 1;
+            }
+        }
+    }
+    poll_once().await;
+    moved?;
+    match unordered {
+        0 => Ok(()),
+        1 => Err("The team order of 1 agent was not saved; drag again to reorder.".into()),
+        n => Err(format!("The team order of {n} agents was not saved; drag again to reorder.")),
+    }
+}
+
 pub(crate) fn refresh_soon() {
     spawn(poll_once());
 }
@@ -585,6 +637,29 @@ impl Sessions {
     pub fn set_group_drag(on: bool, _cx: &mut ModuleCx) {
         list().set_group_drag(on);
         redraw_now();
+    }
+
+    /// A card lifted by its grip: until `end_card_drag` every team draws as its lead alone, but the lifted member's
+    /// own, which draws whole.
+    pub fn begin_card_drag(key: String, _cx: &mut ModuleCx) {
+        list().begin_drag(key);
+        redraw_now();
+    }
+
+    /// Where the lifted card would land with the finger at `y`, over the frames of the cards drawn now: a place
+    /// among its own team's members, onto an agent to join it, or out of its team. Null when nothing is lifted or
+    /// the lifted card has no frame yet.
+    pub fn card_drag_move(frames: Vec<CardFrame>, y: f64, _cx: &mut ModuleCx) -> Option<CardDragTarget> {
+        let frames = frames.into_iter().map(|f| DragFrame { key: f.key, top: f.top, height: f.height }).collect();
+        list().drag_move(frames, y).map(|t| CardDragTarget { lane: t.lane, before: t.before, join: t.join, leave: t.leave, refusal: t.refusal })
+    }
+
+    /// Puts the lifted card down. With `commit` the gateway is asked for what the last place means (join or leave a
+    /// team, a new team order) and the list is read again; answers why it failed, if it did.
+    pub async fn end_card_drag(target: ActionTarget, commit: bool) -> Result<(), String> {
+        let drop = list().end_drag(commit);
+        redraw_now();
+        team_move(target, drop).await
     }
 
     /// Shows a lead's whole team, or only its active members.

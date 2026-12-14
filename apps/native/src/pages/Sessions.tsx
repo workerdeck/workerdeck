@@ -26,15 +26,22 @@ import {
 } from '../ui'
 import { wash } from '../ui/motion'
 import { AgentMenu } from './AgentMenu'
+import { cardScrolled, carried, cell, grabCard, LiftedCard, line, release, trackCard } from './CardMove'
 import { drop, HEADING, lift, Lifted, moving, scrolled, setHeader, track } from './ProjectMove'
 
 type Edge = { first: boolean; last: boolean }
 type Item =
   | { kind: 'heading'; key: string; group: SessionGroup; spans: boolean }
-  | ({ kind: 'card'; key: string; card: SessionCard } & Edge)
+  | ({ kind: 'card'; key: string; card: SessionCard; grip: boolean } & Edge)
 
-function cards(list: SessionCard[]): Item[] {
-  return list.map((card, i): Item => ({ kind: 'card', key: card.key, card, first: i === 0, last: i === list.length - 1 }))
+// What a drag can change decides who has a grip: a member moves within its team or out of it, and an agent on its
+// own joins another top-level agent of its gateway. A lead and a plain session have nowhere to go.
+function cards(list: SessionCard[], peers: Map<string, number>): Item[] {
+  return list.map((card, i): Item => {
+    const free = card.actionable && !!card.agentId
+    const grip = free && (card.depth > 0 || (!card.lead && (peers.get(card.hostId) ?? 0) > 1))
+    return { kind: 'card', key: card.key, card, grip, first: i === 0, last: i === list.length - 1 }
+  })
 }
 
 // A folded project is its heading alone, and under it only the agents that still need a person. While a project
@@ -42,9 +49,15 @@ function cards(list: SessionCard[]): Item[] {
 function items(): Item[] {
   const groups = sessions().groups
   const spans = new Set(groups.map((g) => g.hostId)).size > 1
+  const peers = new Map<string, number>()
+  for (const card of groups.flatMap((g) => (g.collapsed ? [] : g.cards))) {
+    if (card.depth === 0 && card.agentId && card.actionable) {
+      peers.set(card.hostId, (peers.get(card.hostId) ?? 0) + 1)
+    }
+  }
   return groups.flatMap((group): Item[] => [
     { kind: 'heading', key: `h:${group.key}`, group, spans },
-    ...cards(group.collapsed ? group.folded : group.cards),
+    ...cards(group.collapsed ? group.folded : group.cards, peers),
   ])
 }
 
@@ -162,8 +175,13 @@ function remoteLabel(card: SessionCard) {
   return card.remoteGateway ? `on ${card.remoteGateway}` : ''
 }
 
-function Card(props: { card: SessionCard; first: boolean; last: boolean }) {
+function Card(props: { card: SessionCard; first: boolean; last: boolean; grip: boolean; onGrab: Grab }) {
   const member = () => props.card.depth > 0
+  const around = signal<ViewRef>()
+  cell({ ref: around, key: () => props.card.key })
+  const lifted = () => carried()?.card.key === props.card.key
+  const joined = () => carried()?.target?.join === props.card.key
+  const drop = () => (line()?.key === props.card.key ? line() : null)
   const label = () =>
     [
       props.card.title,
@@ -177,7 +195,7 @@ function Card(props: { card: SessionCard; first: boolean; last: boolean }) {
       .filter(Boolean)
       .join(', ')
   return (
-    <View class="px-4">
+    <View ref={around} class={`px-4 ${lifted() ? 'opacity-40' : ''}`}>
       <Actions card={props.card}>
         <BaseButton
           onPress={() => open(props.card)}
@@ -253,6 +271,21 @@ function Card(props: { card: SessionCard; first: boolean; last: boolean }) {
           <View class="h-px bg-border" />
         </View>
       </If>
+      <If when={joined()}>
+        <View class="absolute inset-x-4 inset-y-0 rounded-2xl border-2 border-primary" style={{ pointerEvents: 'none' }} testID="card-join" />
+      </If>
+      <If when={drop()}>
+        {(at) => (
+          <View
+            class={`absolute end-4 start-14 h-0.5 rounded-full bg-primary ${at().below ? 'bottom-0' : 'top-0'}`}
+            style={{ pointerEvents: 'none' }}
+            testID="card-drop-line"
+          />
+        )}
+      </If>
+      <If when={props.grip}>
+        <Grip label={`Move ${props.card.title}`} testID={`move-${props.card.title}`} onGrab={(y) => props.onGrab(props.card, y)} />
+      </If>
     </View>
   )
 }
@@ -270,7 +303,7 @@ function Glyph(props: { group: SessionGroup }) {
 }
 
 // The handle at the screen's leading edge: a faint bar in the row's own padding, grabbed to move the row at once.
-function Grip(props: { label: string; testID: string; onGrab: (y: number) => void }) {
+function Grip(props: { label: string; testID: string; bar?: string; onGrab: (y: number) => void }) {
   return (
     <View
       class="absolute inset-y-0 start-0 w-5 items-center justify-center"
@@ -278,13 +311,15 @@ function Grip(props: { label: string; testID: string; onGrab: (y: number) => voi
       onTouchStart={(e) => props.onGrab(e.pageY)}
       testID={props.testID}
     >
-      <View class="mt-4 h-4 w-[3px] rounded-full bg-fg-4 opacity-40" />
+      <View class={`h-4 w-[3px] rounded-full bg-fg-4 opacity-40 ${props.bar ?? ''}`} />
     </View>
   )
 }
 
 // Grabbed by its grip, a heading lifts to be moved among the projects (`ProjectMove`); the list tells it where its frame is.
 type Lift = (group: SessionGroup, y: number) => void
+// A card grabbed by its grip lifts to change its team or its place in it (`CardMove`).
+type Grab = (card: SessionCard, y: number) => void
 
 function Heading(props: { group: SessionGroup; spans: boolean; onLift: Lift }) {
   const add = () => {
@@ -332,7 +367,7 @@ function Heading(props: { group: SessionGroup; spans: boolean; onLift: Lift }) {
         <Icon name={props.group.collapsed ? 'chevron-right' : 'chevron-down'} size="sm" tone="fg-4" />
       </BaseButton>
       <If when={props.group.reorderable}>
-        <Grip label={`Move ${props.group.label}`} testID={`grip-${props.group.label}`} onGrab={(y) => props.onLift(props.group, y)} />
+        <Grip label={`Move ${props.group.label}`} testID={`grip-${props.group.label}`} bar="mt-4" onGrab={(y) => props.onLift(props.group, y)} />
       </If>
       <If when={props.group.hostId && props.group.cwd && !props.group.missing}>
         <View class="pt-4">
@@ -344,7 +379,7 @@ function Heading(props: { group: SessionGroup; spans: boolean; onLift: Lift }) {
 }
 
 // A recycled cell: read `item()` inside bindings only, so the cell follows the item it shows.
-function Row(props: { item: () => Item; onLift: Lift }) {
+function Row(props: { item: () => Item; onLift: Lift; onGrab: Grab }) {
   const heading = () => {
     const it = props.item()
     return it.kind === 'heading' ? it : null
@@ -354,7 +389,7 @@ function Row(props: { item: () => Item; onLift: Lift }) {
     return it.kind === 'card' ? it : null
   }
   return (
-    <If when={heading()} else={<If when={card()}>{(c) => <Card card={c().card} first={c().first} last={c().last} />}</If>}>
+    <If when={heading()} else={<If when={card()}>{(c) => <Card card={c().card} first={c().first} last={c().last} grip={c().grip} onGrab={props.onGrab} />}</If>}>
       {(h) => <Heading group={h().group} spans={h().spans} onLift={props.onLift} />}
     </If>
   )
@@ -512,7 +547,8 @@ export function Sessions() {
   const ios = platform() === 'ios'
   const around = signal<ViewRef>()
   const list = signal<ListRef>()
-  const onLift: Lift = (group, y) => void lift(group, y, around(), list, safeArea().bottom)
+  const onLift: Lift = (group, y) => void (carried() === null && lift(group, y, around(), list, safeArea().bottom))
+  const onGrab: Grab = (card, y) => void (moving() === null && grabCard(card, y, around(), list))
   // The moved heading comes back into view once the list is whole again.
   const land = () => {
     const key = drop()
@@ -556,16 +592,16 @@ export function Sessions() {
           <View
             ref={around}
             class="flex-1"
-            onMoveShouldSetResponderCapture={() => moving() !== null}
+            onMoveShouldSetResponderCapture={() => moving() !== null || carried() !== null}
             onResponderGrant={() => true}
             onResponderTerminationRequest={() => false}
-            onTouchMove={(e) => track(e.pageY)}
-            onTouchEnd={(e) => e.touches.length === 0 && land()}
-            onTouchCancel={land}
+            onTouchMove={(e) => (track(e.pageY), trackCard(e.pageY))}
+            onTouchEnd={(e) => e.touches.length === 0 && (land(), release(true))}
+            onTouchCancel={() => (land(), release(false))}
           >
             <List
               ref={list}
-              onScroll={scrolled}
+              onScroll={(e) => (scrolled(e), cardScrolled(e))}
               each={items()}
               keyExtractor={(item) => item.key}
               estimatedItemSize={64}
@@ -585,9 +621,10 @@ export function Sessions() {
               contentClass="pb-[calc(env(safe-area-inset-bottom)+64px)]"
               testID="sessions"
             >
-              {(item) => <Row item={item} onLift={onLift} />}
+              {(item) => <Row item={item} onLift={onLift} onGrab={onGrab} />}
             </List>
             <Lifted glyph={(group) => <Glyph group={group} />} />
+            <LiftedCard />
             {/* Docked as the session composer is: in the home indicator's band, which the keyboard's height already spans. */}
             <View
               class="absolute inset-x-0 bottom-0 flex-row items-center gap-3 px-4"

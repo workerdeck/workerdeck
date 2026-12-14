@@ -556,6 +556,81 @@ test('a grip held still near the top of a scrolled list moves nothing, and a low
   expect(order()[4]).toBe(grabbed)
 })
 
+async function team() {
+  const member = (id: string, order: number) => ({ ...lead, id: `m${id}`, agent: { id, name: `Member-${id}`, lead: 'L', order } })
+  const solo = { ...lead, id: 's9', agent: { id: 'S', name: 'Solo' } }
+  const patches: [string, unknown][] = []
+  const patch = (request: StubRequest) => {
+    patches.push([request.url.split('/').pop()!, JSON.parse(request.body ?? '{}')])
+    return { body: {} }
+  }
+  const app = await open('./App.tsx', {
+    network: {
+      'GET http://localhost:9999/v1/sessions': { body: { sessions: [lead, member('A', 0), member('B', 1), member('C', 2), solo] } },
+      'GET http://localhost:9999/v1/meta': { body: {} },
+      'PATCH http://localhost:9999/v1/agents/*': patch,
+    },
+  })
+  await app.press('role:button[Add gateway]')
+  await app.type('label:Address', 'http://localhost:9999')
+  await app.press('role:button[Save]')
+  await app.waitFor('Solo')
+  return { app, patches }
+}
+
+test('a member moves by its grip: held still it asks for nothing, dragged within its team it is placed and the others renumbered', async () => {
+  const { app, patches } = await team()
+  expect(app.shows('id:move-WD-Lead')).toBe(false)
+  await app.press('label:Show the whole team')
+  await app.waitFor('Member-C')
+  await app.dragAndHold('id:move-Member-A', { x: 0, y: 0 })
+  await app.waitFor('id:card-lifted')
+  await app.wait(300)
+  expect(app.shows('id:card-drop-line')).toBe(false)
+  await app.drop()
+  await app.wait(300)
+  expect(app.shows('id:card-lifted')).toBe(false)
+  expect(patches).toEqual([])
+  const down = app.layout('id:move-Member-C')!.y - app.layout('id:move-Member-A')!.y + 10
+  await app.dragAndHold('id:move-Member-A', { x: 0, y: down })
+  await app.waitFor('id:card-drop-line')
+  expect(app.shows('id:card-lifted-caption')).toBe(false)
+  await app.drop()
+  await app.waitUntil(() => patches.length === 3)
+  expect(patches).toEqual([
+    ['A', { lead: 'L', order: 2 }],
+    ['B', { order: 0 }],
+    ['C', { order: 1 }],
+  ])
+})
+
+test('a member dragged out of its team leaves it', async () => {
+  const { app, patches } = await team()
+  await app.press('label:Show the whole team')
+  await app.waitFor('Member-C')
+  const last = app.layout('id:move-Member-C')!
+  const held = app.layout('id:move-Member-B')!
+  await app.dragAndHold('id:move-Member-B', { x: 0, y: last.y + last.height + 60 - (held.y + held.height / 2) })
+  await app.waitFor('Leave the team')
+  expect(app.shows('id:card-drop-line')).toBe(false)
+  await app.drop()
+  await app.waitUntil(() => patches.length === 1)
+  expect(patches).toEqual([['B', { lead: null }]])
+})
+
+test('an agent on its own dropped on another agent joins its team at the end', async () => {
+  const { app, patches } = await team()
+  const onto = app.layout('label:Show the whole team')!
+  const held = app.layout('id:move-Solo')!
+  await app.dragAndHold('id:move-Solo', { x: 0, y: onto.y + onto.height / 2 - (held.y + held.height / 2) })
+  await app.waitFor('id:card-join')
+  await app.waitFor('Join WD-Lead')
+  await app.drop()
+  await app.waitUntil(() => patches.length === 1)
+  expect(patches).toEqual([['S', { lead: 'L', order: 3 }]])
+  expect(app.shows('id:card-join')).toBe(false)
+})
+
 test("an agent's card shows the other people looking at it, never this app's own person", async () => {
   const people = [
     { key: 'me', name: 'Toby', hue: 30 },
