@@ -7,6 +7,7 @@ import {
   MarkdownImage,
   REMOTE_IMAGE_NOTICE,
   localImagePath,
+  localLinkTarget,
   remoteImageHost,
 } from '../src/components/agent/markdown-image.tsx'
 
@@ -52,5 +53,37 @@ describe('remote markdown images', () => {
   it('still load an inline data source', () => {
     const html = renderToString(createElement(MarkdownImage, { src: 'data:image/png;base64,AAAA', alt: 'x' }))
     expect(html).toContain('<img')
+  })
+})
+
+function linkTargets(markdown: string): { hrefs: (string | undefined)[]; html: string } {
+  const hrefs: (string | undefined)[] = []
+  const components: Components = {
+    a: ({ href }) => {
+      hrefs.push(href)
+      return null
+    },
+  }
+  const html = renderToString(createElement(Streamdown, { mode: 'static', components, rehypePlugins: MARKDOWN_REHYPE_PLUGINS }, markdown))
+  return { hrefs, html }
+}
+
+describe('markdown file links', () => {
+  it('carries every host path through harden instead of marking it blocked', () => {
+    const { hrefs, html } = linkTargets(
+      '[a](art/kitchen12.png) [b](file:///Users/me/k.png) [c](src/a.ts:12) [d](/Users/me/x.md) [e](./y.md)',
+    )
+    expect(html).not.toContain('[blocked]')
+    expect(hrefs.map(localLinkTarget)).toEqual(['art/kitchen12.png', 'file:///Users/me/k.png', 'src/a.ts:12', '/Users/me/x.md', './y.md'])
+  })
+
+  it('leaves web, mail and anchor links to harden', () => {
+    const { hrefs } = linkTargets('[a](https://example.com/x) [b](mailto:me@example.com) [c](#top)')
+    expect(hrefs.map(localLinkTarget)).toEqual([undefined, undefined, undefined])
+  })
+
+  it('never shields a script link', () => {
+    const { hrefs } = linkTargets('[a](javascript:alert(1))')
+    expect(hrefs.some((href) => localLinkTarget(href) !== undefined || href?.startsWith('javascript:'))).toBe(false)
   })
 })
