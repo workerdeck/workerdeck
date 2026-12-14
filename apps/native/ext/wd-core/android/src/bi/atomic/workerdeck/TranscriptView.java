@@ -3,12 +3,15 @@ package bi.atomic.workerdeck;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewTreeObserver;
+import android.view.WindowInsets;
 import android.widget.OverScroller;
 import android.view.inputmethod.InputMethodManager;
 import java.util.Arrays;
@@ -36,6 +39,10 @@ public final class TranscriptView extends View {
     private TerminalPalette colors;
     private final GestureDetector gestures;
     private final OverScroller scroller;
+    private final ViewTreeObserver.OnGlobalLayoutListener keyboardLayout = this::measureKeyboard;
+    private final Rect visibleFrame = new Rect();
+    private final int[] location = new int[2];
+    private int keyboard;
     private Sink sink;
     private TranscriptImages images;
     private Layout layout;
@@ -151,7 +158,30 @@ public final class TranscriptView extends View {
         position(pinned ? bottom() : offset);
     }
 
-    private int viewport() { return Math.max(1, getHeight() - inset); }
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        getViewTreeObserver().addOnGlobalLayoutListener(keyboardLayout);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        getViewTreeObserver().removeOnGlobalLayoutListener(keyboardLayout);
+        super.onDetachedFromWindow();
+    }
+
+    private void measureKeyboard() {
+        WindowInsets insets = getRootWindowInsets();
+        if (insets == null) { return; }
+        getWindowVisibleDisplayFrame(visibleFrame);
+        getLocationOnScreen(location);
+        int overlap = location[1] + getHeight() - visibleFrame.bottom;
+        int height = overlap > insets.getStableInsetBottom() ? overlap : 0;
+        if (height != keyboard) {
+            keyboard = height;
+            position(pinned ? bottom() : offset);
+        }
+    }
+
+    private int viewport() { return Math.max(1, getHeight() - inset - keyboard); }
 
     private int bottom() {
         return layout == null ? 0 : Math.max(0, layout.offsets[layout.keys.length] - viewport());
@@ -191,8 +221,7 @@ public final class TranscriptView extends View {
             dismissKeyboard();
             if (moving || offset != start || first < 0 || event.getY() >= viewport()) { return true; }
             if (sticky >= 0 && event.getY() < stripBottom) {
-                int target = layout.offsets[sticky];
-                scroll(target);
+                scroll(contentTop(sticky));
                 return true;
             }
             int y = offset + (int) event.getY();
@@ -356,11 +385,17 @@ public final class TranscriptView extends View {
     private void segment(Canvas canvas, Line item, int start, int end, int intent, float x, float y) {
         if (end <= start) { return; }
         paint.setFakeBoldText(item.has(1) || (intent & 2) != 0);
-        paint.setTextSkewX(item.has(2) || (intent & 1) != 0 ? -0.2f : 0);
+        boolean italic = item.has(2) || (intent & 1) != 0;
+        if (italic) {
+            canvas.save();
+            canvas.translate(0, y);
+            canvas.skew(-0.2f, 0);
+            y = 0;
+        }
         paint.setStrikeThruText((intent & 32) != 0);
         canvas.drawText(item.text, start, end, x, y, paint);
         paint.setFakeBoldText(false);
-        paint.setTextSkewX(0);
+        if (italic) { canvas.restore(); }
         paint.setStrikeThruText(false);
     }
 }
