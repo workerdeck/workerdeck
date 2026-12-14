@@ -1,4 +1,4 @@
-import { cleanup, colorScheme, effect, lifecycle, nativeComponent, signal, Text, View, type HeaderItem, type JSX } from 'nsh'
+import { cleanup, colorScheme, effect, lifecycle, nativeComponent, signal, Text, View, windowSize, type HeaderItem, type JSX } from 'nsh'
 import { platform } from 'os'
 import { Session as Core, Sessions, type Meter, type SessionCard, type SessionView } from 'wd-core'
 import { nav } from '../nav'
@@ -80,12 +80,18 @@ function StatusLine(props: { view: SessionView; onRetry: () => void; onOpen: (pa
   )
 }
 
-// The header's title: the agent's face, its name, and its state under it.
+// What the iOS bar keeps for the back button and the trailing items, beside the title.
+const BAR_ITEMS = 190
+
+// The header's title: the agent's face, its name, and its state under it, at the leading edge beside the back button.
+// iOS centres a title view in the span its bar items leave, so there the view asks for the window's whole width: the
+// bar cuts it to that span and the block starts where the span does.
 function Title(props: { name: string; state: string; face?: JSX.Element }) {
+  const ios = platform() === 'ios'
   return (
-    <View class="h-9 flex-row items-center gap-2">
+    <View class="h-9 flex-row items-center gap-2 ps-1" style={ios ? { width: windowSize().width } : undefined}>
       <View class="h-7 w-7">{props.face}</View>
-      <View class="items-start">
+      <View class="items-start" style={ios ? { maxWidth: Math.max(80, windowSize().width - BAR_ITEMS) } : undefined}>
         <Text role="header" class="line-clamp-1 text-base font-semibold text-foreground">
           {props.name}
         </Text>
