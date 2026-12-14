@@ -302,6 +302,9 @@ extension TerminalRowCell {
       style.minimumLineHeight = geometry.metrics.line
       style.maximumLineHeight = geometry.metrics.line
       style.lineBreakMode = .byClipping
+      // A footer's seal stands where the marks do, in the middle of the gutter box.
+      let centred = style.mutableCopy() as! NSMutableParagraphStyle
+      centred.alignment = .center
       for (index, line) in lines.enumerated() {
         let box = geometry.lineRect(index, width: bounds.width)
         guard box.intersects(rect) else { continue }
@@ -357,7 +360,10 @@ extension TerminalRowCell {
         let tone = line.pulsing ? TermTone.mark : line.gutterTone
         (glyph as NSString).draw(
           in: CGRect(x: geometry.gutterX(line), y: box.minY, width: CGFloat(line.columns) * geometry.metrics.cell, height: box.height),
-          withAttributes: [.font: typography.uiFont, .foregroundColor: TerminalPalette.uiColor(tone), .paragraphStyle: style])
+          withAttributes: [
+            .font: typography.uiFont, .foregroundColor: TerminalPalette.uiColor(tone),
+            .paragraphStyle: line.role == .footer ? centred : style,
+          ])
       }
     }
 

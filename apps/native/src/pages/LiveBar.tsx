@@ -23,13 +23,14 @@ export function elapsed(ms: number): string {
 
 // Above the composer, as master's `LiveBar`: the agent's mini face, its name in its hue, what it does now and for how
 // long; yellow while it waits for a person. On the right, while anyone else is here, who types and who is here. Gone
-// when the agent is idle and nobody else is here.
+// when the agent is idle and nobody else is here. Opaque: the transcript scrolls behind the dock, and its text under
+// this line would make both unreadable.
 export function LiveBar(props: { live: LiveStatus | null | undefined; presence?: Presence | null }) {
   const status = () => (props.live && props.live.state !== 'idle' ? props.live : null)
   const now = ticker(() => status()?.since != null)
   return (
     <If when={status() || props.presence}>
-      <View class="min-h-[25px] flex-row items-center px-2 pt-0.5" testID="live-bar">
+      <View class="min-h-[25px] flex-row items-center bg-background px-2 pt-0.5" testID="live-bar">
         <View class="flex-1 flex-row items-center" accessibilityLiveRegion="polite">
           <If when={status()}>
             {(live) => (

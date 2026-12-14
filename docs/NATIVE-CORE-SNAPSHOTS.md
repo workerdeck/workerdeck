@@ -113,7 +113,8 @@ What the lane plans, checked by the `*.cast.lines.jsonl` goldens:
 
 - A **heading** has an empty gutter and the line tone `dim`; names are strong runs with a `hue` ink, and the addressee
   of "X to  Y" a `face` ink. A peer send is its own "Self to  Target" heading with the message below in `fg`.
-- A **footer** carries its seal as the gutter glyph (`✓` green, `✕` red, no mark): "Approved by  Name · Tool(subject)",
+- A **footer** carries its seal as the gutter glyph (`✓` green, `✕` red, no mark), drawn centred in the gutter box
+  like a mark: "Approved by  Name · Tool(subject)",
   the verb strong in the line tone, " by" `dim`, the name a `face` ink, the rest `faint`.
 - A wrapped `face` ink arrives as a `hue` ink wherever its two cells are not before it on the same line.
 - The recap row moves its `※` into the gutter with the `fold` mark.
