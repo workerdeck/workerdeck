@@ -107,6 +107,119 @@ impl Band {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Role {
+    #[default]
+    Body = 0,
+    Heading,
+    Footer,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Mark {
+    #[default]
+    None = 0,
+    Prompt,
+    Brief,
+    Thinking,
+    ThinkingLive,
+    Text,
+    ToolWaiting,
+    ToolRunning,
+    ToolDone,
+    ToolFailed,
+    Result,
+    Shell,
+    PeerIn,
+    PeerOut,
+    Notice,
+    Fold,
+    FoldPending,
+    File,
+    TodoPending,
+    TodoInProgress,
+    TodoCompleted,
+}
+
+impl Mark {
+    pub const ALL: [Mark; 21] = [
+        Mark::None,
+        Mark::Prompt,
+        Mark::Brief,
+        Mark::Thinking,
+        Mark::ThinkingLive,
+        Mark::Text,
+        Mark::ToolWaiting,
+        Mark::ToolRunning,
+        Mark::ToolDone,
+        Mark::ToolFailed,
+        Mark::Result,
+        Mark::Shell,
+        Mark::PeerIn,
+        Mark::PeerOut,
+        Mark::Notice,
+        Mark::Fold,
+        Mark::FoldPending,
+        Mark::File,
+        Mark::TodoPending,
+        Mark::TodoInProgress,
+        Mark::TodoCompleted,
+    ];
+
+    pub fn raw(self) -> &'static str {
+        match self {
+            Mark::None => "none",
+            Mark::Prompt => "prompt",
+            Mark::Brief => "brief",
+            Mark::Thinking => "thinking",
+            Mark::ThinkingLive => "thinking-live",
+            Mark::Text => "text",
+            Mark::ToolWaiting => "tool-waiting",
+            Mark::ToolRunning => "tool-running",
+            Mark::ToolDone => "tool-done",
+            Mark::ToolFailed => "tool-failed",
+            Mark::Result => "result",
+            Mark::Shell => "shell",
+            Mark::PeerIn => "peer-in",
+            Mark::PeerOut => "peer-out",
+            Mark::Notice => "notice",
+            Mark::Fold => "fold",
+            Mark::FoldPending => "fold-pending",
+            Mark::File => "file",
+            Mark::TodoPending => "todo-pending",
+            Mark::TodoInProgress => "todo-in_progress",
+            Mark::TodoCompleted => "todo-completed",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Ink {
+    Tone(Tone),
+    Hue(u16),
+    Face { hue: u16, face: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InkRun {
+    pub start: usize,
+    pub len: usize,
+    pub ink: Ink,
+}
+
+pub const NO_HUE: u16 = u16::MAX;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LineTail {
+    pub role: Role,
+    pub mark: Mark,
+    pub hue: Option<u16>,
+    pub face: String,
+    pub inks: Vec<InkRun>,
+}
+
 pub mod glyph {
     pub const PROMPT: &str = "❯";
     pub const BULLET: &str = "●";
@@ -143,6 +256,7 @@ pub struct TermLine {
     pub elapsed_since: Option<f64>,
     pub press: Option<TermPress>,
     pub image: Option<TermImageBox>,
+    pub tail: LineTail,
 }
 
 pub const IMAGE_BOX_LINES: usize = 12;
@@ -234,6 +348,7 @@ impl TermLine {
             elapsed_since: None,
             press: None,
             image: None,
+            tail: LineTail::default(),
         }
     }
 }
@@ -299,6 +414,7 @@ pub fn wrap_body(text: &str, m: &Metrics, o: &Wrap) -> Vec<TermLine> {
             elapsed_since: None,
             press: o.press.clone(),
             image: None,
+            tail: LineTail::default(),
         });
     }
     out
@@ -342,6 +458,7 @@ fn styled_body(styled: &markdown::Styled, m: &Metrics, o: &Wrap) -> Vec<TermLine
             elapsed_since: None,
             press: o.press.clone(),
             image: None,
+            tail: LineTail::default(),
         });
     }
     out

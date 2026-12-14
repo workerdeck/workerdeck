@@ -2469,7 +2469,9 @@ of the layer (`styles/terminal.css` § Experience), and wires:
 - **A speaker lane** through `TranscriptLane` (`render`, `heading`, `footer`, `band`): a 28px face where the
   speaker changes, a name line over the turn, the "Approved by" footer under a tool row, and a band hue for a
   person's prompt (`data-band` and `--h` on `.term-lane-row` and on the pinned head, so the pinned copy keeps the
-  tint). The lane is off inside a sub-agent frame.
+  tint). The lane is off inside a sub-agent frame. Who speaks is not the lane's to decide: `protocol/src/speakers.ts`
+  holds the rules (`messageSpeaker`, `speakerKey`, `speakerLabel`, `turnSpeaker`, `headingSpeaker`), `lib/speakers.ts`
+  reads a row into them (`rowSpeech`), and the `*.speakers.json` conformance goldens hold the Rust core to the same answers.
 - **`SpeakerProvider`** (`terminal/peer-names.tsx`): with `headings` the rows leave out what the heading says: the
   inline author on a user row, the `allowed by` note on a tool row, the peer glyph row. A peer send then draws its
   own "Self to Target" line and the lane skips its heading; the row after it gets the plain heading back. A leading

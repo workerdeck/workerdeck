@@ -1,0 +1,194 @@
+[
+  {
+    "you": null,
+    "recapAt": null,
+    "rows": [
+      {
+        "key": "notice:goal-3",
+        "speaker": "self",
+        "peerSend": false,
+        "face": "self",
+        "heading": {
+          "label": "Agent",
+          "to": null
+        },
+        "band": null
+      },
+      {
+        "key": "notice:goal-5",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      },
+      {
+        "key": "notice:goal-6",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      },
+      {
+        "key": "notice:goal-7",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      },
+      {
+        "key": "notice:goal-8",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      },
+      {
+        "key": "notice:goal-9",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      },
+      {
+        "key": "notice:goal-10",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      },
+      {
+        "key": "notice:goal-11",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      },
+      {
+        "key": "notice:goal-12",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      },
+      {
+        "key": "notice:goal-13",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      }
+    ]
+  },
+  {
+    "you": {
+      "name": "Ana",
+      "login": "ana@example.com"
+    },
+    "recapAt": 5,
+    "rows": [
+      {
+        "key": "notice:goal-3",
+        "speaker": "self",
+        "peerSend": false,
+        "face": "self",
+        "heading": {
+          "label": "Agent",
+          "to": null
+        },
+        "band": null
+      },
+      {
+        "key": "notice:goal-5",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      },
+      {
+        "key": "notice:goal-6",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      },
+      {
+        "key": "notice:goal-7",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      },
+      {
+        "key": "notice:goal-8",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      },
+      {
+        "key": "recap",
+        "speaker": null,
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      },
+      {
+        "key": "notice:goal-9",
+        "speaker": "self",
+        "peerSend": false,
+        "face": "self",
+        "heading": {
+          "label": "Agent",
+          "to": null
+        },
+        "band": null
+      },
+      {
+        "key": "notice:goal-10",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      },
+      {
+        "key": "notice:goal-11",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      },
+      {
+        "key": "notice:goal-12",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      },
+      {
+        "key": "notice:goal-13",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      }
+    ]
+  }
+]

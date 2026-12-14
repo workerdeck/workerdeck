@@ -1,0 +1,55 @@
+[
+  {
+    "you": null,
+    "recapAt": null,
+    "rows": [
+      {
+        "key": "user:att-1",
+        "speaker": "person:",
+        "peerSend": false,
+        "face": "person:",
+        "heading": {
+          "label": "You",
+          "to": null
+        },
+        "band": 128
+      },
+      {
+        "key": "user:att-2",
+        "speaker": "person:",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": 128
+      }
+    ]
+  },
+  {
+    "you": {
+      "name": "Ana",
+      "login": "ana@example.com"
+    },
+    "recapAt": null,
+    "rows": [
+      {
+        "key": "user:att-1",
+        "speaker": "person:ana@example.com",
+        "peerSend": false,
+        "face": "person:ana@example.com",
+        "heading": {
+          "label": "You",
+          "to": null
+        },
+        "band": 58
+      },
+      {
+        "key": "user:att-2",
+        "speaker": "person:ana@example.com",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": 58
+      }
+    ]
+  }
+]

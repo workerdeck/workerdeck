@@ -2,7 +2,7 @@ import Foundation
 
 // Readers for the core's byte snapshots, layout per docs/NATIVE-CORE-SNAPSHOTS.md. Offsets the core gives in UTF-8
 // bytes come back here in UTF-16 units, the ones NSString and NSRange index by.
-let snapshotReaderVersion: UInt8 = 4
+let snapshotReaderVersion: UInt8 = 5
 
 struct SnapshotError: Error, Equatable {
   let message: String
@@ -26,6 +26,22 @@ struct TextRun: Equatable, Sendable {
   let start: Int
   let end: Int
   let intent: UInt8
+}
+
+enum LineInk: Equatable, Sendable {
+  case tone(UInt8)
+  case hue(Int)
+  case face(hue: Int, key: String)
+}
+
+struct InkRun: Equatable, Sendable {
+  let start: Int
+  let end: Int
+  let ink: LineInk
+}
+
+enum LineRole: UInt8, Sendable {
+  case body, heading, footer
 }
 
 struct LineImage: Equatable, Hashable, Sendable {
@@ -52,6 +68,11 @@ struct TranscriptLine: Equatable, Sendable {
   let runs: [TextRun]
   let elapsedSince: Double?
   let image: LineImage?
+  let role: LineRole
+  let mark: UInt8
+  let hue: Int?
+  let face: String
+  let inks: [InkRun]
 
   var bold: Bool { flags & 1 != 0 }
   var italic: Bool { flags & 2 != 0 }
@@ -174,9 +195,31 @@ private struct SnapshotReader {
         bytes: try i64(), lines: Int(try u16()), name: try str16(), placeholder: try str16(),
         hostPath: try str16())
     }
+    let role = LineRole(rawValue: try u8()) ?? .body
+    let mark = try u8()
+    let hue = Int(try u16())
+    let face = try str16()
+    let inkCount = Int(try u16())
+    var inks: [InkRun] = []
+    inks.reserveCapacity(inkCount)
+    for _ in 0..<inkCount {
+      let byteStart = Int(try u32())
+      let byteLen = Int(try u32())
+      let kind = try u8()
+      let value = try u16()
+      let ink: LineInk
+      switch kind {
+      case 1: ink = .tone(UInt8(truncatingIfNeeded: value))
+      case 2: ink = .hue(Int(value))
+      case 3: ink = .face(hue: Int(value), key: try str16())
+      default: throw SnapshotError(message: "ink kind \(kind)")
+      }
+      inks.append(InkRun(start: units.at(byteStart), end: units.at(byteStart + byteLen), ink: ink))
+    }
     return TranscriptLine(
       tone: tone, gutterTone: gutterTone, band: band, flags: flags, indent: indent, columns: columns,
-      gutter: gutter, text: text, runs: runs, elapsedSince: elapsed, image: image)
+      gutter: gutter, text: text, runs: runs, elapsedSince: elapsed, image: image,
+      role: role, mark: mark, hue: hue == 0xFFFF ? nil : hue, face: face, inks: inks)
   }
 }
 

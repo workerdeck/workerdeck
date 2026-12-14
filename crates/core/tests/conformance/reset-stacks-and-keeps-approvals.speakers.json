@@ -1,0 +1,15 @@
+[
+  {
+    "you": null,
+    "recapAt": null,
+    "rows": []
+  },
+  {
+    "you": {
+      "name": "Ana",
+      "login": "ana@example.com"
+    },
+    "recapAt": null,
+    "rows": []
+  }
+]
