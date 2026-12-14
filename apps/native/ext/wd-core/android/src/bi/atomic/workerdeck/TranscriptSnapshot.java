@@ -117,7 +117,46 @@ final class TranscriptSnapshot {
         }
     }
 
+    private static final class Offsets {
+        private final byte[] data;
+        private final int start;
+        private int bytes, units;
+
+        Offsets(ByteBuffer buffer) {
+            data = buffer.array();
+            start = buffer.position();
+        }
+
+        int at(int target) {
+            if (target < bytes) { bytes = units = 0; }
+            while (bytes < target) {
+                int lead = data[start + bytes] & 255;
+                bytes += lead < 128 ? 1 : lead < 224 ? 2 : lead < 240 ? 3 : 4;
+                units += lead >= 240 ? 2 : 1;
+            }
+            return units;
+        }
+    }
+
+    static final class Ink {
+        final int start, end, kind, value;
+        final String face;
+
+        Ink(TranscriptSnapshot data, Offsets offsets) {
+            int from = data.buffer.getInt();
+            start = offsets.at(from);
+            end = offsets.at(from + data.buffer.getInt());
+            kind = data.u8();
+            value = data.u16();
+            face = kind == 3 ? data.string() : "";
+        }
+    }
+
     static final class Line {
+        private static final Ink[] NO_INK = new Ink[0];
+        final int role, mark, hue;
+        final String face;
+        final Ink[] inks;
         final int tone, gutterTone, band, flags, indent, columns;
         final String gutter, text;
         final int[] runs;
@@ -133,39 +172,24 @@ final class TranscriptSnapshot {
             columns = data.u16();
             gutter = data.string();
             int length = data.buffer.getInt();
-            int start = data.buffer.position();
+            Offsets offsets = new Offsets(data.buffer);
             text = data.text(length);
             runs = new int[data.u16() * 3];
-            int bytes = 0, units = 0;
             for (int i = 0; i < runs.length; i += 3) {
                 int from = data.buffer.getInt();
-                int end = from + data.buffer.getInt();
-                for (int j = 0; j < 2; j++) {
-                    int target = j == 0 ? from : end;
-                    while (bytes < target) {
-                        int lead = data.buffer.array()[start + bytes] & 255;
-                        bytes += lead < 128 ? 1 : lead < 224 ? 2 : lead < 240 ? 3 : 4;
-                        units += lead >= 240 ? 2 : 1;
-                    }
-                    runs[i + j] = units;
-                }
+                runs[i] = offsets.at(from);
+                runs[i + 1] = offsets.at(from + data.buffer.getInt());
                 runs[i + 2] = data.u8();
             }
             since = has(128) ? (long) data.buffer.getDouble() : 0;
             image = has(64) ? new Image(data) : null;
-            skipSpeakerTail(data);
-        }
-
-        private static void skipSpeakerTail(TranscriptSnapshot data) {
-            data.buffer.getInt();
-            data.string();
-            int inks = data.u16();
-            for (int i = 0; i < inks; i++) {
-                data.buffer.getLong();
-                int kind = data.u8();
-                data.u16();
-                if (kind == 3) { data.string(); }
-            }
+            role = data.u8();
+            mark = data.u8();
+            hue = data.u16();
+            face = data.string();
+            int count = data.u16();
+            inks = count == 0 ? NO_INK : new Ink[count];
+            for (int i = 0; i < count; i++) { inks[i] = new Ink(data, offsets); }
         }
 
         boolean has(int mask) { return (flags & mask) != 0; }
