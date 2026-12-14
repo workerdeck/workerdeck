@@ -3,6 +3,7 @@ import { platform } from 'os'
 import { Session as Core, Sessions, type Meter, type SessionCard, type SessionView } from 'wd-core'
 import { nav } from '../nav'
 import { GoalSheet } from './Goal'
+import { LiveBar, SessionEmpty } from './LiveBar'
 import { McpSheet } from './Mcp'
 import { ContextSheet, InfoSheet, UsageSheet, type Panel } from './Meters'
 import { pickerMenu, PickerButton } from './Pickers'
@@ -182,6 +183,11 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
     }
   }
   const attached = () => handle() !== null && view() !== null
+  // A conversation with nothing in it yet, or only the agent's context reset: the empty state stands in for it.
+  const empty = () => {
+    const v = view()
+    return !!v && v.connection === 'live' && v.replay === null && v.state !== 'starting' && (v.items === 0 || !!v.resetNotice)
+  }
   const goalCall = async (call: (opened: number) => Promise<void>) => {
     const opened = handle()
     if (opened === null) {
@@ -311,7 +317,14 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
                   />
                 }
               >
-                <Transcript session={opened()} inset={dock()} dark={colorScheme() === 'dark'} class="absolute inset-0" testID="transcript" />
+                <>
+                  <Transcript session={opened()} inset={dock()} dark={colorScheme() === 'dark'} class="absolute inset-0" testID="transcript" />
+                  <If when={empty()}>
+                    <View class="absolute inset-x-0 top-0 bg-background">
+                      <SessionEmpty cwd={view()?.cwd} notice={view()?.resetNotice} />
+                    </View>
+                  </If>
+                </>
               </If>
             )}
           </If>
@@ -324,6 +337,7 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
                   </Each>
                 )}
               </If>
+              <LiveBar live={view()?.live} />
               <Composer
                 value={draft()}
                 onChange={draft.set}

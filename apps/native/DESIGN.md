@@ -138,6 +138,9 @@ the `inset` prop tells it how much the dock and the keyboard cover.
 | Replay of a long log | A thin progress bar under the status line fills with the replay, then goes without a fade | Same |
 | Connection drops or reconnects | The status line's dot and label change, Retry appears at its end, no motion | Same |
 | Protocol error | A danger `Banner` appears above the transcript, no motion; Dismiss removes it | Same |
+| Agent works or waits | The live bar appears above the composer: mini face (its own motions), name in the agent's hue, what it does with `…` pulsing (`animate-pulse`), the elapsed time ticking each second; yellow and still while it waits for approval; gone when idle | Face rests, text still |
+| Approval arrives | The prompt card docks above the live bar: yellow rules on a yellow wash; a plain permission reads "Approval needed · asked Ns ago" (ticks each second) over `Name(subject)`; a lead's agent proposal shows its member or its setting changes, a long first prompt folds behind "show all" | Same |
+| Empty conversation or context reset | The empty state stands over the top of the transcript: the WD block logo, the folder, the reset line, the hint | Same |
 | A turn starts or ends with an empty field | Send turns into Stop and back: the arrow and the square cross-fade and scale (0.5 to 1), `base` ease-in-out | Instant |
 | Composer press (attach, Send, Stop) | Icon button press (see Gallery); the glass reacts to the touch on iOS 26 | Wash only |
 | Keyboard shows or hides | The dock rides the keyboard inset (the platform's keyboard curve); the safe-area padding under the composer drops while the keyboard is up; the transcript's bottom inset follows on the keyboard's own duration and curve and a pinned tail stays in view | Inset changes at once |

@@ -126,6 +126,12 @@ pub struct SessionView {
     /// What the engine's goals take; `null` when it has none or the session cannot change one now.
     pub goals: Option<GoalCaps>,
     pub goal: Option<Goal>,
+    /// Who the gateway takes this app for, by name: its own person per gateway, nothing typed here.
+    pub you: Option<String>,
+    /// The session's folder, for the empty state.
+    pub cwd: Option<String>,
+    /// The agent cleared its context and nothing followed yet.
+    pub reset_notice: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
@@ -731,13 +737,16 @@ impl Worker {
                 hint: g.holds_engine.then(|| GOAL_HOLDS_ENGINE_HINT.to_owned()),
             });
             view.pickers = crate::pickers::pickers(&self.core, chrome.model_label, chrome.mode_label);
+            view.you = self.core.you();
+            view.cwd = chrome.cwd.clone();
         }
         if changed.prompt || changed.chrome {
-            view.prompt = self.core.prompt().map(|p| crate::prompt::prompt(p, self.core.prompt_plan_rows()));
+            view.prompt = self.core.prompt().map(|p| crate::prompt::prompt(p, self.core.prompt_plan_rows(), self.core.prompt_asked_at()));
         }
         if changed.progress || changed.transcript {
             view.replay = self.core.replay_progress().map(|p| if p.target > 0 { p.seq as f64 / p.target as f64 } else { 0.0 });
             view.items = self.core.item_count();
+            view.reset_notice = self.core.reset_notice();
         }
         if changed.chrome || (changed.transcript && view.replay.is_none()) {
             let reading = self.core.usage(wall_ms());
