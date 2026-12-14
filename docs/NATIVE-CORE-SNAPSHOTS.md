@@ -75,7 +75,8 @@ transcript in the old look: `gutter` keeps its glyph, `tone` and `runs` keep the
   The three `todo-*` marks are the exception to the place: they stand over the first cell of `text`, where the classic
   box glyph is, and such a line's `gutter` glyph (`⎿` on the first todo) is drawn as the `result` mark.
 - `hue`: the identity this line belongs to, 0 to 359, `0xFFFF` for none. On a `user` band it tints the band (a
-  person's prompt wears their colour). The pinned copy of a prompt is its first `body` line alone, never the heading:
+  person's prompt wears their colour). The pinned copy of a prompt is its first `body` line alone, band and hue
+  kept, never the heading:
   it pins once that line's top is above the top edge, so a name line is never covered by its own copy, and the next
   prompt pushes it out with its first line (heading included). A jump to a prompt lands on its first line, past the
   row's blank line above, where no earlier prompt is pinned; a jump pins to the bottom only when it lands exactly there.
