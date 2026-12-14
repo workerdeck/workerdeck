@@ -346,9 +346,9 @@ public final class TranscriptView extends View {
     }
 
     private void drawLine(Canvas canvas, Line item, int y, boolean read, boolean strip) {
+        int band = colors.band(item.band, item.hue);
+        if (band != 0) { fill(canvas, y, band); }
         if (!strip) {
-            int band = colors.band(item.band, item.hue);
-            if (band != 0) { fill(canvas, y, band); }
             if (item.has(16)) { fill(canvas, y, colors.open); }
             else if (band == 0 && item.has(32)) { fill(canvas, y, colors.press); }
         }

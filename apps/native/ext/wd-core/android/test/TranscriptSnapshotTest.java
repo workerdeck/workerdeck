@@ -74,6 +74,15 @@ public final class TranscriptSnapshotTest {
         assert prompts.stripBottom(1, 140, 1, 17, 1) == 18;
         assert prompts.stripBottom(1, 123, 0, 17, 1) == 18;
 
+        ByteBuffer prompt = snapshot().putInt(0).putInt(1).putInt(2);
+        int heading = prompt.position();
+        prompt.put(heading + 16, (byte) 1);
+        int body = heading + 24;
+        prompt.put(body + 2, (byte) 1).putShort(body + 18, (short) 58);
+        Line[] row = new Lines(new TranscriptSnapshot(prompt.array())).at(0);
+        Line pinned = row[Line.firstBody(row)];
+        assert pinned.band == 1 && pinned.hue == 58;
+
         ByteBuffer bytes = snapshot().putInt(40).putInt(1).putInt(2);
         bytes.putInt(0xe0000102).putShort((short) 3).putShort((short) 2);
         string(bytes, ">");
