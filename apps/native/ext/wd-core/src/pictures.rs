@@ -49,6 +49,8 @@ struct Loads {
     cache: VecDeque<(String, Entry)>,
     loading: HashMap<String, Vec<oneshot::Sender<()>>>,
     failed: HashMap<String, Instant>,
+    // Loads a transcript waits on (one task each): it joins a GET in flight and takes over if that one is cancelled.
+    landing: HashSet<String>,
 }
 
 impl Loads {
@@ -317,7 +319,8 @@ impl Future for YieldOnce {
     }
 }
 
-// The flush's task can be cancelled with its owner: the batch in flight is given back.
+// Armed from the lookup that asks for a flush until the flush ends: a want that is never delivered, a task cancelled
+// before its first poll or in flight, each gives its batch back and lets the next lookup flush.
 struct Flushing {
     host_id: String,
     batch: Option<Vec<String>>,
@@ -331,8 +334,8 @@ impl Drop for Flushing {
     }
 }
 
-async fn flush(host_id: String) {
-    let mut flushing = Flushing { host_id: host_id.clone(), batch: Some(Vec::new()) };
+async fn flush(mut flushing: Flushing) {
+    let host_id = flushing.host_id.clone();
     YieldOnce(false).await;
     while let Some((epoch, batch)) = with(|s| s.hosts.entry(host_id.clone()).or_default().batch()) {
         flushing.batch = Some(batch.clone());
@@ -344,8 +347,7 @@ async fn flush(host_id: String) {
             let found = s.hosts.entry(host_id.clone()).or_default().answered(epoch, &batch, refs, now);
             let (cached, to_load): (Vec<_>, Vec<_>) =
                 found.into_iter().partition(|found| s.loads.get(&load_id(&host_id, &found.key, &found.picture)).is_some());
-            let to_load: Vec<_> =
-                to_load.into_iter().filter(|found| !s.loads.loading.contains_key(&load_id(&host_id, &found.key, &found.picture))).collect();
+            let to_load: Vec<_> = to_load.into_iter().filter_map(|found| Some((landing(s, &host_id, &found)?, found))).collect();
             (!cached.is_empty(), to_load)
         });
         if failed {
@@ -355,20 +357,37 @@ async fn flush(host_id: String) {
         if cached {
             crate::cast::repaint_host(&host_id);
         }
-        for found in to_load {
-            drop(spawn(land(host_id.clone(), found)));
+        for (landing, found) in to_load {
+            drop(spawn(land(landing, host_id.clone(), found)));
         }
     }
     flushing.batch = None;
 }
 
-async fn land(host_id: String, found: PictureRef) {
+struct Landing {
+    id: String,
+}
+
+impl Drop for Landing {
+    fn drop(&mut self) {
+        with(|s| s.loads.landing.remove(&self.id));
+    }
+}
+
+// The one land task for a picture, unless one waits already. Made under the lock, never dropped under it.
+fn landing(s: &mut State, host_id: &str, found: &PictureRef) -> Option<Landing> {
+    let id = load_id(host_id, &found.key, &found.picture);
+    s.loads.landing.insert(id.clone()).then(|| Landing { id })
+}
+
+async fn land(landing: Landing, host_id: String, found: PictureRef) {
     load(&host_id, &found.key, &found.picture).await;
+    drop(landing);
 }
 
 enum Want {
-    Flush(String),
-    Land(String, PictureRef),
+    Flush(Flushing),
+    Land(Landing, String, PictureRef),
     RepaintAfter(String, Duration),
 }
 
@@ -390,8 +409,8 @@ pub(crate) fn start() {
         drop(spawn(async move {
             while let Some(want) = rx.next().await {
                 match want {
-                    Want::Flush(host_id) => drop(spawn(flush(host_id))),
-                    Want::Land(host_id, found) => drop(spawn(land(host_id, found))),
+                    Want::Flush(flushing) => drop(spawn(flush(flushing))),
+                    Want::Land(landing, host_id, found) => drop(spawn(land(landing, host_id, found))),
                     Want::RepaintAfter(host_id, delay) if delay.is_zero() => crate::cast::repaint_host(&host_id),
                     Want::RepaintAfter(host_id, delay) => drop(spawn(async move {
                         timer(delay).await;
@@ -418,13 +437,16 @@ pub(crate) fn author_picture(host_id: &str, author: &str) -> Option<Bytes> {
         let host = s.hosts.entry(host_id.to_owned()).or_default();
         match host.lookup(author, now) {
             Lookup::Known(None) | Lookup::Waiting | Lookup::Asked { flush: false } => Err(None),
-            Lookup::Asked { flush: true } => Ok(Want::Flush(host_id.to_owned())),
+            Lookup::Asked { flush: true } => Ok(Want::Flush(Flushing { host_id: host_id.to_owned(), batch: Some(Vec::new()) })),
             Lookup::Known(Some(found)) => {
                 let id = load_id(host_id, &found.key, &found.picture);
                 if let Some(entry) = s.loads.get(&id) {
                     return Err(entry.bytes.clone());
                 }
-                if s.loads.loading.contains_key(&id) || s.loads.backing_off(&id, now) { Err(None) } else { Ok(Want::Land(host_id.to_owned(), found)) }
+                if s.loads.backing_off(&id, now) {
+                    return Err(None);
+                }
+                landing(s, host_id, &found).map(|landing| Want::Land(landing, host_id.to_owned(), found)).ok_or(None)
             }
         }
     });
@@ -609,6 +631,28 @@ mod tests {
         assert!(waiter.try_recv().is_err(), "the waiter hears the lead is gone");
         assert!(matches!(with(|s| s.loads.begin(id, now)), Begin::Fetch), "the next load leads");
         drop(Leading { id: Some(id.to_owned()) });
+    }
+
+    #[test]
+    fn a_flush_want_that_never_runs_lets_the_next_lookup_flush() {
+        let now = Instant::now();
+        let host = "never-flushed";
+        assert!(matches!(with(|s| s.hosts.entry(host.into()).or_default().lookup("ada", now)), Lookup::Asked { flush: true }));
+        assert!(matches!(with(|s| s.hosts.entry(host.into()).or_default().lookup("ada", now)), Lookup::Waiting));
+        drop(Want::Flush(Flushing { host_id: host.into(), batch: Some(Vec::new()) }));
+        assert!(matches!(with(|s| s.hosts.entry(host.into()).or_default().lookup("ada", now)), Lookup::Asked { flush: true }));
+    }
+
+    #[test]
+    fn one_land_waits_per_picture_and_its_end_frees_the_slot() {
+        let found = PictureRef { key: "landed".into(), picture: "r1".into() };
+        let first = with(|s| landing(s, "h", &found)).expect("the first land");
+        assert!(with(|s| landing(s, "h", &found)).is_none(), "one waits already");
+        drop(first);
+        assert!(with(|s| landing(s, "h", &found)).is_some_and(|again| {
+            drop(again);
+            true
+        }));
     }
 
     #[test]
