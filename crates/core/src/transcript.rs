@@ -357,6 +357,32 @@ fn is_streaming(id: &str, base: &str) -> bool {
     id == base || (id.len() > base.len() && id.starts_with(base) && id.as_bytes()[base.len()] == b':')
 }
 
+// The web's `liveThoughtIds`: a thought is live while its turn runs and nothing has streamed after it in its own lane
+// (the main turn or one subagent).
+pub fn live_thought_ids(status: Option<SessionStatus>, items: &[Item]) -> Vec<String> {
+    if status != Some(SessionStatus::Running) {
+        return Vec::new();
+    }
+    let mut decided: Vec<Option<&str>> = Vec::new();
+    let mut live = Vec::new();
+    for item in items.iter().rev() {
+        let (thought, parent) = match item {
+            Item::TurnResult { .. } => break,
+            Item::Thinking { id, parent_tool_use_id, .. } if is_streaming(id, STREAMING_THINKING_ID) => (Some(id), parent_tool_use_id),
+            Item::AssistantText { id, parent_tool_use_id, .. } if is_streaming(id, STREAMING_ID) => (None, parent_tool_use_id),
+            _ => continue,
+        };
+        let parent = parent.as_deref();
+        if decided.contains(&parent) {
+            continue;
+        }
+        decided.push(parent);
+        live.extend(thought.map(|id| id.to_string()));
+    }
+    live.reverse();
+    live
+}
+
 fn upsert(items: &mut Vec<Item>, item: Item) {
     let (id, kind) = (item.id(), item.kind());
     if let Some(index) = items.iter().position(|it| it.id() == id && it.kind() == kind) {

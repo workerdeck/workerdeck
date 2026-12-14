@@ -1,0 +1,4 @@
+{"band":"none","bold":false,"columns":4,"face":"self","gutter":"","gutterTone":"dim","inOpen":false,"indent":0,"inks":[[0,5,"hue",250]],"italic":false,"nested":false,"pulsing":false,"role":"heading","runs":[[0,5,2]],"text":"Agent","tone":"dim"}
+{"band":"none","bold":false,"columns":4,"gutter":"!","gutterTone":"yellow","inOpen":false,"indent":0,"italic":false,"mark":"notice","nested":false,"pulsing":false,"runs":[],"text":"Session closed (client)","tone":"dim"}
+{"band":"none","bold":false,"columns":4,"face":"self","gutter":"","gutterTone":"dim","inOpen":false,"indent":0,"inks":[[0,5,"hue",250]],"italic":false,"nested":false,"pulsing":false,"role":"heading","runs":[[0,5,2]],"text":"Agent","tone":"dim"}
+{"band":"none","bold":false,"columns":4,"gutter":"!","gutterTone":"yellow","inOpen":false,"indent":0,"italic":false,"mark":"notice","nested":false,"pulsing":false,"runs":[],"text":"Session closed (client)","tone":"dim"}

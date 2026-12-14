@@ -2,6 +2,7 @@ use crate::cells;
 use crate::expansion::{ExpansionKey, TermPress, TerminalExpansion};
 use crate::markdown::{self, Block as MdBlock, ListItem};
 use crate::rows::{Block, Leaf, Row, RunBlock, TaskBlock, is_peer_send, leaf_needs_blank, task_brief, task_child_items};
+use crate::speakers::{Cast, Opening, Speaker, author_of, row_speech};
 use crate::transcript::{CompactionItem, ImageRef, Item, NoticeLevel, ShellItem, ToolCall, ToolCallStatus};
 use serde_json::Value;
 use std::borrow::Cow;
@@ -927,11 +928,17 @@ pub fn tool_tone(call: &ToolCall) -> Tone {
     }
 }
 
-// What a row cannot say about itself: the thoughts still streaming in their lane (`live_thought_ids`).
+// What a row cannot say about itself: the thoughts still streaming in their lane, and with a cast the speaker lane,
+// which seats every line on the rail and opens the row as the row before it decides.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Scene<'a> {
     pub live_thoughts: &'a [String],
+    pub cast: Option<&'a Cast>,
+    pub opening: Opening,
 }
+
+pub const RAIL_CELLS: usize = 4;
+const RAIL_SHIFT: usize = RAIL_CELLS - 2;
 
 struct Ctx<'a> {
     m: Metrics,
@@ -967,14 +974,161 @@ pub fn plan_with(row: &Row, m: &Metrics, x: &TerminalExpansion, frame_parent_id:
 }
 
 pub fn plan_scene(row: &Row, m: &Metrics, x: &TerminalExpansion, frame_parent_id: Option<&str>, scene: &Scene) -> Vec<TermLine> {
-    let m = &Ctx { m: *m, scene: *scene };
+    let Some(cast) = scene.cast else {
+        return row_lines(row, &Ctx { m: *m, scene: *scene }, x, frame_parent_id);
+    };
+    let m = &Ctx { m: Metrics { width: m.width - RAIL_SHIFT as f64 * m.cell, ..*m }, scene: *scene };
+    let speaker = row_speech(Some(row), cast.you.as_ref()).speaker;
+    let mut lines = match &speaker {
+        Some(speaker) if scene.opening.heading => heading_lines(speaker, cast, scene.opening.face, m),
+        _ => Vec::new(),
+    };
+    let body = lines.len();
+    lines.extend(row_lines(row, m, x, frame_parent_id));
+    if let Some(speaker @ Speaker::Person(_)) = &speaker {
+        let hue = cast.hue(speaker);
+        for line in lines[body..].iter_mut().filter(|line| line.band == Band::User) {
+            line.tail.hue = Some(hue);
+        }
+    }
+    if let Row::Block(block) = row {
+        for call in answered_calls(block) {
+            lines.extend(footer_lines(&call, cast, m));
+        }
+    }
+    for line in &mut lines {
+        let railed = line.indent == 0
+            && line.columns == 2
+            && !line.nested
+            && (line.gutter.is_empty() || line.tail.mark != Mark::None || line.tail.role != Role::Body);
+        if railed {
+            line.columns = RAIL_CELLS;
+        } else {
+            line.indent += RAIL_SHIFT;
+        }
+    }
+    lines
+}
+
+fn row_lines(row: &Row, m: &Ctx, x: &TerminalExpansion, frame_parent_id: Option<&str>) -> Vec<TermLine> {
     match row {
+        Row::Recap { label } if m.scene.cast.is_some() => wrap_body(
+            label,
+            m,
+            &Wrap { gutter: Cow::Borrowed(glyph::RECAP), gutter_tone: Tone::Faint, tone: Tone::Faint, mark: Mark::Fold, ..Wrap::default() },
+        ),
         Row::Recap { label } => {
             wrap_body(&format!("{} {label}", glyph::RECAP), m, &Wrap { tone: Tone::Faint, columns: 0, ..Wrap::default() })
         }
         Row::Brief { id, text } => plan_brief(id, text, m, x, false, false),
         Row::Block(block) => block_lines(block, m, x, false, frame_parent_id),
     }
+}
+
+#[derive(Default)]
+struct Inked {
+    text: String,
+    strong: Vec<(usize, usize, u8)>,
+    inks: Vec<InkRun>,
+}
+
+impl Inked {
+    fn push(&mut self, text: &str, ink: Option<Ink>, strong: bool) {
+        let start = self.text.len();
+        self.text.push_str(text);
+        if strong {
+            self.strong.push((start, text.len(), markdown::STRONG));
+        }
+        if let Some(ink) = ink {
+            self.inks.push(InkRun { start, len: text.len(), ink });
+        }
+    }
+
+    // A name behind its mini face: the face is drawn over the two cells this reserves.
+    fn face(&mut self, name: &str, hue: u16, face: String) {
+        self.push("  ", None, false);
+        self.push(name, Some(Ink::Face { hue, face }), true);
+    }
+}
+
+// A face run keeps its mini face only where its two reserved cells sit before it on the same line; a wrapped
+// remainder is the name in its hue.
+fn inked_body(inked: &Inked, m: &Metrics, o: &Wrap, role: Role) -> Vec<TermLine> {
+    let text = &inked.text;
+    let ranges = cells::wrapped_ranges(text, m.columns(o.columns, o.indent, extra(m, o.nested)));
+    let mut lines = wrap_body(text, m, o);
+    for (line, (s, e)) in lines.iter_mut().zip(ranges) {
+        let clip = |start: usize, len: usize| {
+            let (a, b) = (start.max(s), (start + len).min(e));
+            (b > a).then_some((a, b))
+        };
+        line.tail.role = role;
+        line.attributed =
+            Some(inked.strong.iter().filter_map(|&(start, len, intent)| clip(start, len).map(|(a, b)| (a - s, b - a, intent))).collect());
+        line.tail.inks = inked
+            .inks
+            .iter()
+            .filter_map(|run| {
+                let (a, b) = clip(run.start, run.len)?;
+                let ink = match &run.ink {
+                    Ink::Face { hue, .. } if a != run.start || a < s + 2 || &text[a - 2..a] != "  " => Ink::Hue(*hue),
+                    ink => ink.clone(),
+                };
+                Some(InkRun { start: a - s, len: b - a, ink })
+            })
+            .collect();
+    }
+    lines
+}
+
+fn heading_lines(speaker: &Speaker, cast: &Cast, face: bool, m: &Metrics) -> Vec<TermLine> {
+    let mut text = Inked::default();
+    text.push(&cast.label(speaker), Some(Ink::Hue(cast.hue(speaker))), true);
+    if matches!(speaker, Speaker::Agent { .. }) {
+        text.push(" to", None, false);
+        text.face(&cast.self_name, cast.self_hue, cast.face(&Speaker::Own));
+    }
+    let mut lines = inked_body(&text, m, &Wrap { tone: Tone::Dim, ..Wrap::default() }, Role::Heading);
+    if face && let Some(first) = lines.first_mut() {
+        first.tail.face = cast.face(speaker);
+    }
+    lines
+}
+
+fn answered_calls(block: &Block) -> Vec<std::sync::Arc<ToolCall>> {
+    let calls: Vec<std::sync::Arc<ToolCall>> = match block {
+        Block::Item(leaf) => match &leaf.item {
+            Item::ToolCall(call) => vec![call.clone()],
+            _ => Vec::new(),
+        },
+        Block::Run(leaf) => leaf.run.clone(),
+        Block::Task(leaf) => std::iter::once(leaf.task.clone())
+            .chain(task_child_items(leaf).into_iter().filter_map(|item| match item {
+                Item::ToolCall(call) => Some(call),
+                _ => None,
+            }))
+            .collect(),
+    };
+    calls.into_iter().filter(|call| call.answered_by.is_some()).collect()
+}
+
+// The web's `Granted`: who answered a call's approval, the seal in the rail.
+fn footer_lines(call: &ToolCall, cast: &Cast, m: &Metrics) -> Vec<TermLine> {
+    let Some(answered) = &call.answered_by else {
+        return Vec::new();
+    };
+    let allow = answered.get("behavior").and_then(Value::as_str) == Some("allow");
+    let speaker = Speaker::Person(author_of(answered.get("author")));
+    let tone = if allow { Tone::Green } else { Tone::Red };
+    let mut text = Inked::default();
+    text.push(if allow { "Approved" } else { "Denied" }, None, true);
+    text.push(" by", Some(Ink::Tone(Tone::Dim)), false);
+    text.face(&cast.label(&speaker), cast.hue(&speaker), cast.face(&speaker));
+    let subject = tool_input_preview(&call.input, 60);
+    let subject = if subject.is_empty() { String::new() } else { format!("({subject})") };
+    text.push(&format!(" · {}{subject}", call.name), Some(Ink::Tone(Tone::Faint)), false);
+    let seal = if allow { "✓" } else { glyph::KILL };
+    inked_body(&text, m, &Wrap { gutter: Cow::Borrowed(seal), gutter_tone: tone, tone, ..Wrap::default() }, Role::Footer)
 }
 
 pub fn plan_block(block: &Block, m: &Metrics, x: &TerminalExpansion, in_open: bool, frame: Option<&str>) -> Vec<TermLine> {
@@ -1127,7 +1281,7 @@ fn plan_task(block: &TaskBlock, m: &Ctx, x: &TerminalExpansion, in_open: bool) -
             blank.in_open = true;
             lines.push(blank);
         }
-        lines.extend(plan_leaf(child, m, x, true));
+        lines.extend(plan_leaf(child, &Ctx { m: m.m, scene: Scene { opening: Opening::default(), ..m.scene } }, x, true));
     }
     lines
 }
@@ -1228,6 +1382,17 @@ fn plan_item(item: &Item, m: &Ctx, x: &TerminalExpansion, in_open: bool, frame: 
                         ..Wrap::default()
                     },
                 ));
+            }
+            if let Some(origin) = origin
+                && m.scene.cast.is_some()
+            {
+                let body = unsigned(text, &peer_name(origin));
+                lines.extend(wrap_body(
+                    if body.is_empty() { " " } else { body },
+                    m,
+                    &Wrap { tone: Tone::Fg, nested, in_open, ..Wrap::default() },
+                ));
+                return lines;
             }
             if let Some(origin) = origin {
                 let styled = peer_styled(&peer_name(origin), if text.is_empty() { " " } else { text });
@@ -1672,8 +1837,75 @@ pub fn peer_send_target(call: &ToolCall) -> String {
     "peer".to_owned()
 }
 
+// A leading "Name: " signature repeats what the heading above already says.
+fn unsigned<'a>(text: &'a str, who: &str) -> &'a str {
+    text.strip_prefix(who).and_then(|rest| rest.strip_prefix(": ")).unwrap_or(text)
+}
+
+fn peer_send_session(call: &ToolCall) -> Option<String> {
+    if let Some(result) = &call.result
+        && !result.is_error
+        && let Some(delivered) = peer_delivered_to(&result.text)
+    {
+        return Some(delivered.session_id);
+    }
+    call.input.get("sessionId").and_then(Value::as_str).map(str::to_owned)
+}
+
+// A peer send under the speaker lane: "Self to Target" as its own name line, the message below in plain ink.
+fn plan_peer_send_lane(call: &ToolCall, cast: &Cast, m: &Ctx, x: &TerminalExpansion, in_open: bool, nested: bool) -> Vec<TermLine> {
+    let failed = call_failed(call);
+    let target = Speaker::Agent { name: peer_send_target(call), session_id: peer_send_session(call) };
+    let message = unsigned(peer_send_text(call), &cast.self_name);
+    let source: Vec<&str> = message.split('\n').collect();
+    let delivery = call.result.as_ref().map(|r| peer_one_line(&r.text)).unwrap_or_default();
+    let one_line = peer_one_line(&source.join(" "));
+    let clipped = cells::clipped(&one_line, m.columns(2, 0, extra(m, nested)));
+    let expandable = clipped != one_line || source.len() > 1 || !delivery.is_empty();
+    let key = ExpansionKey::Call(call.id.to_string());
+    let open = expandable && x.is_open(&key);
+    let press = expandable.then_some(TermPress::Toggle(key));
+    let wash = in_open || open;
+    let wrap = |tone: Tone| Wrap { tone, nested, press: press.clone(), in_open: wash, ..Wrap::default() };
+
+    let mut heading = Inked::default();
+    let ink = |ink: Ink| (!failed).then_some(ink);
+    heading.push(&cast.self_name, ink(Ink::Hue(cast.self_hue)), true);
+    heading.push(" to", None, false);
+    if failed {
+        heading.push(" ", None, false);
+        heading.push(&cast.label(&target), None, true);
+    } else {
+        heading.face(&cast.label(&target), cast.hue(&target), cast.face(&target));
+    }
+    let mut lines = inked_body(&heading, m, &wrap(if failed { Tone::Red } else { Tone::Dim }), Role::Heading);
+    if m.scene.opening.face
+        && let Some(first) = lines.first_mut()
+    {
+        first.tail.face = cast.face(&Speaker::Own);
+    }
+    if !open {
+        let mut line = TermLine::plain(if clipped.is_empty() { " ".to_owned() } else { clipped }, Tone::Fg);
+        line.nested = nested;
+        line.press = press;
+        line.in_open = wash;
+        lines.push(line);
+        return lines;
+    }
+    for line in &source {
+        lines.extend(wrap_body(if line.is_empty() { " " } else { line }, m, &wrap(Tone::Fg)));
+    }
+    if !delivery.is_empty() {
+        lines.extend(wrap_body(&delivery, m, &wrap(Tone::Faint)));
+    }
+    lines
+}
+
 fn plan_peer_send(call: &ToolCall, m: &Ctx, x: &TerminalExpansion, in_open: bool, frame: Option<&str>) -> Vec<TermLine> {
     let nested = is_nested(call.parent_tool_use_id.as_deref(), frame);
+    if let Some(cast) = m.scene.cast {
+        return plan_peer_send_lane(call, cast, m, x, in_open, nested);
+    }
     let tone = if call_failed(call) { Tone::Red } else { Tone::Peer };
     let who = peer_send_target(call);
     let source: Vec<&str> = peer_send_text(call).split('\n').collect();

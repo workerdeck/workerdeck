@@ -12,6 +12,7 @@ pub mod row_menu;
 pub mod rows;
 pub mod scrubber;
 pub mod snapshot;
+pub mod speakers;
 pub mod transcript;
 pub mod vm;
 pub mod vt;
