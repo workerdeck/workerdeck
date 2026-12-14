@@ -181,3 +181,4 @@ pub(crate) fn register(components: &Components) {
 }
 
 mod transcript;
+pub(crate) use transcript::image_done;

@@ -56,8 +56,13 @@ enum Cmd {
     Close,
 }
 
+#[cfg(target_os = "android")]
+type ImageRequest = nsh::jni::objects::GlobalRef;
+#[cfg(not(target_os = "android"))]
+type ImageRequest = u64;
+
 pub(crate) struct ImageAsk {
-    pub request: u64,
+    pub request: ImageRequest,
     pub tool_use_id: String,
     pub seq: i64,
     pub part: i64,
@@ -66,7 +71,7 @@ pub(crate) struct ImageAsk {
 
 enum Ui {
     View(SessionView),
-    Image { request: u64, url: String, auth: String, fs_read: Option<String> },
+    Image { request: ImageRequest, url: String, auth: String, fs_read: Option<String> },
     Request { handle: u32, id: u64, method: String, url: String, auth: String, generation: Option<i64> },
 }
 
@@ -349,6 +354,9 @@ pub(crate) fn press(handle: u32, row: u32, line: u32) {
 }
 
 pub(crate) fn image(handle: u32, ask: ImageAsk) {
+    #[cfg(target_os = "android")]
+    let request = ask.request.clone();
+    #[cfg(not(target_os = "android"))]
     let request = ask.request;
     let known = registry().lock().unwrap_or_else(|p| p.into_inner()).get(&handle).is_some_and(|tx| tx.send(Cmd::Image(ask)).is_ok());
     if !known {
@@ -356,10 +364,12 @@ pub(crate) fn image(handle: u32, ask: ImageAsk) {
     }
 }
 
-fn image_done(request: u64, bytes: Option<&[u8]>) {
+fn image_done(request: ImageRequest, bytes: Option<&[u8]>) {
     #[cfg(target_os = "ios")]
     crate::ios::image_done(request, bytes);
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(target_os = "android")]
+    crate::android::image_done(request, bytes);
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
     let _ = (request, bytes);
 }
 
@@ -800,7 +810,7 @@ async fn request(handle: u32, id: u64, method: String, url: String, auth: String
     command(handle, Cmd::Responded(id, status, body));
 }
 
-async fn fetch_image(request: u64, url: String, auth: String, fs_read: Option<String>) {
+async fn fetch_image(request: ImageRequest, url: String, auth: String, fs_read: Option<String>) {
     use base64::Engine;
     let mut ask = HttpRequest::new("GET", url);
     if !auth.is_empty() {

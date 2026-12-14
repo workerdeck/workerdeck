@@ -7,8 +7,8 @@ use nsh::{
     ComponentContext, NativeComponent,
     jni::{
         JNIEnv, NativeMethod,
-        objects::{GlobalRef, JClass, JString, JValue},
-        sys::{jdouble, jint},
+        objects::{GlobalRef, JClass, JObject, JString, JValue},
+        sys::{jdouble, jint, jlong},
     },
 };
 use nsh_core::JsonValue;
@@ -26,6 +26,28 @@ extern "system" fn visible(_: JNIEnv, _: JClass, handle: jint, first: jint, last
 extern "system" fn cells(mut env: JNIEnv, _: JClass, text: JString) -> jint {
     let text: String = env.get_string(&text).map(Into::into).unwrap_or_default();
     wd_native::cells::text_width(&text) as jint
+}
+
+extern "system" fn image(
+    mut env: JNIEnv,
+    _: JClass,
+    handle: jint,
+    callback: JObject,
+    tool: JString,
+    seq: jlong,
+    part: jlong,
+    path: JString,
+) {
+    let Ok(request) = env.new_global_ref(callback) else { return };
+    let (Ok(tool), Ok(path)) = (env.get_string(&tool), env.get_string(&path)) else {
+        image_done(request, None);
+        return;
+    };
+    session::image(handle as u32, session::ImageAsk { request, tool_use_id: tool.into(), seq, part, host_path: path.into() });
+}
+
+pub(crate) fn image_done(request: GlobalRef, bytes: Option<&[u8]>) {
+    Sink(request).send("complete", bytes.unwrap_or_default());
 }
 
 struct Sink(GlobalRef);
@@ -119,6 +141,11 @@ pub(super) fn create(context: ComponentContext) -> Box<dyn NativeComponent> {
     let view = context.with_env(|env| {
         let class = super::load_class(env, &context, "bi.atomic.workerdeck.TranscriptView")?;
         let methods = [
+            NativeMethod {
+                name: "image".into(),
+                sig: "(ILjava/lang/Object;Ljava/lang/String;JJLjava/lang/String;)V".into(),
+                fn_ptr: image as *mut c_void,
+            },
             NativeMethod { name: "cells".into(), sig: "(Ljava/lang/String;)I".into(), fn_ptr: cells as *mut c_void },
             NativeMethod { name: "metrics".into(), sig: "(IDDDD)V".into(), fn_ptr: metrics as *mut c_void },
             NativeMethod { name: "visible".into(), sig: "(III)V".into(), fn_ptr: visible as *mut c_void },

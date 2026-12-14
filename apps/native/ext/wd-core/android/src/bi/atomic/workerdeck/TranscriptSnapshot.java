@@ -72,14 +72,17 @@ final class TranscriptSnapshot {
     static final class Lines {
         final int start;
         final Line[][] rows;
+        final int[] imageHeights;
 
         Lines(TranscriptSnapshot data) {
             start = data.buffer.getInt();
             rows = new Line[data.buffer.getInt()][];
+            imageHeights = new int[rows.length];
             for (int i = 0; i < rows.length; i++) {
                 Line[] row = new Line[data.buffer.getInt()];
                 for (int j = 0; j < row.length; j++) {
                     row[j] = new Line(data);
+                    if (row[j].image != null) { imageHeights[i] = Math.max(imageHeights[i], row[j].image.lines); }
                 }
                 rows[i] = row;
             }
@@ -91,7 +94,7 @@ final class TranscriptSnapshot {
     }
 
     static final class Image {
-        final String tool, placeholder, path;
+        final String tool, placeholder, path, key;
         final long seq, part;
         final int lines;
 
@@ -105,6 +108,7 @@ final class TranscriptSnapshot {
             data.string();
             placeholder = data.string();
             path = data.string();
+            key = path.isEmpty() ? seq + "/" + tool + "/" + part : "host/" + tool + "/" + path;
         }
     }
 

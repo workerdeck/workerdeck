@@ -19,6 +19,7 @@ import bi.atomic.workerdeck.TranscriptSnapshot.Lines;
 
 public final class TranscriptView extends View {
     private static native int cells(String text);
+    static native void image(int handle, Object request, String tool, long seq, long part, String path);
     private static native void metrics(int handle, double cell, double line, double width, double fontSize);
     private static native void visible(int handle, int first, int last);
 
@@ -32,6 +33,7 @@ public final class TranscriptView extends View {
     private final GestureDetector gestures;
     private final OverScroller scroller;
     private Sink sink;
+    private TranscriptImages images;
     private Layout layout;
     private Lines lines;
     private int handle, inset, offset, first = -1, last = -1;
@@ -59,6 +61,7 @@ public final class TranscriptView extends View {
 
     public Object bind(int session) {
         handle = session;
+        images = session == 0 ? null : new TranscriptImages(this, session);
         scroller.forceFinished(true);
         layout = null;
         lines = null;
@@ -198,8 +201,18 @@ public final class TranscriptView extends View {
             Line[] plan = lines.at(row);
             if (plan == null) { continue; }
             int top = contentTop(row) - offset;
-            for (int i = Math.max(0, -top / line); i < plan.length && top + i * line < viewport(); i++) {
+            int start = Math.max(0, -top / line);
+            for (int i = start; i < plan.length && top + i * line < viewport(); i++) {
                 drawLine(canvas, plan[i], top + i * line, row < layout.recap);
+            }
+            int height = lines.imageHeights[row - lines.start];
+            if (height == 0) { continue; }
+            for (int i = Math.max(0, start - height + 1); i < plan.length && top + i * line < viewport(); i++) {
+                Line item = plan[i];
+                if (item.image == null || i + item.image.lines <= start) { continue; }
+                float x = cell * (1 + item.indent + item.columns + (item.has(4) ? 2 : 0));
+                paint.setColor(colors.dim);
+                images.draw(canvas, item.image, x, top + i * line, getWidth() - x - cell, item.image.lines * line, baseline, paint);
             }
         }
         if (nextTick != Long.MAX_VALUE) { main.postDelayed(tick, nextTick); }
@@ -237,7 +250,6 @@ public final class TranscriptView extends View {
         }
         segment(canvas, item, from, item.text.length(), 0, x + column * cell, base);
         paint.setColor(colors.faint);
-        if (item.image != null) { canvas.drawText(item.image.placeholder, x, base, paint); }
         if (item.since != 0) {
             long seconds = (now - item.since) / 1000;
             if (seconds >= 5) {
