@@ -6,6 +6,7 @@ use crate::speakers::{Cast, Opening, Speaker, author_of, row_speech};
 use crate::transcript::{CompactionItem, ImageRef, Item, NoticeLevel, ShellItem, ToolCall, ToolCallStatus};
 use serde_json::Value;
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Metrics {
@@ -1824,17 +1825,18 @@ pub fn peer_delivered_to(text: &str) -> Option<PeerDelivery> {
     None
 }
 
-pub fn peer_send_target(call: &ToolCall) -> String {
-    if let Some(result) = &call.result
-        && !result.is_error
-        && let Some(delivered) = peer_delivered_to(&result.text)
-    {
-        return delivered.name.unwrap_or_else(|| peer_short_id(&delivered.session_id));
-    }
-    if let Some(session_id) = call.input.get("sessionId").and_then(Value::as_str) {
-        return peer_short_id(session_id);
-    }
-    "peer".to_owned()
+// Who a send went to: the receipt's name, else what the transcript named that session (`names`), else its short id.
+pub fn peer_send_target(call: &ToolCall, names: Option<&BTreeMap<String, String>>) -> String {
+    let delivered = call.result.as_ref().filter(|result| !result.is_error).and_then(|result| peer_delivered_to(&result.text));
+    let addressed = call.input.get("sessionId").and_then(Value::as_str);
+    let Some(session_id) = delivered.as_ref().map(|d| d.session_id.as_str()).or(addressed) else {
+        return "peer".to_owned();
+    };
+    delivered
+        .as_ref()
+        .and_then(|d| d.name.clone())
+        .or_else(|| names.and_then(|names| names.get(session_id)).cloned())
+        .unwrap_or_else(|| peer_short_id(session_id))
 }
 
 // A leading "Name: " signature repeats what the heading above already says.
@@ -1855,7 +1857,7 @@ fn peer_send_session(call: &ToolCall) -> Option<String> {
 // A peer send under the speaker lane: "Self to Target" as its own name line, the message below in plain ink.
 fn plan_peer_send_lane(call: &ToolCall, cast: &Cast, m: &Ctx, x: &TerminalExpansion, in_open: bool, nested: bool) -> Vec<TermLine> {
     let failed = call_failed(call);
-    let target = Speaker::Agent { name: peer_send_target(call), session_id: peer_send_session(call) };
+    let target = Speaker::Agent { name: peer_send_target(call, Some(&cast.peer_names)), session_id: peer_send_session(call) };
     let message = unsigned(peer_send_text(call), &cast.self_name);
     let source: Vec<&str> = message.split('\n').collect();
     let delivery = call.result.as_ref().map(|r| peer_one_line(&r.text)).unwrap_or_default();
@@ -1907,7 +1909,7 @@ fn plan_peer_send(call: &ToolCall, m: &Ctx, x: &TerminalExpansion, in_open: bool
         return plan_peer_send_lane(call, cast, m, x, in_open, nested);
     }
     let tone = if call_failed(call) { Tone::Red } else { Tone::Peer };
-    let who = peer_send_target(call);
+    let who = peer_send_target(call, None);
     let source: Vec<&str> = peer_send_text(call).split('\n').collect();
     let delivery = call.result.as_ref().map(|r| peer_one_line(&r.text)).unwrap_or_default();
     let closed = peer_styled(&who, &peer_one_line(peer_send_text(call)));

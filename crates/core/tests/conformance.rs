@@ -230,6 +230,7 @@ fn cast() -> Cast {
         self_hue: 250,
         you: Some(reader()),
         agents: vec![CastAgent { session_id: "listed-session".into(), name: "WD-Review".into(), hue: 32 }],
+        ..Cast::default()
     }
 }
 

@@ -3,7 +3,7 @@ use crate::controller::seq_index::TranscriptSeqIndex;
 use crate::controller::session::{self as connection, SessionConnection, Signal, Undelivered};
 use crate::controller::shell::{ShellAction, ShellSession};
 use crate::controller::transcript::{self as view, Navigation, TranscriptView, Update};
-use crate::speakers::{Cast, CastAgent, author_of};
+use crate::speakers::{Cast, CastAgent, author_of, peer_names_of};
 use crate::vm::face::agent_hue;
 use crate::expansion::TermPress;
 use crate::planner::{Metrics, SubagentStripLine, TermLine, prompt_markdown, subagent_strip_line};
@@ -590,7 +590,7 @@ impl LiveSession {
         let info = self.session_info()?;
         let you = self.attached.as_ref().and_then(|frame| author_of(frame.you.as_ref()));
         let self_name = info.agent.as_ref().map_or_else(|| "Agent".to_owned(), |agent| agent.name.clone());
-        Some(Cast { self_name, self_hue: agent_hue(info), you, agents })
+        Some(Cast { self_name, self_hue: agent_hue(info), you, agents, peer_names: peer_names_of(&self.state.items) })
     }
 
     pub fn set_navigation(&mut self, navigation: Navigation) {

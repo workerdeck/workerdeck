@@ -3,6 +3,7 @@ use crate::rows::{Block, Row, is_peer_send};
 use crate::transcript::Item;
 use crate::vm::face::{name_hue, person_hue};
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 // The speaker rules of `packages/protocol/src/speakers.ts`, checked against its `*.speakers.json` goldens.
 
@@ -132,6 +133,34 @@ pub struct Cast {
     pub self_hue: u16,
     pub you: Option<MessageAuthor>,
     pub agents: Vec<CastAgent>,
+    // Every peer the transcript has named, by session id (`peer_names_of`): a send acknowledged only by id draws the name.
+    pub peer_names: BTreeMap<String, String>,
+}
+
+// The web's `peerNamesOf`: an arriving message names its sender, a send's receipt its recipient, and either answers
+// for the other direction, later ones included.
+pub fn peer_names_of(items: &[Item]) -> BTreeMap<String, String> {
+    let mut names = BTreeMap::new();
+    for item in items {
+        match item {
+            Item::User { origin: Some(origin), .. } => {
+                let text = |key: &str| origin.get(key).and_then(Value::as_str);
+                if let (Some(id), Some(name)) = (text("sessionId"), text("name").filter(|name| !name.is_empty())) {
+                    names.insert(id.to_owned(), name.to_owned());
+                }
+            }
+            Item::ToolCall(call) if is_peer_send(call) => {
+                if let Some(result) = call.result.as_ref().filter(|result| !result.is_error)
+                    && let Some(delivered) = crate::planner::peer_delivered_to(&result.text)
+                    && let Some(name) = delivered.name
+                {
+                    names.insert(delivered.session_id, name);
+                }
+            }
+            _ => {}
+        }
+    }
+    names
 }
 
 impl Cast {
