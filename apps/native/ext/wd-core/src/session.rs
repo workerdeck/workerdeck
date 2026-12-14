@@ -98,7 +98,7 @@ pub(crate) struct ImageAsk {
 enum Ui {
     View(SessionView),
     Image { request: ImageRequest, url: String, auth: String, fs_read: Option<String> },
-    Request { handle: u32, id: u64, method: String, url: String, auth: String, generation: Option<i64> },
+    Request { handle: u32, id: u64, method: String, url: String, auth: String, generation: Option<i64>, body: Option<String> },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
@@ -707,10 +707,10 @@ impl Worker {
                 Effect::WakeAt { at } => {
                     self.wake = Some(tokio::time::Instant::now() + Duration::from_secs_f64((at - now()).max(0.0)));
                 }
-                Effect::Request { id, method, path, scoped, generation } => {
+                Effect::Request { id, method, path, scoped, generation, body } => {
                     let url = format!("{}{}", self.api, session_request_path(&self.session_id, &path, scoped));
                     let auth = self.auth.clone();
-                    let _ = self.ui.unbounded_send(Ui::Request { handle: self.handle, id, method, url, auth, generation });
+                    let _ = self.ui.unbounded_send(Ui::Request { handle: self.handle, id, method, url, auth, generation, body });
                 }
                 Effect::Changed { changed } => self.changed(changed),
                 Effect::OpenSubagent { .. } | Effect::OpenShell { .. } => {}
@@ -760,7 +760,6 @@ impl Worker {
     fn changed(&mut self, changed: Changed) {
         // The own face goes first: a push with the same lines would not redraw the heading that shows it.
         let own_face = changed.chrome && crate::cast::set_own(self.handle, self.core.self_face());
-        let people = changed.reactions && crate::cast::set_people(self.handle, self.core.reaction_pictures());
         if changed.transcript {
             self.push();
         } else if changed.prompt {
@@ -768,7 +767,7 @@ impl Worker {
                 binding.refresh_rail(&self.core);
             }
         }
-        if own_face || people {
+        if own_face {
             self.repaint_faces();
         }
         let mut view = self.view.clone();
@@ -918,7 +917,7 @@ fn replace_existing(list: &mut [SessionView], view: SessionView) -> bool {
     }
 }
 
-async fn request(handle: u32, id: u64, method: String, url: String, auth: String, generation: Option<i64>) {
+async fn request(handle: u32, id: u64, method: String, url: String, auth: String, generation: Option<i64>, body: Option<String>) {
     let get = method == "GET";
     let mut request = HttpRequest::new(method, url);
     if !auth.is_empty() {
@@ -927,7 +926,9 @@ async fn request(handle: u32, id: u64, method: String, url: String, auth: String
     if let Some(generation) = generation {
         request = request.header(GENERATION_HEADER, generation.to_string());
     }
-    if !get {
+    if let Some(body) = body {
+        request = request.header("content-type", "application/json").body(body.into_bytes());
+    } else if !get {
         request = request.body(Vec::new());
     }
     let (status, body) = match fetch(request).await {
@@ -960,8 +961,8 @@ async fn serve(mut rx: UiReceiver<Ui>) {
     while let Some(message) = rx.next().await {
         match message {
             Ui::View(view) => update_view(view),
-            Ui::Request { handle, id, method, url, auth, generation } => {
-                spawn(request(handle, id, method, url, auth, generation));
+            Ui::Request { handle, id, method, url, auth, generation, body } => {
+                spawn(request(handle, id, method, url, auth, generation, body));
             }
             Ui::Image { request, url, auth, fs_read } => {
                 spawn(fetch_image(request, url, auth, fs_read));

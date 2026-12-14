@@ -1341,3 +1341,80 @@ fn marks_plan_a_footer_line_of_glyphs_and_faces_under_their_row() {
     assert!(host.changed().transcript);
     assert_eq!(host.live.view().plan(0).len(), lines);
 }
+
+#[test]
+fn a_new_self_key_over_the_same_marks_names_the_other_person_you() {
+    use wd_native::protocol::{Reaction, ReactionsFrame};
+    use wd_native::rest::Person;
+    use wd_native::vm::reactions::Reactions;
+    let items =
+        [Item::User { id: "u1".into(), text: "hi".into(), parent_tool_use_id: None, attachments: None, origin: None, author: None }];
+    let mut view = TranscriptView::new(METRICS, None);
+    view.update(Update { items: &items, metrics: METRICS, pending_approvals: 0, frame_task: None, hide_thinking: false, now_ms: 0.0 });
+    let mark = |key: &str| Reaction {
+        kind: "user".into(),
+        id: "u1".into(),
+        emoji: "heart".into(),
+        by: Person { key: key.into(), name: key.to_uppercase(), hue: 10.0, picture: None },
+    };
+    let mut reactions = Reactions::default();
+    reactions.apply(&ReactionsFrame { conversation: 1, revision: 1, items: vec![mark("a"), mark("b")] });
+    let footer = |view: &TranscriptView| view.plan(0).last().unwrap().text.clone();
+    assert!(view.set_reactions(&reactions, Some("a")));
+    assert_eq!(footer(&view), "♥  You  B");
+    assert!(view.set_reactions(&reactions, Some("b")));
+    assert_eq!(footer(&view), "♥  A  You");
+}
+
+#[test]
+fn a_menu_toggle_puts_the_reaction_with_the_conversation_and_takes_the_answer() {
+    let mut host = reacting_host(true);
+    assert!(host.live.toggle_reaction(0, "heart"));
+    assert!(!host.live.toggle_reaction(0, "heart"), "the same set is still in flight");
+    assert!(!host.live.toggle_reaction(0, "wave"), "not one of the four");
+    let request = host.live.take_effects().into_iter().find_map(|effect| match effect {
+        Effect::Request { id, method: "PUT", path, scoped: true, generation, body: Some(body) } => Some((id, path, generation, body)),
+        _ => None,
+    });
+    let (id, path, generation, body) = request.expect("a PUT");
+    assert_eq!((path.as_str(), generation), ("/reactions", Some(2)));
+    let body: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(body, json!({"kind": "user", "id": "u1", "emoji": "heart", "present": true, "expectedSelfKey": "me"}));
+    host.live.responded(id, 200, &reactions_frame(3, &["me"]).to_string());
+    host.drain();
+    assert!(host.changed().transcript);
+    assert_eq!(hearts(&host), 1);
+    assert!(host.live.toggle_reaction(0, "heart"), "answered, so it may be set again");
+    let body = host.live.take_effects().into_iter().find_map(|effect| match effect {
+        Effect::Request { body: Some(body), .. } => Some(body),
+        _ => None,
+    });
+    assert!(body.unwrap().contains("\"present\":false"), "mine now, so the toggle takes it back");
+}
+
+#[test]
+fn a_refused_or_late_answer_changes_nothing_and_no_set_goes_out_without_the_capability() {
+    let mut host = reacting_host(true);
+    host.frame(reactions_frame(4, &["dan"]), 2.0);
+    host.changed();
+    assert!(host.live.toggle_reaction(0, "heart"));
+    let id = host.live.take_effects().into_iter().find_map(|effect| match effect {
+        Effect::Request { id, body: Some(_), .. } => Some(id),
+        _ => None,
+    });
+    host.live.responded(id.unwrap(), 200, &reactions_frame(4, &[]).to_string());
+    host.drain();
+    assert_eq!(hearts(&host), 1, "an answer at the shown revision is older than the room's frame");
+    assert!(host.live.toggle_reaction(0, "heart"));
+    let id = host.live.take_effects().into_iter().find_map(|effect| match effect {
+        Effect::Request { id, body: Some(_), .. } => Some(id),
+        _ => None,
+    });
+    host.live.responded(id.unwrap(), 409, "{}");
+    host.drain();
+    assert_eq!(hearts(&host), 1);
+
+    let mut host = reacting_host(false);
+    assert!(!host.live.toggle_reaction(0, "heart"));
+    assert!(host.live.take_effects().iter().all(|effect| !matches!(effect, Effect::Request { .. })));
+}

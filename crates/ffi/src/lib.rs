@@ -103,12 +103,6 @@ pub struct Changed {
     pub reactions: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ReactionPicture {
-    pub key: String,
-    pub picture: String,
-}
-
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum Effect {
     Open { after_seq: i64 },
@@ -116,7 +110,8 @@ pub enum Effect {
     Close,
     WakeAt { at: f64 },
     // `generation`, when set, goes out as `generation_header()`.
-    Request { id: u64, method: String, path: String, scoped: bool, generation: Option<i64> },
+    // `body`, when set, is JSON.
+    Request { id: u64, method: String, path: String, scoped: bool, generation: Option<i64>, body: Option<String> },
     OpenSubagent { task_id: String },
     OpenShell { shell_id: String },
     Changed { changed: Changed },
@@ -129,8 +124,8 @@ impl From<live::Effect> for Effect {
             live::Effect::Send { id, text } => Effect::Send { id, text },
             live::Effect::Close => Effect::Close,
             live::Effect::WakeAt(at) => Effect::WakeAt { at },
-            live::Effect::Request { id, method, path, scoped, generation } => {
-                Effect::Request { id, method: method.to_owned(), path, scoped, generation }
+            live::Effect::Request { id, method, path, scoped, generation, body } => {
+                Effect::Request { id, method: method.to_owned(), path, scoped, generation, body }
             }
             live::Effect::OpenSubagent { task_id } => Effect::OpenSubagent { task_id },
             live::Effect::OpenShell { shell_id } => Effect::OpenShell { shell_id },
@@ -565,14 +560,16 @@ impl Session {
         self.live().picture_version()
     }
 
+    // A menu's emoji on a row (see `LiveSession::toggle_reaction`); nothing when it cannot be set.
+    pub fn toggle_reaction(&self, row: u32, emoji: String) -> Vec<Effect> {
+        self.act(|live| {
+            live.toggle_reaction(row as usize, &emoji);
+        })
+    }
+
     // Whether this client may react on the conversation on screen.
     pub fn reactions_allowed(&self) -> bool {
         self.live().reactions_allowed()
-    }
-
-    // The people a reactions footer names (`person-key:<key>`) who have a picture, at its revision.
-    pub fn reaction_pictures(&self) -> Vec<ReactionPicture> {
-        self.live().reaction_pictures().into_iter().map(|(key, picture)| ReactionPicture { key, picture }).collect()
     }
 
     pub fn set_focused(&self, focused: bool, now: f64) -> Vec<Effect> {

@@ -7,10 +7,10 @@ use crate::speakers::{Cast, CastAgent, author_of, peer_names_of};
 use crate::vm::face::agent_hue;
 use crate::expansion::TermPress;
 use crate::planner::{Metrics, SubagentStripLine, TermLine, prompt_markdown, subagent_strip_line};
-use crate::protocol::{AttachedFrame, Body, Event};
+use crate::protocol::{AttachedFrame, Body, Event, ReactionsFrame};
 use crate::rest::{ModelOption, PermissionMode, SessionInfo, ShellInfo, encode_component, shell_record, tool_result_text};
 use crate::row_menu::{RowMenu, row_menu};
-use crate::vm::reactions::{ReactionGroup, ReactionTarget, Reactions, reaction_groups, row_targets};
+use crate::vm::reactions::{REACTION_EMOJI, ReactionGroup, ReactionTarget, Reactions, reaction_groups, row_targets};
 use crate::rows::{subagent_items, subagent_task, tool_call_item_index};
 use crate::scrubber::{Cluster, Peek};
 use crate::transcript::{
@@ -66,7 +66,8 @@ pub enum Effect {
     WakeAt(f64),
     // A REST call the platform answers with `responded`; `path` is under the session's own (`/sessions/:id`) when
     // `scoped`, else under the API base. `generation` rides as the conversation header on a mutating call.
-    Request { id: u64, method: &'static str, path: String, scoped: bool, generation: Option<i64> },
+    // `body`, when set, is JSON.
+    Request { id: u64, method: &'static str, path: String, scoped: bool, generation: Option<i64>, body: Option<String> },
     OpenSubagent { task_id: String },
     OpenShell { shell_id: String },
     Changed(Changed),
@@ -79,6 +80,8 @@ enum Pending {
     Verify(String),
     Kill(String),
     Catalog(String),
+    // The key of the (target, emoji) a set is in flight for, its body, and the conversation it was written for.
+    React(String, String, i64),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -662,7 +665,8 @@ impl LiveSession {
 
     fn request(&mut self, pending: Pending) {
         let mut scoped = true;
-        let generation = matches!(pending, Pending::Kill(_)).then(|| self.conversation()).flatten();
+        let mut generation = matches!(pending, Pending::Kill(_)).then(|| self.conversation()).flatten();
+        let mut body = None;
         let (method, path) = match &pending {
             Pending::Result(call_id) => {
                 let Some(seq) = self.result_seq(call_id) else {
@@ -677,10 +681,15 @@ impl LiveSession {
                 scoped = false;
                 ("GET", "/profiles".to_owned())
             }
+            Pending::React(_, json, conversation) => {
+                generation = Some(*conversation);
+                body = Some(json.clone());
+                ("PUT", "/reactions".to_owned())
+            }
         };
         self.next_request += 1;
         self.requests.insert(self.next_request, pending);
-        self.effects.push(Effect::Request { id: self.next_request, method, path, scoped, generation });
+        self.effects.push(Effect::Request { id: self.next_request, method, path, scoped, generation, body });
     }
 
     // A 404 on a shell means the gateway no longer knows it; any other failure leaves the row as it was, and a
@@ -708,6 +717,16 @@ impl LiveSession {
             Pending::Catalog(profile) if ok => self.catalog = profile_models(body, &profile),
             Pending::Catalog(_) if status == 404 => {}
             Pending::Catalog(_) => self.catalog_requested = false,
+            Pending::React(..) => {
+                let answer = if ok { serde_json::from_str::<ReactionsFrame>(body).ok() } else { None };
+                if let Some(frame) = answer
+                    && self.conn.can_react()
+                    && Some(frame.conversation) == self.conn.conversation()
+                    && self.reactions.apply_answer(&frame)
+                {
+                    self.reactions_moved();
+                }
+            }
         }
     }
 
@@ -778,13 +797,32 @@ impl LiveSession {
         }).collect()
     }
 
-    pub fn picture_version(&self) -> Option<i64> {
-        self.room.picture_version()
+    // Adds or takes back this client's `emoji` on `target` (a row's last target is where a new one lands). False when
+    // it cannot: reacting is not allowed here, the emoji is not one of the four, or the same set is still in flight.
+    // A refusal (409 after an identity change, 429) changes nothing; the room's next frame says what is true.
+    pub fn set_reaction(&mut self, target: &ReactionTarget, emoji: &str, present: bool) -> bool {
+        let (Some(self_key), Some(conversation)) = (self.conn.presence_key(), self.conn.conversation()) else { return false };
+        if !self.conn.can_react() || !REACTION_EMOJI.contains(&emoji) {
+            return false;
+        }
+        let key = format!("{}\u{0}{}\u{0}{emoji}", target.kind, target.id);
+        if self.requests.values().any(|pending| matches!(pending, Pending::React(k, ..) if *k == key)) {
+            return false;
+        }
+        let json = serde_json::json!({"kind": target.kind, "id": target.id, "emoji": emoji, "present": present, "expectedSelfKey": self_key});
+        self.request(Pending::React(key, json.to_string(), conversation));
+        true
     }
 
-    // The pictures of the people the footers draw (`person-key:<key>`), as (key, revision), for the host's loads.
-    pub fn reaction_pictures(&self) -> Vec<(String, String)> {
-        self.reactions.people().into_iter().filter_map(|p| Some((p.key.clone(), p.picture.clone()?))).collect()
+    // A menu's emoji on a row: takes this client's mark back where the row's last target has it, else adds it there.
+    pub fn toggle_reaction(&mut self, row: usize, emoji: &str) -> bool {
+        let Some((target, groups)) = self.row_reactions(row).pop() else { return false };
+        let mine = groups.iter().any(|group| group.emoji == emoji && group.mine);
+        self.set_reaction(&target, emoji, !mine)
+    }
+
+    pub fn picture_version(&self) -> Option<i64> {
+        self.room.picture_version()
     }
 
     pub fn set_focused(&mut self, focused: bool, now: f64) {

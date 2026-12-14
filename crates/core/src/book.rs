@@ -27,7 +27,7 @@ impl<'a> Lane<'a> {
 
 // The part of a scene that changes a row's lines without changing the row: how it opens, whether its thought is live
 // and the reactions under it.
-type Mood = (Opening, bool, Vec<ReactionGroup>);
+type Mood = (Opening, bool, Vec<ReactionGroup>, Option<String>);
 
 fn mood(row: &Row, scene: &Scene) -> Mood {
     let live = |item: &Item| matches!(item, Item::Thinking { id, .. } if scene.live_thoughts.iter().any(|live| **live == **id));
@@ -37,7 +37,10 @@ fn mood(row: &Row, scene: &Scene) -> Mood {
             Row::Block(Block::Task(task)) => task.children.iter().any(|child| matches!(child, Leaf::Item(leaf) if live(&leaf.item))),
             _ => false,
         };
-    (scene.opening, thinks, row_groups(row, scene.marks))
+    let groups = row_groups(row, scene.marks);
+    // Which of the people is You: a new self key over the same groups names them again.
+    let reader = if groups.is_empty() { None } else { scene.marks.and_then(|marks| marks.self_key).map(str::to_owned) };
+    (scene.opening, thinks, groups, reader)
 }
 
 struct Entry {

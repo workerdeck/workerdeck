@@ -95,7 +95,18 @@ impl Reactions {
     // True when what shows changed. An equal revision is taken: the gateway republishes more marks at the same one as
     // their targets become known.
     pub fn apply(&mut self, frame: &ReactionsFrame) -> bool {
-        if self.conversation == Some(frame.conversation) && frame.revision < self.revision {
+        self.apply_at(frame, false)
+    }
+
+    // A set's answer is a snapshot taken when the set landed: one at the revision already shown may be older than it.
+    pub fn apply_answer(&mut self, frame: &ReactionsFrame) -> bool {
+        self.apply_at(frame, true)
+    }
+
+    fn apply_at(&mut self, frame: &ReactionsFrame, answer: bool) -> bool {
+        if self.conversation == Some(frame.conversation)
+            && (frame.revision < self.revision || (answer && frame.revision == self.revision))
+        {
             return false;
         }
         let mut index: HashMap<(String, String), Vec<Reaction>> = HashMap::new();
@@ -119,14 +130,6 @@ impl Reactions {
 
     pub fn is_empty(&self) -> bool {
         self.index.is_empty()
-    }
-
-    // Every person with a mark, once each, by key.
-    pub fn people(&self) -> Vec<&Person> {
-        let mut people: Vec<&Person> = self.index.values().flatten().map(|mark| &mark.by).collect();
-        people.sort_by(|a, b| a.key.cmp(&b.key));
-        people.dedup_by(|a, b| a.key == b.key);
-        people
     }
 }
 
@@ -192,6 +195,7 @@ mod tests {
         assert_eq!(reactions.marks(&target).len(), 1);
         assert!(!reactions.apply(&frame(2, vec![])), "an older revision is late");
         assert!(!reactions.apply(&frame(3, vec![mark("user", "u", "heart", "ada")])), "the same marks again show nothing new");
+        assert!(!reactions.apply_answer(&frame(3, vec![])), "an answer at the shown revision is no news");
         assert!(reactions.apply(&frame(4, vec![])));
         assert!(reactions.marks(&target).is_empty());
         assert!(!reactions.apply(&ReactionsFrame { conversation: 3, revision: 1, items: vec![] }), "nothing shows either way");

@@ -17,8 +17,6 @@ struct Faces {
     host_id: String,
     own: Option<FaceSpec>,
     peers: Vec<CastPeer>,
-    // A reactions footer's people with a picture, by presence key: their revision.
-    people: HashMap<String, String>,
     generation: u64,
 }
 
@@ -51,28 +49,12 @@ pub(crate) fn face_spec(handle: u32, key: &str) -> Option<FaceSpec> {
 // repaint.
 #[cfg_attr(not(any(target_os = "ios", target_os = "android")), allow(dead_code))]
 pub(crate) fn face_picture(handle: u32, key: &str) -> Option<Arc<Vec<u8>>> {
-    if let Some(person) = key.strip_prefix("person-key:") {
-        let (host_id, picture) =
-            with(|table| table.get(&handle).and_then(|faces| Some((faces.host_id.clone(), faces.people.get(person)?.clone()))))?;
-        return crate::pictures::person_picture(&host_id, person, &picture);
+    let host_id = || with(|table| table.get(&handle).map(|faces| faces.host_id.clone()));
+    if let Some(person) = key.strip_prefix("person-key:").filter(|person| !person.is_empty()) {
+        return crate::pictures::person_picture(&host_id()?, person);
     }
     let author = key.strip_prefix("person:").filter(|author| !author.is_empty())?;
-    let host_id = with(|table| table.get(&handle).map(|faces| faces.host_id.clone()))?;
-    crate::pictures::author_picture(&host_id, author)
-}
-
-// The pictures of the people the reactions footers name: true when one moved, so the faces draw again.
-pub(crate) fn set_people(handle: u32, people: Vec<wdffi::ReactionPicture>) -> bool {
-    let people: HashMap<String, String> = people.into_iter().map(|p| (p.key, p.picture)).collect();
-    with(|table| {
-        let Some(faces) = table.get_mut(&handle) else { return false };
-        if faces.people == people {
-            return false;
-        }
-        faces.people = people;
-        faces.generation += 1;
-        true
-    })
+    crate::pictures::author_picture(&host_id()?, author)
 }
 
 // A person's picture on `host_id` changed: every open session there draws its faces again.
@@ -262,11 +244,6 @@ mod tests {
         assert!(ops.starts_with("face ") && ops.lines().any(|l| l.starts_with("path ") || l.starts_with("rect ")), "{ops}");
         set_own(handle, None);
         assert_eq!(super::generation(handle), generation + 1);
-        assert!(face_picture(handle, "person-key:dan").is_none(), "no picture named for dan");
-        let generation_before = super::generation(handle);
-        assert!(set_people(handle, vec![wdffi::ReactionPicture { key: "dan".into(), picture: "r1".into() }]));
-        assert!(!set_people(handle, vec![wdffi::ReactionPicture { key: "dan".into(), picture: "r1".into() }]));
-        assert_eq!(super::generation(handle), generation_before + 1);
         forget(handle);
         assert_eq!(super::generation(handle), 0);
     }

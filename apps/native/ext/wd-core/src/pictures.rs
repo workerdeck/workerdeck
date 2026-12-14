@@ -286,20 +286,27 @@ async fn load(host_id: &str, key: &str, picture: &str) -> Option<Bytes> {
     }
 }
 
+// A lookup names an author by their `authorKey` and a person by their presence key behind `KEYED` (no author key
+// starts with it), so both share one table, one batch and one `pictureVersion` reset.
+const KEYED: char = '#';
+
 fn parse_refs(body: &Value) -> HashMap<String, PictureRef> {
-    let Some(authors) = body.get("authors").and_then(Value::as_object) else { return HashMap::new() };
-    authors
-        .iter()
-        .filter_map(|(author, value)| {
+    let side = |name: &str, keyed: bool| {
+        let entries = body.get(name).and_then(Value::as_object).into_iter().flatten();
+        entries.filter_map(move |(id, value)| {
             let text = |name: &str| value.get(name).and_then(Value::as_str).filter(|text| !text.is_empty()).map(str::to_owned);
-            Some((author.clone(), PictureRef { key: text("key")?, picture: text("picture")? }))
+            let id = if keyed { format!("{KEYED}{id}") } else { id.clone() };
+            Some((id, PictureRef { key: text("key")?, picture: text("picture")? }))
         })
-        .collect()
+    };
+    side("authors", false).chain(side("keys", true)).collect()
 }
 
-async fn ask_refs(host_id: &str, authors: &[String]) -> Option<HashMap<String, PictureRef>> {
+async fn ask_refs(host_id: &str, batch: &[String]) -> Option<HashMap<String, PictureRef>> {
     let record = gateway(host_id)?;
-    let body = json!({ "authors": authors, "keys": [] }).to_string().into_bytes();
+    let (keys, authors): (Vec<&String>, Vec<&String>) = batch.iter().partition(|id| id.starts_with(KEYED));
+    let keys: Vec<&str> = keys.iter().map(|id| &id[KEYED.len_utf8()..]).collect();
+    let body = json!({ "authors": authors, "keys": keys }).to_string().into_bytes();
     let ask = HttpRequest::new("POST", format!("{}/people/pictures", record.api())).header("content-type", "application/json").body(body);
     let response = fetch(authorized(&record, ask)).await.ok().filter(|response| response.ok())?;
     Some(parse_refs(&serde_json::from_slice(&response.body).ok()?))
@@ -444,10 +451,10 @@ pub(crate) fn author_picture(host_id: &str, author: &str) -> Option<Bytes> {
     answer(want)
 }
 
-// The picture of the person `key` at revision `picture` (a reactions footer's `person-key:<key>`), the same way.
-pub(crate) fn person_picture(host_id: &str, key: &str, picture: &str) -> Option<Bytes> {
-    let found = PictureRef { key: key.to_owned(), picture: picture.to_owned() };
-    answer(with(|s| held_or_land(s, host_id, found, Instant::now())))
+// The picture of the person with presence key `key` (a reactions footer's `person-key:<key>`), the same way: looked up
+// by key, so a `pictureVersion` move asks again even when no reactions frame follows.
+pub(crate) fn person_picture(host_id: &str, key: &str) -> Option<Bytes> {
+    author_picture(host_id, &format!("{KEYED}{key}"))
 }
 
 fn held_or_land(s: &mut State, host_id: &str, found: PictureRef, now: Instant) -> Result<Want, Option<Bytes>> {
@@ -671,5 +678,26 @@ mod tests {
     fn the_lookup_answer_reads_each_author_with_a_picture() {
         let body = json!({ "authors": { "ada": { "key": "ada", "picture": "r1" }, "bo": { "key": "bo" } }, "keys": {} });
         assert_eq!(parse_refs(&body), HashMap::from([("ada".to_owned(), PictureRef { key: "ada".into(), picture: "r1".into() })]));
+        let body = json!({ "authors": {}, "keys": { "k1": { "key": "k1", "picture": "r2" } } });
+        assert_eq!(parse_refs(&body), HashMap::from([("#k1".to_owned(), PictureRef { key: "k1".into(), picture: "r2".into() })]));
+    }
+
+    // A reaction's person is looked up by presence key: the same marks across a `pictureVersion` move ask again, a
+    // person without a picture before included, so no reactions frame has to follow an upload.
+    #[test]
+    fn a_keyed_person_is_asked_again_when_the_picture_version_moves() {
+        let now = Instant::now();
+        let mut host = Host::default();
+        assert!(!host.version(Some(1)));
+        let _ = host.lookup("#k1", now);
+        let (epoch, batch) = host.batch().unwrap();
+        assert_eq!(batch, ["#k1"]);
+        let _ = host.answered(epoch, &batch, Some(HashMap::new()), now);
+        assert!(matches!(host.lookup("#k1", now), Lookup::Known(None)), "no picture yet");
+        assert!(host.version(Some(2)));
+        assert!(matches!(host.lookup("#k1", now), Lookup::Asked { .. }), "an upload is looked up again");
+        let (epoch, batch) = host.batch().unwrap();
+        let _ = host.answered(epoch, &batch, Some(HashMap::from([("#k1".to_owned(), found("k1"))])), now);
+        assert!(matches!(host.lookup("#k1", now), Lookup::Known(Some(_))));
     }
 }
