@@ -10,7 +10,7 @@ final class TranscriptSnapshot {
 
     TranscriptSnapshot(byte[] bytes) {
         buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
-        if (u8() != 4) {
+        if (u8() != 5) {
             throw new IllegalArgumentException("Unsupported transcript snapshot");
         }
     }
@@ -144,6 +144,19 @@ final class TranscriptSnapshot {
             }
             since = has(128) ? (long) data.buffer.getDouble() : 0;
             image = has(64) ? new Image(data) : null;
+            skipSpeakerTail(data);
+        }
+
+        private static void skipSpeakerTail(TranscriptSnapshot data) {
+            data.buffer.getInt();
+            data.string();
+            int inks = data.u16();
+            for (int i = 0; i < inks; i++) {
+                data.buffer.getLong();
+                int kind = data.u8();
+                data.u16();
+                if (kind == 3) { data.string(); }
+            }
         }
 
         boolean has(int mask) { return (flags & mask) != 0; }
