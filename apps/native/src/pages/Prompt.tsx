@@ -1,21 +1,136 @@
-import { Scroll, signal, View } from 'nsh'
-import { Answers, Session as Core, type Prompt, type Question, type Selection } from 'wd-core'
-import { TermBlank, TermChip, TermInput, TermRow, TermRule, TermText } from '../ui'
+import { Scroll, signal, Text, View } from 'nsh'
+import { Answers, Session as Core, type AgentCreate, type AgentUpdate, type Prompt, type Question, type Selection } from 'wd-core'
+import { term, TermBlank, TermChip, TermInput, TermRow, TermRule, TermText } from '../ui'
+import { ticker } from './LiveBar'
 
 const EMPTY: Selection = { labels: [], other: '', otherActive: false }
 
-function Header(props: { prompt: Prompt }) {
+function askedAgo(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1000))
+  if (seconds < 60) {
+    return `${seconds}s`
+  }
+  return seconds < 3600 ? `${Math.floor(seconds / 60)}m` : `${Math.floor(seconds / 3600)}h`
+}
+
+// A plain permission reads as master's approval card: "Approval needed · asked Ns ago" over `Name(subject)`.
+function carded(prompt: Prompt) {
+  return prompt.kind === 'permission' && !prompt.proposal && prompt.planLines.length === 0 && prompt.shellLines.length === 0
+}
+
+function Waiting(props: { prompt: Prompt }) {
+  return (
+    <If when={props.prompt.waiting > 1}>
+      <TermText tone="faint">{`+${props.prompt.waiting - 1} waiting`}</TermText>
+    </If>
+  )
+}
+
+function CardTitle(props: { prompt: Prompt }) {
+  const now = ticker(() => props.prompt.askedAt != null)
   return (
     <View>
       <View class="flex-row items-baseline gap-2">
-        <TermText tone="blue" bold class="flex-1">
-          {props.prompt.heading}
-        </TermText>
-        <If when={props.prompt.waiting > 1}>
-          <TermText tone="faint">{`+${props.prompt.waiting - 1} waiting`}</TermText>
-        </If>
+        <Text class={`${term} flex-1`}>
+          <Text class={`${term} font-semibold text-term-yellow`}>Approval needed</Text>
+          <If when={props.prompt.askedAt}>
+            {(at) => <Text class={`${term} text-term-dim`}>{` · asked ${askedAgo(now() - at())} ago`}</Text>}
+          </If>
+        </Text>
+        <Waiting prompt={props.prompt} />
       </View>
-      <If when={props.prompt.subject}>{(subject) => <TermText tone="dim">{subject()}</TermText>}</If>
+      <Text class={term}>
+        <Text class={`${term} text-term-dim`}>{`${props.prompt.toolName}(`}</Text>
+        <Text class={`${term} font-semibold text-term-fg`}>{props.prompt.subject ?? props.prompt.heading}</Text>
+        <Text class={`${term} text-term-dim`}>)</Text>
+      </Text>
+    </View>
+  )
+}
+
+function Header(props: { prompt: Prompt }) {
+  return (
+    <If when={!carded(props.prompt)} else={<CardTitle prompt={props.prompt} />}>
+      <View>
+        <View class="flex-row items-baseline gap-2">
+          <TermText tone="blue" bold class="flex-1">
+            {props.prompt.heading}
+          </TermText>
+          <Waiting prompt={props.prompt} />
+        </View>
+        <If when={props.prompt.subject}>{(subject) => <TermText tone="dim">{subject()}</TermText>}</If>
+      </View>
+    </If>
+  )
+}
+
+function Labeled(props: { label: string; tone?: 'yellow'; children: string }) {
+  return (
+    <Text class={term}>
+      <Text class={`${term} text-term-faint`}>{`${props.label} `}</Text>
+      <Text class={`${term} ${props.tone === 'yellow' ? 'text-term-yellow' : 'text-term-fg'}`}>{props.children}</Text>
+    </Text>
+  )
+}
+
+// A lead's proposed member, as master's `TerminalAgentCreatePrompt`: where it runs, how freely, and its first prompt.
+function AgentCreateBody(props: { agent: AgentCreate }) {
+  const expanded = signal(false)
+  const long = () => props.agent.lines.length > props.agent.previewLines
+  const shown = () => (long() && !expanded() ? props.agent.lines.slice(0, props.agent.previewLines) : props.agent.lines)
+  return (
+    <View>
+      <Labeled label="runs on">{props.agent.runtime}</Labeled>
+      <If when={props.agent.permissions}>
+        {(mode) => (
+          <Labeled label="permissions" tone={props.agent.unsupervised ? 'yellow' : undefined}>
+            {props.agent.unsupervised ? `⚠ ${mode()}: never asks you before it acts` : mode()}
+          </Labeled>
+        )}
+      </If>
+      <Labeled label="in">{props.agent.cwd}</Labeled>
+      <If when={props.agent.temporary}>
+        <TermText tone="magenta">temporary: reports back with agent_done, then retires</TermText>
+      </If>
+      <TermBlank />
+      <TermText tone="faint">first prompt</TermText>
+      <TermText bold class="ps-[14px]">
+        {shown().join('\n')}
+      </TermText>
+      <If when={long()}>
+        <TermRow
+          index={-1}
+          label={expanded() ? 'show less' : `… +${props.agent.lines.length - props.agent.previewLines} lines, show all`}
+          tone="faint"
+          onPress={() => expanded.set(!expanded())}
+          testID="prompt-expand"
+        />
+      </If>
+      <TermRule />
+    </View>
+  )
+}
+
+// A lead's settings change, as master's `TerminalAgentUpdatePrompt`: each setting before and after.
+function AgentUpdateBody(props: { update: AgentUpdate }) {
+  return (
+    <View>
+      <Each of={props.update.changes} key={(change) => change.label}>
+        {(change) => (
+          <Text class={term}>
+            <Text class={`${term} text-term-faint`}>{`${change().label} `}</Text>
+            <Text class={`${term} text-term-dim`}>{change().before}</Text>
+            <Text class={`${term} text-term-faint`}>{' → '}</Text>
+            <Text class={`${term} ${change().unsupervised ? 'text-term-yellow' : 'text-term-fg'}`}>
+              {change().unsupervised ? `⚠ ${change().after}: never asks you before it acts` : change().after}
+            </Text>
+          </Text>
+        )}
+      </Each>
+      <If when={props.update.also.length > 0}>
+        <TermText tone="faint">{`also ${props.update.also.join(', ')}`}</TermText>
+      </If>
+      <TermRule />
     </View>
   )
 }
@@ -86,6 +201,8 @@ function Decision(props: { handle: number; prompt: Prompt }) {
           </>
         )}
       </If>
+      <If when={props.prompt.agentCreate}>{(agent) => <AgentCreateBody agent={agent()} />}</If>
+      <If when={props.prompt.agentUpdate}>{(update) => <AgentUpdateBody update={update()} />}</If>
       <If when={props.prompt.decisionReason}>{(text) => <TermText tone="faint">{text()}</TermText>}</If>
       <If when={props.prompt.question}>{(text) => <TermText>{text()}</TermText>}</If>
       <Each of={props.prompt.choices} key="index">
@@ -257,17 +374,14 @@ function Questions(props: { handle: number; prompt: Prompt }) {
 // own terminal style.
 export function PromptCard(props: { handle: number; prompt: Prompt }) {
   return (
-    <Scroll
-      class="max-h-[60%] shrink-0 border-t border-border bg-background"
-      contentClass="px-3 py-2"
-      keyboardShouldPersistTaps="handled"
-      testID="prompt"
-    >
-      <Header prompt={props.prompt} />
-      <TermBlank />
-      <If when={props.prompt.kind === 'question'} else={<Decision handle={props.handle} prompt={props.prompt} />}>
-        <Questions handle={props.handle} prompt={props.prompt} />
-      </If>
+    <Scroll class="max-h-[60%] shrink-0 bg-background" keyboardShouldPersistTaps="handled" testID="prompt">
+      <View class="border-y border-term-yellow bg-term-yellow/10 px-3 py-2">
+        <Header prompt={props.prompt} />
+        <TermBlank />
+        <If when={props.prompt.kind === 'question'} else={<Decision handle={props.handle} prompt={props.prompt} />}>
+          <Questions handle={props.handle} prompt={props.prompt} />
+        </If>
+      </View>
     </Scroll>
   )
 }

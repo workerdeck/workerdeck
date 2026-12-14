@@ -5,7 +5,7 @@ import { focusRing, wash } from './motion'
 // The transcript's terminal vocabulary for TSX drawn next to it (a docked prompt): the renderer's monospace size and
 // line, its tones, numbered rows for taps where the terminal takes keys.
 
-export type TermTone = 'fg' | 'dim' | 'faint' | 'bright' | 'blue' | 'green' | 'red' | 'yellow'
+export type TermTone = 'fg' | 'dim' | 'faint' | 'bright' | 'blue' | 'green' | 'red' | 'yellow' | 'magenta'
 
 const INK: Record<TermTone, string> = {
   fg: 'text-term-fg',
@@ -16,6 +16,7 @@ const INK: Record<TermTone, string> = {
   green: 'text-term-green',
   red: 'text-term-red',
   yellow: 'text-term-yellow',
+  magenta: 'text-term-magenta',
 }
 
 // Five cells: the gutter a numbered row's `❯ 1.` sits in.
