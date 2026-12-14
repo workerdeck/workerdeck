@@ -4,8 +4,8 @@ What `crates/core/src/snapshot.rs` hands a native renderer, through `crates/ffi`
 `wdffi`). Commands, effects and state go through UniFFI records; everything a renderer draws is
 one of these byte buffers, so a redraw costs one crossing.
 
-Little-endian. Every buffer opens with `u8 version` (currently **4**, `snapshot_version()`); a
-reader that sees another version refuses the buffer. `str16` / `str32` are a `u16` / `u32` byte
+Little-endian. Every buffer opens with `u8 version` (currently **5**, `snapshot_version()`); a
+reader that sees another version refuses the buffer. What 5 added over 4 is in § Version 5 below. `str16` / `str32` are a `u16` / `u32` byte
 length and UTF-8 bytes (`str16` is cut at a character boundary).
 
 ## Transcript layout (`transcript_layout`, `frame_layout`)
@@ -34,6 +34,9 @@ line = u8 tone, u8 gutterTone, u8 band, u8 flags,
         str16 mediaType, i64 bytes, u16 lines,
         str16 name, str16 placeholder,
         str16 hostPath]                         if flags & 0x40
+       u8 role, u8 mark, u16 hue, str16 face,
+       u16 inkCount, inkCount x { u32 byteStart, u32 byteLen, u8 kind, u16 value,
+                                  [str16 face]  if kind == 3 }
 ```
 
 An image line opens a box `lines` tall (the following lines are blank); fetch its bytes at
@@ -53,6 +56,57 @@ answered with `press_line(row, line)` (`frame_press_line` in a frame): the core 
 recover the press, so no press value ever crosses the boundary.
 
 `transcript_frame(start, end)` is a layout buffer immediately followed by a lines buffer.
+
+### The line tail (version 5)
+
+Everything after the image block. A renderer that reads the tail and ignores it still draws a correct
+transcript in the old look: `gutter` keeps its glyph, `tone` and `runs` keep their meaning.
+
+- `role`: 0 body, 1 heading, 2 footer. A **heading** is the name line that opens a speaker's turn ("Mythos-Design",
+  "You", "Neon to Mythos-Design"); a **footer** closes a row ("Approved by Tobias · Bash(ls)"). Both are ordinary
+  planned lines: they are in the row's `lineCount` and its `height`, so no renderer measures them.
+- `mark`: the drawn mark that stands where the `gutter` glyph does, an index into `mark_names()` (0 `none`, then the
+  `RowMarkName` order of `packages/ui/src/components/terminal/row-mark.tsx`: `prompt`, `brief`, `thinking`,
+  `thinking-live`, `text`, `tool-waiting`, `tool-running`, `tool-done`, `tool-failed`, `result`, `shell`, `peer-in`,
+  `peer-out`, `notice`, `fold`, `fold-pending`, `file`, `todo-pending`, `todo-in_progress`, `todo-completed`). The art
+  is that file's 12 unit paths, centred in the line's gutter box (`columns` cells wide). Three marks move:
+  `thinking-live` and `fold-pending` breathe, `tool-running` runs a dash round the diamond; none under reduced motion.
+  A line with a mark still carries the classic glyph in `gutter`, and `pulsing` still says the row is live.
+- `hue`: the identity this line belongs to, 0 to 359, `0xFFFF` for none. On a `user` band it tints the band (a
+  person's prompt wears their colour); the pinned copy of that prompt drops the band and keeps the heading.
+- `face`: a face key, empty for none. Set on a heading that opens a turn: draw that speaker's face in the gutter box,
+  centred on the line. A heading without one (the same speaker carrying on after a peer send) draws the name only.
+- ink runs colour parts of `text`, over the same UTF-8 byte offsets as `runs`, never overlapping each other:
+  kind 1 `tone` (`value` indexes `tone_names()`), kind 2 `hue` (`value` is the hue), kind 3 `face` (`value` is the hue,
+  and a mini face of the trailing key is drawn inline before the run, which is that speaker's name). The planner
+  reserves the face's room as **two spaces in `text`** directly before a kind 3 run: they count in the wrap, they are
+  outside the run, and the face is drawn over those two cells. A kind 3 run never starts a wrapped line without them.
+
+A hue is a colour only together with the theme: `vm::face::identity_color(hue, theme, role)` answers ARGB for the
+roles `Name`, `Band` and `FaceWash`, from the oklch sets in `packages/ui/src/styles/terminal.css` § Experience. A
+person tile's edge is the `Name` colour at 60%.
+
+A face key is opaque to a renderer: `self` (the session's own agent), `session:<id>` or `agent:<name>` (a peer
+agent), `person:<authorKey>` (a person, `person:` alone for the reader with no name). The host answers a key with an
+agent's face drawing or a person's tile (an initial on the hue, later a picture); that call lands with the speaker
+lane itself.
+
+**The rail is cells, not points.** With the speaker lane on, the planner widens a top-level line's gutter to the rail
+(`columns` = the rail's cells, 4 by default) and steps nested lines from the text column, as the web's rail does. So
+the geometry rule is the version 4 one, unchanged: the gutter box starts at `indent` cells and is `columns` cells wide,
+the text follows it. Faces and marks centre in that box. `indent` and `columns` arrive with the rail already in them,
+so a renderer adds nothing for it. The `nested` flag is untouched too: it still adds its two cells on top of `indent`,
+exactly as in version 4.
+
+### Version 5 over version 4
+
+Additive: no field moved or changed meaning.
+
+- Layout and shell grid: the version byte only.
+- Lines (`transcript_lines`, `frame_lines`, `prompt_plan_lines`, the pinned prompt): each line gains the tail above,
+  after the optional image block. The smallest tail is 8 bytes (`role` 0, `mark` 0, `hue` 0xFFFF, empty `face`, no ink).
+- New accessor `mark_names()` beside `tone_names()` and `band_names()`.
+- Reactions under a row are not in 5; they will be a later version with their own line role.
 
 ## Shell grid (`shell_grid`)
 
