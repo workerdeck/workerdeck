@@ -8,12 +8,15 @@ import { sessions } from '../store'
 // drag), and the heading under the lifted one gives its place (`Sessions.moveGroup`, the core's `groupOrder`). Every
 // heading is HEADING tall and the movable ones come first, so the slot is arithmetic from the grab: the folded list
 // is scrolled to put the grabbed heading's slot under the finger, and what the scroll's ends keep it from reaching is
-// `anchor`, which the lifted heading and the slot both carry. A grab that never moves therefore changes nothing.
+// `anchor`, which the lifted heading and the slot both carry. A grab that never moves therefore changes nothing: the
+// edge creep waits for the finger's first real move, and once the list can scroll no further it works the anchor off,
+// so the lifted heading still reaches the first and the last slot.
 export const HEADING = 56
 // The list's bottom padding past the safe area (its `contentClass`).
 const FOOT = 64
 const EDGE = 72
 const STEP = 12
+const SLOP = 4
 
 export const moving = signal<{ key: string; y: number } | null>(null)
 
@@ -27,6 +30,8 @@ let timer: ReturnType<typeof setInterval> | null = null
 // the finger may move, lift, or grab another heading meanwhile.
 let finger: number | null = null
 let grab = 0
+let from = 0
+let moved = false
 
 const phone = platform() === 'ios' || platform() === 'android'
 
@@ -68,16 +73,24 @@ function place(y: number) {
 // Near the list's top or bottom edge the list scrolls under the finger, and the slot follows.
 function creep() {
   const held = moving()
-  if (!held) {
+  if (!held || !moved) {
     return
   }
   const step = held.y < frame.top + EDGE ? -STEP : held.y > frame.top + frame.height - EDGE ? STEP : 0
+  if (step === 0) {
+    return
+  }
   const next = Math.min(scroll.max, Math.max(0, scroll.y + step))
-  if (step !== 0 && next !== scroll.y) {
+  if (next !== scroll.y) {
     scroll.y = next
     list?.()?.scrollToOffset({ offset: next, animated: false })
-    place(held.y)
+  } else if (anchor * step < 0) {
+    anchor = step > 0 ? Math.min(0, anchor + step) : Math.max(0, anchor + step)
+    moving.set({ key: held.key, y: held.y })
+  } else {
+    return
   }
+  place(held.y)
 }
 
 export async function lift(group: SessionGroup, y: number, around: ViewRef | undefined, ref: () => ListRef | undefined, foot: number) {
@@ -103,6 +116,8 @@ export async function lift(group: SessionGroup, y: number, around: ViewRef | und
   scroll.max = Math.max(0, content - frame.height)
   scroll.y = Math.min(scroll.max, Math.max(0, slot - (y - frame.top)))
   anchor = frame.top + slot - scroll.y - y
+  from = y
+  moved = Math.abs(finger - y) >= SLOP
   if (phone) {
     Haptics.impact('medium')
   }
@@ -123,6 +138,7 @@ export function track(y: number) {
   }
   const held = moving()
   if (held && held.y !== y) {
+    moved ||= Math.abs(y - from) >= SLOP
     moving.set({ key: held.key, y })
     place(y)
   }

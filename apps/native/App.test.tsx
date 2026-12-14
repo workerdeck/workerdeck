@@ -509,6 +509,53 @@ test('a held grip moves nothing until the finger does, and a drag past the last 
   expect(order()[2]).toBe(first)
 })
 
+test('a grip held still near the top of a scrolled list moves nothing, and a low grab still reaches the last place', async () => {
+  const project = (n: number) => ({ ...lead, id: `p${n}`, cwd: `/work/p${n}`, agent: { id: `P${n}`, name: `Lead-${n}`, leads: true } })
+  const many = Array.from({ length: 14 }, (_, n) => project(n))
+  const long = await open('./App.tsx', {
+    network: {
+      'GET http://localhost:9999/v1/sessions': { body: { sessions: many } },
+      'GET http://localhost:9999/v1/meta': { body: {} },
+    },
+  })
+  await long.press('role:button[Add gateway]')
+  await long.type('label:Address', 'http://localhost:9999')
+  await long.press('role:button[Save]')
+  await long.waitFor('Lead-0')
+  const tops = many.map((_, n) => [n, long.layout(`id:grip-P${n}`)?.y ?? Infinity] as const).sort((a, b) => a[1] - b[1])
+  const [second, top] = tops[1]!
+  const list = long.layout('id:sessions')!
+  await long.scroll('id:sessions', top - list.y - 20)
+  await long.dragAndHold(`id:grip-P${second}`, { x: 0, y: 0 })
+  await long.waitFor('id:project-lifted')
+  await long.wait(400)
+  expect(long.storage()['sessions.config'] ?? '').not.toContain('groupOrder')
+  await long.drop()
+
+  const crew = Array.from({ length: 8 }, (_, n) => ({ ...lead, id: `c${n}`, agent: { id: `C${n}`, name: `Crew-${n}` } }))
+  const few = [...crew, ...Array.from({ length: 4 }, (_, n) => project(n))]
+  const app = await open('./App.tsx', {
+    network: {
+      'GET http://localhost:9999/v1/sessions': { body: { sessions: few } },
+      'GET http://localhost:9999/v1/meta': { body: {} },
+    },
+  })
+  await app.press('role:button[Add gateway]')
+  await app.type('label:Address', 'http://localhost:9999')
+  await app.press('role:button[Save]')
+  await app.waitFor('Lead-0')
+  const names = ['App', 'P0', 'P1', 'P2', 'P3']
+  const order = () => [...names].sort((a, b) => app.layout(`id:grip-${a}`)!.y - app.layout(`id:grip-${b}`)!.y)
+  const grabbed = order().find((name) => name !== 'App' && app.layout(`id:grip-${name}`)!.y > app.layout('id:grip-App')!.y)!
+  const frame = app.layout('id:sessions')!
+  const down = frame.y + frame.height - 20 - app.layout(`id:grip-${grabbed}`)!.y
+  await app.dragAndHold(`id:grip-${grabbed}`, { x: 0, y: Math.max(40, down) })
+  await app.wait(1500)
+  await app.drop()
+  await app.waitFor('Crew-0')
+  expect(order()[4]).toBe(grabbed)
+})
+
 test("an agent's card shows the other people looking at it, never this app's own person", async () => {
   const people = [
     { key: 'me', name: 'Toby', hue: 30 },
