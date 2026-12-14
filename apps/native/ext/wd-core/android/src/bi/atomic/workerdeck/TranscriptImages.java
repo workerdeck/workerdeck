@@ -60,7 +60,7 @@ final class TranscriptImages {
         public void complete(byte[] bytes) {
             DECODER.execute(() -> {
                 if (owner.get() == null) { return; }
-                Bitmap bitmap = decode(bytes);
+                Bitmap bitmap = decode(bytes, 1024);
                 MAIN.post(() -> {
                     TranscriptImages images = owner.get();
                     if (images == null) { return; }
@@ -71,19 +71,19 @@ final class TranscriptImages {
                 });
             });
         }
+    }
 
-        private Bitmap decode(byte[] bytes) {
-            if (bytes.length == 0) { return null; }
-            BitmapFactory.Options options = new BitmapFactory.Options();
-            options.inJustDecodeBounds = true;
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
-            if (options.outWidth <= 0 || options.outHeight <= 0) { return null; }
-            options.inJustDecodeBounds = false;
-            options.inSampleSize = 1;
-            while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > 1024) {
-                options.inSampleSize *= 2;
-            }
-            return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+    static Bitmap decode(byte[] bytes, int maxSide) {
+        if (bytes == null || bytes.length == 0) { return null; }
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+        if (options.outWidth <= 0 || options.outHeight <= 0) { return null; }
+        options.inJustDecodeBounds = false;
+        options.inSampleSize = 1;
+        while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > maxSide) {
+            options.inSampleSize *= 2;
         }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
     }
 }

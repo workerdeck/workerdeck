@@ -8,7 +8,7 @@ use nsh::{
     jni::{
         JNIEnv, NativeMethod,
         objects::{GlobalRef, JClass, JObject, JString, JValue},
-        sys::{jdouble, jint, jlong, jstring},
+        sys::{jbyteArray, jdouble, jint, jlong, jstring},
     },
 };
 use nsh_core::JsonValue;
@@ -25,6 +25,13 @@ extern "system" fn visible(_: JNIEnv, _: JClass, handle: jint, first: jint, last
 
 extern "system" fn face_generation(_: JNIEnv, _: JClass, handle: jint) -> jlong {
     crate::cast::generation(handle as u32) as jlong
+}
+
+extern "system" fn face_picture(mut env: JNIEnv, _: JClass, handle: jint, key: JString) -> jbyteArray {
+    let Ok(key) = env.get_string(&key) else { return std::ptr::null_mut() };
+    let key: String = key.into();
+    let Some(bytes) = crate::cast::face_picture(handle as u32, &key) else { return std::ptr::null_mut() };
+    env.byte_array_from_slice(&bytes).map(|array| array.into_raw()).unwrap_or(std::ptr::null_mut())
 }
 
 extern "system" fn face_ops(mut env: JNIEnv, _: JClass, handle: jint, key: JString, size: jint, dark: jint) -> jstring {
@@ -231,6 +238,7 @@ pub(super) fn create(context: ComponentContext) -> Box<dyn NativeComponent> {
                 sig: "(ILjava/lang/Object;Ljava/lang/String;JJLjava/lang/String;)V".into(),
                 fn_ptr: image as *mut c_void,
             },
+            NativeMethod { name: "facePicture".into(), sig: "(ILjava/lang/String;)[B".into(), fn_ptr: face_picture as *mut c_void },
             NativeMethod { name: "faceGeneration".into(), sig: "(I)J".into(), fn_ptr: face_generation as *mut c_void },
             NativeMethod {
                 name: "faceOps".into(),

@@ -27,6 +27,7 @@ import bi.atomic.workerdeck.TranscriptSnapshot.RailHit;
 
 public final class TranscriptView extends View {
     static native long faceGeneration(int handle);
+    static native byte[] facePicture(int handle, String key);
     static native String faceOps(int handle, String key, int size, int dark);
     static native int identity(int hue, int dark, int role);
     private static native int cells(String text);

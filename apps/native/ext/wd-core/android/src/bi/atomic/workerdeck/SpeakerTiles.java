@@ -3,6 +3,8 @@ package bi.atomic.workerdeck;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.icu.text.BreakIterator;
 import android.util.LruCache;
@@ -18,6 +20,9 @@ final class SpeakerTiles {
     private final RobotFace renderer = new RobotFace();
     private final LruCache<String, Optional<Bitmap>> large = new LruCache<>(48);
     private final LruCache<String, Optional<Bitmap>> small = new LruCache<>(48);
+    private final LruCache<String, Optional<Bitmap>> pictures = new LruCache<>(48);
+    private final Path clip = new Path();
+    private final RectF target = new RectF();
     private int session;
     private boolean dark;
     private long generation;
@@ -25,12 +30,22 @@ final class SpeakerTiles {
     void begin(int handle, boolean night) {
         long version = TranscriptView.faceGeneration(handle);
         if (session == handle && dark == night && generation == version) { return; }
+        if (session != handle || generation != version) { pictures.evictAll(); }
         session = handle;
         dark = night;
         generation = version;
         large.evictAll();
         small.evictAll();
         initials.evictAll();
+    }
+
+    private Bitmap picture(String key) {
+        Optional<Bitmap> cached = pictures.get(key);
+        if (cached == null) {
+            cached = Optional.ofNullable(TranscriptImages.decode(TranscriptView.facePicture(session, key), 128));
+            pictures.put(key, cached);
+        }
+        return cached.orElse(null);
     }
 
     private Bitmap robot(String key, boolean mini) {
@@ -69,18 +84,34 @@ final class SpeakerTiles {
             canvas.drawBitmap(face, x - face.getWidth() / 2f, y - face.getHeight() / 2f, bitmapPaint);
             return;
         }
-        float size = density * (mini ? 14 : 20);
-        float half = (size * 0.8125f - density) / 2;
-        float radius = size * 0.8125f * 0.23f;
+        Bitmap photo = picture(key);
+        float side = density * (mini ? 14 : 20) * 0.8125f;
+        float half = (side - density) / 2;
+        float radius = side * 0.23f;
         int alpha = read ? 115 : 255;
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(colors.wash(hue));
-        paint.setAlpha(paint.getAlpha() * alpha / 255);
-        canvas.drawRoundRect(x - half, y - half, x + half, y + half, radius, radius, paint);
+        if (photo == null) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(colors.wash(hue));
+            paint.setAlpha(paint.getAlpha() * alpha / 255);
+            canvas.drawRoundRect(x - half, y - half, x + half, y + half, radius, radius, paint);
+        } else {
+            float scale = side / Math.min(photo.getWidth(), photo.getHeight());
+            float w = photo.getWidth() * scale / 2;
+            float h = photo.getHeight() * scale / 2;
+            target.set(x - w, y - h, x + w, y + h);
+            clip.rewind();
+            clip.addRoundRect(x - half, y - half, x + half, y + half, radius, radius, Path.Direction.CW);
+            canvas.save();
+            canvas.clipPath(clip);
+            bitmapPaint.setAlpha(alpha);
+            canvas.drawBitmap(photo, null, target, bitmapPaint);
+            canvas.restore();
+        }
         paint.setStyle(Paint.Style.STROKE);
         paint.setColor(colors.name(hue));
         paint.setAlpha(Math.round(alpha * 0.6f));
         canvas.drawRoundRect(x - half, y - half, x + half, y + half, radius, radius, paint);
+        if (photo != null) { return; }
         paint.setStyle(Paint.Style.FILL);
         paint.setAlpha(alpha);
         paint.setTextSize(density * (mini ? 8 : 9));
