@@ -150,6 +150,7 @@ pub struct LiveSession {
     connection: ConnectionState,
     attached: Option<Box<AttachedFrame>>,
     live_after: Option<i64>,
+    celebrated_tools: HashSet<String>,
     activity: Option<crate::rest::SessionActivity>,
     protocol_mismatch: Option<i64>,
     protocol_error: Option<String>,
@@ -210,6 +211,7 @@ impl LiveSession {
             connection: ConnectionState::Connecting,
             attached: None,
             live_after: None,
+            celebrated_tools: HashSet::new(),
             activity: None,
             protocol_mismatch: None,
             protocol_error: None,
@@ -1167,6 +1169,9 @@ impl LiveSession {
         {
             self.reactions_moved();
         }
+        if self.attached.as_ref().is_some_and(|previous| previous.session.conversation != frame.session.conversation) {
+            self.celebrated_tools.clear();
+        }
         self.live_after = Some(frame.session.last_seq);
         self.attached = Some(frame);
     }
@@ -1178,8 +1183,9 @@ impl LiveSession {
                 && self.history.is_none()
                 && let Body::PermissionResolved { request_id, behavior, author: Some(author) } = &event.body
                 && behavior.as_deref() == Some("allow")
-                && crate::transcript::pending_tool_use_id(self.buffer.as_ref().unwrap_or(&self.state), request_id).is_some()
+                && let Some(tool) = crate::transcript::pending_tool_use_id(self.buffer.as_ref().unwrap_or(&self.state), request_id)
                 && let Some(person) = author_of(Some(author))
+                && self.celebrated_tools.insert(tool.to_owned())
             {
                 self.changed.fresh_allows.push(crate::vm::face::person_hue(Some(&person)));
             }

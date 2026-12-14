@@ -47,6 +47,33 @@ fn live_resolutions_of_replayed_and_new_requests_arrive_once_even_in_one_batch()
 }
 
 #[test]
+fn one_burst_per_tool_across_batches_and_reconnects_until_the_conversation_changes() {
+    let session = session();
+    let mut first = attach(0, 0);
+    first["session"]["conversation"] = json!(1);
+    assert_eq!(receive(&session, &[first, ask(1), allow(2, 1)]), vec![name_hue("Ana")]);
+
+    let mut again = ask(3);
+    again["event"]["request"]["toolUseId"] = json!("t1");
+    assert!(receive(&session, &[again, allow(4, 3)]).is_empty());
+
+    session.closed(2.0);
+    session.tick(100.0);
+    session.opened();
+    let mut resume = attach(4, 4);
+    resume["session"]["conversation"] = json!(1);
+    let mut retry = ask(5);
+    retry["event"]["request"]["toolUseId"] = json!("t1");
+    assert!(receive(&session, &[resume, retry, allow(6, 5)]).is_empty());
+
+    let mut next = attach(0, 6);
+    next["session"]["conversation"] = json!(2);
+    let mut reused = ask(7);
+    reused["event"]["request"]["toolUseId"] = json!("t1");
+    assert_eq!(receive(&session, &[next, reused, allow(8, 7)]), vec![name_hue("Ana")]);
+}
+
+#[test]
 fn each_connection_needs_its_own_attach_and_ignores_resolutions_through_last_seq() {
     let session = session();
     assert!(receive(&session, &[ask(1), allow(2, 1), attach(0, 3), ask(3)]).is_empty());
