@@ -24,6 +24,8 @@ import bi.atomic.workerdeck.TranscriptSnapshot.Line;
 import bi.atomic.workerdeck.TranscriptSnapshot.Lines;
 
 public final class TranscriptView extends View {
+    static native long faceGeneration(int handle);
+    static native String faceOps(int handle, String key, int size, int dark);
     static native int identity(int hue, int dark, int role);
     private static native int cells(String text);
     private static native void pin(int handle, int row);
@@ -284,6 +286,7 @@ public final class TranscriptView extends View {
         main.removeCallbacks(tick);
         nextTick = Long.MAX_VALUE;
         if (layout == null || lines == null || first < 0) { return; }
+        tiles.begin(handle, colors == night);
         canvas.clipRect(0, 0, getWidth(), viewport());
         for (int row = first; row <= last; row++) {
             Line[] plan = lines.at(row);

@@ -8,7 +8,7 @@ use nsh::{
     jni::{
         JNIEnv, NativeMethod,
         objects::{GlobalRef, JClass, JObject, JString, JValue},
-        sys::{jdouble, jint, jlong},
+        sys::{jdouble, jint, jlong, jstring},
     },
 };
 use nsh_core::JsonValue;
@@ -21,6 +21,17 @@ extern "system" fn metrics(_: JNIEnv, _: JClass, handle: jint, cell: jdouble, li
 
 extern "system" fn visible(_: JNIEnv, _: JClass, handle: jint, first: jint, last: jint) {
     session::visible(handle as u32, first as u32, last as u32);
+}
+
+extern "system" fn face_generation(_: JNIEnv, _: JClass, handle: jint) -> jlong {
+    crate::cast::generation(handle as u32) as jlong
+}
+
+extern "system" fn face_ops(mut env: JNIEnv, _: JClass, handle: jint, key: JString, size: jint, dark: jint) -> jstring {
+    let Ok(key) = env.get_string(&key) else { return std::ptr::null_mut() };
+    let key: String = key.into();
+    let Some(ops) = crate::cast::face_ops(handle as u32, &key, f64::from(size), dark != 0) else { return std::ptr::null_mut() };
+    env.new_string(ops).map(JString::into_raw).unwrap_or(std::ptr::null_mut())
 }
 
 extern "system" fn identity(_: JNIEnv, _: JClass, hue: jint, dark: jint, role: jint) -> jint {
@@ -167,6 +178,12 @@ pub(super) fn create(context: ComponentContext) -> Box<dyn NativeComponent> {
                 name: "image".into(),
                 sig: "(ILjava/lang/Object;Ljava/lang/String;JJLjava/lang/String;)V".into(),
                 fn_ptr: image as *mut c_void,
+            },
+            NativeMethod { name: "faceGeneration".into(), sig: "(I)J".into(), fn_ptr: face_generation as *mut c_void },
+            NativeMethod {
+                name: "faceOps".into(),
+                sig: "(ILjava/lang/String;II)Ljava/lang/String;".into(),
+                fn_ptr: face_ops as *mut c_void,
             },
             NativeMethod { name: "identity".into(), sig: "(III)I".into(), fn_ptr: identity as *mut c_void },
             NativeMethod { name: "cells".into(), sig: "(Ljava/lang/String;)I".into(), fn_ptr: cells as *mut c_void },

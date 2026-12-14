@@ -1,17 +1,48 @@
 package bi.atomic.workerdeck;
 
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.icu.text.BreakIterator;
 import android.util.LruCache;
 import java.util.Locale;
+import java.util.Optional;
 
 final class SpeakerTiles {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final LruCache<String, String> initials = new LruCache<>(64);
     private final BreakIterator characters = BreakIterator.getCharacterInstance(Locale.ROOT);
     private final float density;
+    private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final RobotFace renderer = new RobotFace();
+    private final LruCache<String, Optional<Bitmap>> large = new LruCache<>(48);
+    private final LruCache<String, Optional<Bitmap>> small = new LruCache<>(48);
+    private int session;
+    private boolean dark;
+    private long generation;
+
+    void begin(int handle, boolean night) {
+        long version = TranscriptView.faceGeneration(handle);
+        if (session == handle && dark == night && generation == version) { return; }
+        session = handle;
+        dark = night;
+        generation = version;
+        large.evictAll();
+        small.evictAll();
+        initials.evictAll();
+    }
+
+    private Bitmap robot(String key, boolean mini) {
+        LruCache<String, Optional<Bitmap>> cache = mini ? small : large;
+        Optional<Bitmap> cached = cache.get(key);
+        if (cached != null) { return cached.orElse(null); }
+        int size = mini ? 14 : 20;
+        String ops = TranscriptView.faceOps(session, key, size, dark ? 1 : 0);
+        Bitmap face = ops == null ? null : renderer.render(ops, Math.round(size * density));
+        cache.put(key, Optional.ofNullable(face));
+        return face;
+    }
 
     SpeakerTiles(float density) {
         this.density = density;
@@ -32,6 +63,12 @@ final class SpeakerTiles {
     }
 
     void draw(Canvas canvas, TerminalPalette colors, String key, String text, int start, int end, int hue, float x, float y, boolean mini, boolean read) {
+        Bitmap face = robot(key, mini);
+        if (face != null) {
+            bitmapPaint.setAlpha(read ? 115 : 255);
+            canvas.drawBitmap(face, x - face.getWidth() / 2f, y - face.getHeight() / 2f, bitmapPaint);
+            return;
+        }
         float size = density * (mini ? 14 : 20);
         float half = (size * 0.8125f - density) / 2;
         float radius = size * 0.8125f * 0.23f;
