@@ -266,6 +266,12 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     lines.isEmpty ? nil : lines[promptLead(lines)]
   }
 
+  // Where the pinned strip sits and what it measures from: the system's share of the top inset, without the one
+  // line of breathing room this view adds. A jump to a row's top lands its first line exactly here.
+  private var stickyEdge: CGFloat {
+    collectionView.adjustedContentInset.top - collectionView.contentInset.top
+  }
+
   private func contentTop(_ row: Int, book: CoreHeightBook, line: CGFloat) -> CGFloat {
     book.offset(at: row) + (rows.rows[row].gapAbove ? line : 0)
   }
@@ -278,7 +284,7 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     let cv = collectionView
     let lineHeight = metrics.line
     let all = rows.rows
-    let edge = cv.adjustedContentInset.top - cv.contentInset.top
+    let edge = stickyEdge
     let top = cv.contentOffset.y + edge
     let lead: (Int) -> Int = { row in
       if let lines = self.rows.linesAt(row) { return Self.promptLead(lines) }
@@ -493,13 +499,13 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     let visible = cv.bounds.height - geometry.insetTop - geometry.insetBottom
     let top = book.offset(at: index)
     let height = book.height(at: index)
-    let contentY: CGFloat
+    let offset: CGFloat
     switch anchor {
-    case .top: contentY = contentTop(index, book: book, line: metrics.line)
-    case .center: contentY = top + (height - visible) / 2
-    case .bottom: contentY = top + height - visible
+    case .top: offset = contentTop(index, book: book, line: metrics.line) - stickyEdge
+    case .center: offset = top + (height - visible) / 2 - geometry.insetTop
+    case .bottom: offset = top + height - visible - geometry.insetTop
     }
-    let target = geometry.clamped(contentY - geometry.insetTop)
+    let target = geometry.clamped(offset)
     pinned = target >= geometry.bottom
     cv.setContentOffset(CGPoint(x: cv.contentOffset.x, y: target), animated: animated)
     if !animated { reportVisibleRows() }
