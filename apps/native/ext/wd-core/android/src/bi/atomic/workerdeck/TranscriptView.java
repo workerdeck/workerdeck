@@ -99,6 +99,7 @@ public final class TranscriptView extends View {
         railHeight = 0;
         cancelRail();
         handle = session;
+        tiles.bind(session, this::invalidate);
         images = session == 0 ? null : new TranscriptImages(this, session);
         scroller.forceFinished(true);
         layout = null;

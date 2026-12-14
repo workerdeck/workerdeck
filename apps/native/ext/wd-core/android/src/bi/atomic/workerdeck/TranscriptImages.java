@@ -3,11 +3,15 @@ package bi.atomic.workerdeck;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.media.ExifInterface;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.LruCache;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.util.HashSet;
 import java.util.concurrent.Executor;
@@ -16,8 +20,8 @@ import java.util.concurrent.Executors;
 import bi.atomic.workerdeck.TranscriptSnapshot.Image;
 
 final class TranscriptImages {
-    private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static final Executor DECODER = Executors.newSingleThreadExecutor();
+    static final Handler MAIN = new Handler(Looper.getMainLooper());
+    static final Executor DECODER = Executors.newSingleThreadExecutor();
     private final TranscriptView view;
     private final int handle;
     private final HashSet<String> loading = new HashSet<>(), failed = new HashSet<>();
@@ -73,7 +77,31 @@ final class TranscriptImages {
         }
     }
 
-    static Bitmap decode(byte[] bytes, int maxSide) {
+    static Bitmap portrait(byte[] bytes) {
+        Bitmap photo = decode(bytes, 128);
+        if (photo == null || bytes.length < 2 || bytes[0] != (byte) 0xff || bytes[1] != (byte) 0xd8) { return photo; }
+        int orientation;
+        try {
+            ExifInterface exif = new ExifInterface(new ByteArrayInputStream(bytes));
+            orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+        } catch (IOException | RuntimeException ignored) {
+            return photo;
+        }
+        Matrix matrix = new Matrix();
+        switch (orientation) {
+            case ExifInterface.ORIENTATION_FLIP_HORIZONTAL: matrix.setScale(-1, 1); break;
+            case ExifInterface.ORIENTATION_ROTATE_180: matrix.setRotate(180); break;
+            case ExifInterface.ORIENTATION_FLIP_VERTICAL: matrix.setScale(1, -1); break;
+            case ExifInterface.ORIENTATION_TRANSPOSE: matrix.setRotate(90); matrix.postScale(-1, 1); break;
+            case ExifInterface.ORIENTATION_ROTATE_90: matrix.setRotate(90); break;
+            case ExifInterface.ORIENTATION_TRANSVERSE: matrix.setRotate(-90); matrix.postScale(-1, 1); break;
+            case ExifInterface.ORIENTATION_ROTATE_270: matrix.setRotate(-90); break;
+            default: return photo;
+        }
+        return Bitmap.createBitmap(photo, 0, 0, photo.getWidth(), photo.getHeight(), matrix, true);
+    }
+
+    private static Bitmap decode(byte[] bytes, int maxSide) {
         if (bytes == null || bytes.length == 0) { return null; }
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inJustDecodeBounds = true;

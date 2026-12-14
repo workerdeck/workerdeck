@@ -20,7 +20,7 @@ final class SpeakerTiles {
     private final RobotFace renderer = new RobotFace();
     private final LruCache<String, Optional<Bitmap>> large = new LruCache<>(48);
     private final LruCache<String, Optional<Bitmap>> small = new LruCache<>(48);
-    private final LruCache<String, Optional<Bitmap>> pictures = new LruCache<>(48);
+    private SpeakerPictures<Bitmap> pictures;
     private final Path clip = new Path();
     private final RectF target = new RectF();
     private int session;
@@ -30,7 +30,6 @@ final class SpeakerTiles {
     void begin(int handle, boolean night) {
         long version = TranscriptView.faceGeneration(handle);
         if (session == handle && dark == night && generation == version) { return; }
-        if (session != handle || generation != version) { pictures.evictAll(); }
         session = handle;
         dark = night;
         generation = version;
@@ -39,13 +38,10 @@ final class SpeakerTiles {
         initials.evictAll();
     }
 
-    private Bitmap picture(String key) {
-        Optional<Bitmap> cached = pictures.get(key);
-        if (cached == null) {
-            cached = Optional.ofNullable(TranscriptImages.decode(TranscriptView.facePicture(session, key), 128));
-            pictures.put(key, cached);
-        }
-        return cached.orElse(null);
+    void bind(int handle, Runnable redraw) {
+        if (pictures != null) { pictures.close(); }
+        pictures = new SpeakerPictures<>(TranscriptImages.DECODER, TranscriptImages.MAIN::post,
+            () -> TranscriptView.faceGeneration(handle), key -> TranscriptView.facePicture(handle, key), TranscriptImages::portrait, redraw);
     }
 
     private Bitmap robot(String key, boolean mini) {
@@ -84,7 +80,7 @@ final class SpeakerTiles {
             canvas.drawBitmap(face, x - face.getWidth() / 2f, y - face.getHeight() / 2f, bitmapPaint);
             return;
         }
-        Bitmap photo = picture(key);
+        Bitmap photo = pictures.get(key, generation);
         float side = density * (mini ? 14 : 20) * 0.8125f;
         float half = (side - density) / 2;
         float radius = side * 0.23f;
