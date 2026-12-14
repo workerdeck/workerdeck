@@ -556,6 +556,10 @@ pub enum ShellAgentWrite {
 #[serde(rename_all = "camelCase")]
 pub struct AgentRef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead_gateway: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exposure: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub temporary: Option<bool>,
     pub id: String,
     pub name: String,

@@ -26,6 +26,7 @@ import { agentStatus } from '../packages/ui/src/lib/agent-status.ts'
 import { liveCardStatus } from '../packages/ui/src/lib/live-card-status.ts'
 import { agentHue, nameHue } from '../packages/ui/src/lib/identity-hue.ts'
 import { humanProjectName } from '../packages/ui/src/lib/project-name.ts'
+
 import { caseEvents } from './corpus.ts'
 import { VM_CORPUS } from './view-models.ts'
 
@@ -256,6 +257,12 @@ const FNS: Record<string, Fn> = {
   identityColor,
   humanProjectName,
   cardChips: (session: protocol.SessionInfo) => [session.worktree?.primary ? null : session.worktree?.name, !!session.agent?.temporary],
+  meshScript: (local: protocol.SessionRow[], hosts: protocol.MeshHost[], reports: Record<string, protocol.MeshReport>) => {
+    const rows = protocol.meshListRows(local, hosts, reports)
+    const groups = protocol.groupRows(rows, protocol.DEFAULT_VIEW_CONFIG)
+    const teams = groups.flatMap(group => group.rows.map(lead => protocol.teamView(lead, protocol.DEFAULT_VIEW_CONFIG)))
+    return { rows, groups, teams }
+  },
   sessionTargetOf,
   placeMemberOf,
   groupSlot,

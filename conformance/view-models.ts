@@ -1562,7 +1562,41 @@ const events = [
   { type: 'status_changed', status: 'idle' },
 ].map((event, seq) => ({ ...event, seq: seq + 1, ts: T0 + seq }))
 
+const meshHost = { hostId: 'mac', hostName: 'Mac mini', local: true }
+const meshSessions = [
+  { agent: { id: 'far:a', name: 'Member', lead: 'lead', temporary: true }, online: false },
+  { agent: { id: 'far:a', name: 'Member', lead: 'lead', exposure: 'peek' }, online: true },
+  { agent: { id: 'far:b', name: 'Lost', lead: 'lead' }, online: false, unpaired: true },
+  { agent: { id: 'far:l', name: 'Leader' }, online: true },
+  { agent: { id: 'far:solo', name: 'Solo' }, online: true },
+  { online: true },
+].map((entry, i) => ({
+  ...entry,
+  gateway: 'Linux',
+  gatewayId: 'far',
+  session: {
+    id: 'far:s' + i, status: 'running', pendingPermissionCount: 1, cwd: '/far', project: 'Remote', engine: 'codex', model: 'm', lastActivityAt: T0,
+  },
+}))
+const meshLocal = [
+  row('mac', info('s1', { agent: { id: 'lead', name: 'Lead' } })),
+  row('mac', info('s2', { agent: { id: 'member', name: 'Member', lead: 'far:l' } })),
+  row('mac', info('s3', { agent: { id: 'other', name: 'Other', lead: 'lost:l', leadGateway: 'Retired' } })),
+]
+const meshMac = { gatewayId: 'mac-id', pairs: [{ gatewayId: 'far', name: 'Linux' }, { gatewayId: 'other', name: 'linux' }], rows: meshSessions }
+
 export const VM_CORPUS: VmCase[] = [
+  {
+    module: 'session-list',
+    name: 'mesh',
+    fn: 'meshScript',
+    calls: [
+      [meshLocal, [meshHost], { mac: meshMac }],
+      [meshLocal, [meshHost], {}],
+      [[...meshLocal, row('box', info('s4', { agent: { id: 'l', name: 'Held' } }))],
+        [meshHost, { hostId: 'box', hostName: 'Build Box', local: false }], { mac: meshMac, box: { gatewayId: 'far', pairs: [], rows: [] } }],
+    ],
+  },
   {
     module: 'session-list',
     name: 'human-project-names',

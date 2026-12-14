@@ -114,6 +114,12 @@ impl Default for ViewConfig {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionRow {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gateway_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead_gateway: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<super::mesh::RemoteGateway>,
     pub host_id: String,
     pub host_name: String,
     pub local: bool,
@@ -667,29 +673,34 @@ pub fn group_rows(rows: &[SessionRow], config: &ViewConfig, options: &GroupOptio
     let multi_gateway = gateway_count > 1;
     let mut groups: Vec<(String, SessionGroup)> = Vec::new();
     for row in sorted {
-        let project_ref = project_ref_of(&row);
+        let anchor = if row.remote.is_some() {
+            row.members.iter().flatten().find(|m| m.remote.is_none()).unwrap_or(&row)
+        } else {
+            &row
+        };
+        let project_ref = project_ref_of(anchor);
         let key = project_key(&project_ref);
         if let Some((_, group)) = groups.iter_mut().find(|(_, g)| g.key == key) {
             group.rows.push(row);
             continue;
         }
-        let rank = project_group_rank(&row, multi_gateway);
+        let rank = project_group_rank(anchor, multi_gateway);
         let mut group = SessionGroup {
             key: key.clone(),
-            label: Some(project_group_label(&row, multi_gateway)),
+            label: Some(project_group_label(anchor, multi_gateway)),
             project_ref: Some(project_ref),
             ..SessionGroup::default()
         };
         if multi_gateway {
-            group.gateway = Some(row.host_name.clone());
-            group.project = Some(project_label(&row.info));
+            group.gateway = Some(anchor.host_name.clone());
+            group.project = Some(project_label(&anchor.info));
         }
         group.rows.push(row);
         groups.push((rank, group));
     }
     // Judged on the unfiltered list: a project whose agents a filter hid, or whose only agent draws under a lead
     // elsewhere, has agents. An ended session outside any agent is not one.
-    let drawn: HashSet<String> = options.all.as_deref().unwrap_or(rows).iter().filter(|r| !is_earlier(r)).map(|r| project_key(&project_ref_of(r))).collect();
+    let drawn: HashSet<String> = options.all.as_deref().unwrap_or(rows).iter().filter(|r| r.remote.is_none() && !is_earlier(r)).map(|r| project_key(&project_ref_of(r))).collect();
     for project in projects {
         let project_ref = host_project_ref(project);
         let key = project_key(&project_ref);
@@ -719,12 +730,18 @@ pub fn team_key(row: &SessionRow) -> Option<String> {
     row.info.agent.as_ref().map(|agent| format!("{}:{}", row.host_id, agent.id))
 }
 
-fn lead_key_of(row: &SessionRow) -> Option<String> {
+fn lead_key_of(row: &SessionRow, hosts: &std::collections::HashMap<&str, &str>) -> Option<String> {
     let lead = row.info.agent.as_ref()?.lead.as_ref()?;
+    if let Some((id, agent)) = super::mesh::split_qualified(lead)
+        && let Some(host) = hosts.get(id)
+    {
+        return Some(format!("{host}:{agent}"));
+    }
     Some(format!("{}:{lead}", row.host_id))
 }
 
 fn team_units(rows: &[SessionRow], all: &[SessionRow]) -> Vec<SessionRow> {
+    let hosts = all.iter().filter(|r| r.remote.is_none()).filter_map(|r| Some((r.gateway_id.as_deref()?, r.host_id.as_str()))).collect();
     let mut leads: Entries<&SessionRow> = Entries::new();
     for row in all {
         if let Some(key) = team_key(row).filter(|_| row.info.agent.as_ref().is_some_and(|a| a.lead.is_none())) {
@@ -735,7 +752,7 @@ fn team_units(rows: &[SessionRow], all: &[SessionRow]) -> Vec<SessionRow> {
     let mut members: Entries<Vec<SessionRow>> = Entries::new();
     let mut top: Vec<SessionRow> = Vec::new();
     for row in rows {
-        match lead_key_of(row).filter(|lead| leads.get(lead).is_some()) {
+        match lead_key_of(row, &hosts).filter(|lead| leads.get(lead).is_some()) {
             Some(lead) => match members.0.iter_mut().find(|(k, _)| *k == lead) {
                 Some((_, crew)) => crew.push(row.clone()),
                 None => members.0.push((lead, vec![row.clone()])),
@@ -758,6 +775,7 @@ fn team_units(rows: &[SessionRow], all: &[SessionRow]) -> Vec<SessionRow> {
             let state = team_state(&std::iter::once(&row).chain(&ordered).cloned().collect::<Vec<_>>());
             SessionRow { members: Some(ordered), team_state: Some(state), ..row }
         })
+        .filter(|r| r.remote.is_none() || r.members.iter().flatten().any(|m| m.remote.is_none()))
         .collect()
 }
 
@@ -816,7 +834,8 @@ pub fn team_view(lead: &SessionRow, config: &ViewConfig, selected: Option<&str>)
     }
     let (shown, tray) = members.into_iter().partition(|member| {
         let state = list_state(member);
-        state == SessionState::Attention
+        (lead.remote.is_some() && member.remote.is_none())
+            || state == SessionState::Attention
             || state == SessionState::Working
             || selected == Some(row_key(member).as_str())
             || is_member_pinned(config, member)
@@ -1098,6 +1117,9 @@ mod tests {
         }))
         .unwrap();
         SessionRow {
+            gateway_id: None,
+            lead_gateway: None,
+            remote: None,
             host_id: host.into(),
             host_name: host.into(),
             local: false,

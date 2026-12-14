@@ -468,6 +468,16 @@ fn list_drag_fn(fn_name: &str, a: &Args) -> Value {
 fn run(module: &str, fn_name: &str, args: &[Value]) -> Value {
     let a = Args(args);
     match module {
+        "session-list" if fn_name == "meshScript" => {
+            use wd_native::vm::mesh::{mesh_list_rows, MeshReport, MeshHost};
+            let reports: std::collections::HashMap<String, MeshReport> = a.get(2);
+            let mesh = reports.iter().map(|(k, v)| (k.as_str(), v)).collect();
+            let rows = mesh_list_rows(a.get(0), &a.get::<Vec<MeshHost>>(1), &mesh);
+            let config = ViewConfig::default();
+            let groups = sl::group_rows(&rows, &config, &sl::GroupOptions::default());
+            let teams: Vec<_> = groups.iter().flat_map(|g| &g.rows).map(|r| sl::team_view(r, &config, None)).collect();
+            json!({"rows":rows,"groups":groups,"teams":teams})
+        },
         "session-list" if fn_name == "humanProjectName" => out(sl::human_project_name(a.raw(0).as_str().unwrap(), a.raw(1).as_str(), a.raw(2).as_str())),
         "session-list" if fn_name == "cardChips" => out(sl::card_chips(&a.info(0))),
         "authors" => out(face::person_hue(a.opt(0).as_ref())),

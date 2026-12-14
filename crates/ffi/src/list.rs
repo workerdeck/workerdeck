@@ -7,6 +7,7 @@ use wd_native::rest::{ProfileEngine, ProjectEntry, ProjectIcon, SessionInfo};
 use wd_native::vm::conversations::{clear_context_offered, new_conversation_gate};
 use wd_native::vm::create_form::{AgentSeed as FormSeed, SeedLead};
 use wd_native::vm::engine_mark::{EngineMark, engine_mark};
+use wd_native::vm::mesh::{MeshHost, MeshReport, mesh_list_rows};
 use wd_native::vm::list_drag::{self as drag, DragRow, DragRowKind, DragTarget, Joinable, SessionDragContext, Slot, TeamBlock};
 use wd_native::vm::session_list::{
     self as vm, FoldableStepKind, GroupOptions, HostProject, SessionGroup, SessionRow, SessionState, SortBy, ViewConfig, filter_projects,
@@ -202,6 +203,10 @@ pub struct ListRow {
     pub detail_tone: String,
     pub worktree: Option<String>,
     pub temporary: bool,
+    pub remote_gateway: Option<String>,
+    pub remote_status: Option<String>,
+    pub lead_gateway: Option<String>,
+    pub actionable: bool,
     pub agent: Option<String>,
     pub agent_id: Option<String>,
     pub face: Option<FaceSpec>,
@@ -262,6 +267,7 @@ pub struct ReasonChip {
 // A Member the lead's tray holds in Auto: a picture to tap, which opens that Member.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct TrayMember {
+    pub remote: bool,
     pub key: String,
     pub host_id: String,
     pub session_id: String,
@@ -388,6 +394,7 @@ fn to_target(target: &DragTarget) -> ListDragTarget {
 }
 
 struct Host {
+    mesh: Option<MeshReport>,
     id: String,
     name: String,
     local: bool,
@@ -510,6 +517,9 @@ impl State {
                     state: vm::session_state(info),
                     info: info.clone(),
                     unseen: unseen_count(mark, info.prose_count.map(|n| n as f64)) as u64,
+                    gateway_id: None,
+                    remote: None,
+                    lead_gateway: None,
                     members: None,
                     team_state: None,
                     context: None,
@@ -517,6 +527,12 @@ impl State {
             }
         }
         out
+    }
+
+    fn list_rows(&self) -> Vec<SessionRow> {
+        let hosts: Vec<_> = self.hosts.iter().map(|h| MeshHost { host_id: h.id.clone(), host_name: h.name.clone(), local: h.local }).collect();
+        let mesh = self.hosts.iter().filter_map(|h| Some((h.id.as_str(), h.mesh.as_ref()?))).collect();
+        mesh_list_rows(self.rows(), &hosts, &mesh)
     }
 
     fn host_projects(&self) -> Vec<HostProject> {
@@ -574,6 +590,7 @@ impl From<EngineMark> for Mark {
 fn tray_member(row: &SessionRow) -> TrayMember {
     let info = &row.info;
     TrayMember {
+        remote: row.remote.is_some(),
         key: vm::session_key(&row.host_id, &info.id),
         host_id: row.host_id.clone(),
         session_id: info.id.clone(),
@@ -668,6 +685,12 @@ fn list_row(row: &SessionRow, depth: u8, look: &RowLook, team: Option<&vm::TeamV
         detail_tone: detail_tone.into(),
         worktree,
         temporary,
+        actionable: row.remote.is_none(),
+        remote_gateway: row.remote.as_ref().map(|r| r.gateway.clone()),
+        remote_status: row.remote.as_ref().filter(|r| !r.online).map(|r| {
+            if r.unpaired == Some(true) { "Unavailable".into() } else { "Offline".into() }
+        }),
+        lead_gateway: if depth == 0 { row.lead_gateway.clone() } else { None },
         agent: info.agent.as_ref().map(|a| a.name.clone()),
         agent_id: info.agent.as_ref().map(|a| a.id.clone()),
         face: face_spec(row),
@@ -791,9 +814,15 @@ impl SessionList {
                 host.sessions = sessions;
                 host.projects = projects;
             }
-            None => state.hosts.push(Host { id: host_id, name: host_name, local, sessions, projects }),
+            None => state.hosts.push(Host { id: host_id, name: host_name, local, sessions, projects, mesh: None }),
         }
         Ok(skipped)
+    }
+
+    pub fn set_mesh(&self, host_id: String, pairs: Option<String>, rows: Option<String>) {
+        if let Some(host) = self.state().hosts.iter_mut().find(|h| h.id == host_id) {
+            host.mesh = pairs.zip(rows).and_then(|(pairs, rows)| MeshReport::decode(&pairs, &rows));
+        }
     }
 
     // Drops the host and its read marks; answers whether the marks changed, so the app knows to save them.
@@ -807,7 +836,7 @@ impl SessionList {
     // `now_ms` dates the cards' steps (a shell's promotion window).
     pub fn groups(&self, now_ms: f64) -> Vec<ListGroup> {
         let state = self.state();
-        let rows = state.rows();
+        let rows = state.list_rows();
         let drawn = state.drawn(&rows);
         let config = state.config.clone();
         let selected = state.selected.clone();
@@ -1059,7 +1088,7 @@ impl SessionList {
 
     pub fn toggle_team(&self, host_id: String, session_id: String) {
         let mut state = self.state();
-        let Some(row) = state.rows().into_iter().find(|r| r.host_id == host_id && r.info.id == session_id) else { return };
+        let Some(row) = state.list_rows().into_iter().find(|r| r.host_id == host_id && r.info.id == session_id) else { return };
         state.config = vm::toggle_team_expanded(&state.config, &row);
     }
 
