@@ -9,7 +9,7 @@ import { ContextSheet, InfoSheet, UsageSheet, type Panel } from './Meters'
 import { pickerMenu, PickerButton } from './Pickers'
 import { PromptCard } from './Prompt'
 import { sessions, sessionView } from '../store'
-import { Banner, Button, Composer, confirm, Empty, Face, IconButton, Menu, MenuItem, MenuSeparator, Page, Ring, Spinner, type Tone } from '../ui'
+import { Banner, Button, Composer, Confetti, confirm, Empty, Face, IconButton, Menu, MenuItem, MenuSeparator, Page, Ring, Spinner, type Tone } from '../ui'
 
 const Transcript = nativeComponent<{ session: number; inset: number; dark: boolean }, {}>('wd.transcript', { props: ['session', 'inset', 'dark'] })
 
@@ -342,6 +342,7 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
             )}
           </If>
           <View style={{ marginBottom: 'env(keyboard-inset-height)' }}>
+            <Confetti fresh={view()?.freshAllows} />
             <View class={view()?.prompt ? 'bg-background' : ''} onLayout={(e) => dock.set(e.bounds.size.height)}>
               <If when={handle()}>
                 {(opened) => (

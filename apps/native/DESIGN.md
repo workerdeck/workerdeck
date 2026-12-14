@@ -158,6 +158,7 @@ then a review. Samples in the Gallery.
 
 | Change | Motion | Reduced motion |
 |---|---|---|
+| A person allows a pending tool live in the foreground | A short burst of terminal glyphs rises above the dock in the approver's hue and accent colours, then fades. Opening or reconnecting never celebrates replay. | No burst |
 | A prompt arrives or is answered | The card appears or goes, no motion; the transcript gives up or takes back the room | Same |
 | The next queued prompt | The card is replaced (keyed by request id), its fields reset | Same |
 | Deny | The reason row appears under it, no motion; Deny shows `❯` | Same |

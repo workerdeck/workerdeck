@@ -111,10 +111,18 @@ pub struct LiveStatus {
     pub name: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct FreshAllows {
+    pub serial: u32,
+    pub at: f64,
+    pub hues: Vec<u32>,
+}
+
 /// What the session screen draws around the transcript.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct SessionView {
     pub live: Option<LiveStatus>,
+    pub fresh_allows: Option<FreshAllows>,
     pub handle: u32,
     pub host_id: String,
     pub session_id: String,
@@ -763,6 +771,13 @@ impl Worker {
             self.repaint_faces();
         }
         let mut view = self.view.clone();
+        if !changed.fresh_allows.is_empty() {
+            view.fresh_allows = Some(FreshAllows {
+                serial: view.fresh_allows.as_ref().map_or(1, |last| last.serial.wrapping_add(1)),
+                at: wall_ms(),
+                hues: changed.fresh_allows.into_iter().map(u32::from).collect(),
+            });
+        }
         if changed.chrome {
             let chrome = self.core.chrome();
             view.title = self.core.session_title();
