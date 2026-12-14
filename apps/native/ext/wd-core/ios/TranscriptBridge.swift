@@ -1,52 +1,57 @@
 import UIKit
 
 // Holds the view weakly so Rust's worker can outlive it; decodes on the caller's thread, applies on main in call order.
+// A detach is queued behind the old worker, so a sink can still speak after its view was bound again: it applies
+// only while the view's bind epoch is the one it was made under.
 final class TranscriptSink: @unchecked Sendable {
   private weak var view: TranscriptHostView?
+  private let epoch: UInt64
 
-  init(view: TranscriptHostView?) {
+  init(view: TranscriptHostView?, epoch: UInt64) {
     self.view = view
+    self.epoch = epoch
+  }
+
+  private func apply(_ change: @escaping @Sendable @MainActor (TranscriptHostView) -> Void) {
+    DispatchQueue.main.async { [weak self] in
+      MainActor.assumeIsolated {
+        guard let self, let view = self.view, view.sinkEpoch == self.epoch else { return }
+        change(view)
+      }
+    }
   }
 
   func layout(_ data: Data) {
     guard let snapshot = try? Snapshots.transcriptLayout(data) else { return }
-    DispatchQueue.main.async { [weak self] in
-      MainActor.assumeIsolated { self?.view?.lay(snapshot) }
-    }
+    apply { $0.lay(snapshot) }
   }
 
   func lines(_ data: Data) {
     guard let snapshot = try? Snapshots.transcriptLines(data) else { return }
-    DispatchQueue.main.async { [weak self] in
-      MainActor.assumeIsolated { self?.view?.show(snapshot) }
-    }
+    apply { $0.show(snapshot) }
   }
 
   func pinned(_ data: Data) {
     guard let snapshot = try? Snapshots.transcriptLines(data) else { return }
-    DispatchQueue.main.async { [weak self] in
-      MainActor.assumeIsolated { self?.view?.pinned(snapshot) }
-    }
+    apply { $0.pinned(snapshot) }
+  }
+
+  func railSized(_ height: Double, _ viewport: Double) {
+    apply { $0.railSized(CGFloat(height), CGFloat(viewport)) }
   }
 
   func rail(_ data: Data) {
     guard let snapshot = try? Snapshots.rail(data) else { return }
-    DispatchQueue.main.async { [weak self] in
-      MainActor.assumeIsolated { self?.view?.rail(snapshot) }
-    }
+    apply { $0.rail(snapshot) }
   }
 
   func railHit(_ data: Data) {
     guard let hit = try? Snapshots.railHit(data) else { return }
-    DispatchQueue.main.async { [weak self] in
-      MainActor.assumeIsolated { self?.view?.railHit(hit) }
-    }
+    apply { $0.railHit(hit) }
   }
 
   func faces() {
-    DispatchQueue.main.async { [weak self] in
-      MainActor.assumeIsolated { self?.view?.facesChanged() }
-    }
+    apply { $0.facesChanged() }
   }
 }
 
@@ -89,7 +94,8 @@ public func wdTranscriptViewSetInset(_ view: UnsafeMutableRawPointer, _ bottom: 
 @_cdecl("wd_transcript_sink_new")
 public func wdTranscriptSinkNew(_ view: UnsafeMutableRawPointer) -> UnsafeMutableRawPointer {
   let host = Unmanaged<UIView>.fromOpaque(view).takeUnretainedValue() as? TranscriptHostView
-  return Unmanaged.passRetained(TranscriptSink(view: host)).toOpaque()
+  let epoch = MainActor.assumeIsolated { host?.sinkEpoch ?? 0 }
+  return Unmanaged.passRetained(TranscriptSink(view: host, epoch: epoch)).toOpaque()
 }
 
 @_cdecl("wd_transcript_sink_layout")
@@ -105,6 +111,11 @@ public func wdTranscriptSinkLines(_ sink: UnsafeMutableRawPointer, _ bytes: Unsa
 @_cdecl("wd_transcript_sink_pinned")
 public func wdTranscriptSinkPinned(_ sink: UnsafeMutableRawPointer, _ bytes: UnsafePointer<UInt8>?, _ len: Int) {
   Unmanaged<TranscriptSink>.fromOpaque(sink).takeUnretainedValue().pinned(copied(bytes, len))
+}
+
+@_cdecl("wd_transcript_sink_rail_sized")
+public func wdTranscriptSinkRailSized(_ sink: UnsafeMutableRawPointer, _ height: Double, _ viewport: Double) {
+  Unmanaged<TranscriptSink>.fromOpaque(sink).takeUnretainedValue().railSized(height, viewport)
 }
 
 @_cdecl("wd_transcript_sink_rail")

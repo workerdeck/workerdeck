@@ -37,6 +37,8 @@ pub(crate) trait Sink: Send {
     fn pinned(&self, bytes: &[u8]);
     // A face of the speaker lane's cast changed: redraw the faces on screen (`cast::generation` moved).
     fn faces(&self) {}
+    // Sent before the first rail placed for a new size: every rail after it, until the next, is for that size.
+    fn rail_sized(&self, _height: f64, _viewport: f64) {}
     fn rail(&self, _bytes: &[u8]) {}
     fn rail_hit(&self, _bytes: &[u8]) {}
 }
@@ -624,6 +626,7 @@ impl Worker {
             Cmd::RailSize(id, height, viewport, bottom_aligned) => {
                 if let Some(binding) = self.sinks.iter_mut().find(|binding| binding.id == id) {
                     binding.size = Some((height, viewport, bottom_aligned));
+                    binding.sink.rail_sized(height, viewport);
                     binding.refresh_rail(&self.core);
                 }
             }

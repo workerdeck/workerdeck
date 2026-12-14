@@ -137,6 +137,11 @@ height changes. Use points or dp throughout, in the same units as the transcript
 the one passed to `session::attach`. Each binding holds its own `wdffi::Rail`. The session worker
 refreshes it after a layout and on a prompt change. Scrolling alone moves the viewport band locally.
 
+The snapshot names only its rail height, so `Sink::rail_sized(height, viewport)` goes out before the first rail placed
+for a new size: every rail after it, until the next, is for that pair. A view whose viewport can change under an
+unchanged rail height (iOS) drops its rail on either change and takes a snapshot only while the last pair it was told
+is the one it asked for. The default is a no-op.
+
 ```
 u8 version, f32 railHeight, u32 clusterCount
 clusterCount x { u8 lane, u8 tone, u8 style, u16 hue, f32 y, f32 height }

@@ -102,6 +102,7 @@ private let transcriptRowReuseIdentifier = "term-row"
 final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollectionViewDelegate {
   private var handle: UInt64 = 0
   var binding: UInt64 = 0
+  private(set) var sinkEpoch: UInt64 = 0
   private let typography = TerminalTypography.session
   private let layout = TranscriptCollectionLayout()
   private let collectionView: TranscriptCollectionView
@@ -131,7 +132,9 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
 
   private let scrubber = ScrubberRail()
   private let peek = ScrubberPeek()
-  private var railSized: (rail: CGFloat, viewport: CGFloat)?
+  // What the core was asked to place the rail for, and what its last answer said it placed it for: rail height, viewport.
+  private var railAsked: (CGFloat, CGFloat)?
+  private var railAnswered: (CGFloat, CGFloat)?
   private var probe: UInt64 = 0
   private var railTouching = false
   private var railDragging = false
@@ -239,6 +242,7 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
   func setSession(_ handle: UInt64) {
     guard handle != self.handle else { return }
     self.handle = handle
+    sinkEpoch &+= 1
     rows = CoreRows()
     metrics = nil
     content = nil
@@ -249,10 +253,8 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     stickyLine = nil
     stickyAsked = nil
     sticky.isHidden = true
-    railSized = nil
-    scrubber.rail = nil
-    scrubber.band = nil
-    cancelRail()
+    railAnswered = nil
+    dropRail()
     layout.setBook(nil, rowCount: 0)
     collectionView.reloadData()
     if lastWidth > 0 { reportMetrics(width: lastWidth) }
@@ -350,14 +352,11 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
   private func updateRail() {
     let frame = railFrame()
     if scrubber.frame != frame { scrubber.frame = frame }
-    guard handle != 0, binding != 0, let book, count > 0, frame.height > 0 else {
-      scrubber.band = nil
-      return
-    }
+    guard handle != 0, binding != 0, let book, count > 0, frame.height > 0 else { return dropRail() }
     let viewport = railViewport()
-    if railSized.map({ $0 != (frame.height, viewport) }) ?? true {
-      railSized = (frame.height, viewport)
-      cancelRail()
+    if railAsked.map({ $0 != (frame.height, viewport) }) ?? true {
+      dropRail()
+      railAsked = (frame.height, viewport)
       wdTranscriptRailSize(handle, binding, Double(frame.height), Double(viewport))
     }
     let offset = max(0, collectionView.contentOffset.y + collectionView.adjustedContentInset.top)
@@ -366,7 +365,21 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     scrubber.band = (CGFloat(top), CGFloat(height))
   }
 
+  // The marks are placed for one rail height and one viewport: a change of either, or a rail with nothing to span,
+  // takes them, the band, the touch and the peek away until the core answers for the new size.
+  private func dropRail() {
+    railAsked = nil
+    if scrubber.rail != nil { scrubber.rail = nil }
+    scrubber.band = nil
+    cancelRail()
+  }
+
+  func railSized(_ rail: CGFloat, _ viewport: CGFloat) {
+    railAnswered = (rail, viewport)
+  }
+
   func rail(_ snapshot: RailSnapshot) {
+    guard let railAsked, let railAnswered, railAsked == railAnswered else { return }
     scrubber.rail = snapshot
   }
 

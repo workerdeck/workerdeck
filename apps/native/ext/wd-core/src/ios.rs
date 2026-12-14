@@ -29,6 +29,7 @@ unsafe extern "C" {
     fn wd_transcript_sink_layout(sink: *mut c_void, bytes: *const u8, len: isize);
     fn wd_transcript_sink_lines(sink: *mut c_void, bytes: *const u8, len: isize);
     fn wd_transcript_sink_pinned(sink: *mut c_void, bytes: *const u8, len: isize);
+    fn wd_transcript_sink_rail_sized(sink: *mut c_void, height: f64, viewport: f64);
     fn wd_transcript_sink_rail(sink: *mut c_void, bytes: *const u8, len: isize);
     fn wd_transcript_sink_rail_hit(sink: *mut c_void, bytes: *const u8, len: isize);
     fn wd_transcript_sink_faces(sink: *mut c_void);
@@ -218,6 +219,7 @@ impl NativeComponent for Probe {
 }
 
 // The Swift sink holds the view weakly and hops to the main thread itself, so the worker may call it from its thread.
+// It is made after `set_session` and keeps the view's bind epoch from then: a later bind makes it deaf.
 struct SwiftSink(*mut c_void);
 
 unsafe impl Send for SwiftSink {}
@@ -233,6 +235,10 @@ impl session::Sink for SwiftSink {
 
     fn pinned(&self, bytes: &[u8]) {
         unsafe { wd_transcript_sink_pinned(self.0, bytes.as_ptr(), bytes.len() as isize) };
+    }
+
+    fn rail_sized(&self, height: f64, viewport: f64) {
+        unsafe { wd_transcript_sink_rail_sized(self.0, height, viewport) };
     }
 
     fn rail(&self, bytes: &[u8]) {
