@@ -53,6 +53,8 @@ pub struct Changed {
     pub frames: bool,
     pub prompt: bool,
     pub presence: bool,
+    // The marks under rows, or whether this client may react, or who it reacts as.
+    pub reactions: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -173,8 +175,10 @@ pub struct LiveSession {
     published_lists: (usize, usize),
     published_presence: Option<LiveBarPresence>,
     published_picture_version: Option<i64>,
+    published_reactions: (bool, Option<String>, u64),
     room: Room,
     reactions: Reactions,
+    reactions_seq: u64,
     publisher: Publisher,
     focused: bool,
     draft: DraftTracker,
@@ -230,6 +234,8 @@ impl LiveSession {
             published_lists: (0, 0),
             published_presence: None,
             published_picture_version: None,
+            published_reactions: (false, None, 0),
+            reactions_seq: 0,
             room: Room::default(),
             reactions: Reactions::default(),
             publisher: Publisher::default(),
@@ -754,7 +760,7 @@ impl LiveSession {
 
     // Whether this client may react here: a Claude or provider session whose gateway knows who this client is.
     pub fn reactions_allowed(&self) -> bool {
-        self.conn.presence_key().is_some() && self.attached.as_ref().and_then(|a| a.presence.as_ref()).is_some_and(|p| p.reactions)
+        self.conn.can_react()
     }
 
     // A row's targets and their groups, the last target the one a new reaction lands on (master's `RowReactions`).
@@ -1010,15 +1016,21 @@ impl LiveSession {
                 self.attach(frame);
             }
             Signal::Event(event) => self.event(event),
-            Signal::Presence(frame) => self.room.set(frame.map(|frame| *frame), self.now),
+            Signal::Presence(frame) => {
+                if frame.is_none() {
+                    self.clear_reactions();
+                }
+                self.room.set(frame.map(|frame| *frame), self.now)
+            }
             Signal::Reactions(frame) => {
                 if self.reactions.apply(&frame) {
-                    self.dirty = true;
+                    self.reactions_moved();
                 }
             }
             Signal::ConnectionChange(open) => {
                 if !open {
                     self.room.set(None, self.now);
+                    self.clear_reactions();
                 }
                 self.set_connection(if open { ConnectionState::Live } else { ConnectionState::Reconnecting });
                 if open {
@@ -1061,10 +1073,22 @@ impl LiveSession {
                 self.changed.chrome = true;
             }
             Signal::Finished => {
+                self.clear_reactions();
                 self.finished = true;
                 self.changed.chrome = true;
             }
         }
+    }
+
+    fn clear_reactions(&mut self) {
+        if self.reactions.clear() {
+            self.reactions_moved();
+        }
+    }
+
+    fn reactions_moved(&mut self) {
+        self.reactions_seq += 1;
+        self.dirty = true;
     }
 
     fn set_connection(&mut self, state: ConnectionState) {
@@ -1128,9 +1152,11 @@ impl LiveSession {
             self.request(Pending::Catalog(profile));
         }
         self.activity = frame.session.activity.clone();
-        self.reactions.clear();
-        if let Some(reactions) = &frame.reactions {
-            self.reactions.apply(reactions);
+        self.clear_reactions();
+        if let Some(reactions) = &frame.reactions
+            && self.reactions.apply(reactions)
+        {
+            self.reactions_moved();
         }
         self.attached = Some(frame);
     }
@@ -1281,6 +1307,11 @@ impl LiveSession {
         if presence != self.published_presence {
             self.published_presence = presence;
             self.changed.presence = true;
+        }
+        let reactions = (self.reactions_allowed(), self.conn.presence_key().map(str::to_owned), self.reactions_seq);
+        if reactions != self.published_reactions {
+            self.published_reactions = reactions;
+            self.changed.reactions = true;
         }
         // Apart from the bar: a solo viewer has none, yet a past author's picture can still change.
         let picture_version = self.picture_version();

@@ -90,6 +90,7 @@ pub struct SessionConnection {
     attached: bool,
     conversation: Option<i64>,
     presence_key: Option<String>,
+    can_react: bool,
     history: bool,
     ever_connected: bool,
     nonce: String,
@@ -115,6 +116,7 @@ impl SessionConnection {
             attached: false,
             conversation: history,
             presence_key: None,
+            can_react: false,
             history: history.is_some(),
             ever_connected: false,
             nonce,
@@ -187,6 +189,7 @@ impl SessionConnection {
 
     pub fn closed(&mut self, now: f64) {
         self.presence_key = None;
+        self.can_react = false;
         match self.phase {
             Phase::Connected => self.signals.push(Signal::ConnectionChange(false)),
             Phase::Connecting => {}
@@ -249,7 +252,7 @@ impl SessionConnection {
                     self.signals.push(Signal::Event(event));
                 }
             }
-            Frame::Attached(attached) => {
+            Frame::Attached(mut attached) => {
                 self.attached = true;
                 if !self.history
                     && let Some(conversation) = attached.session.conversation
@@ -260,6 +263,11 @@ impl SessionConnection {
                     (false, Some(_), Some(presence)) => Some(presence.self_key.clone()),
                     _ => None,
                 };
+                self.can_react = self.presence_key.is_some() && attached.presence.as_ref().is_some_and(|p| p.reactions);
+                // Master's session handle: an attach's marks count only for the past conversation it was asked for.
+                if !(self.history && attached.reactions.as_ref().is_some_and(|r| Some(r.conversation) == self.conversation)) {
+                    attached.reactions = None;
+                }
                 let server_version = attached.protocol_version;
                 self.signals.push(Signal::Attached(attached));
                 if server_version != PROTOCOL_VERSION {
@@ -273,7 +281,7 @@ impl SessionConnection {
             Frame::ShellOutput { shell_id, data } => self.signals.push(Signal::ShellOutput { shell_id, data }),
             Frame::ShellDetached { shell_id, reason } => self.signals.push(Signal::ShellDetached { shell_id, reason }),
             Frame::Reactions(frame) => {
-                if Some(frame.conversation) == self.conversation {
+                if self.can_react && Some(frame.conversation) == self.conversation {
                     self.signals.push(Signal::Reactions(frame));
                 }
             }
@@ -281,6 +289,7 @@ impl SessionConnection {
                 if self.presence_key.is_some() && Some(frame.conversation) == self.conversation {
                     if frame.ended {
                         self.presence_key = None;
+                        self.can_react = false;
                         self.signals.push(Signal::Presence(None));
                     } else {
                         self.signals.push(Signal::Presence(Some(frame)));
@@ -393,6 +402,11 @@ impl SessionConnection {
         self.presence_key.as_deref()
     }
 
+    // Whether this client may react on the live conversation: the attach allowed it and presence has not ended.
+    pub fn can_react(&self) -> bool {
+        self.can_react
+    }
+
     pub fn set_viewing(&mut self, focused: bool) {
         self.hint(ClientFrame::Presence { focused });
     }
@@ -463,12 +477,14 @@ impl SessionConnection {
 
     fn connect(&mut self) {
         self.presence_key = None;
+        self.can_react = false;
         self.phase = Phase::Connecting;
         self.effects.push(Effect::Open { after_seq: self.last_seq });
     }
 
     fn finish(&mut self) {
         self.presence_key = None;
+        self.can_react = false;
         self.phase = Phase::Finished;
         self.signals.push(Signal::Finished);
     }

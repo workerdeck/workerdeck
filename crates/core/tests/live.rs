@@ -108,6 +108,7 @@ impl Host {
                 frames: acc.frames || c.frames,
                 prompt: acc.prompt || c.prompt,
                 presence: acc.presence || c.presence,
+                reactions: acc.reactions || c.reactions,
             },
             _ => acc,
         })
@@ -1234,4 +1235,81 @@ fn presence_hints_never_count_as_queued_prompts() {
     host.live.draft_changed("hi", false, 1.1);
     let _ = host.live.take_effects();
     assert_eq!(host.live.queued(), 0);
+}
+
+fn reacting_host(reactions: bool) -> Host {
+    let mut host = Host::new();
+    host.open();
+    host.frame(
+        json!({"type": "attached", "protocolVersion": 1, "replayingFrom": 0, "presence": {"selfKey": "me", "reactions": reactions},
+            "reactions": {"type": "reactions", "conversation": 2, "revision": 1, "items": [{"kind": "user", "id": "u1", "emoji": "heart", "by": {"key": "dan", "name": "Dan", "hue": 200}}]},
+            "session": {"id": "s1", "status": "running", "cwd": "/repo", "createdAt": 1.0, "lastSeq": 0, "conversation": 2, "pendingPermissionCount": 0}}),
+        1.0,
+    );
+    host.frame(event_frame(1, json!({"type": "user_message", "message": {"role": "user", "content": "hi"}, "parentToolUseId": null, "uuid": "u1"})), 1.0);
+    host.changed();
+    host
+}
+
+fn hearts(host: &Host) -> usize {
+    host.live.row_reactions(0).iter().flat_map(|(_, groups)| groups).map(|group| group.people.len()).sum()
+}
+
+fn reactions_frame(revision: i64, by: &[&str]) -> Value {
+    let items: Vec<Value> =
+        by.iter().map(|key| json!({"kind": "user", "id": "u1", "emoji": "heart", "by": {"key": key, "name": key, "hue": 10}})).collect();
+    json!({"type": "reactions", "conversation": 2, "revision": revision, "items": items})
+}
+
+#[test]
+fn a_live_attach_brings_no_marks_and_a_reaction_only_frame_wakes_the_client() {
+    let mut host = reacting_host(true);
+    assert!(host.live.reactions_allowed());
+    assert_eq!(hearts(&host), 0, "a live attach's marks are not taken");
+    host.frame(reactions_frame(1, &[]), 2.0);
+    assert!(!host.changed().reactions);
+    host.frame(reactions_frame(1, &["dan"]), 3.0);
+    assert!(host.changed().reactions, "the same revision may bring more marks");
+    assert_eq!(hearts(&host), 1);
+    host.frame(reactions_frame(0, &[]), 4.0);
+    assert!(!host.changed().reactions, "an older revision is late");
+    host.frame(json!({"type": "presence", "conversation": 2, "ended": true, "viewers": [], "typing": []}), 5.0);
+    let changed = host.changed();
+    assert!(changed.reactions);
+    assert_eq!((hearts(&host), host.live.reactions_allowed()), (0, false));
+    host.frame(reactions_frame(2, &["dan"]), 6.0);
+    assert_eq!(hearts(&host), 0, "presence ended: no live marks");
+}
+
+#[test]
+fn live_marks_need_the_attach_capability_and_go_with_the_socket() {
+    let mut host = reacting_host(false);
+    assert!(!host.live.reactions_allowed());
+    host.frame(reactions_frame(2, &["dan"]), 2.0);
+    assert_eq!(hearts(&host), 0);
+
+    let mut host = reacting_host(true);
+    host.frame(reactions_frame(2, &["dan"]), 2.0);
+    host.changed();
+    host.live.closed(3.0);
+    host.drain();
+    assert!(host.changed().reactions);
+    assert_eq!((hearts(&host), host.live.reactions_allowed()), (0, false));
+}
+
+#[test]
+fn a_history_attach_takes_the_marks_of_the_conversation_it_asked_for() {
+    for (asked, shown) in [(2, 1), (3, 0)] {
+        let mut host = Host::showing(Some(asked));
+        host.open();
+        host.frame(
+            json!({"type": "attached", "protocolVersion": 1, "replayingFrom": 0,
+                "reactions": {"type": "reactions", "conversation": 2, "revision": 1, "items": [{"kind": "user", "id": "u1", "emoji": "heart", "by": {"key": "dan", "name": "Dan", "hue": 200}}]},
+                "session": {"id": "s1", "status": "running", "cwd": "/repo", "createdAt": 1.0, "lastSeq": 0, "conversation": 4, "pendingPermissionCount": 0}}),
+            1.0,
+        );
+        host.frame(event_frame(1, json!({"type": "user_message", "message": {"role": "user", "content": "hi"}, "parentToolUseId": null, "uuid": "u1"})), 1.0);
+        assert_eq!(hearts(&host), shown);
+        assert!(!host.live.reactions_allowed());
+    }
 }

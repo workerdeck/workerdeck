@@ -26,7 +26,7 @@ pub struct ReactionGroup {
 }
 
 pub fn valid_reaction_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= REACTION_ID_MAX
+    !id.is_empty() && id.encode_utf16().count() <= REACTION_ID_MAX
 }
 
 // The reducer's stand-in ids (`user-<seq>`, `text-<seq>`) name no message the gateway knows.
@@ -75,9 +75,10 @@ pub struct Reactions {
 }
 
 impl Reactions {
-    // True when what shows changed.
+    // True when what shows changed. An equal revision is taken: the gateway republishes more marks at the same one as
+    // their targets become known.
     pub fn apply(&mut self, frame: &ReactionsFrame) -> bool {
-        if self.conversation == Some(frame.conversation) && frame.revision <= self.revision {
+        if self.conversation == Some(frame.conversation) && frame.revision < self.revision {
             return false;
         }
         let mut index: HashMap<(String, String), Vec<Reaction>> = HashMap::new();
@@ -136,6 +137,8 @@ mod tests {
         assert!(row_targets(&row(text("m-0", true))).is_empty());
         assert!(row_targets(&row(text("text-4", false))).is_empty());
         assert!(row_targets(&row(user(&"x".repeat(REACTION_ID_MAX + 1), None))).is_empty());
+        assert_eq!(row_targets(&row(user(&"é".repeat(REACTION_ID_MAX / 2 + 1), None))).len(), 1, "counted in UTF-16 units");
+        assert!(row_targets(&row(user(&"😀".repeat(REACTION_ID_MAX / 2 + 1), None))).is_empty());
     }
 
     #[test]
@@ -147,6 +150,15 @@ mod tests {
     }
 
     #[test]
+    fn an_equal_revision_can_bring_more_marks() {
+        let mut reactions = Reactions::default();
+        let frame = |items| ReactionsFrame { conversation: 2, revision: 5, items };
+        assert!(!reactions.apply(&frame(vec![])));
+        assert!(reactions.apply(&frame(vec![mark("user", "u", "heart", "ada")])));
+        assert_eq!(reactions.marks(&ReactionTarget { kind: "user", id: "u".into() }).len(), 1);
+    }
+
+    #[test]
     fn a_frame_replaces_the_marks_unless_it_is_older() {
         let mut reactions = Reactions::default();
         let frame = |revision, items| ReactionsFrame { conversation: 2, revision, items };
@@ -154,6 +166,7 @@ mod tests {
         let target = ReactionTarget { kind: "user", id: "u".into() };
         assert_eq!(reactions.marks(&target).len(), 1);
         assert!(!reactions.apply(&frame(2, vec![])), "an older revision is late");
+        assert!(!reactions.apply(&frame(3, vec![mark("user", "u", "heart", "ada")])), "the same marks again show nothing new");
         assert!(reactions.apply(&frame(4, vec![])));
         assert!(reactions.marks(&target).is_empty());
         assert!(!reactions.apply(&ReactionsFrame { conversation: 3, revision: 1, items: vec![] }), "nothing shows either way");
