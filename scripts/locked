@@ -75,6 +75,7 @@ exec perl -e '
   my ($lockf, $info, $ticket, $slots, $n, @cmd) = @ARGV;
   open(my $fh, ">>", $lockf) or die "build-lock: $lockf: $!\n";
   flock($fh, LOCK_EX) or die "build-lock: flock: $!\n";
+  if (open(my $i, ">", $info)) { print $i "$ENV{WD_BUILD_LOCK}: @cmd (waiting for a machine slot)\n"; close $i }
   my ($slot, $said);
   SLOT: while (1) {
     for my $k (1 .. $n) {
