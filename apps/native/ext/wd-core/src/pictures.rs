@@ -122,8 +122,11 @@ impl Host {
         if let Some(known) = self.refs.get(author) {
             return Lookup::Known(known.clone());
         }
-        if self.asked.contains(author) || self.in_flight.contains(author) || self.retry_at.get(author).is_some_and(|at| *at > now) {
+        if self.in_flight.contains(author) || self.retry_at.get(author).is_some_and(|at| *at > now) {
             return Lookup::Waiting;
+        }
+        if self.asked.contains(author) {
+            return if std::mem::replace(&mut self.flushing, true) { Lookup::Waiting } else { Lookup::Asked { flush: true } };
         }
         self.retry_at.remove(author);
         self.asked.insert(author.to_owned());
@@ -149,6 +152,8 @@ impl Host {
             self.in_flight.remove(author);
         }
         if epoch != self.epoch {
+            // Asked before the pictures changed: asked again in this epoch, by the flush still running.
+            self.asked.extend(batch.iter().cloned());
             return Vec::new();
         }
         let Some(mut refs) = refs else {
@@ -164,6 +169,15 @@ impl Host {
             self.refs.insert(author.clone(), known);
         }
         found
+    }
+
+    // A flush that ends early (its task was cancelled) gives its batch back and lets the next lookup flush.
+    fn abandon(&mut self, batch: &[String]) {
+        for author in batch {
+            self.in_flight.remove(author);
+            self.asked.insert(author.clone());
+        }
+        self.flushing = false;
     }
 
     // True when the gateway's pictures changed since the refs were asked for: they are dropped.
@@ -226,20 +240,46 @@ async fn fetch_picture(host_id: &str, key: &str, picture: &str) -> Result<Option
     }
 }
 
+// The leading load's task can be cancelled with its owner: its slot then goes, and the loads waiting on it start over.
+struct Leading {
+    id: Option<String>,
+}
+
+impl Drop for Leading {
+    fn drop(&mut self) {
+        if let Some(id) = self.id.take() {
+            with(|s| s.loads.loading.remove(&id));
+        }
+    }
+}
+
 async fn load(host_id: &str, key: &str, picture: &str) -> Option<Bytes> {
     let id = load_id(host_id, key, picture);
-    match with(|s| s.loads.begin(&id, Instant::now())) {
-        Begin::Ready(bytes) => bytes,
-        Begin::Wait(done) => {
-            let _ = done.await;
-            with(|s| s.loads.get(&id).and_then(|entry| entry.bytes.clone()))
-        }
-        Begin::Fetch => {
-            let outcome = fetch_picture(host_id, key, picture).await;
-            with(|s| {
-                s.loads.finish(&id, outcome, Instant::now());
-                s.loads.get(&id).and_then(|entry| entry.bytes.clone())
-            })
+    loop {
+        match with(|s| s.loads.begin(&id, Instant::now())) {
+            Begin::Ready(bytes) => return bytes,
+            Begin::Wait(done) => {
+                if done.await.is_ok() {
+                    return with(|s| s.loads.get(&id).and_then(|entry| entry.bytes.clone()));
+                }
+            }
+            Begin::Fetch => {
+                let mut leading = Leading { id: Some(id.clone()) };
+                let outcome = fetch_picture(host_id, key, picture).await;
+                leading.id = None;
+                let failed = outcome.is_err();
+                let bytes = with(|s| {
+                    s.loads.finish(&id, outcome, Instant::now());
+                    s.loads.get(&id).and_then(|entry| entry.bytes.clone())
+                });
+                // Once per completed load: the transcripts' faces draw it, or look again when the backoff ends.
+                if bytes.is_some() {
+                    crate::cast::repaint_host(host_id);
+                } else if failed {
+                    post(Want::RepaintAfter(host_id.to_owned(), BACKOFF + Duration::from_secs(1)));
+                }
+                return bytes;
+            }
         }
     }
 }
@@ -277,52 +317,95 @@ impl Future for YieldOnce {
     }
 }
 
-async fn flush(host_id: String) {
-    YieldOnce(false).await;
-    while let Some((epoch, batch)) = with(|s| s.hosts.entry(host_id.clone()).or_default().batch()) {
-        let refs = ask_refs(&host_id, &batch).await;
-        let found = with(|s| s.hosts.entry(host_id.clone()).or_default().answered(epoch, &batch, refs, Instant::now()));
-        for found in found {
-            drop(spawn(land(host_id.clone(), found)));
+// The flush's task can be cancelled with its owner: the batch in flight is given back.
+struct Flushing {
+    host_id: String,
+    batch: Option<Vec<String>>,
+}
+
+impl Drop for Flushing {
+    fn drop(&mut self) {
+        if let Some(batch) = self.batch.take() {
+            with(|s| s.hosts.entry(self.host_id.clone()).or_default().abandon(&batch));
         }
     }
 }
 
-async fn land(host_id: String, found: PictureRef) {
-    let id = load_id(&host_id, &found.key, &found.picture);
-    let fresh = with(|s| s.loads.get(&id).is_none());
-    if fresh && load(&host_id, &found.key, &found.picture).await.is_some() {
-        crate::cast::repaint_host(&host_id);
+async fn flush(host_id: String) {
+    let mut flushing = Flushing { host_id: host_id.clone(), batch: Some(Vec::new()) };
+    YieldOnce(false).await;
+    while let Some((epoch, batch)) = with(|s| s.hosts.entry(host_id.clone()).or_default().batch()) {
+        flushing.batch = Some(batch.clone());
+        let refs = ask_refs(&host_id, &batch).await;
+        flushing.batch = Some(Vec::new());
+        let failed = refs.is_none();
+        let now = Instant::now();
+        let (cached, to_load) = with(|s| {
+            let found = s.hosts.entry(host_id.clone()).or_default().answered(epoch, &batch, refs, now);
+            let (cached, to_load): (Vec<_>, Vec<_>) =
+                found.into_iter().partition(|found| s.loads.get(&load_id(&host_id, &found.key, &found.picture)).is_some());
+            let to_load: Vec<_> =
+                to_load.into_iter().filter(|found| !s.loads.loading.contains_key(&load_id(&host_id, &found.key, &found.picture))).collect();
+            (!cached.is_empty(), to_load)
+        });
+        if failed {
+            post(Want::RepaintAfter(host_id.clone(), BACKOFF + Duration::from_secs(1)));
+        }
+        // Already here (the live bar loaded it): one repaint; the rest repaint as their loads complete.
+        if cached {
+            crate::cast::repaint_host(&host_id);
+        }
+        for found in to_load {
+            drop(spawn(land(host_id.clone(), found)));
+        }
     }
+    flushing.batch = None;
+}
+
+async fn land(host_id: String, found: PictureRef) {
+    load(&host_id, &found.key, &found.picture).await;
 }
 
 enum Want {
     Flush(String),
     Land(String, PictureRef),
-    Repaint(String),
+    RepaintAfter(String, Duration),
 }
 
-static WANTS: OnceLock<UnboundedSender<Want>> = OnceLock::new();
+static WANTS: Mutex<Option<UnboundedSender<Want>>> = Mutex::new(None);
 
-// On the UI thread, before the first transcript asks for a face: what faces ask for from any thread runs here.
+fn wants() -> std::sync::MutexGuard<'static, Option<UnboundedSender<Want>>> {
+    WANTS.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+// On the UI thread, before a transcript asks for a face: what faces ask for from any thread runs here. Detached from
+// the caller's owner, so closing the screen that opened a session never ends it; started again should it end anyway.
 pub(crate) fn start() {
-    WANTS.get_or_init(|| {
-        let (tx, mut rx) = unbounded();
+    let mut wants = wants();
+    if wants.as_ref().is_some_and(|tx| !tx.is_closed()) {
+        return;
+    }
+    let (tx, mut rx) = unbounded();
+    Owner::detached().run(|| {
         drop(spawn(async move {
             while let Some(want) = rx.next().await {
                 match want {
                     Want::Flush(host_id) => drop(spawn(flush(host_id))),
                     Want::Land(host_id, found) => drop(spawn(land(host_id, found))),
-                    Want::Repaint(host_id) => crate::cast::repaint_host(&host_id),
+                    Want::RepaintAfter(host_id, delay) if delay.is_zero() => crate::cast::repaint_host(&host_id),
+                    Want::RepaintAfter(host_id, delay) => drop(spawn(async move {
+                        timer(delay).await;
+                        crate::cast::repaint_host(&host_id);
+                    })),
                 }
             }
-        }));
-        tx
+        }))
     });
+    *wants = Some(tx);
 }
 
 fn post(want: Want) {
-    if let Some(tx) = WANTS.get() {
+    if let Some(tx) = wants().as_ref() {
         let _ = tx.unbounded_send(want);
     }
 }
@@ -357,7 +440,7 @@ pub(crate) fn author_picture(host_id: &str, author: &str) -> Option<Bytes> {
 // The room's `pictureVersion` for a session on `host_id`: when it moved, every author's picture is asked for again.
 pub(crate) fn version(host_id: &str, version: Option<i64>) {
     if with(|s| s.hosts.entry(host_id.to_owned()).or_default().version(version)) {
-        post(Want::Repaint(host_id.to_owned()));
+        post(Want::RepaintAfter(host_id.to_owned(), Duration::ZERO));
     }
 }
 
@@ -487,6 +570,45 @@ mod tests {
         assert!(host.version(Some(2)));
         assert!(host.answered(stale, &batch, Some(HashMap::from([("bo".to_owned(), found("p2"))])), now).is_empty());
         assert!(matches!(host.lookup("ada", now), Lookup::Asked { .. }));
+    }
+
+    #[test]
+    fn a_batch_asked_before_the_pictures_changed_is_asked_again() {
+        let now = Instant::now();
+        let mut host = Host::default();
+        host.version(Some(1));
+        let _ = host.lookup("bo", now);
+        let (stale, batch) = host.batch().unwrap();
+        assert!(host.version(Some(2)));
+        assert!(matches!(host.lookup("bo", now), Lookup::Waiting), "still in flight");
+        assert!(host.answered(stale, &batch, Some(HashMap::from([("bo".to_owned(), found("p1"))])), now).is_empty());
+        let (epoch, again) = host.batch().expect("requeued in the flush still running");
+        assert_eq!((epoch, again.clone()), (stale + 1, vec!["bo".to_owned()]));
+        assert_eq!(host.answered(epoch, &again, Some(HashMap::from([("bo".to_owned(), found("p1"))])), now), vec![found("p1")]);
+    }
+
+    #[test]
+    fn a_cancelled_flush_gives_its_batch_back_and_the_next_lookup_flushes_it() {
+        let now = Instant::now();
+        let mut host = Host::default();
+        let _ = host.lookup("ada", now);
+        let (_, batch) = host.batch().unwrap();
+        host.abandon(&batch);
+        assert!(matches!(host.lookup("ada", now), Lookup::Asked { flush: true }));
+        assert!(matches!(host.lookup("ada", now), Lookup::Waiting));
+        assert_eq!(host.batch().unwrap().1, vec!["ada".to_owned()]);
+    }
+
+    #[test]
+    fn a_cancelled_leading_load_wakes_its_waiters_to_start_over() {
+        let now = Instant::now();
+        let id = "cancelled-lead";
+        assert!(matches!(with(|s| s.loads.begin(id, now)), Begin::Fetch));
+        let Begin::Wait(mut waiter) = with(|s| s.loads.begin(id, now)) else { panic!("a second load waits") };
+        drop(Leading { id: Some(id.to_owned()) });
+        assert!(waiter.try_recv().is_err(), "the waiter hears the lead is gone");
+        assert!(matches!(with(|s| s.loads.begin(id, now)), Begin::Fetch), "the next load leads");
+        drop(Leading { id: Some(id.to_owned()) });
     }
 
     #[test]

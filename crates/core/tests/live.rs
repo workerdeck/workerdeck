@@ -1086,6 +1086,20 @@ fn hints(host: &mut Host) -> Vec<Value> {
 }
 
 #[test]
+fn a_new_picture_version_counts_as_a_presence_change_with_no_company() {
+    let mut host = presence_host();
+    let solo = |version: i64| json!({"type": "presence", "conversation": 2, "pictureVersion": version, "viewers": [{"key": "me", "name": "Toby", "hue": 30}], "typing": []});
+    host.frame(solo(1), 2.0);
+    host.changed();
+    assert_eq!((host.live.presence(), host.live.picture_version()), (None, Some(1)));
+    host.frame(solo(1), 3.0);
+    assert!(!host.changed().presence);
+    host.frame(solo(2), 4.0);
+    assert!(host.changed().presence);
+    assert_eq!(host.live.picture_version(), Some(2));
+}
+
+#[test]
 fn presence_shows_company_and_expires_typing() {
     let mut host = presence_host();
     let viewers = json!([{"key": "me", "name": "Toby", "hue": 30}, {"key": "dan", "name": "Dan", "hue": 200}]);

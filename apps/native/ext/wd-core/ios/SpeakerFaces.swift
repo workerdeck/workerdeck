@@ -87,19 +87,22 @@ private func wdSpeakerPicture(_ handle: UInt64, _ key: UnsafePointer<CChar>?, _ 
 private func wdSpeakerPictureFree(_ bytes: UnsafeMutablePointer<UInt8>?, _ len: Int)
 
 // A person's picture for a face key, decoded once per handle, key and cast generation (a landed picture moves it).
+// None is never kept: each draw without one asks the core again, which is what starts a load after a backoff.
 enum PersonPicture {
-  private static var cache: [String: UIImage?] = [:]
+  private static var cache: [String: UIImage] = [:]
 
   static func image(handle: UInt64, key: String) -> UIImage? {
     guard handle != 0, key.hasPrefix("person:") else { return nil }
     let id = "\(handle)|\(wdSpeakerFaceGeneration(handle))|\(key)"
     if let held = cache[id] { return held }
-    if cache.count > 64 { cache.removeAll() }
     var len = 0
     let raw = key.withCString { wdSpeakerPicture(handle, $0, &len) }
     let image = raw.flatMap { UIImage(data: Data(bytes: $0, count: len)) }
     wdSpeakerPictureFree(raw, len)
-    cache[id] = image
+    if let image {
+      if cache.count > 64 { cache.removeAll() }
+      cache[id] = image
+    }
     return image
   }
 }
