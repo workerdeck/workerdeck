@@ -33,6 +33,59 @@ final class TranscriptSnapshot {
 
     private String string() { return text(u16()); }
 
+    static final class Cluster {
+        final int lane, tone, style, hue;
+        final float y, height;
+
+        Cluster(TranscriptSnapshot data) {
+            lane = data.u8();
+            tone = data.u8();
+            style = data.u8();
+            hue = data.u16();
+            y = data.buffer.getFloat();
+            height = data.buffer.getFloat();
+        }
+    }
+
+    static final class Rail {
+        final float height;
+        final Cluster[] clusters;
+
+        Rail(TranscriptSnapshot data) {
+            height = data.buffer.getFloat();
+            clusters = new Cluster[data.bounded(data.buffer.getInt(), 13)];
+            for (int i = 0; i < clusters.length; i++) { clusters[i] = new Cluster(data); }
+        }
+    }
+
+    static final class PeekLine {
+        final int tone;
+        final boolean excerpt;
+        final String glyph, text;
+
+        PeekLine(TranscriptSnapshot data) {
+            tone = data.u8();
+            excerpt = data.u8() != 0;
+            glyph = data.string();
+            text = data.string();
+        }
+    }
+
+    static final class RailHit {
+        final long token;
+        final int row;
+        final String title;
+        final PeekLine[] lines;
+
+        RailHit(TranscriptSnapshot data) {
+            token = data.buffer.getLong();
+            row = data.buffer.getInt();
+            title = row == -2 ? "" : data.string();
+            lines = new PeekLine[row == -2 ? 0 : data.bounded(data.u16(), 6)];
+            for (int i = 0; i < lines.length; i++) { lines[i] = new PeekLine(data); }
+        }
+    }
+
     static final class Layout {
         final String[] keys;
         final int[] offsets, flags;

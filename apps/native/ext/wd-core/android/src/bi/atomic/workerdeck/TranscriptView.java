@@ -22,12 +22,18 @@ import bi.atomic.workerdeck.TranscriptSnapshot.Ink;
 import bi.atomic.workerdeck.TranscriptSnapshot.Layout;
 import bi.atomic.workerdeck.TranscriptSnapshot.Line;
 import bi.atomic.workerdeck.TranscriptSnapshot.Lines;
+import bi.atomic.workerdeck.TranscriptSnapshot.Rail;
+import bi.atomic.workerdeck.TranscriptSnapshot.RailHit;
 
 public final class TranscriptView extends View {
     static native long faceGeneration(int handle);
     static native String faceOps(int handle, String key, int size, int dark);
     static native int identity(int hue, int dark, int role);
     private static native int cells(String text);
+    private static native void railSize(int handle, long id, double height);
+    private static native void railHit(int handle, long id, long token, double x, double y, double width, double slop);
+    private static native long railBand(double height, double total, double offset);
+    private static native double scrubOffset(double fraction, double total, double height);
     private static native void pin(int handle, int row);
     private static native void press(int handle, int row, int index);
     static native void image(int handle, Object request, String tool, long seq, long part, String path);
@@ -41,6 +47,11 @@ public final class TranscriptView extends View {
     private final int line;
     private final TerminalPalette light, night;
     private final RowMarks marks;
+    private ScrubberRail scrubber;
+    private long binding, probe;
+    private int railHeight;
+    private boolean touchingRail, draggingRail, tappingRail;
+    private float railStart, railX;
     private final SpeakerTiles tiles;
     private TerminalPalette colors;
     private final GestureDetector gestures;
@@ -81,7 +92,11 @@ public final class TranscriptView extends View {
         gestures.setIsLongpressEnabled(false);
     }
 
-    public Object bind(int session) {
+    public Object bind(int session, long id) {
+        binding = id;
+        scrubber = new ScrubberRail(density);
+        railHeight = 0;
+        cancelRail();
         handle = session;
         images = session == 0 ? null : new TranscriptImages(this, session);
         scroller.forceFinished(true);
@@ -111,6 +126,31 @@ public final class TranscriptView extends View {
 
     private final class Sink {
         private Layout pending;
+
+        public void rail(byte[] bytes) {
+            Rail rail = new Rail(new TranscriptSnapshot(bytes));
+            main.post(() -> {
+                if (sink != this) { return; }
+                scrubber.rail = rail;
+                invalidate();
+            });
+        }
+
+        public void railHit(byte[] bytes) {
+            RailHit hit = new RailHit(new TranscriptSnapshot(bytes));
+            main.post(() -> {
+                if (sink != this || hit.token != probe) { return; }
+                if (tappingRail) {
+                    tappingRail = false;
+                    if (hit.row == -1) { jump(bottom()); }
+                    else if (hit.row >= 0 && hit.row < layout.keys.length) { jump(contentTop(hit.row)); }
+                    else { scrub(scrubber.finger); }
+                } else if (touchingRail) {
+                    scrubber.hit = hit.row == -2 ? null : hit;
+                    invalidate();
+                }
+            });
+        }
 
         public void faces() {
             main.post(() -> {
@@ -163,8 +203,8 @@ public final class TranscriptView extends View {
     }
 
     private void measureTerminal() {
-        if (handle != 0 && getWidth() > 2 * cell) {
-            metrics(handle, cell / density, line / density, Math.floor((getWidth() - 2 * cell) / density), paint.getTextSize() / density);
+        if (handle != 0 && textWidth() > 2 * cell) {
+            metrics(handle, cell / density, line / density, Math.floor((textWidth() - 2 * cell) / density), paint.getTextSize() / density);
         }
     }
 
@@ -196,6 +236,8 @@ public final class TranscriptView extends View {
         }
     }
 
+    private int textWidth() { return getWidth() - Math.round(ScrubberRail.WIDTH * density); }
+
     private int viewport() { return Math.max(1, getHeight() - inset - keyboard); }
 
     private int bottom() {
@@ -205,6 +247,10 @@ public final class TranscriptView extends View {
     private void position(int y) {
         offset = Math.max(0, Math.min(bottom(), y));
         if (layout != null && layout.keys.length > 0 && getHeight() > 0) {
+            if (railHeight != viewport()) {
+                railHeight = viewport();
+                railSize(handle, binding, railHeight / density);
+            }
             int start = layout.row(offset);
             int end = layout.row(offset + viewport() - 1);
             if (start != first || end != last) {
@@ -236,8 +282,7 @@ public final class TranscriptView extends View {
             dismissKeyboard();
             if (moving || offset != start || first < 0 || event.getY() >= viewport()) { return true; }
             if (sticky >= 0 && event.getY() < stripBottom) {
-                position(contentTop(sticky));
-                pinned = offset == bottom();
+                jump(contentTop(sticky));
                 return true;
             }
             int y = offset + (int) event.getY();
@@ -268,7 +313,58 @@ public final class TranscriptView extends View {
         if (input != null) { input.hideSoftInputFromWindow(getWindowToken(), 0); }
     }
 
+    private void jump(int y) {
+        position(y);
+        pinned = offset == bottom();
+    }
+
+    private void scrub(float y) {
+        int total = layout.offsets[layout.keys.length];
+        jump((int) Math.round(scrubOffset(y / viewport(), total, viewport())));
+    }
+
+    private void cancelRail() {
+        probe++;
+        touchingRail = draggingRail = tappingRail = false;
+        if (scrubber != null) { scrubber.hit = null; }
+    }
+
+    private boolean railTouch(MotionEvent event) {
+        float x = event.getX(), y = event.getY();
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            cancelRail();
+            if (first < 0 || scrubber.rail == null || x < getWidth() - 28 * density || y >= viewport()) { return false; }
+            scroller.forceFinished(true);
+            touchingRail = true;
+            railStart = y;
+            getParent().requestDisallowInterceptTouchEvent(true);
+        }
+        if (!touchingRail) { return false; }
+        if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) {
+            cancelRail();
+            invalidate();
+            return true;
+        }
+        if (Math.abs(y - railStart) >= 3 * density) { draggingRail = true; }
+        if (draggingRail) { scrub(y); }
+        if (action == MotionEvent.ACTION_UP) {
+            touchingRail = false;
+            scrubber.hit = null;
+            invalidate();
+            if (draggingRail) { cancelRail(); return true; }
+            tappingRail = true;
+        } else if (action == MotionEvent.ACTION_MOVE && Math.abs(y - scrubber.finger) < 2 * density && Math.abs(x - railX) < density) {
+            return true;
+        }
+        railX = x;
+        scrubber.finger = y;
+        railHit(handle, binding, ++probe, (x - textWidth()) / density, y / density, ScrubberRail.WIDTH, 8);
+        return true;
+    }
+
     @Override public boolean onTouchEvent(MotionEvent event) {
+        if (railTouch(event)) { return true; }
         gestures.onTouchEvent(event);
         if (event.getActionMasked() == MotionEvent.ACTION_UP && pinned && scroller.isFinished()) {
             position(bottom());
@@ -294,6 +390,8 @@ public final class TranscriptView extends View {
         if (layout == null || lines == null || first < 0) { return; }
         tiles.begin(handle, colors == night);
         canvas.clipRect(0, 0, getWidth(), viewport());
+        canvas.save();
+        canvas.clipRect(0, 0, textWidth(), viewport());
         for (int row = first; row <= last; row++) {
             Line[] plan = lines.at(row);
             if (plan == null) { continue; }
@@ -309,10 +407,14 @@ public final class TranscriptView extends View {
                 if (item.image == null || i + item.image.lines <= start) { continue; }
                 float x = cell * (1 + item.indent + item.columns + (item.has(4) ? 2 : 0));
                 paint.setColor(colors.dim);
-                images.draw(canvas, item.image, x, top + i * line, getWidth() - x - cell, item.image.lines * line, baseline, paint);
+                images.draw(canvas, item.image, x, top + i * line, textWidth() - x - cell, item.image.lines * line, baseline, paint);
             }
         }
         drawSticky(canvas);
+        canvas.restore();
+        int total = layout.offsets[layout.keys.length];
+        long band = railBand(viewport() / density, total / density, offset / density);
+        if (scrubber.draw(canvas, colors, getWidth(), viewport(), band)) { nextTick = Math.min(nextTick, 33); }
         if (nextTick != Long.MAX_VALUE) { main.postDelayed(tick, nextTick); }
     }
 

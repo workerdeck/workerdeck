@@ -37,6 +37,24 @@ pub(crate) trait Sink: Send {
     fn pinned(&self, bytes: &[u8]);
     // A face of the speaker lane's cast changed: redraw the faces on screen (`cast::generation` moved).
     fn faces(&self) {}
+    fn rail(&self, _bytes: &[u8]) {}
+    fn rail_hit(&self, _bytes: &[u8]) {}
+}
+
+struct Binding {
+    id: u64,
+    sink: Box<dyn Sink>,
+    size: Option<(f64, f64)>,
+    rail: Option<wdffi::Rail>,
+}
+
+impl Binding {
+    fn refresh_rail(&mut self, core: &Core) {
+        let Some((height, viewport)) = self.size else { return };
+        let rail = core.rail(&[], height, viewport);
+        self.sink.rail(&rail.snapshot());
+        self.rail = Some(rail);
+    }
 }
 
 type Command = Box<dyn FnOnce(&Core) -> Vec<Effect> + Send>;
@@ -52,6 +70,8 @@ enum Cmd {
     Visible(u32, u32),
     Press(u32, u32),
     Pin(u32),
+    RailSize(u64, f64, f64),
+    RailHit(u64, u64, f64, f64, f64, f64),
     Image(ImageAsk),
     Attach(u64, Box<dyn Sink>),
     Detach(u64),
@@ -385,6 +405,16 @@ fn image_done(request: ImageRequest, bytes: Option<&[u8]>) {
     let _ = (request, bytes);
 }
 
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) fn rail_size(handle: u32, id: u64, height: f64, viewport: f64) {
+    command(handle, Cmd::RailSize(id, height, viewport));
+}
+
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) fn rail_hit(handle: u32, id: u64, token: u64, x: f64, y: f64, width: f64, slop: f64) {
+    command(handle, Cmd::RailHit(id, token, x, y, width, slop));
+}
+
 pub(crate) fn pin(handle: u32, row: u32) {
     command(handle, Cmd::Pin(row));
 }
@@ -495,7 +525,7 @@ struct Worker {
     generation: u64,
     writer: Option<UnboundedSender<(u64, String)>>,
     wake: Option<tokio::time::Instant>,
-    sinks: Vec<(u64, Box<dyn Sink>)>,
+    sinks: Vec<Binding>,
     view: SessionView,
     started: Instant,
 }
@@ -584,23 +614,36 @@ impl Worker {
             }
             Cmd::Visible(first, last) => {
                 if let Some(lines) = self.core.show_rows(first, last) {
-                    self.sinks.iter().for_each(|(_, sink)| sink.lines(&lines));
+                    self.sinks.iter().for_each(|binding| binding.sink.lines(&lines));
                 }
             }
             Cmd::Press(row, line) => {
                 let effects = self.core.press_line(row, line);
                 self.deliver(effects);
             }
+            Cmd::RailSize(id, height, viewport) => {
+                if let Some(binding) = self.sinks.iter_mut().find(|binding| binding.id == id) {
+                    binding.size = Some((height, viewport));
+                    binding.refresh_rail(&self.core);
+                }
+            }
+            Cmd::RailHit(id, token, x, y, width, slop) => {
+                if let Some(binding) = self.sinks.iter().find(|binding| binding.id == id)
+                    && let Some(rail) = &binding.rail
+                {
+                    binding.sink.rail_hit(&rail.hit(&self.core, token, x, y, width, slop));
+                }
+            }
             Cmd::Pin(row) => {
                 let lines = self.core.transcript_lines(row, row + 1);
-                self.sinks.iter().for_each(|(_, sink)| sink.pinned(&lines));
+                self.sinks.iter().for_each(|binding| binding.sink.pinned(&lines));
             }
             Cmd::Image(ask) => self.image(ask),
             Cmd::Attach(id, sink) => {
-                self.sinks.push((id, sink));
+                self.sinks.push(Binding { id, sink, size: None, rail: None });
                 self.push();
             }
-            Cmd::Detach(id) => self.sinks.retain(|(sink, _)| *sink != id),
+            Cmd::Detach(id) => self.sinks.retain(|binding| binding.id != id),
             Cmd::Faces(lane) => {
                 if let Some(agents) = lane {
                     let effects = self.core.set_speaker_lane(Some(agents));
@@ -684,21 +727,22 @@ impl Worker {
     }
 
     // The view draws a layout only with the lines that follow it, so the two always go together.
-    fn push(&self) {
+    fn push(&mut self) {
         if self.sinks.is_empty() {
             return;
         }
         let layout = self.core.transcript_layout();
         let lines = self.core.viewport_lines();
-        for (_, sink) in &self.sinks {
-            sink.layout(&layout);
-            sink.lines(&lines);
+        for binding in &mut self.sinks {
+            binding.sink.layout(&layout);
+            binding.sink.lines(&lines);
+            binding.refresh_rail(&self.core);
         }
     }
 
     fn repaint_faces(&self) {
-        for (_, sink) in &self.sinks {
-            sink.faces();
+        for binding in &self.sinks {
+            binding.sink.faces();
         }
     }
 
@@ -707,6 +751,10 @@ impl Worker {
         let own_face = changed.chrome && crate::cast::set_own(self.handle, self.core.self_face());
         if changed.transcript {
             self.push();
+        } else if changed.prompt {
+            for binding in &mut self.sinks {
+                binding.refresh_rail(&self.core);
+            }
         }
         if own_face {
             self.repaint_faces();

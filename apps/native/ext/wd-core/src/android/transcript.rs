@@ -49,6 +49,33 @@ extern "system" fn cells(mut env: JNIEnv, _: JClass, text: JString) -> jint {
     wd_native::cells::text_width(&text) as jint
 }
 
+extern "system" fn rail_size(_: JNIEnv, _: JClass, handle: jint, id: jlong, height: jdouble) {
+    session::rail_size(handle as u32, id as u64, height, height);
+}
+
+extern "system" fn rail_hit(
+    _: JNIEnv,
+    _: JClass,
+    handle: jint,
+    id: jlong,
+    token: jlong,
+    x: jdouble,
+    y: jdouble,
+    width: jdouble,
+    slop: jdouble,
+) {
+    session::rail_hit(handle as u32, id as u64, token as u64, x, y, width, slop);
+}
+
+extern "system" fn rail_band(_: JNIEnv, _: JClass, height: jdouble, total: jdouble, offset: jdouble) -> jlong {
+    let band = wd_native::scrubber::band(height, total, height, offset);
+    ((band.top as jlong) << 32) | band.h as jlong
+}
+
+extern "system" fn scrub_offset(_: JNIEnv, _: JClass, fraction: jdouble, total: jdouble, height: jdouble) -> jdouble {
+    wd_native::scrubber::scrub_offset(fraction, total, height)
+}
+
 extern "system" fn pin(_: JNIEnv, _: JClass, handle: jint, row: jint) {
     session::pin(handle as u32, row as u32);
 }
@@ -93,6 +120,14 @@ impl Sink {
 }
 
 impl session::Sink for Sink {
+    fn rail(&self, bytes: &[u8]) {
+        self.send("rail", bytes);
+    }
+
+    fn rail_hit(&self, bytes: &[u8]) {
+        self.send("railHit", bytes);
+    }
+
     fn faces(&self) {
         if let Err(error) = nsh::with_env(|env| env.call_method(self.0.as_obj(), "faces", "()V", &[]).map(drop)) {
             log::error!("wd.transcript faces: {error}");
@@ -125,7 +160,14 @@ impl Transcript {
             "session" => {
                 let handle = value.and_then(JsonValue::as_u64).and_then(|v| u32::try_from(v).ok()).unwrap_or(0);
                 if handle != self.handle {
-                    let sink = env.call_method(view, "bind", "(I)Ljava/lang/Object;", &[JValue::Int(handle as jint)])?.l()?;
+                    let sink = env
+                        .call_method(
+                            view,
+                            "bind",
+                            "(IJ)Ljava/lang/Object;",
+                            &[JValue::Int(handle as jint), JValue::Long(self.id as jlong)],
+                        )?
+                        .l()?;
                     if self.handle != 0 {
                         session::detach(self.handle, self.id);
                     }
@@ -178,6 +220,10 @@ pub(super) fn create(context: ComponentContext) -> Box<dyn NativeComponent> {
     let view = context.with_env(|env| {
         let class = super::load_class(env, &context, "bi.atomic.workerdeck.TranscriptView")?;
         let methods = [
+            NativeMethod { name: "railSize".into(), sig: "(IJD)V".into(), fn_ptr: rail_size as *mut c_void },
+            NativeMethod { name: "railHit".into(), sig: "(IJJDDDD)V".into(), fn_ptr: rail_hit as *mut c_void },
+            NativeMethod { name: "railBand".into(), sig: "(DDD)J".into(), fn_ptr: rail_band as *mut c_void },
+            NativeMethod { name: "scrubOffset".into(), sig: "(DDD)D".into(), fn_ptr: scrub_offset as *mut c_void },
             NativeMethod { name: "pin".into(), sig: "(II)V".into(), fn_ptr: pin as *mut c_void },
             NativeMethod { name: "press".into(), sig: "(III)V".into(), fn_ptr: press as *mut c_void },
             NativeMethod {

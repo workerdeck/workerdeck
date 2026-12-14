@@ -129,6 +129,56 @@ Additive: no field moved or changed meaning.
 - New accessor `mark_names()` beside `tone_names()` and `band_names()`.
 - Reactions under a row are not in 5; they will be a later version with their own line role.
 
+## Scrubber rail (`Sink::rail`)
+
+A separate snapshot, requested once the view knows its geometry. Send
+`session::rail_size(handle, binding_id, rail_height, viewport_height)` after attach and whenever either
+height changes. Use points or dp throughout, in the same units as the transcript layout. The id is
+the one passed to `session::attach`. Each binding holds its own `wdffi::Rail`. The session worker
+refreshes it after a layout and on a prompt change. Scrolling alone moves the viewport band locally.
+
+```
+u8 version, f32 railHeight, u32 clusterCount
+clusterCount x { u8 lane, u8 tone, u8 style, u16 hue, f32 y, f32 height }
+```
+
+Each cluster is 13 bytes. Lanes 0, 1 and 2 are the left half, right half and full width. A hue
+other than 0xFFFF uses the shared identity name colour in place of the indexed tone. Prompts take
+the item's speaker and successful turns take the session agent. The loudest mark sets both kind
+and hue, with the first winning ties. Alarms can therefore clear a hue. Draw in snapshot order.
+
+| Style | Paint |
+| --- | --- |
+| 0 | Solid |
+| 1 | Solid first 2 units, rest at 25% |
+| 2 | 55% opacity |
+| 3 | Approval pulse from 100% to 30% and back in 1.2 seconds, solid with reduced motion |
+| 4 | Centred horizontal recap rule, 1 unit thick, alternating 3 on and 3 off |
+
+Use `wd_native::scrubber::band` for the visible range over the marks and `scrub_offset` to centre
+a drag. A bottom-aligned short transcript adds `anchor_pad` to mark positions and subtracts it
+from touch positions. Android's transcript starts at the top. The painted width is 12 dp and the
+touch strip extends to 28 dp from the trailing edge. Hit coordinates are local to the painted rail.
+
+### Scrubber hit and preview (`Sink::rail_hit`)
+
+Send `session::rail_hit(handle, binding_id, token, x, y, width, slop)` with a fresh token on a
+press or drag (8 units of vertical slop on Android). The worker tests the saved clusters and
+chooses the nearest member. Drop stale responses on motion, cancellation or rebinding.
+
+```
+u8 version, u64 token, i32 row
+if row != -2:
+  str16 title, u16 lineCount
+  lineCount x { u8 tone, u8 excerpt, str16 glyph, str16 text }
+```
+
+On tap, row -2 centres the viewport at the touch, -1 jumps to the approval at the bottom, and a
+nonnegative row jumps to its content top. While held, show the preview beside the rail, clamped
+to the viewport. A miss hides it. The glyph is dim. An excerpt gets two lines, other text one.
+The worker sends at most eight lines and 1024 UTF-8 bytes of text per line. A line takes at least
+6 bytes. The core keeps the full membership and transcript text on its side of the bridge.
+
 ## Shell grid (`shell_grid`)
 
 ```

@@ -5,6 +5,8 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
+import bi.atomic.workerdeck.TranscriptSnapshot.Rail;
+import bi.atomic.workerdeck.TranscriptSnapshot.RailHit;
 import bi.atomic.workerdeck.TranscriptSnapshot.Layout;
 import bi.atomic.workerdeck.TranscriptSnapshot.Line;
 import bi.atomic.workerdeck.TranscriptSnapshot.Lines;
@@ -38,7 +40,30 @@ public final class TranscriptSnapshotTest {
         }
     }
 
+    private static void scrubber() {
+        ByteBuffer bytes = snapshot().putFloat(480).putInt(1);
+        bytes.put((byte) 1).put((byte) 0).put((byte) 1).putShort((short) 250).putFloat(3).putFloat(20);
+        Rail rail = new Rail(new TranscriptSnapshot(Arrays.copyOf(bytes.array(), bytes.position())));
+        assert rail.height == 480 && rail.clusters.length == 1;
+        assert rail.clusters[0].lane == 1 && rail.clusters[0].style == 1 && rail.clusters[0].hue == 250;
+        assert rail.clusters[0].y == 3 && rail.clusters[0].height == 20;
+        invalidCount(() -> new Rail(new TranscriptSnapshot(Arrays.copyOf(bytes.array(), bytes.position() - 1))));
+        invalidCount(() -> new Rail(new TranscriptSnapshot(snapshot().putFloat(1).putInt(-1).array())));
+        ByteBuffer hit = snapshot().putLong(99).putInt(8);
+        string(hit, "response");
+        hit.putShort((short) 1).put((byte) 0).put((byte) 1);
+        string(hit, "● ");
+        string(hit, "Ready");
+        RailHit peek = new RailHit(new TranscriptSnapshot(Arrays.copyOf(hit.array(), hit.position())));
+        assert peek.token == 99 && peek.row == 8 && peek.title.equals("response");
+        assert peek.lines[0].excerpt && peek.lines[0].glyph.equals("● ") && peek.lines[0].text.equals("Ready");
+        RailHit miss = new RailHit(new TranscriptSnapshot(Arrays.copyOf(snapshot().putLong(5).putInt(-2).array(), 13)));
+        assert miss.token == 5 && miss.row == -2 && miss.lines.length == 0;
+        invalidCount(() -> new RailHit(new TranscriptSnapshot(snapshot().putLong(1).putInt(0).putInt(0xffff0000).array())));
+    }
+
     public static void main(String[] args) {
+        scrubber();
         for (int count : new int[]{-1, Integer.MAX_VALUE}) {
             invalidCount(() -> new Layout(new TranscriptSnapshot(snapshot().putInt(count).array()), 1));
             invalidCount(() -> new Lines(new TranscriptSnapshot(snapshot().putInt(0).putInt(count).array())));
