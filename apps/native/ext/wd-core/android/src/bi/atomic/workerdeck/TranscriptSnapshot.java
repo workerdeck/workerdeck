@@ -29,6 +29,7 @@ final class TranscriptSnapshot {
     static final class Layout {
         final String[] keys;
         final int[] offsets, flags;
+        final int[] prompts;
         final int reveal;
         final long nonce;
         int recap = -1;
@@ -38,16 +39,20 @@ final class TranscriptSnapshot {
             keys = new String[count];
             offsets = new int[count + 1];
             flags = new int[count];
+            int[] indices = new int[count];
+            int promptsFound = 0;
             double height = 0;
             for (int i = 0; i < count; i++) {
                 keys[i] = data.string();
                 height += data.buffer.getFloat();
                 offsets[i + 1] = (int) Math.round(height * density);
                 flags[i] = data.u8();
+                if ((flags[i] & 2) != 0) { indices[promptsFound++] = i; }
                 if ((flags[i] & 4) != 0) {
                     recap = i;
                 }
             }
+            prompts = Arrays.copyOf(indices, promptsFound);
             reveal = data.buffer.getInt();
             nonce = data.buffer.getLong();
         }

@@ -28,6 +28,14 @@ extern "system" fn cells(mut env: JNIEnv, _: JClass, text: JString) -> jint {
     wd_native::cells::text_width(&text) as jint
 }
 
+extern "system" fn pin(_: JNIEnv, _: JClass, handle: jint, row: jint) {
+    session::pin(handle as u32, row as u32);
+}
+
+extern "system" fn press(_: JNIEnv, _: JClass, handle: jint, row: jint, line: jint) {
+    session::press(handle as u32, row as u32, line as u32);
+}
+
 extern "system" fn image(
     mut env: JNIEnv,
     _: JClass,
@@ -72,7 +80,9 @@ impl session::Sink for Sink {
         self.send("lines", bytes);
     }
 
-    fn pinned(&self, _: &[u8]) {}
+    fn pinned(&self, bytes: &[u8]) {
+        self.send("pinned", bytes);
+    }
 }
 
 struct Transcript {
@@ -141,6 +151,8 @@ pub(super) fn create(context: ComponentContext) -> Box<dyn NativeComponent> {
     let view = context.with_env(|env| {
         let class = super::load_class(env, &context, "bi.atomic.workerdeck.TranscriptView")?;
         let methods = [
+            NativeMethod { name: "pin".into(), sig: "(II)V".into(), fn_ptr: pin as *mut c_void },
+            NativeMethod { name: "press".into(), sig: "(III)V".into(), fn_ptr: press as *mut c_void },
             NativeMethod {
                 name: "image".into(),
                 sig: "(ILjava/lang/Object;Ljava/lang/String;JJLjava/lang/String;)V".into(),

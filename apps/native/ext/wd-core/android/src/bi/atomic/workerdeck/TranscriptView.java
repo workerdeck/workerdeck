@@ -10,6 +10,8 @@ import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.OverScroller;
+import android.view.inputmethod.InputMethodManager;
+import java.util.Arrays;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -19,6 +21,8 @@ import bi.atomic.workerdeck.TranscriptSnapshot.Lines;
 
 public final class TranscriptView extends View {
     private static native int cells(String text);
+    private static native void pin(int handle, int row);
+    private static native void press(int handle, int row, int index);
     static native void image(int handle, Object request, String tool, long seq, long part, String path);
     private static native void metrics(int handle, double cell, double line, double width, double fontSize);
     private static native void visible(int handle, int first, int last);
@@ -38,6 +42,8 @@ public final class TranscriptView extends View {
     private Lines lines;
     private int handle, inset, offset, first = -1, last = -1;
     private boolean pinned = true;
+    private int sticky = -1, stripBottom, requested = -1;
+    private Line prompt;
     private long revealed, nextTick;
     private final Runnable tick = this::invalidate;
 
@@ -67,6 +73,8 @@ public final class TranscriptView extends View {
         lines = null;
         first = last = -1;
         offset = 0;
+        sticky = requested = -1;
+        prompt = null;
         revealed = 0;
         pinned = true;
         sink = session == 0 ? null : new Sink();
@@ -88,6 +96,18 @@ public final class TranscriptView extends View {
     private final class Sink {
         private Layout pending;
 
+        public void pinned(byte[] bytes) {
+            Lines response = new Lines(new TranscriptSnapshot(bytes));
+            main.post(() -> {
+                if (sink != this || response.start != requested) { return; }
+                Line[] row = response.at(requested);
+                if (row != null && row.length > 0) {
+                    prompt = row[0];
+                    invalidate();
+                }
+            });
+        }
+
         public void layout(byte[] bytes) {
             pending = new Layout(new TranscriptSnapshot(bytes), density);
         }
@@ -107,6 +127,8 @@ public final class TranscriptView extends View {
         if (pair != null) {
             if (!pinned && layout != null) { offset = pair.anchor(layout, offset); }
             layout = pair;
+            sticky = requested = -1;
+            prompt = null;
             first = last = -1;
             if (pinned) { offset = bottom(); }
             if (pair.reveal >= 0 && pair.reveal < pair.keys.length && pair.nonce != revealed) {
@@ -155,12 +177,36 @@ public final class TranscriptView extends View {
     }
 
     private final class Gestures extends GestureDetector.SimpleOnGestureListener {
+        private int start;
+        private boolean moving;
+
         @Override public boolean onDown(MotionEvent e) {
+            start = offset;
+            moving = !scroller.isFinished();
             scroller.forceFinished(true);
             return true;
         }
 
+        @Override public boolean onSingleTapUp(MotionEvent event) {
+            dismissKeyboard();
+            if (moving || offset != start || first < 0 || event.getY() >= viewport()) { return true; }
+            if (sticky >= 0 && event.getY() < stripBottom) {
+                int target = layout.offsets[sticky];
+                scroll(target);
+                return true;
+            }
+            int y = offset + (int) event.getY();
+            if (y >= layout.offsets[layout.keys.length]) { return true; }
+            int row = layout.row(y);
+            Line[] plan = lines.at(row);
+            int index = Math.max(0, (y - contentTop(row)) / line);
+            if (plan != null && index < plan.length && plan[index].has(32)) { press(handle, row, index); }
+            return true;
+        }
+
         @Override public boolean onScroll(MotionEvent down, MotionEvent move, float dx, float dy) {
+            if (!moving) { dismissKeyboard(); }
+            moving = true;
             scroll(offset + Math.round(dy));
             return true;
         }
@@ -170,6 +216,11 @@ public final class TranscriptView extends View {
             postInvalidateOnAnimation();
             return true;
         }
+    }
+
+    private void dismissKeyboard() {
+        InputMethodManager input = getContext().getSystemService(InputMethodManager.class);
+        if (input != null) { input.hideSoftInputFromWindow(getWindowToken(), 0); }
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
@@ -215,7 +266,35 @@ public final class TranscriptView extends View {
                 images.draw(canvas, item.image, x, top + i * line, getWidth() - x - cell, item.image.lines * line, baseline, paint);
             }
         }
+        drawSticky(canvas);
         if (nextTick != Long.MAX_VALUE) { main.postDelayed(tick, nextTick); }
+    }
+
+    private void drawSticky(Canvas canvas) {
+        sticky = -1;
+        int[] prompts = layout.prompts;
+        int index = Arrays.binarySearch(prompts, first);
+        if (index < 0) { index = -index - 2; }
+        if (index >= 0 && contentTop(prompts[index]) > offset) { index--; }
+        if (index < 0 || contentTop(prompts[index]) == offset) { return; }
+        int row = prompts[index];
+        Line[] held = lines.at(row);
+        if (requested != row) {
+            requested = row;
+            prompt = null;
+            if (held == null) { pin(handle, row); }
+        }
+        if (held != null && held.length > 0) { prompt = held[0]; }
+        if (prompt == null) { return; }
+        sticky = row;
+        int rule = Math.round(density);
+        stripBottom = line + rule;
+        if (index + 1 < prompts.length) { stripBottom = Math.min(stripBottom, contentTop(prompts[index + 1]) - offset); }
+        int top = stripBottom - line - rule;
+        fill(canvas, top, colors.background);
+        drawLine(canvas, prompt, top, false);
+        paint.setColor(colors.faint);
+        canvas.drawRect(0, stripBottom - rule, getWidth(), stripBottom, paint);
     }
 
     private void drawLine(Canvas canvas, Line item, int y, boolean read) {
