@@ -555,6 +555,15 @@ fn update_call(items: &mut [Item], id: &str, update: impl Fn(&mut ToolCall)) {
     }
 }
 
+pub(crate) fn pending_tool_use_id<'a>(state: &'a TranscriptState, request_id: &str) -> Option<&'a str> {
+    state
+        .pending_approvals
+        .iter()
+        .find(|request| request.get("id").and_then(Value::as_str) == Some(request_id))?
+        .get("toolUseId")?
+        .as_str()
+}
+
 pub fn apply_event(state: &mut TranscriptState, event: Event) {
     if event.seq <= state.last_seq {
         return;
@@ -834,11 +843,7 @@ pub fn apply_event(state: &mut TranscriptState, event: Event) {
         }
         Body::PermissionRequested(request) => state.pending_approvals.push(request),
         Body::PermissionResolved { request_id, behavior, author } => {
-            let tool_use_id = state
-                .pending_approvals
-                .iter()
-                .find(|request| request.get("id").and_then(Value::as_str) == Some(request_id.as_str()))
-                .and_then(|request| request.get("toolUseId").and_then(Value::as_str).map(str::to_owned));
+            let tool_use_id = pending_tool_use_id(state, &request_id).map(str::to_owned);
             state.pending_approvals.retain(|request| request.get("id").and_then(Value::as_str) != Some(request_id.as_str()));
             if let (Some(author), Some(behavior), Some(tool_use_id)) = (author, behavior, tool_use_id) {
                 let answered = Arc::new(serde_json::json!({ "author": *author, "behavior": behavior }));

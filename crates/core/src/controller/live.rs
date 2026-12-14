@@ -44,7 +44,7 @@ pub enum ConnectionState {
     Unreachable,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Changed {
     pub transcript: bool,
     pub chrome: bool,
@@ -53,6 +53,7 @@ pub struct Changed {
     pub frames: bool,
     pub prompt: bool,
     pub presence: bool,
+    pub fresh_allows: Vec<u16>,
     // The marks under rows, or whether this client may react, or who it reacts as.
     pub reactions: bool,
 }
@@ -148,6 +149,7 @@ pub struct LiveSession {
     view: TranscriptView,
     connection: ConnectionState,
     attached: Option<Box<AttachedFrame>>,
+    live_after: Option<i64>,
     activity: Option<crate::rest::SessionActivity>,
     protocol_mismatch: Option<i64>,
     protocol_error: Option<String>,
@@ -207,6 +209,7 @@ impl LiveSession {
             view: TranscriptView::new(metrics, None),
             connection: ConnectionState::Connecting,
             attached: None,
+            live_after: None,
             activity: None,
             protocol_mismatch: None,
             protocol_error: None,
@@ -1028,6 +1031,7 @@ impl LiveSession {
                 }
             }
             Signal::ConnectionChange(open) => {
+                self.live_after = None;
                 if !open {
                     self.room.set(None, self.now);
                     self.clear_reactions();
@@ -1158,12 +1162,22 @@ impl LiveSession {
         {
             self.reactions_moved();
         }
+        self.live_after = Some(frame.session.last_seq);
         self.attached = Some(frame);
     }
 
     fn event(&mut self, event: Event) {
-        if self.session_info().is_some_and(|info| event.seq > info.last_seq) {
+        if self.live_after.is_some_and(|last| event.seq > last) {
             crate::vm::agent_status::fold_activity(&mut self.activity, &event);
+            if self.focused
+                && self.history.is_none()
+                && let Body::PermissionResolved { request_id, behavior, author: Some(author) } = &event.body
+                && behavior.as_deref() == Some("allow")
+                && crate::transcript::pending_tool_use_id(self.buffer.as_ref().unwrap_or(&self.state), request_id).is_some()
+                && let Some(person) = author_of(Some(author))
+            {
+                self.changed.fresh_allows.push(crate::vm::face::person_hue(Some(&person)));
+            }
         }
         match &event.body {
             Body::UserMessage(message) if message.replay => {

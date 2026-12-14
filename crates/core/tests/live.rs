@@ -108,6 +108,7 @@ impl Host {
                 frames: acc.frames || c.frames,
                 prompt: acc.prompt || c.prompt,
                 presence: acc.presence || c.presence,
+                fresh_allows: acc.fresh_allows.into_iter().chain(c.fresh_allows).collect(),
                 reactions: acc.reactions || c.reactions,
             },
             _ => acc,

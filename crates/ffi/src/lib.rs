@@ -89,7 +89,7 @@ pub enum ConnectionState {
     Unreachable,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Changed {
     pub transcript: bool,
     pub chrome: bool,
@@ -98,6 +98,7 @@ pub struct Changed {
     pub frames: bool,
     pub prompt: bool,
     pub presence: bool,
+    pub fresh_allows: Vec<u16>,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
@@ -134,6 +135,7 @@ impl From<live::Effect> for Effect {
                     frames: c.frames,
                     prompt: c.prompt,
                     presence: c.presence,
+                    fresh_allows: c.fresh_allows,
                 },
             },
         }
