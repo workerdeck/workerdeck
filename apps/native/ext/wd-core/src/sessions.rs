@@ -508,31 +508,80 @@ pub struct CardDragTarget {
     pub refusal: Option<String>,
 }
 
+/// How a drop went. `committed` is `yes`, `no` (the gateway refused) or `unknown`: the mover's gateway never gave a
+/// definite answer, so the move may still have gone through.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct CardDropOutcome {
+    pub committed: String,
+    /// What to tell the reader; null when the drop simply went through or asked for nothing.
+    pub message: Option<String>,
+}
+
+enum Step {
+    Done,
+    Refused(String),
+    Unknown(String),
+}
+
+// As `runTeamMove`: only a 4xx or the gateway's own 504 is a definite no.
+async fn step(record: &Record, request: HttpCall) -> Step {
+    match answer(record, request).await {
+        Err(error) => Step::Unknown(error),
+        Ok((status, kind, body)) => match answer_error(status, kind.as_deref(), &body) {
+            None => Step::Done,
+            Some(error) if (400..500).contains(&status) || status == 504 => Step::Refused(error),
+            Some(error) => Step::Unknown(error),
+        },
+    }
+}
+
+fn sentence(text: &str) -> String {
+    let trimmed = text.trim();
+    let mut chars = trimmed.chars();
+    let capital: String = chars.next().map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect());
+    if capital.ends_with(['.', '!', '?']) { capital } else { format!("{capital}.") }
+}
+
 // The mover's own change decides the move; a sibling whose order did not save only leaves the team's order off.
-async fn team_move(target: ActionTarget, drop: ListDrop) -> Result<(), String> {
+async fn team_move(target: ActionTarget, drop: ListDrop) -> CardDropOutcome {
     let (lead, order, siblings) = match drop {
-        ListDrop::Nothing => return Ok(()),
+        ListDrop::Nothing => return CardDropOutcome { committed: "yes".into(), message: None },
         ListDrop::Leave => (Edit::Clear, None, Vec::new()),
         ListDrop::Team { lead_agent_id, order, siblings, .. } => (Edit::Set(lead_agent_id), Some(order), siblings),
     };
-    let record = records().into_iter().find(|r| r.id == target.host_id).ok_or("That gateway is gone")?;
-    let agent = target.agent_id.ok_or("Only an agent can join a team")?;
-    let moved = call(&record, update_agent(&agent, &AgentPatch { lead: Some(lead), order, ..AgentPatch::default() })).await.map(|_| ());
+    let refused = |why: &str| CardDropOutcome { committed: "no".into(), message: Some(sentence(why)) };
+    let records = records();
+    let Some(record) = records.iter().find(|r| r.id == target.host_id) else { return refused("That gateway is gone") };
+    let Some(agent) = target.agent_id else { return refused("Only an agent can join a team") };
+    let moved = step(record, update_agent(&agent, &AgentPatch { lead: Some(lead), order, ..AgentPatch::default() })).await;
     let mut unordered = 0;
-    if moved.is_ok() {
+    if matches!(moved, Step::Done) {
         for sibling in siblings {
             let patch = AgentPatch { order: Some(sibling.order), ..AgentPatch::default() };
-            if call(&record, update_agent(&sibling.agent_id, &patch)).await.is_err() {
+            let saved = match records.iter().find(|r| r.id == sibling.host_id) {
+                Some(theirs) => matches!(step(theirs, update_agent(&sibling.agent_id, &patch)).await, Step::Done),
+                None => false,
+            };
+            if !saved {
                 unordered += 1;
             }
         }
     }
     poll_once().await;
-    moved?;
-    match unordered {
-        0 => Ok(()),
-        1 => Err("The team order of 1 agent was not saved; drag again to reorder.".into()),
-        n => Err(format!("The team order of {n} agents was not saved; drag again to reorder.")),
+    match moved {
+        Step::Refused(error) => refused(&error),
+        Step::Unknown(error) => CardDropOutcome {
+            committed: "unknown".into(),
+            message: Some(format!("The gateway did not answer, so the move may still have gone through ({error}).")),
+        },
+        Step::Done => CardDropOutcome {
+            committed: "yes".into(),
+            message: match unordered {
+                0 => None,
+                1 => Some("The team order of 1 agent was not saved; drag again to reorder.".into()),
+                n => Some(format!("The team order of {n} agents was not saved; drag again to reorder.")),
+            },
+        },
     }
 }
 
@@ -654,10 +703,14 @@ impl Sessions {
         list().drag_move(frames, y).map(|t| CardDragTarget { lane: t.lane, before: t.before, join: t.join, leave: t.leave, refusal: t.refusal })
     }
 
-    /// Puts the lifted card down. With `commit` the gateway is asked for what the last place means (join or leave a
-    /// team, a new team order) and the list is read again; answers why it failed, if it did.
-    pub async fn end_card_drag(target: ActionTarget, commit: bool) -> Result<(), String> {
-        let drop = list().end_drag(commit);
+    /// Puts the lifted card down. With `commit` its place is read once more, with the finger at `y` over `frames`
+    /// (the cards as they are drawn at the drop, as `card_drag_move` takes them), and the gateway is asked for what
+    /// that place means: join or leave a team, a new team order. Without frames nothing is asked. Then the list is
+    /// read again.
+    pub async fn end_card_drag(target: ActionTarget, frames: Vec<CardFrame>, y: f64, commit: bool) -> CardDropOutcome {
+        let list = list();
+        let frames = frames.into_iter().map(|f| DragFrame { key: f.key, top: f.top, height: f.height }).collect();
+        let drop = list.end_drag(commit && list.drag_move(frames, y).is_some());
         redraw_now();
         team_move(target, drop).await
     }

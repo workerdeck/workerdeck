@@ -1,4 +1,4 @@
-import { expect, open, test, type StubRequest } from 'nsh/test'
+import { expect, open, test, type StubRequest, type StubResponse } from 'nsh/test'
 
 async function gallery() {
   const app = await open('./App.tsx')
@@ -556,26 +556,39 @@ test('a grip held still near the top of a scrolled list moves nothing, and a low
   expect(order()[4]).toBe(grabbed)
 })
 
-async function team() {
+type Answer = (agent: string) => StubResponse
+
+async function team(extra: object[] = [], answer: Answer = () => ({ body: {} }), mesh: Record<string, StubResponse> = {}) {
   const member = (id: string, order: number) => ({ ...lead, id: `m${id}`, agent: { id, name: `Member-${id}`, lead: 'L', order } })
   const solo = { ...lead, id: 's9', agent: { id: 'S', name: 'Solo' } }
   const patches: [string, unknown][] = []
   const patch = (request: StubRequest) => {
-    patches.push([request.url.split('/').pop()!, JSON.parse(request.body ?? '{}')])
-    return { body: {} }
+    const agent = request.url.split('/').pop()!
+    patches.push([agent, JSON.parse(request.body ?? '{}')])
+    return answer(agent)
   }
   const app = await open('./App.tsx', {
     network: {
-      'GET http://localhost:9999/v1/sessions': { body: { sessions: [lead, member('A', 0), member('B', 1), member('C', 2), solo] } },
+      'GET http://localhost:9999/v1/sessions': { body: { sessions: [lead, member('A', 0), member('B', 1), member('C', 2), solo, ...extra] } },
       'GET http://localhost:9999/v1/meta': { body: {} },
       'PATCH http://localhost:9999/v1/agents/*': patch,
+      ...mesh,
     },
   })
   await app.press('role:button[Add gateway]')
   await app.type('label:Address', 'http://localhost:9999')
   await app.press('role:button[Save]')
   await app.waitFor('Solo')
-  return { app, patches }
+  const said: string[] = []
+  app.onDialog((dialog) => (said.push(`${dialog.title}: ${dialog.message}`), 'OK'))
+  return { app, patches, said }
+}
+
+// Lifts `name` by its grip and holds it over the middle of `onto`.
+async function carry(app: Awaited<ReturnType<typeof team>>['app'], name: string, onto: string) {
+  const to = app.layout(onto)!
+  const held = app.layout(`id:move-${name}`)!
+  await app.dragAndHold(`id:move-${name}`, { x: 0, y: to.y + to.height / 2 - (held.y + held.height / 2) })
 }
 
 test('a member moves by its grip: held still it asks for nothing, dragged within its team it is placed and the others renumbered', async () => {
@@ -629,6 +642,116 @@ test('an agent on its own dropped on another agent joins its team at the end', a
   await app.waitUntil(() => patches.length === 1)
   expect(patches).toEqual([['S', { lead: 'L', order: 3 }]])
   expect(app.shows('id:card-join')).toBe(false)
+})
+
+test('a team member dropped on another agent moves to its team, and a card that cannot lead refuses without a leave', async () => {
+  const plain = { ...lead, id: 's10', title: 'Plain-Session', agent: undefined }
+  const { app, patches } = await team([plain])
+  await app.press('label:Show the whole team')
+  await app.waitFor('Member-C')
+  await carry(app, 'Member-B', 'id:move-Solo')
+  await app.waitFor('Join Solo')
+  await app.drop()
+  await app.waitUntil(() => patches.length === 1)
+  expect(patches).toEqual([['B', { lead: 'S', order: 0 }]])
+  await carry(app, 'Member-A', 'Plain-Session')
+  await app.waitFor('Only an agent can lead a team')
+  expect(app.shows('Leave the team')).toBe(false)
+  await app.drop()
+  await app.wait(300)
+  expect(patches.length).toBe(1)
+})
+
+test('a team order that saved in part says how many agents it missed', async () => {
+  const { app, patches, said } = await team([], (agent) => (agent === 'B' ? { status: 409, body: { error: 'busy' } } : { body: {} }))
+  await app.press('label:Show the whole team')
+  await app.waitFor('Member-C')
+  const down = app.layout('id:move-Member-C')!.y - app.layout('id:move-Member-A')!.y + 10
+  await app.dragAndHold('id:move-Member-A', { x: 0, y: down })
+  await app.waitFor('id:card-drop-line')
+  await app.drop()
+  await app.waitUntil(() => said.length === 1)
+  expect(said).toEqual(['The team order was not saved: The team order of 1 agent was not saved; drag again to reorder.'])
+  expect(patches.map(([agent]) => agent)).toEqual(['A', 'B', 'C'])
+})
+
+test('a move the gateway never answered may have gone through, a refused one did not, and neither renumbers the team', async () => {
+  const lost = await team([], () => ({ status: 502, body: { error: 'bad gateway' } }))
+  await lost.app.press('label:Show the whole team')
+  await lost.app.waitFor('Member-C')
+  const down = lost.app.layout('id:move-Member-C')!.y - lost.app.layout('id:move-Member-A')!.y + 10
+  await lost.app.dragAndHold('id:move-Member-A', { x: 0, y: down })
+  await lost.app.waitFor('id:card-drop-line')
+  await lost.app.drop()
+  await lost.app.waitUntil(() => lost.said.length === 1)
+  expect(lost.said).toEqual(['The move may have gone through: The gateway did not answer, so the move may still have gone through (bad gateway).'])
+  expect(lost.patches.map(([agent]) => agent)).toEqual(['A'])
+
+  const cut = await team([], () => ({ error: 'connection reset' }))
+  await carry(cut.app, 'Solo', 'label:Show the whole team')
+  await cut.app.waitFor('Join WD-Lead')
+  await cut.app.drop()
+  await cut.app.waitUntil(() => cut.said.length === 1)
+  expect(cut.said[0]).toMatch(/^The move may have gone through: The gateway did not answer/)
+
+  const refused = await team([], () => ({ status: 409, body: { error: 'teams are one level deep' } }))
+  await carry(refused.app, 'Solo', 'label:Show the whole team')
+  await refused.app.waitFor('Join WD-Lead')
+  await refused.app.drop()
+  await refused.app.waitUntil(() => refused.said.length === 1)
+  expect(refused.said).toEqual(["That didn't work: Teams are one level deep."])
+})
+
+test("a folded project's waiting agent counts among the cards an agent on its own can join", async () => {
+  const only = { ...lead, id: 's2', agent: { id: 'O', name: 'Only-One' } }
+  const waiting = { ...lead, id: 's3', cwd: '/work/shop', status: 'running', pendingPermissionCount: 1, agent: { id: 'W', name: 'Shop-Waiter' } }
+  const patches: [string, unknown][] = []
+  const app = await open('./App.tsx', {
+    network: {
+      'GET http://localhost:9999/v1/sessions': { body: { sessions: [only, waiting] } },
+      'GET http://localhost:9999/v1/meta': { body: {} },
+      'PATCH http://localhost:9999/v1/agents/*': (request: StubRequest) => {
+        patches.push([request.url.split('/').pop()!, JSON.parse(request.body ?? '{}')])
+        return { body: {} }
+      },
+    },
+  })
+  await app.press('role:button[Add gateway]')
+  await app.type('label:Address', 'http://localhost:9999')
+  await app.press('role:button[Save]')
+  await app.waitFor('Shop-Waiter')
+  await app.press('label:Shop, unfolded')
+  await app.waitFor('label:Shop, folded')
+  expect(app.shows('id:move-Only-One')).toBe(true)
+  expect(app.shows('id:move-Shop-Waiter')).toBe(true)
+  await carry(app, 'Only-One', 'id:move-Shop-Waiter')
+  await app.waitFor('Join Shop-Waiter')
+  await app.drop()
+  await app.waitUntil(() => patches.length === 1)
+  expect(patches).toEqual([['O', { lead: 'W', order: 0 }]])
+})
+
+test("a paired gateway's member keeps its place in the team order and is never written to", async () => {
+  const session = { id: 'far:r', cwd: '/work/app', status: 'idle', pendingPermissionCount: 0 }
+  const row = { gatewayId: 'far', gateway: 'Linux', online: true, agent: { id: 'far:R', name: 'Far-Member', lead: 'L', order: 0 }, session }
+  const { app, patches } = await team([], undefined, {
+    'GET http://localhost:9999/v1/mesh/pairs': { body: { gatewayId: 'mac-id', pairs: [{ gatewayId: 'far', name: 'Linux' }] } },
+    'GET http://localhost:9999/v1/mesh/rows': { body: { rows: [row] } },
+  })
+  await app.press('label:Show the whole team')
+  await app.waitFor('Far-Member')
+  expect(app.shows('id:move-Far-Member')).toBe(false)
+  const up = app.layout('id:move-Member-B')!.y - app.layout('id:move-Member-C')!.y - 10
+  await app.dragAndHold('id:move-Member-C', { x: 0, y: up })
+  await app.waitFor('id:card-drop-line')
+  await app.drop()
+  await app.waitUntil(() => patches.length === 3)
+  await app.wait(300)
+  expect(patches).toEqual([
+    ['C', { lead: 'L', order: 2 }],
+    ['A', { order: 1 }],
+    ['B', { order: 3 }],
+  ])
 })
 
 test("an agent's card shows the other people looking at it, never this app's own person", async () => {

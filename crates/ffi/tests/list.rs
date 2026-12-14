@@ -526,3 +526,119 @@ fn remote_cards_are_display_only_and_drop_when_the_report_clears() {
     list.set_mesh("mac".into(), None, None);
     assert_eq!(list.groups(0.0)[0].rows.len(), 1);
 }
+
+fn team_of_three() -> (std::sync::Arc<SessionList>, impl Fn(&str, f64) -> DragFrame) {
+    let list = SessionList::new(Some(r#"{"groupBy":"none"}"#.into()), None);
+    let agent = |id: &str, extra: &str| format!(r#","agent":{{"id":"{id}","name":"{id}"{extra}}}"#);
+    let sessions = [
+        idle("lead", &agent("L", r#","leads":true"#)),
+        idle("a", &agent("A", r#","lead":"L","order":0"#)),
+        idle("b", &agent("B", r#","lead":"L","order":1"#)),
+        idle("other", &agent("O", r#","leads":true"#)),
+        idle("o1", &agent("O1", r#","lead":"O","order":0"#)),
+        idle("solo", &agent("S", "")),
+        idle("plain", ""),
+    ];
+    list.set_host("h1".into(), "mac".into(), true, body(&sessions)).unwrap();
+    (list, |key: &str, top: f64| DragFrame { key: format!("h1:{key}"), top, height: 40.0 })
+}
+
+#[test]
+fn a_member_dropped_on_another_lead_transfers_and_no_card_takes_a_join_as_a_leave() {
+    let (list, frame) = team_of_three();
+    let frames = || vec![frame("lead", 0.0), frame("a", 40.0), frame("b", 80.0), frame("other", 120.0), frame("solo", 160.0), frame("plain", 200.0)];
+    list.begin_drag("h1:a".into());
+    let onto = list.drag_move(frames(), 140.0).unwrap();
+    assert_eq!((onto.join.as_deref(), onto.leave, onto.refusal), (Some("h1:other"), false, None));
+    let ListDrop::Team { lead_agent_id, order, siblings, .. } = list.end_drag(true) else { panic!("no transfer") };
+    assert_eq!((lead_agent_id.as_str(), order), ("O", 1.0));
+    assert!(siblings.is_empty());
+
+    list.begin_drag("h1:a".into());
+    let plain = list.drag_move(frames(), 220.0).unwrap();
+    assert_eq!((plain.join, plain.refusal.as_deref()), (None, Some("Only an agent can lead a team")));
+    assert!(matches!(list.end_drag(true), ListDrop::Nothing), "a refused drop asks for nothing, never a leave");
+
+    list.begin_drag("h1:a".into());
+    assert_eq!(list.drag_move(frames(), 180.0).unwrap().join.as_deref(), Some("h1:solo"));
+    assert!(list.drag_move(frames(), 162.0).unwrap().leave, "the edge of a card outside the team still leaves it");
+    assert!(matches!(list.end_drag(true), ListDrop::Leave));
+}
+
+#[test]
+fn a_drop_is_judged_again_when_it_lands() {
+    let (list, frame) = team_of_three();
+    let frames = vec![frame("lead", 0.0), frame("a", 40.0), frame("b", 80.0), frame("other", 120.0), frame("solo", 160.0)];
+    list.begin_drag("h1:a".into());
+    assert_eq!(list.drag_move(frames.clone(), 180.0).unwrap().join.as_deref(), Some("h1:solo"));
+    let joined = idle("solo", r#","agent":{"id":"S","name":"S","lead":"O","order":1}"#);
+    let agent = |id: &str, extra: &str| format!(r#","agent":{{"id":"{id}","name":"{id}"{extra}}}"#);
+    let now = [
+        idle("lead", &agent("L", r#","leads":true"#)),
+        idle("a", &agent("A", r#","lead":"L","order":0"#)),
+        idle("other", &agent("O", r#","leads":true"#)),
+        joined,
+    ];
+    list.set_host("h1".into(), "mac".into(), true, body(&now)).unwrap();
+    assert!(matches!(list.end_drag(true), ListDrop::Nothing), "the agent it aimed at joined a team meanwhile");
+
+    list.begin_drag("h1:a".into());
+    assert_eq!(list.drag_move(frames.clone(), 140.0).unwrap().join.as_deref(), Some("h1:other"));
+    assert_eq!(list.drag_move(Vec::new(), 140.0), None);
+    assert!(matches!(list.end_drag(true), ListDrop::Nothing), "a reading with no frames leaves no target behind");
+}
+
+#[test]
+fn a_gateway_the_app_cannot_write_to_is_refused_and_remote_siblings_count_without_a_write() {
+    let list = SessionList::new(Some(r#"{"groupBy":"none"}"#.into()), None);
+    let agent = |id: &str, extra: &str| format!(r#","agent":{{"id":"{id}","name":"{id}"{extra}}}"#);
+    let mac = [
+        idle("lead", &agent("L", r#","leads":true"#)),
+        idle("a", &agent("A", r#","lead":"L","order":0"#)),
+        idle("b", &agent("B", r#","lead":"L","order":2"#)),
+        idle("away", &agent("W", r#","lead":"far:FL","order":0"#)),
+    ];
+    list.set_host("mac".into(), "Mac".into(), true, body(&mac)).unwrap();
+    list.set_host("win".into(), "Win".into(), false, body(&[idle("wl", &agent("WL", r#","leads":true"#))])).unwrap();
+    let pairs = r#"{"gatewayId":"mac-id","pairs":[{"gatewayId":"far","name":"Linux"}]}"#;
+    let mesh = r#"{"rows":[
+        {"gatewayId":"far","gateway":"Linux","online":true,"agent":{"id":"far:R","name":"R","lead":"L","order":1},"session":{"id":"far:r","cwd":"/work/app","status":"idle","pendingPermissionCount":0}},
+        {"gatewayId":"far","gateway":"Linux","online":true,"agent":{"id":"far:FL","name":"FL","leads":true},"session":{"id":"far:fl","cwd":"/work/app","status":"idle","pendingPermissionCount":0}},
+        {"gatewayId":"far","gateway":"Linux","online":true,"agent":{"id":"far:X","name":"X","lead":"far:FL","order":1},"session":{"id":"far:x","cwd":"/work/app","status":"idle","pendingPermissionCount":0}}
+    ]}"#;
+    list.set_mesh("mac".into(), Some(pairs.into()), Some(mesh.into()));
+    let frame = |key: &str, top: f64| DragFrame { key: key.into(), top, height: 40.0 };
+
+    list.begin_drag("mac:a".into());
+    let drawn: Vec<_> = list.groups(0.0).into_iter().flat_map(|g| g.rows).map(|r| r.key).collect();
+    assert_eq!(&drawn[..4], ["mac:lead", "mac:a", "mac:far:r", "mac:b"], "{drawn:?}");
+    let frames = vec![
+        frame("mac:lead", 0.0),
+        frame("mac:a", 40.0),
+        frame("mac:far:r", 80.0),
+        frame("mac:b", 120.0),
+        frame("mac:far:fl", 160.0),
+        frame("win:wl", 200.0),
+    ];
+    assert_eq!(list.drag_move(frames.clone(), 180.0).unwrap().refusal.as_deref(), Some("A team on Linux cannot be joined from this app yet"));
+    assert_eq!(list.drag_move(frames.clone(), 220.0).unwrap().refusal.as_deref(), Some("A team on Win cannot be joined from this app yet"));
+    let end = list.drag_move(frames, 150.0).unwrap();
+    assert_eq!((end.lane.as_str(), end.before), ("team:mac:lead", None));
+    let ListDrop::Team { lead_agent_id, order, siblings, .. } = list.end_drag(true) else { panic!("no reorder") };
+    assert_eq!((lead_agent_id.as_str(), order), ("L", 2.0));
+    assert_eq!(
+        siblings.iter().map(|s| (s.host_id.as_str(), s.agent_id.as_str(), s.order)).collect::<Vec<_>>(),
+        [("mac", "B", 1.0)],
+        "the remote sibling keeps place 0 and gets no write"
+    );
+
+    list.begin_drag("mac:away".into());
+    let drawn: Vec<_> = list.groups(0.0).into_iter().flat_map(|g| g.rows).map(|r| r.key).collect();
+    let team: Vec<_> = drawn.iter().skip_while(|k| *k != "mac:far:fl").take(3).cloned().collect();
+    assert_eq!(team, ["mac:far:fl", "mac:away", "mac:far:x"], "{drawn:?}");
+    let frames = vec![frame("mac:far:fl", 0.0), frame("mac:away", 40.0), frame("mac:far:x", 80.0)];
+    let end = list.drag_move(frames, 110.0).unwrap();
+    assert_eq!((end.lane.as_str(), end.before), ("team:mac:far:fl", None));
+    let ListDrop::Team { lead_agent_id, order, siblings, .. } = list.end_drag(true) else { panic!("no reorder under a remote lead") };
+    assert_eq!((lead_agent_id.as_str(), order, siblings.len()), ("far:FL", 1.0, 0));
+}

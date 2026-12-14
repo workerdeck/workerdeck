@@ -1,24 +1,25 @@
-import { computed, effect, signal, Text, View, type ListRef, type ScrollEvent, type ViewRef } from 'nsh'
+import { computed, effect, signal, Text, untracked, View, type ListRef, type ScrollEvent, type ViewRef } from 'nsh'
 import { AlertDialog } from 'nsh/base'
 import { Haptics } from 'nsh/mobile'
 import { platform } from 'os'
 import { Sessions as Core, type CardDragTarget, type CardFrame, type SessionCard } from 'wd-core'
 import { sessions } from '../store'
 import { Face } from '../ui'
+import { readFrames, type Cell } from './CardFrames'
 
 // Moving an agent: a card grabbed by its grip lifts and the core says what the place under the finger means
 // (`Sessions.cardDragMove`): a place among its own team's members, onto an agent to join it, or out of its team.
-// Team order is the gateway's, so nothing moves until the drop: the list draws a line or a ring at the target and
-// the lifted card names a join or a leave. The core hit-tests the frames of the cards drawn now, which the mounted
-// cells measure after every change of the list or its scroll. The scroll offset is only ever the one the list
-// reports, so an edge scroll the list refuses moves nothing. A grab that never moves asks for nothing.
+// Team order is the gateway's, so nothing moves until the drop. The core hit-tests the frames of the cards drawn
+// now (`readFrames`), and `shifts` counts everything that can move them: a scroll, a cell mounted, gone or given
+// another card. Frames read before the last shift aim at nothing, the edge scroll waits for the reading, and the
+// drop reads once more and resolves the finger against that, or asks for nothing.
 const LIFTED = 52
 const EDGE = 72
 const STEP = 12
 const SLOP = 4
+const READS = 3
 
 type Carried = { card: SessionCard; y: number; target: CardDragTarget | null }
-type Cell = { ref: () => ViewRef | undefined; key: () => string }
 
 export const carried = signal<Carried | null>(null)
 
@@ -34,10 +35,20 @@ let from = 0
 let moved = false
 let ticks = 0
 let surveying = false
-let stale = false
+let lifted = false
+let settling = false
+let shifts = 0
+let read = -1
 let aims = 0
 
 const phone = platform() === 'ios' || platform() === 'android'
+
+function shifted() {
+  shifts += 1
+  if (lifted) {
+    void survey()
+  }
+}
 
 // A mounted card's cell, so a drag can ask where it is.
 export function cell(mounted: Cell) {
@@ -45,26 +56,34 @@ export function cell(mounted: Cell) {
     cells.add(mounted)
     return () => {
       cells.delete(mounted)
+      shifted()
     }
+  })
+  effect(() => {
+    mounted.key()
+    untracked(shifted)
   })
 }
 
 export function cardScrolled(e: ScrollEvent) {
   scroll.y = e.offset.y
   scroll.max = Math.max(0, e.contentSize.height - e.size.height)
-  if (carried()) {
-    void survey()
-  }
+  shifted()
 }
 
 function same(a: CardDragTarget | null, b: CardDragTarget | null) {
   return a?.lane === b?.lane && a?.before === b?.before && a?.join === b?.join && a?.leave === b?.leave && a?.refusal === b?.refusal
 }
 
-// The answer comes a turn later, so only the latest question's is drawn.
+function reading() {
+  return readFrames(cells, () => shifts, () => scroll.y - frame.top)
+}
+
+// The answer comes a turn later, so only the latest question's is drawn. No frames is a question too: its answer
+// is no target.
 async function aim() {
   const held = carried()
-  if (!held || !moved || frames.length === 0) {
+  if (!held || !moved || read !== shifts) {
     return
   }
   const mine = ++aims
@@ -75,28 +94,24 @@ async function aim() {
     return
   }
   carried.set({ ...now, target })
-  if (phone) {
+  if (phone && target) {
     Haptics.selection()
   }
 }
 
 async function survey() {
   if (surveying) {
-    stale = true
     return
   }
   surveying = true
-  do {
-    stale = false
-    const mine = grab
-    const at = scroll.y
-    const seen = await Promise.all([...cells].map(async (c) => ({ key: c.key(), box: await c.ref()?.measure() })))
-    if (mine !== grab) {
-      stale = carried() !== null
-      continue
+  while (lifted && read !== shifts) {
+    const at = shifts
+    const got = await reading()
+    if (got && lifted) {
+      frames = got
+      read = at
     }
-    frames = seen.flatMap(({ key, box }) => (box ? [{ key, top: box.pagePosition.y - frame.top + at, height: box.bounds.size.height }] : []))
-  } while (stale)
+  }
   surveying = false
   void aim()
 }
@@ -108,9 +123,10 @@ function tick() {
   }
   ticks += 1
   if (ticks % 20 === 0) {
+    read = -1
     void survey()
   }
-  if (!moved) {
+  if (!moved || surveying || read !== shifts) {
     return
   }
   const step = held.y < frame.top + EDGE ? -STEP : held.y > frame.top + frame.height - EDGE ? STEP : 0
@@ -125,7 +141,7 @@ function where(key: string) {
 }
 
 export async function grabCard(card: SessionCard, y: number, around: ViewRef | undefined, ref: () => ListRef | undefined) {
-  if (carried()) {
+  if (carried() || settling) {
     return
   }
   const mine = ++grab
@@ -144,11 +160,13 @@ export async function grabCard(card: SessionCard, y: number, around: ViewRef | u
   from = y
   moved = Math.abs(finger - y) >= SLOP
   frames = []
+  read = -1
   ticks = 0
   if (phone) {
     Haptics.impact('medium')
   }
   Core.beginCardDrag(card.key)
+  lifted = true
   carried.set({ card, y: finger, target: null })
   if (timer) {
     clearInterval(timer)
@@ -179,10 +197,38 @@ export function trackCard(y: number) {
   }
 }
 
+const TITLES: Record<string, string> = { yes: 'The team order was not saved', no: "That didn't work", unknown: 'The move may have gone through' }
+
+function tell(title: string, description: string) {
+  AlertDialog.show({ title, description, actions: [{ id: 'ok', label: 'OK', role: 'cancel' }] })
+}
+
+// The card is down; the list is read as it is now and the finger's last place resolved against that. A list that
+// will not hold still for a reading gets no move.
+async function settle(held: Carried, commit: boolean) {
+  let now: CardFrame[] | null = null
+  for (let tries = 0; commit && !now && tries < READS; tries += 1) {
+    now = await reading()
+  }
+  const { hostId, sessionId, agentId, conversation } = held.card
+  try {
+    const target = { hostId, sessionId, agentId: agentId ?? null, conversation }
+    const outcome = await Core.endCardDrag(target, now ?? [], held.y - frame.top + scroll.y, now !== null)
+    if (outcome.message) {
+      tell(TITLES[outcome.committed] ?? TITLES.no!, outcome.message)
+    }
+  } catch (error) {
+    tell(TITLES.no!, String(error))
+  } finally {
+    settling = false
+  }
+}
+
 // Puts the card down; with `commit` the gateway is asked for what its place means.
 export function release(commit: boolean) {
   grab += 1
   finger = null
+  lifted = false
   if (timer) {
     clearInterval(timer)
     timer = null
@@ -192,10 +238,8 @@ export function release(commit: boolean) {
     return
   }
   carried.set(null)
-  const { hostId, sessionId, agentId, conversation } = held.card
-  Core.endCardDrag({ hostId, sessionId, agentId: agentId ?? null, conversation }, commit && moved).catch((error: unknown) =>
-    AlertDialog.show({ title: "That didn't work", description: String(error), actions: [{ id: 'ok', label: 'OK', role: 'cancel' }] }),
-  )
+  settling = true
+  void settle(held, commit && moved)
 }
 
 function drawn(): SessionCard[] {

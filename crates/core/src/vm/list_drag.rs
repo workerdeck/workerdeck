@@ -1,5 +1,6 @@
 // The list drag's pure resolution, ported from `packages/ui/src/lib/row-drag.ts` and the placement half of
 // `team-drop.ts`. Goldens: `list-drag.*`.
+use super::session_list::SessionRow;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -222,6 +223,37 @@ pub fn session_target(rows: &[DragRow], y: f64, current: &DragTarget, ctx: &Sess
         }
     }
     slot_only(current.slot.clone())
+}
+
+// Why `dragged` may not join `lead`'s team: `teamDropRefusal`, but a lead on another gateway is always refused, since
+// the native clients send a move through the mover's own gateway and do not name a paired gateway's agent yet.
+pub fn team_drop_refusal(dragged: &SessionRow, lead: &SessionRow) -> Option<String> {
+    let mover = dragged.info.agent.as_ref();
+    let target = lead.info.agent.as_ref();
+    if let Some(remote) = &dragged.remote {
+        return Some(format!("{} runs on {}; move it from there", mover.map_or("that agent", |a| a.name.as_str()), remote.gateway));
+    }
+    if let Some(remote) = &lead.remote {
+        if !remote.online {
+            return Some(format!("{} is {}", remote.gateway, if remote.unpaired == Some(true) { "unavailable" } else { "offline" }));
+        }
+        return Some(format!("a team on {} cannot be joined from this app yet", remote.gateway));
+    }
+    if dragged.host_id != lead.host_id {
+        return Some(format!("a team on {} cannot be joined from this app yet", lead.host_name));
+    }
+    let Some(target) = target else { return Some("only an agent can lead a team".into()) };
+    let Some(mover) = mover else { return Some("only an agent can join a team".into()) };
+    if mover.id == target.id || dragged.info.id == lead.info.id {
+        return Some("an agent cannot lead its own team".into());
+    }
+    if target.lead.is_some() {
+        return Some(format!("{} is a member of a team; teams are one level deep", target.name));
+    }
+    if mover.leads == Some(true) {
+        return Some(format!("{} leads a team; teams are one level deep", mover.name));
+    }
+    None
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

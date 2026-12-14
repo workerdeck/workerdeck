@@ -35,7 +35,8 @@ type Item =
   | ({ kind: 'card'; key: string; card: SessionCard; grip: boolean } & Edge)
 
 // What a drag can change decides who has a grip: a member moves within its team or out of it, and an agent on its
-// own joins another top-level agent of its gateway. A lead and a plain session have nowhere to go.
+// own joins another top-level agent of its gateway, among the cards drawn (a folded project's waiting ones too). A
+// lead and a plain session have nowhere to go.
 function cards(list: SessionCard[], peers: Map<string, number>): Item[] {
   return list.map((card, i): Item => {
     const free = card.actionable && !!card.agentId
@@ -50,7 +51,7 @@ function items(): Item[] {
   const groups = sessions().groups
   const spans = new Set(groups.map((g) => g.hostId)).size > 1
   const peers = new Map<string, number>()
-  for (const card of groups.flatMap((g) => (g.collapsed ? [] : g.cards))) {
+  for (const card of groups.flatMap((g) => (g.collapsed ? g.folded : g.cards))) {
     if (card.depth === 0 && card.agentId && card.actionable) {
       peers.set(card.hostId, (peers.get(card.hostId) ?? 0) + 1)
     }
