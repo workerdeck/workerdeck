@@ -1163,3 +1163,61 @@ fn focus_is_republished_after_a_reconnect_and_never_queued_while_down() {
     );
     assert_eq!(hints(&mut host), [json!({"type": "presence", "focused": true, "generation": 2})]);
 }
+
+fn keyed_attach(replaying_from: i64, last_seq: i64) -> Value {
+    json!({"type": "attached", "protocolVersion": 1, "replayingFrom": replaying_from, "presence": {"selfKey": "me"},
+        "session": {"id": "s1", "status": "running", "cwd": "/repo", "createdAt": 1.0, "lastSeq": last_seq, "conversation": 2, "pendingPermissionCount": 0}})
+}
+
+#[test]
+fn a_stale_attach_announces_focus_on_the_replacement_socket_at_once() {
+    let mut host = presence_host();
+    host.live.set_focused(true, 1.0);
+    host.drain();
+    for seq in 1..=3 {
+        host.frame(event_frame(seq, json!({"type": "status_changed", "status": "running"})), 1.0);
+    }
+    hints(&mut host);
+    host.live.closed(2.0);
+    host.drain();
+    host.live.tick(50.0);
+    host.drain();
+    host.open();
+    let opens = host.opens.len();
+    host.frame(keyed_attach(3, 1), 50.0);
+    assert_eq!(host.opens.len(), opens + 1, "stale attach resyncs");
+    assert!(hints(&mut host).is_empty());
+    assert_eq!(host.live.presence_key(), None);
+    host.open();
+    host.frame(keyed_attach(0, 0), 51.0);
+    assert_eq!(hints(&mut host), [json!({"type": "presence", "focused": true, "generation": 2})]);
+}
+
+#[test]
+fn a_detached_session_schedules_no_more_lease_renewals() {
+    let mut host = presence_host();
+    host.live.set_focused(true, 1.0);
+    host.drain();
+    hints(&mut host);
+    host.effects.clear();
+    host.live.detach();
+    host.drain();
+    assert_eq!(host.live.presence_key(), None);
+    assert!(!host.effects.iter().any(|effect| matches!(effect, Effect::WakeAt(at) if *at >= 16.0)));
+    host.live.tick(40.0);
+    host.drain();
+    assert!(hints(&mut host).is_empty());
+}
+
+#[test]
+fn presence_hints_never_count_as_queued_prompts() {
+    let mut host = Host::new();
+    host.live.opened();
+    host.live.received(&keyed_attach(0, 0).to_string(), 1.0);
+    let _ = host.live.take_effects();
+    host.live.set_focused(true, 1.0);
+    host.live.draft_changed("", false, 1.0);
+    host.live.draft_changed("hi", false, 1.1);
+    let _ = host.live.take_effects();
+    assert_eq!(host.live.queued(), 0);
+}

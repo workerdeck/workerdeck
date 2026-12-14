@@ -279,18 +279,18 @@ impl Room {
 
     pub fn typing(&self, now: f64) -> Vec<TypingSample> {
         let Some((frame, received)) = &self.frame else { return Vec::new() };
-        let elapsed_ms = (now - received) * 1000.0;
         frame
             .typing
             .iter()
-            .filter(|sample| sample.ttl_ms > elapsed_ms)
-            .map(|sample| TypingSample { ttl_ms: sample.ttl_ms - elapsed_ms, ..sample.clone() })
+            .filter_map(|sample| {
+                let until = received + sample.ttl_ms / 1000.0;
+                (now < until).then(|| TypingSample { ttl_ms: (until - now) * 1000.0, ..sample.clone() })
+            })
             .collect()
     }
 
     pub fn wake_at(&self, now: f64) -> Option<f64> {
         let (frame, received) = self.frame.as_ref()?;
-        let elapsed_ms = (now - received) * 1000.0;
-        frame.typing.iter().filter(|sample| sample.ttl_ms > elapsed_ms).map(|sample| received + sample.ttl_ms / 1000.0).reduce(f64::min)
+        frame.typing.iter().map(|sample| received + sample.ttl_ms / 1000.0).filter(|until| now < *until).reduce(f64::min)
     }
 }

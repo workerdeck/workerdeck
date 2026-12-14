@@ -156,7 +156,7 @@ impl SessionConnection {
     }
 
     pub fn queued(&self) -> usize {
-        self.outbox.len() + self.unacked.len()
+        self.outbox.iter().filter(|queued| !queued.hint).count() + self.unacked.len()
     }
 
     pub fn take_effects(&mut self) -> Vec<Effect> {
@@ -456,11 +456,13 @@ impl SessionConnection {
     }
 
     fn connect(&mut self) {
+        self.presence_key = None;
         self.phase = Phase::Connecting;
         self.effects.push(Effect::Open { after_seq: self.last_seq });
     }
 
     fn finish(&mut self) {
+        self.presence_key = None;
         self.phase = Phase::Finished;
         self.signals.push(Signal::Finished);
     }
