@@ -100,6 +100,20 @@ the text follows it. Faces and marks centre in that box. `indent` and `columns` 
 so a renderer adds nothing for it. The `nested` flag is untouched too: it still adds its two cells on top of `indent`,
 exactly as in version 4.
 
+**Turning it on.** `Session::set_speaker_lane(Some(agents))` plans the main transcript in the lane (`None` turns it
+off; sub-agent frames never have one). `agents` are the peer agents it can name (`CastAgent { session_id, name, hue }`,
+the hue `agent_hue` of the listed session); the session's own agent and the reader come from the attach frame. A peer
+in the list is keyed `session:<id>`, any other `agent:<name>` with a hue from its name. Marks need no switch.
+
+What the lane plans, checked by the `*.cast.lines.jsonl` goldens:
+
+- A **heading** has an empty gutter and the line tone `dim`; names are strong runs with a `hue` ink, and the addressee
+  of "X to  Y" a `face` ink. A peer send is its own "Self to  Target" heading with the message below in `fg`.
+- A **footer** carries its seal as the gutter glyph (`✓` green, `✕` red, no mark): "Approved by  Name · Tool(subject)",
+  the verb strong in the line tone, " by" `dim`, the name a `face` ink, the rest `faint`.
+- A wrapped `face` ink arrives as a `hue` ink wherever its two cells are not before it on the same line.
+- The recap row moves its `※` into the gutter with the `fold` mark.
+
 ### Version 5 over version 4
 
 Additive: no field moved or changed meaning.
