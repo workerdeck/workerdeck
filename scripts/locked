@@ -9,11 +9,12 @@
 # never leaves it stale. Waiters queue first come, first served. Adapted from CDDA's
 # scripts/locked; docs/DEVELOPMENT.md § Native build lock.
 set -u
-# Outside target/, so a cargo clean never wipes the queue (CDDA's advice).
-dir="$HOME/.cache/workerdeck-locks"
+# Outside target/, so a cargo clean never wipes the queue (CDDA's advice); in /tmp because Codex sandboxes
+# cannot write ~/.cache.
+dir="/tmp/workerdeck-locks"
 lock="$dir/build"
 # Machine-wide slots shared with other projects (CDDA): a build also takes one of N slot files.
-slots="$HOME/.cache/build-slots"
+slots="${BUILD_SLOTS_DIR:-/tmp/build-slots}"
 mkdir -p "$dir" "$slots"
 
 held() {
@@ -76,7 +77,8 @@ exec perl -e '
   my ($slot, $said);
   SLOT: while (1) {
     for my $k (1 .. $n) {
-      open(my $s, ">>", "$slots/slot-$k") or die "build-lock: slot: $!\n";
+      my $s;
+      unless (open($s, ">>", "$slots/slot-$k")) { warn "build-lock: slot: $!, building without a machine slot\n"; last SLOT }
       if (flock($s, LOCK_EX|LOCK_NB)) {
         $slot = $s;
         if (open(my $i, ">", "$slots/slot-$k.info")) { print $i "workerdeck $ENV{WD_BUILD_LOCK}: @cmd\n"; close $i }

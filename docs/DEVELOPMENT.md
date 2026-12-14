@@ -134,8 +134,8 @@ Agents build Rust one at a time, in one shared checkout (Tobias, 2026-12-14; ada
 - **Enforced:** the root `.cargo/config.toml` runs rustc through `scripts/rustc-guard`, which refuses a compile from an
   agent session (Claude Code, Codex, Gemini) outside the lock. Tobias's terminal and editors pass.
 - **Machine slots:** besides the project lock, a build takes one of `WD_BUILD_SLOTS` (default 2) flock files in
-  `~/.cache/build-slots`, which other projects (CDDA) can share, so two projects never oversubscribe the cores. Jobs and
-  test threads are capped at 6. Locks live in `~/.cache/workerdeck-locks`, outside `target/`.
+  `/tmp/build-slots` (`BUILD_SLOTS_DIR`), which other projects (CDDA) can share, so two projects never oversubscribe the cores. Jobs and
+  test threads are capped at 6. Locks live in `/tmp/workerdeck-locks`, outside `target/` (Codex sandboxes cannot write `~/.cache`).
 - **One tree, folders per agent.** Native work happens in one checkout; each member owns its folders, stages explicit
   paths only (never `git add -A` or `commit -a`) and never commits another member's hunks. Worktrees only for a change
   that cannot keep HEAD building in small commits.
