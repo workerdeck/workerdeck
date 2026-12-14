@@ -73,6 +73,9 @@ Detail for every one of these is in `docs/PACKAGES.md` / `docs/CLIENTS.md`.
 - **Restarts of the everyday gateway are Tobias's, always manual.** A restart kills every turn in
   flight and every shell; dormancy brings sessions back idle. When a change needs one, tell him;
   he pauses the fleet first. `docs/DEVELOPMENT.md` §Safe restarts across the fleet.
+- **Agents build Rust only through `scripts/locked <you> <command...>`** (cargo and every compiling `nsh`
+  command); a rustc wrapper refuses the rest. Native work shares one checkout, folders per member.
+  `docs/DEVELOPMENT.md` § Native build lock.
 - **Read `pnpm lint`'s warnings; never grep it for `error`.** `wd/max-comment-lines` reports as a
   warning by design, so an error-only filter reports clean while it fires. `pnpm lint:changed`
   escalates the two comment rules to failures on changed files only, and a `PostToolUse` hook
