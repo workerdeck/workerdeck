@@ -18,6 +18,7 @@ import bi.atomic.workerdeck.TranscriptSnapshot.Line;
 import bi.atomic.workerdeck.TranscriptSnapshot.Lines;
 
 public final class TranscriptView extends View {
+    private static native int cells(String text);
     private static native void metrics(int handle, double cell, double line, double width, double fontSize);
     private static native void visible(int handle, int first, int last);
 
@@ -225,14 +226,16 @@ public final class TranscriptView extends View {
         paint.setColor(colors.tones[item.tone]);
         if (read) { paint.setAlpha(115); }
         int from = 0;
-        float at = x;
+        int column = 0;
         for (int i = 0; i < item.runs.length; i += 3) {
             int start = item.runs[i], end = item.runs[i + 1];
-            at = segment(canvas, item, from, start, 0, at, base);
-            at = segment(canvas, item, start, end, item.runs[i + 2], at, base);
+            segment(canvas, item, from, start, 0, x + column * cell, base);
+            column += columns(item.text, from, start);
+            segment(canvas, item, start, end, item.runs[i + 2], x + column * cell, base);
+            column += columns(item.text, start, end);
             from = end;
         }
-        segment(canvas, item, from, item.text.length(), 0, at, base);
+        segment(canvas, item, from, item.text.length(), 0, x + column * cell, base);
         paint.setColor(colors.faint);
         if (item.image != null) { canvas.drawText(item.image.placeholder, x, base, paint); }
         if (item.since != 0) {
@@ -241,7 +244,7 @@ public final class TranscriptView extends View {
                 int end = item.text.length();
                 while (end > 0 && item.text.charAt(end - 1) == ' ') { end--; }
                 String elapsed = seconds < 60 ? seconds + ".0s" : seconds / 60 + "m " + seconds % 60 + "s";
-                canvas.drawText((end == 0 ? "" : " · ") + elapsed, x + paint.measureText(item.text, 0, end), base, paint);
+                canvas.drawText((end == 0 ? "" : " · ") + elapsed, x + columns(item.text, 0, end) * cell, base, paint);
             }
             nextTick = Math.min(nextTick, 1000);
         }
@@ -252,8 +255,15 @@ public final class TranscriptView extends View {
         canvas.drawRect(0, y, getWidth(), y + line, paint);
     }
 
-    private float segment(Canvas canvas, Line item, int start, int end, int intent, float x, float y) {
-        if (end <= start) { return x; }
+    private int columns(String text, int start, int end) {
+        for (int i = start; i < end; i++) {
+            if (text.charAt(i) >= 127 || text.charAt(i) < 32) { return cells(text.substring(start, end)); }
+        }
+        return end - start;
+    }
+
+    private void segment(Canvas canvas, Line item, int start, int end, int intent, float x, float y) {
+        if (end <= start) { return; }
         paint.setFakeBoldText(item.has(1) || (intent & 2) != 0);
         paint.setTextSkewX(item.has(2) || (intent & 1) != 0 ? -0.2f : 0);
         paint.setStrikeThruText((intent & 32) != 0);
@@ -261,6 +271,5 @@ public final class TranscriptView extends View {
         paint.setFakeBoldText(false);
         paint.setTextSkewX(0);
         paint.setStrikeThruText(false);
-        return x + paint.measureText(item.text, start, end);
     }
 }

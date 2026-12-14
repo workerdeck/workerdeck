@@ -7,7 +7,7 @@ use nsh::{
     ComponentContext, NativeComponent,
     jni::{
         JNIEnv, NativeMethod,
-        objects::{GlobalRef, JClass, JValue},
+        objects::{GlobalRef, JClass, JString, JValue},
         sys::{jdouble, jint},
     },
 };
@@ -21,6 +21,11 @@ extern "system" fn metrics(_: JNIEnv, _: JClass, handle: jint, cell: jdouble, li
 
 extern "system" fn visible(_: JNIEnv, _: JClass, handle: jint, first: jint, last: jint) {
     session::visible(handle as u32, first as u32, last as u32);
+}
+
+extern "system" fn cells(mut env: JNIEnv, _: JClass, text: JString) -> jint {
+    let text: String = env.get_string(&text).map(Into::into).unwrap_or_default();
+    wd_native::cells::text_width(&text) as jint
 }
 
 struct Sink(GlobalRef);
@@ -114,6 +119,7 @@ pub(super) fn create(context: ComponentContext) -> Box<dyn NativeComponent> {
     let view = context.with_env(|env| {
         let class = super::load_class(env, &context, "bi.atomic.workerdeck.TranscriptView")?;
         let methods = [
+            NativeMethod { name: "cells".into(), sig: "(Ljava/lang/String;)I".into(), fn_ptr: cells as *mut c_void },
             NativeMethod { name: "metrics".into(), sig: "(IDDDD)V".into(), fn_ptr: metrics as *mut c_void },
             NativeMethod { name: "visible".into(), sig: "(III)V".into(), fn_ptr: visible as *mut c_void },
         ];
