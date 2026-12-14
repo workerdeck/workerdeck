@@ -28,6 +28,7 @@ unsafe extern "C" {
     fn wd_transcript_sink_layout(sink: *mut c_void, bytes: *const u8, len: isize);
     fn wd_transcript_sink_lines(sink: *mut c_void, bytes: *const u8, len: isize);
     fn wd_transcript_sink_pinned(sink: *mut c_void, bytes: *const u8, len: isize);
+    fn wd_transcript_sink_faces(sink: *mut c_void);
     fn wd_transcript_sink_release(sink: *mut c_void);
     fn wd_transcript_image_done(request: u64, bytes: *const u8, len: isize, ok: bool);
     fn wd_scanner_view_new(id: u64) -> *mut c_void;
@@ -185,6 +186,10 @@ impl session::Sink for SwiftSink {
 
     fn pinned(&self, bytes: &[u8]) {
         unsafe { wd_transcript_sink_pinned(self.0, bytes.as_ptr(), bytes.len() as isize) };
+    }
+
+    fn faces(&self) {
+        unsafe { wd_transcript_sink_faces(self.0) };
     }
 }
 

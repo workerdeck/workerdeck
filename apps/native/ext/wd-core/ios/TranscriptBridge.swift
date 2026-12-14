@@ -28,6 +28,12 @@ final class TranscriptSink: @unchecked Sendable {
       MainActor.assumeIsolated { self?.view?.pinned(snapshot) }
     }
   }
+
+  func faces() {
+    DispatchQueue.main.async { [weak self] in
+      MainActor.assumeIsolated { self?.view?.facesChanged() }
+    }
+  }
 }
 
 private func copied(_ bytes: UnsafePointer<UInt8>?, _ len: Int) -> Data {
@@ -78,6 +84,11 @@ public func wdTranscriptSinkLines(_ sink: UnsafeMutableRawPointer, _ bytes: Unsa
 @_cdecl("wd_transcript_sink_pinned")
 public func wdTranscriptSinkPinned(_ sink: UnsafeMutableRawPointer, _ bytes: UnsafePointer<UInt8>?, _ len: Int) {
   Unmanaged<TranscriptSink>.fromOpaque(sink).takeUnretainedValue().pinned(copied(bytes, len))
+}
+
+@_cdecl("wd_transcript_sink_faces")
+public func wdTranscriptSinkFaces(_ sink: UnsafeMutableRawPointer) {
+  Unmanaged<TranscriptSink>.fromOpaque(sink).takeUnretainedValue().faces()
 }
 
 @_cdecl("wd_transcript_sink_release")

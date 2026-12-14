@@ -48,27 +48,52 @@ pub(crate) fn generation(handle: u32) -> u64 {
     with(|table| table.get(&handle).map_or(0, |faces| faces.generation))
 }
 
-pub(crate) fn set_own(handle: u32, face: Option<FaceSpec>) {
-    with(|table| {
-        let faces = table.entry(handle).or_default();
-        if faces.own != face {
-            faces.own = face;
-            faces.generation += 1;
-        }
-    });
+// A slot lives from open to close: later updates never bring a closed session back.
+// Returns the lane's agents to open with.
+pub(crate) fn register(handle: u32, peers: Vec<CastPeer>) -> Vec<CastAgent> {
+    let peers = ordered(peers);
+    let lane = agents(&peers);
+    with(|table| table.insert(handle, Faces { peers, ..Faces::default() }));
+    lane
 }
 
-// True when the peers changed, so the lane is planned again with them.
-pub(crate) fn set_peers(handle: u32, peers: Vec<CastPeer>) -> bool {
+// True when the own face changed, so the renderers repaint the faces they show.
+pub(crate) fn set_own(handle: u32, face: Option<FaceSpec>) -> bool {
     with(|table| {
-        let faces = table.entry(handle).or_default();
-        if faces.peers == peers {
-            return false;
-        }
-        faces.peers = peers;
+        let Some(faces) = table.get_mut(&handle).filter(|faces| faces.own != face) else { return false };
+        faces.own = face;
         faces.generation += 1;
         true
     })
+}
+
+// What a list poll changed for a session: the lane's agents (plan again) and the faces (repaint), apart.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Recast {
+    pub lane: Option<Vec<CastAgent>>,
+    pub faces: bool,
+}
+
+pub(crate) fn set_peers(handle: u32, peers: Vec<CastPeer>) -> Recast {
+    let peers = ordered(peers);
+    with(|table| {
+        let Some(faces) = table.get_mut(&handle) else { return Recast::default() };
+        let lane = (agents(&faces.peers) != agents(&peers)).then(|| agents(&peers));
+        let drawn = |peers: &[CastPeer]| peers.iter().map(|p| (p.session_id.clone(), p.face.clone())).collect::<Vec<_>>();
+        let changed = drawn(&faces.peers) != drawn(&peers);
+        if changed {
+            faces.generation += 1;
+        }
+        faces.peers = peers;
+        Recast { lane, faces: changed }
+    })
+}
+
+// The list's order moves with parking and waking; the lane's does not. By name, so a name shared by two sessions
+// resolves the same way every time.
+fn ordered(mut peers: Vec<CastPeer>) -> Vec<CastPeer> {
+    peers.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.session_id.cmp(&b.session_id)));
+    peers
 }
 
 pub(crate) fn forget(handle: u32) {
@@ -86,9 +111,9 @@ pub(crate) fn peers_of(host_id: &str, session_id: &str) -> Vec<CastPeer> {
 // After a list poll: each open session takes the peers its gateway lists now.
 pub(crate) fn recast() {
     for view in global::<Vec<SessionView>>().get() {
-        let peers = peers_of(&view.host_id, &view.session_id);
-        if set_peers(view.handle, peers.clone()) {
-            crate::session::set_lane(view.handle, agents(&peers));
+        let recast = set_peers(view.handle, peers_of(&view.host_id, &view.session_id));
+        if recast != Recast::default() {
+            crate::session::recast(view.handle, recast.lane);
         }
     }
 }
@@ -167,13 +192,16 @@ mod tests {
         }
     }
 
+    fn peer(id: &str, name: &str, face: Option<FaceSpec>) -> CastPeer {
+        CastPeer { session_id: id.into(), name: name.into(), hue: 200, face }
+    }
+
     #[test]
     fn keys_resolve_to_the_own_face_and_listed_peers_and_a_change_bumps_the_generation() {
         let handle = 9001;
-        set_own(handle, Some(robot()));
-        let peer = CastPeer { session_id: "s2".into(), name: "Astra-Builder".into(), hue: 200, face: Some(robot()) };
-        assert!(set_peers(handle, vec![peer.clone()]));
-        assert!(!set_peers(handle, vec![peer]), "the same peers plan nothing again");
+        register(handle, vec![peer("s2", "Astra-Builder", Some(robot()))]);
+        assert!(set_own(handle, Some(robot())));
+        assert!(!set_own(handle, Some(robot())), "the same face repaints nothing");
         let generation = generation(handle);
         assert!(face_spec(handle, "self").is_some());
         assert!(face_spec(handle, "session:s2").is_some());
@@ -186,5 +214,32 @@ mod tests {
         assert_eq!(super::generation(handle), generation + 1);
         forget(handle);
         assert_eq!(super::generation(handle), 0);
+    }
+
+    #[test]
+    fn a_closed_session_stays_closed_when_late_chrome_and_a_poll_arrive() {
+        let handle = 9002;
+        register(handle, Vec::new());
+        forget(handle);
+        assert!(!set_own(handle, Some(robot())));
+        assert_eq!(set_peers(handle, vec![peer("s2", "Astra-Builder", None)]), Recast::default());
+        assert!(face_spec(handle, "self").is_none());
+        assert_eq!(generation(handle), 0);
+        assert!(with(|table| !table.contains_key(&handle)));
+    }
+
+    #[test]
+    fn a_reorder_plans_nothing_and_a_face_only_change_repaints_without_planning() {
+        let handle = 9003;
+        let (a, b) = (peer("s2", "Astra", Some(robot())), peer("s3", "Mythos", None));
+        register(handle, vec![a.clone(), b.clone()]);
+        assert_eq!(set_peers(handle, vec![b.clone(), a.clone()]), Recast::default());
+        let mut asleep = robot();
+        asleep.state = FaceState::Asleep;
+        let recast = set_peers(handle, vec![peer("s2", "Astra", Some(asleep)), b.clone()]);
+        assert_eq!(recast, Recast { lane: None, faces: true });
+        let recast = set_peers(handle, vec![peer("s2", "Astra-Builder", None), b]);
+        assert!(recast.lane.is_some_and(|lane| lane[0].name == "Astra-Builder"));
+        forget(handle);
     }
 }

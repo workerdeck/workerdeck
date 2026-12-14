@@ -367,6 +367,13 @@ final class TranscriptHostView: UIView, UICollectionViewDataSource, UICollection
     updateSticky()
   }
 
+  // A face of the speaker lane's cast changed (`cast::generation`): the gutters on screen draw theirs again.
+  func facesChanged() {
+    for case let cell as TerminalRowCell in collectionView.visibleCells {
+      cell.redrawFaces()
+    }
+  }
+
   private func reconfigureVisible(old: CoreTranscriptContent?) {
     guard let content, let old else { return }
     let paths = collectionView.indexPathsForVisibleItems.filter { path in

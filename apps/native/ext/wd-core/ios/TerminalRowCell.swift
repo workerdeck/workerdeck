@@ -56,6 +56,10 @@ final class TerminalRowCell: UICollectionViewCell {
 
   private static let readAlpha: CGFloat = 0.45
 
+  func redrawFaces() {
+    gutter.setNeedsDisplay()
+  }
+
   override func prepareForReuse() {
     super.prepareForReuse()
     contentView.alpha = 1

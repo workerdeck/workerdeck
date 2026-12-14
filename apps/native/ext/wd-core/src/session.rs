@@ -35,6 +35,8 @@ pub(crate) trait Sink: Send {
     fn layout(&self, bytes: &[u8]);
     fn lines(&self, bytes: &[u8]);
     fn pinned(&self, bytes: &[u8]);
+    // A face of the speaker lane's cast changed: redraw the faces on screen (`cast::generation` moved).
+    fn faces(&self) {}
 }
 
 type Command = Box<dyn FnOnce(&Core) -> Vec<Effect> + Send>;
@@ -53,6 +55,8 @@ enum Cmd {
     Image(ImageAsk),
     Attach(u64, Box<dyn Sink>),
     Detach(u64),
+    // A list poll changed the cast: the lane's agents when they moved, and always a repaint of the faces.
+    Faces(Option<Vec<wdffi::CastAgent>>),
     Close,
 }
 
@@ -395,9 +399,8 @@ fn act(handle: u32, f: impl FnOnce(&Core) -> Vec<Effect> + Send + 'static) {
     command(handle, Cmd::Act(Box::new(f)));
 }
 
-// The speaker lane plans again with these peers.
-pub(crate) fn set_lane(handle: u32, agents: Vec<wdffi::CastAgent>) {
-    act(handle, move |core| core.set_speaker_lane(Some(agents)));
+pub(crate) fn recast(handle: u32, lane: Option<Vec<wdffi::CastAgent>>) {
+    command(handle, Cmd::Faces(lane));
 }
 
 fn connection_name(state: ConnectionState) -> &'static str {
@@ -596,6 +599,13 @@ impl Worker {
                 self.push();
             }
             Cmd::Detach(id) => self.sinks.retain(|(sink, _)| *sink != id),
+            Cmd::Faces(lane) => {
+                if let Some(agents) = lane {
+                    let effects = self.core.set_speaker_lane(Some(agents));
+                    self.deliver(effects);
+                }
+                self.repaint_faces();
+            }
             Cmd::Close => {}
         }
     }
@@ -684,9 +694,20 @@ impl Worker {
         }
     }
 
+    fn repaint_faces(&self) {
+        for (_, sink) in &self.sinks {
+            sink.faces();
+        }
+    }
+
     fn changed(&mut self, changed: Changed) {
+        // The own face goes first: a push with the same lines would not redraw the heading that shows it.
+        let own_face = changed.chrome && crate::cast::set_own(self.handle, self.core.self_face());
         if changed.transcript {
             self.push();
+        }
+        if own_face {
+            self.repaint_faces();
         }
         let mut view = self.view.clone();
         if changed.chrome {
@@ -743,7 +764,6 @@ impl Worker {
             });
             view.pickers = crate::pickers::pickers(&self.core, chrome.model_label, chrome.mode_label);
             view.you = self.core.you();
-            crate::cast::set_own(self.handle, self.core.self_face());
             view.cwd = chrome.cwd.clone();
         }
         if changed.prompt || changed.chrome {
@@ -806,6 +826,25 @@ fn set_view(view: SessionView) {
     views.set(list);
 }
 
+// A worker's view lands only while its session is open: a late one after close must not bring it back.
+fn update_view(view: SessionView) {
+    let views = global::<Vec<SessionView>>();
+    let mut list = views.get();
+    if replace_existing(&mut list, view) {
+        views.set(list);
+    }
+}
+
+fn replace_existing(list: &mut [SessionView], view: SessionView) -> bool {
+    match list.iter_mut().find(|v| v.handle == view.handle) {
+        Some(slot) => {
+            *slot = view;
+            true
+        }
+        None => false,
+    }
+}
+
 async fn request(handle: u32, id: u64, method: String, url: String, auth: String, generation: Option<i64>) {
     let get = method == "GET";
     let mut request = HttpRequest::new(method, url);
@@ -847,7 +886,7 @@ async fn fetch_image(request: ImageRequest, url: String, auth: String, fs_read: 
 async fn serve(mut rx: UiReceiver<Ui>) {
     while let Some(message) = rx.next().await {
         match message {
-            Ui::View(view) => set_view(view),
+            Ui::View(view) => update_view(view),
             Ui::Request { handle, id, method, url, auth, generation } => {
                 spawn(request(handle, id, method, url, auth, generation));
             }
@@ -917,9 +956,7 @@ impl Session {
             started: Instant::now(),
         };
         registry().lock().unwrap_or_else(|p| p.into_inner()).insert(handle, tx);
-        let peers = crate::cast::peers_of(&host_id, &worker.session_id);
-        let lane = crate::cast::agents(&peers);
-        crate::cast::set_peers(handle, peers);
+        let lane = crate::cast::register(handle, crate::cast::peers_of(&host_id, &worker.session_id));
         let now_ms = nsh_core::time::unix_ms() as f64;
         runtime().spawn(async move {
             let core = Arc::clone(&worker.core);
@@ -1040,5 +1077,19 @@ impl Session {
     /// Clears the goal.
     pub async fn clear_goal(handle: u32) -> Result<(), String> {
         goal_call(handle, |id, generation, _| Ok(clear_goal(id, generation))).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_late_view_from_a_closed_session_is_dropped_and_an_open_one_replaced() {
+        let open = SessionView { handle: 1, title: Some("old".into()), ..SessionView::default() };
+        let mut list = vec![open];
+        assert!(replace_existing(&mut list, SessionView { handle: 1, title: Some("new".into()), ..SessionView::default() }));
+        assert!(!replace_existing(&mut list, SessionView { handle: 2, ..SessionView::default() }));
+        assert_eq!((list.len(), list[0].title.as_deref()), (1, Some("new")));
     }
 }
