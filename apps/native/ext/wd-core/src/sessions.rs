@@ -581,6 +581,12 @@ impl Sessions {
         redraw_now();
     }
 
+    /// A project heading lifted (`true`) or put down: while one moves, every project draws as its heading alone.
+    pub fn set_group_drag(on: bool, _cx: &mut ModuleCx) {
+        list().set_group_drag(on);
+        redraw_now();
+    }
+
     /// Shows a lead's whole team, or only its active members.
     pub fn toggle_team(host_id: String, session_id: String, _cx: &mut ModuleCx) {
         list().toggle_team(host_id, session_id);

@@ -504,6 +504,7 @@ struct State {
     marks: Watermarks,
     selected: Option<String>,
     drag: Option<Drag>,
+    group_drag: bool,
     metas: Vec<String>,
 }
 
@@ -811,6 +812,7 @@ impl SessionList {
                 marks: Watermarks::from_json(marks_json.as_deref()),
                 selected: None,
                 drag: None,
+                group_drag: false,
                 metas: Vec::new(),
             }),
         })
@@ -861,6 +863,7 @@ impl SessionList {
         let config = state.config.clone();
         let selected = state.selected.clone();
         let dragging = state.drag.as_ref().map(|d| d.key.clone());
+        let group_drag = state.group_drag;
         let multi_gateway = state.hosts.len() > 1;
         let projects = state.host_projects();
         drawn
@@ -868,7 +871,8 @@ impl SessionList {
             .map(|group| {
                 let summary = vm::group_summary(&group.rows);
                 let earlier = group.earlier == Some(true);
-                let collapsed = if earlier { config.earlier_open != Some(true) } else { vm::is_group_collapsed(&config, &group.key) };
+                let collapsed =
+                    group_drag || if earlier { config.earlier_open != Some(true) } else { vm::is_group_collapsed(&config, &group.key) };
                 let fold = if collapsed && !earlier { vm::group_fold_summary(&group.rows) } else { None };
                 let look = RowLook { show_gateway: earlier && multi_gateway, selected: selected.as_deref(), config: &config };
                 let mut out = Vec::new();
@@ -884,7 +888,7 @@ impl SessionList {
                     out.push(list_row(row, 0, &look, Some(&team), steps_of(row, &config, now_ms)));
                     out.extend(team.shown.iter().map(|m| list_row(m, 1, &look, None, steps_of(m, &config, now_ms))));
                 }
-                let folded = if collapsed && !earlier {
+                let folded = if collapsed && !earlier && !group_drag {
                     vm::folded_rows(&group.rows)
                         .iter()
                         .map(|row| {
@@ -948,6 +952,11 @@ impl SessionList {
         }
         let before = if from < to { keys.get(to + 1).copied() } else { Some(onto.as_str()) };
         state.config = vm::place_group(&state.config, &drawn, &key, before);
+    }
+
+    // A heading lifted or put down: while one moves, every group draws folded with no rows, whatever its own fold.
+    pub fn set_group_drag(&self, on: bool) {
+        self.state().group_drag = on;
     }
 
     // Back to the default project order.

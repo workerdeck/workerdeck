@@ -478,6 +478,37 @@ test('a project moves by its grip: the list folds to headings, the lifted one fo
   expect(after === before).toBe(false)
 })
 
+test('a held grip moves nothing until the finger does, and a drag past the last project lands last', async () => {
+  const second = { ...lead, id: 's2', agent: { id: 'B', name: 'App-Builder' } }
+  const shop = { ...lead, id: 's7', cwd: '/work/shop', agent: { id: 'S', name: 'Shop-Lead', leads: true } }
+  const zoo = { ...lead, id: 's8', cwd: '/work/zoo', agent: { id: 'Z', name: 'Zoo-Lead', leads: true } }
+  const app = await open('./App.tsx', {
+    network: {
+      'GET http://localhost:9999/v1/sessions': { body: { sessions: [lead, second, shop, zoo] } },
+      'GET http://localhost:9999/v1/meta': { body: {} },
+    },
+  })
+  await app.press('role:button[Add gateway]')
+  await app.type('label:Address', 'http://localhost:9999')
+  await app.press('role:button[Save]')
+  await app.waitFor('Zoo-Lead')
+  const order = () => ['App', 'Shop', 'Zoo'].sort((a, b) => app.layout(`id:grip-${a}`)!.y - app.layout(`id:grip-${b}`)!.y)
+  const [first, middle] = order()
+  await app.dragAndHold(`id:grip-${middle}`, { x: 0, y: 0 })
+  await app.waitFor('id:project-lifted')
+  await app.wait(200)
+  expect(app.shows('WD-Lead')).toBe(false)
+  expect(app.storage()['sessions.config'] ?? '').not.toContain('groupOrder')
+  await app.drop()
+  await app.waitFor('WD-Lead')
+  expect(order()[1]).toBe(middle)
+  await app.dragAndHold(`id:grip-${first}`, { x: 0, y: 500 })
+  await app.waitUntil(() => (app.storage()['sessions.config'] ?? '').includes('groupOrder'))
+  await app.drop()
+  await app.waitFor('WD-Lead')
+  expect(order()[2]).toBe(first)
+})
+
 test("an agent's card shows the other people looking at it, never this app's own person", async () => {
   const people = [
     { key: 'me', name: 'Toby', hue: 30 },

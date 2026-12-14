@@ -38,14 +38,13 @@ function cards(list: SessionCard[]): Item[] {
 }
 
 // A folded project is its heading alone, and under it only the agents that still need a person. While a project
-// moves, every project is its heading alone.
+// moves the core folds every project and hands over no cards.
 function items(): Item[] {
   const groups = sessions().groups
   const spans = new Set(groups.map((g) => g.hostId)).size > 1
-  const headings = moving() !== null
   return groups.flatMap((group): Item[] => [
     { kind: 'heading', key: `h:${group.key}`, group, spans },
-    ...(headings ? [] : cards(group.collapsed ? group.folded : group.cards)),
+    ...cards(group.collapsed ? group.folded : group.cards),
   ])
 }
 
@@ -513,7 +512,7 @@ export function Sessions() {
   const ios = platform() === 'ios'
   const around = signal<ViewRef>()
   const list = signal<ListRef>()
-  const onLift: Lift = (group, y) => void lift(group, y, around(), list)
+  const onLift: Lift = (group, y) => void lift(group, y, around(), list, safeArea().bottom)
   // The moved heading comes back into view once the list is whole again.
   const land = () => {
     const key = drop()

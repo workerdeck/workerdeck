@@ -351,6 +351,19 @@ fn headings_reorder_by_drop_and_reset() {
 }
 
 #[test]
+fn a_heading_in_motion_folds_every_group_to_its_heading_and_leaves_the_stored_folds_alone() {
+    let list = SessionList::new(None, None);
+    let other = r#","project":{"name":"other","root":"/work/other"}"#;
+    list.set_host("h1".into(), "mac".into(), true, body(&[idle("w", ""), idle("i", other)])).unwrap();
+    let config = list.config_json();
+    list.set_group_drag(true);
+    assert!(list.groups(0.0).iter().all(|g| g.collapsed && g.folded.is_empty()));
+    assert_eq!(list.config_json(), config);
+    list.set_group_drag(false);
+    assert!(list.groups(0.0).iter().all(|g| !g.collapsed));
+}
+
+#[test]
 fn the_filter_menu_drives_the_list_directly() {
     let agents = r#","subagents":[{"toolUseId":"a","agentType":"Explore","description":"d","status":"done","startedAt":0,"toolCount":1},{"toolUseId":"b","agentType":"Explore","description":"d","status":"running","startedAt":0,"toolCount":1}]"#;
     let stored = r#"{"groupBy":"state","subagents":"none","shells":"all","tasks":"none"}"#;
