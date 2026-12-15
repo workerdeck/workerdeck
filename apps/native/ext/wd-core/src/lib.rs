@@ -10,6 +10,7 @@ mod mcp;
 mod pickers;
 mod pictures;
 mod presence;
+mod project_icons;
 mod prompt;
 #[cfg(any(target_os = "android", test))]
 mod qr;
@@ -20,7 +21,7 @@ mod sessions;
 /// What `wd-core` exports to TSX.
 #[native_module("wd-core")]
 fn native(registry: &mut Registry) {
-    registry.module::<Core>().module::<face::Faces>().module::<gateways::Gateways>().module::<sessions::Sessions>().module::<session::Session>().module::<prompt::Answers>().module::<pictures::Pictures>();
+    registry.module::<Core>().module::<face::Faces>().module::<gateways::Gateways>().module::<sessions::Sessions>().module::<session::Session>().module::<prompt::Answers>().module::<pictures::Pictures>().module::<project_icons::ProjectIcons>();
     registry.fake("wd-core/secrets", std::sync::Arc::new(secrets::Headless));
 }
 

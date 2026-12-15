@@ -1,7 +1,7 @@
-import { colorScheme, computed, effect, keyboardFrame, List, safeArea, signal, Text, View, type HeaderItem, type JSX, type ListRef, type ViewRef } from 'nsh'
+import { effect, keyboardFrame, List, safeArea, signal, Text, View, type HeaderItem, type JSX, type ListRef, type ViewRef } from 'nsh'
 import { Button as BaseButton } from 'nsh/base'
 import { platform } from 'os'
-import { Faces, Sessions as Core, type ArchivedSection, type SessionCard, type SessionGroup } from 'wd-core'
+import { Sessions as Core, type ArchivedSection, type SessionCard, type SessionGroup } from 'wd-core'
 import { nav } from '../nav'
 import { gateways, sessions } from '../store'
 import {
@@ -17,6 +17,7 @@ import {
   MenuSeparator,
   ModelBadge,
   Hero,
+  ProjectTile,
   Page,
   SearchBar,
   GlassButton,
@@ -370,18 +371,6 @@ function Card(props: {
   )
 }
 
-function Glyph(props: { group: SessionGroup }) {
-  const letter = () => props.group.glyph ?? props.group.label.slice(0, 1).toUpperCase()
-  const tile = computed(() => Faces.projectTile(props.group.cwd ?? props.group.key, colorScheme() === 'dark'))
-  return (
-    <View class="size-6 items-center justify-center rounded-md" style={{ backgroundColor: tile().background }}>
-      <Text class="text-[13px] font-bold" style={{ color: tile().foreground }}>
-        {letter()}
-      </Text>
-    </View>
-  )
-}
-
 // Grabbed by its grip, a heading lifts to be moved among the projects (`ProjectDrag`); the list tells it where its frame is.
 type Lift = (group: SessionGroup, y: number) => void
 // A card grabbed by its grip lifts to change its team or its place in it (`CardDrag`).
@@ -409,7 +398,7 @@ function Heading(props: { group: SessionGroup; spans: boolean; onLift: Lift; lif
           role="header"
           class="flex-1 flex-row items-center gap-2.5 pb-2 pe-1 ps-5 pt-6"
         >
-          <Glyph group={props.group} />
+          <ProjectTile group={props.group} />
           <Text class="line-clamp-1 shrink text-[15px] font-semibold text-foreground">{props.group.label}</Text>
           <If when={props.group.collapsed ? props.group.foldSummary : null}>
             {(summary) => (

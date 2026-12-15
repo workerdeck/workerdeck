@@ -18,7 +18,7 @@ function pairs(list: string): number[] {
     .map(Number)
 }
 
-function stroke(cx: CanvasRenderingContext2D, el: LucideElement) {
+function stroke(cx: CanvasRenderingContext2D, el: LucideElement, color: string) {
   switch (el.tag) {
     case 'path': {
       cx.stroke(new Path2D(el.d))
@@ -27,6 +27,10 @@ function stroke(cx: CanvasRenderingContext2D, el: LucideElement) {
     case 'circle': {
       cx.beginPath()
       cx.arc(el.cx, el.cy, el.r, 0, Math.PI * 2)
+      if (el.fill) {
+        cx.fillStyle = color
+        cx.fill()
+      }
       break
     }
     case 'ellipse': {
@@ -70,7 +74,7 @@ export function iconPoints(size: IconSize | undefined): number {
 }
 
 // A Lucide icon on its 24 grid, stroked in a theme token; decorative unless the caller names it.
-export function Icon(props: { name: IconName; size?: IconSize; tone?: Tone; class?: string }) {
+export function Icon(props: { name: IconName; size?: IconSize; tone?: Tone; color?: string; class?: string }) {
   return (
     <Canvas
       class={props.class}
@@ -78,12 +82,13 @@ export function Icon(props: { name: IconName; size?: IconSize; tone?: Tone; clas
       style={{ pointerEvents: 'none', width: iconPoints(props.size), height: iconPoints(props.size) }}
       draw={(cx, { width }) => {
         cx.scale(width / 24, width / 24)
-        cx.strokeStyle = token(props.tone ?? 'foreground')
+        const color = props.color ?? token(props.tone ?? 'foreground')
+        cx.strokeStyle = color
         cx.lineWidth = 2
         cx.lineCap = 'round'
         cx.lineJoin = 'round'
         for (const el of lucide[props.name] as LucideElement[]) {
-          stroke(cx, el)
+          stroke(cx, el, color)
         }
       }}
     />

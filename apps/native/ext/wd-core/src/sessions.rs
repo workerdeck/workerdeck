@@ -184,8 +184,12 @@ pub struct SessionGroup {
     pub gateway: Option<String>,
     pub host_id: Option<String>,
     pub cwd: Option<String>,
-    /// The project's emoji or letter glyph, when it has one.
+    /// The project's glyph, a lucide icon name, when it has one.
     pub glyph: Option<String>,
+    /// The hash of the project's picture, when it has one; read through `icon_session` (`ProjectIcons.src`).
+    pub icon_hash: Option<String>,
+    /// A session of the project the picture is read through: a heading with no session has no picture.
+    pub icon_session: Option<String>,
     pub collapsed: bool,
     /// Its heading can be moved among the projects (`move_group`); the Earlier group cannot.
     pub reorderable: bool,
@@ -346,6 +350,8 @@ fn card(row: ListRow) -> SessionCard {
 }
 
 fn group(group: ListGroup) -> SessionGroup {
+    let sessions = group.rows.iter().chain(&group.folded).map(|row| row.session_id.as_str());
+    let (icon_hash, icon_session) = icon_of(group.project_icon_hash, sessions);
     SessionGroup {
         label: group.label.unwrap_or_else(|| group.key.clone()),
         key: group.key,
@@ -353,6 +359,8 @@ fn group(group: ListGroup) -> SessionGroup {
         host_id: group.host_id,
         cwd: group.cwd,
         glyph: group.project_glyph,
+        icon_hash,
+        icon_session,
         collapsed: group.collapsed,
         reorderable: group.reorderable,
         fold_summary: group.fold_summary,
@@ -365,6 +373,14 @@ fn group(group: ListGroup) -> SessionGroup {
         archived: group.archived,
         cards: group.rows.into_iter().map(card).collect(),
         folded: group.folded.into_iter().map(card).collect(),
+    }
+}
+
+// A project's picture is read through one of its sessions, so a heading with none draws no picture.
+fn icon_of<'a>(hash: Option<String>, mut sessions: impl Iterator<Item = &'a str>) -> (Option<String>, Option<String>) {
+    match (hash, sessions.next()) {
+        (Some(hash), Some(session)) => (Some(hash), Some(session.to_owned())),
+        _ => (None, None),
     }
 }
 
@@ -944,5 +960,17 @@ impl Sessions {
         list.select(host_id.clone(), session_id.clone());
         list.mark_seen(host_id, session_id, nsh_core::time::unix_ms() as f64);
         redraw_now();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_project_picture_is_read_through_its_first_session() {
+        assert_eq!(icon_of(Some("h1".into()), ["s1", "s2"].into_iter()), (Some("h1".into()), Some("s1".into())));
+        assert_eq!(icon_of(Some("h1".into()), std::iter::empty()), (None, None), "no session, no route to the bytes");
+        assert_eq!(icon_of(None, ["s1"].into_iter()), (None, None));
     }
 }
