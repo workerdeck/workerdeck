@@ -81,6 +81,15 @@ describe('unseenCount', () => {
     expect(unseenCount(read, { proseCount: 5 })).toBe(1)
   })
 
+  it('never counts prose from before the current conversation began', () => {
+    expect(unseenCount(read, { proseCount: 9, proseBase: 7 })).toBe(2)
+    expect(unseenCount(read, { proseCount: 7, proseBase: 7 })).toBe(0)
+  })
+
+  it('keeps counting from a mark taken after the conversation began', () => {
+    expect(unseenCount(read, { proseCount: 6, proseBase: 2 })).toBe(2)
+  })
+
   it('drops a stored mark without a prose count, so its session reads as caught up', () => {
     const stored = { 'mac:a': { itemCount: 40, activity: 40, seenAt: 0 } } as unknown as Record<string, Watermark>
     const marks = new Watermarks({ read: () => stored, write: () => {} })

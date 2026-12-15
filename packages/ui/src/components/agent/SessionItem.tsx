@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CircleX, Hand, Pin, ShieldAlert, Unplug, Waypoints } from 'lucide-react'
+import { CircleX, Hand, Pin, ShieldAlert, Sparkle, Unplug, Waypoints } from 'lucide-react'
 import type { ReactNode } from 'react'
 import {
   ATTENTION_LABELS,
@@ -255,6 +255,7 @@ export function SessionItem({
           {isEditing ? null : <span className="flex-1" />}
           {chips}
           {live?.state === 'attention' ? null : attentionOf(info).reasons.length > 0 ? reasons : unreadCount}
+          {info.fresh && !unavailable ? <FreshMark /> : null}
           {onTogglePin && attentionOf(info).reasons.length === 0 ? <PinButton name={label} pinned={pinned} onToggle={onTogglePin} /> : null}
           {teamTray}
           {actions}
@@ -288,6 +289,14 @@ function GatewayChip({ remote }: { remote: RemoteGateway }) {
     >
       <Icon className="size-3 shrink-0" />
       <span className="truncate">{remote.gateway}</span>
+    </span>
+  )
+}
+
+function FreshMark() {
+  return (
+    <span data-slot="fresh-mark" title="Fresh: no turn since its last clear or reset" className="flex shrink-0 items-center text-fg-4">
+      <Sparkle className="size-3" />
     </span>
   )
 }

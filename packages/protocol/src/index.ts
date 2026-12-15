@@ -997,6 +997,10 @@ export type SessionInfo = {
   // Rows of the kind a person is actually waiting to read - see `transcriptProse`. This is the badge's number;
   // `activityCount` stays the "has anything happened at all" measure that sorting and dormancy read.
   proseCount?: number
+  // `proseCount` when the current conversation began: prose before it is never unread.
+  proseBase?: number
+  // No turn a person or peer started has run in this conversation; a reset's own kickoff turn does not count.
+  fresh?: true
   lastActivityAt?: number
   contextUsage?: ContextReading
   scope?: Record<string, string>

@@ -52,6 +52,10 @@ export type ConversationPeople = { n: number; first: MessageAuthor; multi?: true
 
 export type StartFailure = { n: number; error: string }
 
+// Conversation `n` has run no turn a person or peer started. `kickoff`: a reset's own prompt has yet to start its turn,
+// which leaves the conversation fresh.
+export type FreshConversation = { n: number; kickoff?: true }
+
 // A named create's identity, kept with its first-start intent: the first conversation never starts without its index row.
 export type PendingIdentity = { agent: StoredAgent }
 
@@ -73,6 +77,7 @@ export type SessionRecord = {
   counters?: CounterBase
   reactions?: StoredReactions
   people?: ConversationPeople
+  fresh?: FreshConversation
   closedAt?: number
   createdAt: number
 }
@@ -148,6 +153,7 @@ export class SessionRecords {
   #store: SessionRecordStore
   #ops = new Map<string, Promise<void>>()
   #conversations = new Map<string, number>()
+  #fresh = new Map<string, number>()
 
   constructor(store: SessionRecordStore) {
     this.#store = store
@@ -165,7 +171,7 @@ export class SessionRecords {
   async list(): Promise<SessionRecord[]> {
     const records = await this.#store.list()
     for (const record of records) {
-      this.#observe(record.id, record.conversation)
+      this.#observe(record)
     }
     return records
   }
@@ -173,6 +179,11 @@ export class SessionRecords {
   // The committed conversation, as far as this process has read or written it; undefined for an id it has not seen.
   conversationOf(id: string): number | undefined {
     return this.#conversations.get(id)
+  }
+
+  freshOf(id: string): boolean {
+    const n = this.#fresh.get(id)
+    return n !== undefined && n === this.#conversations.get(id)
   }
 
   // `merge` is synchronous on purpose: a transaction must never await parking, a runner, or another queued op.
@@ -189,10 +200,12 @@ export class SessionRecords {
           await this.#store.delete(id)
         }
         this.#conversations.delete(id)
+        this.#fresh.delete(id)
         return null
       }
       await this.#store.save(next)
       this.#conversations.set(id, next.conversation)
+      this.#noteFresh(id, next)
       return next
     })
   }
@@ -221,6 +234,7 @@ export class SessionRecords {
       const first = opening.firstStart
       if (first && next.conversation === 1 && next.conversations.length === 0 && next.runtime === undefined) {
         next.cut = { from: 0, to: 1, phase: 'committed', epoch: first.epoch, target: first.target }
+        next.fresh = { n: 1 }
         if (first.prompt) {
           next.pendingPrompt = { text: first.prompt, n: 1, state: 'pending', ...(first.author ? { author: first.author } : {}) }
           if (first.author) {
@@ -302,14 +316,24 @@ export class SessionRecords {
   #known(id: string, record: SessionRecord | null): SessionRecord | null {
     if (record) {
       this.#conversations.set(id, record.conversation)
+      this.#noteFresh(id, record)
     }
     return record
   }
 
   // Unserialized reads (`list`) only ever raise n: one that started before a commit must not undo it.
-  #observe(id: string, conversation: number): void {
-    if ((this.#conversations.get(id) ?? 0) < conversation) {
-      this.#conversations.set(id, conversation)
+  #observe(record: SessionRecord): void {
+    if ((this.#conversations.get(record.id) ?? 0) < record.conversation) {
+      this.#conversations.set(record.id, record.conversation)
+      this.#noteFresh(record.id, record)
+    }
+  }
+
+  #noteFresh(id: string, record: SessionRecord): void {
+    if (record.fresh) {
+      this.#fresh.set(id, record.fresh.n)
+    } else {
+      this.#fresh.delete(id)
     }
   }
 
@@ -389,11 +413,12 @@ function runtimeOf(record: SessionRecord | null): StoredSessionRecord | null {
 }
 
 function durableView(record: SessionRecord): string {
-  const { conversation, cut, pendingPrompt, startFailed, failure, closedAt, reactions, conversations, scope, counters } =
+  const { conversation, cut, pendingPrompt, startFailed, failure, closedAt, reactions, conversations, scope, counters, fresh } =
     toDurableSessionRecord(record)
   return JSON.stringify({
     conversation,
     counters,
+    fresh,
     cut,
     pendingPrompt,
     startFailed,

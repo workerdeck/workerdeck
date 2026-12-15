@@ -50,6 +50,8 @@ export type CutGuard = (record: SessionRecord | null) => Promise<void> | void
 
 export type CutFault = 'commit' | 'start' | 'after-stop' | 'after-commit'
 
+const RESETS: ReadonlySet<CutReason> = new Set(['context_reset', 'peer_reset'])
+
 export const CONVERSATION_ENDED = 'this conversation has ended; reattach to the current one'
 export const UNANSWERED_REFUSAL = 'the session has a message it has not answered yet; start a new conversation once it has'
 export const UNCONFIRMED_INPUT =
@@ -519,6 +521,7 @@ export class ConversationCuts {
       runtime: this.#freshRuntime(current.id, cut, info),
       cut: { ...cut, phase: 'committed' },
       ...(cut.counters ? { counters: cut.counters } : {}),
+      fresh: { n: next, ...(request.prompt && RESETS.has(request.reason) ? { kickoff: true as const } : {}) },
       ...(request.prompt
         ? { pendingPrompt: { text: request.prompt, n: next, state: 'pending' as const, ...(request.author ? { author: request.author } : {}) } }
         : {}),
@@ -549,7 +552,7 @@ export class ConversationCuts {
         epoch: cut.epoch,
         conversation: cut.to,
         pendingPermissionCount: 0,
-        ...(cut.counters ? { activityCount: cut.counters.activity, proseCount: cut.counters.prose } : {}),
+        ...(cut.counters ? { activityCount: cut.counters.activity, proseCount: cut.counters.prose, proseBase: cut.counters.prose } : {}),
         ...(target.scope ? { scope: target.scope } : {}),
         ...(target.meta ? { meta: target.meta } : {}),
       },

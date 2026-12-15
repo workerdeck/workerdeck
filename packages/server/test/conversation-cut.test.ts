@@ -966,6 +966,125 @@ describe('a mutation names its conversation and is re-checked under the lock', (
   })
 })
 
+describe('a fresh conversation', () => {
+  async function freshOf(base: string, id: string): Promise<boolean> {
+    return (await call(base, `/sessions/${id}`)).body.session.fresh === true
+  }
+
+  async function turn(server: WorkerServer, runner: Engine, id: string): Promise<void> {
+    runner.busy()
+    runner.settle()
+    await server.records.flush()
+    await settled(server, id)
+  }
+
+  it('is fresh until the first turn of a session created without a prompt', async () => {
+    const dir = await fixture.stateDir()
+    const { server, base, built } = await gateway(dir)
+    const id = await create(base, { prompt: undefined })
+    await settled(server, id)
+    expect(await freshOf(base, id)).toBe(true)
+    await turn(server, built[0]!, id)
+    expect(await freshOf(base, id)).toBe(false)
+  })
+
+  it("is fresh again after a clear, and a person's prompt on the cut counts as its first turn", async () => {
+    const dir = await fixture.stateDir()
+    const { server, base, built } = await gateway(dir)
+    const id = await create(base)
+    await settled(server, id)
+    await turn(server, built[0]!, id)
+    expect(await freshOf(base, id)).toBe(false)
+
+    expect((await call(base, `/sessions/${id}/conversations`, 'POST', { expectedGeneration: 1 })).status).toBe(200)
+    await settled(server, id)
+    expect(await freshOf(base, id)).toBe(true)
+
+    expect((await call(base, `/sessions/${id}/conversations`, 'POST', { expectedGeneration: 2, prompt: 'next' })).status).toBe(200)
+    await settled(server, id)
+    expect(await freshOf(base, id)).toBe(true)
+    await turn(server, built.at(-1)!, id)
+    expect(await freshOf(base, id)).toBe(false)
+  })
+
+  it("stays fresh through a reset's kickoff turn, approvals included, and ends at the next turn", async () => {
+    const dir = await fixture.stateDir()
+    const { server, base, built } = await gateway(dir)
+    const id = await create(base)
+    await settled(server, id)
+    await server.cuts.clearOnIdle(built[0]!, 'peer_reset', 'read your notes')
+    await settled(server, id)
+    expect(await freshOf(base, id)).toBe(true)
+
+    const runner = built.at(-1)!
+    runner.busy()
+    runner.emit({ type: 'status_changed', status: 'awaiting_approval' })
+    runner.emit({ type: 'status_changed', status: 'running' })
+    runner.settle()
+    await server.records.flush()
+    expect(await freshOf(base, id)).toBe(true)
+
+    await turn(server, runner, id)
+    expect(await freshOf(base, id)).toBe(false)
+  })
+
+  it('counts an engine-started run inside a turn as a new turn', async () => {
+    const dir = await fixture.stateDir()
+    const { server, base, built } = await gateway(dir)
+    const id = await create(base, { prompt: undefined })
+    await settled(server, id)
+    const runner = built[0]!
+    await server.cuts.clearOnIdle(runner, 'context_reset', 'continue')
+    await settled(server, id)
+    const next = built.at(-1)!
+    next.busy()
+    next.emit({ type: 'status_changed', status: 'running', fresh: true })
+    next.settle()
+    await server.records.flush()
+    expect(await freshOf(base, id)).toBe(false)
+  })
+
+  it('keeps the kickoff across a restart, whether its turn had started or not', async () => {
+    const dir = await fixture.stateDir()
+    const first = await gateway(dir)
+    const id = await create(first.base)
+    await settled(first.server, id)
+    await first.server.cuts.clearOnIdle(first.built[0]!, 'context_reset', 'continue')
+    await settled(first.server, id)
+    await stop(first.server)
+
+    const second = await gateway(dir)
+    expect(await freshOf(second.base, id)).toBe(true)
+    const woken = (await second.server.parking.ensureLive(id)) as Engine
+    woken.busy()
+    await second.server.records.flush()
+    await stop(second.server)
+
+    const third = await gateway(dir)
+    expect(await freshOf(third.base, id)).toBe(true)
+    const again = (await third.server.parking.ensureLive(id)) as Engine
+    await turn(third.server, again, id)
+    expect(await freshOf(third.base, id)).toBe(false)
+  })
+
+  it('reports the prose count the conversation began at, live and dormant', async () => {
+    const dir = await fixture.stateDir()
+    const first = await gateway(dir)
+    const id = await create(first.base, { prompt: undefined })
+    await settled(first.server, id)
+    first.built[0]!.say('one')
+    expect((await call(first.base, `/sessions/${id}/conversations`, 'POST', { expectedGeneration: 1 })).status).toBe(200)
+    await settled(first.server, id)
+    first.built.at(-1)!.say('two')
+    first.built.at(-1)!.settle()
+    expect((await call(first.base, `/sessions/${id}`)).body.session).toMatchObject({ proseCount: 2, proseBase: 1 })
+    await stop(first.server)
+
+    const second = await gateway(dir)
+    expect((await call(second.base, `/sessions/${id}`)).body.session).toMatchObject({ proseCount: 2, proseBase: 1 })
+  })
+})
+
 const INIT = {
   type: 'system',
   subtype: 'init',

@@ -203,6 +203,19 @@ export const TemporaryMember: Story = {
   },
 }
 
+export const Fresh: Story = {
+  name: 'Fresh · card',
+  args: { row: makeRow({ id: 'fresh-card', title: 'Release prep', fresh: true, agent: { id: 'f1', name: 'Opus-Builder' } } as never) },
+}
+
+export const FreshMember: Story = {
+  name: 'Fresh · member',
+  args: {
+    variant: 'member',
+    row: makeRow({ id: 'fresh-member', title: 'Review', fresh: true, agent: { id: 'f2', name: 'Astra-Review', lead: 'lead1' } } as never),
+  },
+}
+
 export const TheList: Story = {
   args: { row: makeRow({ id: 'x', title: 'unused' }) },
   render: (args) => (

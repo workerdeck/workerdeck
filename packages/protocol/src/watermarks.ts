@@ -129,9 +129,9 @@ export function catchUpItems(mark: { itemCount: number; conversation?: number },
   return 0
 }
 
-export function unseenCount(mark: Watermark | undefined, info: { proseCount?: number }): number {
+export function unseenCount(mark: Watermark | undefined, info: { proseCount?: number; proseBase?: number }): number {
   if (!mark || info.proseCount === undefined) {
     return 0
   }
-  return Math.max(0, info.proseCount - mark.prose)
+  return Math.max(0, info.proseCount - Math.max(mark.prose, info.proseBase ?? 0))
 }
