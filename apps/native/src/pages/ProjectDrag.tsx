@@ -4,12 +4,13 @@ import { platform } from 'os'
 import { Sessions as Core, type SessionGroup } from 'wd-core'
 import { sessions } from '../store'
 import type { Cell } from './CardFrames'
-import { readEdges, type Edge } from './ProjectGaps'
-import { dropOnto, slotAt, slotTop } from './ProjectSlots'
+import { dropOnto, readEdges, slotAt, type Edge } from './ProjectSlots'
 
 // Moving a project: a heading grabbed by its grip lifts and every project folds to its heading (`folded`, the list's
-// own drawing, no saved fold changes). The lifted heading follows the finger on y alone, and the others make room
-// where it would land (`arranged`); the drop saves that order once (`Sessions.moveGroup`) and the projects unfold.
+// own drawing, no saved fold changes). The folded list is padded and scrolled in the same turn so the lifted
+// heading's gap stays under the finger (`padding`). The lifted heading follows the finger on y alone, and the others
+// make room where it would land (`arranged`); the drop saves that order once (`Sessions.moveGroup`) and the
+// projects unfold.
 export const HEADING = 56
 export const FOLD_MS = 250
 const SLIDE_MS = 180
@@ -17,7 +18,7 @@ const EDGE = 72
 const STEP = 12
 const SLOP = 4
 
-type Moving = { key: string; y: number; slot: number }
+type Moving = { key: string; y: number; slot: number; above: number; below: number }
 
 export const moving = signal<Moving | null>(null)
 // The order a drop asked for stands in until the core's own list carries it.
@@ -38,7 +39,9 @@ let surveying = false
 let shifts = 0
 let read = -1
 let still = 0
-let centred = false
+let header: Cell['ref'] | null = null
+let headerHeight: number | null = null
+let creep = { from: 0, to: Infinity }
 
 const phone = platform() === 'ios' || platform() === 'android'
 
@@ -83,6 +86,16 @@ export function folded(): boolean {
   return moving() !== null
 }
 
+// The empty room the folded list has above its first heading and under its last one.
+export function padding(): { above: number; below: number } | null {
+  return moving()
+}
+
+// What scrolls above the first heading: its height is where the folded headings start.
+export function aboveHeadings(ref: Cell['ref']) {
+  header = ref
+}
+
 export function arranged(groups: SessionGroup[]): SessionGroup[] {
   const held = moving() ?? landed()
   const lifted = groups.find((g) => g.key === held?.key)
@@ -113,20 +126,6 @@ function place() {
   }
 }
 
-// The fold leaves the lifted heading's gap wherever the list ends up: the list is scrolled once so the gap sits
-// under the finger, as far as it can scroll.
-function centre(held: Moving) {
-  centred = true
-  const at = slotTop(edges, movable(), held.key, held.slot, HEADING)
-  if (at === undefined) {
-    return
-  }
-  const offset = Math.min(scroll.max, Math.max(0, at - (held.y - hold - frame.top)))
-  if (Math.abs(offset - scroll.y) >= 1) {
-    list?.()?.scrollToOffset({ offset, animated: false })
-  }
-}
-
 async function survey() {
   if (surveying) {
     return
@@ -143,11 +142,7 @@ async function survey() {
   } finally {
     surveying = false
   }
-  const held = moving()
-  if (held && mine === grab && read === shifts) {
-    if (!centred) {
-      centre(held)
-    }
+  if (mine === grab && read === shifts) {
     place()
   }
 }
@@ -166,8 +161,8 @@ function tick() {
     return
   }
   const step = held.y < frame.top + EDGE ? -STEP : held.y > frame.top + frame.height - EDGE ? STEP : 0
-  const next = Math.min(scroll.max, Math.max(0, scroll.y + step))
-  if (step !== 0 && next !== scroll.y) {
+  const next = Math.min(scroll.max, creep.to, Math.max(0, creep.from, scroll.y + step))
+  if (step !== 0 && next !== scroll.y && Math.sign(next - scroll.y) === Math.sign(step)) {
     list?.()?.scrollToOffset({ offset: next, animated: false })
   }
 }
@@ -179,7 +174,8 @@ export async function liftProject(group: SessionGroup, y: number, around: ViewRe
   const mine = ++grab
   finger = y
   const own = [...cells].find((cell) => cell.key() === group.key)
-  const [box, row] = await Promise.all([around?.measure(), own?.ref()?.measure()])
+  const [box, row, head] = await Promise.all([around?.measure(), own?.ref()?.measure(), header?.()?.measure()])
+  headerHeight = head?.bounds.size.height ?? headerHeight
   if (mine !== grab) {
     return
   }
@@ -196,14 +192,24 @@ export async function liftProject(group: SessionGroup, y: number, around: ViewRe
   moved = Math.abs(finger - y) >= SLOP
   edges = []
   read = -1
-  centred = false
   still = Date.now() + FOLD_MS
   if (phone) {
     Haptics.impact('medium')
   }
+  // The gap's place in the folded list is known before it folds: the headings above it, under what scrolls above
+  // them all. Without that height the list folds where it is.
+  const shown = y - hold - frame.top
+  const rests = headerHeight === null ? null : headerHeight + slot * HEADING
+  const above = rests === null ? 0 : Math.max(0, shown - rests)
+  const headings = sessions().groups.length * HEADING
+  creep = rests === null ? { from: 0, to: Infinity } : { from: Math.max(0, rests - slot * HEADING + above - EDGE), to: Math.max(0, rests - slot * HEADING + above + headings + EDGE - frame.height) }
   animate(FOLD_MS)
   landed.set(null)
-  moving.set({ key: group.key, y: finger, slot })
+  moving.set({ key: group.key, y: finger, slot, above, below: rests === null ? 0 : frame.height })
+  if (rests !== null) {
+    scroll.y = rests + above - shown
+    ref()?.scrollToOffset({ offset: scroll.y, animated: false })
+  }
   if (timer) {
     clearInterval(timer)
   }
@@ -223,8 +229,8 @@ export function trackProject(y: number) {
 }
 
 // Puts the heading down where its gap shows and unfolds the projects; without `commit` it goes back. The answer is
-// the project that moved, for the list to bring back into view.
-export function dropProject(commit: boolean): string | null {
+// the project that was lifted and how far down the list's frame its gap showed, for the list to keep it there.
+export function dropProject(commit: boolean): { key: string; at: number } | null {
   grab += 1
   finger = null
   if (timer) {
@@ -243,7 +249,8 @@ export function dropProject(commit: boolean): string | null {
     setTimeout(() => landed() === held && landed.set(null), 1000)
   }
   moving.set(null)
-  return onto ? held.key : null
+  const gap = headerHeight === null ? held.y - hold - frame.top : headerHeight + held.above + held.slot * HEADING - scroll.y
+  return { key: held.key, at: Math.min(Math.max(0, gap), Math.max(0, frame.height - HEADING)) }
 }
 
 // The lifted heading itself, drawn by the list's own component over the list, at the finger.
@@ -253,10 +260,11 @@ export function LiftedProject(props: { children: (group: SessionGroup) => JSX.El
     <If when={group()}>
       {(g) => (
         <View
-          class="absolute inset-x-0 rounded-2xl bg-elevated shadow-lg"
+          class="absolute inset-x-0"
           style={{ pointerEvents: 'none', height: HEADING, top: (moving()?.y ?? 0) - hold - frame.top }}
           testID="project-lifted"
         >
+          <View class="absolute inset-x-2 bottom-0 top-3 rounded-2xl bg-elevated shadow-lg" />
           {props.children(g())}
         </View>
       )}

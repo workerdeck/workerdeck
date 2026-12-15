@@ -65,7 +65,11 @@ export function Grip(props: { label: string; testID: string; bar?: string; onGra
       onResponderTerminate={() => end(false)}
       testID={props.testID}
     >
-      <View class={`h-4 w-[3px] rounded-full bg-fg-4 opacity-40 ${props.bar ?? ''}`} />
+      <GripBar class={props.bar} />
     </View>
   )
+}
+
+export function GripBar(props: { class?: string }) {
+  return <View class={`h-4 w-[3px] rounded-full bg-fg-4 opacity-40 ${props.class ?? ''}`} />
 }

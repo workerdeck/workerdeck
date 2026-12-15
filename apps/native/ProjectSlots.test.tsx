@@ -1,5 +1,5 @@
 import { expect, test } from 'nsh/test'
-import { dropOnto, slotAt, slotTop } from './src/pages/ProjectSlots'
+import { dropOnto, slotAt } from './src/pages/ProjectSlots'
 
 const keys = ['a', 'b', 'c', 'd']
 const rest = [
@@ -29,12 +29,6 @@ test('with no other heading measured there is no place, and recycled ones are co
   expect(slotAt([{ key: 'b', top: 56 }], keys, 'b', 85, 56)).toBe(undefined)
   expect(slotAt([{ key: 'd', top: 112 }], keys, 'b', 500, 56)).toBe(3)
   expect(slotAt([{ key: 'd', top: 112 }], keys, 'b', 0, 56)).toBe(2)
-})
-
-test('the gap of a place is where the heading it lands before rests, or under the last one', () => {
-  expect(slotTop(rest, keys, 'b', 1, 56)).toBe(56)
-  expect(slotTop(shown, keys, 'b', 3, 56)).toBe(168)
-  expect(slotTop(rest, keys, 'b', 0, 56)).toBe(0)
 })
 
 test('a drop names the heading it lands after going down and before going up, and none for its own place', () => {

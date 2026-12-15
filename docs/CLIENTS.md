@@ -1771,32 +1771,42 @@ far:
   its own `onResponderEnd`/`Terminate` too, for an end the container never hears (the event went down another
   finger's path), a new grab or the screen going cancels a drag left open, and an event that shows the finger gone
   cancels it uncommitted. A lift measures first, so each gesture has an id and a measure that
-  answers after a release is dropped. A lift folds nothing and moves nothing; both drags land at the drop.
-  **Projects** (`ProjectMove.tsx`): the gaps are the measured tops of the mounted headings plus the list's end (the
-  Earlier heading, or the footer `Tail` when there is none); the one nearest the finger draws the line, and the drop
-  calls `Sessions.moveGroup` once (the core's `groupOrder`, saved with the view config). A heading without a frame
-  only gives no gap; a reading taken across a scroll, a recycled cell or an earlier grab gives none at all. Only
-  gaps on screen are offered (`nearestGap` in `ProjectGaps.ts`): the footer is always mounted, and with every
-  heading recycled it would win at any distance. The line is display only: the drop reads again (`settleGap`) and
-  lands at the gap nearest the finger then, or nowhere. `moving` stays set (`down`) until that reading is done, so
-  whatever the list leaves out while a project moves (the Archived section) cannot push the gaps around under it.
-  **Cards**
-  (`CardMove.tsx`): frames are measured, never assumed. `readFrames` (`CardFrames.ts`) measures every mounted cell
-  and gives no reading when the list scrolled, a cell mounted, went or took another card while it measured, or when
-  one cell has no frame (a card left out would read as a gap under the finger); only frames read since the last such
-  shift are aimed with, and the scroll offset is only ever the one `onScroll` reports. The core draws the teams as
-  it did before the lift (`begin_drag` changes no row). A team draws its members that need a person first
-  (`vm::team_view`), so a place in the card's own team is moved to the nearest one the list can draw
-  (`showable_before`: among its own kind) and saved where that shows (`stored_place`), and the team's block is its
-  measured members when its lead is scrolled out of the mounted cells. With no other member of the team measured
-  the slot it was lifted from stands: no reading of its own team is no move.
-  `Sessions.cardDragMove(frames, y)`
-  answers the target (`SessionList::drag_move`). Every drawn card gets a verdict from
-  `vm::list_drag::team_drop_refusal`, so a card's middle is a join or a refusal and never a leave; a lead on another
-  gateway is always refused, since a move goes through the mover's own gateway. `endCardDrag(target, frames, y,
-  commit)` reads the place once more at the drop from the card's own place (`drag_settle`), so a finger over no card
-  keeps nothing an earlier move aimed at, and `end_drag` judges a join again against the rows as they are; a leave
-  or a reorder needs the card still in the team it was lifted from.
+  answers after a release is dropped. **The lifted row is the row's own component** drawn once more over the list
+  (`LiftedProject`, `LiftedCard`: `Heading` / `Card` with `lifted`), at the finger less the point it was taken by, y
+  only; the row in the list stays as an invisible gap. An overlay and not a translated cell, because the cell is
+  recycled when the edge creep scrolls it out. **The other rows move by reordering the data**: `items()` in
+  `Sessions.tsx` draws a TSX-only preview over `sessions()` (`arranged`, `withGap`), and each change of place is
+  preceded by `LayoutAnimation.configureNext` (`animate` in `ProjectDrag.tsx`, off under reduce motion), which nsh
+  turns into the kept rows sliding (`nsh-core` `list_motion.rs`). The core's rows and the saved config change at the
+  drop only. **Hit-testing never reads rows in motion**: both drags take the lifted row's top edge against the others
+  as they rest with its gap closed, so a reading taken with the gap anywhere, mid-slide included, gives the same
+  answer; the lifted row passes a neighbour when its top crosses that one's middle. Readings wait out a slide
+  (`still`) and are void across a scroll or a cell change (`shifts`).
+  **Projects** (`ProjectDrag.tsx`, `ProjectSlots.ts`): a lift folds every project to its heading (`folded`; the
+  saved folds are not touched) over 250 ms. The gap's place in the folded list is known before it folds (the height
+  of what scrolls above the headings, `aboveHeadings`, plus 56 pt per heading above), so the same turn pads the list
+  (`padding`: `pad` items above and below) and scrolls it, and the gap stays under the finger. `slotAt` gives the
+  place among the other projects, `dropOnto` what `Sessions.moveGroup` takes (the core's `groupOrder`, saved with
+  the view config), called once at the drop with the place shown; `landed` keeps that order drawn until the core's
+  list carries it, and the list is scrolled so the heading stays where its gap showed.
+  **Cards** (`CardDrag.tsx`): frames are measured, never assumed. `readFrames` (`CardFrames.ts`) measures every
+  mounted cell and gives no reading when the list scrolled, a cell mounted, went or took another card while it
+  measured, or when one cell has no frame. `Sessions.cardDragMove(frames, top)` answers the stop
+  (`SessionList::drag_move` over `vm::list_drag::stop_at`; `session_target` there is the web's resolver, kept for
+  the TS goldens and unused by the native app). `rest_stack` takes the lifted card's frame out and closes its gap;
+  each boundary of that stack holds up to two stops: into the team of the card above (a place among its members,
+  first under a card that can lead, last under its last member), and, where no team continues below, out of every
+  team; the card's bottom line splits them. A member leaves only in the project it is drawn in; an agent of no team
+  has its own place there. Leads get a verdict from `vm::list_drag::team_drop_refusal`: a refused one gives a stop
+  with the refusal and no gap, never a leave, and a lead on another gateway is always refused, since a move goes
+  through the mover's own gateway. A team draws its members that need a person first (`vm::team_view`), so a place
+  is moved to the nearest one the list can draw (`showable_before`) and saved where that shows (`stored_place`), in
+  any team. With no other member of its own team measured the card stays. A frame of a card the rows no longer hold,
+  where the lifted card is, gives no target. The target carries the gap (`gap`, `gapBefore`, `gapGroup`,
+  `gapMember`) that `withGap` draws, the card at the stop's depth. `endCardDrag(target, frames, top, commit)` reads
+  the stop once more at the drop, and `end_drag` judges a join again against the rows as they are and gives it the
+  place its gap showed; a leave or a reorder needs the card still in the team it was lifted from. The dropped card
+  stays in its gap (`landing`) until the gateway has answered and the list was read again.
   The drag reads the mesh-aware rows the list draws: a paired gateway's member counts in the team's places and is
   never written to, and each sibling's `order` PATCH goes to its own gateway (`SiblingMove.host_id`). There is no
   batch: the mover's PATCH (`lead` + `order`, or `lead: null`) decides, then one `order` PATCH per renumbered

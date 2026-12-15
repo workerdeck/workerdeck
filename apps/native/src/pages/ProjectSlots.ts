@@ -1,4 +1,28 @@
-import type { Edge } from './ProjectGaps'
+import type { Cell } from './CardFrames'
+
+// A mounted heading's top along the list's content.
+export type Edge = { key: string; top: number }
+
+// `offset` is what a page y lacks to be one along the content. A cell without a frame only gives no gap; a list
+// that moved while it was measured (`stamp` changed), or a cell that shows another heading by then, gives no reading.
+export async function readEdges(cells: Iterable<Cell>, stamp: () => number, offset: () => number): Promise<Edge[] | null> {
+  const at = stamp()
+  const shift = offset()
+  const seen = await Promise.all(
+    [...cells].map(async (cell) => {
+      const key = cell.key()
+      const box = await cell
+        .ref()
+        ?.measure()
+        .catch(() => null)
+      return { cell, key, box }
+    }),
+  )
+  if (stamp() !== at || seen.some((s) => s.cell.key() !== s.key)) {
+    return null
+  }
+  return seen.flatMap((s) => (s.box ? [{ key: s.key, top: s.box.pagePosition.y + shift }] : []))
+}
 
 // The place a lifted heading takes among the other projects (`keys` without `held`): it passes a neighbour when its
 // top crosses that one's middle. The headings are read as they rest with the lifted one's gap closed, so the gap
@@ -15,19 +39,6 @@ export function slotAt(edges: Edge[], keys: string[], held: string, top: number,
   }
   const below = rest.find((row) => row.top + height / 2 >= top)
   return below ? below.at : rest.at(-1)!.at + 1
-}
-
-// Where the gap's own top is along the content once it shows at `slot`.
-export function slotTop(edges: Edge[], keys: string[], held: string, slot: number, height: number): number | undefined {
-  const others = keys.filter((key) => key !== held)
-  const gap = edges.find((edge) => edge.key === held)?.top
-  const rest = (key: string | undefined) => {
-    const top = edges.find((edge) => edge.key === key)?.top
-    return top === undefined ? undefined : gap !== undefined && top > gap ? top - height : top
-  }
-  const next = rest(others[slot])
-  const last = rest(others[slot - 1])
-  return next ?? (last === undefined ? undefined : last + height)
 }
 
 // What `Sessions.moveGroup` takes to put `held` at `slot` among the others: the heading it is dropped onto, landing

@@ -27,15 +27,15 @@ import {
 import { wash } from '../ui/motion'
 import { AgentMenu } from './AgentMenu'
 import { HeadingMenu } from './HeadingMenu'
-import { cardScrolled, carried, cell, grabCard, LiftedCard, line, release, trackCard } from './CardMove'
-import { Grip, gripTouches, letGo } from './Grip'
-import { END } from './ProjectGaps'
-import { drop, gap, HEADING, lands, lift, Lifted, Line, moving, scrolled, track } from './ProjectMove'
+import { cardCell, cardsScrolled, carried, grabCard, LiftedCard, release, trackCard, withGap } from './CardDrag'
+import { Grip, GripBar, gripTouches, letGo } from './Grip'
+import { aboveHeadings, arranged, dropProject, folded, heading, HEADING, liftProject, LiftedProject, moving, padding, projectsScrolled, trackProject } from './ProjectDrag'
 
 type Edge = { first: boolean; last: boolean }
 type Item =
   | { kind: 'heading'; key: string; group: SessionGroup; spans: boolean }
   | { kind: 'archived'; key: string; section: ArchivedSection; open: boolean }
+  | { kind: 'pad'; key: string; height: number }
   | ({ kind: 'card'; key: string; card: SessionCard; grip: boolean } & Edge)
 
 // What a drag can change decides who has a grip: a member moves within its team or out of it, and an agent on its
@@ -52,11 +52,18 @@ function cards(list: SessionCard[], peers: Map<string, number>): Item[] {
 // The Archived section at the end of the list: folded until pressed, for as long as the app runs.
 const archivedOpen = signal(false)
 
-// A folded project is its heading alone, and under it only the agents that still need a person. Archived projects follow under their own section,
-// left out while anything is lifted; their cards have no grip.
-function items(): Item[] {
+function spansGateways() {
   const { groups, archived } = sessions()
-  const spans = new Set([...groups, ...archived].map((g) => g.hostId)).size > 1
+  return new Set([...groups, ...archived].map((g) => g.hostId)).size > 1
+}
+
+// A folded project is its heading alone, and under it only the agents that still need a person. Archived projects follow under their own section,
+// left out while anything is lifted; their cards have no grip. A lifted project folds every project to its heading
+// and takes the place it would land in; a lifted card shows in the gap of its stop.
+function items(): Item[] {
+  const { archived } = sessions()
+  const groups = arranged(sessions().groups)
+  const spans = spansGateways()
   const peers = new Map<string, number>()
   for (const card of groups.flatMap((g) => (g.collapsed ? g.folded : g.cards))) {
     if (card.depth === 0 && card.agentId && card.actionable) {
@@ -64,12 +71,17 @@ function items(): Item[] {
     }
   }
   const gripless = (list: SessionCard[]) => cards(list, peers).map((item) => (item.kind === 'card' ? { ...item, grip: false } : item))
+  const shown = (group: SessionGroup) => (folded() ? [] : withGap(group.key, group.collapsed ? group.folded : group.cards))
   const drawn = (group: SessionGroup, grips: boolean): Item[] => [
     { kind: 'heading', key: `h:${group.key}`, group, spans },
-    ...(grips ? cards(group.collapsed ? group.folded : group.cards, peers) : gripless(group.collapsed ? group.folded : group.cards)),
+    ...(grips ? cards(shown(group), peers) : gripless(shown(group))),
   ]
   const active = groups.flatMap((group) => drawn(group, true))
-  if (archived.length === 0 || moving() !== null || carried() !== null) {
+  const pad = padding()
+  if (pad) {
+    return [{ kind: 'pad', key: 'pad:above', height: pad.above }, ...active, { kind: 'pad', key: 'pad:below', height: pad.below }]
+  }
+  if (archived.length === 0 || carried() !== null) {
     return active
   }
   // Closed, the section reads as a folded project does: what its agents do, and the ones that need a person.
@@ -187,9 +199,9 @@ function Detail(props: { card: SessionCard }) {
 }
 
 // A card on a paired gateway is drawn but never opened or acted on: no press, no menu.
-function Actions(props: { card: SessionCard; children: JSX.Element }) {
+function Actions(props: { card: SessionCard; plain?: boolean; children: JSX.Element }) {
   return (
-    <If when={props.card.actionable} else={props.children}>
+    <If when={props.card.actionable && !props.plain} else={props.children}>
       <AgentMenu card={props.card} onOpen={() => open(props.card)}>
         {props.children}
       </AgentMenu>
@@ -201,13 +213,15 @@ function remoteLabel(card: SessionCard) {
   return card.remoteGateway ? `on ${card.remoteGateway}` : ''
 }
 
-function Card(props: { card: SessionCard; first: boolean; last: boolean; grip: boolean; onGrab: Grab }) {
+// `lifted`: the card drawn over the list at the finger, with `note` in place of its detail; the one in the list is
+// then its gap.
+function Card(props: { card: SessionCard; first: boolean; last: boolean; grip: boolean; onGrab: Grab; lifted?: boolean; note?: string | null }) {
   const member = () => props.card.depth > 0
   const around = signal<ViewRef>()
-  cell({ ref: around, key: () => props.card.key })
-  const lifted = () => carried()?.card.key === props.card.key
-  const joined = () => carried()?.target?.join === props.card.key
-  const drop = () => (line()?.key === props.card.key ? line() : null)
+  if (!props.lifted) {
+    cardCell({ ref: around, key: () => props.card.key })
+  }
+  const gap = () => !props.lifted && carried()?.card.key === props.card.key
   const label = () =>
     [
       props.card.title,
@@ -221,8 +235,8 @@ function Card(props: { card: SessionCard; first: boolean; last: boolean; grip: b
       .filter(Boolean)
       .join(', ')
   return (
-    <View ref={around} class={`px-4 ${lifted() ? 'opacity-40' : ''}`}>
-      <Actions card={props.card}>
+    <View ref={around} class={`px-4 ${gap() ? 'opacity-0' : ''}`}>
+      <Actions card={props.card} plain={props.lifted}>
         <BaseButton
           onPress={() => open(props.card)}
           disabled={!props.card.actionable}
@@ -230,7 +244,7 @@ function Card(props: { card: SessionCard; first: boolean; last: boolean; grip: b
           testID={`card-${props.card.key}`}
           class={`flex-row items-center gap-3 bg-card pe-4 active:bg-row-hover ${wash} ${props.first ? 'rounded-t-2xl' : ''} ${
             props.last ? 'rounded-b-2xl' : ''
-          } ${member() ? 'min-h-[52px] ps-10' : 'min-h-16 ps-3.5'} ${props.card.needsYou ? 'bg-warning-bg' : ''}`}
+          } ${member() ? 'min-h-[52px] ps-10' : 'min-h-16 ps-3.5'} ${props.card.needsYou ? 'bg-warning-bg' : ''} ${props.lifted ? 'shadow-lg' : ''}`}
         >
           <View class={`items-center justify-center ${member() ? 'size-7' : 'size-10'}`}>
             <If
@@ -272,7 +286,15 @@ function Card(props: { card: SessionCard; first: boolean; last: boolean; grip: b
             </View>
             <If
               when={props.card.lead && props.card.tray.length > 0}
-              else={<Detail card={props.card} />}
+              else={
+                <If when={props.note} else={<Detail card={props.card} />}>
+                  {(note) => (
+                    <Text class="line-clamp-1 text-sm text-warning" testID="card-lifted-note">
+                      {note()}
+                    </Text>
+                  )}
+                </If>
+              }
             >
               <View class="flex-row items-center gap-2">
                 <Tray card={props.card} />
@@ -297,20 +319,13 @@ function Card(props: { card: SessionCard; first: boolean; last: boolean; grip: b
           <View class="h-px bg-border" />
         </View>
       </If>
-      <If when={joined()}>
-        <View class="absolute inset-x-4 inset-y-0 rounded-2xl border-2 border-primary" style={{ pointerEvents: 'none' }} testID="card-join" />
-      </If>
-      <If when={drop()}>
-        {(at) => (
-          <View
-            class={`absolute end-4 start-14 h-0.5 rounded-full bg-primary ${at().below ? 'bottom-0' : 'top-0'}`}
-            style={{ pointerEvents: 'none' }}
-            testID="card-drop-line"
-          />
-        )}
-      </If>
-      <If when={props.grip}>
+      <If when={props.grip && !props.lifted}>
         <Grip label={`Move ${props.card.title}`} testID={`move-${props.card.title}`} onGrab={(y) => props.onGrab(props.card, y)} />
+      </If>
+      <If when={props.lifted}>
+        <View class="absolute inset-y-0 start-0 w-5 items-center justify-center">
+          <GripBar />
+        </View>
       </If>
     </View>
   )
@@ -328,12 +343,13 @@ function Glyph(props: { group: SessionGroup }) {
   )
 }
 
-// Grabbed by its grip, a heading lifts to be moved among the projects (`ProjectMove`); the list tells it where its frame is.
+// Grabbed by its grip, a heading lifts to be moved among the projects (`ProjectDrag`); the list tells it where its frame is.
 type Lift = (group: SessionGroup, y: number) => void
-// A card grabbed by its grip lifts to change its team or its place in it (`CardMove`).
+// A card grabbed by its grip lifts to change its team or its place in it (`CardDrag`).
 type Grab = (card: SessionCard, y: number) => void
 
-function Heading(props: { group: SessionGroup; spans: boolean; onLift: Lift }) {
+// `lifted`: the heading drawn over the list at the finger; the one in the list is then its gap.
+function Heading(props: { group: SessionGroup; spans: boolean; onLift: Lift; lifted?: boolean }) {
   const add = () => {
     const { hostId, cwd } = props.group
     if (hostId && cwd) {
@@ -341,12 +357,12 @@ function Heading(props: { group: SessionGroup; spans: boolean; onLift: Lift }) {
     }
   }
   const around = signal<ViewRef>()
-  gap({ ref: around, key: () => props.group.key })
+  if (!props.lifted) {
+    heading({ ref: around, key: () => props.group.key })
+  }
+  const gap = () => !props.lifted && moving()?.key === props.group.key
   return (
-    <View ref={around} class={`flex-row items-center pe-2 ${moving()?.key === props.group.key ? 'opacity-40' : ''}`} style={{ height: HEADING }}>
-      <If when={lands(props.group.key)}>
-        <Line />
-      </If>
+    <View ref={around} class={`flex-row items-center pe-2 ${gap() ? 'opacity-0' : ''}`} style={{ height: HEADING }}>
       <HeadingMenu group={props.group}>
         <BaseButton
           onPress={() => Core.toggleGroup(props.group.key)}
@@ -385,8 +401,13 @@ function Heading(props: { group: SessionGroup; spans: boolean; onLift: Lift }) {
           <Icon name={props.group.collapsed ? 'chevron-right' : 'chevron-down'} size="sm" tone="fg-4" />
         </BaseButton>
       </HeadingMenu>
-      <If when={props.group.reorderable}>
+      <If when={props.group.reorderable && !props.lifted}>
         <Grip label={`Move ${props.group.label}`} testID={`grip-${props.group.label}`} bar="mt-4" onGrab={(y) => props.onLift(props.group, y)} />
+      </If>
+      <If when={props.lifted}>
+        <View class="absolute inset-y-0 start-0 w-5 items-center justify-center">
+          <GripBar class="mt-4" />
+        </View>
       </If>
       <If when={props.group.hostId && props.group.cwd && !props.group.missing && !props.group.archived}>
         <View class="pt-4">
@@ -449,30 +470,28 @@ function Row(props: { item: () => Item; onLift: Lift; onGrab: Grab }) {
     const it = props.item()
     return it.kind === 'archived' ? it : null
   }
+  const pad = () => {
+    const it = props.item()
+    return it.kind === 'pad' ? it : null
+  }
   return (
     <If
       when={heading()}
       else={
-        <If when={card()} else={<If when={section()}>{(a) => <ArchivedHeading section={a().section} open={a().open} />}</If>}>
+        <If
+          when={card()}
+          else={
+            <If when={section()} else={<If when={pad()}>{(p) => <View style={{ height: p().height }} />}</If>}>
+              {(a) => <ArchivedHeading section={a().section} open={a().open} />}
+            </If>
+          }
+        >
           {(c) => <Card card={c().card} first={c().first} last={c().last} grip={c().grip} onGrab={props.onGrab} />}
         </If>
       }
     >
       {(h) => <Heading group={h().group} spans={h().spans} onLift={props.onLift} />}
     </If>
-  )
-}
-
-// The end of the list, where a project dropped after the last one lands.
-function Tail() {
-  const around = signal<ViewRef>()
-  gap({ ref: around, key: () => END })
-  return (
-    <View ref={around} class="h-px">
-      <If when={lands(END)}>
-        <Line />
-      </If>
-    </View>
   )
 }
 
@@ -491,8 +510,10 @@ function summary() {
 }
 
 function Probes() {
+  const around = signal<ViewRef>()
+  aboveHeadings(around)
   return (
-    <View class="gap-2 px-4 pt-2">
+    <View ref={around} class="gap-2 px-4 pt-2">
       <View class="-mx-4">
         <Hero title="Agents" subtitle={summary()} />
       </View>
@@ -628,23 +649,23 @@ export function Sessions() {
   const ios = platform() === 'ios'
   const around = signal<ViewRef>()
   const list = signal<ListRef>()
-  const onLift: Lift = (group, y) => void (carried() === null && lift(group, y, around(), list))
+  const onLift: Lift = (group, y) => void (carried() === null && liftProject(group, y, around(), list))
   const onGrab: Grab = (card, y) => void (moving() === null && grabCard(card, y, around(), list))
-  // The moved heading comes back into view once the list has its new order.
-  const land = async (commit: boolean) => {
-    const key = await drop(commit)
-    if (key) {
+  // The projects unfold around the heading that was let go: it stays where the finger left it.
+  const land = (commit: boolean) => {
+    const dropped = dropProject(commit)
+    if (dropped) {
       setTimeout(() => {
-        const index = items().findIndex((item) => item.key === `h:${key}`)
+        const index = items().findIndex((item) => item.key === `h:${dropped.key}`)
         if (index >= 0) {
-          list()?.scrollToIndex({ index, viewPosition: 0.3, animated: false })
+          list()?.scrollToIndex({ index, viewOffset: dropped.at, animated: false })
         }
       }, 0)
     }
   }
   const touches = gripTouches({
-    move: (y) => (track(y), trackCard(y)),
-    done: (commit) => (void land(commit), release(commit)),
+    move: (y) => (trackProject(y), trackCard(y)),
+    done: (commit) => (land(commit), release(commit)),
   })
   effect(() => letGo)
   return (
@@ -682,14 +703,13 @@ export function Sessions() {
           >
             <List
               ref={list}
-              onScroll={(e) => (scrolled(e), cardScrolled(e))}
+              onScroll={(e) => (projectsScrolled(e), cardsScrolled(e))}
               each={items()}
               keyExtractor={(item) => item.key}
               estimatedItemSize={64}
               refreshing={refreshing()}
               onRefresh={refresh}
               header={<Probes />}
-              footer={<Tail />}
               keyboardDismissMode="interactive"
               keyboardShouldPersistTaps="handled"
               empty={
@@ -705,8 +725,8 @@ export function Sessions() {
             >
               {(item) => <Row item={item} onLift={onLift} onGrab={onGrab} />}
             </List>
-            <Lifted glyph={(group) => <Glyph group={group} />} />
-            <LiftedCard />
+            <LiftedProject>{(group) => <Heading group={group} spans={spansGateways()} onLift={() => {}} lifted />}</LiftedProject>
+            <LiftedCard>{(card, refusal) => <Card card={card} first last grip onGrab={() => {}} lifted note={refusal} />}</LiftedCard>
             {/* Docked as the session composer is: in the home indicator's band, which the keyboard's height already spans. */}
             <View
               class="absolute inset-x-0 bottom-0 flex-row items-center gap-3 px-4"
