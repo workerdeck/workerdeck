@@ -464,7 +464,9 @@ export class ConversationCuts {
         await ctx.records.transactDurable(id, (current) => ({ ...current!, pendingPrompt: { ...prompt, state: 'sending' } }))
         runner.sendMessage(prompt.text, undefined, prompt.author ? { author: prompt.author } : undefined)
       }
-      await ctx.records.transactDurable(id, (current) => withoutPendingPrompt(current!))
+      await ctx.records.transactDurable(id, (current) =>
+        send ? withoutPendingPrompt(current!) : withoutKickoff(withoutPendingPrompt(current!), prompt.n),
+      )
     })
   }
 
@@ -910,6 +912,11 @@ function generationEnded(error: unknown): boolean {
 function withoutPendingPrompt(record: SessionRecord): SessionRecord {
   const { pendingPrompt: _gone, ...rest } = record
   return rest
+}
+
+// A dismissed reset prompt will never run, so the next turn is a person's or a peer's, not the kickoff.
+function withoutKickoff(record: SessionRecord, n: number): SessionRecord {
+  return record.fresh?.kickoff && record.fresh.n === n ? { ...record, fresh: { n } } : record
 }
 
 // `identity`: the start was handed a prompt, so only an engine conversation the successor named makes it durable.

@@ -1067,6 +1067,43 @@ describe('a fresh conversation', () => {
     expect(await freshOf(third.base, id)).toBe(false)
   })
 
+  async function uncertainKickoff(dir: string) {
+    const first = await gateway(dir)
+    const id = await create(first.base)
+    await settled(first.server, id)
+    await first.server.cuts.clearOnIdle(first.built[0]!, 'context_reset', 'read your notes')
+    await settled(first.server, id)
+    await first.server.records.transact(id, (current) => ({
+      ...current!,
+      pendingPrompt: { text: 'read your notes', n: 2, state: 'sending' },
+      fresh: { n: 2, kickoff: true },
+    }))
+    await stop(first.server)
+    const second = await gateway(dir)
+    expect((await call(second.base, `/sessions/${id}/conversations`)).body.pendingPrompt).toMatchObject({ state: 'uncertain' })
+    return { ...second, id }
+  }
+
+  it('lets the next turn end a fresh conversation once its uncertain reset prompt is dismissed', async () => {
+    const { server, base, id } = await uncertainKickoff(await fixture.stateDir())
+    expect((await call(base, `/sessions/${id}/conversations/pending`, 'POST', { expectedGeneration: 2, send: false })).status).toBe(200)
+    expect(await freshOf(base, id)).toBe(true)
+    const runner = (await server.parking.ensureLive(id)) as Engine
+    await turn(server, runner, id)
+    expect(await freshOf(base, id)).toBe(false)
+  })
+
+  it('keeps the kickoff for an uncertain reset prompt sent again', async () => {
+    const { server, base, built, id } = await uncertainKickoff(await fixture.stateDir())
+    expect((await call(base, `/sessions/${id}/conversations/pending`, 'POST', { expectedGeneration: 2, send: true })).status).toBe(200)
+    const runner = built.at(-1)!
+    expect(runner.sent).toEqual(['read your notes'])
+    await turn(server, runner, id)
+    expect(await freshOf(base, id)).toBe(true)
+    await turn(server, runner, id)
+    expect(await freshOf(base, id)).toBe(false)
+  })
+
   it('reports the prose count the conversation began at, live and dormant', async () => {
     const dir = await fixture.stateDir()
     const first = await gateway(dir)
