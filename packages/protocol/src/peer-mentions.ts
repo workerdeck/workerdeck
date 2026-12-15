@@ -33,6 +33,7 @@ export type PeerSessionSummary = {
   contextUsage?: ContextReading
   lastActivityAt?: number
   pendingPermissionCount: number
+  fresh?: true
   allow?: Array<'send' | 'peek'>
   agent?: string
   role?: 'lead' | 'member'
