@@ -12,7 +12,7 @@ pub struct RemoteGateway {
     pub unpaired: Option<bool>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MeshRow {
     gateway_id: String,
@@ -30,14 +30,14 @@ pub struct MeshHost {
     pub local: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Pair {
     gateway_id: String,
     name: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MeshReport {
     gateway_id: Option<String>,

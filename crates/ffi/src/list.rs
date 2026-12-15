@@ -408,6 +408,7 @@ fn verdict(dragged: &SessionRow, lead: &SessionRow) -> Joinable {
     drag::team_drop_refusal(dragged, lead).map_or(Joinable::Yes(true), Joinable::No)
 }
 
+#[derive(Clone)]
 struct Host {
     mesh: Option<MeshReport>,
     id: String,
@@ -516,9 +517,68 @@ struct State {
     selected: Option<String>,
     drag: Option<Drag>,
     metas: Vec<String>,
+    lifted: Lifted,
+    polled: Option<Polled>,
+    drawn_at: f64,
+}
+
+// What is off the list under a finger: a card (until its drop's asks are out, `drop_sent`) or a project heading.
+// While either is, the list draws the hosts it had, as of the time it last drew, and polls land in `State.polled`.
+#[derive(Default)]
+struct Lifted {
+    card: bool,
+    group: bool,
+}
+
+struct Polled {
+    hosts: Vec<Host>,
+    metas: Vec<String>,
+    // Hosts removed meanwhile: their read marks go when the list does, since the cards still drawn read them.
+    forgotten: Vec<String>,
 }
 
 impl State {
+    fn held(&self) -> bool {
+        self.lifted.card || self.lifted.group
+    }
+
+    // Where a poll's answer goes: the list, or the copy a held list does not draw (the latest answer wins there too).
+    fn incoming(&mut self) -> (&mut Vec<Host>, &mut Vec<String>) {
+        if !self.held() {
+            return (&mut self.hosts, &mut self.metas);
+        }
+        let polled =
+            self.polled.get_or_insert_with(|| Polled { hosts: self.hosts.clone(), metas: self.metas.clone(), forgotten: Vec::new() });
+        (&mut polled.hosts, &mut polled.metas)
+    }
+
+    // Once nothing is lifted the list takes what the polls brought meanwhile, in one step.
+    fn settle(&mut self) {
+        if !self.held()
+            && let Some(polled) = self.polled.take()
+        {
+            self.hosts = polled.hosts;
+            self.metas = polled.metas;
+            for host in &polled.forgotten {
+                self.marks.forget_host(host);
+            }
+        }
+    }
+
+    // Trades the drawn hosts for the polled ones and back, for a reading of the list as the gateways have it.
+    fn swap_polled(&mut self) {
+        if let Some(polled) = self.polled.as_mut() {
+            std::mem::swap(&mut self.hosts, &mut polled.hosts);
+        }
+    }
+
+    fn drawing_at(&mut self, now_ms: f64) -> f64 {
+        if !self.held() {
+            self.drawn_at = now_ms;
+        }
+        self.drawn_at
+    }
+
     fn rows(&self) -> Vec<SessionRow> {
         let mut out = Vec::new();
         for host in &self.hosts {
@@ -920,214 +980,15 @@ impl State {
     }
 }
 
-#[derive(uniffi::Object)]
-pub struct SessionList {
-    inner: Mutex<State>,
-}
-
-impl SessionList {
-    fn state(&self) -> std::sync::MutexGuard<'_, State> {
-        self.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
-    }
-
-    pub(crate) fn form_seed(&self, host_id: &str) -> Option<FormSeed> {
-        let seed = self.agent_seed(host_id.to_owned(), None)?;
-        let leads = seed.leads.into_iter().map(|lead| SeedLead { agent_id: lead.agent_id, name: lead.name }).collect();
-        Some(FormSeed { leads })
-    }
-}
-
-#[uniffi::export]
-impl SessionList {
-    // Both inputs are what `config_json` / `marks_json` handed back last time; anything unreadable starts fresh.
-    #[uniffi::constructor]
-    pub fn new(config_json: Option<String>, marks_json: Option<String>) -> std::sync::Arc<Self> {
-        let stored = config_json.and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok());
-        std::sync::Arc::new(SessionList {
-            inner: Mutex::new(State {
-                hosts: Vec::new(),
-                config: normalize_view_config(stored.as_ref()),
-                marks: Watermarks::from_json(marks_json.as_deref()),
-                selected: None,
-                drag: None,
-                metas: Vec::new(),
-            }),
-        })
-    }
-
-    // The body of `GET /v1/sessions`, as received. A wrong key falls through to the dashboard's HTML, which lands
-    // here as `NotASessionList` and leaves the host's last reading in place. Answers how many sessions did not decode
-    // and were left out, so the app can say so instead of losing them silently.
-    pub fn set_host(&self, host_id: String, host_name: String, local: bool, body: String) -> Result<u32, ListError> {
-        let body = serde_json::from_str::<SessionsResponse>(&body).map_err(|_| ListError::NotASessionList)?;
-        let projects: Vec<ProjectEntry> = body.projects.into_iter().filter_map(|p| serde_json::from_value(p).ok()).collect();
-        let raw = body.sessions;
-        let total = raw.len();
-        let sessions: Vec<SessionInfo> = raw.into_iter().filter_map(|s| serde_json::from_value(s).ok()).collect();
-        let skipped = (total - sessions.len()) as u32;
-        let mut state = self.state();
-        match state.hosts.iter_mut().find(|h| h.id == host_id) {
-            Some(host) => {
-                host.name = host_name;
-                host.local = local;
-                host.sessions = sessions;
-                host.projects = projects;
-            }
-            None => state.hosts.push(Host { id: host_id, name: host_name, local, sessions, projects, mesh: None }),
-        }
-        Ok(skipped)
-    }
-
-    pub fn set_mesh(&self, host_id: String, pairs: Option<String>, rows: Option<String>) {
-        if let Some(host) = self.state().hosts.iter_mut().find(|h| h.id == host_id) {
-            host.mesh = pairs.zip(rows).and_then(|(pairs, rows)| MeshReport::decode(&pairs, &rows));
-        }
-    }
-
-    // Drops the host and its read marks; answers whether the marks changed, so the app knows to save them.
-    pub fn remove_host(&self, host_id: String) -> bool {
-        let mut state = self.state();
-        state.hosts.retain(|h| h.id != host_id);
-        state.metas.retain(|host| *host != host_id);
-        state.marks.forget_host(&host_id)
-    }
-
-    // `now_ms` dates the cards' steps (a shell's promotion window). Archived projects are left out
-    // (`archived_groups`).
-    pub fn groups(&self, now_ms: f64) -> Vec<ListGroup> {
-        self.state().list_groups(false, now_ms)
-    }
-
-    // The archived projects' headings and cards, drawn as `groups` draws the rest; never reorderable.
-    pub fn archived_groups(&self, now_ms: f64) -> Vec<ListGroup> {
-        self.state().list_groups(true, now_ms)
-    }
-
-    // The closed Archived section's reading: its project count, its fold summary and its waiting cards.
-    pub fn archived_section(&self, now_ms: f64) -> ArchivedSection {
-        self.state().archived_section(now_ms)
-    }
-
-    // Drops heading `key` onto heading `onto`: further down lands after it, further up before it.
-    pub fn move_group(&self, key: String, onto: String) {
-        let mut state = self.state();
-        let rows = state.rows();
-        let drawn = state.drawn(&rows);
-        let keys: Vec<&str> = drawn.iter().filter(|g| g.earlier != Some(true)).map(|g| g.key.as_str()).collect();
-        let (Some(from), Some(to)) = (keys.iter().position(|k| *k == key), keys.iter().position(|k| *k == onto)) else {
-            return;
-        };
-        if from == to {
-            return;
-        }
-        let before = if from < to { keys.get(to + 1).copied() } else { Some(onto.as_str()) };
-        state.config = vm::place_group(&state.config, &drawn, &key, before);
-    }
-
-    // Back to the default project order.
-    pub fn reset_group_order(&self) {
-        let mut state = self.state();
-        state.config = vm::reset_group_order(&state.config);
-    }
-
-    pub fn group_order_customized(&self) -> bool {
-        let state = self.state();
-        vm::reset_group_order(&state.config) != state.config
-    }
-
-    // A card's chip: show or hide that kind's steps under it, remembered per session like the dashboard.
-    pub fn toggle_steps(&self, host_id: String, session_id: String, kind: StepFold) {
-        let mut state = self.state();
-        state.config = vm::toggle_steps_expanded(&state.config, &host_id, &session_id, kind.into());
-    }
-
-    // A card lifted: until `end_drag` the list reads the finger's place for it. Nothing folds or moves.
-    pub fn begin_drag(&self, key: String) {
-        let mut state = self.state();
-        let rows = state.list_rows();
-        let drawn = state.drawn(&rows);
-        let member_of = drawn
-            .iter()
-            .flat_map(|g| g.rows.iter())
-            .find(|r| r.members.as_ref().is_some_and(|m| m.iter().any(|m| vm::session_key(&m.host_id, &m.info.id) == key)))
-            .map(|lead| vm::session_key(&lead.host_id, &lead.info.id));
-        state.drag = Some(Drag { key, origin: None, target: None, member_of });
-    }
-
-    // The stop of the dragged card whose top edge is at `top`, over the frames of the cards drawn now (its own being
-    // its gap's). Without the frame of one other card the list knows, there is no target.
-    pub fn drag_move(&self, frames: Vec<DragFrame>, top: f64) -> Option<ListDragTarget> {
-        let mut state = self.state();
-        let rows = state.list_rows();
-        let drawn = state.drawn(&rows);
-        let drag_state = state.drag.as_ref()?;
-        let key = drag_state.key.clone();
-        let own = drag_state.member_of.clone();
-        let key_of = |row: &SessionRow| vm::session_key(&row.host_id, &row.info.id);
-        let dragged = rows.iter().find(|r| key_of(r) == key)?;
-        let mut lanes: std::collections::HashMap<String, String> = std::collections::HashMap::new();
-        let mut ctx = StopContext { dragged: key.clone(), own: own.clone(), ..StopContext::default() };
-        let mut home = None;
-        for group in &drawn {
-            for (at, row) in group.rows.iter().enumerate() {
-                let row_key = key_of(row);
-                let shown =
-                    row.members.as_ref().map(|_| vm::team_view(row, &state.config, state.selected.as_deref()).shown).unwrap_or_default();
-                for (place, member) in shown.iter().enumerate() {
-                    let member_key = key_of(member);
-                    if member_key == key {
-                        home = Some((group.key.clone(), Slot { lane: team_lane(&row_key), before: shown.get(place + 1).map(key_of) }));
-                    }
-                    lanes.insert(member_key, team_lane(&row_key));
-                }
-                if row_key == key {
-                    home = Some((group.key.clone(), Slot { lane: group.key.clone(), before: group.rows.get(at + 1).map(key_of) }));
-                } else {
-                    ctx.joinable.insert(row_key.clone(), verdict(dragged, row));
-                }
-                ctx.groups.insert(row_key.clone(), group.key.clone());
-                lanes.insert(row_key, group.key.clone());
-            }
-        }
-        ctx.urgent = rows.iter().filter(|r| needs_a_person(r)).map(key_of).collect();
-        let layout: Vec<DragRow> = frames
-            .iter()
-            .filter_map(|f| {
-                let lane = lanes.get(&f.key)?.clone();
-                Some(DragRow { key: f.key.clone(), lane, kind: DragRowKind::Row, top: f.top, height: f.height })
-            })
-            .collect();
-        // A card measured where the lifted one is that the rows no longer hold (a poll took it) is not a gap.
-        let lifted = frames.iter().find(|f| f.key == key).map(|f| (f.top, f.height));
-        let gone = frames.iter().filter(|f| f.key != key && !lanes.contains_key(&f.key)).any(|f| {
-            let rest = lifted.filter(|(at, _)| f.top > *at).map_or(f.top, |(_, height)| f.top - height);
-            top >= rest && top < rest + f.height
-        });
-        let Some((group, origin)) = home.filter(|_| !gone && layout.iter().any(|r| r.key != key)) else {
-            state.drag.as_mut()?.target = None;
-            return None;
-        };
-        ctx.group = group;
-        ctx.origin = origin.clone();
-        let stop = drag::stop_at(&layout, top, &ctx);
-        let out = to_target(&stop);
-        if let Some(d) = state.drag.as_mut() {
-            d.origin = Some(origin);
-            d.target = Some(stop.target);
-        }
-        Some(out)
-    }
-
-    // Ends the drag; with `commit` it reads what the last target asks for, judged again against the rows as they are now.
-    pub fn end_drag(&self, commit: bool) -> ListDrop {
-        let mut state = self.state();
-        let Some(Drag { key, origin, target, member_of }) = state.drag.take() else { return ListDrop::Nothing };
+impl State {
+    fn drop_of(&mut self, commit: bool) -> ListDrop {
+        let Some(Drag { key, origin, target, member_of }) = self.drag.take() else { return ListDrop::Nothing };
         let (Some(origin), Some(target)) = (origin, target) else { return ListDrop::Nothing };
         if !commit || target.refusal.is_some() {
             return ListDrop::Nothing;
         }
-        let rows = state.list_rows();
-        let drawn = state.drawn(&rows);
+        let rows = self.list_rows();
+        let drawn = self.drawn(&rows);
         let grouped: Vec<&SessionRow> =
             drawn.iter().flat_map(|g| g.rows.iter()).flat_map(|r| std::iter::once(r).chain(r.members.iter().flatten())).collect();
         let row_of = |k: &str| grouped.iter().copied().find(|r| vm::session_key(&r.host_id, &r.info.id) == k);
@@ -1182,6 +1043,266 @@ impl SessionList {
             return team_move(lead, held, Some(target.slot.before.as_deref()));
         }
         ListDrop::Nothing
+    }
+}
+
+#[derive(uniffi::Object)]
+pub struct SessionList {
+    inner: Mutex<State>,
+}
+
+impl SessionList {
+    fn state(&self) -> std::sync::MutexGuard<'_, State> {
+        self.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    pub(crate) fn form_seed(&self, host_id: &str) -> Option<FormSeed> {
+        let seed = self.agent_seed(host_id.to_owned(), None)?;
+        let leads = seed.leads.into_iter().map(|lead| SeedLead { agent_id: lead.agent_id, name: lead.name }).collect();
+        Some(FormSeed { leads })
+    }
+}
+
+#[uniffi::export]
+impl SessionList {
+    // Both inputs are what `config_json` / `marks_json` handed back last time; anything unreadable starts fresh.
+    #[uniffi::constructor]
+    pub fn new(config_json: Option<String>, marks_json: Option<String>) -> std::sync::Arc<Self> {
+        let stored = config_json.and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok());
+        std::sync::Arc::new(SessionList {
+            inner: Mutex::new(State {
+                hosts: Vec::new(),
+                config: normalize_view_config(stored.as_ref()),
+                marks: Watermarks::from_json(marks_json.as_deref()),
+                selected: None,
+                drag: None,
+                metas: Vec::new(),
+                lifted: Lifted::default(),
+                polled: None,
+                drawn_at: 0.0,
+            }),
+        })
+    }
+
+    // The body of `GET /v1/sessions`, as received. A wrong key falls through to the dashboard's HTML, which lands
+    // here as `NotASessionList` and leaves the host's last reading in place. Answers how many sessions did not decode
+    // and were left out, so the app can say so instead of losing them silently. While anything is lifted the answer
+    // is kept and not drawn (`Lifted`).
+    pub fn set_host(&self, host_id: String, host_name: String, local: bool, body: String) -> Result<u32, ListError> {
+        let body = serde_json::from_str::<SessionsResponse>(&body).map_err(|_| ListError::NotASessionList)?;
+        let projects: Vec<ProjectEntry> = body.projects.into_iter().filter_map(|p| serde_json::from_value(p).ok()).collect();
+        let raw = body.sessions;
+        let total = raw.len();
+        let sessions: Vec<SessionInfo> = raw.into_iter().filter_map(|s| serde_json::from_value(s).ok()).collect();
+        let skipped = (total - sessions.len()) as u32;
+        let mut state = self.state();
+        let (hosts, _) = state.incoming();
+        match hosts.iter_mut().find(|h| h.id == host_id) {
+            Some(host) => {
+                host.name = host_name;
+                host.local = local;
+                host.sessions = sessions;
+                host.projects = projects;
+            }
+            None => hosts.push(Host { id: host_id, name: host_name, local, sessions, projects, mesh: None }),
+        }
+        Ok(skipped)
+    }
+
+    pub fn set_mesh(&self, host_id: String, pairs: Option<String>, rows: Option<String>) {
+        let mut state = self.state();
+        if let Some(host) = state.incoming().0.iter_mut().find(|h| h.id == host_id) {
+            host.mesh = pairs.zip(rows).and_then(|(pairs, rows)| MeshReport::decode(&pairs, &rows));
+        }
+    }
+
+    // Drops the host and its read marks; answers whether the marks changed, so the app knows to save them. While
+    // anything is lifted both wait (`Lifted`) and the answer is false: the marks change when the list is let go.
+    pub fn remove_host(&self, host_id: String) -> bool {
+        let mut state = self.state();
+        let (hosts, metas) = state.incoming();
+        hosts.retain(|h| h.id != host_id);
+        metas.retain(|host| *host != host_id);
+        match state.polled.as_mut() {
+            Some(polled) => {
+                polled.forgotten.push(host_id);
+                false
+            }
+            None => state.marks.forget_host(&host_id),
+        }
+    }
+
+    // A card or a heading is up, or a card's drop is still out: the list draws what it drew when that began.
+    pub fn held(&self) -> bool {
+        self.state().held()
+    }
+
+    // `now_ms` dates the cards' steps (a shell's promotion window). Archived projects are left out
+    // (`archived_groups`).
+    pub fn groups(&self, now_ms: f64) -> Vec<ListGroup> {
+        let mut state = self.state();
+        let now_ms = state.drawing_at(now_ms);
+        state.list_groups(false, now_ms)
+    }
+
+    // The archived projects' headings and cards, drawn as `groups` draws the rest; never reorderable.
+    pub fn archived_groups(&self, now_ms: f64) -> Vec<ListGroup> {
+        let mut state = self.state();
+        let now_ms = state.drawing_at(now_ms);
+        state.list_groups(true, now_ms)
+    }
+
+    // The closed Archived section's reading: its project count, its fold summary and its waiting cards.
+    pub fn archived_section(&self, now_ms: f64) -> ArchivedSection {
+        let mut state = self.state();
+        let now_ms = state.drawing_at(now_ms);
+        state.archived_section(now_ms)
+    }
+
+    // A project heading lifted: until `drop_group` the list draws as it does now, whatever the polls bring.
+    pub fn lift_group(&self) {
+        self.state().lifted.group = true;
+    }
+
+    // The heading is down, its `move_group` done if it moved.
+    pub fn drop_group(&self) {
+        let mut state = self.state();
+        state.lifted.group = false;
+        state.settle();
+    }
+
+    // Drops heading `key` onto heading `onto`: further down lands after it, further up before it.
+    pub fn move_group(&self, key: String, onto: String) {
+        let mut state = self.state();
+        let rows = state.rows();
+        let drawn = state.drawn(&rows);
+        let keys: Vec<&str> = drawn.iter().filter(|g| g.earlier != Some(true)).map(|g| g.key.as_str()).collect();
+        let (Some(from), Some(to)) = (keys.iter().position(|k| *k == key), keys.iter().position(|k| *k == onto)) else {
+            return;
+        };
+        if from == to {
+            return;
+        }
+        let before = if from < to { keys.get(to + 1).copied() } else { Some(onto.as_str()) };
+        state.config = vm::place_group(&state.config, &drawn, &key, before);
+    }
+
+    // Back to the default project order.
+    pub fn reset_group_order(&self) {
+        let mut state = self.state();
+        state.config = vm::reset_group_order(&state.config);
+    }
+
+    pub fn group_order_customized(&self) -> bool {
+        let state = self.state();
+        vm::reset_group_order(&state.config) != state.config
+    }
+
+    // A card's chip: show or hide that kind's steps under it, remembered per session like the dashboard.
+    pub fn toggle_steps(&self, host_id: String, session_id: String, kind: StepFold) {
+        let mut state = self.state();
+        state.config = vm::toggle_steps_expanded(&state.config, &host_id, &session_id, kind.into());
+    }
+
+    // A card lifted: until `end_drag` the list reads the finger's place for it. Nothing folds or moves, and the list
+    // draws as it does now, whatever the polls bring, until its drop is through (`end_drag`, `drop_sent`).
+    pub fn begin_drag(&self, key: String) {
+        let mut state = self.state();
+        let rows = state.list_rows();
+        let drawn = state.drawn(&rows);
+        let member_of = drawn
+            .iter()
+            .flat_map(|g| g.rows.iter())
+            .find(|r| r.members.as_ref().is_some_and(|m| m.iter().any(|m| vm::session_key(&m.host_id, &m.info.id) == key)))
+            .map(|lead| vm::session_key(&lead.host_id, &lead.info.id));
+        state.drag = Some(Drag { key, origin: None, target: None, member_of });
+        state.lifted.card = true;
+    }
+
+    // The stop of the dragged card whose top edge is at `top`, over the frames of the cards drawn now (its own being
+    // its gap's). Without the frame of one other card the list knows, there is no target.
+    pub fn drag_move(&self, frames: Vec<DragFrame>, top: f64) -> Option<ListDragTarget> {
+        let mut state = self.state();
+        let rows = state.list_rows();
+        let drawn = state.drawn(&rows);
+        let drag_state = state.drag.as_ref()?;
+        let key = drag_state.key.clone();
+        let own = drag_state.member_of.clone();
+        let key_of = |row: &SessionRow| vm::session_key(&row.host_id, &row.info.id);
+        let dragged = rows.iter().find(|r| key_of(r) == key)?;
+        let mut lanes: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+        let mut ctx = StopContext { dragged: key.clone(), own: own.clone(), ..StopContext::default() };
+        let mut home = None;
+        for group in &drawn {
+            for (at, row) in group.rows.iter().enumerate() {
+                let row_key = key_of(row);
+                let shown =
+                    row.members.as_ref().map(|_| vm::team_view(row, &state.config, state.selected.as_deref()).shown).unwrap_or_default();
+                for (place, member) in shown.iter().enumerate() {
+                    let member_key = key_of(member);
+                    if member_key == key {
+                        home = Some((group.key.clone(), Slot { lane: team_lane(&row_key), before: shown.get(place + 1).map(key_of) }));
+                    }
+                    lanes.insert(member_key, team_lane(&row_key));
+                }
+                if row_key == key {
+                    home = Some((group.key.clone(), Slot { lane: group.key.clone(), before: group.rows.get(at + 1).map(key_of) }));
+                } else {
+                    ctx.joinable.insert(row_key.clone(), verdict(dragged, row));
+                }
+                ctx.groups.insert(row_key.clone(), group.key.clone());
+                lanes.insert(row_key, group.key.clone());
+            }
+        }
+        ctx.urgent = rows.iter().filter(|r| needs_a_person(r)).map(key_of).collect();
+        let layout: Vec<DragRow> = frames
+            .iter()
+            .filter_map(|f| {
+                let lane = lanes.get(&f.key)?.clone();
+                Some(DragRow { key: f.key.clone(), lane, kind: DragRowKind::Row, top: f.top, height: f.height })
+            })
+            .collect();
+        // A card measured where the lifted one is that the rows do not hold is not a gap.
+        let lifted = frames.iter().find(|f| f.key == key).map(|f| (f.top, f.height));
+        let gone = frames.iter().filter(|f| f.key != key && !lanes.contains_key(&f.key)).any(|f| {
+            let rest = lifted.filter(|(at, _)| f.top > *at).map_or(f.top, |(_, height)| f.top - height);
+            top >= rest && top < rest + f.height
+        });
+        let Some((group, origin)) = home.filter(|_| !gone && layout.iter().any(|r| r.key != key)) else {
+            state.drag.as_mut()?.target = None;
+            return None;
+        };
+        ctx.group = group;
+        ctx.origin = origin.clone();
+        let stop = drag::stop_at(&layout, top, &ctx);
+        let out = to_target(&stop);
+        if let Some(d) = state.drag.as_mut() {
+            d.origin = Some(origin);
+            d.target = Some(stop.target);
+        }
+        Some(out)
+    }
+
+    // Ends the drag; with `commit` it reads what the last target asks for, judged again against the rows as the
+    // polls have them now, so a session or a team that went while the card was up is asked for nothing. A drop that
+    // asks for nothing lets the list go; one that asks keeps it as drawn until `drop_sent`.
+    pub fn end_drag(&self, commit: bool) -> ListDrop {
+        let mut state = self.state();
+        state.swap_polled();
+        let drop = state.drop_of(commit);
+        state.swap_polled();
+        if drop == ListDrop::Nothing {
+            state.lifted.card = false;
+            state.settle();
+        }
+        drop
+    }
+
+    // The gateway was asked for what the drop meant and read again: the list takes that and all it missed at once.
+    pub fn drop_sent(&self) {
+        let mut state = self.state();
+        state.lifted.card = false;
+        state.settle();
     }
 
     // The Member a phone counts as selected: the one opened last, since nothing stays highlighted on a phone.
@@ -1282,8 +1403,9 @@ impl SessionList {
             return false;
         }
         let mut state = self.state();
-        if !state.metas.contains(&host_id) {
-            state.metas.push(host_id);
+        let (_, metas) = state.incoming();
+        if !metas.contains(&host_id) {
+            metas.push(host_id);
         }
         true
     }

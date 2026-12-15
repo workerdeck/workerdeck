@@ -10,7 +10,8 @@ import { dropOnto, readEdges, slotAt, type Edge } from './ProjectSlots'
 // own drawing, no saved fold changes). The folded list is padded and scrolled in the same turn so the lifted
 // heading's gap stays under the finger (`padding`). The lifted heading follows the finger on y alone, and the others
 // make room where it would land (`arranged`); the drop reads the place under the finger once more, slides or not,
-// saves that order once (`Sessions.moveGroup`) and the projects unfold.
+// saves that order once (`Sessions.endGroupDrag`) and the projects unfold. The core keeps the list as it was drawn
+// at the lift until then, so no poll moves a heading under the finger.
 export const HEADING = 56
 export const FOLD_MS = 250
 const SLIDE_MS = 180
@@ -216,6 +217,7 @@ export async function liftProject(group: SessionGroup, y: number, around: ViewRe
   creep = rests === null ? { from: 0, to: Infinity } : { from: Math.max(0, rests - slot * HEADING + above - EDGE), to: Math.max(0, rests - slot * HEADING + above + headings + EDGE - frame.height) }
   animate(FOLD_MS)
   landed.set(null)
+  Core.beginGroupDrag()
   moving.set({ key: group.key, y: finger, slot, above, below: rests === null ? 0 : frame.height })
   if (rests !== null) {
     scroll.y = rests + above - shown
@@ -255,8 +257,8 @@ export function dropProject(commit: boolean): { key: string; at: number } | null
   const slot = (commit && moved ? slotNow(held) : undefined) ?? held.slot
   const onto = commit && moved ? dropOnto(movable(), held.key, slot) : null
   animate(FOLD_MS)
+  Core.endGroupDrag(held.key, onto)
   if (onto) {
-    Core.moveGroup(held.key, onto)
     const lands = { ...held, slot }
     landed.set(lands)
     setTimeout(() => landed() === lands && landed.set(null), 1000)

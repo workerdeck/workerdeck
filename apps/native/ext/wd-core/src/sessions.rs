@@ -410,8 +410,15 @@ fn filter_view(list: &SessionList, probes: &[GatewayProbe]) -> ListFilterView {
     }
 }
 
+// While the list is held (a card or a heading is up) the probes drawn stay too: a warning that came or went would
+// move every heading under the finger. `redraw_released` draws the newest ones once it is let go.
+fn probes_to_draw(held: bool, drawn: Vec<GatewayProbe>, newest: Vec<GatewayProbe>) -> Vec<GatewayProbe> {
+    if held { drawn } else { newest }
+}
+
 fn redraw(probes: Vec<GatewayProbe>, loaded: bool) {
     let list = list();
+    let probes = probes_to_draw(list.held(), global::<SessionsView>().get().probes, probes);
     let now = nsh_core::time::unix_ms() as f64;
     let groups = list.groups(now).into_iter().map(group).collect();
     let archived = list.archived_groups(now).into_iter().map(group).collect();
@@ -445,6 +452,20 @@ fn save_into(list: &SessionList, saved: &RefCell<(String, String)>) {
 fn redraw_now() {
     let view = global::<SessionsView>().get();
     redraw(view.probes, view.loaded);
+}
+
+// The list was let go: it draws what the polls brought meanwhile, their probes included.
+fn redraw_released() {
+    redraw(published_probes(), global::<SessionsView>().get().loaded);
+}
+
+// Lets the list go once a card's drop is through, and when the drop's future is dropped half way.
+struct Sent(Arc<SessionList>);
+
+impl Drop for Sent {
+    fn drop(&mut self) {
+        self.0.drop_sent();
+    }
 }
 
 pub(crate) async fn call(record: &Record, call: impl Into<Req>) -> Result<String, String> {
@@ -806,15 +827,26 @@ impl Sessions {
         redraw_now();
     }
 
-    /// Drops project heading `key` onto heading `onto`: further down lands after it, further up before it. The order
-    /// is kept with the list's other view settings.
-    pub fn move_group(key: String, onto: String, _cx: &mut ModuleCx) {
-        list().move_group(key, onto);
-        redraw_now();
+    /// A project heading lifted by its grip: until `end_group_drag` the list draws as it does now, and what the
+    /// polls bring waits.
+    pub fn begin_group_drag(_cx: &mut ModuleCx) {
+        list().lift_group();
+    }
+
+    /// Puts the lifted heading `key` down. With `onto` it is dropped onto that heading: further down lands after it,
+    /// further up before it, and the order is kept with the list's other view settings. Then the list takes what the
+    /// polls brought while it was up, in the same drawing.
+    pub fn end_group_drag(key: String, onto: Option<String>, _cx: &mut ModuleCx) {
+        let list = list();
+        if let Some(onto) = onto {
+            list.move_group(key, onto);
+        }
+        list.drop_group();
+        redraw_released();
     }
 
     /// A card lifted by its grip: until `end_card_drag` the list reads the finger's place for it. The list draws as
-    /// it did.
+    /// it did and keeps doing so, whatever the polls bring, until `end_card_drag` has answered.
     pub fn begin_card_drag(key: String, _cx: &mut ModuleCx) {
         list().begin_drag(key);
         redraw_now();
@@ -841,16 +873,28 @@ impl Sessions {
     /// (the cards as they are drawn at the drop, as `card_drag_move` takes them), and the gateway is asked for what
     /// that stop means: join or leave a team, a new team order. Without frames nothing is asked. A card that refuses
     /// the drop answers `no` with its reason as the message, unpunctuated as `CardDragTarget.refusal`. Then the list
-    /// is read again.
+    /// is read again, and only then drawn with that and everything the polls brought while the card was up.
     pub async fn end_card_drag(target: ActionTarget, frames: Vec<CardFrame>, top: f64, commit: bool) -> CardDropOutcome {
         let list = list();
         let place = if commit { list.drag_move(drag_frames(frames), top) } else { None };
-        let drop = list.end_drag(place.is_some());
-        redraw_now();
-        match place.and_then(|p| p.refusal) {
+        let asked = list.end_drag(place.is_some());
+        let sent = Sent(Arc::clone(&list));
+        let outcome = match place.and_then(|p| p.refusal) {
             Some(refusal) => CardDropOutcome { committed: "no".into(), message: Some(refusal) },
-            None => team_move(target, drop).await,
-        }
+            None => team_move(target, asked).await,
+        };
+        drop(sent);
+        redraw_released();
+        outcome
+    }
+
+    /// Puts a lifted card back and lets the list go, asking the gateway for nothing: for a drop `end_card_drag`
+    /// never answered. Does nothing when no card is up and no drop is out.
+    pub fn cancel_card_drag(_cx: &mut ModuleCx) {
+        let list = list();
+        list.end_drag(false);
+        list.drop_sent();
+        redraw_released();
     }
 
     /// Shows a lead's whole team, or only its active members.
@@ -966,6 +1010,18 @@ impl Sessions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_held_list_keeps_the_probes_it_drew_through_a_failure_and_a_recovery() {
+        let probe = |error: Option<&str>| vec![GatewayProbe { id: "h1".into(), name: "mac".into(), error: error.map(str::to_owned) }];
+        let drawn = probe(None);
+        let failing = probes_to_draw(true, drawn.clone(), probe(Some("no answer")));
+        assert_eq!(failing, drawn, "no warning arrives above a lifted heading");
+        assert_eq!(probes_to_draw(true, failing, probe(None)), drawn);
+        assert_eq!(probes_to_draw(false, drawn, probe(Some("no answer"))), probe(Some("no answer")), "let go, the newest are drawn");
+        let warned = probe(Some("no answer"));
+        assert_eq!(probes_to_draw(true, warned.clone(), probe(None)), warned, "nor does a warning leave while it is up");
+    }
 
     #[test]
     fn a_project_picture_is_read_through_its_first_session() {

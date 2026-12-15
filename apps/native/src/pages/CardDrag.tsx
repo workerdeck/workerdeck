@@ -10,7 +10,10 @@ import { animate } from './ProjectDrag'
 // its top edge is at (`Sessions.cardDragMove`): a place among a team's members, its own or another, or out of every
 // team. The list shows that stop as a gap the other cards make room for (`withGap`), drawn at the stop's depth. The
 // core reads the cards as they rest with the gap closed, so frames read before the gap last moved still answer the
-// same; frames read before a scroll or a cell change aim at nothing (`shifts`). The drop reads once more.
+// same; frames read before a scroll or a cell change aim at nothing (`shifts`). The drop reads once more. From
+// `beginCardDrag` until `endCardDrag` answers, the core keeps the list as it was drawn at the lift, so no poll moves a
+// card under the finger; `endCardDrag` is therefore always called, a failed reading included, and a call that
+// fails is followed by `cancelCardDrag`.
 const SLIDE_MS = 180
 const EDGE = 72
 const STEP = 12
@@ -222,7 +225,7 @@ async function settle(held: Carried, commit: boolean) {
   try {
     let now: CardFrame[] | null = null
     for (let tries = 0; commit && !now && tries < READS; tries += 1) {
-      now = await reading()
+      now = await reading().catch(() => null)
     }
     const target = { hostId, sessionId, agentId: agentId ?? null, conversation }
     const outcome = await Core.endCardDrag(target, now ?? [], top(held.y), now !== null)
@@ -230,6 +233,7 @@ async function settle(held: Carried, commit: boolean) {
       tell(TITLES[outcome.committed] ?? TITLES.no!, outcome.message)
     }
   } catch (error) {
+    Core.cancelCardDrag()
     tell(TITLES.no!, String(error))
   } finally {
     settling = false

@@ -41,7 +41,7 @@ export function slotAt(edges: Edge[], keys: string[], held: string, top: number,
   return below ? below.at : rest.at(-1)!.at + 1
 }
 
-// What `Sessions.moveGroup` takes to put `held` at `slot` among the others: the heading it is dropped onto, landing
+// What `Sessions.endGroupDrag` takes to put `held` at `slot` among the others: the heading it is dropped onto, landing
 // after it further down and before it further up. Null when that is where it is.
 export function dropOnto(keys: string[], held: string, slot: number): string | null {
   const from = keys.indexOf(held)
