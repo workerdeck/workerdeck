@@ -7,6 +7,13 @@ gateway and protocol it talks to.
 
 ## [Unreleased]
 
+## [5.2.1] - 2026-12-15
+
+### Fixed
+
+- A reset with a prompt keeps the agent fresh only until the first input after its kickoff, even when
+  that input arrives mid-turn.
+
 ## [5.2.0] - 2026-12-15
 
 ### Added

@@ -333,6 +333,7 @@ it did not. Protocol is `PROTOCOL_VERSION` at the release (the relay wire is 2 f
 
 | Version | Published | Protocol | Highlights | Notes |
 | --- | --- | --- | --- | --- |
+| 5.2.1 | 2026-12-15 | 1 | Fresh sparkle ends at the first input after a reset's kickoff | patch; native store identity `ai.silkweave.workerdeck` rides along (no npm surface) |
 | 5.2.0 | 2026-12-15 | 1 | Fresh agents and unread reset on a clear, MCP OAuth sign-in, hop cap removed, usage display without readings, native apps on Native Shell (`apps/native`), old iOS/Android apps retired | drops exported `MessageOrigin.hops` and core `PeerSendOptions` (minor by choice) |
 | 5.1.0 | 2026-12-14 | 1 | Lead-created agents, `@workerdeck/transcript` + `TranscriptView`, presence and reactions, agent activity, supervisor agents, folder scope | first version of `@workerdeck/transcript` published by hand |
 | 5.0.0 | 2026-12-11 | 1 | Paired gateways (mesh) replace the relay, per-agent exposure, people in sessions, standalone projects, project archive, worktrees | major; boot migration with backup drops cross-gateway links; `PROTOCOL_VERSION` reset to 1 |
