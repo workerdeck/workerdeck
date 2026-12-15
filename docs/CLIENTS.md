@@ -1778,7 +1778,9 @@ far:
   only gives no gap; a reading taken across a scroll, a recycled cell or an earlier grab gives none at all. Only
   gaps on screen are offered (`nearestGap` in `ProjectGaps.ts`): the footer is always mounted, and with every
   heading recycled it would win at any distance. The line is display only: the drop reads again (`settleGap`) and
-  lands at the gap nearest the finger then, or nowhere. **Cards**
+  lands at the gap nearest the finger then, or nowhere. `moving` stays set (`down`) until that reading is done, so
+  whatever the list leaves out while a project moves (the Archived section) cannot push the gaps around under it.
+  **Cards**
   (`CardMove.tsx`): frames are measured, never assumed. `readFrames` (`CardFrames.ts`) measures every mounted cell
   and gives no reading when the list scrolled, a cell mounted, went or took another card while it measured, or when
   one cell has no frame (a card left out would read as a gap under the finger); only frames read since the last such
@@ -1786,7 +1788,8 @@ far:
   it did before the lift (`begin_drag` changes no row). A team draws its members that need a person first
   (`vm::team_view`), so a place in the card's own team is moved to the nearest one the list can draw
   (`showable_before`: among its own kind) and saved where that shows (`stored_place`), and the team's block is its
-  measured members when its lead is scrolled out of the mounted cells.
+  measured members when its lead is scrolled out of the mounted cells. With no other member of the team measured
+  the slot it was lifted from stands: no reading of its own team is no move.
   `Sessions.cardDragMove(frames, y)`
   answers the target (`SessionList::drag_move`). Every drawn card gets a verdict from
   `vm::list_drag::team_drop_refusal`, so a card's middle is a join or a refusal and never a leave; a lead on another

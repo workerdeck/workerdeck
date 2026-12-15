@@ -13,14 +13,17 @@ import { END, nearestGap, readEdges, settleGap, type Edge } from './ProjectGaps'
 // list once more and puts the project at the gap the finger is nearest then (`Sessions.moveGroup`, the core's
 // `groupOrder`), or nowhere.
 export const HEADING = 56
+// The line sits this far under the top of the gap it marks, and has to show.
+const LINE = 10
 const EDGE = 72
 const STEP = 12
 const SLOP = 4
 const READS = 3
 
 // `before`: the heading the project lands above, null for after the last one, undefined for its own place or no gap
-// in reach.
-type Moving = { key: string; y: number; before?: string | null }
+// in reach. `down`: the finger has lifted and the drop is being read; the list keeps the shape it had under the
+// drag until then (what leaves it while a project moves stays out), so the gaps are read where the line showed them.
+type Moving = { key: string; y: number; before?: string | null; down?: boolean }
 
 export const moving = signal<Moving | null>(null)
 
@@ -44,7 +47,7 @@ const phone = platform() === 'ios' || platform() === 'android'
 
 function shifted() {
   shifts += 1
-  if (moving()) {
+  if (moving() && !moving()?.down) {
     void survey()
   }
 }
@@ -87,12 +90,12 @@ function reading() {
 
 function nearest(found: Edge[], y: number, key: string) {
   const top = scroll.y
-  return nearestGap(found, y - frame.top + top, { top, bottom: top + frame.height }, movable(), tail(), key)
+  return nearestGap(found, y - frame.top + top, { top, bottom: top + frame.height - LINE }, movable(), tail(), key)
 }
 
 function place() {
   const held = moving()
-  if (!held || !moved || read !== shifts) {
+  if (!held || held.down || !moved || read !== shifts) {
     return
   }
   const before = nearest(edges, held.y, held.key)
@@ -123,7 +126,7 @@ async function survey() {
     surveying = false
   }
   const held = moving()
-  if (held && mine === grab && read !== shifts && held.before !== undefined) {
+  if (held && !held.down && mine === grab && read !== shifts && held.before !== undefined) {
     moving.set({ ...held, before: undefined })
   }
   place()
@@ -191,7 +194,7 @@ export function track(y: number) {
     finger = y
   }
   const held = moving()
-  if (held && held.y !== y) {
+  if (held && !held.down && held.y !== y) {
     moved ||= Math.abs(y - from) >= SLOP
     moving.set({ ...held, y })
     place()
@@ -208,13 +211,14 @@ export async function drop(commit: boolean): Promise<string | null> {
     timer = null
   }
   const held = moving()
-  if (!held) {
+  if (!held || held.down) {
     return null
   }
-  moving.set(null)
   if (!commit || !moved) {
+    moving.set(null)
     return null
   }
+  moving.set({ key: held.key, y: held.y, down: true })
   settling = true
   try {
     const before = await settleGap(reading, READS, (found) => nearest(found, held.y, held.key))
@@ -229,6 +233,7 @@ export async function drop(commit: boolean): Promise<string | null> {
     return held.key
   } finally {
     settling = false
+    moving.set(null)
   }
 }
 
@@ -244,7 +249,7 @@ export function Line() {
 
 // The lifted heading, following the finger over the list.
 export function Lifted(props: { glyph: (group: SessionGroup) => JSX.Element }) {
-  const group = () => sessions().groups.find((g) => g.key === moving()?.key)
+  const group = () => (moving()?.down ? undefined : sessions().groups.find((g) => g.key === moving()?.key))
   return (
     <If when={group()}>
       {(g) => (

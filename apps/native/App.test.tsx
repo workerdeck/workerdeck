@@ -602,6 +602,33 @@ test('a grip held still in a scrolled list moves nothing, and a low grab rides t
   expect(placed().at(-1)).toContain(grabbed === 'App' ? '/work/app' : `/work/${grabbed.toLowerCase()}`)
 })
 
+test('a project dropped at the end lands there with the Archived section open: the list keeps its shape until the drop is read', async () => {
+  const shop = { ...lead, id: 's7', cwd: '/work/shop', agent: { id: 'S', name: 'Shop-Lead', leads: true } }
+  const old = Array.from({ length: 12 }, (_, n) => ({ ...lead, id: `z${n}`, cwd: `/work/z${n}`, projectArchived: true, agent: { id: `Z${n}`, name: `Old-${n}` } }))
+  const app = await open('./App.tsx', {
+    network: {
+      'GET http://localhost:9999/v1/sessions': { body: { sessions: [lead, shop, ...old] } },
+      'GET http://localhost:9999/v1/meta': { body: {} },
+    },
+  })
+  await app.press('role:button[Add gateway]')
+  await app.type('label:Address', 'http://localhost:9999')
+  await app.press('role:button[Save]')
+  await app.waitFor('Shop-Lead')
+  await app.press('id:archived-section')
+  await app.waitFor('Old-0')
+  const order = () => ['App', 'Shop'].sort((a, b) => app.layout(`id:grip-${a}`)!.y - app.layout(`id:grip-${b}`)!.y)
+  const [upper, lower] = order()
+  await app.dragAndHold(`id:grip-${upper}`, { x: 0, y: app.layout(`id:grip-${lower}`)!.y - app.layout(`id:grip-${upper}`)!.y + 130 })
+  await app.waitFor('id:project-drop-line')
+  expect(app.shows('Old-0')).toBe(false)
+  await app.drop()
+  await app.waitUntil(() => (app.storage()['sessions.config'] ?? '').includes('groupOrder'))
+  await app.waitFor('Old-0')
+  expect(app.shows('id:project-lifted')).toBe(false)
+  expect(order()).toEqual([lower, upper])
+})
+
 type Answer = (agent: string) => StubResponse
 
 function lead0(id: string) {

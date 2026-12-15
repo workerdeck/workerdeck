@@ -1115,14 +1115,21 @@ impl SessionList {
         let ctx = SessionDragContext { dragged: key, origin: origin.clone(), joinable, team };
         let mut target = drag::session_target(&layout, y, &current, &ctx);
         // A place in its own team is one the list will draw: the members that need a person come first.
-        if target.join.is_none() && target.leave != Some(true) && target.refusal.is_none() && Some(&target.slot.lane) == own_lane.as_ref() {
+        // The place it was lifted from stands as it is, and so it does when no other member of the team is measured:
+        // no reading of its own team is no move.
+        let placed = target.join.is_none() && target.leave != Some(true) && target.refusal.is_none();
+        if placed && Some(&target.slot.lane) == own_lane.as_ref() && !drag::same_slot(&target.slot, &origin) {
             let first = |k: &str| row_of(k).is_some_and(needs_a_person);
             let others: Vec<(String, bool)> = layout
                 .iter()
                 .filter(|r| r.lane == target.slot.lane && r.key != ctx.dragged)
                 .map(|r| (r.key.clone(), first(&r.key)))
                 .collect();
-            target.slot.before = drag::showable_before(&others, first(&ctx.dragged), target.slot.before.as_deref());
+            if others.is_empty() {
+                target.slot = origin.clone();
+            } else {
+                target.slot.before = drag::showable_before(&others, first(&ctx.dragged), target.slot.before.as_deref());
+            }
         }
         let out = to_target(&target);
         if let Some(d) = state.drag.as_mut() {

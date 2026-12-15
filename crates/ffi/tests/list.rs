@@ -558,6 +558,25 @@ fn a_place_among_the_members_drawn_first_is_never_offered_to_one_that_is_not_and
 }
 
 #[test]
+fn a_drop_read_with_none_of_the_team_measured_moves_nothing() {
+    let (list, frame) = team_of_three();
+    list.toggle_team("h1".into(), "lead".into());
+    list.begin_drag("h1:a".into());
+    let first = list.drag_move(vec![frame("lead", 0.0), frame("a", 40.0), frame("b", 80.0), frame("other", 140.0)], 60.0).unwrap();
+    assert_eq!(first.before.as_deref(), Some("h1:b"), "its own place, above B");
+    let away = vec![frame("solo", 400.0), frame("plain", 480.0)];
+    let gap = list.drag_settle(away.clone(), 460.0).unwrap();
+    assert_eq!((gap.lane.as_str(), gap.before.as_deref(), gap.join, gap.leave), ("team:h1:lead", Some("h1:b"), None, false));
+    assert!(matches!(list.end_drag(true), ListDrop::Nothing), "a gap among unrelated rows keeps A where it was");
+
+    list.begin_drag("h1:a".into());
+    list.drag_move(vec![frame("lead", 0.0), frame("a", 40.0), frame("b", 80.0)], 60.0).unwrap();
+    let lead_only = list.drag_settle(vec![frame("lead", 0.0), frame("solo", 400.0)], 35.0).unwrap();
+    assert_eq!(lead_only.before.as_deref(), Some("h1:b"), "under its lead with no member measured, A stays");
+    assert!(matches!(list.end_drag(true), ListDrop::Nothing));
+}
+
+#[test]
 fn a_team_whose_lead_is_not_measured_still_places_its_member_among_the_members_that_are() {
     let (list, frame) = team_of_three();
     list.toggle_team("h1".into(), "lead".into());
