@@ -7,6 +7,36 @@ gateway and protocol it talks to.
 
 ## [Unreleased]
 
+## [5.2.0] - 2026-12-15
+
+### Added
+
+- **Fresh agents.** A clear or reset zeroes the agent's unread count, and an agent with no turn since
+  its last clear or reset shows a sparkle in the Agents list. A lead's reset with a prompt keeps the
+  member fresh through the kickoff it hands over.
+- **MCP server sign-in** through the Claude CLI's own OAuth flow, with a sign-in hint on a server that
+  needs it.
+- A new Gemini session starts in Auto where the profile offers it (Google Cloud sign-in).
+- The session empty state is terminal-style with the WorkerDeck logo, and after a context reset it
+  shows the reset line.
+- The iOS and Android app is rebuilt on Native Shell (`apps/native`); the old SwiftUI and Compose apps
+  are retired.
+
+### Changed
+
+- Peer messages no longer stop after twelve hops without a person.
+
+### Fixed
+
+- Plan usage windows without a reading stay visible with their status and reset time, with no fake
+  fill; a profile signed in with `claude setup-token` explains why it cannot read usage.
+- A hanging read no longer leaves the Agents list empty until a reload.
+- An approval asked between turns settles back to idle.
+- The gateway no longer stops on an unhandled rejection or an uncaught exception, and no longer
+  crashes on a message sent to a Gemini agent while a card waits.
+- The gateway's own tools no longer raise an approval card in Gemini sessions.
+- Views moved out of the WorkerDeck container drop the WorkerDeck prefix.
+
 ## [5.1.0] - 2026-12-14
 
 ### Added
