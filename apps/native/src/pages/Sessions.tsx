@@ -27,7 +27,8 @@ import {
 import { wash } from '../ui/motion'
 import { AgentMenu } from './AgentMenu'
 import { cardScrolled, carried, cell, grabCard, LiftedCard, line, release, trackCard } from './CardMove'
-import { drop, HEADING, lift, Lifted, moving, scrolled, setHeader, track } from './ProjectMove'
+import { Grip } from './Grip'
+import { drop, END, gap, HEADING, lands, lift, Lifted, Line, moving, scrolled, track } from './ProjectMove'
 
 type Edge = { first: boolean; last: boolean }
 type Item =
@@ -303,20 +304,6 @@ function Glyph(props: { group: SessionGroup }) {
   )
 }
 
-// The handle at the screen's leading edge: a faint bar in the row's own padding, grabbed to move the row at once.
-function Grip(props: { label: string; testID: string; bar?: string; onGrab: (y: number) => void }) {
-  return (
-    <View
-      class="absolute inset-y-0 start-0 w-5 items-center justify-center"
-      accessibilityLabel={props.label}
-      onTouchStart={(e) => props.onGrab(e.pageY)}
-      testID={props.testID}
-    >
-      <View class={`h-4 w-[3px] rounded-full bg-fg-4 opacity-40 ${props.bar ?? ''}`} />
-    </View>
-  )
-}
-
 // Grabbed by its grip, a heading lifts to be moved among the projects (`ProjectMove`); the list tells it where its frame is.
 type Lift = (group: SessionGroup, y: number) => void
 // A card grabbed by its grip lifts to change its team or its place in it (`CardMove`).
@@ -329,8 +316,13 @@ function Heading(props: { group: SessionGroup; spans: boolean; onLift: Lift }) {
       nav.push({ name: 'new-agent', hostId, cwd, project: props.group.label })
     }
   }
+  const around = signal<ViewRef>()
+  gap({ ref: around, key: () => props.group.key })
   return (
-    <View class={`flex-row items-center pe-2 ${moving()?.key === props.group.key ? 'opacity-0' : ''}`} style={{ height: HEADING }}>
+    <View ref={around} class={`flex-row items-center pe-2 ${moving()?.key === props.group.key ? 'opacity-40' : ''}`} style={{ height: HEADING }}>
+      <If when={lands(props.group.key)}>
+        <Line />
+      </If>
       <BaseButton
         onPress={() => Core.toggleGroup(props.group.key)}
         accessibilityLabel={`${props.group.label}, ${props.group.collapsed ? 'folded' : 'unfolded'}`}
@@ -396,6 +388,19 @@ function Row(props: { item: () => Item; onLift: Lift; onGrab: Grab }) {
   )
 }
 
+// The end of the list, where a project dropped after the last one lands.
+function Tail() {
+  const around = signal<ViewRef>()
+  gap({ ref: around, key: () => END })
+  return (
+    <View ref={around} class="h-px">
+      <If when={lands(END)}>
+        <Line />
+      </If>
+    </View>
+  )
+}
+
 function summary() {
   const groups = sessions().groups
   const count = groups.reduce((n, g) => n + g.sessions, 0)
@@ -412,7 +417,7 @@ function summary() {
 
 function Probes() {
   return (
-    <View class="gap-2 px-4 pt-2" onLayout={(e) => setHeader(e.bounds.size.height)}>
+    <View class="gap-2 px-4 pt-2">
       <View class="-mx-4">
         <Hero title="Agents" subtitle={summary()} />
       </View>
@@ -548,11 +553,11 @@ export function Sessions() {
   const ios = platform() === 'ios'
   const around = signal<ViewRef>()
   const list = signal<ListRef>()
-  const onLift: Lift = (group, y) => void (carried() === null && lift(group, y, around(), list, safeArea().bottom))
+  const onLift: Lift = (group, y) => void (carried() === null && lift(group, y, around(), list))
   const onGrab: Grab = (card, y) => void (moving() === null && grabCard(card, y, around(), list))
-  // The moved heading comes back into view once the list is whole again.
-  const land = () => {
-    const key = drop()
+  // The moved heading comes back into view once the list has its new order.
+  const land = (commit: boolean) => {
+    const key = drop(commit)
     if (key) {
       setTimeout(() => {
         const index = items().findIndex((item) => item.key === `h:${key}`)
@@ -593,12 +598,9 @@ export function Sessions() {
           <View
             ref={around}
             class="flex-1"
-            onMoveShouldSetResponderCapture={() => moving() !== null || carried() !== null}
-            onResponderGrant={() => true}
-            onResponderTerminationRequest={() => false}
             onTouchMove={(e) => (track(e.pageY), trackCard(e.pageY))}
-            onTouchEnd={(e) => e.touches.length === 0 && (land(), release(true))}
-            onTouchCancel={() => (land(), release(false))}
+            onTouchEnd={(e) => e.touches.length === 0 && (land(true), release(true))}
+            onTouchCancel={() => (land(false), release(false))}
           >
             <List
               ref={list}
@@ -609,6 +611,7 @@ export function Sessions() {
               refreshing={refreshing()}
               onRefresh={refresh}
               header={<Probes />}
+              footer={<Tail />}
               keyboardDismissMode="interactive"
               keyboardShouldPersistTaps="handled"
               empty={

@@ -682,14 +682,8 @@ impl Sessions {
         redraw_now();
     }
 
-    /// A project heading lifted (`true`) or put down: while one moves, every project draws as its heading alone.
-    pub fn set_group_drag(on: bool, _cx: &mut ModuleCx) {
-        list().set_group_drag(on);
-        redraw_now();
-    }
-
-    /// A card lifted by its grip: until `end_card_drag` every team draws as its lead alone, but the lifted member's
-    /// own, which draws whole.
+    /// A card lifted by its grip: until `end_card_drag` the list reads the finger's place for it. The list draws as
+    /// it did.
     pub fn begin_card_drag(key: String, _cx: &mut ModuleCx) {
         list().begin_drag(key);
         redraw_now();

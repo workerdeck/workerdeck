@@ -595,6 +595,7 @@ fn a_gateway_the_app_cannot_write_to_is_refused_and_remote_siblings_count_withou
     list.set_mesh("mac".into(), Some(pairs.into()), Some(mesh.into()));
     let frame = |key: &str, top: f64| DragFrame { key: key.into(), top, height: 40.0 };
 
+    list.toggle_team("mac".into(), "lead".into());
     list.begin_drag("mac:a".into());
     let drawn: Vec<_> = list.groups(0.0).into_iter().flat_map(|g| g.rows).map(|r| r.key).collect();
     assert_eq!(&drawn[..4], ["mac:lead", "mac:a", "mac:far:r", "mac:b"], "{drawn:?}");
@@ -618,6 +619,7 @@ fn a_gateway_the_app_cannot_write_to_is_refused_and_remote_siblings_count_withou
         "the remote sibling keeps place 0 and gets no write"
     );
 
+    list.toggle_team("mac".into(), "far:fl".into());
     list.begin_drag("mac:away".into());
     let drawn: Vec<_> = list.groups(0.0).into_iter().flat_map(|g| g.rows).map(|r| r.key).collect();
     let team: Vec<_> = drawn.iter().skip_while(|k| *k != "mac:far:fl").take(3).cloned().collect();
@@ -694,6 +696,7 @@ fn a_sibling_on_a_second_configured_gateway_is_written_on_its_own() {
     list.set_mesh("win".into(), Some(r#"{"gatewayId":"win-id","pairs":[{"gatewayId":"mac-id","name":"Mac"}]}"#.into()), Some(r#"{"rows":[]}"#.into()));
     let frame = |key: &str, top: f64| DragFrame { key: key.into(), top, height: 40.0 };
 
+    list.toggle_team("mac".into(), "lead".into());
     list.begin_drag("mac:b".into());
     let drawn: Vec<_> = list.groups(0.0).into_iter().flat_map(|g| g.rows).map(|r| r.key).collect();
     assert_eq!(drawn, ["mac:lead", "win:w", "mac:a", "mac:b"]);

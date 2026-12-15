@@ -453,7 +453,7 @@ test('cards carry worktree and temp chips, an approval says so in place of its c
   expect(app.shows('Sonnet-Waiter')).toBe(true)
 })
 
-test('a project moves by its grip: the list folds to headings, the lifted one follows, and the order is kept', async () => {
+test('a project moves by its grip: nothing folds or moves under the lifted one, a line marks the gap, and the drop keeps the order', async () => {
   const shop = { ...lead, id: 's7', cwd: '/work/shop', agent: { id: 'S', name: 'Shop-Lead', leads: true } }
   const app = await open('./App.tsx', {
     network: {
@@ -465,20 +465,25 @@ test('a project moves by its grip: the list folds to headings, the lifted one fo
   await app.type('label:Address', 'http://localhost:9999')
   await app.press('role:button[Save]')
   await app.waitFor('Shop-Lead')
-  const before = app.layout('id:grip-Shop')!.y < app.layout('id:grip-App')!.y ? 'shop' : 'app'
-  const down = before === 'shop' ? 1 : -1
-  await app.dragAndHold('id:grip-Shop', { x: 0, y: down * 130 })
+  const order = () => ['App', 'Shop'].sort((a, b) => app.layout(`id:grip-${a}`)!.y - app.layout(`id:grip-${b}`)!.y)
+  const [upper, lower] = order()
+  const tops = () => ['App', 'Shop'].map((name) => app.layout(`id:grip-${name}`)!.y)
+  const still = tops()
+  await app.dragAndHold(`id:grip-${upper}`, { x: 0, y: app.layout(`id:grip-${lower}`)!.y - app.layout(`id:grip-${upper}`)!.y + 130 })
   await app.waitFor('id:project-lifted')
-  expect(app.shows('WD-Lead')).toBe(false)
-  await app.waitUntil(() => (app.storage()['sessions.config'] ?? '').includes('groupOrder'))
+  await app.waitFor('id:project-drop-line')
+  expect(app.shows('WD-Lead')).toBe(true)
+  expect(app.shows('Shop-Lead')).toBe(true)
+  expect(tops()).toEqual(still)
+  expect(app.storage()['sessions.config'] ?? '').not.toContain('groupOrder')
   await app.drop()
-  await app.waitFor('WD-Lead')
+  await app.waitUntil(() => (app.storage()['sessions.config'] ?? '').includes('groupOrder'))
   expect(app.shows('id:project-lifted')).toBe(false)
-  const after = app.layout('id:grip-Shop')!.y < app.layout('id:grip-App')!.y ? 'shop' : 'app'
-  expect(after === before).toBe(false)
+  expect(app.shows('id:project-drop-line')).toBe(false)
+  expect(order()).toEqual([lower, upper])
 })
 
-test('a held grip moves nothing until the finger does, and a drag past the last project lands last', async () => {
+test('a held grip moves nothing, a project over its own place shows no line, and a drag past the last project lands last', async () => {
   const second = { ...lead, id: 's2', agent: { id: 'B', name: 'App-Builder' } }
   const shop = { ...lead, id: 's7', cwd: '/work/shop', agent: { id: 'S', name: 'Shop-Lead', leads: true } }
   const zoo = { ...lead, id: 's8', cwd: '/work/zoo', agent: { id: 'Z', name: 'Zoo-Lead', leads: true } }
@@ -497,19 +502,54 @@ test('a held grip moves nothing until the finger does, and a drag past the last 
   await app.dragAndHold(`id:grip-${middle}`, { x: 0, y: 0 })
   await app.waitFor('id:project-lifted')
   await app.wait(200)
-  expect(app.shows('WD-Lead')).toBe(false)
-  expect(app.storage()['sessions.config'] ?? '').not.toContain('groupOrder')
+  expect(app.shows('WD-Lead')).toBe(true)
+  expect(app.shows('id:project-drop-line')).toBe(false)
   await app.drop()
-  await app.waitFor('WD-Lead')
+  await app.wait(200)
   expect(order()[1]).toBe(middle)
-  await app.dragAndHold(`id:grip-${first}`, { x: 0, y: 500 })
-  await app.waitUntil(() => (app.storage()['sessions.config'] ?? '').includes('groupOrder'))
+  await app.dragAndHold(`id:grip-${middle}`, { x: 0, y: 30 })
+  await app.wait(300)
+  expect(app.shows('id:project-drop-line')).toBe(false)
   await app.drop()
-  await app.waitFor('WD-Lead')
+  await app.wait(200)
+  expect(app.storage()['sessions.config'] ?? '').not.toContain('groupOrder')
+  await app.dragAndHold(`id:grip-${first}`, { x: 0, y: 500 })
+  await app.waitFor('id:project-drop-line')
+  await app.drop()
+  await app.waitUntil(() => (app.storage()['sessions.config'] ?? '').includes('groupOrder'))
   expect(order()[2]).toBe(first)
 })
 
-test('a grip held still near the top of a scrolled list moves nothing, and a low grab still reaches the last place', async () => {
+test('the grip holds the list still under any drag, while a drag on the rest of the row scrolls it', async () => {
+  const project = (n: number) => ({ ...lead, id: `p${n}`, cwd: `/work/p${n}`, agent: { id: `P${n}`, name: `Lead-${n}`, leads: true } })
+  const app = await open('./App.tsx', {
+    network: {
+      'GET http://localhost:9999/v1/sessions': { body: { sessions: Array.from({ length: 14 }, (_, n) => project(n)) } },
+      'GET http://localhost:9999/v1/meta': { body: {} },
+    },
+  })
+  await app.press('role:button[Add gateway]')
+  await app.type('label:Address', 'http://localhost:9999')
+  await app.press('role:button[Save]')
+  await app.waitFor('Lead-0')
+  const tops = Array.from({ length: 14 }, (_, n) => [n, app.layout(`id:grip-P${n}`)?.y ?? Infinity] as const).sort((a, b) => a[1] - b[1])
+  const [third] = tops[2]!
+  const [fourth] = tops[3]!
+  const at = () => app.layout(`id:grip-P${fourth}`)!.y
+  const rest = at()
+  await app.drag(`id:grip-P${third}`, { x: 80, y: -30 })
+  await app.wait(200)
+  expect(at()).toBe(rest)
+  await app.drag(`id:grip-P${third}`, { x: 0, y: -40 }, { hold: 0 })
+  await app.wait(200)
+  expect(at()).toBe(rest)
+  expect(app.storage()['sessions.config'] ?? '').not.toContain('groupOrder')
+  await app.drag(`label:P${third}, unfolded`, { x: 0, y: -100 })
+  await app.wait(200)
+  expect(at()).toBeLessThan(rest - 50)
+})
+
+test('a grip held still in a scrolled list moves nothing, and a low grab rides the edge to the last place', async () => {
   const project = (n: number) => ({ ...lead, id: `p${n}`, cwd: `/work/p${n}`, agent: { id: `P${n}`, name: `Lead-${n}`, leads: true } })
   const many = Array.from({ length: 14 }, (_, n) => project(n))
   const long = await open('./App.tsx', {
@@ -529,8 +569,9 @@ test('a grip held still near the top of a scrolled list moves nothing, and a low
   await long.dragAndHold(`id:grip-P${second}`, { x: 0, y: 0 })
   await long.waitFor('id:project-lifted')
   await long.wait(400)
-  expect(long.storage()['sessions.config'] ?? '').not.toContain('groupOrder')
   await long.drop()
+  await long.wait(200)
+  expect(long.storage()['sessions.config'] ?? '').not.toContain('groupOrder')
 
   const crew = Array.from({ length: 8 }, (_, n) => ({ ...lead, id: `c${n}`, agent: { id: `C${n}`, name: `Crew-${n}` } }))
   const few = [...crew, ...Array.from({ length: 4 }, (_, n) => project(n))]
@@ -545,15 +586,20 @@ test('a grip held still near the top of a scrolled list moves nothing, and a low
   await app.press('role:button[Save]')
   await app.waitFor('Lead-0')
   const names = ['App', 'P0', 'P1', 'P2', 'P3']
-  const order = () => [...names].sort((a, b) => app.layout(`id:grip-${a}`)!.y - app.layout(`id:grip-${b}`)!.y)
-  const grabbed = order().find((name) => name !== 'App' && app.layout(`id:grip-${name}`)!.y > app.layout('id:grip-App')!.y)!
+  const placed = () => {
+    const config = JSON.parse(app.storage()['sessions.config'] ?? '{}') as { groupOrder?: string[] }
+    return config.groupOrder ?? []
+  }
+  const shown = names.filter((name) => app.layout(`id:grip-${name}`))
+  const grabbed = shown.sort((a, b) => app.layout(`id:grip-${a}`)!.y - app.layout(`id:grip-${b}`)!.y)[0]!
   const frame = app.layout('id:sessions')!
   const down = frame.y + frame.height - 20 - app.layout(`id:grip-${grabbed}`)!.y
   await app.dragAndHold(`id:grip-${grabbed}`, { x: 0, y: Math.max(40, down) })
-  await app.wait(1500)
+  await app.wait(2500)
+  await app.waitFor('id:project-drop-line')
   await app.drop()
-  await app.waitFor('Crew-0')
-  expect(order()[4]).toBe(grabbed)
+  await app.waitUntil(() => placed().length > 0)
+  expect(placed().at(-1)).toContain(grabbed === 'App' ? '/work/app' : `/work/${grabbed.toLowerCase()}`)
 })
 
 type Answer = (agent: string) => StubResponse

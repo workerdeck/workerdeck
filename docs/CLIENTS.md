@@ -1466,8 +1466,8 @@ choice and no custom groups.
 **Drag and drop in the iOS list** (`Sessions/ListDrag.swift`). Hold, then move: the card or heading itself rides
 under the finger, vertical only. A lifted heading folds every group over 220 ms and the others slide aside as it passes
 them (`move_group` on release). A lifted card leaves the list and a gap as tall as it slides to where it would land,
-the web's list drag on the core: `SessionList.begin_drag` folds every team to its lead but the dragged member's own
-(all members shown), `drag_move` resolves the finger over the frames drawn now (the card's lift frame and `spacer`) through `vm::list_drag` (the port of `row-drag.ts`, goldens `list-drag.*`), and `end_drag` reads
+the web's list drag on the core: `SessionList.begin_drag` marks the dragged card (it folded every other team to its lead until the nsh app's grips
+dropped the fold from the core, so this list now drags over the teams as they are), `drag_move` resolves the finger over the frames drawn now (the card's lift frame and `spacer`) through `vm::list_drag` (the port of `row-drag.ts`, goldens `list-drag.*`), and `end_drag` reads
 what the drop asks for (`ListDrop`: a join or a reorder inside the team with the renumbered siblings, or a leave). The middle half of an agent's card joins its team (ringed); a Member
 reorders inside its team or shows "Leave" outside it; a top-level card never reorders. A
 still hold is the long-press menu, a sideways move the swipe.
@@ -1759,17 +1759,25 @@ far:
   `pinned`).
 - The list's view config and read marks live in nsh app storage (`sessions.config`, `sessions.marks`): loaded into
   `SessionList::new` at launch, written on any redraw that changed them; a stored search is dropped at load.
-- Reordering by grip (`Grip` in `src/pages/Sessions.tsx`, lifted on `onTouchStart`; nsh's base `Button` has no
-  `onLongPress`). The list's container View takes the responder on move while something is lifted, which holds the
-  native scroll off, and hears the raw touch events. A lift measures first, so each gesture has an id and a measure
-  that answers after a release is dropped. **Projects** (`ProjectMove.tsx`): `Sessions.setGroupDrag` folds every
-  project to its heading without touching the stored folds, the slot under the finger is arithmetic over the fixed
-  heading height, and `Sessions.moveGroup` moves the heading live (the core's `groupOrder`, saved with the view
-  config). While it moves the scroll offset is the module's own. **Cards** (`CardMove.tsx`): frames are measured,
-  never assumed. `readFrames` (`CardFrames.ts`) measures every mounted cell and gives no reading when the list
-  scrolled, a cell mounted, went or took another card while it measured, or when one cell has no frame (a card left
-  out would read as a gap under the finger); only frames read since the last such shift
-  are aimed with, and the scroll offset is only ever the one `onScroll` reports. `Sessions.cardDragMove(frames, y)`
+- Reordering by grip (`Grip` in `src/pages/Grip.tsx`; nsh's base `Button` has no `onLongPress`). **The grip is the
+  responder**: it claims the touch on start, answers the grant with `true` and refuses to hand over. nsh holds off
+  only the scroll views *around* a responder (iOS disables the pans of its ancestors, Android asks its parents not to
+  intercept), so a responder on the View around the list leaves the list's own pan alive: it takes the touch after
+  about 10pt and the drag ends in `onTouchCancel`. The headless engine holds the list for any blocking responder, so
+  only `Grip.test.tsx` (a claiming view around the grip must be refused) pins this; never move the claim outward.
+  The list's container View only hears the raw touch events (`onTouchMove`, `onTouchEnd`, `onTouchCancel`), which
+  keep coming if the grip's cell is recycled. A lift measures first, so each gesture has an id and a measure that
+  answers after a release is dropped. A lift folds nothing and moves nothing; both drags land at the drop.
+  **Projects** (`ProjectMove.tsx`): the gaps are the measured tops of the mounted headings plus the list's end (the
+  Earlier heading, or the footer `Tail` when there is none); the one nearest the finger draws the line, and the drop
+  calls `Sessions.moveGroup` once (the core's `groupOrder`, saved with the view config). A heading without a frame
+  only gives no gap; a reading taken across a scroll or a recycled cell gives none at all. **Cards**
+  (`CardMove.tsx`): frames are measured, never assumed. `readFrames` (`CardFrames.ts`) measures every mounted cell
+  and gives no reading when the list scrolled, a cell mounted, went or took another card while it measured, or when
+  one cell has no frame (a card left out would read as a gap under the finger); only frames read since the last such
+  shift are aimed with, and the scroll offset is only ever the one `onScroll` reports. The core draws the teams as
+  it did before the lift (`begin_drag` changes no row).
+  `Sessions.cardDragMove(frames, y)`
   answers the target (`SessionList::drag_move`). Every drawn card gets a verdict from
   `vm::list_drag::team_drop_refusal`, so a card's middle is a join or a refusal and never a leave; a lead on another
   gateway is always refused, since a move goes through the mover's own gateway. `endCardDrag(target, frames, y,

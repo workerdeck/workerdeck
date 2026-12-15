@@ -9,8 +9,8 @@ import { readFrames, type Cell } from './CardFrames'
 
 // Moving an agent: a card grabbed by its grip lifts and the core says what the place under the finger means
 // (`Sessions.cardDragMove`): a place among its own team's members, onto an agent to join it, or out of its team.
-// Team order is the gateway's, so nothing moves until the drop. The core hit-tests the frames of the cards drawn
-// now (`readFrames`), and `shifts` counts everything that can move them: a scroll, a cell mounted, gone or given
+// Team order is the gateway's, so nothing folds and nothing moves until the drop. The core hit-tests the frames of
+// the cards drawn now (`readFrames`), and `shifts` counts everything that can move them: a scroll, a cell mounted, gone or given
 // another card. Frames read before the last shift aim at nothing, the edge scroll waits for the reading, and the
 // drop reads once more and resolves the finger against that, or asks for nothing.
 const LIFTED = 52
@@ -143,17 +143,13 @@ function tick() {
   }
 }
 
-function where(key: string) {
-  return [...cells].find((c) => c.key() === key)?.ref()?.measure()
-}
-
 export async function grabCard(card: SessionCard, y: number, around: ViewRef | undefined, ref: () => ListRef | undefined) {
   if (carried() || settling) {
     return
   }
   const mine = ++grab
   finger = y
-  const [box, before] = await Promise.all([around?.measure(), where(card.key)])
+  const box = await around?.measure()
   if (mine !== grab) {
     return
   }
@@ -179,16 +175,6 @@ export async function grabCard(card: SessionCard, y: number, around: ViewRef | u
     clearInterval(timer)
   }
   timer = setInterval(tick, 16)
-  // The teams fold and the grabbed one unfolds, which moves the card: the list scrolls it back under the finger.
-  await around?.measure()
-  const after = mine === grab ? await where(card.key) : null
-  if (mine !== grab) {
-    return
-  }
-  const shift = before && after ? after.pagePosition.y - before.pagePosition.y : 0
-  if (shift !== 0) {
-    ref()?.scrollToOffset({ offset: Math.min(scroll.max, Math.max(0, scroll.y + shift)), animated: false })
-  }
   void survey()
 }
 
