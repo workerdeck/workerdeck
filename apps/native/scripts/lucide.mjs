@@ -61,6 +61,7 @@ const NAMES = [
   'settings',
   'shield-alert',
   'sliders-horizontal',
+  'sparkle',
   'sparkles',
   'square',
   'square-check',
