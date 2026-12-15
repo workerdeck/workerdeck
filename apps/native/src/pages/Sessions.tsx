@@ -235,7 +235,7 @@ function Card(props: { card: SessionCard; first: boolean; last: boolean; grip: b
       .filter(Boolean)
       .join(', ')
   return (
-    <View ref={around} class={`px-4 ${gap() ? 'opacity-0' : ''}`}>
+    <View ref={around} class={`px-2 ${gap() ? 'opacity-0' : ''}`}>
       <Actions card={props.card} plain={props.lifted}>
         <BaseButton
           onPress={() => open(props.card)}
@@ -323,6 +323,7 @@ function Card(props: { card: SessionCard; first: boolean; last: boolean; grip: b
         <Grip label={`Move ${props.card.title}`} testID={`move-${props.card.title}`} onGrab={(y) => props.onGrab(props.card, y)} />
       </If>
       <If when={props.lifted}>
+        <View class="absolute inset-x-2 inset-y-0 rounded-2xl border border-border-strong" style={{ pointerEvents: 'none' }} />
         <View class="absolute inset-y-0 start-0 w-5 items-center justify-center">
           <GripBar />
         </View>

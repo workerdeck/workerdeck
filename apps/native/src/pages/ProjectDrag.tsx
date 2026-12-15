@@ -277,7 +277,7 @@ export function LiftedProject(props: { children: (group: SessionGroup) => JSX.El
           style={{ pointerEvents: 'none', height: HEADING, top: (moving()?.y ?? 0) - hold - frame.top }}
           testID="project-lifted"
         >
-          <View class="absolute inset-x-2 bottom-0 top-3 rounded-2xl bg-elevated shadow-lg" />
+          <View class="absolute inset-x-2 bottom-0 top-3 rounded-2xl border border-border-strong bg-elevated shadow-lg" />
           {props.children(g())}
         </View>
       )}

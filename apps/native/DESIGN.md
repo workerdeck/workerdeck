@@ -89,7 +89,7 @@ Verified on the Android emulator (menu, submenu, sheet, both appearances) and th
 ## Motion inventory: Agents (session list), Gateways, gateway editor
 
 The list is iOS's inset-grouped list in the app's tokens: a heading per project (glyph tile, name, gateway chip when
-the list spans gateways, working count, fold chevron), its agents in one rounded `bg-card` container, hairlines inset
+the list spans gateways, working count, fold chevron), its agents in one rounded `bg-card` container 8pt from the screen's edges (half the screen inset, so the cards run wide), hairlines inset
 to the text. A card: the agent's face (40pt, its context fill; 28pt for a team member, indented), name in `fg-name`,
 model badge (vendor mark, letter, raised version; Claude's in its vendor colour), then its status line; trailing the
 reason chips or the unseen count. A lead with a tray shows its members' faces and team summary instead of a status.
@@ -125,7 +125,7 @@ Verified on the Android emulator (menu, submenu, sheet, both appearances) and th
 ## Motion inventory: Agents (session list), Gateways, gateway editor
 
 The list is iOS's inset-grouped list in the app's tokens: a heading per project (glyph tile, name, gateway chip when
-the list spans gateways, working count, fold chevron), its agents in one rounded `bg-card` container, hairlines inset
+the list spans gateways, working count, fold chevron), its agents in one rounded `bg-card` container 8pt from the screen's edges (half the screen inset, so the cards run wide), hairlines inset
 to the text. A card: the agent's face (40pt, its context fill; 28pt for a team member, indented), name in `fg-name`,
 model badge (vendor mark, letter, raised version; Claude's in its vendor colour), then its status line; trailing the
 reason chips or the unseen count. A lead with a tray shows its members' faces and team summary instead of a status.
@@ -149,10 +149,10 @@ nothing: the list stays as it was under the finger, and both a card and a projec
 | Face | The core's motions per state (blink while idle, scan while working, ring for attention, Zz asleep), run as native keyframe animations at 30 fps; a quiet face (nothing for the reader) greys to 50% | Faces rest |
 | Unseen count, reason chips appear or go | None | Same |
 | Heading folds or unfolds | The cards go and the heading reads their summary (counts; a warning icon and tone when someone waits); the agents that still need a person stay under it as cards. No motion | Same |
-| Project lifted by its grip | Medium impact on pickup. Every project folds to its heading over 250 ms (the cards fade, the headings slide together; no saved fold changes), around the lifted heading: its gap stays under the finger. The heading itself (grip, glyph, name, its counts) rides over the list on an elevated plate, on y alone | Folds at once; haptics the same |
+| Project lifted by its grip | Medium impact on pickup. Every project folds to its heading over 250 ms (the cards fade, the headings slide together; no saved fold changes), around the lifted heading: its gap stays under the finger. The heading itself (grip, glyph, name, its counts) rides over the list on an elevated plate with a strong 1pt edge (a shadow alone does not read on black), on y alone | Folds at once; haptics the same |
 | Project drag target | The lifted heading passes a neighbour when its top edge crosses that one's middle: the neighbour slides into the place it left (180 ms), so the gap is always where the drop lands. Selection tick per place. Within 72pt of an edge the list creeps 12pt per step, never past the headings | No slide |
 | Project dropped | The order shown is saved once and the projects unfold over 250 ms around the heading, which stays where its gap showed; released without a move, or cancelled, the list unfolds as it was. The Archived section comes back with the cards | Unfolds at once |
-| Card lifted by its grip | Medium impact on pickup. No team folds or unfolds. The card itself rides over the list with a shadow, on y alone; its place in the list stays open as a gap | Same |
+| Card lifted by its grip | Medium impact on pickup. No team folds or unfolds. The card itself rides over the list with a shadow and a strong 1pt edge, on y alone; its place in the list stays open as a gap | Same |
 | Card drag target | Stops, read from the card's top edge against the cards as they rest with its gap closed. Between two members of a team, its own or another agent's: a place there. Under a team's last member, or under an agent that can lead: into that team above the card's bottom line, out of every team below it. The cards slide (180 ms) to open the gap at the stop, and gap and lifted card are drawn as a member (indented, 52pt) or as an agent of no team (64pt): that is the whole sign of joining or leaving. A team draws the members that need a person first, so a stop only takes places the card can show in. A card that cannot take it (only an agent can lead, teams are one level deep, another gateway) opens no gap: the lifted card reads its reason in the warning tone where its detail was, and the drop does nothing. Out of every team is offered only in the project the card is drawn in; an agent of no team has only its own place and the teams. Selection tick per stop | No slide |
 | Card dropped | The card stays in the gap until the gateway's answer is read, then the list is the core's again: a card that left its team slides (180 ms) to where the sort puts it. A refusal, an order that saved in part, or a gateway that never answered ("The move may have gone through") is a platform alert | No slide |
 | Heading long press | The system context menu (iOS lifts the heading, Android's popup; the drawn sheet elsewhere): Archive project, or Unarchive project under Archived. The list changes when the next poll reads the gateway, no motion; a failure is a platform alert | Platform's |
