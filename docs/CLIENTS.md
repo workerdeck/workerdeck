@@ -1774,7 +1774,9 @@ far:
   a swipe over a grip moved rows by accident): a finger that travels more than 10pt before then lifts nothing for
   as long as it stays down, and a tap does nothing. That early touch does not scroll the list either: handing it
   to the list would mean claiming after the hold, on a move, which is the outward claim the rule above forbids and
-  which no headless run can prove safe on a device. A lift measures first, so each gesture has an id and a measure that
+  which no headless run can prove safe on a device. The rest belongs to the row the finger came down on (`row`,
+  kept at the grant): a poll that gives the grip's cell another row, removes the row or takes its grip away ends
+  the rest, and nothing lifts (`test/GripList.tsx`). A lift measures first, so each gesture has an id and a measure that
   answers after a release is dropped. **The lifted row is the row's own component** drawn once more over the list
   (`LiftedProject`, `LiftedCard`: `Heading` / `Card` with `lifted`), at the finger less the point it was taken by, y
   only; the row in the list stays as an invisible gap. An overlay and not a translated cell, because the cell is

@@ -32,7 +32,7 @@ mount(() => {
           <Text>{at()}</Text>
           <Text>{ends().length > 0 ? ends().join(', ') : 'holding'}</Text>
           <View class="h-16">
-            <Grip label="Move row" testID="grip" onGrab={(y) => (grip.set('grabbed'), taken.set(`taken at ${Math.round(y)}`))} />
+            <Grip label="Move row" testID="grip" row="row" onGrab={(y) => (grip.set('grabbed'), taken.set(`taken at ${Math.round(y)}`))} />
           </View>
           <View class="h-16" testID="row" onTouchStart={() => {}} />
         </View>

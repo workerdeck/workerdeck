@@ -373,7 +373,7 @@ function Card(props: {
           </View>
         </If>
         <If when={props.grip && !props.lifted}>
-          <Grip label={`Move ${props.card.title}`} testID={`move-${props.card.title}`} onGrab={(y) => props.onGrab(props.card, y)} />
+          <Grip label={`Move ${props.card.title}`} testID={`move-${props.card.title}`} row={props.card.key} onGrab={(y) => props.onGrab(props.card, y)} />
         </If>
         <If when={props.lifted}>
           <View class="absolute inset-x-2 inset-y-0 rounded-2xl border border-border-strong" style={{ pointerEvents: 'none' }} />
@@ -446,7 +446,7 @@ function Heading(props: { group: SessionGroup; spans: boolean; onLift: Lift; lif
         </BaseButton>
       </HeadingMenu>
       <If when={props.group.reorderable && !props.lifted}>
-        <Grip label={`Move ${props.group.label}`} testID={`grip-${props.group.label}`} bar="mt-4" onGrab={(y) => props.onLift(props.group, y)} />
+        <Grip label={`Move ${props.group.label}`} testID={`grip-${props.group.label}`} row={props.group.key} bar="mt-4" onGrab={(y) => props.onLift(props.group, y)} />
       </If>
       <If when={props.lifted}>
         <View class="absolute inset-y-0 start-0 w-5 items-center justify-center">

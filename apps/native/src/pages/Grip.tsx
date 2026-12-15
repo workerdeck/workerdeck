@@ -1,4 +1,4 @@
-import { View, type GestureResponderEvent } from 'nsh'
+import { effect, untracked, View, type GestureResponderEvent } from 'nsh'
 
 // The finger on a grip, by its touch id: a drag follows that finger alone and ends with it, whatever other fingers
 // do meanwhile. The row lifts once the finger has rested on the grip for `HOLD_MS`: one that travels past `SLOP`
@@ -9,6 +9,7 @@ const SLOP = 10
 let held: number | null = null
 let lifted = false
 let rest: ReturnType<typeof setTimeout> | null = null
+let resting: object | null = null
 let from = { x: 0, y: 0 }
 let at = 0
 let over: (commit: boolean) => void = () => {}
@@ -18,6 +19,7 @@ function settle() {
     clearTimeout(rest)
     rest = null
   }
+  resting = null
 }
 
 function end(commit: boolean) {
@@ -81,8 +83,25 @@ export function gripTouches(on: { move: (y: number) => void; done: (commit: bool
 // The handle at the screen's leading edge: a faint bar in the row's own padding, held to move the row.
 // It takes the touch as it lands and keeps it: a responder holds off only the scroll views around it, so it has to
 // sit inside the list for the list to stay still under the finger, from the first point and through the hold. It
-// hears its own finger lift or be taken too, for when the view around hears neither.
-export function Grip(props: { label: string; testID: string; bar?: string; onGrab: (y: number) => void }) {
+// hears its own finger lift or be taken too, for when the view around hears neither. `row` names the row it moves:
+// the rest lifts that row or none, so a grip whose cell takes another row meanwhile, or that goes with its row or
+// with the row's right to move, ends the rest (a list poll does all three under a finger).
+export function Grip(props: { label: string; testID: string; row: string; bar?: string; onGrab: (y: number) => void }) {
+  const me = {}
+  let row = ''
+  effect(() => {
+    const now = props.row
+    untracked(() => {
+      if (resting === me && now !== row) {
+        settle()
+      }
+    })
+  })
+  effect(() => () => {
+    if (resting === me) {
+      settle()
+    }
+  })
   return (
     <View
       class="absolute inset-y-0 start-0 w-5 items-center justify-center"
@@ -94,9 +113,12 @@ export function Grip(props: { label: string; testID: string; bar?: string; onGra
         held = mine
         from = { x: e.pageX, y: e.pageY }
         at = e.pageY
+        row = props.row
+        resting = me
         rest = setTimeout(() => {
           rest = null
-          if (held === mine) {
+          resting = null
+          if (held === mine && props.row === row) {
             lifted = true
             props.onGrab(at)
           }

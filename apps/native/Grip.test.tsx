@@ -92,3 +92,20 @@ test('a row lifts after a 250 ms rest on its grip: a tap lifts nothing, and a fi
   await rested.touch([finger(1, { type: 'up' })])
   await rested.waitFor('dropped')
 })
+
+test('a rest on a grip lifts only the row the finger came down on: a row swapped under it, removed or left without a grip lifts nothing', async () => {
+  for (const change of ['swap', 'remove', 'bar']) {
+    const app = await open('./test/GripList.tsx')
+    await app.waitFor('row A')
+    await app.touch([finger(1, { type: 'down', target: 'id:grip-A' }, { type: 'pause', duration: 80 })])
+    await app.touch([finger(2, { type: 'down', target: `id:${change}` }, { type: 'up' })])
+    await app.wait(400)
+    expect([change, app.shows('not grabbed')]).toEqual([change, true])
+    await app.touch([finger(1, { type: 'up' })])
+  }
+  const kept = await open('./test/GripList.tsx')
+  await kept.touch([finger(1, { type: 'down', target: 'id:grip-A' })])
+  await kept.waitFor('grabbed A')
+  await kept.touch([finger(2, { type: 'down', target: 'id:swap' }, { type: 'up' })])
+  await kept.touch([finger(1, { type: 'up' })])
+})
