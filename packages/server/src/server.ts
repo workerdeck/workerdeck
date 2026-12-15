@@ -209,7 +209,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
       ? undefined
       : new ContextResetService({
           ...options.agentContextReset,
-          cut: (sessionId, prompt, reason, kind, guard) =>
+          cut: (sessionId, prompt, reason, kind, guard, kickoff) =>
             new Promise<void>((resolve, reject) => {
               const runner = registry.get(sessionId)
               if (!runner) {
@@ -226,8 +226,9 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
                     }
                   }
                 : undefined
-              cuts.clearOnIdle(runner, kind, prompt, outcome, reason, refuse).then((result) => result && resolve(), reject)
+              cuts.clearOnIdle(runner, kind, prompt, outcome, reason, refuse, kickoff).then((result) => result && resolve(), reject)
             }),
+          dropKickoff: (sessionId) => cuts.dropKickoff(sessionId),
           onError: (error) => diagnose(error, 'context-reset'),
         })
   let ownContextResets = contextResets

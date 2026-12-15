@@ -10,16 +10,36 @@ export type AgentContextResetOptions = {
 export type ResetKind = 'context_reset' | 'peer_reset'
 
 // A lead's reset of its member. `guard` is asked again when the turn ends, since the member may have started waiting on
-// the human meanwhile; `done` runs once the cut did, to hand the lead's prompt over as a peer message.
-export type MemberResetRequest = { reason: string; guard?: () => Promise<string | undefined>; done?: () => void }
+// the human meanwhile; `done` runs once the cut did, to hand the lead's prompt over as a peer message. `kickoff`: that
+// prompt follows, so the cut keeps the new conversation fresh through its turn; `done` calls `lost` when it never arrives.
+export type MemberResetRequest = {
+  reason: string
+  kickoff?: boolean
+  guard?: () => Promise<string | undefined>
+  done?: (lost: () => void) => void
+}
 
-type PendingReset = ContextResetRequest & { kind: ResetKind; guard?: () => Promise<string | undefined>; done?: () => void }
+type PendingReset = ContextResetRequest & {
+  kind: ResetKind
+  kickoff?: boolean
+  guard?: () => Promise<string | undefined>
+  done?: (lost: () => void) => void
+}
 
 export type ContextResetServiceOptions = AgentContextResetOptions & {
   // A reset is a conversation cut under the same id (named or not), its prompt the first message of the next one. Settles
   // once the cut ran, and rejects when it did not.
   // `guard` is a member reset's refusal check, for the cut to ask again under its lock.
-  cut?: (sessionId: string, prompt: string, reason: string, kind: ResetKind, guard?: () => Promise<string | undefined>) => Promise<void>
+  cut?: (
+    sessionId: string,
+    prompt: string,
+    reason: string,
+    kind: ResetKind,
+    guard?: () => Promise<string | undefined>,
+    kickoff?: boolean,
+  ) => Promise<void>
+  // A member's kickoff that was never delivered: the next turn is no longer the reset's own.
+  dropKickoff?: (sessionId: string) => Promise<void>
   onError?: (error: unknown, sessionId: string) => void
   resetTimeoutMs?: number
 }
@@ -78,7 +98,14 @@ export class ContextResetService implements ContextResetDirectory {
     if (this.#closed || !runner) {
       throw new Error('the member is not running on this gateway')
     }
-    this.#schedule(runner, { prompt: '', reason: request.reason, kind: 'peer_reset', guard: request.guard, done: request.done })
+    this.#schedule(runner, {
+      prompt: '',
+      reason: request.reason,
+      kind: 'peer_reset',
+      ...(request.kickoff ? { kickoff: true } : {}),
+      guard: request.guard,
+      done: request.done,
+    })
   }
 
   #schedule(runner: Runner, request: PendingReset): void {
@@ -146,8 +173,8 @@ export class ContextResetService implements ContextResetDirectory {
         throw new Error(`the reset was dropped: ${refused}`)
       }
       if (this.#options.cut) {
-        await this.#options.cut(runner.id, request.prompt, request.reason, request.kind, request.guard)
-        request.done?.()
+        await this.#options.cut(runner.id, request.prompt, request.reason, request.kind, request.guard, request.kickoff)
+        request.done?.(() => this.#dropKickoff(runner.id))
         return
       }
       if (!runner.clearContext) {
@@ -163,12 +190,16 @@ export class ContextResetService implements ContextResetDirectory {
       if (request.prompt) {
         runner.sendMessage(request.prompt)
       }
-      request.done?.()
+      request.done?.(() => {})
     } catch (error) {
       this.#options.onError?.(error, runner.id)
     } finally {
       this.#running.delete(runner.id)
     }
+  }
+
+  #dropKickoff(sessionId: string): void {
+    this.#options.dropKickoff?.(sessionId).catch((error: unknown) => this.#options.onError?.(error, sessionId))
   }
 }
 

@@ -535,13 +535,15 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     }
     const name = me.agent?.name ?? me.title
     // The cut built a new runner, so both sides are read afresh. The hand-over skips the per-minute message limit.
-    const handOver = (): void => {
+    const handOver = (dropKickoff: () => void): void => {
       if (prompt === undefined) {
         return
       }
       const origin: MessageOrigin = { kind: 'peer', sessionId: from, name, engine: me.engine }
-      const lost = (why: string): void =>
+      const lost = (why: string): void => {
+        dropKickoff()
         deps.onError?.(new Error(`the prompt for the reset of ${sessionId} was not delivered: ${why}`), from)
+      }
       void Promise.all([infoOf(from), infoOf(sessionId)])
         .then(async ([lead, fresh]) => {
           if (!lead || lead.status === 'closed' || lead.status === 'failed' || !fresh) {
@@ -557,7 +559,7 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     }
     const reason = role === 'lead' ? `reset by its lead ${name ?? from}` : `reset by supervisor ${name ?? from}`
     try {
-      deps.resets.requestMember(sessionId, { reason, guard: refusal, done: handOver })
+      deps.resets.requestMember(sessionId, { reason, kickoff: prompt !== undefined, guard: refusal, done: handOver })
     } catch (error) {
       return { scheduled: false, reason: error instanceof Error ? error.message : String(error) }
     }
@@ -726,9 +728,13 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     const refusal = async (): Promise<string | undefined> =>
       edge() ? (deps.refuse?.(target) ?? keptForHuman(current(), runner)) : 'its lead left the team'
     const qualified = `${asker}:${by.sessionId}`
-    const handOver = (): void => {
+    const handOver = (dropKickoff: () => void): void => {
       if (prompt === undefined) {
         return
+      }
+      const lost = (error: unknown): void => {
+        dropKickoff()
+        deps.onError?.(error, target)
       }
       const origin: MessageOrigin = {
         kind: 'peer',
@@ -743,13 +749,18 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
               ? await deliver(fresh, prompt, origin, undefined, () => edge())
               : { delivered: false as const, reason: 'its lead left the team' }
           if (!result.delivered) {
-            deps.onError?.(new Error(`the prompt for the reset of ${target} was not delivered: ${result.reason}`), target)
+            lost(new Error(`the prompt for the reset of ${target} was not delivered: ${result.reason}`))
           }
         })
-        .catch((error: unknown) => deps.onError?.(error, target))
+        .catch(lost)
     }
     try {
-      deps.resets.requestMember(target, { reason: `reset by its lead ${by.name ?? qualified}`, guard: refusal, done: handOver })
+      deps.resets.requestMember(target, {
+        reason: `reset by its lead ${by.name ?? qualified}`,
+        kickoff: prompt !== undefined,
+        guard: refusal,
+        done: handOver,
+      })
     } catch (error) {
       return { scheduled: false, reason: error instanceof Error ? error.message : String(error) }
     }

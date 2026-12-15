@@ -330,10 +330,16 @@ describe('peer service: reset', () => {
     otherLead: { id: 'O', name: 'Orbit', leads: true },
   }
 
-  function resetRig(opts: { blocked?: string[]; shells?: string[]; resets?: boolean; perMinute?: number } = {}) {
+  function resetRig(opts: { blocked?: string[]; shells?: string[]; resets?: boolean; perMinute?: number; remoteLead?: string } = {}) {
     const registry = new SessionRegistry()
     const errors: string[] = []
-    const requests: Array<{ sessionId: string; reason: string; guard?: () => Promise<string | undefined>; done?: () => void }> = []
+    const requests: Array<{
+      sessionId: string
+      reason: string
+      kickoff?: boolean
+      guard?: () => Promise<string | undefined>
+      done?: (lost: () => void) => void
+    }> = []
     const service = createPeerService({
       refs: { registry },
       projects: new ProjectInfoService({
@@ -345,6 +351,7 @@ describe('peer service: reset', () => {
       }),
       liveShell: (id) => opts.shells?.includes(id) === true,
       onError: (error) => void errors.push(String(error)),
+      ...(opts.remoteLead ? { agent: (id: string) => (id === 'm1' ? { id, lead: opts.remoteLead } : undefined) } : {}),
       ...(opts.perMinute ? { options: { perMinute: opts.perMinute } } : {}),
       ...(opts.resets === false
         ? {}
@@ -362,7 +369,7 @@ describe('peer service: reset', () => {
     expect(await service.reset('lead', 'm1', { prompt: 'start on @NEXT.md' })).toEqual({ scheduled: true, sessionId: 'm1', name: 'Pip' })
     expect(requests).toMatchObject([{ sessionId: 'm1', reason: 'reset by its lead Atlas' }])
     expect(runners.m1!.sent).toEqual([])
-    requests[0]!.done!()
+    requests[0]!.done!(() => {})
     await eventually(() => expect(runners.m1!.sent).toHaveLength(1))
     expect(runners.m1!.sent[0]).toMatchObject({
       text: 'start on @NEXT.md',
@@ -393,12 +400,43 @@ describe('peer service: reset', () => {
     const { service, requests, runners, errors } = resetRig({ perMinute: 1 })
     await service.send('lead', 'm1', 'one message uses the minute')
     await service.reset('lead', 'm1', { prompt: 'fresh start' })
-    requests[0]!.done!()
+    requests[0]!.done!(() => {})
     await eventually(() => expect(runners.m1!.sent.map((sent) => sent.text)).toEqual(['one message uses the minute', 'fresh start']))
     await service.reset('lead', 'm2', { prompt: 'lost' })
     runners.m2!.status = 'closed'
-    requests[1]!.done!()
+    requests[1]!.done!(() => {})
     await eventually(() => expect(errors).toEqual([expect.stringMatching(/reset of m2 was not delivered: session m2 is closed/)]))
+  })
+
+  it('arms the kickoff only for a reset with a prompt, and disarms it when the hand-over is not delivered', async () => {
+    const { service, requests, runners } = resetRig()
+    await service.reset('lead', 'm1', { prompt: 'go' })
+    await service.reset('lead', 'm2')
+    expect(requests.map((request) => request.kickoff)).toEqual([true, false])
+    runners.m1!.status = 'closed'
+    let lost = 0
+    requests[0]!.done!(() => void lost++)
+    await eventually(() => expect(lost).toBe(1))
+    let delivered = 0
+    requests[1]!.done!(() => void delivered++)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(delivered).toBe(0)
+  })
+
+  it("a paired lead's reset arms the kickoff the same way, keeps its peer origin, and disarms it when the hand-over fails", async () => {
+    const { service, requests, runners } = resetRig({ remoteLead: 'gw:L' })
+    const by = { sessionId: 'sL', agentId: 'L', name: 'Remote', engine: 'claude' as const }
+    expect(await service.meshReset('gw', 'm1', by, 'go')).toMatchObject({ scheduled: true })
+    expect(requests[0]).toMatchObject({ sessionId: 'm1', kickoff: true })
+    requests[0]!.done!(() => {})
+    await eventually(() => expect(runners.m1!.sent).toHaveLength(1))
+    expect(runners.m1!.sent[0]).toMatchObject({ text: 'go', options: { origin: { kind: 'peer', sessionId: 'gw:sL', name: 'Remote' } } })
+
+    expect(await service.meshReset('gw', 'm1', by, 'again')).toMatchObject({ scheduled: true })
+    runners.m1!.status = 'closed'
+    let lost = 0
+    requests[1]!.done!(() => void lost++)
+    await eventually(() => expect(lost).toBe(1))
   })
 
   it('drops the reset when its lead has ended or left the gateway by the time the turn ends', async () => {

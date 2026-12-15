@@ -1802,7 +1802,9 @@ code map in `docs/PACKAGES.md` server.
   `FreshTurns` drops it at the first turn start of n (status into `running` from anything but
   `running`/`awaiting_approval`, or a `fresh` run); a `kickoff` is consumed by that first turn instead.
   Being on the durable record, it survives sleep, wake and a restart mid-kickoff; server decorate
-  turns it into `SessionInfo.fresh`.
+  turns it into `SessionInfo.fresh`. A `peers_reset` (local or mesh) cuts with an empty prompt and
+  hands the lead's prompt over afterwards as a peer message, so its cut arms the kickoff from
+  `CutRequest.kickoff` instead; a hand-over that is never delivered disarms it (`dropKickoff`).
 - **A cut announces only after it lifts its gate.** `#startCommitted` reaches `#announce` (the
   `conversation_started` frame, and the `executed` ack of a typed `/clear`) a few awaits before
   `#cut`'s `finally` ungates, so a client acting on either at once met `CUT_IN_PROGRESS`. Inside the

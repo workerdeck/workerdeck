@@ -27,12 +27,21 @@ const fixture = gatewayFixture('wd-lead-agents-')
 afterEach(fixture.cleanup)
 
 class TeamEngine extends EngineRunner {
+  static refusing = new Set<string>()
+
   constructor(
     id: string,
     config: SessionRunnerConfig,
     readonly engine: ProfileEngine,
   ) {
     super(id, config)
+  }
+
+  override sendMessage(text: string): void {
+    if (TeamEngine.refusing.has(this.id)) {
+      throw new Error('input refused')
+    }
+    super.sendMessage(text)
   }
 
   override info(): SessionInfo {
@@ -575,5 +584,62 @@ describe('lead-created agents', () => {
     expect(await peers.reset!(sentry, lead)).toMatchObject({ scheduled: true, sessionId: lead, name: 'Nova' })
     expect(await peers.reset!(sentry, otherMember)).toEqual({ scheduled: false, reason: `no such session: ${otherMember}` })
     expect(await runner(rogue).config.peers!.reset!(rogue, member)).toMatchObject({ scheduled: false })
+  })
+
+  async function freshOf(base: string, id: string): Promise<boolean> {
+    return (await call(base, `/sessions/${id}`)).body.session.fresh === true
+  }
+
+  async function turn(server: WorkerServer, runner: TeamEngine, id: string): Promise<void> {
+    runner.busy()
+    runner.settle()
+    await server.records.flush()
+    await settled(server, id)
+  }
+
+  it("a lead's peers_reset with a prompt leaves its member fresh through the kickoff it hands over, until the next turn", async () => {
+    const { server, runner, base } = await gateway(await fixture.stateDir())
+    const lead = await agent(base, 'Nova')
+    const member = await agent(base, 'Mia', 'claude-a', lead)
+    await settled(server, lead)
+    await settled(server, member)
+    await turn(server, runner(member), member)
+    expect(await freshOf(base, member)).toBe(false)
+
+    const before = runner(member)
+    expect(await runner(lead).config.peers!.reset!(lead, member, { prompt: 'read your notes' })).toMatchObject({ scheduled: true })
+    await until(
+      () => runner(member) !== undefined && runner(member) !== before && runner(member).sent.includes('read your notes'),
+      'the handed-over kickoff',
+    )
+    await settled(server, member)
+    await turn(server, runner(member), member)
+    expect(await freshOf(base, member)).toBe(true)
+
+    await turn(server, runner(member), member)
+    expect(await freshOf(base, member)).toBe(false)
+  })
+
+  it('a kickoff that is never delivered leaves no armed kickoff: the next turn ends the fresh conversation', async () => {
+    const { server, runner, base } = await gateway(await fixture.stateDir())
+    const lead = await agent(base, 'Nova')
+    const member = await agent(base, 'Mia', 'claude-a', lead)
+    await settled(server, lead)
+    await settled(server, member)
+    await turn(server, runner(member), member)
+
+    TeamEngine.refusing.add(member)
+    try {
+      const before = runner(member)
+      expect(await runner(lead).config.peers!.reset!(lead, member, { prompt: 'read your notes' })).toMatchObject({ scheduled: true })
+      await until(() => runner(member) !== undefined && runner(member) !== before, 'the cut')
+      await settled(server, member)
+      await until(async () => (await server.records.get(member))?.fresh?.kickoff === undefined, 'the kickoff disarmed')
+    } finally {
+      TeamEngine.refusing.delete(member)
+    }
+    expect(await freshOf(base, member)).toBe(true)
+    await turn(server, runner(member), member)
+    expect(await freshOf(base, member)).toBe(false)
   })
 })

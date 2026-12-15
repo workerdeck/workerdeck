@@ -31,6 +31,8 @@ export type CutRequest = {
   author?: MessageAuthor
   // A `context_reset`'s or `peer_reset`'s own reason, shown as the notice opening the new conversation.
   agentReason?: string
+  // A `peer_reset` whose lead's prompt follows the cut as a peer message: the reset's own first turn, as `prompt` is.
+  kickoff?: true
   reason: CutReason
   target?: ConversationTarget
   discard?: { revision: string }
@@ -187,6 +189,7 @@ export class ConversationCuts {
     outcome?: CutOutcome,
     agentReason?: string,
     guard?: CutGuard,
+    kickoff?: boolean,
   ): Promise<CutResult | undefined> {
     const ctx = this.#ctx
     if (isJobRun(runner.info())) {
@@ -201,13 +204,9 @@ export class ConversationCuts {
       fail(409, `the session moved on to conversation ${now}`)
     }
     if (runner.info().status === 'idle' && !unanswered(runner)) {
-      return await this.cut(
-        runner.id,
-        { expectedGeneration: n, reason, ...(prompt ? { prompt } : {}), ...(agentReason ? { agentReason } : {}) },
-        guard,
-      )
+      return await this.cut(runner.id, cutRequest(n, reason, prompt, agentReason, kickoff), guard)
     }
-    this.#queueOnIdle(runner, n, reason, prompt, outcome, agentReason, guard)
+    this.#queueOnIdle(runner, n, reason, prompt, outcome, agentReason, guard, kickoff)
     return undefined
   }
 
@@ -219,6 +218,7 @@ export class ConversationCuts {
     outcome: CutOutcome | undefined,
     agentReason?: string,
     guard?: CutGuard,
+    kickoff?: boolean,
   ): void {
     const ctx = this.#ctx
     const id = runner.id
@@ -259,7 +259,7 @@ export class ConversationCuts {
       }
       if (!unanswered(runner)) {
         const heard = leave()
-        this.cut(id, { expectedGeneration: from, reason, ...(prompt ? { prompt } : {}), ...(agentReason ? { agentReason } : {}) }, guard).then(
+        this.cut(id, cutRequest(from, reason, prompt, agentReason, kickoff), guard).then(
           () => tell(heard, true),
           (error: unknown) => {
             const cut = (ctx.records.conversationOf(id) ?? 1) > from
@@ -322,7 +322,8 @@ export class ConversationCuts {
     const stored = live ? null : await ctx.parking.get(id)
     // A session that ran and left nothing to wake (`failed`) cuts from its record alone: New conversation is its way back.
     const orphan = !live && !stored && record?.runtime === undefined && record?.running ? record : undefined
-    const info = live?.info() ?? stored?.info ?? (orphan ? { ...recordInfo(ctx, orphan, 'failed'), epoch: orphan.running?.epoch } : undefined)
+    const info =
+      live?.info() ?? stored?.info ?? (orphan ? { ...recordInfo(ctx, orphan, 'failed'), epoch: orphan.running?.epoch } : undefined)
     if (!info) {
       fail(404, 'session not found')
     }
@@ -447,6 +448,16 @@ export class ConversationCuts {
     })
   }
 
+  // A kickoff that will never arrive: the next turn ends the fresh conversation, whoever starts it.
+  dropKickoff(id: string): Promise<void> {
+    const ctx = this.#ctx
+    return ctx.locks.run([id], async () => {
+      if ((await ctx.records.get(id))?.fresh?.kickoff) {
+        await ctx.records.transactDurable(id, (current) => withoutKickoff(current!, current!.conversation))
+      }
+    })
+  }
+
   settlePendingPrompt(id: string, send: boolean, guard: CutGuard): Promise<void> {
     const ctx = this.#ctx
     return ctx.locks.run([id], async () => {
@@ -523,9 +534,16 @@ export class ConversationCuts {
       runtime: this.#freshRuntime(current.id, cut, info),
       cut: { ...cut, phase: 'committed' },
       ...(cut.counters ? { counters: cut.counters } : {}),
-      fresh: { n: next, ...(request.prompt && RESETS.has(request.reason) ? { kickoff: true as const } : {}) },
+      fresh: { n: next, ...((request.prompt || request.kickoff) && RESETS.has(request.reason) ? { kickoff: true as const } : {}) },
       ...(request.prompt
-        ? { pendingPrompt: { text: request.prompt, n: next, state: 'pending' as const, ...(request.author ? { author: request.author } : {}) } }
+        ? {
+            pendingPrompt: {
+              text: request.prompt,
+              n: next,
+              state: 'pending' as const,
+              ...(request.author ? { author: request.author } : {}),
+            },
+          }
         : {}),
       ...(request.prompt && request.author ? { people: { n: next, first: request.author } } : {}),
     }
@@ -546,7 +564,9 @@ export class ConversationCuts {
         cwd: target.cwd ?? info.cwd,
         ...(target.profile ? { profile: target.profile } : {}),
         engine,
-        capabilities: profile?.capabilities ?? (profile ? offeredCapabilities(profile, ctx.adapterFor(engine).capabilities) : ctx.adapterFor(engine).capabilities),
+        capabilities:
+          profile?.capabilities ??
+          (profile ? offeredCapabilities(profile, ctx.adapterFor(engine).capabilities) : ctx.adapterFor(engine).capabilities),
         ...(target.model ? { model: target.model } : {}),
         ...(target.permissionMode ? { permissionMode: target.permissionMode } : {}),
         createdAt: info.createdAt,
@@ -914,6 +934,16 @@ function withoutPendingPrompt(record: SessionRecord): SessionRecord {
   return rest
 }
 
+function cutRequest(n: number, reason: CutReason, prompt?: string, agentReason?: string, kickoff?: boolean): CutRequest {
+  return {
+    expectedGeneration: n,
+    reason,
+    ...(prompt ? { prompt } : {}),
+    ...(agentReason ? { agentReason } : {}),
+    ...(kickoff ? { kickoff: true as const } : {}),
+  }
+}
+
 // A dismissed reset prompt will never run, so the next turn is a person's or a peer's, not the kickoff.
 function withoutKickoff(record: SessionRecord, n: number): SessionRecord {
   return record.fresh?.kickoff && record.fresh.n === n ? { ...record, fresh: { n } } : record
@@ -1023,7 +1053,11 @@ function startupOf(ctx: ServerContext, runner: Runner, wantsIdentity: boolean): 
         return
       }
       const resumable = (info.capabilities ?? ENGINE_CAPABILITIES[engineOf(info)]).resume
-      if (wantsIdentity && resumable ? info.sdkSessionId !== undefined : info.status !== 'starting' && snapshotTakeable(ctx, runner, resumable)) {
+      if (
+        wantsIdentity && resumable
+          ? info.sdkSessionId !== undefined
+          : info.status !== 'starting' && snapshotTakeable(ctx, runner, resumable)
+      ) {
         finish({ kind: 'ready' })
       }
     }
