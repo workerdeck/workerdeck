@@ -11,7 +11,7 @@ use nsh_core::{JsonValue, fake::Fake};
 mod platform {
     use security_framework::passwords::{get_generic_password, set_generic_password};
 
-    const SERVICE: &str = "bi.atomic.workerdeck.native";
+    const SERVICE: &str = "ai.silkweave.workerdeck";
 
     pub fn load(name: &str) -> Result<Option<String>, String> {
         match get_generic_password(SERVICE, name) {
