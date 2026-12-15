@@ -338,7 +338,7 @@ describe('peer service: reset', () => {
       reason: string
       kickoff?: boolean
       guard?: () => Promise<string | undefined>
-      done?: (lost: () => void) => void
+      done?: (settle: (delivered: boolean) => void) => void
     }> = []
     const service = createPeerService({
       refs: { registry },
@@ -414,13 +414,12 @@ describe('peer service: reset', () => {
     await service.reset('lead', 'm2')
     expect(requests.map((request) => request.kickoff)).toEqual([true, false])
     runners.m1!.status = 'closed'
-    let lost = 0
-    requests[0]!.done!(() => void lost++)
-    await eventually(() => expect(lost).toBe(1))
-    let delivered = 0
-    requests[1]!.done!(() => void delivered++)
+    const settled: boolean[] = []
+    requests[0]!.done!((delivered) => void settled.push(delivered))
+    await eventually(() => expect(settled).toEqual([false]))
+    requests[1]!.done!((delivered) => void settled.push(delivered))
     await new Promise((resolve) => setTimeout(resolve, 10))
-    expect(delivered).toBe(0)
+    expect(settled).toEqual([false])
   })
 
   it("a paired lead's reset arms the kickoff the same way, keeps its peer origin, and disarms it when the hand-over fails", async () => {
@@ -428,15 +427,15 @@ describe('peer service: reset', () => {
     const by = { sessionId: 'sL', agentId: 'L', name: 'Remote', engine: 'claude' as const }
     expect(await service.meshReset('gw', 'm1', by, 'go')).toMatchObject({ scheduled: true })
     expect(requests[0]).toMatchObject({ sessionId: 'm1', kickoff: true })
-    requests[0]!.done!(() => {})
-    await eventually(() => expect(runners.m1!.sent).toHaveLength(1))
+    const settled: boolean[] = []
+    requests[0]!.done!((delivered) => void settled.push(delivered))
+    await eventually(() => expect(settled).toEqual([true]))
     expect(runners.m1!.sent[0]).toMatchObject({ text: 'go', options: { origin: { kind: 'peer', sessionId: 'gw:sL', name: 'Remote' } } })
 
     expect(await service.meshReset('gw', 'm1', by, 'again')).toMatchObject({ scheduled: true })
     runners.m1!.status = 'closed'
-    let lost = 0
-    requests[1]!.done!(() => void lost++)
-    await eventually(() => expect(lost).toBe(1))
+    requests[1]!.done!((delivered) => void settled.push(delivered))
+    await eventually(() => expect(settled).toEqual([true, false]))
   })
 
   it('drops the reset when its lead has ended or left the gateway by the time the turn ends', async () => {

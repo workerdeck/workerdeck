@@ -11,19 +11,19 @@ export type ResetKind = 'context_reset' | 'peer_reset'
 
 // A lead's reset of its member. `guard` is asked again when the turn ends, since the member may have started waiting on
 // the human meanwhile; `done` runs once the cut did, to hand the lead's prompt over as a peer message. `kickoff`: that
-// prompt follows, so the cut keeps the new conversation fresh through its turn; `done` calls `lost` when it never arrives.
+// prompt follows, so the cut keeps the new conversation fresh through its turn; `done` settles whether it arrived.
 export type MemberResetRequest = {
   reason: string
   kickoff?: boolean
   guard?: () => Promise<string | undefined>
-  done?: (lost: () => void) => void
+  done?: (settle: (delivered: boolean) => void) => void
 }
 
 type PendingReset = ContextResetRequest & {
   kind: ResetKind
   kickoff?: boolean
   guard?: () => Promise<string | undefined>
-  done?: (lost: () => void) => void
+  done?: (settle: (delivered: boolean) => void) => void
 }
 
 export type ContextResetServiceOptions = AgentContextResetOptions & {
@@ -37,9 +37,9 @@ export type ContextResetServiceOptions = AgentContextResetOptions & {
     kind: ResetKind,
     guard?: () => Promise<string | undefined>,
     kickoff?: boolean,
-  ) => Promise<void>
-  // A member's kickoff that was never delivered: the next turn is no longer the reset's own.
-  dropKickoff?: (sessionId: string) => Promise<void>
+  ) => Promise<number | undefined>
+  // A member's kickoff for conversation `n`: delivered, it is armed for good; lost, the next turn is no longer the reset's own.
+  settleKickoff?: (sessionId: string, n: number, delivered: boolean) => Promise<void>
   onError?: (error: unknown, sessionId: string) => void
   resetTimeoutMs?: number
 }
@@ -173,8 +173,8 @@ export class ContextResetService implements ContextResetDirectory {
         throw new Error(`the reset was dropped: ${refused}`)
       }
       if (this.#options.cut) {
-        await this.#options.cut(runner.id, request.prompt, request.reason, request.kind, request.guard, request.kickoff)
-        request.done?.(() => this.#dropKickoff(runner.id))
+        const n = await this.#options.cut(runner.id, request.prompt, request.reason, request.kind, request.guard, request.kickoff)
+        request.done?.((delivered) => this.#settleKickoff(runner.id, n, delivered))
         return
       }
       if (!runner.clearContext) {
@@ -198,8 +198,11 @@ export class ContextResetService implements ContextResetDirectory {
     }
   }
 
-  #dropKickoff(sessionId: string): void {
-    this.#options.dropKickoff?.(sessionId).catch((error: unknown) => this.#options.onError?.(error, sessionId))
+  #settleKickoff(sessionId: string, n: number | undefined, delivered: boolean): void {
+    if (n === undefined) {
+      return
+    }
+    this.#options.settleKickoff?.(sessionId, n, delivered).catch((error: unknown) => this.#options.onError?.(error, sessionId))
   }
 }
 

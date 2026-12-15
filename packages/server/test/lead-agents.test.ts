@@ -613,6 +613,8 @@ describe('lead-created agents', () => {
       'the handed-over kickoff',
     )
     await settled(server, member)
+    await until(async () => (await server.records.get(member))?.fresh?.handOver === undefined, 'the delivery kept')
+    expect((await server.records.get(member))?.fresh).toEqual({ n: 2, kickoff: true })
     await turn(server, runner(member), member)
     expect(await freshOf(base, member)).toBe(true)
 
@@ -641,5 +643,29 @@ describe('lead-created agents', () => {
     expect(await freshOf(base, member)).toBe(true)
     await turn(server, runner(member), member)
     expect(await freshOf(base, member)).toBe(false)
+  })
+
+  it('a kickoff whose hand-over a restart lost is not armed after it: the first ordinary turn ends the fresh conversation', async () => {
+    const dir = await fixture.stateDir()
+    const first = await gateway(dir)
+    const lead = await agent(first.base, 'Nova')
+    const member = await agent(first.base, 'Mia', 'claude-a', lead)
+    await settled(first.server, lead)
+    await settled(first.server, member)
+    await turn(first.server, first.runner(member), member)
+    first.server.cuts.faults.add('after-commit')
+    expect(await first.runner(lead).config.peers!.reset!(lead, member, { prompt: 'read your notes' })).toMatchObject({ scheduled: true })
+    await until(async () => (await first.server.records.get(member))?.conversation === 2, 'the committed cut')
+    await first.server.parking.flush()
+    await first.server.close()
+    fixture.servers.splice(fixture.servers.indexOf(first.server), 1)
+
+    const second = await gateway(dir)
+    const woken = (await second.server.parking.ensureLive(member)) as TeamEngine
+    await settled(second.server, member)
+    expect(woken.sent).not.toContain('read your notes')
+    expect(await freshOf(second.base, member)).toBe(true)
+    await turn(second.server, woken, member)
+    expect(await freshOf(second.base, member)).toBe(false)
   })
 })

@@ -16,7 +16,14 @@ import {
 import type { ServerContext } from '../context.ts'
 import { fail, HttpError } from '../lib/http.ts'
 import { engineOf, offeredCapabilities } from '../lib/profile-env.ts'
-import { freshRecord, requestedConfig, type ConversationEntry, type SessionCut, type SessionRecord } from './session-records.ts'
+import {
+  freshRecord,
+  requestedConfig,
+  type ConversationEntry,
+  type FreshConversation,
+  type SessionCut,
+  type SessionRecord,
+} from './session-records.ts'
 import { durableConfig, isDormant, type DormantSessionRecord, type StoredSessionRecord } from './session-store.ts'
 import { modelFor } from '../lib/models.ts'
 import { recordInfo } from './record-info.ts'
@@ -417,6 +424,10 @@ export class ConversationCuts {
             const prompt = current.pendingPrompt
             await ctx.records.transactDurable(record.id, (latest) => ({ ...latest!, pendingPrompt: { ...prompt, state: 'uncertain' } }))
           }
+          const fresh = (await ctx.records.get(record.id))?.fresh
+          if (fresh?.handOver) {
+            await ctx.records.transactDurable(record.id, (latest) => withoutKickoff(latest!, fresh.n))
+          }
         })
       } catch (error) {
         onError(error)
@@ -448,12 +459,22 @@ export class ConversationCuts {
     })
   }
 
-  // A kickoff that will never arrive: the next turn ends the fresh conversation, whoever starts it.
-  dropKickoff(id: string): Promise<void> {
+  // A kickoff for n that will never arrive: the next turn ends the fresh conversation, whoever starts it.
+  dropKickoff(id: string, n: number): Promise<void> {
+    return this.#onKickoff(id, n, (record) => withoutKickoff(record, n))
+  }
+
+  // A lead's kickoff for n was delivered: it is armed like a carried prompt, a restart included.
+  keepKickoff(id: string, n: number): Promise<void> {
+    return this.#onKickoff(id, n, (record) => ({ ...record, fresh: { n, kickoff: true } }))
+  }
+
+  #onKickoff(id: string, n: number, change: (record: SessionRecord) => SessionRecord): Promise<void> {
     const ctx = this.#ctx
     return ctx.locks.run([id], async () => {
-      if ((await ctx.records.get(id))?.fresh?.kickoff) {
-        await ctx.records.transactDurable(id, (current) => withoutKickoff(current!, current!.conversation))
+      const fresh = (await ctx.records.get(id))?.fresh
+      if (fresh?.kickoff && fresh.n === n) {
+        await ctx.records.transactDurable(id, (current) => change(current!))
       }
     })
   }
@@ -534,7 +555,7 @@ export class ConversationCuts {
       runtime: this.#freshRuntime(current.id, cut, info),
       cut: { ...cut, phase: 'committed' },
       ...(cut.counters ? { counters: cut.counters } : {}),
-      fresh: { n: next, ...((request.prompt || request.kickoff) && RESETS.has(request.reason) ? { kickoff: true as const } : {}) },
+      fresh: { n: next, ...(RESETS.has(request.reason) ? kickoffOf(request) : {}) },
       ...(request.prompt
         ? {
             pendingPrompt: {
@@ -932,6 +953,13 @@ function generationEnded(error: unknown): boolean {
 function withoutPendingPrompt(record: SessionRecord): SessionRecord {
   const { pendingPrompt: _gone, ...rest } = record
   return rest
+}
+
+function kickoffOf(request: CutRequest): Pick<FreshConversation, 'kickoff' | 'handOver'> {
+  if (request.prompt) {
+    return { kickoff: true }
+  }
+  return request.kickoff ? { kickoff: true, handOver: true } : {}
 }
 
 function cutRequest(n: number, reason: CutReason, prompt?: string, agentReason?: string, kickoff?: boolean): CutRequest {

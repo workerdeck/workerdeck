@@ -535,13 +535,13 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     }
     const name = me.agent?.name ?? me.title
     // The cut built a new runner, so both sides are read afresh. The hand-over skips the per-minute message limit.
-    const handOver = (dropKickoff: () => void): void => {
+    const handOver = (settle: (delivered: boolean) => void): void => {
       if (prompt === undefined) {
         return
       }
       const origin: MessageOrigin = { kind: 'peer', sessionId: from, name, engine: me.engine }
       const lost = (why: string): void => {
-        dropKickoff()
+        settle(false)
         deps.onError?.(new Error(`the prompt for the reset of ${sessionId} was not delivered: ${why}`), from)
       }
       void Promise.all([infoOf(from), infoOf(sessionId)])
@@ -551,7 +551,9 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
             return
           }
           const result = await deliver(fresh, prompt, origin, undefined, (info) => opsBetween(lead, info).send)
-          if (!result.delivered) {
+          if (result.delivered) {
+            settle(true)
+          } else {
             lost(result.reason)
           }
         })
@@ -728,12 +730,12 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     const refusal = async (): Promise<string | undefined> =>
       edge() ? (deps.refuse?.(target) ?? keptForHuman(current(), runner)) : 'its lead left the team'
     const qualified = `${asker}:${by.sessionId}`
-    const handOver = (dropKickoff: () => void): void => {
+    const handOver = (settle: (delivered: boolean) => void): void => {
       if (prompt === undefined) {
         return
       }
       const lost = (error: unknown): void => {
-        dropKickoff()
+        settle(false)
         deps.onError?.(error, target)
       }
       const origin: MessageOrigin = {
@@ -748,7 +750,9 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
             fresh && edge()
               ? await deliver(fresh, prompt, origin, undefined, () => edge())
               : { delivered: false as const, reason: 'its lead left the team' }
-          if (!result.delivered) {
+          if (result.delivered) {
+            settle(true)
+          } else {
             lost(new Error(`the prompt for the reset of ${target} was not delivered: ${result.reason}`))
           }
         })
