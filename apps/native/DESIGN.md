@@ -109,41 +109,6 @@ No ring, no line, no dimmed copy.
 
 | Change | Motion | Reduced motion |
 |---|---|---|
-| Button, icon button press | Scale 0.97 / 0.95, `base`, `ease-settle`; wash `fast` | Wash only |
-| Row press | Wash deepens, `fast` | Same |
-| Switch toggles | Thumb slides 16pt and track tints, `base` ease-in-out | Instant |
-| Menu opens / closes | Phones: nsh's sheet motion; desktop: grows from 0.97 and fades, `slow` | Instant |
-| Submenu | Takes the menu's place in the sheet (nsh) | Same |
-| Sheet, Select sheet | nsh's sheet motion, follows the drag, grabber | Platform's |
-| Dialog | Fades (`animation="fade"`), backdrop dims | Platform's |
-| Loading button | Spinner turns (`animate-spin`), button dims 80%, keeps its size | Spinner rests |
-| Appearance flips | Tokens restyle natively, no motion | Same |
-| Menu trigger while open | Stays selected (`selected:` wash) until the menu closes | Same |
-
-Verified on the Android emulator (menu, submenu, sheet, both appearances) and the iOS simulator (dark).
-
-## Motion inventory: Agents (session list), Gateways, gateway editor
-
-The list is iOS's inset-grouped list in the app's tokens: a heading per project (glyph tile, name, gateway chip when
-the list spans gateways, working count, fold chevron), its agents in one rounded `bg-card` container 8pt from the screen's edges (half the screen inset, so the cards run wide), hairlines inset
-to the text. A card: the agent's face (40pt, its context fill; 28pt for a team member, indented), name in `fg-name`,
-model badge (vendor mark, letter, raised version; Claude's in its vendor colour), then its status line; trailing the
-reason chips or the unseen count. A lead with a tray shows its members' faces and team summary instead of a status.
-On iOS the header is the system bar with a large title and glass bar items (gateways menu leading, filter menu
-trailing, native UIMenus); elsewhere the drawn `Menu`s. Search floats at the bottom as a glass capsule.
-
-Order is changed by a grip: a faint 3x16pt bar in a 20pt strip at the row's leading edge, inside the row's own
-padding, lifted on touch down with no long press. The grip holds the touch from the first point, so a drag that
-starts on it never scrolls the list, whichever way it goes; the rest of the row scrolls and presses as before. The
-drag follows the finger that grabbed and ends when that finger lifts: another finger neither steers it nor ends it. A
-project heading has one unless it is Earlier. A card has one
-when a drag can change something: a team member (it is placed in its team, leaves it, or moves to another agent),
-and an agent on its own when its gateway draws another top-level agent it could join, a folded project's waiting
-cards included. A lead, a plain session and a card on a paired gateway have none. A lift folds nothing and moves
-nothing: the list stays as it was under the finger, and both a card and a project land only at the drop.
-
-| Change | Motion | Reduced motion |
-|---|---|---|
 | Page push and pop (Gateways, editor, Gallery) | The platform's navigation transition, back gesture | Platform's |
 | List data changes (poll every 2 s busy, 5 s idle) | None: rows update in place, cells keep their key; a poll must never animate the list | Same |
 | Face | The core's motions per state (blink while idle, scan while working, ring for attention, Zz asleep), run as native keyframe animations at 30 fps; a quiet face (nothing for the reader) greys to 50% | Faces rest |
