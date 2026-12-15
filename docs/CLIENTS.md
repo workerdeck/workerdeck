@@ -1766,17 +1766,27 @@ far:
   about 10pt and the drag ends in `onTouchCancel`. The headless engine holds the list for any blocking responder, so
   only `Grip.test.tsx` (a claiming view around the grip must be refused) pins this; never move the claim outward.
   The list's container View only hears the raw touch events (`onTouchMove`, `onTouchEnd`, `onTouchCancel`), which
-  keep coming if the grip's cell is recycled. A lift measures first, so each gesture has an id and a measure that
+  keep coming if the grip's cell is recycled. The drag is one finger's: the grant keeps its touch id and
+  `gripTouches` (`Grip.tsx`) follows that id alone, so a second finger neither steers nor ends it; the grip hears
+  its own `onResponderEnd`/`Terminate` too, for an end the container never hears (the event went down another
+  finger's path), a new grab or the screen going cancels a drag left open, and an event that shows the finger gone
+  cancels it uncommitted. A lift measures first, so each gesture has an id and a measure that
   answers after a release is dropped. A lift folds nothing and moves nothing; both drags land at the drop.
   **Projects** (`ProjectMove.tsx`): the gaps are the measured tops of the mounted headings plus the list's end (the
   Earlier heading, or the footer `Tail` when there is none); the one nearest the finger draws the line, and the drop
   calls `Sessions.moveGroup` once (the core's `groupOrder`, saved with the view config). A heading without a frame
-  only gives no gap; a reading taken across a scroll or a recycled cell gives none at all. **Cards**
+  only gives no gap; a reading taken across a scroll, a recycled cell or an earlier grab gives none at all. Only
+  gaps on screen are offered (`nearestGap` in `ProjectGaps.ts`): the footer is always mounted, and with every
+  heading recycled it would win at any distance. The line is display only: the drop reads again (`settleGap`) and
+  lands at the gap nearest the finger then, or nowhere. **Cards**
   (`CardMove.tsx`): frames are measured, never assumed. `readFrames` (`CardFrames.ts`) measures every mounted cell
   and gives no reading when the list scrolled, a cell mounted, went or took another card while it measured, or when
   one cell has no frame (a card left out would read as a gap under the finger); only frames read since the last such
   shift are aimed with, and the scroll offset is only ever the one `onScroll` reports. The core draws the teams as
-  it did before the lift (`begin_drag` changes no row).
+  it did before the lift (`begin_drag` changes no row). A team draws its members that need a person first
+  (`vm::team_view`), so a place in the card's own team is moved to the nearest one the list can draw
+  (`showable_before`: among its own kind) and saved where that shows (`stored_place`), and the team's block is its
+  measured members when its lead is scrolled out of the mounted cells.
   `Sessions.cardDragMove(frames, y)`
   answers the target (`SessionList::drag_move`). Every drawn card gets a verdict from
   `vm::list_drag::team_drop_refusal`, so a card's middle is a join or a refusal and never a leave; a lead on another

@@ -396,6 +396,11 @@ fn to_target(target: &DragTarget) -> ListDragTarget {
     }
 }
 
+// The members a team draws first, whatever their stored order (`vm::team_view`).
+fn needs_a_person(row: &SessionRow) -> bool {
+    vm::list_state(row) == SessionState::Attention
+}
+
 fn verdict(dragged: &SessionRow, lead: &SessionRow) -> Joinable {
     drag::team_drop_refusal(dragged, lead).map_or(Joinable::Yes(true), Joinable::No)
 }
@@ -1054,25 +1059,35 @@ impl SessionList {
         let dragged = row_of(&key)?;
         let joinable =
             layout.iter().filter(|r| r.key != key).filter_map(|r| Some((r.key.clone(), verdict(dragged, row_of(&r.key)?)))).collect();
+        // The team's block is its lead and members as measured. A lead scrolled out of the mounted cards leaves the
+        // members that are: the team is still the dragged card's own, from its first measured member down.
         let team = drag_state.member_of.as_ref().and_then(|lead| {
-            let lead_row = layout.iter().find(|r| &r.key == lead)?;
             let lane = team_lane(lead);
+            let block = || layout.iter().filter(|r| &r.key == lead || r.lane == lane);
+            let top = block().map(|r| r.top).reduce(f64::min)?;
             let spacer = frames.iter().find(|f| f.key == "spacer");
-            let bottom = layout
-                .iter()
-                .filter(|r| r.lane == lane)
-                .map(|r| r.top + r.height)
-                .chain(spacer.filter(|f| f.top >= lead_row.top).map(|f| f.top + f.height))
-                .fold(lead_row.top + lead_row.height, f64::max);
-            Some(TeamBlock { lane, lead: lead.clone(), top: lead_row.top, bottom })
+            let bottom =
+                block().map(|r| r.top + r.height).chain(spacer.filter(|f| f.top >= top).map(|f| f.top + f.height)).fold(top, f64::max);
+            Some(TeamBlock { lane, lead: lead.clone(), top, bottom })
         });
+        let own_lane = drag_state.member_of.as_deref().map(team_lane);
         let current = drag_state
             .target
             .clone()
             .filter(|_| !afresh)
             .unwrap_or_else(|| DragTarget { slot: origin.clone(), ..DragTarget::default() });
         let ctx = SessionDragContext { dragged: key, origin: origin.clone(), joinable, team };
-        let target = drag::session_target(&layout, y, &current, &ctx);
+        let mut target = drag::session_target(&layout, y, &current, &ctx);
+        // A place in its own team is one the list will draw: the members that need a person come first.
+        if target.join.is_none() && target.leave != Some(true) && target.refusal.is_none() && Some(&target.slot.lane) == own_lane.as_ref() {
+            let first = |k: &str| row_of(k).is_some_and(needs_a_person);
+            let others: Vec<(String, bool)> = layout
+                .iter()
+                .filter(|r| r.lane == target.slot.lane && r.key != ctx.dragged)
+                .map(|r| (r.key.clone(), first(&r.key)))
+                .collect();
+            target.slot.before = drag::showable_before(&others, first(&ctx.dragged), target.slot.before.as_deref());
+        }
         let out = to_target(&target);
         if let Some(d) = state.drag.as_mut() {
             d.origin = Some(origin);
@@ -1098,11 +1113,15 @@ impl SessionList {
         let own = member_of.as_deref().and_then(row_of).filter(|lead| {
             lead.members.iter().flatten().any(|m| vm::session_key(&m.host_id, &m.info.id) == key)
         });
-        let team_move = |lead: &SessionRow, lead_agent_id: String, before: Option<&str>| -> ListDrop {
+        // `place`: the member the list showed the mover landing before, in its own team; a join lands last.
+        let team_move = |lead: &SessionRow, lead_agent_id: String, place: Option<Option<&str>>| -> ListDrop {
             let others: Vec<&SessionRow> =
                 lead.members.iter().flatten().filter(|m| vm::session_key(&m.host_id, &m.info.id) != key).collect();
-            let index =
-                before.and_then(|b| others.iter().position(|m| vm::session_key(&m.host_id, &m.info.id) == b)).unwrap_or(others.len());
+            let index = place.map_or(others.len(), |before| {
+                let kinds: Vec<(String, bool)> =
+                    others.iter().map(|m| (vm::session_key(&m.host_id, &m.info.id), needs_a_person(m))).collect();
+                drag::stored_place(&kinds, needs_a_person(dragged), before)
+            });
             let orders: Vec<Option<f64>> = others.iter().map(|m| m.info.agent.as_ref().and_then(|a| a.order).map(|o| o as f64)).collect();
             let place = drag::place_member(&orders, index);
             ListDrop::Team {
@@ -1136,7 +1155,7 @@ impl SessionList {
         if let (Some(lead), Some(held)) = (own, held)
             && target.slot.lane == team_lane(member_of.as_deref().unwrap_or_default())
         {
-            return team_move(lead, held, target.slot.before.as_deref());
+            return team_move(lead, held, Some(target.slot.before.as_deref()));
         }
         ListDrop::Nothing
     }

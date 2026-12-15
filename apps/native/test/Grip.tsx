@@ -1,27 +1,38 @@
 import { mount, signal, Text, View } from 'nsh'
 import { Window } from 'nsh/desktop'
-import { Grip } from '../src/pages/Grip'
+import { Grip, gripTouches } from '../src/pages/Grip'
 
-// A view around the grip that wants every moving touch, as a careless container would: the grip must already hold
-// the touch and refuse to hand it over.
+// The grip as the Agents list holds it: inside a view that hears its finger (`gripTouches`). That view also wants
+// every moving touch, as a careless container would, and a listening view sits outside it, where a second finger's
+// events never reach it.
 mount(() => {
   const grip = signal('not grabbed')
   const around = signal('not asked')
-  const moves = signal(0)
+  const at = signal('no moves')
+  const ends = signal<string[]>([])
+  const touches = gripTouches({
+    move: (y) => at.set(`finger at ${Math.round(y)}`),
+    done: (commit) => ends.set([...ends(), commit ? 'dropped' : 'cancelled']),
+  })
   return (
     <Window id="main">
-      <View
-        class="flex-1"
-        onMoveShouldSetResponderCapture={() => true}
-        onResponderGrant={() => (around.set('around took the touch'), true)}
-        onResponderReject={() => around.set('around was refused')}
-        onTouchMove={() => moves.set(moves() + 1)}
-      >
-        <Text>{grip()}</Text>
-        <Text>{around()}</Text>
-        <Text>{moves() > 0 ? 'around heard the moves' : 'no moves'}</Text>
-        <View class="h-16">
-          <Grip label="Move row" testID="grip" onGrab={() => grip.set('grabbed')} />
+      <View class="flex-1">
+        <View class="h-16" testID="outside" onTouchStart={() => {}} />
+        <View
+          class="flex-1"
+          onMoveShouldSetResponderCapture={() => true}
+          onResponderGrant={() => (around.set('around took the touch'), true)}
+          onResponderReject={() => around.set('around was refused')}
+          {...touches}
+        >
+          <Text>{grip()}</Text>
+          <Text>{around()}</Text>
+          <Text>{at()}</Text>
+          <Text>{ends().length > 0 ? ends().join(', ') : 'holding'}</Text>
+          <View class="h-16">
+            <Grip label="Move row" testID="grip" onGrab={() => grip.set('grabbed')} />
+          </View>
+          <View class="h-16" testID="row" onTouchStart={() => {}} />
         </View>
       </View>
     </Window>

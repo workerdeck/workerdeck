@@ -4,14 +4,15 @@ import { platform } from 'os'
 import { Sessions as Core, type SessionGroup } from 'wd-core'
 import { sessions } from '../store'
 import type { Cell } from './CardFrames'
+import { END, nearestGap, readEdges, settleGap, type Edge } from './ProjectGaps'
 
 // Moving a project: a heading grabbed by its grip lifts and follows the finger over the list as it is. Nothing folds
-// and nothing moves until the drop: the gap between two projects nearest the finger draws a line, and the drop puts
-// the project there (`Sessions.moveGroup`, the core's `groupOrder`). The gaps are the tops of the headings drawn now,
-// measured, and the list's end (`END`, its footer) when no Earlier heading closes the projects. A reading taken
-// before the list last moved (`shifts`) places nothing, and the edge creep waits for the next one.
+// and nothing moves until the drop: the gap between two projects nearest the finger draws a line (`ProjectGaps`),
+// among the gaps on screen. A reading taken before the list last moved (`shifts`) or for an earlier grab places
+// nothing, and the edge creep waits for the next one. The line is only what a move last read: the drop reads the
+// list once more and puts the project at the gap the finger is nearest then (`Sessions.moveGroup`, the core's
+// `groupOrder`), or nowhere.
 export const HEADING = 56
-export const END = ':end'
 const EDGE = 72
 const STEP = 12
 const SLOP = 4
@@ -20,7 +21,6 @@ const READS = 3
 // `before`: the heading the project lands above, null for after the last one, undefined for its own place or no gap
 // in reach.
 type Moving = { key: string; y: number; before?: string | null }
-type Edge = { key: string; top: number }
 
 export const moving = signal<Moving | null>(null)
 
@@ -36,6 +36,7 @@ let from = 0
 let moved = false
 let ticks = 0
 let surveying = false
+let settling = false
 let shifts = 0
 let read = -1
 
@@ -80,42 +81,13 @@ function tail(): string {
   return sessions().groups.find((g) => !g.reorderable)?.key ?? END
 }
 
-// The measured tops along the list's content. A cell without a frame only gives no gap; a list that moved while it
-// was measured, or a cell that shows another heading by then, gives no reading.
-async function reading(): Promise<Edge[] | null> {
-  const at = shifts
-  const shift = scroll.y - frame.top
-  const seen = await Promise.all(
-    [...cells].map(async (cell) => {
-      const key = cell.key()
-      const box = await cell
-        .ref()
-        ?.measure()
-        .catch(() => null)
-      return { cell, key, box }
-    }),
-  )
-  if (at !== shifts || seen.some((s) => s.cell.key() !== s.key)) {
-    return null
-  }
-  return seen.flatMap((s) => (s.box ? [{ key: s.key, top: s.box.pagePosition.y + shift }] : []))
+function reading() {
+  return readEdges(cells, () => shifts, () => scroll.y - frame.top)
 }
 
-function nearest(y: number, key: string): string | null | undefined {
-  const keys = movable()
-  const last = tail()
-  let best: { before: string | null; far: number } | undefined
-  for (const edge of edges) {
-    const before = keys.includes(edge.key) ? edge.key : edge.key === last ? null : undefined
-    const far = Math.abs(edge.top - y)
-    if (before !== undefined && (!best || far < best.far)) {
-      best = { before, far }
-    }
-  }
-  if (!best || best.before === key || best.before === (keys[keys.indexOf(key) + 1] ?? null)) {
-    return undefined
-  }
-  return best.before
+function nearest(found: Edge[], y: number, key: string) {
+  const top = scroll.y
+  return nearestGap(found, y - frame.top + top, { top, bottom: top + frame.height }, movable(), tail(), key)
 }
 
 function place() {
@@ -123,7 +95,7 @@ function place() {
   if (!held || !moved || read !== shifts) {
     return
   }
-  const before = nearest(held.y - frame.top + scroll.y, held.key)
+  const before = nearest(edges, held.y, held.key)
   if (before !== held.before) {
     moving.set({ ...held, before })
     if (phone && before !== undefined) {
@@ -137,17 +109,22 @@ async function survey() {
     return
   }
   surveying = true
+  const mine = grab
   try {
-    for (let tries = 0; moving() && read !== shifts && tries < READS; tries += 1) {
+    for (let tries = 0; moving() && mine === grab && read !== shifts && tries < READS; tries += 1) {
       const at = shifts
       const got = await reading()
-      if (got && moving()) {
+      if (got && moving() && mine === grab) {
         edges = got
         read = at
       }
     }
   } finally {
     surveying = false
+  }
+  const held = moving()
+  if (held && mine === grab && read !== shifts && held.before !== undefined) {
+    moving.set({ ...held, before: undefined })
   }
   place()
 }
@@ -177,7 +154,7 @@ function tick() {
 }
 
 export async function lift(group: SessionGroup, y: number, around: ViewRef | undefined, ref: () => ListRef | undefined) {
-  if (!group.reorderable || moving()) {
+  if (!group.reorderable || moving() || settling) {
     return
   }
   const mine = ++grab
@@ -221,9 +198,9 @@ export function track(y: number) {
   }
 }
 
-// Puts the heading down; with `commit` at the gap its line shows. The answer is the project that moved, for the
-// list to bring back into view.
-export function drop(commit: boolean): string | null {
+// Puts the heading down; with `commit` at the gap nearest the finger in a reading taken now. The answer is the
+// project that moved, for the list to bring back into view.
+export async function drop(commit: boolean): Promise<string | null> {
   grab += 1
   finger = null
   if (timer) {
@@ -235,18 +212,24 @@ export function drop(commit: boolean): string | null {
     return null
   }
   moving.set(null)
-  if (!commit || held.before === undefined) {
+  if (!commit || !moved) {
     return null
   }
-  const keys = movable()
-  const at = keys.indexOf(held.key)
-  const to = held.before === null ? keys.length : keys.indexOf(held.before)
-  const onto = to > at ? keys[to - 1] : keys[to]
-  if (at < 0 || to < 0 || !onto || onto === held.key) {
-    return null
+  settling = true
+  try {
+    const before = await settleGap(reading, READS, (found) => nearest(found, held.y, held.key))
+    const keys = movable()
+    const at = keys.indexOf(held.key)
+    const to = before === null ? keys.length : before === undefined ? -1 : keys.indexOf(before)
+    const onto = to > at ? keys[to - 1] : keys[to]
+    if (at < 0 || to < 0 || !onto || onto === held.key) {
+      return null
+    }
+    Core.moveGroup(held.key, onto)
+    return held.key
+  } finally {
+    settling = false
   }
-  Core.moveGroup(held.key, onto)
-  return held.key
 }
 
 // Whether the lifted project lands above this heading, or at the list's end (`END`).

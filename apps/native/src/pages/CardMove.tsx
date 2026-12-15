@@ -104,11 +104,12 @@ async function survey() {
     return
   }
   surveying = true
+  const mine = grab
   try {
-    while (lifted && read !== shifts) {
+    while (lifted && mine === grab && read !== shifts) {
       const at = shifts
       const got = await reading()
-      if (got && lifted) {
+      if (got && lifted && mine === grab) {
         frames = got
         read = at
       } else if (at === shifts) {

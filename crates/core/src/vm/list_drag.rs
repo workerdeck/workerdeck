@@ -225,6 +225,30 @@ pub fn session_target(rows: &[DragRow], y: f64, current: &DragTarget, ctx: &Sess
     slot_only(current.slot.clone())
 }
 
+// A team draws the members that need a person first, whatever their stored order, so a member only ever shows among
+// its own kind and a place among the others is one the list cannot draw. `others` is the team as drawn without the
+// mover, each with whether it is drawn first; the answer is the nearest place the list will show, as the member the
+// mover lands before.
+pub fn showable_before(others: &[(String, bool)], first: bool, before: Option<&str>) -> Option<String> {
+    let at = before.and_then(|b| others.iter().position(|(key, _)| key == b)).unwrap_or(others.len());
+    let split = others.iter().filter(|(_, first)| *first).count();
+    let at = if first { at.min(split) } else { at.max(split) };
+    others.get(at).map(|(key, _)| key.clone())
+}
+
+// Where that place is in the team's stored order (`others`, without the mover): before the member it names when
+// that one is of the mover's kind, else after the last of its kind.
+pub fn stored_place(others: &[(String, bool)], first: bool, before: Option<&str>) -> usize {
+    let named = |kind: Option<bool>| before.and_then(|b| others.iter().position(|(key, f)| key == b && kind.is_none_or(|k| *f == k)));
+    if let Some(at) = named(Some(first)) {
+        return at;
+    }
+    if !first {
+        return others.len();
+    }
+    others.iter().rposition(|(_, first)| *first).map_or_else(|| named(None).unwrap_or(others.len()), |last| last + 1)
+}
+
 // Why `dragged` may not join `lead`'s team: `teamDropRefusal`, but a lead on another gateway is always refused, since
 // the native clients send a move through the mover's own gateway and do not name a paired gateway's agent yet.
 pub fn team_drop_refusal(dragged: &SessionRow, lead: &SessionRow) -> Option<String> {

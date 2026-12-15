@@ -1,4 +1,4 @@
-import { colorScheme, computed, keyboardFrame, List, safeArea, signal, Text, View, type HeaderItem, type JSX, type ListRef, type ViewRef } from 'nsh'
+import { colorScheme, computed, effect, keyboardFrame, List, safeArea, signal, Text, View, type HeaderItem, type JSX, type ListRef, type ViewRef } from 'nsh'
 import { Button as BaseButton } from 'nsh/base'
 import { platform } from 'os'
 import { Faces, Sessions as Core, type SessionCard, type SessionGroup } from 'wd-core'
@@ -28,8 +28,9 @@ import { wash } from '../ui/motion'
 import { AgentMenu } from './AgentMenu'
 import { HeadingMenu } from './HeadingMenu'
 import { cardScrolled, carried, cell, grabCard, LiftedCard, line, release, trackCard } from './CardMove'
-import { Grip } from './Grip'
-import { drop, END, gap, HEADING, lands, lift, Lifted, Line, moving, scrolled, track } from './ProjectMove'
+import { Grip, gripTouches, letGo } from './Grip'
+import { END } from './ProjectGaps'
+import { drop, gap, HEADING, lands, lift, Lifted, Line, moving, scrolled, track } from './ProjectMove'
 
 type Edge = { first: boolean; last: boolean }
 type Item =
@@ -51,8 +52,7 @@ function cards(list: SessionCard[], peers: Map<string, number>): Item[] {
 // The Archived section at the end of the list: folded until pressed, for as long as the app runs.
 const archivedOpen = signal(false)
 
-// A folded project is its heading alone, and under it only the agents that still need a person. While a project
-// moves the core folds every project and hands over no cards. Archived projects follow under their own section,
+// A folded project is its heading alone, and under it only the agents that still need a person. Archived projects follow under their own section,
 // left out while anything is lifted; their cards have no grip.
 function items(): Item[] {
   const { groups, archived } = sessions()
@@ -610,8 +610,8 @@ export function Sessions() {
   const onLift: Lift = (group, y) => void (carried() === null && lift(group, y, around(), list))
   const onGrab: Grab = (card, y) => void (moving() === null && grabCard(card, y, around(), list))
   // The moved heading comes back into view once the list has its new order.
-  const land = (commit: boolean) => {
-    const key = drop(commit)
+  const land = async (commit: boolean) => {
+    const key = await drop(commit)
     if (key) {
       setTimeout(() => {
         const index = items().findIndex((item) => item.key === `h:${key}`)
@@ -621,6 +621,11 @@ export function Sessions() {
       }, 0)
     }
   }
+  const touches = gripTouches({
+    move: (y) => (track(y), trackCard(y)),
+    done: (commit) => (void land(commit), release(commit)),
+  })
+  effect(() => letGo)
   return (
     <Page
       title="Agents"
@@ -652,9 +657,7 @@ export function Sessions() {
           <View
             ref={around}
             class="flex-1"
-            onTouchMove={(e) => (track(e.pageY), trackCard(e.pageY))}
-            onTouchEnd={(e) => e.touches.length === 0 && (land(true), release(true))}
-            onTouchCancel={() => (land(false), release(false))}
+            {...touches}
           >
             <List
               ref={list}

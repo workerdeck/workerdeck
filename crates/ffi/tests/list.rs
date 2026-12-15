@@ -513,6 +513,64 @@ fn remote_cards_are_display_only_and_drop_when_the_report_clears() {
     assert_eq!(list.groups(0.0)[0].rows.len(), 1);
 }
 
+#[test]
+fn a_place_among_the_members_drawn_first_is_never_offered_to_one_that_is_not_and_the_drop_saves_what_the_line_showed() {
+    let list = SessionList::new(Some(r#"{"groupBy":"none"}"#.into()), None);
+    let agent = |id: &str, extra: &str| format!(r#","agent":{{"id":"{id}","name":"{id}"{extra}}}"#);
+    let member = |id: &str, order: u32| agent(id, &format!(r#","lead":"L","order":{order}"#));
+    let waits = |id: &str, extra: &str| session(id, "idle", &format!(r#","pendingPermissionCount":1{extra}"#));
+    let sessions = [
+        idle("lead", &agent("L", r#","leads":true"#)),
+        idle("a", &member("A", 0)),
+        waits("b", &member("B", 1)),
+        idle("c", &member("C", 2)),
+        waits("d", &member("D", 3)),
+    ];
+    list.set_host("h1".into(), "mac".into(), true, body(&sessions)).unwrap();
+    list.toggle_team("h1".into(), "lead".into());
+    let drawn: Vec<_> = list.groups(0.0).into_iter().flat_map(|g| g.rows).map(|r| r.session_id).collect();
+    assert_eq!(drawn, ["lead", "b", "d", "a", "c"], "the members that need a person draw first");
+    let frame = |key: &str, top: f64| DragFrame { key: format!("h1:{key}"), top, height: 40.0 };
+    let frames = || vec![frame("lead", 0.0), frame("b", 40.0), frame("d", 80.0), frame("a", 120.0), frame("c", 160.0)];
+    let moved = |drop: ListDrop| match drop {
+        ListDrop::Team { order, siblings, .. } => (order, siblings.into_iter().map(|s| (s.agent_id, s.order)).collect::<Vec<_>>()),
+        other => panic!("no team move: {other:?}"),
+    };
+
+    list.begin_drag("h1:c".into());
+    let top = list.drag_move(frames(), 45.0).unwrap();
+    assert_eq!(top.before.as_deref(), Some("h1:a"), "over the first of the waiting members, the line is the first place C can show");
+    assert_eq!(moved(list.end_drag(true)), (0.0, vec![("A".into(), 1.0), ("B".into(), 2.0)]), "C is stored first, so it draws above A");
+
+    list.begin_drag("h1:b".into());
+    let last = list.drag_move(frames(), 110.0).unwrap();
+    assert_eq!(last.before.as_deref(), Some("h1:a"), "below D is the last place B can show");
+    assert_eq!(moved(list.end_drag(true)), (3.0, vec![("C".into(), 1.0), ("D".into(), 2.0)]), "B is stored after D, the last of its kind");
+
+    list.begin_drag("h1:b".into());
+    let low = list.drag_move(frames(), 190.0).unwrap();
+    assert_eq!(low.before.as_deref(), Some("h1:a"), "the team's end is not a place B can show: the line stays under D");
+
+    list.begin_drag("h1:d".into());
+    let own = list.drag_move(frames(), 190.0).unwrap();
+    assert_eq!(own.before.as_deref(), Some("h1:a"));
+    assert!(matches!(list.end_drag(true), ListDrop::Nothing), "D already draws last of its kind: nothing to save");
+}
+
+#[test]
+fn a_team_whose_lead_is_not_measured_still_places_its_member_among_the_members_that_are() {
+    let (list, frame) = team_of_three();
+    list.toggle_team("h1".into(), "lead".into());
+    let window = || vec![frame("a", 40.0), frame("b", 80.0), frame("other", 140.0)];
+    list.begin_drag("h1:a".into());
+    let under = list.drag_move(window(), 110.0).unwrap();
+    assert_eq!((under.lane.as_str(), under.before.as_deref(), under.leave, under.refusal), ("team:h1:lead", None, false, None));
+    assert!(matches!(list.end_drag(true), ListDrop::Team { order: 1.0, .. }));
+    list.begin_drag("h1:a".into());
+    assert!(list.drag_move(window(), 130.0).unwrap().leave, "the gap under the last measured member leaves the team");
+    list.end_drag(false);
+}
+
 fn team_of_three() -> (std::sync::Arc<SessionList>, impl Fn(&str, f64) -> DragFrame) {
     let list = SessionList::new(Some(r#"{"groupBy":"none"}"#.into()), None);
     let agent = |id: &str, extra: &str| format!(r#","agent":{{"id":"{id}","name":"{id}"{extra}}}"#);
