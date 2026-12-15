@@ -32,7 +32,7 @@ import { scopeMatches } from '../lib/scope.ts'
 import { isUnknownOutcome, MeshUnreachableError, type MeshListRow, type MeshService } from '../mesh/service.ts'
 import { meshReaches, meshTargetReaches, type MeshReach, type MeshSender, type MeshTarget } from '../mesh/policy.ts'
 import type { LateBoundRefs } from '../options.ts'
-import type { MemberResetRequest } from './context-resets.ts'
+import type { KickoffHandOver, MemberResetRequest } from './context-resets.ts'
 import type { ProjectInfoService } from './project-info.ts'
 import type { SessionRegistry } from './registry.ts'
 
@@ -66,6 +66,7 @@ export type PeerServiceDeps = {
 const DEFAULT_PER_MINUTE = 10
 const WINDOW_MS = 60_000
 
+const MOVED_ON = 'the member moved on to a newer conversation'
 const NO_OPS: PeerOps = { list: false, send: false, peek: false, reset: false }
 const ALL_OPS: PeerOps = { list: true, send: true, peek: true, reset: true }
 const PROVIDER_REFUSED =
@@ -535,7 +536,7 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     }
     const name = me.agent?.name ?? me.title
     // The cut built a new runner, so both sides are read afresh. The hand-over skips the per-minute message limit.
-    const handOver = (settle: (delivered: boolean) => void): void => {
+    const handOver = ({ current, settle }: KickoffHandOver): void => {
       if (prompt === undefined) {
         return
       }
@@ -550,7 +551,9 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
             lost('its lead or the member has ended')
             return
           }
-          const result = await deliver(fresh, prompt, origin, undefined, (info) => opsBetween(lead, info).send)
+          const result = current()
+            ? await deliver(fresh, prompt, origin, undefined, (info) => current() && opsBetween(lead, info).send)
+            : { delivered: false as const, reason: MOVED_ON }
           if (result.delivered) {
             settle(true)
           } else {
@@ -730,7 +733,7 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     const refusal = async (): Promise<string | undefined> =>
       edge() ? (deps.refuse?.(target) ?? keptForHuman(current(), runner)) : 'its lead left the team'
     const qualified = `${asker}:${by.sessionId}`
-    const handOver = (settle: (delivered: boolean) => void): void => {
+    const handOver = ({ current, settle }: KickoffHandOver): void => {
       if (prompt === undefined) {
         return
       }
@@ -746,9 +749,10 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
       }
       void infoOf(target)
         .then(async (fresh) => {
-          const result =
-            fresh && edge()
-              ? await deliver(fresh, prompt, origin, undefined, () => edge())
+          const result = !current()
+            ? { delivered: false as const, reason: MOVED_ON }
+            : fresh && edge()
+              ? await deliver(fresh, prompt, origin, undefined, () => current() && edge())
               : { delivered: false as const, reason: 'its lead left the team' }
           if (result.delivered) {
             settle(true)

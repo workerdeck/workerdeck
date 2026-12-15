@@ -16,14 +16,17 @@ export type MemberResetRequest = {
   reason: string
   kickoff?: boolean
   guard?: () => Promise<string | undefined>
-  done?: (settle: (delivered: boolean) => void) => void
+  done?: (handOver: KickoffHandOver) => void
 }
+
+// `current`: the member is still in the conversation the cut opened, so the prompt may still be its kickoff.
+export type KickoffHandOver = { current: () => boolean; settle: (delivered: boolean) => void }
 
 type PendingReset = ContextResetRequest & {
   kind: ResetKind
   kickoff?: boolean
   guard?: () => Promise<string | undefined>
-  done?: (settle: (delivered: boolean) => void) => void
+  done?: (handOver: KickoffHandOver) => void
 }
 
 export type ContextResetServiceOptions = AgentContextResetOptions & {
@@ -40,6 +43,7 @@ export type ContextResetServiceOptions = AgentContextResetOptions & {
   ) => Promise<number | undefined>
   // A member's kickoff for conversation `n`: delivered, it is armed for good; lost, the next turn is no longer the reset's own.
   settleKickoff?: (sessionId: string, n: number, delivered: boolean) => Promise<void>
+  conversationOf?: (sessionId: string) => number | undefined
   onError?: (error: unknown, sessionId: string) => void
   resetTimeoutMs?: number
 }
@@ -174,7 +178,10 @@ export class ContextResetService implements ContextResetDirectory {
       }
       if (this.#options.cut) {
         const n = await this.#options.cut(runner.id, request.prompt, request.reason, request.kind, request.guard, request.kickoff)
-        request.done?.((delivered) => this.#settleKickoff(runner.id, n, delivered))
+        request.done?.({
+          current: () => n === undefined || this.#options.conversationOf?.(runner.id) === n,
+          settle: (delivered) => this.#settleKickoff(runner.id, n, delivered),
+        })
         return
       }
       if (!runner.clearContext) {
@@ -190,8 +197,12 @@ export class ContextResetService implements ContextResetDirectory {
       if (request.prompt) {
         runner.sendMessage(request.prompt)
       }
-      request.done?.(() => {})
+      request.done?.({ current: () => true, settle: () => {} })
     } catch (error) {
+      // A cut that committed but failed to start never hands over: its kickoff must not wait for the next turn.
+      if (request.kickoff) {
+        this.#settleKickoff(runner.id, this.#options.conversationOf?.(runner.id), false)
+      }
       this.#options.onError?.(error, runner.id)
     } finally {
       this.#running.delete(runner.id)

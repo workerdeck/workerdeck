@@ -5,6 +5,7 @@ import { ProjectInfoService } from '../src/services/project-info.ts'
 import { SessionRegistry } from '../src/services/registry.ts'
 import { createPeerService, mentionsFor, resolvePeerMentions } from '../src/services/peers.ts'
 import type { LateBoundRefs } from '../src/options.ts'
+import type { KickoffHandOver } from '../src/services/context-resets.ts'
 import { PeerRunner } from './peer-runner.ts'
 import { eventually } from './helpers.ts'
 
@@ -338,7 +339,7 @@ describe('peer service: reset', () => {
       reason: string
       kickoff?: boolean
       guard?: () => Promise<string | undefined>
-      done?: (settle: (delivered: boolean) => void) => void
+      done?: (handOver: KickoffHandOver) => void
     }> = []
     const service = createPeerService({
       refs: { registry },
@@ -369,7 +370,7 @@ describe('peer service: reset', () => {
     expect(await service.reset('lead', 'm1', { prompt: 'start on @NEXT.md' })).toEqual({ scheduled: true, sessionId: 'm1', name: 'Pip' })
     expect(requests).toMatchObject([{ sessionId: 'm1', reason: 'reset by its lead Atlas' }])
     expect(runners.m1!.sent).toEqual([])
-    requests[0]!.done!(() => {})
+    requests[0]!.done!({ current: () => true, settle: () => {} })
     await eventually(() => expect(runners.m1!.sent).toHaveLength(1))
     expect(runners.m1!.sent[0]).toMatchObject({
       text: 'start on @NEXT.md',
@@ -400,11 +401,11 @@ describe('peer service: reset', () => {
     const { service, requests, runners, errors } = resetRig({ perMinute: 1 })
     await service.send('lead', 'm1', 'one message uses the minute')
     await service.reset('lead', 'm1', { prompt: 'fresh start' })
-    requests[0]!.done!(() => {})
+    requests[0]!.done!({ current: () => true, settle: () => {} })
     await eventually(() => expect(runners.m1!.sent.map((sent) => sent.text)).toEqual(['one message uses the minute', 'fresh start']))
     await service.reset('lead', 'm2', { prompt: 'lost' })
     runners.m2!.status = 'closed'
-    requests[1]!.done!(() => {})
+    requests[1]!.done!({ current: () => true, settle: () => {} })
     await eventually(() => expect(errors).toEqual([expect.stringMatching(/reset of m2 was not delivered: session m2 is closed/)]))
   })
 
@@ -415,11 +416,16 @@ describe('peer service: reset', () => {
     expect(requests.map((request) => request.kickoff)).toEqual([true, false])
     runners.m1!.status = 'closed'
     const settled: boolean[] = []
-    requests[0]!.done!((delivered) => void settled.push(delivered))
+    requests[0]!.done!({ current: () => true, settle: (delivered) => void settled.push(delivered) })
     await eventually(() => expect(settled).toEqual([false]))
-    requests[1]!.done!((delivered) => void settled.push(delivered))
+    requests[1]!.done!({ current: () => true, settle: (delivered) => void settled.push(delivered) })
     await new Promise((resolve) => setTimeout(resolve, 10))
     expect(settled).toEqual([false])
+    runners.m1!.status = 'idle'
+    await service.reset('lead', 'm1', { prompt: 'stale' })
+    requests[2]!.done!({ current: () => false, settle: (delivered) => void settled.push(delivered) })
+    await eventually(() => expect(settled).toEqual([false, false]))
+    expect(runners.m1!.sent).toEqual([])
   })
 
   it("a paired lead's reset arms the kickoff the same way, keeps its peer origin, and disarms it when the hand-over fails", async () => {
@@ -428,13 +434,13 @@ describe('peer service: reset', () => {
     expect(await service.meshReset('gw', 'm1', by, 'go')).toMatchObject({ scheduled: true })
     expect(requests[0]).toMatchObject({ sessionId: 'm1', kickoff: true })
     const settled: boolean[] = []
-    requests[0]!.done!((delivered) => void settled.push(delivered))
+    requests[0]!.done!({ current: () => true, settle: (delivered) => void settled.push(delivered) })
     await eventually(() => expect(settled).toEqual([true]))
     expect(runners.m1!.sent[0]).toMatchObject({ text: 'go', options: { origin: { kind: 'peer', sessionId: 'gw:sL', name: 'Remote' } } })
 
     expect(await service.meshReset('gw', 'm1', by, 'again')).toMatchObject({ scheduled: true })
     runners.m1!.status = 'closed'
-    requests[1]!.done!((delivered) => void settled.push(delivered))
+    requests[1]!.done!({ current: () => true, settle: (delivered) => void settled.push(delivered) })
     await eventually(() => expect(settled).toEqual([true, false]))
   })
 

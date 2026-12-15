@@ -459,7 +459,7 @@ export class ConversationCuts {
     })
   }
 
-  // A kickoff for n that will never arrive: the next turn ends the fresh conversation, whoever starts it.
+  // A lead's kickoff for n that will never arrive: the next turn ends the fresh conversation, whoever starts it.
   dropKickoff(id: string, n: number): Promise<void> {
     return this.#onKickoff(id, n, (record) => withoutKickoff(record, n))
   }
@@ -473,7 +473,7 @@ export class ConversationCuts {
     const ctx = this.#ctx
     return ctx.locks.run([id], async () => {
       const fresh = (await ctx.records.get(id))?.fresh
-      if (fresh?.kickoff && fresh.n === n) {
+      if (fresh?.handOver && fresh.n === n) {
         await ctx.records.transactDurable(id, (current) => change(current!))
       }
     })

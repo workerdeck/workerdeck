@@ -1035,12 +1035,24 @@ describe('a fresh conversation', () => {
     await settled(server, id)
     await server.cuts.clearOnIdle(built[0]!, 'context_reset', 'first')
     await settled(server, id)
-    await server.cuts.clearOnIdle(built.at(-1)!, 'context_reset', 'second')
+    await server.cuts.clearOnIdle(built.at(-1)!, 'peer_reset', undefined, undefined, undefined, undefined, true)
     await settled(server, id)
+    expect((await server.records.get(id))?.fresh).toEqual({ n: 3, kickoff: true, handOver: true })
     await server.cuts.dropKickoff(id, 2)
-    expect((await server.records.get(id))?.fresh).toEqual({ n: 3, kickoff: true })
+    expect((await server.records.get(id))?.fresh).toEqual({ n: 3, kickoff: true, handOver: true })
     await server.cuts.dropKickoff(id, 3)
     expect((await server.records.get(id))?.fresh).toEqual({ n: 3 })
+  })
+
+  it("never drops a reset's own carried prompt as a lost hand-over", async () => {
+    const dir = await fixture.stateDir()
+    const { server, base, built } = await gateway(dir)
+    const id = await create(base)
+    await settled(server, id)
+    await server.cuts.clearOnIdle(built[0]!, 'context_reset', 'first')
+    await settled(server, id)
+    await server.cuts.dropKickoff(id, 2)
+    expect((await server.records.get(id))?.fresh).toEqual({ n: 2, kickoff: true })
   })
 
   it('counts an engine-started run inside a turn as a new turn', async () => {

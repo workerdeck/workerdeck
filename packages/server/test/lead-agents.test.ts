@@ -11,7 +11,7 @@ import {
   type WorkerServerOptions,
 } from '../src/index.ts'
 import { EngineRunner } from './engine-runner.ts'
-import { gatewayFixture, settled, until } from './helpers.ts'
+import { deferred, gatewayFixture, settled, until } from './helpers.ts'
 
 const PROFILES: ProfileInfo[] = [
   { name: 'claude-a', engine: 'claude', configDir: '/tmp' },
@@ -667,5 +667,52 @@ describe('lead-created agents', () => {
     expect(await freshOf(second.base, member)).toBe(true)
     await turn(second.server, woken, member)
     expect(await freshOf(second.base, member)).toBe(false)
+  })
+
+  it("a hand-over that arrives after the member moved on is lost: the old reset's prompt never reaches the newer conversation", async () => {
+    const { server, runner, base } = await gateway(await fixture.stateDir())
+    const lead = await agent(base, 'Nova')
+    const member = await agent(base, 'Mia', 'claude-a', lead)
+    await settled(server, lead)
+    await settled(server, member)
+    await turn(server, runner(member), member)
+
+    const parking = server.parking
+    const ensureLive = parking.ensureLive.bind(parking)
+    const held = deferred()
+    let holding = true
+    parking.ensureLive = async (id) => {
+      if (holding && id === member && server.records.conversationOf(member) === 2) {
+        holding = false
+        await held.promise
+      }
+      return ensureLive(id)
+    }
+    expect(await runner(lead).config.peers!.reset!(lead, member, { prompt: 'read your notes' })).toMatchObject({ scheduled: true })
+    await until(() => !holding, 'the hand-over held')
+    await settled(server, member)
+    expect((await call(base, `/sessions/${member}/conversations`, 'POST', { expectedGeneration: 2, prompt: 'own' })).status).toBe(200)
+    await settled(server, member)
+    held.resolve()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(runner(member).sent).toEqual(['own'])
+  })
+
+  it('a kickoff whose cut failed to start is not armed after a retry: the first ordinary turn ends the fresh conversation', async () => {
+    const { server, runner, base } = await gateway(await fixture.stateDir())
+    const lead = await agent(base, 'Nova')
+    const member = await agent(base, 'Mia', 'claude-a', lead)
+    await settled(server, lead)
+    await settled(server, member)
+    await turn(server, runner(member), member)
+    server.cuts.faults.add('start')
+    expect(await runner(lead).config.peers!.reset!(lead, member, { prompt: 'read your notes' })).toMatchObject({ scheduled: true })
+    await until(async () => (await server.records.get(member))?.startFailed?.n === 2, 'the failed start')
+    server.cuts.faults.clear()
+    expect((await call(base, `/sessions/${member}/conversations/retry`, 'POST', { expectedGeneration: 2 })).status).toBe(200)
+    await settled(server, member)
+    expect(runner(member).sent).not.toContain('read your notes')
+    await turn(server, runner(member), member)
+    expect(await freshOf(base, member)).toBe(false)
   })
 })

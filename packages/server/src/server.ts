@@ -232,6 +232,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
                 .clearOnIdle(runner, kind, prompt, outcome, reason, refuse, kickoff)
                 .then((result) => result && resolve(result.conversation), reject)
             }),
+          conversationOf: (sessionId) => records.conversationOf(sessionId),
           settleKickoff: (sessionId, n, delivered) => (delivered ? cuts.keepKickoff(sessionId, n) : cuts.dropKickoff(sessionId, n)),
           onError: (error) => diagnose(error, 'context-reset'),
         })
