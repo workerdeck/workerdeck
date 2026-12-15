@@ -508,17 +508,19 @@ async fn poll_hosts(keep: bool) {
             }
             continue;
         }
+        // Before each follow-up request as after it: an edit or a later read while one was out stops the rest.
+        let live = || still(&record) && newest(id, seq);
         if !poll().meta_read.borrow().contains(id)
+            && live()
             && let Ok(body) = call(&record, meta()).await
-            && still(&record)
-            && newest(id, seq)
+            && live()
             && list.set_meta(id.clone(), body)
         {
             poll().meta_read.borrow_mut().push(id.clone());
         }
-        let pairs = call(&record, mesh_pairs()).await.ok();
-        let rows = if pairs.is_some() { call(&record, mesh_rows()).await.ok() } else { None };
-        if still(&record) && newest(id, seq) {
+        let pairs = if live() { call(&record, mesh_pairs()).await.ok() } else { None };
+        let rows = if pairs.is_some() && live() { call(&record, mesh_rows()).await.ok() } else { None };
+        if live() {
             list.set_mesh(id.clone(), pairs, rows);
         }
     }

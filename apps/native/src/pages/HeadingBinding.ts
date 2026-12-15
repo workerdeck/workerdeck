@@ -19,12 +19,20 @@ export function itemId(live: Held | null): string {
 // How long a dismissed menu's binding waits for a late selection.
 export const LATE_MS = 1000
 
+// Runs `run` after `ms`; tests pass their own clock.
+export type Schedule = (run: () => void, ms: number) => void
+
 export class HeadingBinding {
+  #schedule: Schedule
   #openings = 0
   #open: { opening: number; held: Held } | null = null
   #late = new Map<number, Held>()
 
-  // A new opening on `live`: a menu still open is dismissed first.
+  constructor(schedule: Schedule = (run, ms) => void setTimeout(run, ms)) {
+    this.#schedule = schedule
+  }
+
+  // A new opening on `live`: a menu still open (its dismissal never told) is dismissed first, with the same wait.
   open(live: Held | null): number {
     this.close()
     this.#openings += 1
@@ -32,19 +40,14 @@ export class HeadingBinding {
     return this.#openings
   }
 
-  // Dismissed: answers the opening whose binding now waits for a late choice, to `expire` after `LATE_MS`.
-  close(): number | null {
+  // Dismissed: the binding waits `LATE_MS` for a late choice, then goes.
+  close() {
     const open = this.#open
     this.#open = null
-    if (!open) {
-      return null
+    if (open) {
+      this.#late.set(open.opening, open.held)
+      this.#schedule(() => this.#late.delete(open.opening), LATE_MS)
     }
-    this.#late.set(open.opening, open.held)
-    return open.opening
-  }
-
-  expire(opening: number) {
-    this.#late.delete(opening)
   }
 
   // The project to act on for a choice of the item `id` (`itemId`), once.

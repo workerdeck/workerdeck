@@ -2,7 +2,7 @@ import { signal, Text, type JSX } from 'nsh'
 import { AlertDialog, ContextMenu, MenuItem as BaseMenuItem, type MenuButtonItem } from 'nsh/base'
 import { Sessions as Core, type SessionGroup } from 'wd-core'
 import { backdrop, popup } from '../ui/surface'
-import { HeadingBinding, itemId, LATE_MS, type Held } from './HeadingBinding'
+import { HeadingBinding, itemId, type Held } from './HeadingBinding'
 
 async function run(held: Held) {
   try {
@@ -30,12 +30,7 @@ export function HeadingMenu(props: { group: SessionGroup; children: JSX.Element 
     const id = binding.openItem()
     drawn.set(id ? { id, label: label() } : null)
   }
-  const closed = () => {
-    const opening = binding.close()
-    if (opening !== null) {
-      setTimeout(() => binding.expire(opening), LATE_MS)
-    }
-  }
+  const closed = () => binding.close()
   const choose = (id: string | null) => {
     const target = id ? binding.take(id) : null
     if (target) {

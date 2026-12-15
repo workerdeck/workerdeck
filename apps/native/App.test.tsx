@@ -1199,3 +1199,44 @@ test("a poll that stalled on one gateway asks an edited one with its new key, an
   expect(app.shows('Stale-Agent')).toBe(false)
   expect(app.shows('Fresh-Agent')).toBe(true)
 })
+
+test('a gateway re-paired while its meta is out gets no more requests with the old key', async () => {
+  const keyA = 'cccccccccccccccccccccccc'
+  const keyB = 'dddddddddddddddddddddddd'
+  let metaOut = false
+  let edited = false
+  const oldKeyAfterEdit: string[] = []
+  const watch = (what: string, answer: StubResponse) => (request: StubRequest) => {
+    if (edited && request.headers['authorization'] === `Bearer ${keyA}`) {
+      oldKeyAfterEdit.push(what)
+    }
+    return answer
+  }
+  const app = await open('./App.tsx', {
+    network: {
+      'GET http://localhost:9999/v1/sessions': { body: { sessions: [lead] } },
+      'GET http://localhost:9999/v1/meta': { body: {} },
+      'GET http://localhost:9998/v1/sessions': watch('sessions', { body: { sessions: [] } }),
+      'GET http://localhost:9998/v1/meta': (request: StubRequest) => {
+        metaOut = true
+        return watch('meta', { body: {}, delay: 2000 })(request)
+      },
+      'GET http://localhost:9998/v1/mesh/pairs': watch('pairs', { body: { pairs: [] } }),
+      'GET http://localhost:9998/v1/mesh/rows': watch('rows', { body: { rows: [] } }),
+    },
+  })
+  await withGateway(app)
+  await app.press('id:more >> nth=1')
+  await app.press('Gateways')
+  await app.press('role:button[Add gateway] >> nth=1')
+  await app.type('label:Address', `http://localhost:9998/#pair=${keyA}`)
+  await app.type('label:Name', 'Two')
+  await app.press('role:button[Save]')
+  await app.waitUntil(() => metaOut, { timeout: 8000 })
+  edited = true
+  await app.press('role:button[Add gateway] >> nth=1')
+  await app.type('label:Address', `http://localhost:9998/#pair=${keyB}`)
+  await app.press('role:button[Save]')
+  await app.wait(2500)
+  expect(oldKeyAfterEdit).toEqual([])
+})

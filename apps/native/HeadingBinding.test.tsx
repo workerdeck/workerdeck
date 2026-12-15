@@ -12,5 +12,6 @@ test('a heading menu acts on the binding its item shows, once, a late choice too
     'never opened: nothing',
     'an item nothing bound: nothing, then /work/a archive',
     'drawn item: /work/a archive',
+    'its dismissal never told, then another opened and the wait ran out: nothing',
   ])
 })
