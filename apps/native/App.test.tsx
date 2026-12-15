@@ -738,6 +738,32 @@ test('a member dragged out of its team leaves it', async () => {
   expect(patches).toEqual([['B', { lead: null }]])
 })
 
+test("a team's rail runs from its lead through the members shown, keeps the lifted member's gap and lets go of a member that leaves", async () => {
+  const { app } = await team()
+  expect(app.shows('id:rail-WD-Lead')).toBe(false)
+  await app.press('label:Show the whole team')
+  await app.waitFor('Member-C')
+  for (const name of ['WD-Lead', 'Member-A', 'Member-B', 'Member-C']) {
+    expect(app.count(`id:rail-${name}`)).toBe(1)
+  }
+  expect(app.shows('id:rail-Solo')).toBe(false)
+  const rail = app.layout('id:rail-Member-C')!
+  const grip = app.layout('id:move-Member-C')!
+  expect([rail.x - grip.x, rail.width, rail.height]).toEqual([32, 16, grip.height])
+  await app.dragAndHold('id:move-Member-B', { x: 0, y: 0 })
+  await app.waitFor('id:card-lifted')
+  expect(app.count('id:rail-Member-B')).toBe(1)
+  await app.drop()
+  await app.wait(300)
+  const last = app.layout('id:move-Member-C')!
+  const held = app.layout('id:move-Member-B')!
+  await app.dragAndHold('id:move-Member-B', { x: 0, y: last.y + last.height + 60 - (held.y + held.height / 2) })
+  await app.waitFor('id:card-lifted-out')
+  await app.waitUntil(() => !app.shows('id:rail-Member-B'))
+  expect(app.shows('id:rail-Member-C')).toBe(true)
+  await app.drop()
+})
+
 test('an agent on its own dropped under another agent joins its team, at the end of a team that shows no member', async () => {
   const { app, patches } = await team()
   await carry(app, 'Solo', 'label:Show the whole team')

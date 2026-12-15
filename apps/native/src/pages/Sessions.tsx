@@ -31,7 +31,10 @@ import { cardCell, cardsScrolled, carried, grabCard, LiftedCard, release, trackC
 import { Grip, GripBar, gripTouches, letGo } from './Grip'
 import { aboveHeadings, arranged, dropProject, folded, heading, HEADING, liftProject, LiftedProject, moving, padding, projectsScrolled, trackProject } from './ProjectDrag'
 
-type Edge = { first: boolean; last: boolean }
+// A team's tree line: `stem` under a lead whose members follow, `through` beside a member with another under it,
+// `end` beside the last one.
+type Branch = 'stem' | 'through' | 'end' | null
+type Edge = { first: boolean; last: boolean; branch: Branch }
 type Item =
   | { kind: 'heading'; key: string; group: SessionGroup; spans: boolean }
   | { kind: 'archived'; key: string; section: ArchivedSection; open: boolean }
@@ -45,7 +48,9 @@ function cards(list: SessionCard[], peers: Map<string, number>): Item[] {
   return list.map((card, i): Item => {
     const free = card.actionable && !!card.agentId
     const grip = free && (card.depth > 0 || (!card.lead && (peers.get(card.hostId) ?? 0) > 1))
-    return { kind: 'card', key: card.key, card, grip, first: i === 0, last: i === list.length - 1 }
+    const under = (list[i + 1]?.depth ?? 0) > 0
+    const branch: Branch = card.depth > 0 ? (i === 0 ? null : under ? 'through' : 'end') : under ? 'stem' : null
+    return { kind: 'card', key: card.key, card, grip, first: i === 0, last: i === list.length - 1, branch }
   })
 }
 
@@ -213,9 +218,39 @@ function remoteLabel(card: SessionCard) {
   return card.remoteGateway ? `on ${card.remoteGateway}` : ''
 }
 
+// The elbow VS Code and the web draw (`TeamBlock`): a 2pt trunk under the lead face's leading third, from that face's
+// bottom edge to the last member's middle, and a stub from it to each member's face.
+function Rail(props: { branch: Branch; testID: string }) {
+  const line = (on: boolean) => `flex-1 ${on ? 'bg-border-strong' : ''}`
+  return (
+    <View class="absolute inset-y-0 start-8 w-4" style={{ pointerEvents: 'none' }} testID={props.testID}>
+      <View class="absolute inset-y-0 start-0 w-0.5">
+        <View class={line(props.branch !== 'stem')} />
+        <View class={`flex-1 ${props.branch === 'stem' ? 'pt-5' : ''}`}>
+          <View class={line(props.branch !== 'end')} />
+        </View>
+      </View>
+      <If when={props.branch !== 'stem'}>
+        <View class="absolute inset-0 justify-center">
+          <View class="h-0.5 bg-border-strong" />
+        </View>
+      </If>
+    </View>
+  )
+}
+
 // `lifted`: the card drawn over the list at the finger, with `note` in place of its detail; the one in the list is
-// then its gap.
-function Card(props: { card: SessionCard; first: boolean; last: boolean; grip: boolean; onGrab: Grab; lifted?: boolean; note?: string | null }) {
+// then its gap, which keeps its place on the team's rail.
+function Card(props: {
+  card: SessionCard
+  first: boolean
+  last: boolean
+  grip: boolean
+  onGrab: Grab
+  branch?: Branch
+  lifted?: boolean
+  note?: string | null
+}) {
   const member = () => props.card.depth > 0
   const around = signal<ViewRef>()
   if (!props.lifted) {
@@ -235,99 +270,102 @@ function Card(props: { card: SessionCard; first: boolean; last: boolean; grip: b
       .filter(Boolean)
       .join(', ')
   return (
-    <View ref={around} class={`px-2 ${gap() ? 'opacity-0' : ''}`}>
-      <Actions card={props.card} plain={props.lifted}>
-        <BaseButton
-          onPress={() => open(props.card)}
-          disabled={!props.card.actionable}
-          accessibilityLabel={label()}
-          testID={`card-${props.card.key}`}
-          class={`flex-row items-center gap-3 bg-card pe-4 active:bg-row-hover ${wash} ${props.first ? 'rounded-t-2xl' : ''} ${
-            props.last ? 'rounded-b-2xl' : ''
-          } ${member() ? 'min-h-[52px] ps-10' : 'min-h-16 ps-3.5'} ${props.card.needsYou ? 'bg-warning-bg' : ''} ${props.lifted ? 'shadow-lg' : ''}`}
-        >
-          <View class={`items-center justify-center ${member() ? 'size-7' : 'size-10'}`}>
-            <If
-              when={props.card.face}
-              else={<View class="size-2.5 rounded-full bg-fg-4" />}
-            >
-              {(face) => <Face face={face()} size={member() ? 28 : 40} context={!member()} quiet={quiet(props.card)} />}
-            </If>
-          </View>
-          <View class={`min-w-0 flex-1 gap-0.5 py-2.5 ${props.card.asleep || props.card.remoteStatus ? 'opacity-60' : ''}`}>
-            <View class="flex-row items-center gap-2">
-              <Text
-                class={`line-clamp-1 shrink font-semibold ${member() ? 'text-[15px]' : 'text-base'} ${
-                  props.card.agent ? 'text-fg-name' : 'text-foreground'
-                }`}
+    <View ref={around} class="px-2">
+      <View class={`-mx-2 px-2 ${gap() ? 'opacity-0' : ''}`}>
+        <Actions card={props.card} plain={props.lifted}>
+          <BaseButton
+            onPress={() => open(props.card)}
+            disabled={!props.card.actionable}
+            accessibilityLabel={label()}
+            testID={`card-${props.card.key}`}
+            class={`flex-row items-center gap-3 bg-card pe-4 active:bg-row-hover ${wash} ${props.first ? 'rounded-t-2xl' : ''} ${
+              props.last ? 'rounded-b-2xl' : ''
+            } ${member() ? 'min-h-[52px] ps-10' : 'min-h-16 ps-3.5'} ${props.card.needsYou ? 'bg-warning-bg' : ''} ${props.lifted ? 'shadow-lg' : ''}`}
+          >
+            <View class={`items-center justify-center ${member() ? 'size-7' : 'size-10'}`}>
+              <If
+                when={props.card.face}
+                else={<View class="size-2.5 rounded-full bg-fg-4" />}
               >
-                {props.card.title}
-              </Text>
-              <If when={props.card.modelLetter}>
-                {(letter) => (
-                  <ModelBadge
-                    mark={props.card.mark}
-                    letter={letter()}
-                    version={props.card.modelVersion}
-                    label={props.card.modelLabel}
-                    tinted={props.card.markTinted}
-                  />
-                )}
+                {(face) => <Face face={face()} size={member() ? 28 : 40} context={!member()} quiet={quiet(props.card)} />}
               </If>
-              <Chips card={props.card} />
-              <If when={!props.card.remoteStatus}>
-                <ViewerFaces viewers={props.card.viewers} more={props.card.viewersMore} hostId={props.card.hostId} />
-              </If>
-              <If when={props.card.pinned}>
-                <Icon name="pin" size="sm" tone="fg-4" />
-              </If>
-              <View class="flex-1" />
-              <Trailing card={props.card} />
             </View>
-            <If
-              when={props.card.lead && props.card.tray.length > 0}
-              else={
-                <If when={props.note} else={<Detail card={props.card} />}>
-                  {(note) => (
-                    <Text class="line-clamp-1 text-sm text-warning" testID="card-lifted-note">
-                      {note()}
-                    </Text>
+            <View class={`min-w-0 flex-1 gap-0.5 py-2.5 ${props.card.asleep || props.card.remoteStatus ? 'opacity-60' : ''}`}>
+              <View class="flex-row items-center gap-2">
+                <Text
+                  class={`line-clamp-1 shrink font-semibold ${member() ? 'text-[15px]' : 'text-base'} ${
+                    props.card.agent ? 'text-fg-name' : 'text-foreground'
+                  }`}
+                >
+                  {props.card.title}
+                </Text>
+                <If when={props.card.modelLetter}>
+                  {(letter) => (
+                    <ModelBadge
+                      mark={props.card.mark}
+                      letter={letter()}
+                      version={props.card.modelVersion}
+                      label={props.card.modelLabel}
+                      tinted={props.card.markTinted}
+                    />
                   )}
                 </If>
-              }
-            >
-              <View class="flex-row items-center gap-2">
-                <Tray card={props.card} />
-                <Text class="line-clamp-1 flex-1 text-sm text-fg-3">{props.card.teamSummary ?? ''}</Text>
+                <Chips card={props.card} />
+                <If when={!props.card.remoteStatus}>
+                  <ViewerFaces viewers={props.card.viewers} more={props.card.viewersMore} hostId={props.card.hostId} />
+                </If>
+                <If when={props.card.pinned}>
+                  <Icon name="pin" size="sm" tone="fg-4" />
+                </If>
+                <View class="flex-1" />
+                <Trailing card={props.card} />
               </View>
+              <If
+                when={props.card.lead && props.card.tray.length > 0}
+                else={
+                  <If when={props.note} else={<Detail card={props.card} />}>
+                    {(note) => (
+                      <Text class="line-clamp-1 text-sm text-warning" testID="card-lifted-note">
+                        {note()}
+                      </Text>
+                    )}
+                  </If>
+                }
+              >
+                <View class="flex-row items-center gap-2">
+                  <Tray card={props.card} />
+                  <Text class="line-clamp-1 flex-1 text-sm text-fg-3">{props.card.teamSummary ?? ''}</Text>
+                </View>
+              </If>
+            </View>
+            <If when={props.card.lead && props.card.members > 0}>
+              <BaseButton
+                onPress={() => Core.toggleTeam(props.card.hostId, props.card.sessionId)}
+                accessibilityLabel={props.card.teamExpanded ? 'Show only active team members' : 'Show the whole team'}
+                hitSlop={8}
+                class="size-7 items-center justify-center"
+              >
+                <Icon name={props.card.teamExpanded ? 'chevron-down' : 'chevron-right'} size="sm" tone="fg-4" />
+              </BaseButton>
             </If>
+          </BaseButton>
+        </Actions>
+        <If when={!props.last}>
+          <View class={`h-px bg-card ${member() ? 'ps-[86px]' : 'ps-[68px]'}`}>
+            <View class="h-px bg-border" />
           </View>
-          <If when={props.card.lead && props.card.members > 0}>
-            <BaseButton
-              onPress={() => Core.toggleTeam(props.card.hostId, props.card.sessionId)}
-              accessibilityLabel={props.card.teamExpanded ? 'Show only active team members' : 'Show the whole team'}
-              hitSlop={8}
-              class="size-7 items-center justify-center"
-            >
-              <Icon name={props.card.teamExpanded ? 'chevron-down' : 'chevron-right'} size="sm" tone="fg-4" />
-            </BaseButton>
-          </If>
-        </BaseButton>
-      </Actions>
-      <If when={!props.last}>
-        <View class={`h-px bg-card ${member() ? 'ps-[86px]' : 'ps-[68px]'}`}>
-          <View class="h-px bg-border" />
-        </View>
-      </If>
-      <If when={props.grip && !props.lifted}>
-        <Grip label={`Move ${props.card.title}`} testID={`move-${props.card.title}`} onGrab={(y) => props.onGrab(props.card, y)} />
-      </If>
-      <If when={props.lifted}>
-        <View class="absolute inset-x-2 inset-y-0 rounded-2xl border border-border-strong" style={{ pointerEvents: 'none' }} />
-        <View class="absolute inset-y-0 start-0 w-5 items-center justify-center">
-          <GripBar />
-        </View>
-      </If>
+        </If>
+        <If when={props.grip && !props.lifted}>
+          <Grip label={`Move ${props.card.title}`} testID={`move-${props.card.title}`} onGrab={(y) => props.onGrab(props.card, y)} />
+        </If>
+        <If when={props.lifted}>
+          <View class="absolute inset-x-2 inset-y-0 rounded-2xl border border-border-strong" style={{ pointerEvents: 'none' }} />
+          <View class="absolute inset-y-0 start-0 w-5 items-center justify-center">
+            <GripBar />
+          </View>
+        </If>
+      </View>
+      <If when={props.lifted ? null : props.branch}>{(branch) => <Rail branch={branch()} testID={`rail-${props.card.title}`} />}</If>
     </View>
   )
 }
@@ -487,7 +525,7 @@ function Row(props: { item: () => Item; onLift: Lift; onGrab: Grab }) {
             </If>
           }
         >
-          {(c) => <Card card={c().card} first={c().first} last={c().last} grip={c().grip} onGrab={props.onGrab} />}
+          {(c) => <Card card={c().card} first={c().first} last={c().last} grip={c().grip} branch={c().branch} onGrab={props.onGrab} />}
         </If>
       }
     >
