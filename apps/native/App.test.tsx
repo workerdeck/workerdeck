@@ -770,6 +770,33 @@ test("a team's rail runs from its lead through the members shown, keeps the lift
   await app.drop()
 })
 
+test('a card lifted in a list scrolled to its end keeps every row still: the Archived section leaves its room behind', async () => {
+  const crew = Array.from({ length: 10 }, (_, n) => ({ ...lead, id: `c${n}`, agent: { id: `C${n}`, name: `Crew-${n}` } }))
+  const old = { ...lead, id: 'z1', cwd: '/work/old', projectArchived: true, pendingPermissionCount: 1, agent: { id: 'Z', name: 'Old-Hand' } }
+  const { app, patches } = await team([...crew, old])
+  await app.waitFor('id:archived-section')
+  await app.scroll('id:sessions', 5000)
+  await app.wait(200)
+  const list = app.layout('id:sessions')!
+  const seen = () =>
+    crew
+      .map((c) => [c.agent.name, app.layout(`id:move-${c.agent.name}`)?.y ?? Infinity] as const)
+      .filter(([, y]) => y > list.y && y < list.y + list.height - 64)
+      .sort((a, b) => a[1] - b[1])
+  const before = seen()
+  expect(before.length).toBeGreaterThan(1)
+  expect(app.shows('Old-Hand')).toBe(true)
+  await app.dragAndHold(`id:move-${before.at(-1)![0]}`, { x: 0, y: 0 })
+  await app.waitFor('id:card-lifted')
+  await app.wait(300)
+  expect(app.shows('id:archived-section')).toBe(false)
+  expect(seen()).toEqual(before)
+  await app.drop()
+  await app.waitFor('id:archived-section')
+  expect(seen()).toEqual(before)
+  expect(patches).toEqual([])
+})
+
 test('an agent on its own dropped under another agent joins its team, at the end of a team that shows no member', async () => {
   const { app, patches } = await team()
   await carry(app, 'Solo', 'label:Show the whole team')

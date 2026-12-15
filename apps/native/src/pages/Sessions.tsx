@@ -63,9 +63,19 @@ function spansGateways() {
   return new Set([...groups, ...archived].map((g) => g.hostId)).size > 1
 }
 
+// The room rows take in the list, for the pad a lifted card leaves where it hides some: each row's height as it was
+// last laid out (`Row`), and for one never drawn what `Card` and the headings make of it at the default type size.
+const laid = new Map<string, number>()
+
+function tall(rows: Item[]) {
+  const drawn = (item: Item) => (item.kind === 'pad' ? item.height : item.kind === 'card' ? (item.card.depth > 0 ? 52 : 64) + (item.last ? 0 : 1) : HEADING)
+  return rows.reduce((sum, item) => sum + (laid.get(item.key) ?? drawn(item)), 0)
+}
+
 // A folded project is its heading alone, and under it only the agents that still need a person. Archived projects follow under their own section,
 // left out while anything is lifted; their cards have no grip. A lifted project folds every project to its heading
-// and takes the place it would land in; a lifted card shows in the gap of its stop.
+// and takes the place it would land in; a lifted card shows in the gap of its stop, and the Archived section's room
+// stays open under it, so a list scrolled to its end keeps still.
 function items(): Item[] {
   const { archived } = sessions()
   const groups = arranged(sessions().groups)
@@ -87,17 +97,17 @@ function items(): Item[] {
   if (pad) {
     return [{ kind: 'pad', key: 'pad:above', height: pad.above }, ...active, { kind: 'pad', key: 'pad:below', height: pad.below }]
   }
-  if (archived.length === 0 || carried() !== null) {
+  if (archived.length === 0) {
     return active
   }
   // Closed, the section reads as a folded project does: what its agents do, and the ones that need a person.
   const open = archivedOpen()
   const section = sessions().archivedSection
-  return [
-    ...active,
+  const rest: Item[] = [
     { kind: 'archived', key: 'archived', section, open },
     ...(open ? archived.flatMap((group) => drawn(group, false)) : gripless(section.waiting)),
   ]
+  return carried() === null ? [...active, ...rest] : [...active, { kind: 'pad', key: 'pad:archived', height: tall(rest) }]
 }
 
 function open(card: SessionCard) {
@@ -508,24 +518,38 @@ function Row(props: { item: () => Item; onLift: Lift; onGrab: Grab }) {
     const it = props.item()
     return it.kind === 'pad' ? it : null
   }
+  let height = 0
+  effect(() => {
+    const key = props.item().key
+    if (height > 0) {
+      laid.set(key, height)
+    }
+  })
   return (
-    <If
-      when={heading()}
-      else={
-        <If
-          when={card()}
-          else={
-            <If when={section()} else={<If when={pad()}>{(p) => <View style={{ height: p().height }} />}</If>}>
-              {(a) => <ArchivedHeading section={a().section} open={a().open} />}
-            </If>
-          }
-        >
-          {(c) => <Card card={c().card} first={c().first} last={c().last} grip={c().grip} branch={c().branch} onGrab={props.onGrab} />}
-        </If>
-      }
+    <View
+      onLayout={(e) => {
+        height = e.bounds.size.height
+        laid.set(props.item().key, height)
+      }}
     >
-      {(h) => <Heading group={h().group} spans={h().spans} onLift={props.onLift} />}
-    </If>
+      <If
+        when={heading()}
+        else={
+          <If
+            when={card()}
+            else={
+              <If when={section()} else={<If when={pad()}>{(p) => <View style={{ height: p().height }} />}</If>}>
+                {(a) => <ArchivedHeading section={a().section} open={a().open} />}
+              </If>
+            }
+          >
+            {(c) => <Card card={c().card} first={c().first} last={c().last} grip={c().grip} branch={c().branch} onGrab={props.onGrab} />}
+          </If>
+        }
+      >
+        {(h) => <Heading group={h().group} spans={h().spans} onLift={props.onLift} />}
+      </If>
+    </View>
   )
 }
 
