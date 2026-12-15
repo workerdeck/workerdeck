@@ -311,6 +311,7 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
       lastSeq: log.seq,
       activityCount: log.activityCount + (this.config.counterBase?.activity ?? 0),
       proseCount: log.proseCount + (this.config.counterBase?.prose ?? 0),
+      proseBase: this.config.counterBase?.prose,
       contextUsage: log.contextUsage,
       checklist: log.checklist,
       pendingPermissionCount: this.core.pendingCount,

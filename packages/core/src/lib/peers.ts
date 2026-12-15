@@ -485,6 +485,7 @@ export function peerSummary(info: SessionInfo): PeerSessionSummary {
     contextUsage: info.contextUsage,
     lastActivityAt: info.lastActivityAt,
     pendingPermissionCount: info.pendingPermissionCount,
+    ...(info.fresh ? { fresh: true as const } : {}),
     ...teamFields(info),
   }
 }

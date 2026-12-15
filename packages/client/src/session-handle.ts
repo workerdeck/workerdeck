@@ -399,7 +399,12 @@ export class SessionHandle {
         this.#events.emit('protocolError', frame.message)
       }
     }
-    ws.onclose = () => {
+    let ended = false
+    const end = (): void => {
+      if (ended) {
+        return
+      }
+      ended = true
       this.#canReact = false
       this.#reactions = undefined
       this.#presenceKey = undefined
@@ -414,6 +419,12 @@ export class SessionHandle {
       this.#events.emit('reconnectAttempt', this.#retries)
       this.#connectTimer = setTimeout(() => this.#connect(), delay)
     }
-    ws.onerror = () => {}
+    ws.onclose = end
+    // Node 22's WebSocket fires only error, never close, when the handshake fails.
+    ws.onerror = () => {
+      if (!opened) {
+        end()
+      }
+    }
   }
 }

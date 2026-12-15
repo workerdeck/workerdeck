@@ -82,14 +82,18 @@ export class EngineRunner implements Runner {
   }
 
   // The core runner's rule: the log's own counts on top of the base the gateway built this conversation with.
-  #counts(): Pick<SessionInfo, 'activityCount' | 'proseCount'> {
+  #counts(): Pick<SessionInfo, 'activityCount' | 'proseCount' | 'proseBase'> {
     const base = this.config.counterBase
     const activity = this.#events.reduce((sum, event) => sum + transcriptActivity(event), 0)
     const prose = this.#events.reduce((sum, event) => sum + transcriptProse(event), 0)
     if (base === undefined && activity === 0 && prose === 0) {
       return {}
     }
-    return { activityCount: activity + (base?.activity ?? 0), proseCount: prose + (base?.prose ?? 0) }
+    return {
+      activityCount: activity + (base?.activity ?? 0),
+      proseCount: prose + (base?.prose ?? 0),
+      ...(base ? { proseBase: base.prose } : {}),
+    }
   }
 
   say(text: string): void {

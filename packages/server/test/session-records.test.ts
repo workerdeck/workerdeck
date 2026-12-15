@@ -126,6 +126,42 @@ describe('SessionRecords', () => {
   })
 })
 
+describe('a durable transaction', () => {
+  it('reads back what it wrote before a transaction queued during its save can run', async () => {
+    const inner = new MemorySessionRecordStore()
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    let hold = false
+    const store: SessionRecordStore = {
+      save: async (record) => {
+        if (hold) {
+          hold = false
+          await held
+        }
+        await inner.save(record)
+      },
+      get: (id) => inner.get(id),
+      list: () => inner.list(),
+      delete: (id) => inner.delete(id),
+    }
+    const records = new SessionRecords(store)
+    await records.transact('a', () => ({ id: 'a', conversation: 1, conversations: [], createdAt: 0, fresh: { n: 1 } }))
+
+    hold = true
+    const durable = records.transactDurable('a', (current) => ({ ...current!, scope: { tenant: 't' } }))
+    await eventually(() => expect(hold).toBe(false))
+    const queued = records.transact('a', (current) => {
+      const { fresh: _ran, ...rest } = current!
+      return rest
+    })
+    release()
+
+    await expect(durable).resolves.toMatchObject({ fresh: { n: 1 } })
+    await queued
+    expect(await records.get('a')).not.toHaveProperty('fresh')
+  })
+})
+
 describe('the conversation cache', () => {
   it('never lets a slow list that read n undo a commit of n+1 that landed meanwhile', async () => {
     const inner = new MemorySessionRecordStore()

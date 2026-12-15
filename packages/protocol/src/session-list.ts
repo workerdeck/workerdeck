@@ -218,6 +218,7 @@ export function meshSessionRows(mesh: readonly MeshRow[], host: MeshHost, held: 
       ...(session.title !== undefined ? { title: session.title } : {}),
       ...(session.lastActivityAt !== undefined ? { lastActivityAt: at } : {}),
       ...(session.contextUsage !== undefined ? { contextUsage: session.contextUsage } : {}),
+      ...(row.online && session.fresh ? { fresh: true as const } : {}),
       ...(session.project !== undefined ? { project: { name: session.project, root: session.projectRoot ?? session.cwd } } : {}),
     }
     return [

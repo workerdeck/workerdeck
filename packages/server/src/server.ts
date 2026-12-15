@@ -53,6 +53,7 @@ import { createHostFileRoots } from './services/host-files.ts'
 import { SessionNotifier } from './services/notifications.ts'
 import { SessionParkManager } from './services/parking.ts'
 import { ProducedFileStore } from './services/produced-files.ts'
+import { FreshTurns } from './services/fresh-turns.ts'
 import { ProfileService, isEffortMap } from './services/profiles.ts'
 import { AccountService } from './services/accounts.ts'
 import { ProfileModels } from './services/profile-models.ts'
@@ -172,11 +173,19 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     const name = id === undefined ? undefined : models.find((m) => m.value !== 'default' && modelMatches(m, id))?.displayName
     return name === undefined || name === info.modelName ? info : { ...info, modelName: name }
   }
+  const withFresh = (info: SessionInfo): SessionInfo => {
+    const fresh = records.freshOf(info.id)
+    if (fresh === (info.fresh === true)) {
+      return info
+    }
+    const { fresh: _stale, ...rest } = info
+    return fresh ? { ...rest, fresh: true } : rest
+  }
   const projectArchive = new ProjectRoots(options.projectArchiveStore)
   const projectRegistry = new ProjectRoots(options.projectStore)
   const projects = new ProjectInfoService({
     decorate: (info) => {
-      const named = withModelName(withConversation(info))
+      const named = withFresh(withModelName(withConversation(info)))
       const decorated = agents.decorate(shells ? shells.decorate(named) : named)
       return projectArchive.has(projectRoot(decorated.project?.root ?? decorated.cwd)) ? { ...decorated, projectArchived: true } : decorated
     },
@@ -188,6 +197,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     onError: options.notifications?.onError ?? ((error, context) => diagnose(error, `notification-${context.op}`)),
   })
   const producedFiles = new ProducedFileStore()
+  const freshTurns = new FreshTurns(records, (error) => diagnose(error, 'fresh-turns'))
   const engineSleep = new EngineSleepTimers({
     afterMs: options.engineSleepAfterMs ?? 0,
     afterMsFor: (sessionId) => agents.sleepAfterFor(sessionId),
@@ -258,6 +268,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
         reactions.watch(runner),
         notifier.watch(runner),
         producedFiles.watch(runner),
+        freshTurns.watch(runner),
         profileUsage.watch(runner),
         profileModels.watch(runner),
         spendLedger.watch(runner),

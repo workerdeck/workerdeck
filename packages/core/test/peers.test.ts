@@ -14,6 +14,7 @@ import {
   runPeerTool,
   type PeerDirectory,
 } from '../src/index.ts'
+import { peerSummary } from '../src/lib/peers.ts'
 
 function directory(overrides: Partial<PeerDirectory> = {}): PeerDirectory & { calls: unknown[][] } {
   const calls: unknown[][] = []
@@ -310,5 +311,14 @@ describe('peerDirectoryHandle', () => {
     await handle.list('a')
     expect(first.calls).toHaveLength(1)
     expect(second.calls).toHaveLength(1)
+  })
+})
+
+describe('peerSummary', () => {
+  const base = { id: 'm', status: 'idle' as const, cwd: '/m', createdAt: 0, lastSeq: 0, pendingPermissionCount: 0 }
+
+  it('carries a fresh conversation, and says nothing for one that has run', () => {
+    expect(peerSummary({ ...base, fresh: true }).fresh).toBe(true)
+    expect('fresh' in peerSummary(base)).toBe(false)
   })
 })

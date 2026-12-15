@@ -787,6 +787,12 @@ describe('rows from paired gateways', () => {
     expect(listState(made!)).toBe('idle')
   })
 
+  it('draws an online member fresh as its gateway reports it, and an offline one never', () => {
+    const fresh = { ...vera, session: { ...vera.session, fresh: true as const } }
+    expect(meshSessionRows([fresh], HOST)[0]!.info.fresh).toBe(true)
+    expect(meshSessionRows([{ ...fresh, online: false }], HOST)[0]!.info.fresh).toBeUndefined()
+  })
+
   it('drops a member on record once the same agent answers for itself', () => {
     const stored = mesh('a-vera', { id: 'desk:a-vera', name: 'Vera', lead: 'a-atlas' }, { online: false })
     expect(meshSessionRows([vera, stored], HOST).map((r) => r.info.id)).toEqual(['desk:s-vera'])

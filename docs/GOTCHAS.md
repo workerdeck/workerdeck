@@ -1798,6 +1798,15 @@ code map in `docs/PACKAGES.md` server.
   the dormant rebuild re-applies it after the host's hook. Without it a read mark of n (keyed by the
   stable id, max-merged) swallows n+1's first messages. `numTurns` stays per conversation because
   `newConversationGate` reads 0 as an empty conversation.
+- **`proseBase` is where n's prose began; `unseenCount` never counts below it.** The runner reports
+  `counterBase.prose` beside the lifetime `proseCount`, so prose left unread in n stops badging the
+  moment a clear, `context_reset` or `peers_reset` cuts to n+1.
+- **`fresh` lives on the record, not the runner.** `SessionRecord.fresh = { n, kickoff? }` is written
+  at the create and at every cut commit (`kickoff` only for a reset that carries a prompt), and
+  `FreshTurns` drops it at the first turn start of n (status into `running` from anything but
+  `running`/`awaiting_approval`, or a `fresh` run); a `kickoff` is consumed by that first turn instead.
+  Being on the durable record, it survives sleep, wake and a restart mid-kickoff; server decorate
+  turns it into `SessionInfo.fresh`.
 - **A cut announces only after it lifts its gate.** `#startCommitted` reaches `#announce` (the
   `conversation_started` frame, and the `executed` ack of a typed `/clear`) a few awaits before
   `#cut`'s `finally` ungates, so a client acting on either at once met `CUT_IN_PROGRESS`. Inside the

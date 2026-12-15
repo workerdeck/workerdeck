@@ -50,6 +50,8 @@ export type CutGuard = (record: SessionRecord | null) => Promise<void> | void
 
 export type CutFault = 'commit' | 'start' | 'after-stop' | 'after-commit'
 
+const RESETS: ReadonlySet<CutReason> = new Set(['context_reset', 'peer_reset'])
+
 export const CONVERSATION_ENDED = 'this conversation has ended; reattach to the current one'
 export const UNANSWERED_REFUSAL = 'the session has a message it has not answered yet; start a new conversation once it has'
 export const UNCONFIRMED_INPUT =
@@ -462,7 +464,9 @@ export class ConversationCuts {
         await ctx.records.transactDurable(id, (current) => ({ ...current!, pendingPrompt: { ...prompt, state: 'sending' } }))
         runner.sendMessage(prompt.text, undefined, prompt.author ? { author: prompt.author } : undefined)
       }
-      await ctx.records.transactDurable(id, (current) => withoutPendingPrompt(current!))
+      await ctx.records.transactDurable(id, (current) =>
+        send ? withoutPendingPrompt(current!) : withoutKickoff(withoutPendingPrompt(current!), prompt.n),
+      )
     })
   }
 
@@ -519,6 +523,7 @@ export class ConversationCuts {
       runtime: this.#freshRuntime(current.id, cut, info),
       cut: { ...cut, phase: 'committed' },
       ...(cut.counters ? { counters: cut.counters } : {}),
+      fresh: { n: next, ...(request.prompt && RESETS.has(request.reason) ? { kickoff: true as const } : {}) },
       ...(request.prompt
         ? { pendingPrompt: { text: request.prompt, n: next, state: 'pending' as const, ...(request.author ? { author: request.author } : {}) } }
         : {}),
@@ -549,7 +554,7 @@ export class ConversationCuts {
         epoch: cut.epoch,
         conversation: cut.to,
         pendingPermissionCount: 0,
-        ...(cut.counters ? { activityCount: cut.counters.activity, proseCount: cut.counters.prose } : {}),
+        ...(cut.counters ? { activityCount: cut.counters.activity, proseCount: cut.counters.prose, proseBase: cut.counters.prose } : {}),
         ...(target.scope ? { scope: target.scope } : {}),
         ...(target.meta ? { meta: target.meta } : {}),
       },
@@ -907,6 +912,11 @@ function generationEnded(error: unknown): boolean {
 function withoutPendingPrompt(record: SessionRecord): SessionRecord {
   const { pendingPrompt: _gone, ...rest } = record
   return rest
+}
+
+// A dismissed reset prompt will never run, so the next turn is a person's or a peer's, not the kickoff.
+function withoutKickoff(record: SessionRecord, n: number): SessionRecord {
+  return record.fresh?.kickoff && record.fresh.n === n ? { ...record, fresh: { n } } : record
 }
 
 // `identity`: the start was handed a prompt, so only an engine conversation the successor named makes it durable.
