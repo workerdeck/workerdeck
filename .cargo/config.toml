@@ -1,0 +1,3 @@
+[build]
+# Refuses agent Rust builds outside scripts/locked (docs/DEVELOPMENT.md § Native build lock).
+rustc-wrapper = "scripts/rustc-guard"

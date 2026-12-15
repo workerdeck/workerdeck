@@ -3,9 +3,10 @@
 use crate::controller::shell::{ShellPhase, ShellSession};
 use crate::controller::transcript::TranscriptView;
 use crate::engine::{ByteWriter, write_vt_line};
-use crate::planner::TermLine;
+use crate::planner::{Ink, NO_HUE, TermLine, Tone};
+use crate::scrubber::{Cluster, Lane, MarkKind, Peek};
 
-pub const VERSION: u8 = 4;
+pub const VERSION: u8 = 5;
 
 pub fn transcript_layout(view: &TranscriptView) -> Vec<u8> {
     let rows = view.rows();
@@ -31,6 +32,59 @@ pub fn transcript_layout(view: &TranscriptView) -> Vec<u8> {
             out.i32(-1);
             out.u64(0);
         }
+    }
+    out.bytes
+}
+
+pub fn scrubber(height: f64, clusters: &[Cluster]) -> Vec<u8> {
+    let mut out = ByteWriter::new();
+    out.u8(VERSION);
+    out.f32(height as f32);
+    out.u32(clusters.len() as u32);
+    for cluster in clusters {
+        let (tone, style) = match cluster.kind {
+            MarkKind::User => (Tone::Blue, 1),
+            MarkKind::Subagent => (Tone::Green, 1),
+            MarkKind::Shell => (Tone::Magenta, 1),
+            MarkKind::Turn => (Tone::Fg, 1),
+            MarkKind::TurnFailed => (Tone::Red, 1),
+            MarkKind::Error => (Tone::Red, 0),
+            MarkKind::ToolFailed => (Tone::Red, 2),
+            MarkKind::Bookmark => (Tone::Magenta, 0),
+            MarkKind::Approval => (Tone::Yellow, 3),
+            MarkKind::Recap => (Tone::Faint, 4),
+        };
+        out.u8(match cluster.lane {
+            Lane::Left => 0,
+            Lane::Right => 1,
+            Lane::Full => 2,
+        });
+        out.u8(tone as u8);
+        out.u8(style);
+        out.u16(cluster.hue.unwrap_or(NO_HUE));
+        out.f32(cluster.y as f32);
+        out.f32(cluster.h as f32);
+    }
+    out.bytes
+}
+
+pub fn scrubber_hit(token: u64, hit: Option<(Option<usize>, Peek)>) -> Vec<u8> {
+    let mut out = ByteWriter::new();
+    out.u8(VERSION);
+    out.u64(token);
+    let Some((row, peek)) = hit else {
+        out.i32(-2);
+        return out.bytes;
+    };
+    out.i32(row.map_or(-1, |r| r as i32));
+    out.str16(&peek.title);
+    let count = peek.lines.len().min(8);
+    out.u16(count as u16);
+    for line in peek.lines.iter().take(count) {
+        out.u8(line.tone as u8);
+        out.u8(line.excerpt as u8);
+        out.str16(line.glyph.unwrap_or_default());
+        out.str16(&line.text[..line.text.floor_char_boundary(1024)]);
     }
     out.bytes
 }
@@ -102,6 +156,32 @@ fn write_line(out: &mut ByteWriter, line: &TermLine) {
         out.str16(&image.name);
         out.str16(&image.placeholder);
         out.str16(image.host_path.as_deref().unwrap_or_default());
+    }
+    let tail = &line.tail;
+    out.u8(tail.role as u8);
+    out.u8(tail.mark as u8);
+    out.u16(tail.hue.unwrap_or(NO_HUE));
+    out.str16(&tail.face);
+    let n = tail.inks.len().min(u16::MAX as usize);
+    out.u16(n as u16);
+    for run in &tail.inks[..n] {
+        out.u32(run.start as u32);
+        out.u32(run.len as u32);
+        match &run.ink {
+            Ink::Tone(tone) => {
+                out.u8(1);
+                out.u16(*tone as u16);
+            }
+            Ink::Hue(hue) => {
+                out.u8(2);
+                out.u16(*hue);
+            }
+            Ink::Face { hue, face } => {
+                out.u8(3);
+                out.u16(*hue);
+                out.str16(face);
+            }
+        }
     }
 }
 

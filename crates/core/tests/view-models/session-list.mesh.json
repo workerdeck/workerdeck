@@ -1,0 +1,1460 @@
+{
+  "input": {
+    "fn": "meshScript",
+    "calls": [
+      [
+        [
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "adapter": "claude",
+            "state": "idle",
+            "info": {
+              "id": "s1",
+              "status": "idle",
+              "cwd": "/work/alpha",
+              "createdAt": 1760000000000,
+              "lastSeq": 0,
+              "pendingPermissionCount": 0,
+              "agent": {
+                "id": "lead",
+                "name": "Lead"
+              }
+            },
+            "unseen": 0
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "adapter": "claude",
+            "state": "idle",
+            "info": {
+              "id": "s2",
+              "status": "idle",
+              "cwd": "/work/alpha",
+              "createdAt": 1760000000000,
+              "lastSeq": 0,
+              "pendingPermissionCount": 0,
+              "agent": {
+                "id": "member",
+                "name": "Member",
+                "lead": "far:l"
+              }
+            },
+            "unseen": 0
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "adapter": "claude",
+            "state": "idle",
+            "info": {
+              "id": "s3",
+              "status": "idle",
+              "cwd": "/work/alpha",
+              "createdAt": 1760000000000,
+              "lastSeq": 0,
+              "pendingPermissionCount": 0,
+              "agent": {
+                "id": "other",
+                "name": "Other",
+                "lead": "lost:l",
+                "leadGateway": "Retired"
+              }
+            },
+            "unseen": 0
+          }
+        ],
+        [
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true
+          }
+        ],
+        {
+          "mac": {
+            "gatewayId": "mac-id",
+            "pairs": [
+              {
+                "gatewayId": "far",
+                "name": "Linux"
+              },
+              {
+                "gatewayId": "other",
+                "name": "linux"
+              }
+            ],
+            "rows": [
+              {
+                "agent": {
+                  "id": "far:a",
+                  "name": "Member",
+                  "lead": "lead",
+                  "temporary": true
+                },
+                "online": false,
+                "gateway": "Linux",
+                "gatewayId": "far",
+                "session": {
+                  "id": "far:s0",
+                  "status": "running",
+                  "pendingPermissionCount": 1,
+                  "cwd": "/far",
+                  "project": "Remote",
+                  "engine": "codex",
+                  "model": "m",
+                  "lastActivityAt": 1760000000000,
+                  "fresh": true
+                }
+              },
+              {
+                "agent": {
+                  "id": "far:a",
+                  "name": "Member",
+                  "lead": "lead",
+                  "exposure": "peek"
+                },
+                "online": true,
+                "gateway": "Linux",
+                "gatewayId": "far",
+                "session": {
+                  "id": "far:s1",
+                  "status": "running",
+                  "pendingPermissionCount": 1,
+                  "cwd": "/far",
+                  "project": "Remote",
+                  "engine": "codex",
+                  "model": "m",
+                  "lastActivityAt": 1760000000000,
+                  "fresh": true
+                }
+              },
+              {
+                "agent": {
+                  "id": "far:b",
+                  "name": "Lost",
+                  "lead": "lead"
+                },
+                "online": false,
+                "unpaired": true,
+                "gateway": "Linux",
+                "gatewayId": "far",
+                "session": {
+                  "id": "far:s2",
+                  "status": "running",
+                  "pendingPermissionCount": 1,
+                  "cwd": "/far",
+                  "project": "Remote",
+                  "engine": "codex",
+                  "model": "m",
+                  "lastActivityAt": 1760000000000,
+                  "fresh": true
+                }
+              },
+              {
+                "agent": {
+                  "id": "far:l",
+                  "name": "Leader"
+                },
+                "online": true,
+                "gateway": "Linux",
+                "gatewayId": "far",
+                "session": {
+                  "id": "far:s3",
+                  "status": "running",
+                  "pendingPermissionCount": 1,
+                  "cwd": "/far",
+                  "project": "Remote",
+                  "engine": "codex",
+                  "model": "m",
+                  "lastActivityAt": 1760000000000,
+                  "fresh": true
+                }
+              },
+              {
+                "agent": {
+                  "id": "far:solo",
+                  "name": "Solo"
+                },
+                "online": true,
+                "gateway": "Linux",
+                "gatewayId": "far",
+                "session": {
+                  "id": "far:s4",
+                  "status": "running",
+                  "pendingPermissionCount": 1,
+                  "cwd": "/far",
+                  "project": "Remote",
+                  "engine": "codex",
+                  "model": "m",
+                  "lastActivityAt": 1760000000000,
+                  "fresh": true
+                }
+              },
+              {
+                "online": true,
+                "gateway": "Linux",
+                "gatewayId": "far",
+                "session": {
+                  "id": "far:s5",
+                  "status": "running",
+                  "pendingPermissionCount": 1,
+                  "cwd": "/far",
+                  "project": "Remote",
+                  "engine": "codex",
+                  "model": "m",
+                  "lastActivityAt": 1760000000000,
+                  "fresh": true
+                }
+              }
+            ]
+          }
+        }
+      ],
+      [
+        [
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "adapter": "claude",
+            "state": "idle",
+            "info": {
+              "id": "s1",
+              "status": "idle",
+              "cwd": "/work/alpha",
+              "createdAt": 1760000000000,
+              "lastSeq": 0,
+              "pendingPermissionCount": 0,
+              "agent": {
+                "id": "lead",
+                "name": "Lead"
+              }
+            },
+            "unseen": 0
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "adapter": "claude",
+            "state": "idle",
+            "info": {
+              "id": "s2",
+              "status": "idle",
+              "cwd": "/work/alpha",
+              "createdAt": 1760000000000,
+              "lastSeq": 0,
+              "pendingPermissionCount": 0,
+              "agent": {
+                "id": "member",
+                "name": "Member",
+                "lead": "far:l"
+              }
+            },
+            "unseen": 0
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "adapter": "claude",
+            "state": "idle",
+            "info": {
+              "id": "s3",
+              "status": "idle",
+              "cwd": "/work/alpha",
+              "createdAt": 1760000000000,
+              "lastSeq": 0,
+              "pendingPermissionCount": 0,
+              "agent": {
+                "id": "other",
+                "name": "Other",
+                "lead": "lost:l",
+                "leadGateway": "Retired"
+              }
+            },
+            "unseen": 0
+          }
+        ],
+        [
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true
+          }
+        ],
+        {}
+      ],
+      [
+        [
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "adapter": "claude",
+            "state": "idle",
+            "info": {
+              "id": "s1",
+              "status": "idle",
+              "cwd": "/work/alpha",
+              "createdAt": 1760000000000,
+              "lastSeq": 0,
+              "pendingPermissionCount": 0,
+              "agent": {
+                "id": "lead",
+                "name": "Lead"
+              }
+            },
+            "unseen": 0
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "adapter": "claude",
+            "state": "idle",
+            "info": {
+              "id": "s2",
+              "status": "idle",
+              "cwd": "/work/alpha",
+              "createdAt": 1760000000000,
+              "lastSeq": 0,
+              "pendingPermissionCount": 0,
+              "agent": {
+                "id": "member",
+                "name": "Member",
+                "lead": "far:l"
+              }
+            },
+            "unseen": 0
+          },
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true,
+            "adapter": "claude",
+            "state": "idle",
+            "info": {
+              "id": "s3",
+              "status": "idle",
+              "cwd": "/work/alpha",
+              "createdAt": 1760000000000,
+              "lastSeq": 0,
+              "pendingPermissionCount": 0,
+              "agent": {
+                "id": "other",
+                "name": "Other",
+                "lead": "lost:l",
+                "leadGateway": "Retired"
+              }
+            },
+            "unseen": 0
+          },
+          {
+            "hostId": "box",
+            "hostName": "Build Box",
+            "local": false,
+            "adapter": "claude",
+            "state": "idle",
+            "info": {
+              "id": "s4",
+              "status": "idle",
+              "cwd": "/work/alpha",
+              "createdAt": 1760000000000,
+              "lastSeq": 0,
+              "pendingPermissionCount": 0,
+              "agent": {
+                "id": "l",
+                "name": "Held"
+              }
+            },
+            "unseen": 0
+          }
+        ],
+        [
+          {
+            "hostId": "mac",
+            "hostName": "Mac mini",
+            "local": true
+          },
+          {
+            "hostId": "box",
+            "hostName": "Build Box",
+            "local": false
+          }
+        ],
+        {
+          "mac": {
+            "gatewayId": "mac-id",
+            "pairs": [
+              {
+                "gatewayId": "far",
+                "name": "Linux"
+              },
+              {
+                "gatewayId": "other",
+                "name": "linux"
+              }
+            ],
+            "rows": [
+              {
+                "agent": {
+                  "id": "far:a",
+                  "name": "Member",
+                  "lead": "lead",
+                  "temporary": true
+                },
+                "online": false,
+                "gateway": "Linux",
+                "gatewayId": "far",
+                "session": {
+                  "id": "far:s0",
+                  "status": "running",
+                  "pendingPermissionCount": 1,
+                  "cwd": "/far",
+                  "project": "Remote",
+                  "engine": "codex",
+                  "model": "m",
+                  "lastActivityAt": 1760000000000,
+                  "fresh": true
+                }
+              },
+              {
+                "agent": {
+                  "id": "far:a",
+                  "name": "Member",
+                  "lead": "lead",
+                  "exposure": "peek"
+                },
+                "online": true,
+                "gateway": "Linux",
+                "gatewayId": "far",
+                "session": {
+                  "id": "far:s1",
+                  "status": "running",
+                  "pendingPermissionCount": 1,
+                  "cwd": "/far",
+                  "project": "Remote",
+                  "engine": "codex",
+                  "model": "m",
+                  "lastActivityAt": 1760000000000,
+                  "fresh": true
+                }
+              },
+              {
+                "agent": {
+                  "id": "far:b",
+                  "name": "Lost",
+                  "lead": "lead"
+                },
+                "online": false,
+                "unpaired": true,
+                "gateway": "Linux",
+                "gatewayId": "far",
+                "session": {
+                  "id": "far:s2",
+                  "status": "running",
+                  "pendingPermissionCount": 1,
+                  "cwd": "/far",
+                  "project": "Remote",
+                  "engine": "codex",
+                  "model": "m",
+                  "lastActivityAt": 1760000000000,
+                  "fresh": true
+                }
+              },
+              {
+                "agent": {
+                  "id": "far:l",
+                  "name": "Leader"
+                },
+                "online": true,
+                "gateway": "Linux",
+                "gatewayId": "far",
+                "session": {
+                  "id": "far:s3",
+                  "status": "running",
+                  "pendingPermissionCount": 1,
+                  "cwd": "/far",
+                  "project": "Remote",
+                  "engine": "codex",
+                  "model": "m",
+                  "lastActivityAt": 1760000000000,
+                  "fresh": true
+                }
+              },
+              {
+                "agent": {
+                  "id": "far:solo",
+                  "name": "Solo"
+                },
+                "online": true,
+                "gateway": "Linux",
+                "gatewayId": "far",
+                "session": {
+                  "id": "far:s4",
+                  "status": "running",
+                  "pendingPermissionCount": 1,
+                  "cwd": "/far",
+                  "project": "Remote",
+                  "engine": "codex",
+                  "model": "m",
+                  "lastActivityAt": 1760000000000,
+                  "fresh": true
+                }
+              },
+              {
+                "online": true,
+                "gateway": "Linux",
+                "gatewayId": "far",
+                "session": {
+                  "id": "far:s5",
+                  "status": "running",
+                  "pendingPermissionCount": 1,
+                  "cwd": "/far",
+                  "project": "Remote",
+                  "engine": "codex",
+                  "model": "m",
+                  "lastActivityAt": 1760000000000,
+                  "fresh": true
+                }
+              }
+            ]
+          },
+          "box": {
+            "gatewayId": "far",
+            "pairs": [],
+            "rows": []
+          }
+        }
+      ]
+    ]
+  },
+  "output": [
+    {
+      "rows": [
+        {
+          "hostId": "mac",
+          "hostName": "Mac mini",
+          "local": true,
+          "adapter": "claude",
+          "state": "idle",
+          "info": {
+            "id": "s1",
+            "status": "idle",
+            "cwd": "/work/alpha",
+            "createdAt": 1760000000000,
+            "lastSeq": 0,
+            "pendingPermissionCount": 0,
+            "agent": {
+              "id": "lead",
+              "name": "Lead"
+            }
+          },
+          "unseen": 0,
+          "gatewayId": "mac-id"
+        },
+        {
+          "hostId": "mac",
+          "hostName": "Mac mini",
+          "local": true,
+          "adapter": "claude",
+          "state": "idle",
+          "info": {
+            "id": "s2",
+            "status": "idle",
+            "cwd": "/work/alpha",
+            "createdAt": 1760000000000,
+            "lastSeq": 0,
+            "pendingPermissionCount": 0,
+            "agent": {
+              "id": "member",
+              "name": "Member",
+              "lead": "far:l"
+            }
+          },
+          "unseen": 0,
+          "gatewayId": "mac-id",
+          "leadGateway": "Linux (far)"
+        },
+        {
+          "hostId": "mac",
+          "hostName": "Mac mini",
+          "local": true,
+          "adapter": "claude",
+          "state": "idle",
+          "info": {
+            "id": "s3",
+            "status": "idle",
+            "cwd": "/work/alpha",
+            "createdAt": 1760000000000,
+            "lastSeq": 0,
+            "pendingPermissionCount": 0,
+            "agent": {
+              "id": "other",
+              "name": "Other",
+              "lead": "lost:l",
+              "leadGateway": "Retired"
+            }
+          },
+          "unseen": 0,
+          "gatewayId": "mac-id",
+          "leadGateway": "Retired"
+        },
+        {
+          "hostId": "mac",
+          "hostName": "Mac mini",
+          "local": true,
+          "adapter": "codex",
+          "state": "attention",
+          "info": {
+            "id": "far:s1",
+            "status": "running",
+            "cwd": "/far",
+            "createdAt": 1760000000000,
+            "lastSeq": 0,
+            "pendingPermissionCount": 1,
+            "agent": {
+              "id": "far:a",
+              "name": "Member",
+              "lead": "lead",
+              "exposure": "peek"
+            },
+            "engine": "codex",
+            "model": "m",
+            "lastActivityAt": 1760000000000,
+            "fresh": true,
+            "project": {
+              "name": "Remote",
+              "root": "/far"
+            }
+          },
+          "unseen": 0,
+          "gatewayId": "far",
+          "remote": {
+            "gateway": "Linux",
+            "online": true
+          }
+        },
+        {
+          "hostId": "mac",
+          "hostName": "Mac mini",
+          "local": true,
+          "adapter": "codex",
+          "state": "idle",
+          "info": {
+            "id": "far:s2",
+            "status": "idle",
+            "cwd": "/far",
+            "createdAt": 1760000000000,
+            "lastSeq": 0,
+            "pendingPermissionCount": 0,
+            "agent": {
+              "id": "far:b",
+              "name": "Lost",
+              "lead": "lead"
+            },
+            "engine": "codex",
+            "model": "m",
+            "lastActivityAt": 1760000000000,
+            "project": {
+              "name": "Remote",
+              "root": "/far"
+            }
+          },
+          "unseen": 0,
+          "gatewayId": "far",
+          "remote": {
+            "gateway": "Linux",
+            "online": false,
+            "unpaired": true
+          }
+        },
+        {
+          "hostId": "mac",
+          "hostName": "Mac mini",
+          "local": true,
+          "adapter": "codex",
+          "state": "attention",
+          "info": {
+            "id": "far:s3",
+            "status": "running",
+            "cwd": "/far",
+            "createdAt": 1760000000000,
+            "lastSeq": 0,
+            "pendingPermissionCount": 1,
+            "agent": {
+              "id": "far:l",
+              "name": "Leader"
+            },
+            "engine": "codex",
+            "model": "m",
+            "lastActivityAt": 1760000000000,
+            "fresh": true,
+            "project": {
+              "name": "Remote",
+              "root": "/far"
+            }
+          },
+          "unseen": 0,
+          "gatewayId": "far",
+          "remote": {
+            "gateway": "Linux",
+            "online": true
+          }
+        },
+        {
+          "hostId": "mac",
+          "hostName": "Mac mini",
+          "local": true,
+          "adapter": "codex",
+          "state": "attention",
+          "info": {
+            "id": "far:s4",
+            "status": "running",
+            "cwd": "/far",
+            "createdAt": 1760000000000,
+            "lastSeq": 0,
+            "pendingPermissionCount": 1,
+            "agent": {
+              "id": "far:solo",
+              "name": "Solo"
+            },
+            "engine": "codex",
+            "model": "m",
+            "lastActivityAt": 1760000000000,
+            "fresh": true,
+            "project": {
+              "name": "Remote",
+              "root": "/far"
+            }
+          },
+          "unseen": 0,
+          "gatewayId": "far",
+          "remote": {
+            "gateway": "Linux",
+            "online": true
+          }
+        }
+      ],
+      "groups": [
+        {
+          "key": "mac:/work/alpha",
+          "label": "alpha",
+          "rows": [
+            {
+              "hostId": "mac",
+              "hostName": "Mac mini",
+              "local": true,
+              "adapter": "claude",
+              "state": "idle",
+              "info": {
+                "id": "s1",
+                "status": "idle",
+                "cwd": "/work/alpha",
+                "createdAt": 1760000000000,
+                "lastSeq": 0,
+                "pendingPermissionCount": 0,
+                "agent": {
+                  "id": "lead",
+                  "name": "Lead"
+                }
+              },
+              "unseen": 0,
+              "gatewayId": "mac-id",
+              "members": [
+                {
+                  "hostId": "mac",
+                  "hostName": "Mac mini",
+                  "local": true,
+                  "adapter": "codex",
+                  "state": "attention",
+                  "info": {
+                    "id": "far:s1",
+                    "status": "running",
+                    "cwd": "/far",
+                    "createdAt": 1760000000000,
+                    "lastSeq": 0,
+                    "pendingPermissionCount": 1,
+                    "agent": {
+                      "id": "far:a",
+                      "name": "Member",
+                      "lead": "lead",
+                      "exposure": "peek"
+                    },
+                    "engine": "codex",
+                    "model": "m",
+                    "lastActivityAt": 1760000000000,
+                    "fresh": true,
+                    "project": {
+                      "name": "Remote",
+                      "root": "/far"
+                    }
+                  },
+                  "unseen": 0,
+                  "gatewayId": "far",
+                  "remote": {
+                    "gateway": "Linux",
+                    "online": true
+                  }
+                },
+                {
+                  "hostId": "mac",
+                  "hostName": "Mac mini",
+                  "local": true,
+                  "adapter": "codex",
+                  "state": "idle",
+                  "info": {
+                    "id": "far:s2",
+                    "status": "idle",
+                    "cwd": "/far",
+                    "createdAt": 1760000000000,
+                    "lastSeq": 0,
+                    "pendingPermissionCount": 0,
+                    "agent": {
+                      "id": "far:b",
+                      "name": "Lost",
+                      "lead": "lead"
+                    },
+                    "engine": "codex",
+                    "model": "m",
+                    "lastActivityAt": 1760000000000,
+                    "project": {
+                      "name": "Remote",
+                      "root": "/far"
+                    }
+                  },
+                  "unseen": 0,
+                  "gatewayId": "far",
+                  "remote": {
+                    "gateway": "Linux",
+                    "online": false,
+                    "unpaired": true
+                  }
+                }
+              ],
+              "teamState": "attention"
+            },
+            {
+              "hostId": "mac",
+              "hostName": "Mac mini",
+              "local": true,
+              "adapter": "claude",
+              "state": "idle",
+              "info": {
+                "id": "s3",
+                "status": "idle",
+                "cwd": "/work/alpha",
+                "createdAt": 1760000000000,
+                "lastSeq": 0,
+                "pendingPermissionCount": 0,
+                "agent": {
+                  "id": "other",
+                  "name": "Other",
+                  "lead": "lost:l",
+                  "leadGateway": "Retired"
+                }
+              },
+              "unseen": 0,
+              "gatewayId": "mac-id",
+              "leadGateway": "Retired"
+            },
+            {
+              "hostId": "mac",
+              "hostName": "Mac mini",
+              "local": true,
+              "adapter": "codex",
+              "state": "attention",
+              "info": {
+                "id": "far:s3",
+                "status": "running",
+                "cwd": "/far",
+                "createdAt": 1760000000000,
+                "lastSeq": 0,
+                "pendingPermissionCount": 1,
+                "agent": {
+                  "id": "far:l",
+                  "name": "Leader"
+                },
+                "engine": "codex",
+                "model": "m",
+                "lastActivityAt": 1760000000000,
+                "fresh": true,
+                "project": {
+                  "name": "Remote",
+                  "root": "/far"
+                }
+              },
+              "unseen": 0,
+              "gatewayId": "far",
+              "remote": {
+                "gateway": "Linux",
+                "online": true
+              },
+              "members": [
+                {
+                  "hostId": "mac",
+                  "hostName": "Mac mini",
+                  "local": true,
+                  "adapter": "claude",
+                  "state": "idle",
+                  "info": {
+                    "id": "s2",
+                    "status": "idle",
+                    "cwd": "/work/alpha",
+                    "createdAt": 1760000000000,
+                    "lastSeq": 0,
+                    "pendingPermissionCount": 0,
+                    "agent": {
+                      "id": "member",
+                      "name": "Member",
+                      "lead": "far:l"
+                    }
+                  },
+                  "unseen": 0,
+                  "gatewayId": "mac-id",
+                  "leadGateway": "Linux (far)"
+                }
+              ],
+              "teamState": "attention"
+            }
+          ],
+          "ref": {
+            "hostId": "mac",
+            "root": "/work/alpha"
+          }
+        }
+      ],
+      "teams": [
+        {
+          "expanded": false,
+          "shown": [
+            {
+              "hostId": "mac",
+              "hostName": "Mac mini",
+              "local": true,
+              "adapter": "codex",
+              "state": "attention",
+              "info": {
+                "id": "far:s1",
+                "status": "running",
+                "cwd": "/far",
+                "createdAt": 1760000000000,
+                "lastSeq": 0,
+                "pendingPermissionCount": 1,
+                "agent": {
+                  "id": "far:a",
+                  "name": "Member",
+                  "lead": "lead",
+                  "exposure": "peek"
+                },
+                "engine": "codex",
+                "model": "m",
+                "lastActivityAt": 1760000000000,
+                "fresh": true,
+                "project": {
+                  "name": "Remote",
+                  "root": "/far"
+                }
+              },
+              "unseen": 0,
+              "gatewayId": "far",
+              "remote": {
+                "gateway": "Linux",
+                "online": true
+              }
+            }
+          ],
+          "tray": [
+            {
+              "hostId": "mac",
+              "hostName": "Mac mini",
+              "local": true,
+              "adapter": "codex",
+              "state": "idle",
+              "info": {
+                "id": "far:s2",
+                "status": "idle",
+                "cwd": "/far",
+                "createdAt": 1760000000000,
+                "lastSeq": 0,
+                "pendingPermissionCount": 0,
+                "agent": {
+                  "id": "far:b",
+                  "name": "Lost",
+                  "lead": "lead"
+                },
+                "engine": "codex",
+                "model": "m",
+                "lastActivityAt": 1760000000000,
+                "project": {
+                  "name": "Remote",
+                  "root": "/far"
+                }
+              },
+              "unseen": 0,
+              "gatewayId": "far",
+              "remote": {
+                "gateway": "Linux",
+                "online": false,
+                "unpaired": true
+              }
+            }
+          ]
+        },
+        {
+          "expanded": false,
+          "shown": [],
+          "tray": []
+        },
+        {
+          "expanded": false,
+          "shown": [
+            {
+              "hostId": "mac",
+              "hostName": "Mac mini",
+              "local": true,
+              "adapter": "claude",
+              "state": "idle",
+              "info": {
+                "id": "s2",
+                "status": "idle",
+                "cwd": "/work/alpha",
+                "createdAt": 1760000000000,
+                "lastSeq": 0,
+                "pendingPermissionCount": 0,
+                "agent": {
+                  "id": "member",
+                  "name": "Member",
+                  "lead": "far:l"
+                }
+              },
+              "unseen": 0,
+              "gatewayId": "mac-id",
+              "leadGateway": "Linux (far)"
+            }
+          ],
+          "tray": []
+        }
+      ]
+    },
+    {
+      "rows": [
+        {
+          "hostId": "mac",
+          "hostName": "Mac mini",
+          "local": true,
+          "adapter": "claude",
+          "state": "idle",
+          "info": {
+            "id": "s1",
+            "status": "idle",
+            "cwd": "/work/alpha",
+            "createdAt": 1760000000000,
+            "lastSeq": 0,
+            "pendingPermissionCount": 0,
+            "agent": {
+              "id": "lead",
+              "name": "Lead"
+            }
+          },
+          "unseen": 0
+        },
+        {
+          "hostId": "mac",
+          "hostName": "Mac mini",
+          "local": true,
+          "adapter": "claude",
+          "state": "idle",
+          "info": {
+            "id": "s2",
+            "status": "idle",
+            "cwd": "/work/alpha",
+            "createdAt": 1760000000000,
+            "lastSeq": 0,
+            "pendingPermissionCount": 0,
+            "agent": {
+              "id": "member",
+              "name": "Member",
+              "lead": "far:l"
+            }
+          },
+          "unseen": 0
+        },
+        {
+          "hostId": "mac",
+          "hostName": "Mac mini",
+          "local": true,
+          "adapter": "claude",
+          "state": "idle",
+          "info": {
+            "id": "s3",
+            "status": "idle",
+            "cwd": "/work/alpha",
+            "createdAt": 1760000000000,
+            "lastSeq": 0,
+            "pendingPermissionCount": 0,
+            "agent": {
+              "id": "other",
+              "name": "Other",
+              "lead": "lost:l",
+              "leadGateway": "Retired"
+            }
+          },
+          "unseen": 0,
+          "leadGateway": "Retired"
+        }
+      ],
+      "groups": [
+        {
+          "key": "mac:/work/alpha",
+          "label": "alpha",
+          "rows": [
+            {
+              "hostId": "mac",
+              "hostName": "Mac mini",
+              "local": true,
+              "adapter": "claude",
+              "state": "idle",
+              "info": {
+                "id": "s1",
+                "status": "idle",
+                "cwd": "/work/alpha",
+                "createdAt": 1760000000000,
+                "lastSeq": 0,
+                "pendingPermissionCount": 0,
+                "agent": {
+                  "id": "lead",
+                  "name": "Lead"
+                }
+              },
+              "unseen": 0
+            },
+            {
+              "hostId": "mac",
+              "hostName": "Mac mini",
+              "local": true,
+              "adapter": "claude",
+              "state": "idle",
+              "info": {
+                "id": "s2",
+                "status": "idle",
+                "cwd": "/work/alpha",
+                "createdAt": 1760000000000,
+                "lastSeq": 0,
+                "pendingPermissionCount": 0,
+                "agent": {
+                  "id": "member",
+                  "name": "Member",
+                  "lead": "far:l"
+                }
+              },
+              "unseen": 0
+            },
+            {
+              "hostId": "mac",
+              "hostName": "Mac mini",
+              "local": true,
+              "adapter": "claude",
+              "state": "idle",
+              "info": {
+                "id": "s3",
+                "status": "idle",
+                "cwd": "/work/alpha",
+                "createdAt": 1760000000000,
+                "lastSeq": 0,
+                "pendingPermissionCount": 0,
+                "agent": {
+                  "id": "other",
+                  "name": "Other",
+                  "lead": "lost:l",
+                  "leadGateway": "Retired"
+                }
+              },
+              "unseen": 0,
+              "leadGateway": "Retired"
+            }
+          ],
+          "ref": {
+            "hostId": "mac",
+            "root": "/work/alpha"
+          }
+        }
+      ],
+      "teams": [
+        {
+          "expanded": false,
+          "shown": [],
+          "tray": []
+        },
+        {
+          "expanded": false,
+          "shown": [],
+          "tray": []
+        },
+        {
+          "expanded": false,
+          "shown": [],
+          "tray": []
+        }
+      ]
+    },
+    {
+      "rows": [
+        {
+          "hostId": "mac",
+          "hostName": "Mac mini",
+          "local": true,
+          "adapter": "claude",
+          "state": "idle",
+          "info": {
+            "id": "s1",
+            "status": "idle",
+            "cwd": "/work/alpha",
+            "createdAt": 1760000000000,
+            "lastSeq": 0,
+            "pendingPermissionCount": 0,
+            "agent": {
+              "id": "lead",
+              "name": "Lead"
+            }
+          },
+          "unseen": 0,
+          "gatewayId": "mac-id"
+        },
+        {
+          "hostId": "mac",
+          "hostName": "Mac mini",
+          "local": true,
+          "adapter": "claude",
+          "state": "idle",
+          "info": {
+            "id": "s2",
+            "status": "idle",
+            "cwd": "/work/alpha",
+            "createdAt": 1760000000000,
+            "lastSeq": 0,
+            "pendingPermissionCount": 0,
+            "agent": {
+              "id": "member",
+              "name": "Member",
+              "lead": "far:l"
+            }
+          },
+          "unseen": 0,
+          "gatewayId": "mac-id",
+          "leadGateway": "Linux (far)"
+        },
+        {
+          "hostId": "mac",
+          "hostName": "Mac mini",
+          "local": true,
+          "adapter": "claude",
+          "state": "idle",
+          "info": {
+            "id": "s3",
+            "status": "idle",
+            "cwd": "/work/alpha",
+            "createdAt": 1760000000000,
+            "lastSeq": 0,
+            "pendingPermissionCount": 0,
+            "agent": {
+              "id": "other",
+              "name": "Other",
+              "lead": "lost:l",
+              "leadGateway": "Retired"
+            }
+          },
+          "unseen": 0,
+          "gatewayId": "mac-id",
+          "leadGateway": "Retired"
+        },
+        {
+          "hostId": "box",
+          "hostName": "Build Box",
+          "local": false,
+          "adapter": "claude",
+          "state": "idle",
+          "info": {
+            "id": "s4",
+            "status": "idle",
+            "cwd": "/work/alpha",
+            "createdAt": 1760000000000,
+            "lastSeq": 0,
+            "pendingPermissionCount": 0,
+            "agent": {
+              "id": "l",
+              "name": "Held"
+            }
+          },
+          "unseen": 0,
+          "gatewayId": "far"
+        }
+      ],
+      "groups": [
+        {
+          "key": "box:/work/alpha",
+          "label": "Build Box alpha",
+          "rows": [
+            {
+              "hostId": "box",
+              "hostName": "Build Box",
+              "local": false,
+              "adapter": "claude",
+              "state": "idle",
+              "info": {
+                "id": "s4",
+                "status": "idle",
+                "cwd": "/work/alpha",
+                "createdAt": 1760000000000,
+                "lastSeq": 0,
+                "pendingPermissionCount": 0,
+                "agent": {
+                  "id": "l",
+                  "name": "Held"
+                }
+              },
+              "unseen": 0,
+              "gatewayId": "far",
+              "members": [
+                {
+                  "hostId": "mac",
+                  "hostName": "Mac mini",
+                  "local": true,
+                  "adapter": "claude",
+                  "state": "idle",
+                  "info": {
+                    "id": "s2",
+                    "status": "idle",
+                    "cwd": "/work/alpha",
+                    "createdAt": 1760000000000,
+                    "lastSeq": 0,
+                    "pendingPermissionCount": 0,
+                    "agent": {
+                      "id": "member",
+                      "name": "Member",
+                      "lead": "far:l"
+                    }
+                  },
+                  "unseen": 0,
+                  "gatewayId": "mac-id",
+                  "leadGateway": "Linux (far)"
+                }
+              ],
+              "teamState": "idle"
+            }
+          ],
+          "ref": {
+            "hostId": "box",
+            "root": "/work/alpha"
+          },
+          "gateway": "Build Box",
+          "project": "alpha"
+        },
+        {
+          "key": "mac:/work/alpha",
+          "label": "Mac mini alpha",
+          "rows": [
+            {
+              "hostId": "mac",
+              "hostName": "Mac mini",
+              "local": true,
+              "adapter": "claude",
+              "state": "idle",
+              "info": {
+                "id": "s1",
+                "status": "idle",
+                "cwd": "/work/alpha",
+                "createdAt": 1760000000000,
+                "lastSeq": 0,
+                "pendingPermissionCount": 0,
+                "agent": {
+                  "id": "lead",
+                  "name": "Lead"
+                }
+              },
+              "unseen": 0,
+              "gatewayId": "mac-id"
+            },
+            {
+              "hostId": "mac",
+              "hostName": "Mac mini",
+              "local": true,
+              "adapter": "claude",
+              "state": "idle",
+              "info": {
+                "id": "s3",
+                "status": "idle",
+                "cwd": "/work/alpha",
+                "createdAt": 1760000000000,
+                "lastSeq": 0,
+                "pendingPermissionCount": 0,
+                "agent": {
+                  "id": "other",
+                  "name": "Other",
+                  "lead": "lost:l",
+                  "leadGateway": "Retired"
+                }
+              },
+              "unseen": 0,
+              "gatewayId": "mac-id",
+              "leadGateway": "Retired"
+            }
+          ],
+          "ref": {
+            "hostId": "mac",
+            "root": "/work/alpha"
+          },
+          "gateway": "Mac mini",
+          "project": "alpha"
+        }
+      ],
+      "teams": [
+        {
+          "expanded": false,
+          "shown": [],
+          "tray": [
+            {
+              "hostId": "mac",
+              "hostName": "Mac mini",
+              "local": true,
+              "adapter": "claude",
+              "state": "idle",
+              "info": {
+                "id": "s2",
+                "status": "idle",
+                "cwd": "/work/alpha",
+                "createdAt": 1760000000000,
+                "lastSeq": 0,
+                "pendingPermissionCount": 0,
+                "agent": {
+                  "id": "member",
+                  "name": "Member",
+                  "lead": "far:l"
+                }
+              },
+              "unseen": 0,
+              "gatewayId": "mac-id",
+              "leadGateway": "Linux (far)"
+            }
+          ]
+        },
+        {
+          "expanded": false,
+          "shown": [],
+          "tray": []
+        },
+        {
+          "expanded": false,
+          "shown": [],
+          "tray": []
+        }
+      ]
+    }
+  ]
+}

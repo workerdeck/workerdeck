@@ -57,8 +57,12 @@ struct CoreUsageHud: View {
     if !windows.isEmpty {
       HStack(spacing: 4) {
         ForEach(windows, id: \.key) { window in
-          RadialGauge(fraction: window.fill, tint: barTint(window.barSeverity), label: window.initial)
-          .opacity(window.stale ? 0.45 : 1)
+          if let fill = window.fill {
+            RadialGauge(fraction: fill, tint: barTint(window.barSeverity), label: window.initial)
+              .opacity(window.stale ? 0.45 : 1)
+          } else {
+            Text(window.initial).font(.caption.bold()).foregroundStyle(barTint(window.barSeverity))
+          }
         }
       }
       .accessibilityElement(children: .ignore)
@@ -168,6 +172,9 @@ struct CoreUsageSheet: View {
               .padding(.vertical, 4)
             }
           }
+          if let note = usage.planNote {
+            Text(note).font(.callout).foregroundStyle(.secondary)
+          }
         } header: {
           header
         }
@@ -264,8 +271,11 @@ private struct CoreUsageWindowCard: View {
           .font(.body.weight(.semibold).monospacedDigit())
           .foregroundStyle(window.stale ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
       }
-      CorePaceBar(fraction: window.fill, pace: window.pace, tint: barTint(window.barSeverity))
-        .opacity(window.stale ? 0.4 : 1)
+      if let fill = window.fill {
+        CorePaceBar(fraction: fill, pace: window.pace, tint: barTint(window.barSeverity))
+          .opacity(window.stale ? 0.4 : 1)
+      }
+      if let status = window.statusText { Text(status).font(.callout) }
       HStack(spacing: 5) {
         if let text = window.resetText {
           Image(systemName: "arrow.counterclockwise")

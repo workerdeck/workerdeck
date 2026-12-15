@@ -52,6 +52,7 @@ Detail for every one of these is in `docs/PACKAGES.md` / `docs/CLIENTS.md`.
 | `apps/ios` | Native iOS remote control (iOS 18+). `WorkerDeckKit/` hand-mirrors protocol, the transcript runs on the Rust core. |
 | `apps/docs` | Astro site → Pages. Keep in sync with README. |
 | `apps/android` | Android (Gradle, outside pnpm/turbo). `:core` wraps `crates/ffi`: snapshot decoders and the session thread, no logic; `:app` is the Compose app over it. |
+| `apps/native` | The coming iOS + Android app in [Native Shell](https://nsh.dev) (nsh 0.9.0, pinned): TSX screens over `ext/wd-core`, an nshm crate wrapping `crates/core`; the transcript stays a native renderer (Swift on iOS, a Kotlin View on Android) wrapped as an nsh native component. Outside pnpm/turbo. Replaces `apps/ios` + `apps/android` when it reaches parity. |
 | `crates/` | Rust core shared by the **native** clients only (iOS and Android): decode, reducer, planner, VT, and every piece of app logic both apps need (view models, controllers); Kotlin never mirrors Swift. Ports the Swift kit; TS stays the source of truth, checked by `pnpm fixtures:golden` goldens. Cargo, outside pnpm/turbo. |
 
 **Dependency direction:** `protocol ← core ← queue ← server ← cli`,
@@ -72,6 +73,9 @@ Detail for every one of these is in `docs/PACKAGES.md` / `docs/CLIENTS.md`.
 - **Restarts of the everyday gateway are Tobias's, always manual.** A restart kills every turn in
   flight and every shell; dormancy brings sessions back idle. When a change needs one, tell him;
   he pauses the fleet first. `docs/DEVELOPMENT.md` §Safe restarts across the fleet.
+- **Agents build Rust only through `scripts/locked <you> <command...>`** (cargo and every compiling `nsh`
+  command); a rustc wrapper refuses the rest. Native work shares one checkout, folders per member.
+  `docs/DEVELOPMENT.md` § Native build lock.
 - **Read `pnpm lint`'s warnings; never grep it for `error`.** `wd/max-comment-lines` reports as a
   warning by design, so an error-only filter reports clean while it fires. `pnpm lint:changed`
   escalates the two comment rules to failures on changed files only, and a `PostToolUse` hook

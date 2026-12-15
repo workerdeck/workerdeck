@@ -88,3 +88,54 @@ fn a_dropped_session_leaves_its_transcript_for_the_next_open_with_its_key() {
     let other = Session::new(0, true, "n".into(), metrics(), None, Some("gw:other".into()));
     assert!(other.take_effects().contains(&Effect::Open { after_seq: 0 }));
 }
+
+#[test]
+fn agent_proposals_show_the_full_decision_without_an_editable_input() {
+    let create = r#"{"id":"c","toolName":"agent_create","toolUseId":"t1","input":{"name":"Build","permissionMode":"dontAsk","prompt":"a\nb"}}"#;
+    let prompt = attached_with(&[create]).prompt().unwrap();
+    assert_eq!(prompt.kind, PromptKind::AgentCreate);
+    assert!(prompt.subject.is_none() && prompt.proposal.is_none());
+    assert_eq!(prompt.choices.len(), 3);
+    let agent = prompt.agent_create.unwrap();
+    assert_eq!(agent.lines, ["a", "b"]);
+    assert!(agent.unsupervised);
+    assert_eq!(agent.permissions.as_deref(), Some("Don't ask"));
+
+    let update = r#"{"id":"u","toolName":"agent_update","toolUseId":"t2","input":{"agent":"Build","keep":true,"changes":[{"setting":"permissionMode","before":"default","after":"bypassPermissions"}]}}"#;
+    let prompt = attached_with(&[update]).prompt().unwrap();
+    assert_eq!(prompt.kind, PromptKind::AgentUpdate);
+    assert_eq!(prompt.choices.len(), 2);
+    let update = prompt.agent_update.unwrap();
+    assert_eq!(update.also, ["keeps it as a permanent member"]);
+    assert_eq!(update.changes[0].before, "Manual");
+    assert_eq!(update.changes[0].after, "Bypass permissions");
+    assert!(update.changes[0].unsupervised);
+}
+
+#[test]
+fn the_card_reads_when_the_call_asked_who_you_are_and_a_fresh_context_reset() {
+    let session = Session::new(0, true, "n".into(), Metrics { cell: 8.0, line: 16.0, width: 800.0, font_size: 13.0 }, None, None);
+    session.opened();
+    let attached = r#"{"type":"attached","protocolVersion":1,"replayingFrom":0,"acks":true,"you":{"name":"Dan"},"session":{"id":"s1","status":"awaiting_approval","cwd":"/r","createdAt":1,"lastSeq":0,"pendingPermissionCount":0}}"#;
+    let call = r#"{"type":"event","event":{"type":"assistant_message","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}}]},"parentToolUseId":null,"uuid":"a1","seq":1,"ts":1700}}"#;
+    let ask = r#"{"type":"event","event":{"type":"permission_requested","request":{"id":"r1","toolName":"Bash","toolUseId":"t1","input":{"command":"ls"}},"seq":2,"ts":1800}}"#;
+    session.received_batch(format!("{attached}\n{call}\n{ask}\n"), 0.0);
+    assert_eq!((session.you().as_deref(), session.prompt_asked_at(), session.reset_notice()), (Some("Dan"), Some(1700.0), None));
+    let reset = r#"{"type":"event","event":{"type":"conversation_reset","agentReason":"fresh start","seq":3,"ts":1900}}"#;
+    session.received(reset.into(), 0.0);
+    assert_eq!(session.reset_notice().as_deref(), Some("The agent cleared its context: fresh start"));
+}
+
+#[test]
+fn a_call_that_lands_after_its_request_still_gives_the_card_its_asked_time() {
+    let session = Session::new(0, true, "n".into(), Metrics { cell: 8.0, line: 16.0, width: 800.0, font_size: 13.0 }, None, None);
+    session.opened();
+    let attached = r#"{"type":"attached","protocolVersion":1,"replayingFrom":0,"acks":true,"session":{"id":"s1","status":"awaiting_approval","cwd":"/r","createdAt":1,"lastSeq":0,"pendingPermissionCount":0}}"#;
+    let ask = r#"{"type":"event","event":{"type":"permission_requested","request":{"id":"r1","toolName":"Bash","toolUseId":"t1","input":{"command":"ls"}},"seq":1,"ts":1800}}"#;
+    session.received_batch(format!("{attached}\n{ask}\n"), 0.0);
+    assert_eq!(session.prompt_asked_at(), None);
+    let call = r#"{"type":"event","event":{"type":"assistant_message","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}}]},"parentToolUseId":null,"uuid":"a1","seq":2,"ts":1700}}"#;
+    let effects = session.received(call.into(), 0.0);
+    assert!(effects.iter().any(|effect| matches!(effect, Effect::Changed { changed } if changed.prompt)), "{effects:?}");
+    assert_eq!(session.prompt_asked_at(), Some(1700.0));
+}

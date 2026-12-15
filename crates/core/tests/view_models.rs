@@ -94,6 +94,38 @@ fn task_sources(value: &Value) -> (Vec<ChecklistItem>, Vec<SubagentInfo>) {
     (serde_json::from_value(field("checklist")).expect("checklist"), serde_json::from_value(field("subagents")).expect("subagents"))
 }
 
+fn presence(fn_name: &str, a: &Args) -> Value {
+    use wd_native::vm::presence as p;
+    let viewers = || a.get::<Vec<wd_native::rest::Person>>(0);
+    match fn_name {
+        "hasCompany" => out(p::has_company(&viewers(), a.str(1).as_deref())),
+        "liveBarViewers" => out(p::live_bar_viewers(&viewers(), a.opt(1).unwrap_or(p::LIVE_BAR_FACES))),
+        "typists" => out(p::typists(&viewers(), &a.get::<Vec<wd_native::protocol::TypingSample>>(1), a.str(2).as_deref())),
+        "viewersLabel" => out(p::viewers_label(&viewers())),
+        "typingBarCh" => out(p::typing_bar_ch(a.get(0))),
+        "pictureType" => out(p::person_picture_type(&a.get::<Vec<u8>>(0))),
+        "cardViewers" => out(p::card_viewers(&a.info(0), a.opt(1).unwrap_or(p::CARD_FACES))),
+        "draftScript" => {
+            let mut tracker = p::DraftTracker::default();
+            let steps: Vec<Vec<Value>> = a.get(0);
+            out(steps
+                .iter()
+                .map(|step| {
+                    let report = match step.as_slice() {
+                        [Value::String(op)] if op == "dispose" => tracker.dispose(),
+                        [text, shell, reporting] => {
+                            tracker.update(text.as_str().unwrap(), shell.as_bool().unwrap(), reporting.as_bool().unwrap())
+                        }
+                        other => panic!("draft step {other:?}"),
+                    };
+                    report.into_iter().collect::<Vec<u32>>()
+                })
+                .collect::<Vec<_>>())
+        }
+        other => panic!("no presence fn {other}"),
+    }
+}
+
 fn session_list(fn_name: &str, a: &Args) -> Value {
     match fn_name {
         "groupRows" => {
@@ -247,7 +279,9 @@ fn watermarks_fn(fn_name: &str, a: &Args) -> Value {
             let mark = a.raw(0);
             out(watermarks::catch_up_items(mark["itemCount"].as_f64().unwrap(), mark["conversation"].as_f64(), a.raw(1).as_f64()))
         }
-        "unseenCount" => out(watermarks::unseen_count(a.opt::<Watermark>(0).as_ref(), a.raw(1)["proseCount"].as_f64())),
+        "unseenCount" => {
+            out(watermarks::unseen_count(a.opt::<Watermark>(0).as_ref(), a.raw(1)["proseCount"].as_f64(), a.raw(1)["proseBase"].as_f64()))
+        }
         _ => panic!("watermarks.{fn_name} has no Rust binding"),
     }
 }
@@ -468,6 +502,81 @@ fn list_drag_fn(fn_name: &str, a: &Args) -> Value {
 fn run(module: &str, fn_name: &str, args: &[Value]) -> Value {
     let a = Args(args);
     match module {
+        "prompt" if fn_name == "agentPromptScript" => {
+            use wd_native::vm::prompt::{PromptBody, prompt_for};
+            match prompt_for(a.raw(0), 1).unwrap().body {
+                PromptBody::AgentCreate(model) => {
+                    let agent = model.agent.as_ref().unwrap();
+                    json!({"model":model,"runtime":agent.runtime(),"lines":agent.lines(),
+                        "previewLines":wd_native::vm::agent_prompt::PREVIEW_LINES,"unsupervised":agent.unsupervised()})
+                }
+                PromptBody::AgentUpdate(model) => {
+                    let agent = model.agent_update.as_ref().unwrap();
+                    let changes: Vec<_> = agent.changes.iter().map(|c| {
+                        (c.label(), c.value(c.before.as_deref()), c.value(c.after.as_deref()), c.unsupervised())
+                    }).collect();
+                    json!({"model":model,"also":agent.also(),"changes":changes})
+                }
+                _ => Value::Null,
+            }
+        },
+        "activity" if fn_name == "watchActivityScript" => {
+            use wd_native::controller::live::LiveSession;
+            use wd_native::planner::Metrics;
+            let mut live = LiveSession::new(0, true, "n".into(), Metrics { cell: 8.0, line: 16.0, width: 800.0, font_size: 13.0 }, None);
+            live.opened();
+            live.received(&json!({"type":"attached","protocolVersion":1,"replayingFrom":0,"session":a.raw(0)}).to_string(), 0.0);
+            out(a.raw(1).as_array().unwrap().iter().map(|event| {
+                live.received(&json!({"type":"event","event":event}).to_string(), 1.0);
+                live.chrome().live
+            }).collect::<Vec<_>>())
+        },
+        "session-list" if fn_name == "meshScript" => {
+            use wd_native::vm::mesh::{mesh_list_rows, MeshReport, MeshHost};
+            let reports: std::collections::HashMap<String, MeshReport> = a.get(2);
+            let mesh = reports.iter().map(|(k, v)| (k.as_str(), v)).collect();
+            let rows = mesh_list_rows(a.get(0), &a.get::<Vec<MeshHost>>(1), &mesh);
+            let config = ViewConfig::default();
+            let groups = sl::group_rows(&rows, &config, &sl::GroupOptions::default());
+            let teams: Vec<_> = groups.iter().flat_map(|g| &g.rows).map(|r| sl::team_view(r, &config, None)).collect();
+            json!({"rows":rows,"groups":groups,"teams":teams})
+        },
+        "session-list" if fn_name == "humanProjectName" => out(sl::human_project_name(a.raw(0).as_str().unwrap(), a.raw(1).as_str(), a.raw(2).as_str())),
+        "session-list" if fn_name == "cardChips" => out(sl::card_chips(&a.info(0))),
+        "authors" => out(face::person_hue(a.opt(0).as_ref())),
+        "presence" => presence(fn_name, &a),
+        "face" if fn_name == "identityColor" => out(face::identity_color(a.get(0), a.get(1), a.get(2))),
+        "face" if fn_name == "agentHue" => out(face::agent_hue(&a.info(0))),
+        "face" if fn_name == "nameHue" => out(face::name_hue(a.raw(0).as_str().unwrap())),
+        "agent-status" if fn_name == "liveCardStatus" => out(wd_native::vm::agent_status::live_card_status(&a.info(0))),
+        "agent-status" => {
+            let info = a.info(0);
+            let live = a.raw(1);
+            let activity = live.get("activity").map(|v| serde_json::from_value(v.clone()).unwrap()).unwrap_or(info.activity);
+            out(wd_native::vm::agent_status::agent_status(
+                live.get("status").map(|v| serde_json::from_value(v.clone()).unwrap()).unwrap_or(info.status),
+                live["pendingPermissionCount"].as_u64().map_or(info.pending_permission_count, |n| n as u32),
+                activity.as_ref(),
+            ))
+        }
+        "activity" if fn_name == "toolActivity" => out(wd_native::vm::agent_status::tool_activity(a.raw(0).as_str().unwrap(), a.raw(1))),
+        "activity" => {
+            let mut activity = None;
+            out(a
+                .raw(0)
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|event| {
+                    let Some(Frame::Event(event)) = decode_frame(json!({"type":"event","event":event}).to_string().as_bytes()) else {
+                        panic!("bad event")
+                    };
+                    wd_native::vm::agent_status::fold_activity(&mut activity, &event);
+                    activity.clone()
+                })
+                .collect::<Vec<_>>())
+        }
+
         "session-list" => session_list(fn_name, &a),
         "agents" => agents_fn(fn_name, &a),
         "pricing" => pricing_fn(fn_name, &a),
@@ -528,7 +637,7 @@ fn forgetting_a_host_drops_only_its_marks() {
 }
 
 #[test]
-fn session_info_tolerates_the_activity_field() {
+fn session_info_decodes_activity() {
     let info: SessionInfo = serde_json::from_value(json!({
         "id": "s1",
         "status": "running",
@@ -538,6 +647,6 @@ fn session_info_tolerates_the_activity_field() {
         "pendingPermissionCount": 0,
         "activity": { "text": "Reading a.ts", "since": 1 }
     }))
-    .expect("an unknown optional field decodes");
-    assert_eq!(info.id, "s1");
+    .expect("activity decodes");
+    assert_eq!(info.activity.unwrap().text, "Reading a.ts");
 }

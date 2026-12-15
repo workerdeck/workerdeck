@@ -555,6 +555,12 @@ pub enum ShellAgentWrite {
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentRef {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead_gateway: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exposure: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub temporary: Option<bool>,
     pub id: String,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -580,6 +586,20 @@ pub struct StatusLabel {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waiting_on: Option<String>,
     pub set_at: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MessageAuthor {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionActivity {
+    pub text: String,
+    pub since: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -634,9 +654,15 @@ pub struct SessionInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub num_turns: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<SessionActivity>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activity_count: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prose_count: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prose_base: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fresh: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_activity_at: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -645,6 +671,8 @@ pub struct SessionInfo {
     pub scope: Option<Entries<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<ProjectInfo>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_archived: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree: Option<SessionWorktree>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -665,6 +693,19 @@ pub struct SessionInfo {
     pub failure: Option<SessionFailure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transcript: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub viewers: Option<Vec<Person>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub viewer_self_key: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Person {
+    pub key: String,
+    pub name: String,
+    pub hue: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

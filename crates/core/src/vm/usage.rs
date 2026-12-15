@@ -24,6 +24,14 @@ pub struct UsageWindowRow {
     pub inferred_reset: Option<bool>,
 }
 
+pub fn keep_usage_reading(held: &RateLimitInfo, incoming: &RateLimitInfo) -> bool {
+    incoming.status == "unknown"
+        && incoming.utilization.is_none()
+        && incoming.resets_at.is_some()
+        && incoming.resets_at == held.resets_at
+        && (held.status != "unknown" || held.utilization.is_some())
+}
+
 pub fn merge_usage(session: &SessionUsage, profile: Option<&ProfileUsage>) -> ProfileUsage {
     let mut out = Entries::new();
     for (key, info) in session.rate_limits.iter().flat_map(Entries::iter) {
@@ -33,7 +41,9 @@ pub fn merge_usage(session: &SessionUsage, profile: Option<&ProfileUsage>) -> Pr
         );
     }
     for (key, window) in profile.into_iter().flat_map(Entries::iter) {
-        out.set(key.clone(), window.clone());
+        if !out.get(key).is_some_and(|held| keep_usage_reading(&held.info, &window.info)) {
+            out.set(key.clone(), window.clone());
+        }
     }
     out
 }
@@ -49,7 +59,6 @@ pub fn order_usage_windows(usage: Option<&ProfileUsage>) -> Vec<UsageWindowRow> 
     let all: Vec<UsageWindowRow> = usage
         .into_iter()
         .flat_map(Entries::iter)
-        .filter(|(_, w)| w.info.utilization.is_some())
         .map(|(key, w)| UsageWindowRow {
             key: key.clone(),
             info: w.info.clone(),

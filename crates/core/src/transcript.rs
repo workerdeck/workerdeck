@@ -357,6 +357,32 @@ fn is_streaming(id: &str, base: &str) -> bool {
     id == base || (id.len() > base.len() && id.starts_with(base) && id.as_bytes()[base.len()] == b':')
 }
 
+// The web's `liveThoughtIds`: a thought is live while its turn runs and nothing has streamed after it in its own lane
+// (the main turn or one subagent).
+pub fn live_thought_ids(status: Option<SessionStatus>, items: &[Item]) -> Vec<String> {
+    if status != Some(SessionStatus::Running) {
+        return Vec::new();
+    }
+    let mut decided: Vec<Option<&str>> = Vec::new();
+    let mut live = Vec::new();
+    for item in items.iter().rev() {
+        let (thought, parent) = match item {
+            Item::TurnResult { .. } => break,
+            Item::Thinking { id, parent_tool_use_id, .. } if is_streaming(id, STREAMING_THINKING_ID) => (Some(id), parent_tool_use_id),
+            Item::AssistantText { id, parent_tool_use_id, .. } if is_streaming(id, STREAMING_ID) => (None, parent_tool_use_id),
+            _ => continue,
+        };
+        let parent = parent.as_deref();
+        if decided.contains(&parent) {
+            continue;
+        }
+        decided.push(parent);
+        live.extend(thought.map(|id| id.to_string()));
+    }
+    live.reverse();
+    live
+}
+
 fn upsert(items: &mut Vec<Item>, item: Item) {
     let (id, kind) = (item.id(), item.kind());
     if let Some(index) = items.iter().position(|it| it.id() == id && it.kind() == kind) {
@@ -529,6 +555,10 @@ fn update_call(items: &mut [Item], id: &str, update: impl Fn(&mut ToolCall)) {
     }
 }
 
+pub(crate) fn pending_tool_use_id<'a>(state: &'a TranscriptState, request_id: &str) -> Option<&'a str> {
+    state.pending_approvals.iter().find(|request| request.get("id").and_then(Value::as_str) == Some(request_id))?.get("toolUseId")?.as_str()
+}
+
 pub fn apply_event(state: &mut TranscriptState, event: Event) {
     if event.seq <= state.last_seq {
         return;
@@ -543,7 +573,7 @@ pub fn apply_event(state: &mut TranscriptState, event: Event) {
             state.sdk_session_id = Some(sdk_session_id);
             state.permission_mode = Some(permission_mode);
         }
-        Body::StatusChanged { status, detail } => {
+        Body::StatusChanged { status, detail, .. } => {
             state.status = Some(status);
             state.status_detail = detail;
         }
@@ -586,6 +616,13 @@ pub fn apply_event(state: &mut TranscriptState, event: Event) {
             let Some(key) = info.get("rateLimitType").and_then(Value::as_str).filter(|key| !key.is_empty()).map(str::to_owned) else {
                 return;
             };
+            if info.get("status").and_then(Value::as_str) == Some("unknown")
+                && let Some((_, held)) = state.rate_limits.iter().find(|(name, _)| *name == key)
+                && let (Ok(held), Ok(incoming)) = (serde_json::from_value((**held).clone()), serde_json::from_value((*info).clone()))
+                && crate::vm::usage::keep_usage_reading(&held, &incoming)
+            {
+                return;
+            }
             set(&mut state.rate_limits, key, info);
             state.rate_limits_updated_at = Some(event.ts);
         }
@@ -808,11 +845,7 @@ pub fn apply_event(state: &mut TranscriptState, event: Event) {
         }
         Body::PermissionRequested(request) => state.pending_approvals.push(request),
         Body::PermissionResolved { request_id, behavior, author } => {
-            let tool_use_id = state
-                .pending_approvals
-                .iter()
-                .find(|request| request.get("id").and_then(Value::as_str) == Some(request_id.as_str()))
-                .and_then(|request| request.get("toolUseId").and_then(Value::as_str).map(str::to_owned));
+            let tool_use_id = pending_tool_use_id(state, &request_id).map(str::to_owned);
             state.pending_approvals.retain(|request| request.get("id").and_then(Value::as_str) != Some(request_id.as_str()));
             if let (Some(author), Some(behavior), Some(tool_use_id)) = (author, behavior, tool_use_id) {
                 let answered = Arc::new(serde_json::json!({ "author": *author, "behavior": behavior }));

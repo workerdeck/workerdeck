@@ -1,15 +1,17 @@
-import type { PermissionRequest } from '@workerdeck/protocol'
+import { personHue, type PermissionRequest } from '@workerdeck/protocol'
 import type { TranscriptItem } from '@workerdeck/react'
 
 import { parentOf, subagentItems, terminalBlocks, type ToolCallItem } from '../packages/ui/src/components/terminal/blocks.ts'
 import { buildClusters } from '../packages/ui/src/components/terminal/scrubber-rail.ts'
 import { taskBrief } from '../packages/ui/src/components/terminal/tool-run.ts'
 import { positionInRow, rowIndexForItem, type TranscriptRow } from '../packages/ui/src/components/agent/transcript-rows.ts'
+import { nameHue } from '../packages/ui/src/lib/identity-hue.ts'
+import { itemSpeaker } from '../packages/ui/src/lib/speakers.ts'
 
 // The rail over synthetic row heights: the planner's heights have their own goldens, so these pin only marks,
 // row mapping, placement and clustering. Mirrors `Transcript.tsx`'s rows and `TranscriptRows.tsx`'s wiring.
-
 const LINE = 44
+const SELF_HUE = 250
 
 type Variant = {
   name: string
@@ -48,6 +50,16 @@ function render(variant: Variant) {
     {
       items: variant.items,
       pendingApprovals,
+      markHue: (kind, item) => {
+        if (kind === 'turn') {
+          return SELF_HUE
+        }
+        if (kind !== 'user') {
+          return undefined
+        }
+        const speaker = itemSpeaker(item)
+        return speaker.kind === 'person' ? personHue(speaker.author) : speaker.kind === 'agent' ? nameHue(speaker.name) : SELF_HUE
+      },
       recapRow: recapIndex >= 0 ? { rowIndex: recapIndex, label: 'recap' } : undefined,
       bookmarks: variant.bookmarks.map((id) => indexById.get(id)).filter((index): index is number => index !== undefined),
       frameParentId: variant.frameParentId ?? undefined,
@@ -72,10 +84,12 @@ function render(variant: Variant) {
     clusters: clusters.map((cluster) => ({
       lane: cluster.lane,
       kind: cluster.kind,
+      hue: cluster.hue ?? null,
       y: cluster.y,
       h: cluster.h,
       marks: cluster.marks.map(({ mark, y }) => ({
         kind: mark.kind,
+        hue: mark.hue ?? null,
         itemIndex: mark.itemIndex < 0 ? null : mark.itemIndex,
         rowIndex: mark.rowIndex ?? rowIndexForItem(rows, mark.itemIndex),
         turnIndex: mark.turnIndex ?? null,

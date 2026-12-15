@@ -1,8 +1,10 @@
-use crate::book::{HeightBook, PlanCache};
+use crate::book::{HeightBook, Lane, PlanCache};
+use crate::vm::reactions::{Marks, Reactions};
 use crate::expansion::{ExpansionKey, TermPress, TerminalExpansion, row_expansion_keys};
-use crate::planner::{Metrics, TermLine, plan_with};
+use crate::planner::{Metrics, TermLine, plan_scene};
 use crate::rows::{BuildOptions, Row, TerminalRows};
 use crate::scrubber::{self, Cluster, Peek, Recap, ScrubberInput, build_clusters};
+use crate::speakers::Cast;
 use crate::transcript::{Item, ShellItem, ToolCall};
 use crate::vm::fmt::ago;
 use crate::vm::recap::{CatchUp, catch_up, recap_line, summarize_since};
@@ -52,6 +54,10 @@ pub struct TranscriptView {
     frame_parent_id: Option<String>,
     metrics: Metrics,
     cache: PlanCache,
+    cast: Option<Cast>,
+    live_thoughts: Vec<String>,
+    reactions: Reactions,
+    self_key: Option<String>,
 }
 
 impl TranscriptView {
@@ -69,6 +75,10 @@ impl TranscriptView {
             frame_parent_id,
             metrics,
             cache: PlanCache::new(),
+            cast: None,
+            live_thoughts: Vec::new(),
+            reactions: Reactions::default(),
+            self_key: None,
         }
     }
 
@@ -199,9 +209,52 @@ impl TranscriptView {
         let Some(row) = self.rows.rows.get(index) else {
             return Arc::default();
         };
-        self.cache
-            .planned(row, &self.expansion)
-            .unwrap_or_else(|| Arc::new(plan_with(row, &self.metrics, &self.expansion.subset(row), self.frame_parent_id.as_deref())))
+        let scene = self.lane().scene(&self.rows.rows, index);
+        self.cache.planned(row, &self.expansion, &scene).unwrap_or_else(|| {
+            Arc::new(plan_scene(row, &self.metrics, &self.expansion.subset(row), self.frame_parent_id.as_deref(), &scene))
+        })
+    }
+
+    fn lane(&self) -> Lane<'_> {
+        Lane { cast: self.cast.as_ref(), live_thoughts: &self.live_thoughts, marks: self.marks() }
+    }
+
+    fn marks(&self) -> Option<Marks<'_>> {
+        (!self.reactions.is_empty()).then_some(Marks { reactions: &self.reactions, self_key: self.self_key.as_deref() })
+    }
+
+    // The marks under the rows and who this client is among them. True when the rows were planned again.
+    pub fn set_reactions(&mut self, reactions: &Reactions, self_key: Option<&str>) -> bool {
+        if self.reactions == *reactions && self.self_key.as_deref() == self_key {
+            return false;
+        }
+        self.reactions = reactions.clone();
+        self.self_key = self_key.map(str::to_owned);
+        self.remeasure();
+        true
+    }
+
+    pub fn cast(&self) -> Option<&Cast> {
+        self.cast.as_ref()
+    }
+
+    // The speaker lane is on while there is a cast. True when the rows were planned again.
+    pub fn set_cast(&mut self, cast: Option<Cast>) -> bool {
+        if self.cast == cast {
+            return false;
+        }
+        self.cast = cast;
+        self.remeasure();
+        true
+    }
+
+    // True when a thought went live or settled, so its mark must be drawn again; no height moves.
+    pub fn set_live_thoughts(&mut self, live: Vec<String>) -> bool {
+        if self.live_thoughts == live {
+            return false;
+        }
+        self.live_thoughts = live;
+        true
     }
 
     pub fn gap_above(&self, index: usize) -> bool {
@@ -216,11 +269,19 @@ impl TranscriptView {
         self.rows.rows.get(index)
     }
 
-    pub fn scrubber(&self, pending_approvals: usize, bookmarks: &[String], rail_h: f64, viewport_h: f64) -> Vec<Cluster> {
+    pub fn scrubber(
+        &self,
+        pending_approvals: usize,
+        bookmarks: &[String],
+        rail_h: f64,
+        viewport_h: f64,
+        bottom_aligned: bool,
+    ) -> Vec<Cluster> {
         let recap = self
             .recap_row()
             .map(|row_index| Recap { row_index, label: self.rows.rows[row_index].recap_label().unwrap_or_default().to_owned() });
         let input = ScrubberInput {
+            cast: self.cast(),
             items: &self.items,
             rows: &self.rows,
             book: &self.book,
@@ -229,6 +290,7 @@ impl TranscriptView {
             recap,
             frame_parent_id: self.frame_parent_id.as_deref(),
             viewport_h,
+            bottom_aligned,
         };
         build_clusters(&input, rail_h)
     }
@@ -260,7 +322,10 @@ impl TranscriptView {
     }
 
     fn remeasure(&mut self) {
-        self.book = HeightBook::with(&self.rows, &self.metrics, Some(&mut self.cache), &self.expansion, self.frame_parent_id.as_deref());
+        let marks = (!self.reactions.is_empty()).then_some(Marks { reactions: &self.reactions, self_key: self.self_key.as_deref() });
+        let lane = Lane { cast: self.cast.as_ref(), live_thoughts: &self.live_thoughts, marks };
+        self.book =
+            HeightBook::in_lane(&self.rows, &self.metrics, Some(&mut self.cache), &self.expansion, self.frame_parent_id.as_deref(), &lane);
     }
 }
 

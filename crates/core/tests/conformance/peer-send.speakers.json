@@ -1,0 +1,133 @@
+[
+  {
+    "you": null,
+    "recapAt": null,
+    "rows": [
+      {
+        "key": "user:u-48",
+        "speaker": "person:",
+        "peerSend": false,
+        "face": "person:",
+        "heading": {
+          "label": "You",
+          "to": null
+        },
+        "band": 128
+      },
+      {
+        "key": "tool_call:toolu_peer1",
+        "speaker": "self",
+        "peerSend": true,
+        "face": "self",
+        "heading": null,
+        "band": null
+      },
+      {
+        "key": "tool_call:toolu_peer2",
+        "speaker": "self",
+        "peerSend": true,
+        "face": null,
+        "heading": null,
+        "band": null
+      },
+      {
+        "key": "run:toolu_after",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": {
+          "label": "Agent",
+          "to": null
+        },
+        "band": null
+      },
+      {
+        "key": "assistant_text:a-52-0",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      },
+      {
+        "key": "turn_result:turn-11",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      }
+    ]
+  },
+  {
+    "you": {
+      "name": "Ana",
+      "login": "ana@example.com"
+    },
+    "recapAt": 3,
+    "rows": [
+      {
+        "key": "user:u-48",
+        "speaker": "person:ana@example.com",
+        "peerSend": false,
+        "face": "person:ana@example.com",
+        "heading": {
+          "label": "You",
+          "to": null
+        },
+        "band": 58
+      },
+      {
+        "key": "tool_call:toolu_peer1",
+        "speaker": "self",
+        "peerSend": true,
+        "face": "self",
+        "heading": null,
+        "band": null
+      },
+      {
+        "key": "tool_call:toolu_peer2",
+        "speaker": "self",
+        "peerSend": true,
+        "face": null,
+        "heading": null,
+        "band": null
+      },
+      {
+        "key": "recap",
+        "speaker": null,
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      },
+      {
+        "key": "run:toolu_after",
+        "speaker": "self",
+        "peerSend": false,
+        "face": "self",
+        "heading": {
+          "label": "Agent",
+          "to": null
+        },
+        "band": null
+      },
+      {
+        "key": "assistant_text:a-52-0",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      },
+      {
+        "key": "turn_result:turn-11",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      }
+    ]
+  }
+]

@@ -1,0 +1,55 @@
+[
+  {
+    "you": null,
+    "recapAt": null,
+    "rows": [
+      {
+        "key": "notice:local-1",
+        "speaker": "self",
+        "peerSend": false,
+        "face": "self",
+        "heading": {
+          "label": "Agent",
+          "to": null
+        },
+        "band": null
+      },
+      {
+        "key": "notice:local-2",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      }
+    ]
+  },
+  {
+    "you": {
+      "name": "Ana",
+      "login": "ana@example.com"
+    },
+    "recapAt": null,
+    "rows": [
+      {
+        "key": "notice:local-1",
+        "speaker": "self",
+        "peerSend": false,
+        "face": "self",
+        "heading": {
+          "label": "Agent",
+          "to": null
+        },
+        "band": null
+      },
+      {
+        "key": "notice:local-2",
+        "speaker": "self",
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      }
+    ]
+  }
+]

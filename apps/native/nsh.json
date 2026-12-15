@@ -1,0 +1,38 @@
+{
+  "name": "WorkerDeck",
+  "id": "bi.atomic.workerdeck.native",
+  "version": "0.1.0",
+  "build": 1,
+  "theme": "theme.json",
+  "icon": "icon.png",
+  "dependencies": {
+    "wd-core": {
+      "path": "ext/wd-core"
+    }
+  },
+  "ios": {
+    "infoPlist": {
+      "MinimumOSVersion": "18.0",
+      "NSCameraUsageDescription": "WorkerDeck scans a gateway's pairing QR code with the camera.",
+      "NSAppTransportSecurity": {
+        "NSAllowsArbitraryLoads": true
+      }
+    }
+  },
+  "tailwind": {
+    "ease": {
+      "settle": [
+        0.22,
+        1,
+        0.36,
+        1
+      ]
+    }
+  },
+  "android": {
+    "usesCleartextTraffic": true,
+    "permissions": [
+      "android.permission.CAMERA"
+    ]
+  }
+}

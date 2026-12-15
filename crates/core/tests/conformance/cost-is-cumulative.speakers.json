@@ -1,0 +1,113 @@
+[
+  {
+    "you": null,
+    "recapAt": null,
+    "rows": [
+      {
+        "key": "user:u-30",
+        "speaker": "person:",
+        "peerSend": false,
+        "face": "person:",
+        "heading": {
+          "label": "You",
+          "to": null
+        },
+        "band": 128
+      },
+      {
+        "key": "turn_result:turn-4",
+        "speaker": "self",
+        "peerSend": false,
+        "face": "self",
+        "heading": {
+          "label": "Agent",
+          "to": null
+        },
+        "band": null
+      },
+      {
+        "key": "user:u-31",
+        "speaker": "person:",
+        "peerSend": false,
+        "face": "person:",
+        "heading": {
+          "label": "You",
+          "to": null
+        },
+        "band": 128
+      },
+      {
+        "key": "turn_result:turn-7",
+        "speaker": "self",
+        "peerSend": false,
+        "face": "self",
+        "heading": {
+          "label": "Agent",
+          "to": null
+        },
+        "band": null
+      }
+    ]
+  },
+  {
+    "you": {
+      "name": "Ana",
+      "login": "ana@example.com"
+    },
+    "recapAt": 2,
+    "rows": [
+      {
+        "key": "user:u-30",
+        "speaker": "person:ana@example.com",
+        "peerSend": false,
+        "face": "person:ana@example.com",
+        "heading": {
+          "label": "You",
+          "to": null
+        },
+        "band": 58
+      },
+      {
+        "key": "turn_result:turn-4",
+        "speaker": "self",
+        "peerSend": false,
+        "face": "self",
+        "heading": {
+          "label": "Agent",
+          "to": null
+        },
+        "band": null
+      },
+      {
+        "key": "recap",
+        "speaker": null,
+        "peerSend": false,
+        "face": null,
+        "heading": null,
+        "band": null
+      },
+      {
+        "key": "user:u-31",
+        "speaker": "person:ana@example.com",
+        "peerSend": false,
+        "face": "person:ana@example.com",
+        "heading": {
+          "label": "You",
+          "to": null
+        },
+        "band": 58
+      },
+      {
+        "key": "turn_result:turn-7",
+        "speaker": "self",
+        "peerSend": false,
+        "face": "self",
+        "heading": {
+          "label": "Agent",
+          "to": null
+        },
+        "band": null
+      }
+    ]
+  }
+]

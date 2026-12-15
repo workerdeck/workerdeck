@@ -25,6 +25,7 @@
       {
         "lane": "f",
         "kind": "approval",
+        "hue": null,
         "y": 118,
         "h": 2,
         "marks": []

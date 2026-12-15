@@ -5,7 +5,7 @@ use wd_native::controller::replay::STALL_SECONDS;
 use wd_native::controller::shell::ShellPhase;
 use wd_native::controller::transcript::{Navigation, TranscriptView, Update};
 use wd_native::expansion::TermPress;
-use wd_native::planner::Metrics;
+use wd_native::planner::{Mark, Metrics, RAIL_CELLS, Role};
 use wd_native::transcript::Item;
 use wd_native::vt::VtKey;
 
@@ -107,6 +107,9 @@ impl Host {
                 shells: acc.shells || c.shells,
                 frames: acc.frames || c.frames,
                 prompt: acc.prompt || c.prompt,
+                presence: acc.presence || c.presence,
+                fresh_allows: acc.fresh_allows.into_iter().chain(c.fresh_allows).collect(),
+                reactions: acc.reactions || c.reactions,
             },
             _ => acc,
         })
@@ -201,6 +204,35 @@ fn live_events_after_the_hold_reach_the_state_and_the_view_at_once() {
     assert_eq!(host.live.state().last_seq, 15);
     assert!(host.changed().transcript);
     assert!(!host.live.view().rows().rows.is_empty());
+}
+
+#[test]
+fn the_speaker_lane_opens_turns_with_name_lines_and_seats_rows_on_the_rail() {
+    let mut host = Host::new();
+    host.open();
+    host.attach(0, 0, 1.0, 0.0);
+    host.events("basic-turn", 1.0);
+    let plain: Vec<usize> = (0..host.live.view().rows().len()).map(|row| host.live.view().lines(row).len()).collect();
+    assert!(host.live.view().lines(0).iter().all(|line| line.tail.role == Role::Body && line.columns == 2));
+    host.take();
+
+    host.live.set_speaker_lane(Some(Vec::new()));
+    host.live.tick(2.0);
+    host.drain();
+    assert!(host.changed().transcript);
+    let view = host.live.view();
+    let first = view.lines(0);
+    assert_eq!((first[0].tail.role, first[0].text.as_str(), first[0].tail.face.as_str()), (Role::Heading, "You", "person:"));
+    assert_eq!((first[0].columns, first[1].columns, first[1].tail.hue), (RAIL_CELLS, RAIL_CELLS, Some(128)));
+    assert_eq!(first.len(), plain[0] + 1);
+    assert_eq!(view.book().height(0), first.len() as f64 * METRICS.line);
+    let named = (0..view.rows().len()).filter(|&row| view.lines(row).iter().any(|line| line.text == "Agent")).count();
+    assert_eq!(named, 1, "the agent's turn is named once, where it opens");
+
+    host.live.set_speaker_lane(None);
+    host.live.tick(3.0);
+    host.drain();
+    assert_eq!((0..plain.len()).map(|row| host.live.view().lines(row).len()).collect::<Vec<_>>(), plain);
 }
 
 #[test]
@@ -530,6 +562,23 @@ fn a_frame_folds_the_subagents_own_items_and_follows_the_stream() {
     host.drain();
     assert!(host.changed().frames);
     assert!(host.live.frame("toolu_task").is_none());
+}
+
+#[test]
+fn a_frame_opened_during_a_streaming_thought_draws_it_live_at_once() {
+    let mut host = Host::new();
+    host.open();
+    host.attach(0, 0, 1.0, 0.0);
+    host.events("subagent", 1.0);
+    let delta = json!({"type": "stream_delta", "event": {"type": "content_block_delta", "index": 0,
+        "delta": {"type": "thinking_delta", "thinking": "Weighing it."}}, "parentToolUseId": "toolu_task", "uuid": "d-1"});
+    host.frame(event_frame(14, json!({"type": "status_changed", "status": "running"})), 2.0);
+    host.frame(event_frame(15, delta), 2.0);
+    host.live.open_frame("toolu_task");
+    let frame = host.live.frame("toolu_task").unwrap();
+    let marks: Vec<Mark> = (0..frame.rows().rows.len()).flat_map(|row| frame.plan(row)).map(|line| line.tail.mark).collect();
+    assert!(marks.contains(&Mark::ThinkingLive));
+    assert!(!marks.contains(&Mark::Thinking));
 }
 
 #[test]
@@ -994,4 +1043,454 @@ fn a_stored_snapshot_from_another_build_or_session_reads_as_nothing() {
     assert!(TranscriptSnapshot::decode(&bytes, "1.0 (8)", "gw s1").is_none());
     assert!(TranscriptSnapshot::decode(&bytes, "1.0 (7)", "gw s2").is_none());
     assert!(TranscriptSnapshot::decode(b"{\"format\":0}", "1.0 (7)", "gw s1").is_none());
+}
+
+#[test]
+fn activity_starts_at_attach_and_ignores_replay_on_every_connection() {
+    let mut host = Host::new();
+    host.open();
+    for (last, text) in [(2, "Editing a.ts"), (4, "Reading b.ts")] {
+        host.frame(json!({"type":"attached","protocolVersion":1,"replayingFrom":last-2,"session":{
+            "id":"s1","status":"running","cwd":"/repo","createdAt":1,"lastSeq":last,"pendingPermissionCount":0,
+            "activity":{"text":text,"since":100}
+        }}), 0.0);
+        let fresh = json!({"type":"status_changed","status":"running","fresh":true});
+        host.frame(event_frame(last, fresh.clone()), 1.0);
+        assert_eq!(host.live.chrome().live.unwrap().text, text);
+        host.changed();
+        host.frame(event_frame(last + 1, fresh), 2.0);
+        assert!(host.changed().chrome);
+        let live = host.live.chrome().live.unwrap();
+        assert_eq!(live.text, "Thinking");
+        assert_eq!(live.since, Some(1.0));
+        host.live.closed(5.0);
+        host.drain();
+        host.live.tick(100.0);
+        host.drain();
+        host.open();
+    }
+}
+
+fn presence_host() -> Host {
+    let mut host = Host::new();
+    host.open();
+    host.frame(
+        json!({"type": "attached", "protocolVersion": 1, "replayingFrom": 0, "presence": {"selfKey": "me"},
+            "session": {"id": "s1", "status": "running", "cwd": "/repo", "createdAt": 1.0, "lastSeq": 0, "conversation": 2, "pendingPermissionCount": 0}}),
+        1.0,
+    );
+    host.sent.clear();
+    host
+}
+
+fn hints(host: &mut Host) -> Vec<Value> {
+    std::mem::take(&mut host.sent).into_iter().filter(|frame| frame["type"] == "presence" || frame["type"] == "typing").collect()
+}
+
+#[test]
+fn a_new_picture_version_counts_as_a_presence_change_with_no_company() {
+    let mut host = presence_host();
+    let solo = |version: i64| json!({"type": "presence", "conversation": 2, "pictureVersion": version, "viewers": [{"key": "me", "name": "Toby", "hue": 30}], "typing": []});
+    host.frame(solo(1), 2.0);
+    host.changed();
+    assert_eq!((host.live.presence(), host.live.picture_version()), (None, Some(1)));
+    host.frame(solo(1), 3.0);
+    assert!(!host.changed().presence);
+    host.frame(solo(2), 4.0);
+    assert!(host.changed().presence);
+    assert_eq!(host.live.picture_version(), Some(2));
+}
+
+#[test]
+fn presence_shows_company_and_expires_typing() {
+    let mut host = presence_host();
+    let viewers = json!([{"key": "me", "name": "Toby", "hue": 30}, {"key": "dan", "name": "Dan", "hue": 200}]);
+    host.frame(json!({"type": "presence", "conversation": 2, "viewers": [{"key": "me", "name": "Toby", "hue": 30}], "typing": []}), 2.0);
+    assert_eq!(host.live.presence(), None);
+    host.effects.clear();
+    host.frame(json!({"type": "presence", "conversation": 2, "viewers": viewers, "typing": [{"key": "dan", "length": 30, "ttlMs": 6000}]}), 3.0);
+    assert!(host.effects.iter().any(|effect| matches!(effect, Effect::WakeAt(at) if (*at - 9.0).abs() < 1e-9)));
+    assert!(host.changed().presence);
+    let bar = host.live.presence().unwrap();
+    assert_eq!((bar.count, bar.more, bar.faces.len(), bar.label.as_str()), (2, 0, 2, "2 here: Toby, Dan"));
+    assert_eq!((bar.typists.len(), bar.typists[0].bar_ch, bar.typing_keys.clone()), (1, 5, vec!["dan".to_owned()]));
+    host.live.tick(9.5);
+    host.drain();
+    assert!(host.changed().presence);
+    assert!(host.live.presence().unwrap().typists.is_empty());
+    host.frame(json!({"type": "presence", "conversation": 1, "viewers": [], "typing": []}), 10.0);
+    assert!(host.live.presence().is_some());
+    host.frame(json!({"type": "presence", "conversation": 2, "ended": true, "viewers": [], "typing": []}), 11.0);
+    assert_eq!((host.live.presence(), host.live.presence_key()), (None, None));
+}
+
+#[test]
+fn focus_publishes_a_renewed_lease_and_throttled_draft_lengths() {
+    let mut host = presence_host();
+    host.live.draft_changed("ignored", false, 1.0);
+    host.drain();
+    assert!(hints(&mut host).is_empty());
+    host.live.set_focused(true, 1.0);
+    host.drain();
+    assert_eq!(hints(&mut host), [json!({"type": "presence", "focused": true, "generation": 2})]);
+    host.live.draft_changed("", false, 1.0);
+    host.live.draft_changed("h", false, 1.1);
+    host.live.draft_changed("hi", false, 1.2);
+    host.live.draft_changed("hi!", false, 1.3);
+    host.drain();
+    assert_eq!(hints(&mut host), [json!({"type": "typing", "length": 0, "generation": 2}), json!({"type": "typing", "length": 1, "generation": 2})]);
+    host.live.tick(4.1);
+    host.drain();
+    assert_eq!(hints(&mut host), [json!({"type": "typing", "length": 3, "generation": 2})]);
+    host.live.tick(16.0);
+    host.drain();
+    assert_eq!(hints(&mut host), [json!({"type": "presence", "focused": true, "generation": 2})]);
+    host.live.send("hi!".into(), Vec::new());
+    host.drain();
+    assert_eq!(host.sent[0], json!({"type": "typing", "length": 0, "generation": 2}));
+    assert_eq!(host.sent[1]["type"], "user_message");
+    host.sent.clear();
+    host.live.set_focused(false, 17.0);
+    host.drain();
+    assert_eq!(hints(&mut host), [json!({"type": "presence", "focused": false, "generation": 2})]);
+    host.live.tick(40.0);
+    host.drain();
+    assert!(hints(&mut host).is_empty());
+}
+
+#[test]
+fn focus_is_republished_after_a_reconnect_and_never_queued_while_down() {
+    let mut host = presence_host();
+    host.live.set_focused(true, 1.0);
+    host.drain();
+    hints(&mut host);
+    host.live.closed(2.0);
+    host.drain();
+    host.live.draft_changed("x", false, 2.5);
+    host.drain();
+    host.live.tick(100.0);
+    host.drain();
+    host.open();
+    assert!(hints(&mut host).is_empty());
+    host.frame(
+        json!({"type": "attached", "protocolVersion": 1, "replayingFrom": 0, "presence": {"selfKey": "me"},
+            "session": {"id": "s1", "status": "running", "cwd": "/repo", "createdAt": 1.0, "lastSeq": 0, "conversation": 2, "pendingPermissionCount": 0}}),
+        100.0,
+    );
+    assert_eq!(hints(&mut host), [json!({"type": "presence", "focused": true, "generation": 2})]);
+}
+
+fn keyed_attach(replaying_from: i64, last_seq: i64) -> Value {
+    json!({"type": "attached", "protocolVersion": 1, "replayingFrom": replaying_from, "presence": {"selfKey": "me"},
+        "session": {"id": "s1", "status": "running", "cwd": "/repo", "createdAt": 1.0, "lastSeq": last_seq, "conversation": 2, "pendingPermissionCount": 0}})
+}
+
+#[test]
+fn a_stale_attach_announces_focus_on_the_replacement_socket_at_once() {
+    let mut host = presence_host();
+    host.live.set_focused(true, 1.0);
+    host.drain();
+    for seq in 1..=3 {
+        host.frame(event_frame(seq, json!({"type": "status_changed", "status": "running"})), 1.0);
+    }
+    hints(&mut host);
+    host.live.closed(2.0);
+    host.drain();
+    host.live.tick(50.0);
+    host.drain();
+    host.open();
+    let opens = host.opens.len();
+    host.frame(keyed_attach(3, 1), 50.0);
+    assert_eq!(host.opens.len(), opens + 1, "stale attach resyncs");
+    assert!(hints(&mut host).is_empty());
+    assert_eq!(host.live.presence_key(), None);
+    host.open();
+    host.frame(keyed_attach(0, 0), 51.0);
+    assert_eq!(hints(&mut host), [json!({"type": "presence", "focused": true, "generation": 2})]);
+}
+
+#[test]
+fn a_detached_session_schedules_no_more_lease_renewals() {
+    let mut host = presence_host();
+    host.live.set_focused(true, 1.0);
+    host.drain();
+    hints(&mut host);
+    host.effects.clear();
+    host.live.detach();
+    host.drain();
+    assert_eq!(host.live.presence_key(), None);
+    assert!(!host.effects.iter().any(|effect| matches!(effect, Effect::WakeAt(at) if *at >= 16.0)));
+    host.live.tick(40.0);
+    host.drain();
+    assert!(hints(&mut host).is_empty());
+}
+
+#[test]
+fn presence_hints_never_count_as_queued_prompts() {
+    let mut host = Host::new();
+    host.live.opened();
+    host.live.received(&keyed_attach(0, 0).to_string(), 1.0);
+    let _ = host.live.take_effects();
+    host.live.set_focused(true, 1.0);
+    host.live.draft_changed("", false, 1.0);
+    host.live.draft_changed("hi", false, 1.1);
+    let _ = host.live.take_effects();
+    assert_eq!(host.live.queued(), 0);
+}
+
+fn reacting_host(reactions: bool) -> Host {
+    let mut host = Host::new();
+    host.open();
+    host.frame(
+        json!({"type": "attached", "protocolVersion": 1, "replayingFrom": 0, "presence": {"selfKey": "me", "reactions": reactions},
+            "reactions": {"type": "reactions", "conversation": 2, "revision": 1, "items": [{"kind": "user", "id": "u1", "emoji": "heart", "by": {"key": "dan", "name": "Dan", "hue": 200}}]},
+            "session": {"id": "s1", "status": "running", "cwd": "/repo", "createdAt": 1.0, "lastSeq": 0, "conversation": 2, "pendingPermissionCount": 0}}),
+        1.0,
+    );
+    host.frame(event_frame(1, json!({"type": "user_message", "message": {"role": "user", "content": "hi"}, "parentToolUseId": null, "uuid": "u1"})), 1.0);
+    host.changed();
+    host
+}
+
+fn hearts(host: &Host) -> usize {
+    host.live.row_reactions(0).iter().flat_map(|(_, groups)| groups).map(|group| group.people.len()).sum()
+}
+
+fn reactions_frame(revision: i64, by: &[&str]) -> Value {
+    let items: Vec<Value> =
+        by.iter().map(|key| json!({"kind": "user", "id": "u1", "emoji": "heart", "by": {"key": key, "name": key, "hue": 10}})).collect();
+    json!({"type": "reactions", "conversation": 2, "revision": revision, "items": items})
+}
+
+#[test]
+fn a_live_attach_brings_no_marks_and_a_reaction_only_frame_wakes_the_client() {
+    let mut host = reacting_host(true);
+    assert!(host.live.reactions_allowed());
+    assert_eq!(hearts(&host), 0, "a live attach's marks are not taken");
+    host.frame(reactions_frame(1, &[]), 2.0);
+    assert!(!host.changed().reactions);
+    host.frame(reactions_frame(1, &["dan"]), 3.0);
+    assert!(host.changed().reactions, "the same revision may bring more marks");
+    assert_eq!(hearts(&host), 1);
+    host.frame(reactions_frame(0, &[]), 4.0);
+    assert!(!host.changed().reactions, "an older revision is late");
+    host.frame(json!({"type": "presence", "conversation": 2, "ended": true, "viewers": [], "typing": []}), 5.0);
+    let changed = host.changed();
+    assert!(changed.reactions);
+    assert_eq!((hearts(&host), host.live.reactions_allowed()), (0, false));
+    host.frame(reactions_frame(2, &["dan"]), 6.0);
+    assert_eq!(hearts(&host), 0, "presence ended: no live marks");
+}
+
+#[test]
+fn live_marks_need_the_attach_capability_and_go_with_the_socket() {
+    let mut host = reacting_host(false);
+    assert!(!host.live.reactions_allowed());
+    host.frame(reactions_frame(2, &["dan"]), 2.0);
+    assert_eq!(hearts(&host), 0);
+
+    let mut host = reacting_host(true);
+    host.frame(reactions_frame(2, &["dan"]), 2.0);
+    host.changed();
+    host.live.closed(3.0);
+    host.drain();
+    assert!(host.changed().reactions);
+    assert_eq!((hearts(&host), host.live.reactions_allowed()), (0, false));
+}
+
+#[test]
+fn a_history_attach_takes_the_marks_of_the_conversation_it_asked_for() {
+    for (asked, shown) in [(2, 1), (3, 0)] {
+        let mut host = Host::showing(Some(asked));
+        host.open();
+        host.frame(
+            json!({"type": "attached", "protocolVersion": 1, "replayingFrom": 0,
+                "reactions": {"type": "reactions", "conversation": 2, "revision": 1, "items": [{"kind": "user", "id": "u1", "emoji": "heart", "by": {"key": "dan", "name": "Dan", "hue": 200}}]},
+                "session": {"id": "s1", "status": "running", "cwd": "/repo", "createdAt": 1.0, "lastSeq": 0, "conversation": 4, "pendingPermissionCount": 0}}),
+            1.0,
+        );
+        host.frame(event_frame(1, json!({"type": "user_message", "message": {"role": "user", "content": "hi"}, "parentToolUseId": null, "uuid": "u1"})), 1.0);
+        assert_eq!(hearts(&host), shown);
+        assert!(!host.live.reactions_allowed());
+    }
+}
+
+#[test]
+fn marks_plan_a_footer_line_of_glyphs_and_faces_under_their_row() {
+    let mut host = reacting_host(true);
+    let lines = host.live.view().plan(0).len();
+    let three = &["dan", "me", "ada", "bo"];
+    host.frame(reactions_frame(2, three), 2.0);
+    assert!(host.changed().transcript, "a reaction-only frame plans the row again");
+    let plan = host.live.view().plan(0);
+    assert_eq!(plan.len(), lines + 1);
+    let footer = plan.last().unwrap();
+    assert_eq!(footer.tail.role, Role::Footer);
+    assert_eq!(footer.text, "♥  dan  You  ada +1", "mine fills the glyph, the reader is You, three faces then the rest");
+    let faces: Vec<String> = footer
+        .tail
+        .inks
+        .iter()
+        .filter_map(|run| match &run.ink {
+            wd_native::planner::Ink::Face { face, .. } => Some(face.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(faces, ["person-key:dan", "person-key:me", "person-key:ada"]);
+    host.frame(reactions_frame(3, &[]), 3.0);
+    assert!(host.changed().transcript);
+    assert_eq!(host.live.view().plan(0).len(), lines);
+}
+
+#[test]
+fn a_new_self_key_over_the_same_marks_names_the_other_person_you() {
+    use wd_native::protocol::{Reaction, ReactionsFrame};
+    use wd_native::rest::Person;
+    use wd_native::vm::reactions::Reactions;
+    let items =
+        [Item::User { id: "u1".into(), text: "hi".into(), parent_tool_use_id: None, attachments: None, origin: None, author: None }];
+    let mut view = TranscriptView::new(METRICS, None);
+    view.update(Update { items: &items, metrics: METRICS, pending_approvals: 0, frame_task: None, hide_thinking: false, now_ms: 0.0 });
+    let mark = |key: &str| Reaction {
+        kind: "user".into(),
+        id: "u1".into(),
+        emoji: "heart".into(),
+        by: Person { key: key.into(), name: key.to_uppercase(), hue: 10.0, picture: None },
+    };
+    let mut reactions = Reactions::default();
+    reactions.apply(&ReactionsFrame { conversation: 1, revision: 1, items: vec![mark("a"), mark("b")] });
+    let footer = |view: &TranscriptView| view.plan(0).last().unwrap().text.clone();
+    assert!(view.set_reactions(&reactions, Some("a")));
+    assert_eq!(footer(&view), "♥  You  B");
+    assert!(view.set_reactions(&reactions, Some("b")));
+    assert_eq!(footer(&view), "♥  A  You");
+}
+
+#[test]
+fn a_menu_toggle_puts_the_reaction_with_the_conversation_and_takes_the_answer() {
+    let mut host = reacting_host(true);
+    assert!(host.live.toggle_reaction(0, "heart"));
+    assert!(!host.live.toggle_reaction(0, "heart"), "the same set is still in flight");
+    assert!(!host.live.toggle_reaction(0, "wave"), "not one of the four");
+    let request = host.live.take_effects().into_iter().find_map(|effect| match effect {
+        Effect::Request { id, method: "PUT", path, scoped: true, generation, body: Some(body) } => Some((id, path, generation, body)),
+        _ => None,
+    });
+    let (id, path, generation, body) = request.expect("a PUT");
+    assert_eq!((path.as_str(), generation), ("/reactions", Some(2)));
+    let body: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(body, json!({"kind": "user", "id": "u1", "emoji": "heart", "present": true, "expectedSelfKey": "me"}));
+    host.live.responded(id, 200, &reactions_frame(3, &["me"]).to_string());
+    host.drain();
+    assert!(host.changed().transcript);
+    assert_eq!(hearts(&host), 1);
+    assert!(host.live.toggle_reaction(0, "heart"), "answered, so it may be set again");
+    let body = host.live.take_effects().into_iter().find_map(|effect| match effect {
+        Effect::Request { body: Some(body), .. } => Some(body),
+        _ => None,
+    });
+    assert!(body.unwrap().contains("\"present\":false"), "mine now, so the toggle takes it back");
+}
+
+#[test]
+fn a_menu_entry_toggles_the_target_it_names_reading_mine_when_chosen() {
+    let mut host = reacting_host(true);
+    let menu = host.live.row_reaction_menu(0).expect("a menu");
+    assert_eq!((menu.target.kind, menu.target.id.as_str()), ("user", "u1"));
+    assert!(menu.picks.iter().all(|pick| !pick.mine) && menu.chips.is_empty());
+    host.frame(reactions_frame(2, &["me"]), 2.0);
+    host.changed();
+    assert!(host.live.row_reaction_menu(0).unwrap().picks[0].mine);
+    let epoch = host.live.menu_epoch();
+    assert!(!host.live.toggle_target_reaction(epoch, "shell", "u1", "heart"), "not a target kind");
+    assert!(!host.live.toggle_target_reaction(epoch, "user", "", "heart"), "no id");
+    assert!(!host.live.toggle_target_reaction(epoch + 1, "user", "u1", "heart"), "another epoch's menu");
+    assert!(host.live.toggle_target_reaction(epoch, "user", "u1", "heart"));
+    let body = host.live.take_effects().into_iter().find_map(|effect| match effect {
+        Effect::Request { body: Some(body), .. } => Some(body),
+        _ => None,
+    });
+    let body: Value = serde_json::from_str(&body.unwrap()).unwrap();
+    assert_eq!(body, json!({"kind": "user", "id": "u1", "emoji": "heart", "present": false, "expectedSelfKey": "me"}));
+    assert!(reacting_host(false).live.row_reaction_menu(0).is_none());
+}
+
+#[test]
+fn a_menu_answers_only_for_the_row_the_host_drew_and_acts_only_in_its_epoch() {
+    let mut host = reacting_host(true);
+    let key = host.live.view().row(0).unwrap().key().into_owned();
+    let actions = host.live.row_actions(0, &key).expect("the row under its key");
+    assert_eq!((actions.row, actions.copy.as_deref()), (0, Some("hi")));
+    assert_eq!(actions.react.unwrap().target.id, "u1");
+    assert!(host.live.row_actions(0, "another-row").is_none(), "the row there is not the one drawn");
+    assert!(host.live.row_actions(5, &key).is_none());
+    let epoch = actions.epoch;
+    host.live.closed(2.0);
+    host.drain();
+    host.live.tick(100.0);
+    host.drain();
+    host.open();
+    host.frame(
+        json!({"type": "attached", "protocolVersion": 1, "replayingFrom": 0, "presence": {"selfKey": "me", "reactions": true},
+            "session": {"id": "s1", "status": "running", "cwd": "/repo", "createdAt": 1.0, "lastSeq": 1, "conversation": 2, "pendingPermissionCount": 0}}),
+        101.0,
+    );
+    host.changed();
+    assert_ne!(host.live.menu_epoch(), epoch, "an attach moves the epoch");
+    assert!(!host.live.toggle_target_reaction(epoch, "user", "u1", "heart"), "a menu from before the attach");
+    assert!(!host.live.background_from_menu(epoch, "toolu_1".into()));
+    assert!(host.live.take_effects().iter().all(|effect| !matches!(effect, Effect::Request { .. } | Effect::Send { .. })));
+    assert!(host.live.toggle_target_reaction(host.live.menu_epoch(), "user", "u1", "heart"));
+}
+
+#[test]
+fn a_refused_or_late_answer_changes_nothing_and_no_set_goes_out_without_the_capability() {
+    let mut host = reacting_host(true);
+    host.frame(reactions_frame(4, &["dan"]), 2.0);
+    host.changed();
+    assert!(host.live.toggle_reaction(0, "heart"));
+    let id = host.live.take_effects().into_iter().find_map(|effect| match effect {
+        Effect::Request { id, body: Some(_), .. } => Some(id),
+        _ => None,
+    });
+    host.live.responded(id.unwrap(), 200, &reactions_frame(4, &[]).to_string());
+    host.drain();
+    assert_eq!(hearts(&host), 1, "an answer at the shown revision is older than the room's frame");
+    assert!(host.live.toggle_reaction(0, "heart"));
+    let id = host.live.take_effects().into_iter().find_map(|effect| match effect {
+        Effect::Request { id, body: Some(_), .. } => Some(id),
+        _ => None,
+    });
+    host.live.responded(id.unwrap(), 409, "{}");
+    host.drain();
+    assert_eq!(hearts(&host), 1);
+
+    let mut host = reacting_host(false);
+    assert!(!host.live.toggle_reaction(0, "heart"));
+    assert!(host.live.take_effects().iter().all(|effect| !matches!(effect, Effect::Request { .. })));
+}
+
+#[test]
+fn a_set_from_before_a_reconnect_neither_lands_nor_blocks_the_same_set_after_it() {
+    let mut host = reacting_host(true);
+    assert!(host.live.toggle_reaction(0, "heart"));
+    let old = host.live.take_effects().into_iter().find_map(|effect| match effect {
+        Effect::Request { id, body: Some(_), .. } => Some(id),
+        _ => None,
+    });
+    host.live.closed(2.0);
+    host.drain();
+    host.live.tick(100.0);
+    host.drain();
+    host.open();
+    host.frame(
+        json!({"type": "attached", "protocolVersion": 1, "replayingFrom": 0, "presence": {"selfKey": "me", "reactions": true},
+            "session": {"id": "s1", "status": "running", "cwd": "/repo", "createdAt": 1.0, "lastSeq": 1, "conversation": 2, "pendingPermissionCount": 0}}),
+        101.0,
+    );
+    host.changed();
+    host.live.responded(old.unwrap(), 200, &reactions_frame(9, &["me"]).to_string());
+    host.drain();
+    assert_eq!(hearts(&host), 0, "the old socket's answer is not taken");
+    assert!(host.live.toggle_reaction(0, "heart"), "the old set no longer blocks the same one");
 }

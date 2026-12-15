@@ -1,0 +1,171 @@
+{
+  "input": {
+    "fn": "toolActivity",
+    "calls": [
+      [
+        "Read",
+        {
+          "file_path": "C:\\src\\a.ts/"
+        }
+      ],
+      [
+        "Edit",
+        {
+          "file_path": "C:\\src\\a.ts/"
+        }
+      ],
+      [
+        "Write",
+        {
+          "file_path": "C:\\src\\a.ts/"
+        }
+      ],
+      [
+        "MultiEdit",
+        {
+          "file_path": "C:\\src\\a.ts/"
+        }
+      ],
+      [
+        "NotebookEdit",
+        {
+          "file_path": "C:\\src\\a.ts/"
+        }
+      ],
+      [
+        "Bash",
+        {
+          "file_path": "C:\\src\\a.ts/"
+        }
+      ],
+      [
+        "Grep",
+        {
+          "file_path": "C:\\src\\a.ts/"
+        }
+      ],
+      [
+        "Glob",
+        {
+          "file_path": "C:\\src\\a.ts/"
+        }
+      ],
+      [
+        "WebFetch",
+        {
+          "file_path": "C:\\src\\a.ts/"
+        }
+      ],
+      [
+        "WebSearch",
+        {
+          "file_path": "C:\\src\\a.ts/"
+        }
+      ],
+      [
+        "Task",
+        {
+          "file_path": "C:\\src\\a.ts/"
+        }
+      ],
+      [
+        "Agent",
+        {
+          "file_path": "C:\\src\\a.ts/"
+        }
+      ],
+      [
+        "TodoWrite",
+        {
+          "file_path": "C:\\src\\a.ts/"
+        }
+      ],
+      [
+        "ToolSearch",
+        {
+          "file_path": "C:\\src\\a.ts/"
+        }
+      ],
+      [
+        "Skill",
+        {
+          "file_path": "C:\\src\\a.ts/"
+        }
+      ],
+      [
+        "fs_read",
+        {
+          "file_path": "C:\\src\\a.ts/"
+        }
+      ],
+      [
+        "mcp__workerdeck__peers_send",
+        {
+          "file_path": "C:\\src\\a.ts/"
+        }
+      ],
+      [
+        "mcp__other__custom__tool",
+        {
+          "file_path": "C:\\src\\a.ts/"
+        }
+      ],
+      [
+        "unusual  name",
+        {
+          "file_path": "C:\\src\\a.ts/"
+        }
+      ],
+      [
+        "  ",
+        {
+          "file_path": "C:\\src\\a.ts/"
+        }
+      ],
+      [
+        "NotebookEdit",
+        {
+          "notebook_path": "/x/book"
+        }
+      ],
+      [
+        "Read",
+        {
+          "file_path": null,
+          "notebook_path": "ignored"
+        }
+      ],
+      [
+        "Write",
+        {
+          "file_path": "🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀"
+        }
+      ]
+    ]
+  },
+  "output": [
+    "Reading a.ts",
+    "Editing a.ts",
+    "Writing a.ts",
+    "Editing a.ts",
+    "Editing a.ts",
+    "Running a command",
+    "Searching code",
+    "Finding files",
+    "Fetching a web page",
+    "Searching the web",
+    "Running a sub-agent",
+    "Running a sub-agent",
+    "Updating the checklist",
+    "Loading tools",
+    "Loading a skill",
+    "Reading a file",
+    "Messaging a peer session",
+    "custom__tool",
+    "unusual name",
+    "Using a tool",
+    "Editing book",
+    "Reading",
+    "Writing 🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀…"
+  ]
+}

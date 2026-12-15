@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   authorKey,
-  isPeerSendTool,
-  sameAuthor,
+  headingSpeaker,
+  SELF_SPEAKER,
   sessionState,
+  speakerLabel,
+  turnSpeaker,
+  YOU,
   type MessageAuthor,
   type PermissionRequest,
   type SessionActivity,
   type SessionInfo,
   type SessionRow,
+  type Speaker as SpokenBy,
 } from '@workerdeck/protocol'
 import type { SessionHandle } from '@workerdeck/client'
 import type { TranscriptItem, TranscriptState } from '@workerdeck/react'
@@ -17,6 +21,7 @@ import { toolInputPreview } from '../../lib/format.ts'
 import { agentHue, nameHue, personHue } from '../../lib/identity-hue.ts'
 import { watchActivity, watchFreshAllows } from '../../lib/live-watch.ts'
 import { identityColor, reducedMotion } from '../../lib/reduced-motion.ts'
+import { itemSpeaker, rowSpeech } from '../../lib/speakers.ts'
 import { useTicker } from '../terminal/items.tsx'
 import { PersonTile } from './person-picture.tsx'
 import { AgentAvatar } from './AgentAvatar.tsx'
@@ -31,7 +36,8 @@ const CONFETTI_ACCENTS = [160, 250, 32]
 
 type ToolCall = Extract<TranscriptItem, { kind: 'tool_call' }>
 
-export type Speaker = { kind: 'person'; author?: MessageAuthor } | { kind: 'agent'; name: string; row?: SessionRow } | { kind: 'self' }
+// `row` pins an agent to a listed session; without it the cast finds the agent by session id, then by name.
+export type Speaker = SpokenBy | { kind: 'agent'; name: string; sessionId?: string; row?: SessionRow }
 
 // Everything the experience layer knows about who speaks in one session's transcript.
 export type Cast = {
@@ -73,68 +79,26 @@ export function useCast({
   }, [sessionId, session, peerRows, you])
 }
 
-function speakerOf(row: TranscriptRow | undefined, cast: Cast): Speaker | undefined {
-  if (!row || 'line' in row || 'text' in row) {
-    return undefined
-  }
-  return 'item' in row ? itemSpeaker(row.item, cast) : { kind: 'self' }
-}
-
-function itemSpeaker(item: TranscriptItem, cast: Cast): Speaker {
-  if (item.kind !== 'user') {
-    return { kind: 'self' }
-  }
-  const origin = item.origin
-  if (origin?.kind === 'peer') {
-    const name = origin.name ?? 'peer'
-    return { kind: 'agent', name, row: cast.agentRow(name, origin.sessionId) }
-  }
-  return { kind: 'person', author: item.author ?? cast.you }
-}
-
-function speakerKey(speaker: Speaker | undefined): string | undefined {
-  if (!speaker) {
-    return undefined
-  }
+function agentRowOf(speaker: Speaker, cast: Cast): SessionRow | undefined {
   if (speaker.kind === 'self') {
-    return 'self'
+    return cast.self.row
   }
-  return speaker.kind === 'agent' ? `agent:${speaker.name}` : `person:${speaker.author?.login ?? speaker.author?.name ?? ''}`
-}
-
-function isPeerSendRow(row: TranscriptRow | undefined): boolean {
-  return row !== undefined && 'item' in row && row.item.kind === 'tool_call' && isPeerSendTool(row.item.name)
-}
-
-function turnSpeaker(rows: readonly TranscriptRow[], index: number, cast: Cast): Speaker | undefined {
-  const speaker = speakerOf(rows[index], cast)
-  return speaker && speakerKey(speaker) !== speakerKey(speakerOf(rows[index - 1], cast)) ? speaker : undefined
-}
-
-// A peer send draws its own "X to Y" line, so the turn heading skips it and the row after it gets the plain one back.
-function headingSpeaker(rows: readonly TranscriptRow[], index: number, cast: Cast): Speaker | undefined {
-  if (isPeerSendRow(rows[index])) {
+  if (speaker.kind !== 'agent') {
     return undefined
   }
-  return turnSpeaker(rows, index, cast) ?? (isPeerSendRow(rows[index - 1]) ? speakerOf(rows[index], cast) : undefined)
+  return ('row' in speaker ? speaker.row : undefined) ?? cast.agentRow(speaker.name, speaker.sessionId)
 }
 
 function hueOf(speaker: Speaker, cast: Cast): number {
   if (speaker.kind === 'person') {
     return personHue(speaker.author)
   }
-  const row = speaker.kind === 'self' ? cast.self.row : speaker.row
+  const row = agentRowOf(speaker, cast)
   return row ? agentHue(row.info) : nameHue(speaker.kind === 'self' ? cast.self.name : speaker.name)
 }
 
 function labelOf(speaker: Speaker, cast: Cast): string {
-  if (speaker.kind === 'self') {
-    return cast.self.name
-  }
-  if (speaker.kind === 'agent') {
-    return speaker.name
-  }
-  return !speaker.author || sameAuthor(speaker.author, cast.you) ? 'You' : speaker.author.name
+  return speakerLabel(speaker, cast.self.name, cast.you)
 }
 
 function hueStyle(hue: number): CSSProperties {
@@ -143,11 +107,11 @@ function hueStyle(hue: number): CSSProperties {
 
 export function SpeakerFace({ speaker, cast, size = FACE_PX, live }: { speaker: Speaker; cast: Cast; size?: number; live?: boolean }) {
   const label = labelOf(speaker, cast)
-  const row = speaker.kind === 'self' ? cast.self.row : speaker.kind === 'agent' ? speaker.row : undefined
+  const row = agentRowOf(speaker, cast)
   if (row) {
     return <AgentAvatar row={row} size={size} badge={false} state={live ? undefined : 'idle'} title={label} className="xp-face" />
   }
-  const initial = (speaker.kind === 'person' ? (speaker.author?.name ?? 'You') : label).trim().charAt(0).toUpperCase() || '?'
+  const initial = (speaker.kind === 'person' ? (speaker.author?.name ?? YOU) : label).trim().charAt(0).toUpperCase() || '?'
   return (
     <span className="xp-face xp-initial" title={label} style={{ ...hueStyle(hueOf(speaker, cast)), width: size, height: size }}>
       <PersonTile initial={initial} author={speaker.kind === 'person' && speaker.author ? authorKey(speaker.author) : undefined} />
@@ -175,7 +139,7 @@ function Heading({ speaker, cast }: { speaker: Speaker; cast: Cast }) {
       {speaker.kind === 'agent' ? (
         <>
           {' '}
-          <span className="xp-dim">to</span> <SpeakerName speaker={{ kind: 'self' }} cast={cast} mini />
+          <span className="xp-dim">to</span> <SpeakerName speaker={SELF_SPEAKER} cast={cast} mini />
         </>
       ) : null}
     </span>
@@ -278,11 +242,11 @@ export function useExperienceLane(cast: Cast, fresh: FreshApprovals, rowExtra?: 
   return useMemo(
     () => ({
       render: (rows, index) => {
-        const speaker = turnSpeaker(rows, index, cast)
+        const speaker = turnSpeaker(rowSpeech(rows[index - 1], cast.you), rowSpeech(rows[index], cast.you))
         return speaker ? <SpeakerFace speaker={speaker} cast={cast} /> : null
       },
       heading: (rows, index) => {
-        const speaker = headingSpeaker(rows, index, cast)
+        const speaker = headingSpeaker(rowSpeech(rows[index - 1], cast.you), rowSpeech(rows[index], cast.you))
         return speaker ? <Heading speaker={speaker} cast={cast} /> : null
       },
       footer: (rows, index) => {
@@ -296,14 +260,14 @@ export function useExperienceLane(cast: Cast, fresh: FreshApprovals, rowExtra?: 
         ) : null
       },
       band: (rows, index) => {
-        const speaker = speakerOf(rows[index], cast)
+        const speaker = rowSpeech(rows[index], cast.you).speaker
         return speaker?.kind === 'person' ? hueOf(speaker, cast) : undefined
       },
       markHue: (kind, item) => {
         if (kind === 'turn') {
-          return hueOf({ kind: 'self' }, cast)
+          return hueOf(SELF_SPEAKER, cast)
         }
-        return kind === 'user' ? hueOf(itemSpeaker(item, cast), cast) : undefined
+        return kind === 'user' ? hueOf(itemSpeaker(item, cast.you), cast) : undefined
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a new fresh approval must redraw its footer
@@ -315,7 +279,7 @@ export function useAgentNameRenderer(cast: Cast): (name: string) => ReactNode {
   return useMemo(
     () => (name: string) => {
       const self = name === cast.self.name
-      const speaker: Speaker = self ? { kind: 'self' } : { kind: 'agent', name, row: cast.agentRow(name) }
+      const speaker: Speaker = self ? SELF_SPEAKER : { kind: 'agent', name }
       return <SpeakerName speaker={speaker} cast={cast} mini={!self} />
     },
     [cast],
@@ -362,7 +326,7 @@ export function LiveBar({ status, cast, right }: { status: AgentStatus; cast: Ca
   if (status.state === 'idle' && !right) {
     return null
   }
-  const self: Speaker = { kind: 'self' }
+  const self: Speaker = SELF_SPEAKER
   return (
     <div className="xp-livebar" data-slot="live-bar">
       {status.state === 'idle' ? (

@@ -30,11 +30,13 @@
       {
         "lane": "f",
         "kind": "bookmark",
+        "hue": null,
         "y": 26,
         "h": 2,
         "marks": [
           {
             "kind": "bookmark",
+            "hue": null,
             "itemIndex": 1,
             "rowIndex": 0,
             "turnIndex": null,
@@ -45,6 +47,7 @@
       {
         "lane": "f",
         "kind": "approval",
+        "hue": null,
         "y": 118,
         "h": 2,
         "marks": []

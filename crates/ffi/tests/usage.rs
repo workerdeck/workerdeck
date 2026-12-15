@@ -63,7 +63,7 @@ fn the_account_reading_wins_every_window_it_holds_and_brings_the_spend() {
     let usage = s.usage(NOW);
     assert_eq!(usage.profile.as_deref(), Some("max"));
     let keys: Vec<_> = usage.windows.iter().map(|w| (w.key.as_str(), w.utilization, w.stale)).collect();
-    assert_eq!(keys, [("five_hour", 55.0, true), ("seven_day_opus", 10.0, true)]);
+    assert_eq!(keys, [("five_hour", Some(55.0), true), ("seven_day_opus", Some(10.0), true)]);
     let spend = usage.spend.expect("spend");
     assert_eq!((spend.week_usd, spend.ratio), (40.0, Some(0.87)));
 }
@@ -92,4 +92,33 @@ fn a_rate_limit_event_alone_tells_the_platform_to_reread_the_meters() {
     let effects = s.received(event, NOW);
     assert!(effects.iter().any(|effect| matches!(effect, wdffi::Effect::Changed { changed } if changed.chrome)));
     assert_eq!(s.usage(NOW).windows.len(), 1);
+}
+
+#[test]
+fn weekly_rejection_survives_a_reset_only_poll_without_gaining_a_fill() {
+    let rejected = r#""type":"rate_limit","info":{"status":"rejected","rateLimitType":"seven_day","utilization":null,"resetsAt":1800003600,"isUsingOverage":true}"#;
+    let poll = r#""type":"rate_limit","info":{"status":"unknown","rateLimitType":"seven_day","resetsAt":1800003600}"#;
+    let session = attached(r#","profile":"ultra""#, &[rejected, poll]);
+    assert!(session.set_profiles(r#"{"profiles":[{"name":"ultra","account":{"kind":"setup-token"}}]}"#.into()));
+    let usage = session.usage(NOW);
+    assert_eq!(usage.windows.len(), 1);
+    let weekly = &usage.windows[0];
+    assert_eq!(weekly.status_text.as_deref(), Some("Limit reached"));
+    assert!(weekly.overage && weekly.reset_text.is_some());
+    assert_eq!(weekly.used_text, "Usage unavailable");
+    assert_eq!((weekly.utilization, weekly.fill, weekly.pace), (None, None, None));
+    assert_eq!(weekly.bar_severity, Severity::Error);
+    assert!(usage.plan_note.unwrap().contains("setup token"));
+}
+
+#[test]
+fn a_new_week_can_be_unknown_while_a_measured_zero_is_still_zero() {
+    let blocked = r#""type":"rate_limit","info":{"status":"rejected","rateLimitType":"seven_day","resetsAt":1799999999}"#;
+    let poll = r#""type":"rate_limit","info":{"status":"unknown","rateLimitType":"seven_day","resetsAt":1800003600}"#;
+    let zero = limit("seven_day_fable", 0.0);
+    let usage = attached("", &[blocked, poll, &zero]).usage(NOW);
+    assert_eq!(usage.windows[0].status_text.as_deref(), Some("Status unknown"));
+    assert_eq!(usage.windows[1].fill, Some(0.0));
+    assert_eq!(usage.windows[1].used_text, "0% used");
+    assert!(usage.plan_note.is_none());
 }

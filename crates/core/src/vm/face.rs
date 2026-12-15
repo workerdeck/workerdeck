@@ -90,8 +90,71 @@ pub fn fnv1a(key: &str) -> u32 {
     key.encode_utf16().fold(0x811c_9dc5u32, |hash, unit| (hash ^ unit as u32).wrapping_mul(0x0100_0193))
 }
 
+pub const PERSON_HUES: [u16; 12] = [82, 355, 128, 205, 302, 32, 250, 174, 58, 278, 152, 330];
+pub const DEFAULT_PERSON_HUE: u16 = 128;
+
+fn author_hue(key: &str) -> u16 {
+    PERSON_HUES[fnv1a(key) as usize % PERSON_HUES.len()]
+}
+
+pub fn name_hue(name: &str) -> u16 {
+    author_hue(&format!("name:{name}"))
+}
+
+pub fn person_hue(author: Option<&crate::rest::MessageAuthor>) -> u16 {
+    let Some(author) = author else { return DEFAULT_PERSON_HUE };
+    match author.login.as_ref().filter(|s| !s.is_empty()) {
+        Some(login) => author_hue(&login.to_lowercase()),
+        None => name_hue(&author.name),
+    }
+}
+
+pub fn agent_hue(info: &crate::rest::SessionInfo) -> u16 {
+    let face = resolve_agent_face(info.agent.as_ref().and_then(|a| a.face.as_ref()));
+    let resolve = |color: Option<String>| {
+        let swatch = color.as_deref().unwrap_or_default().split('/').next().unwrap_or_default();
+        if is_swatch(swatch) { swatch.to_owned() } else { face_project_of(info).to_owned() }
+    };
+    let head = resolve(face.tile.color);
+    let swatch = if head == "steel" { resolve(face.backdrop) } else { head };
+    hue(&swatch) as u16
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum IdentityRole {
+    Name,
+    Band,
+    FaceWash,
+}
+
+pub fn identity_color(hue: u16, theme: FaceTheme, role: IdentityRole) -> u32 {
+    let (l, c, wash, band_l, mix, bg) = match theme {
+        FaceTheme::Dark => (0.8, 0.12, 0.24, 0.3, 0.32, 0.0),
+        FaceTheme::Light => (0.5, 0.15, 0.16, 0.93, 0.70, 1.0),
+    };
+    let (l, c, alpha): (f64, f64, f64) = match role {
+        IdentityRole::Name => (l, c, 1.0),
+        IdentityRole::FaceWash => (l, c, wash),
+        IdentityRole::Band => (band_l * mix + bg * (1.0 - mix), 0.05 * mix, 1.0),
+    };
+    let [r, g, b] = oklch_srgb(l, c, hue.into()).map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u32);
+    ((alpha * 255.0).round() as u32) << 24 | r << 16 | g << 8 | b
+}
+
 pub fn project_swatch(key: &str) -> &'static str {
     PROJECT_SWATCHES[(fnv1a(key) as usize) % PROJECT_SWATCHES.len()]
+}
+
+// A project heading's tile in its faces' swatch: the wash behind, the glow for its glyph, as sRGB hex.
+pub fn project_tile(key: &str, theme: FaceTheme) -> (String, String) {
+    let swatch = project_swatch(key);
+    let hex = |tone: &str| {
+        let (l, c) = tone_values(theme, tone);
+        let [r, g, b] = oklch_srgb(l, c, hue(swatch)).map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u32);
+        format!("#{r:02x}{g:02x}{b:02x}")
+    };
+    (hex("wash"), hex(if theme == FaceTheme::Dark { "glow" } else { "deep" }))
 }
 
 pub fn face_project_of(info: &crate::rest::SessionInfo) -> &'static str {
@@ -1349,6 +1412,15 @@ mod tests {
             phase: Some("a"),
             theme: FaceTheme::Dark,
         }
+    }
+
+    #[test]
+    fn a_project_tile_is_two_hex_colours_of_its_swatch() {
+        let (wash, glyph) = project_tile("/work/app", FaceTheme::Dark);
+        assert_eq!(wash.len(), 7);
+        assert_eq!(glyph.len(), 7);
+        assert_ne!(wash, glyph);
+        assert_eq!(project_tile("/work/app", FaceTheme::Dark), (wash, glyph));
     }
 
     #[test]

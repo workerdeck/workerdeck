@@ -1,0 +1,166 @@
+{
+  "input": {
+    "fn": "agentStatus",
+    "calls": [
+      [
+        {
+          "id": "i",
+          "status": "idle",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 0
+        }
+      ],
+      [
+        {
+          "id": "a",
+          "status": "starting",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 0
+        }
+      ],
+      [
+        {
+          "id": "b",
+          "status": "running",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 0
+        }
+      ],
+      [
+        {
+          "id": "c",
+          "status": "running",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 0,
+          "activity": {
+            "text": "Editing x.ts…",
+            "since": 1760000000000
+          }
+        }
+      ],
+      [
+        {
+          "id": "d",
+          "status": "awaiting_approval",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 0,
+          "activity": {
+            "text": "Editing x.ts…",
+            "since": 1760000000000
+          }
+        }
+      ],
+      [
+        {
+          "id": "e",
+          "status": "idle",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 2
+        }
+      ],
+      [
+        {
+          "id": "f",
+          "status": "idle",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 0,
+          "activity": {
+            "text": "Editing x.ts…",
+            "since": 1760000000000
+          },
+          "statusLabel": {
+            "text": "Waiting on CI",
+            "setAt": 1760000000000
+          }
+        }
+      ],
+      [
+        {
+          "id": "g",
+          "status": "running",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 0,
+          "activity": {
+            "text": "",
+            "since": 0
+          }
+        }
+      ],
+      [
+        {
+          "id": "z",
+          "status": "running",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 0,
+          "activity": {
+            "text": "Editing x.ts…",
+            "since": 1760000000000
+          }
+        },
+        {
+          "pendingPermissionCount": 1,
+          "activity": null
+        }
+      ]
+    ]
+  },
+  "output": [
+    {
+      "state": "idle",
+      "text": ""
+    },
+    {
+      "state": "working",
+      "text": "Starting"
+    },
+    {
+      "state": "working",
+      "text": "Working"
+    },
+    {
+      "state": "working",
+      "text": "Editing x.ts…",
+      "since": 1760000000000
+    },
+    {
+      "state": "attention",
+      "text": "Waiting for approval",
+      "since": 1760000000000
+    },
+    {
+      "state": "attention",
+      "text": "Waiting for approval"
+    },
+    {
+      "state": "idle",
+      "text": ""
+    },
+    {
+      "state": "working",
+      "text": "Working",
+      "since": 0
+    },
+    {
+      "state": "attention",
+      "text": "Waiting for approval"
+    }
+  ]
+}

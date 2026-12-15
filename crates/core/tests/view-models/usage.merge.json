@@ -126,6 +126,58 @@
             "updatedAt": 1760000000000
           }
         }
+      ],
+      [
+        {
+          "rateLimits": {
+            "seven_day": {
+              "status": "rejected",
+              "resetsAt": 1760003600,
+              "isUsingOverage": true
+            }
+          },
+          "updatedAt": 1759999999000
+        },
+        {
+          "seven_day": {
+            "info": {
+              "status": "unknown",
+              "resetsAt": 1760003600
+            },
+            "updatedAt": 1760000000000
+          },
+          "seven_day_fable": {
+            "info": {
+              "status": "rejected"
+            },
+            "updatedAt": 1760000000000
+          }
+        }
+      ],
+      [
+        {
+          "rateLimits": {
+            "seven_day": {
+              "status": "allowed_warning",
+              "resetsAt": 1760000000
+            }
+          }
+        },
+        {
+          "seven_day": {
+            "info": {
+              "status": "unknown",
+              "resetsAt": 1760003600
+            },
+            "updatedAt": 1760000000000
+          },
+          "seven_day_fable": {
+            "info": {
+              "status": "rejected"
+            },
+            "updatedAt": 1760000000000
+          }
+        }
       ]
     ]
   },
@@ -231,6 +283,37 @@
         "info": {
           "status": "allowed",
           "utilization": 0
+        },
+        "updatedAt": 1760000000000
+      }
+    },
+    {
+      "seven_day": {
+        "info": {
+          "status": "rejected",
+          "resetsAt": 1760003600,
+          "isUsingOverage": true
+        },
+        "updatedAt": 1759999999000
+      },
+      "seven_day_fable": {
+        "info": {
+          "status": "rejected"
+        },
+        "updatedAt": 1760000000000
+      }
+    },
+    {
+      "seven_day": {
+        "info": {
+          "status": "unknown",
+          "resetsAt": 1760003600
+        },
+        "updatedAt": 1760000000000
+      },
+      "seven_day_fable": {
+        "info": {
+          "status": "rejected"
         },
         "updatedAt": 1760000000000
       }

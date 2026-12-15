@@ -4,6 +4,7 @@ use wd_native::Engine;
 use wd_native::book::HeightBook;
 use wd_native::rows::{BuildOptions, TerminalRows, subagent_items, subagent_task};
 use wd_native::scrubber::{Recap, ScrubberInput, build_clusters};
+use wd_native::speakers::Cast;
 
 fn floats(value: Value) -> Value {
     match value {
@@ -31,7 +32,10 @@ fn variant(items: &[wd_native::transcript::Item], golden: &Value) -> Value {
     let book = HeightBook { heights, offsets };
     let bookmarks: Vec<String> =
         golden["bookmarks"].as_array().expect("bookmarks").iter().map(|id| id.as_str().expect("id").to_owned()).collect();
+    let cast = Cast { self_hue: 250, ..Cast::default() };
     let input = ScrubberInput {
+        cast: Some(&cast),
+        bottom_aligned: false,
         items,
         rows: &rows,
         book: &book,
@@ -49,10 +53,12 @@ fn variant(items: &[wd_native::transcript::Item], golden: &Value) -> Value {
             json!({
                 "lane": cluster.lane.raw(),
                 "kind": cluster.kind.raw(),
+                "hue": cluster.hue,
                 "y": cluster.y,
                 "h": cluster.h,
                 "marks": cluster.marks.iter().map(|member| json!({
                     "kind": member.mark.kind.raw(),
+                    "hue": member.mark.hue,
                     "itemIndex": member.mark.item_index,
                     "rowIndex": member.mark.row_index,
                     "turnIndex": member.mark.turn_index,

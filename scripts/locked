@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Run a Rust build while holding the team-wide build lock, so one runs at a time.
+#
+#   scripts/locked <member> <command...>   e.g. scripts/locked astra-builder nsh test
+#   scripts/locked --status                 who holds the lock, how many wait
+#
+# Covers cargo check/clippy/build/test and every nsh command that compiles (check, test, run,
+# build, package). The lock is a kernel flock held by the wrapper, so a killed holder never
+# leaves it stale; its fds are close-on-exec, so a daemon the build starts (Xcode's ibtoold) never
+# inherits it. Waiters queue first come, first served. Adapted from CDDA's
+# scripts/locked; docs/DEVELOPMENT.md § Native build lock.
+set -u
+# Outside target/, so a cargo clean never wipes the queue (CDDA's advice); in /tmp because Codex sandboxes
+# cannot write ~/.cache.
+dir="/tmp/workerdeck-locks"
+lock="$dir/build"
+# Machine-wide slots shared with other projects (CDDA): a build also takes one of N slot files.
+slots="${BUILD_SLOTS_DIR:-/tmp/build-slots}"
+mkdir -p "$dir" "$slots"
+
+held() {
+  perl -e 'use Fcntl qw(:flock); open(my $f, ">>", $ARGV[0]) or exit 1;
+    exit(flock($f, LOCK_EX|LOCK_NB) ? 1 : 0)' "$1"
+}
+
+if [ "${1:-}" = "--status" ]; then
+  if held "$lock.flock"; then echo "held: $(cat "$lock.info" 2>/dev/null)"; else echo "free"; fi
+  for f in "$slots"/slot-*; do [ -e "$f" ] && held "$f" && echo "machine $(basename "$f"): $(cat "$f.info" 2>/dev/null)"; done
+  n=$(ls "$lock.queue" 2>/dev/null | wc -l | tr -d ' ')
+  [ "$n" = "0" ] || echo "$n waiting"
+  exit 0
+fi
+if [ $# -lt 2 ]; then
+  echo "usage: scripts/locked <member> <command...> | scripts/locked --status" >&2
+  exit 2
+fi
+
+owner="$1"
+shift
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-6}" CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-1}" RUST_TEST_THREADS="${RUST_TEST_THREADS:-6}"
+queue="$lock.queue"
+mkdir -p "$queue"
+alive() {
+  local err pid=$((10#$1))
+  err="$(kill -0 "$pid" 2>&1)" && return 0
+  printf '%s' "$err" | grep -qi 'not permitted' && return 0
+  ps -p "$pid" >/dev/null 2>&1
+}
+ticket="$queue/$(printf '%012d-%010d' "$(date +%s)" "$$")"
+echo "$owner" >"$ticket"
+trap 'rm -f "$ticket"' EXIT
+trap 'exit 130' INT TERM
+waited=0
+while :; do
+  first=""
+  for t in "$queue"/*; do
+    [ -e "$t" ] || continue
+    if alive "${t##*-}"; then first="$t"; break; fi
+    rm -f "$t"
+  done
+  if [ "$first" = "$ticket" ] && ! held "$lock.flock"; then break; fi
+  if [ $((waited % 30)) -eq 0 ]; then
+    ahead=0
+    for t in "$queue"/*; do [ "$t" = "$ticket" ] && break; ahead=$((ahead + 1)); done
+    echo "build-lock: waiting ${waited}s (${ahead} ahead) for: $(cat "$lock.info" 2>/dev/null)" >&2
+  fi
+  sleep 2
+  waited=$((waited + 2))
+done
+
+trap - EXIT INT TERM
+export WD_BUILD_LOCK="$owner"
+exec perl -e '
+  use Fcntl qw(:flock);
+  my ($lockf, $info, $ticket, $slots, $n, @cmd) = @ARGV;
+  open(my $fh, ">>", $lockf) or die "build-lock: $lockf: $!\n";
+  flock($fh, LOCK_EX) or die "build-lock: flock: $!\n";
+  if (open(my $i, ">", $info)) { print $i "$ENV{WD_BUILD_LOCK}: @cmd (waiting for a machine slot)\n"; close $i }
+  my ($slot, $said);
+  SLOT: while (1) {
+    for my $k (1 .. $n) {
+      my $s;
+      unless (open($s, ">>", "$slots/slot-$k")) { warn "build-lock: slot: $!, building without a machine slot\n"; last SLOT }
+      if (flock($s, LOCK_EX|LOCK_NB)) {
+        $slot = $s;
+        if (open(my $i, ">", "$slots/slot-$k.info")) { print $i "workerdeck $ENV{WD_BUILD_LOCK}: @cmd\n"; close $i }
+        last SLOT;
+      }
+      close $s;
+    }
+    print STDERR "build-lock: all $n machine build slots busy, waiting\n" unless $said++;
+    sleep 2;
+  }
+  if (open(my $i, ">", $info)) { my @t = localtime; printf $i "%s: %s (since %02d:%02d:%02d)\n", $ENV{WD_BUILD_LOCK}, "@cmd", @t[2,1,0]; close $i }
+  unlink $ticket;
+  my $pid = fork();
+  die "build-lock: fork: $!\n" unless defined $pid;
+  if (!$pid) { exec { $cmd[0] } @cmd or die "build-lock: exec $cmd[0]: $!\n" }
+  $SIG{$_} = sub { kill $_[0], $pid } for qw(INT TERM HUP);
+  while (waitpid($pid, 0) < 0) { die "build-lock: wait: $!" unless $!{EINTR} }
+  exit(($? & 127) ? 128 + ($? & 127) : $? >> 8);
+' "$lock.flock" "$lock.info" "$ticket" "$slots" "${WD_BUILD_SLOTS:-2}" "$@"

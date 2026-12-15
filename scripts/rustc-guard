@@ -1,0 +1,12 @@
+#!/bin/sh
+# Cargo rustc wrapper (.cargo/config.toml `build.rustc-wrapper`): refuses a compile started by an
+# agent session (Claude Code, Codex, Gemini) outside scripts/locked. Tobias's terminal and editors
+# pass; probes (`rustc -vV`, `--print`) always pass.
+case " $* " in
+  *" -vV "* | *" --print"* | *" -V "* | *" --version "*) exec "$@" ;;
+esac
+if [ -z "${WD_BUILD_LOCK:-}" ] && [ -n "${CLAUDECODE:-}${CODEX_THREAD_ID:-}${GEMINI_CLI:-}" ]; then
+  echo "error: Rust build started outside the build lock. Run it as: scripts/locked <you> <command...> (docs/DEVELOPMENT.md)" >&2
+  exit 101
+fi
+exec "$@"

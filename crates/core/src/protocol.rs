@@ -1,4 +1,4 @@
-use crate::rest::{PermissionMode, SessionInfo, ShellInfo};
+use crate::rest::{PermissionMode, Person, SessionInfo, ShellInfo};
 use serde::de::{self, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
@@ -17,7 +17,39 @@ pub enum Frame {
     ShellAttached(Box<ShellAttachedFrame>),
     ShellDetached { shell_id: String, reason: String },
     Ack(Ack),
+    Presence(Box<PresenceFrame>),
+    Reactions(Box<ReactionsFrame>),
     Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TypingSample {
+    pub key: String,
+    pub length: u32,
+    pub ttl_ms: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PresenceFrame {
+    #[serde(default)]
+    pub picture_version: Option<i64>,
+    pub conversation: i64,
+    #[serde(default)]
+    pub ended: bool,
+    #[serde(default)]
+    pub viewers: Vec<Person>,
+    #[serde(default)]
+    pub typing: Vec<TypingSample>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachedPresence {
+    pub self_key: String,
+    #[serde(default)]
+    pub reactions: bool,
 }
 
 // `not_delivered`: refused before the engine saw it, the text is the sender's to resubmit. `uncertain`: refused now, and
@@ -42,6 +74,30 @@ pub struct AttachedFrame {
     pub shell: Option<bool>,
     #[serde(default)]
     pub pricing_overrides: Option<Value>,
+    // Who the gateway takes this client for (its serve headers, else its default person); absent when it names nobody.
+    #[serde(default)]
+    pub you: Option<Value>,
+    #[serde(default)]
+    pub presence: Option<AttachedPresence>,
+    #[serde(default)]
+    pub reactions: Option<ReactionsFrame>,
+}
+
+// One person's mark on a target (`kind`: `user`, `assistant_text`, `tool_call`; `emoji` one of `REACTION_EMOJI`).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Reaction {
+    pub kind: String,
+    pub id: String,
+    pub emoji: String,
+    pub by: Person,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct ReactionsFrame {
+    pub conversation: i64,
+    pub revision: i64,
+    #[serde(default)]
+    pub items: Vec<Reaction>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -118,6 +174,12 @@ pub enum ClientFrame {
     },
     ShellDetach {
         shell_id: String,
+    },
+    Presence {
+        focused: bool,
+    },
+    Typing {
+        length: u32,
     },
     Close,
 }
@@ -257,6 +319,7 @@ pub struct UserMessage {
 }
 
 pub struct AssistantMessage {
+    pub string_content: bool,
     pub content: Vec<ContentBlock>,
     pub parent_tool_use_id: Option<String>,
     pub uuid: String,
@@ -292,7 +355,7 @@ pub struct Compaction {
 
 pub enum Body {
     SystemInit { model: String, cwd: String, sdk_session_id: String, permission_mode: String },
-    StatusChanged { status: SessionStatus, detail: Option<String> },
+    StatusChanged { status: SessionStatus, fresh: bool, detail: Option<String> },
     ContextUsage(ContextUsage),
     UserMessage(UserMessage),
     AssistantMessage(AssistantMessage),
@@ -409,6 +472,8 @@ struct RawEvent<'a> {
     status: LStr,
     #[serde(default)]
     detail: LStr,
+    #[serde(default)]
+    fresh: LBool,
     #[serde(borrow, default)]
     message: Option<&'a RawValue>,
     #[serde(borrow, default)]
@@ -583,6 +648,8 @@ fn decode_cold_frame(ty: &str, line: &[u8]) -> Option<Frame> {
         },
         "protocol_error" => Frame::ProtocolError(serde_json::from_slice::<RawProtocolError>(line).ok()?.message),
         "ack" => Frame::Ack(serde_json::from_slice(line).ok()?),
+        "presence" => Frame::Presence(Box::new(serde_json::from_slice(line).ok()?)),
+        "reactions" => Frame::Reactions(Box::new(serde_json::from_slice(line).ok()?)),
         "shell_attached" => Frame::ShellAttached(Box::new(serde_json::from_slice(line).ok()?)),
         "shell_detached" => {
             let raw: RawShellDetached = serde_json::from_slice(line).ok()?;
@@ -628,7 +695,11 @@ fn decode_body(ty: &str, raw: RawEvent) -> Option<Body> {
             }
             Some(Body::SystemInit { model: raw.model.0?, cwd: raw.cwd.0?, sdk_session_id: raw.sdk_session_id.0?, permission_mode: mode })
         }
-        "status_changed" => Some(Body::StatusChanged { status: SessionStatus::parse(raw.status.0.as_deref()?)?, detail: raw.detail.0 }),
+        "status_changed" => Some(Body::StatusChanged {
+            status: SessionStatus::parse(raw.status.0.as_deref()?)?,
+            fresh: raw.fresh.0 == Some(true),
+            detail: raw.detail.0,
+        }),
         "context_usage" => {
             let u: RawUsage = serde_json::from_str(raw.usage?.get()).ok()?;
             Some(Body::ContextUsage(ContextUsage {
@@ -640,7 +711,7 @@ fn decode_body(ty: &str, raw: RawEvent) -> Option<Body> {
             }))
         }
         "user_message" => {
-            let content = decode_message(raw.message?)?;
+            let (content, _) = decode_message(raw.message?)?;
             Some(Body::UserMessage(UserMessage {
                 content,
                 parent_tool_use_id: raw.parent_tool_use_id.0,
@@ -655,8 +726,13 @@ fn decode_body(ty: &str, raw: RawEvent) -> Option<Body> {
             }))
         }
         "assistant_message" => {
-            let content = decode_message(raw.message?)?;
-            Some(Body::AssistantMessage(AssistantMessage { content, parent_tool_use_id: raw.parent_tool_use_id.0, uuid: raw.uuid.0? }))
+            let (content, string_content) = decode_message(raw.message?)?;
+            Some(Body::AssistantMessage(AssistantMessage {
+                content,
+                string_content,
+                parent_tool_use_id: raw.parent_tool_use_id.0,
+                uuid: raw.uuid.0?,
+            }))
         }
         "stream_delta" => {
             let body: RawStreamBody = serde_json::from_str(raw.event?.get()).ok()?;
@@ -693,20 +769,20 @@ fn decode_body(ty: &str, raw: RawEvent) -> Option<Body> {
     }
 }
 
-fn decode_message(raw: &RawValue) -> Option<Vec<ContentBlock>> {
+fn decode_message(raw: &RawValue) -> Option<(Vec<ContentBlock>, bool)> {
     let message: RawMessage = serde_json::from_str(raw.get()).ok()?;
     message.role.0.as_ref()?;
     let content = message.content?.get();
     if content.starts_with('"') {
         let text: String = serde_json::from_str(content).ok()?;
-        return Some(vec![ContentBlock::Text(text)]);
+        return Some((vec![ContentBlock::Text(text)], true));
     }
     let blocks: Vec<RawBlock> = serde_json::from_str(content).ok()?;
     let mut out = Vec::with_capacity(blocks.len());
     for block in blocks {
         out.push(decode_block(block).unwrap_or(ContentBlock::Unknown));
     }
-    Some(out)
+    Some((out, false))
 }
 
 fn decode_block(b: RawBlock) -> Option<ContentBlock> {

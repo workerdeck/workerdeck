@@ -7,10 +7,11 @@ use wd_native::rest::{ProfileEngine, ProjectEntry, ProjectIcon, SessionInfo};
 use wd_native::vm::conversations::{clear_context_offered, new_conversation_gate};
 use wd_native::vm::create_form::{AgentSeed as FormSeed, SeedLead};
 use wd_native::vm::engine_mark::{EngineMark, engine_mark};
-use wd_native::vm::list_drag::{self as drag, DragRow, DragRowKind, DragTarget, Joinable, SessionDragContext, Slot, TeamBlock};
+use wd_native::vm::mesh::{MeshHost, MeshReport, mesh_list_rows};
+use wd_native::vm::list_drag::{self as drag, DragRow, DragRowKind, DragTarget, Joinable, Slot, Stop, StopContext, team_lane};
 use wd_native::vm::session_list::{
     self as vm, FoldableStepKind, GroupOptions, HostProject, SessionGroup, SessionRow, SessionState, SortBy, ViewConfig, filter_projects,
-    filter_rows, group_rows, host_project_ref, normalize_view_config, project_key,
+    filter_rows, group_rows, host_project_ref, normalize_view_config, project_key, split_archived, split_archived_projects,
 };
 use wd_native::vm::steps;
 use wd_native::vm::watermarks::{Seen, Watermarks, unseen_count};
@@ -189,6 +190,7 @@ pub struct ListRow {
     pub team_state: Option<RowState>,
     pub context: bool,
     pub unseen: u32,
+    pub fresh: bool,
     pub status: Option<String>,
     pub model: Option<String>,
     pub model_label: Option<String>,
@@ -198,11 +200,21 @@ pub struct ListRow {
     pub card_status: String,
     // An agent's own status label or goal draws a step brighter; the fallbacks sit one shade dimmer.
     pub card_status_is_label: bool,
+    pub live_detail: String,
+    pub detail_tone: String,
+    pub worktree: Option<String>,
+    pub temporary: bool,
+    pub remote_gateway: Option<String>,
+    pub remote_status: Option<String>,
+    pub lead_gateway: Option<String>,
+    pub actionable: bool,
     pub agent: Option<String>,
     pub agent_id: Option<String>,
     pub face: Option<FaceSpec>,
     pub asleep: bool,
     pub can_sleep: bool,
+    pub viewers: Vec<crate::PresencePerson>,
+    pub viewers_more: u32,
     pub members: u32,
     pub team_expanded: bool,
     pub tray: Vec<TrayMember>,
@@ -258,6 +270,7 @@ pub struct ReasonChip {
 // A Member the lead's tray holds in Auto: a picture to tap, which opens that Member.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct TrayMember {
+    pub remote: bool,
     pub key: String,
     pub host_id: String,
     pub session_id: String,
@@ -308,16 +321,19 @@ pub struct ListGroup {
     pub fold_attention: bool,
     // The heading can be dragged onto another to reorder the list.
     pub reorderable: bool,
+    // The operator archived the project: it is listed apart, and can be restored.
+    pub archived: bool,
     pub collapsed: bool,
     pub sessions: u32,
     pub working: u32,
     pub attention: u32,
     pub unseen: u32,
     pub rows: Vec<ListRow>,
+    // A folded heading's units that still need a person, drawn under it as cards; empty while unfolded.
+    pub folded: Vec<ListRow>,
 }
 
-// A drawn row's layout frame, by `ListRow.key` (`head:<group key>` for a heading, `spacer` for the gap); the dragged
-// card keeps the frame it was lifted from.
+// A drawn card's layout frame, by `ListRow.key`; the dragged card's is its gap's, wherever that shows.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct DragFrame {
     pub key: String,
@@ -325,7 +341,9 @@ pub struct DragFrame {
     pub height: f64,
 }
 
-// Where the dragged card lands: before `before` in `lane` (a group key, or `team:<lead key>`), or onto `join`'s team.
+// Where the dragged card lands: before `before` in `lane` (a group key, or `team:<lead key>`), into `join`'s team
+// when that is not its own. `gap`: the list shows it there, before the drawn card `gap_before` or at the end of
+// project `gap_group`'s cards, as a member (`gap_member`) or not; without one the card keeps the place it rests in.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ListDragTarget {
     pub lane: String,
@@ -333,16 +351,21 @@ pub struct ListDragTarget {
     pub join: Option<String>,
     pub leave: bool,
     pub refusal: Option<String>,
+    pub gap: bool,
+    pub gap_before: Option<String>,
+    pub gap_group: String,
+    pub gap_member: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct SiblingMove {
+    pub host_id: String,
     pub agent_id: String,
     pub order: f64,
 }
 
-// What a drop asks the gateway for. `Team` joins or reorders: the mover's lead and order, then each renumbered
-// sibling.
+// What a drop asks the gateway for. `Team` joins or reorders: the mover's lead (as the mover's gateway names it) and
+// order, then each renumbered sibling on its own gateway. A sibling a paired gateway holds counts but is not listed.
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum ListDrop {
     Nothing,
@@ -362,28 +385,36 @@ struct Drag {
     member_of: Option<String>,
 }
 
-fn team_lane(lead: &str) -> String {
-    format!("team:{lead}")
-}
-
-// While a card drags every team folds to its lead, except the dragged member's own, which shows every member.
-fn drag_team_view(lead: &SessionRow, dragged: &str) -> vm::TeamView {
-    let members = lead.members.clone().unwrap_or_default();
-    let own = members.iter().any(|m| vm::session_key(&m.host_id, &m.info.id) == dragged);
-    vm::TeamView { expanded: own, shown: if own { members } else { Vec::new() }, tray: Vec::new() }
-}
-
-fn to_target(target: &DragTarget) -> ListDragTarget {
+fn to_target(stop: &Stop) -> ListDragTarget {
+    let target = &stop.target;
+    let place = stop.place.clone().unwrap_or_default();
     ListDragTarget {
+        gap: stop.place.is_some(),
+        gap_before: place.before,
+        gap_group: place.group,
+        gap_member: place.member,
         lane: target.slot.lane.clone(),
         before: target.slot.before.clone(),
         join: target.join.clone(),
         leave: target.leave == Some(true),
-        refusal: target.refusal.as_ref().map(|r| r.message.clone()),
+        refusal: target.refusal.as_ref().map(|r| {
+            let mut chars = r.message.chars();
+            chars.next().map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
+        }),
     }
 }
 
+// The members a team draws first, whatever their stored order (`vm::team_view`).
+fn needs_a_person(row: &SessionRow) -> bool {
+    vm::list_state(row) == SessionState::Attention
+}
+
+fn verdict(dragged: &SessionRow, lead: &SessionRow) -> Joinable {
+    drag::team_drop_refusal(dragged, lead).map_or(Joinable::Yes(true), Joinable::No)
+}
+
 struct Host {
+    mesh: Option<MeshReport>,
     id: String,
     name: String,
     local: bool,
@@ -505,7 +536,10 @@ impl State {
                     adapter: info.engine.map_or_else(|| "claude".to_owned(), engine_name),
                     state: vm::session_state(info),
                     info: info.clone(),
-                    unseen: unseen_count(mark, info.prose_count.map(|n| n as f64)) as u64,
+                    unseen: unseen_count(mark, info.prose_count.map(|n| n as f64), info.prose_base.map(|n| n as f64)) as u64,
+                    gateway_id: None,
+                    remote: None,
+                    lead_gateway: None,
                     members: None,
                     team_state: None,
                     context: None,
@@ -513,6 +547,12 @@ impl State {
             }
         }
         out
+    }
+
+    fn list_rows(&self) -> Vec<SessionRow> {
+        let hosts: Vec<_> = self.hosts.iter().map(|h| MeshHost { host_id: h.id.clone(), host_name: h.name.clone(), local: h.local }).collect();
+        let mesh = self.hosts.iter().filter_map(|h| Some((h.id.as_str(), h.mesh.as_ref()?))).collect();
+        mesh_list_rows(self.rows(), &hosts, &mesh)
     }
 
     fn host_projects(&self) -> Vec<HostProject> {
@@ -529,12 +569,22 @@ impl State {
             .collect()
     }
 
+    // The list as drawn, archived projects left out: what the drag and the order read.
     fn drawn(&self, rows: &[SessionRow]) -> Vec<SessionGroup> {
-        let filtered = filter_rows(rows, &self.config);
+        self.drawn_part(rows, false)
+    }
+
+    // The projects the operator archived (`SessionInfo.project_archived`, `ProjectEntry.archived`), grouped alone.
+    fn drawn_part(&self, rows: &[SessionRow], archived: bool) -> Vec<SessionGroup> {
+        let (active, put_aside) = split_archived(rows);
+        let rows = if archived { put_aside } else { active };
+        let (active, put_aside) = split_archived_projects(&self.host_projects());
+        let projects = if archived { put_aside } else { active };
+        let filtered = filter_rows(&rows, &self.config);
         let options = GroupOptions {
             gateway_count: Some(self.hosts.len()),
-            all: Some(rows.to_vec()),
-            projects: Some(filter_projects(&self.host_projects(), &self.config)),
+            all: Some(rows.clone()),
+            projects: Some(filter_projects(&projects, &self.config)),
         };
         vm::order_groups(&group_rows(&filtered, &self.config, &options), &self.config)
     }
@@ -570,6 +620,7 @@ impl From<EngineMark> for Mark {
 fn tray_member(row: &SessionRow) -> TrayMember {
     let info = &row.info;
     TrayMember {
+        remote: row.remote.is_some(),
         key: vm::session_key(&row.host_id, &info.id),
         host_id: row.host_id.clone(),
         session_id: info.id.clone(),
@@ -621,6 +672,20 @@ fn list_row(row: &SessionRow, depth: u8, look: &RowLook, team: Option<&vm::TeamV
     let asleep = info.engine_asleep == Some(true);
     let model_label = info.model_name.clone().or_else(|| wd_native::vm::model_name::friendly_model(info.model.as_deref()));
     let card_status = vm::card_status(info, state);
+    use wd_native::vm::agent_status::{AgentState, live_card_status};
+    let live = live_card_status(info);
+    let detail_tone = match live.as_ref().map(|l| l.state) {
+        Some(AgentState::Attention) => "attention",
+        Some(AgentState::Working) => "working",
+        Some(AgentState::Idle) => "label",
+        None => "quiet",
+    };
+    let (worktree, temporary) = vm::card_chips(info);
+    let viewers = info
+        .agent
+        .as_ref()
+        .map(|_| wd_native::vm::presence::card_viewers(info, wd_native::vm::presence::CARD_FACES))
+        .unwrap_or(wd_native::vm::presence::CardViewers { faces: Vec::new(), more: 0 });
     let tray = team.map_or(&[][..], |t| &t.tray[..]);
     let drawn = if tray.len() > TRAY_MAX { TRAY_MAX - 1 } else { tray.len() };
     ListRow {
@@ -642,6 +707,7 @@ fn list_row(row: &SessionRow, depth: u8, look: &RowLook, team: Option<&vm::TeamV
         team_state: row.team_state.map(Into::into),
         context: row.context == Some(true),
         unseen: row.unseen as u32,
+        fresh: info.fresh == Some(true),
         status,
         model: info.model.clone(),
         model_badge: model_label
@@ -651,11 +717,23 @@ fn list_row(row: &SessionRow, depth: u8, look: &RowLook, team: Option<&vm::TeamV
         model_label,
         card_status_is_label: matches!(card_status.source, vm::CardStatusSource::Label | vm::CardStatusSource::Goal),
         card_status: card_status.text,
+        live_detail: live.map(|l| l.text).unwrap_or_default(),
+        detail_tone: detail_tone.into(),
+        worktree,
+        temporary,
+        actionable: row.remote.is_none(),
+        remote_gateway: row.remote.as_ref().map(|r| r.gateway.clone()),
+        remote_status: row.remote.as_ref().filter(|r| !r.online).map(|r| {
+            if r.unpaired == Some(true) { "Unavailable".into() } else { "Offline".into() }
+        }),
+        lead_gateway: if depth == 0 { row.lead_gateway.clone() } else { None },
         agent: info.agent.as_ref().map(|a| a.name.clone()),
         agent_id: info.agent.as_ref().map(|a| a.id.clone()),
         face: face_spec(row),
         asleep,
         can_sleep: vm::can_sleep(info),
+        viewers: viewers.faces.iter().map(Into::into).collect(),
+        viewers_more: viewers.more as u32,
         members: row.members.as_ref().map_or(0, |m| m.len() as u32),
         team_expanded: team.is_some_and(|t| t.expanded),
         tray: tray[..drawn].iter().map(tray_member).collect(),
@@ -721,6 +799,124 @@ struct SessionsResponse {
     projects: Vec<serde_json::Value>,
 }
 
+// A peer agent a session's speaker lane can name: `session:<id>` keys its face.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct CastPeer {
+    pub session_id: String,
+    pub name: String,
+    pub hue: u16,
+    pub face: Option<FaceSpec>,
+}
+
+// What the closed Archived section still says: how many projects it holds (Earlier is no project), the fold
+// reading of every archived agent, and the ones that need a person, drawn under it as a folded heading's are.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ArchivedSection {
+    pub projects: u32,
+    pub attention: u32,
+    pub fold_summary: Option<String>,
+    pub waiting: Vec<ListRow>,
+}
+
+// Prefixes an archived heading's key (`ListGroup.key`); `toggle_group` takes it as it comes.
+const ARCHIVED_KEY: &str = "archived:";
+
+impl State {
+    fn waiting_rows(&self, rows: &[SessionRow], look: &RowLook<'_>, now_ms: f64) -> Vec<ListRow> {
+        vm::folded_rows(rows)
+            .iter()
+            .map(|row| {
+                let team = row.members.as_ref().map(|_| vm::team_view(row, &self.config, self.selected.as_deref()));
+                list_row(row, 0, look, team.as_ref(), steps_of(row, &self.config, now_ms))
+            })
+            .collect()
+    }
+
+    fn archived_section(&self, now_ms: f64) -> ArchivedSection {
+        let rows = self.list_rows();
+        let drawn = self.drawn_part(&rows, true);
+        let all: Vec<SessionRow> = drawn.iter().flat_map(|g| g.rows.iter().cloned()).collect();
+        let fold = vm::group_fold_summary(&all);
+        let look = RowLook { show_gateway: false, selected: self.selected.as_deref(), config: &self.config };
+        ArchivedSection {
+            projects: drawn.iter().filter(|g| g.earlier != Some(true)).count() as u32,
+            attention: vm::group_summary(&all).attention as u32,
+            fold_summary: fold.map(|f| f.text),
+            waiting: self.waiting_rows(&all, &look, now_ms),
+        }
+    }
+
+    fn list_groups(&self, archived: bool, now_ms: f64) -> Vec<ListGroup> {
+        let rows = self.list_rows();
+        let drawn = self.drawn_part(&rows, archived);
+        let config = self.config.clone();
+        let selected = self.selected.clone();
+        let multi_gateway = self.hosts.len() > 1;
+        let projects = self.host_projects();
+        drawn
+            .into_iter()
+            .map(|group| {
+                let summary = vm::group_summary(&group.rows);
+                let earlier = group.earlier == Some(true);
+                // Archived headings fold under keys of their own, so a project or Earlier drawn in both parts never
+                // shares a fold (or a cell) with its other half; an archived Earlier folds as a project does.
+                let key = if archived { format!("{ARCHIVED_KEY}{}", group.key) } else { group.key.clone() };
+                let plain_earlier = earlier && !archived;
+                let collapsed = if plain_earlier { config.earlier_open != Some(true) } else { vm::is_group_collapsed(&config, &key) };
+                let fold = if collapsed && !plain_earlier { vm::group_fold_summary(&group.rows) } else { None };
+                let look = RowLook { show_gateway: earlier && multi_gateway, selected: selected.as_deref(), config: &config };
+                let mut out = Vec::new();
+                for row in &group.rows {
+                    if row.members.is_none() {
+                        out.push(list_row(row, 0, &look, None, steps_of(row, &config, now_ms)));
+                        continue;
+                    }
+                    let team = vm::team_view(row, &config, selected.as_deref());
+                    out.push(list_row(row, 0, &look, Some(&team), steps_of(row, &config, now_ms)));
+                    out.extend(team.shown.iter().map(|m| list_row(m, 1, &look, None, steps_of(m, &config, now_ms))));
+                }
+                let folded = if collapsed && !plain_earlier { self.waiting_rows(&group.rows, &look, now_ms) } else { Vec::new() };
+                let entry = if group.rows.is_empty() { projects.iter().find(|p| project_key(&host_project_ref(p)) == group.key) } else { None };
+                let icon = match group.rows.first() {
+                    Some(row) => row.info.project.as_ref().and_then(|p| p.icon.clone()),
+                    None => entry.and_then(|p| p.entry.icon.clone()),
+                };
+                let shortcode = group.rows.first().and_then(|r| r.info.project.as_ref()).and_then(|p| p.shortcode.as_deref())
+                    .or_else(|| entry.and_then(|p| p.entry.shortcode.as_deref()));
+                let root = group.project_ref.as_ref().map(|r| r.root.as_str());
+                ListGroup {
+                    label: group.project.as_ref().or(group.label.as_ref()).map(|label| vm::human_project_name(label, root, shortcode)),
+                    gateway: group.gateway.clone(),
+                    host_id: group.project_ref.as_ref().map(|r| r.host_id.clone()),
+                    cwd: group.project_ref.as_ref().map(|r| r.root.clone()).filter(|root| !root.is_empty()),
+                    earlier,
+                    missing: entry.is_some_and(|p| p.entry.missing == Some(true)),
+                    project_icon_hash: match &icon {
+                        Some(ProjectIcon::Image { hash, .. }) => Some(hash.clone()),
+                        _ => None,
+                    },
+                    project_glyph: match &icon {
+                        Some(ProjectIcon::Glyph { name }) => Some(name.clone()),
+                        _ => None,
+                    },
+                    fold_summary: fold.as_ref().map(|f| f.text.clone()),
+                    fold_attention: fold.is_some_and(|f| f.attention > 0),
+                    reorderable: !earlier && !archived,
+                    archived,
+                    key,
+                    collapsed,
+                    sessions: summary.sessions as u32,
+                    working: summary.working as u32,
+                    attention: summary.attention as u32,
+                    unseen: summary.unseen as u32,
+                    rows: out,
+                    folded,
+                }
+            })
+            .collect()
+    }
+}
+
 #[derive(uniffi::Object)]
 pub struct SessionList {
     inner: Mutex<State>,
@@ -774,9 +970,15 @@ impl SessionList {
                 host.sessions = sessions;
                 host.projects = projects;
             }
-            None => state.hosts.push(Host { id: host_id, name: host_name, local, sessions, projects }),
+            None => state.hosts.push(Host { id: host_id, name: host_name, local, sessions, projects, mesh: None }),
         }
         Ok(skipped)
+    }
+
+    pub fn set_mesh(&self, host_id: String, pairs: Option<String>, rows: Option<String>) {
+        if let Some(host) = self.state().hosts.iter_mut().find(|h| h.id == host_id) {
+            host.mesh = pairs.zip(rows).and_then(|(pairs, rows)| MeshReport::decode(&pairs, &rows));
+        }
     }
 
     // Drops the host and its read marks; answers whether the marks changed, so the app knows to save them.
@@ -787,70 +989,20 @@ impl SessionList {
         state.marks.forget_host(&host_id)
     }
 
-    // `now_ms` dates the cards' steps (a shell's promotion window).
+    // `now_ms` dates the cards' steps (a shell's promotion window). Archived projects are left out
+    // (`archived_groups`).
     pub fn groups(&self, now_ms: f64) -> Vec<ListGroup> {
-        let state = self.state();
-        let rows = state.rows();
-        let drawn = state.drawn(&rows);
-        let config = state.config.clone();
-        let selected = state.selected.clone();
-        let dragging = state.drag.as_ref().map(|d| d.key.clone());
-        let multi_gateway = state.hosts.len() > 1;
-        let projects = state.host_projects();
-        drawn
-            .into_iter()
-            .map(|group| {
-                let summary = vm::group_summary(&group.rows);
-                let earlier = group.earlier == Some(true);
-                let collapsed = if earlier { config.earlier_open != Some(true) } else { vm::is_group_collapsed(&config, &group.key) };
-                let fold = if collapsed && !earlier { vm::group_fold_summary(&group.rows) } else { None };
-                let look = RowLook { show_gateway: earlier && multi_gateway, selected: selected.as_deref(), config: &config };
-                let mut out = Vec::new();
-                for row in &group.rows {
-                    if row.members.is_none() {
-                        out.push(list_row(row, 0, &look, None, steps_of(row, &config, now_ms)));
-                        continue;
-                    }
-                    let team = match &dragging {
-                        Some(key) => drag_team_view(row, key),
-                        None => vm::team_view(row, &config, selected.as_deref()),
-                    };
-                    out.push(list_row(row, 0, &look, Some(&team), steps_of(row, &config, now_ms)));
-                    out.extend(team.shown.iter().map(|m| list_row(m, 1, &look, None, steps_of(m, &config, now_ms))));
-                }
-                let entry = if group.rows.is_empty() { projects.iter().find(|p| project_key(&host_project_ref(p)) == group.key) } else { None };
-                let icon = match group.rows.first() {
-                    Some(row) => row.info.project.as_ref().and_then(|p| p.icon.clone()),
-                    None => entry.and_then(|p| p.entry.icon.clone()),
-                };
-                ListGroup {
-                    label: group.project.clone().or(group.label.clone()),
-                    gateway: group.gateway.clone(),
-                    host_id: group.project_ref.as_ref().map(|r| r.host_id.clone()),
-                    cwd: group.project_ref.as_ref().map(|r| r.root.clone()).filter(|root| !root.is_empty()),
-                    earlier,
-                    missing: entry.is_some_and(|p| p.entry.missing == Some(true)),
-                    project_icon_hash: match &icon {
-                        Some(ProjectIcon::Image { hash, .. }) => Some(hash.clone()),
-                        _ => None,
-                    },
-                    project_glyph: match &icon {
-                        Some(ProjectIcon::Glyph { name }) => Some(name.clone()),
-                        _ => None,
-                    },
-                    fold_summary: fold.as_ref().map(|f| f.text.clone()),
-                    fold_attention: fold.is_some_and(|f| f.attention > 0),
-                    reorderable: !earlier,
-                    key: group.key,
-                    collapsed,
-                    sessions: summary.sessions as u32,
-                    working: summary.working as u32,
-                    attention: summary.attention as u32,
-                    unseen: summary.unseen as u32,
-                    rows: out,
-                }
-            })
-            .collect()
+        self.state().list_groups(false, now_ms)
+    }
+
+    // The archived projects' headings and cards, drawn as `groups` draws the rest; never reorderable.
+    pub fn archived_groups(&self, now_ms: f64) -> Vec<ListGroup> {
+        self.state().list_groups(true, now_ms)
+    }
+
+    // The closed Archived section's reading: its project count, its fold summary and its waiting cards.
+    pub fn archived_section(&self, now_ms: f64) -> ArchivedSection {
+        self.state().archived_section(now_ms)
     }
 
     // Drops heading `key` onto heading `onto`: further down lands after it, further up before it.
@@ -886,10 +1038,10 @@ impl SessionList {
         state.config = vm::toggle_steps_expanded(&state.config, &host_id, &session_id, kind.into());
     }
 
-    // A card lifted: from here until `end_drag` every team folds to its lead but the dragged member's own.
+    // A card lifted: until `end_drag` the list reads the finger's place for it. Nothing folds or moves.
     pub fn begin_drag(&self, key: String) {
         let mut state = self.state();
-        let rows = state.rows();
+        let rows = state.list_rows();
         let drawn = state.drawn(&rows);
         let member_of = drawn
             .iter()
@@ -899,64 +1051,70 @@ impl SessionList {
         state.drag = Some(Drag { key, origin: None, target: None, member_of });
     }
 
-    // The drop the finger at `y` asks for, over the frames of what is drawn now (the dragged card's own excluded).
-    pub fn drag_move(&self, frames: Vec<DragFrame>, y: f64) -> Option<ListDragTarget> {
+    // The stop of the dragged card whose top edge is at `top`, over the frames of the cards drawn now (its own being
+    // its gap's). Without the frame of one other card the list knows, there is no target.
+    pub fn drag_move(&self, frames: Vec<DragFrame>, top: f64) -> Option<ListDragTarget> {
         let mut state = self.state();
-        let rows = state.rows();
+        let rows = state.list_rows();
         let drawn = state.drawn(&rows);
         let drag_state = state.drag.as_ref()?;
         let key = drag_state.key.clone();
-        let mut lanes: std::collections::HashMap<String, (String, DragRowKind)> = std::collections::HashMap::new();
+        let own = drag_state.member_of.clone();
+        let key_of = |row: &SessionRow| vm::session_key(&row.host_id, &row.info.id);
+        let dragged = rows.iter().find(|r| key_of(r) == key)?;
+        let mut lanes: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+        let mut ctx = StopContext { dragged: key.clone(), own: own.clone(), ..StopContext::default() };
+        let mut home = None;
         for group in &drawn {
-            for row in &group.rows {
-                let row_key = vm::session_key(&row.host_id, &row.info.id);
-                for member in row.members.iter().flatten() {
-                    lanes.insert(vm::session_key(&member.host_id, &member.info.id), (team_lane(&row_key), DragRowKind::Row));
+            for (at, row) in group.rows.iter().enumerate() {
+                let row_key = key_of(row);
+                let shown = row.members.as_ref().map(|_| vm::team_view(row, &state.config, state.selected.as_deref()).shown).unwrap_or_default();
+                for (place, member) in shown.iter().enumerate() {
+                    let member_key = key_of(member);
+                    if member_key == key {
+                        home = Some((group.key.clone(), Slot { lane: team_lane(&row_key), before: shown.get(place + 1).map(key_of) }));
+                    }
+                    lanes.insert(member_key, team_lane(&row_key));
                 }
-                lanes.insert(row_key, (group.key.clone(), DragRowKind::Row));
+                if row_key == key {
+                    home = Some((group.key.clone(), Slot { lane: group.key.clone(), before: group.rows.get(at + 1).map(key_of) }));
+                } else {
+                    ctx.joinable.insert(row_key.clone(), verdict(dragged, row));
+                }
+                ctx.groups.insert(row_key.clone(), group.key.clone());
+                lanes.insert(row_key, group.key.clone());
             }
         }
-        let mut layout: Vec<DragRow> = frames
+        ctx.urgent = rows.iter().filter(|r| needs_a_person(r)).map(key_of).collect();
+        let layout: Vec<DragRow> = frames
             .iter()
             .filter_map(|f| {
-                let (lane, kind) = lanes.get(&f.key)?.clone();
-                Some(DragRow { key: f.key.clone(), lane, kind, top: f.top, height: f.height })
+                let lane = lanes.get(&f.key)?.clone();
+                Some(DragRow { key: f.key.clone(), lane, kind: DragRowKind::Row, top: f.top, height: f.height })
             })
             .collect();
-        layout.sort_by(|a, b| a.top.total_cmp(&b.top));
-        let origin = match &drag_state.origin {
-            Some(origin) => origin.clone(),
-            None => drag::origin_slot(&layout, &key)?,
-        };
-        let dragged = rows.iter().find(|r| vm::session_key(&r.host_id, &r.info.id) == key)?;
-        let joinable = vm::team_leads(&rows, dragged)
-            .into_iter()
-            .map(|lead| (vm::session_key(&lead.host_id, &lead.info.id), Joinable::Yes(true)))
-            .collect();
-        let team = drag_state.member_of.as_ref().and_then(|lead| {
-            let lead_row = layout.iter().find(|r| &r.key == lead)?;
-            let lane = team_lane(lead);
-            let spacer = frames.iter().find(|f| f.key == "spacer");
-            let bottom = layout
-                .iter()
-                .filter(|r| r.lane == lane)
-                .map(|r| r.top + r.height)
-                .chain(spacer.filter(|f| f.top >= lead_row.top).map(|f| f.top + f.height))
-                .fold(lead_row.top + lead_row.height, f64::max);
-            Some(TeamBlock { lane, lead: lead.clone(), top: lead_row.top, bottom })
+        // A card measured where the lifted one is that the rows no longer hold (a poll took it) is not a gap.
+        let lifted = frames.iter().find(|f| f.key == key).map(|f| (f.top, f.height));
+        let gone = frames.iter().filter(|f| f.key != key && !lanes.contains_key(&f.key)).any(|f| {
+            let rest = lifted.filter(|(at, _)| f.top > *at).map_or(f.top, |(_, height)| f.top - height);
+            top >= rest && top < rest + f.height
         });
-        let current = drag_state.target.clone().unwrap_or_else(|| DragTarget { slot: origin.clone(), ..DragTarget::default() });
-        let ctx = SessionDragContext { dragged: key, origin: origin.clone(), joinable, team };
-        let target = drag::session_target(&layout, y, &current, &ctx);
-        let out = to_target(&target);
+        let Some((group, origin)) = home.filter(|_| !gone && layout.iter().any(|r| r.key != key)) else {
+            state.drag.as_mut()?.target = None;
+            return None;
+        };
+        ctx.group = group;
+        ctx.origin = origin.clone();
+        let stop = drag::stop_at(&layout, top, &ctx);
+        let out = to_target(&stop);
         if let Some(d) = state.drag.as_mut() {
             d.origin = Some(origin);
-            d.target = Some(target);
+            d.target = Some(stop.target);
         }
         Some(out)
     }
 
-    // Ends the drag; with `commit` it reads what the last target asks for.
+    // Ends the drag; with `commit` it reads what the last target asks for, judged again against the rows as they are now.
     pub fn end_drag(&self, commit: bool) -> ListDrop {
         let mut state = self.state();
         let Some(Drag { key, origin, target, member_of }) = state.drag.take() else { return ListDrop::Nothing };
@@ -964,46 +1122,59 @@ impl SessionList {
         if !commit || target.refusal.is_some() {
             return ListDrop::Nothing;
         }
-        let rows = state.rows();
+        let rows = state.list_rows();
         let drawn = state.drawn(&rows);
         let grouped: Vec<&SessionRow> =
             drawn.iter().flat_map(|g| g.rows.iter()).flat_map(|r| std::iter::once(r).chain(r.members.iter().flatten())).collect();
         let row_of = |k: &str| grouped.iter().copied().find(|r| vm::session_key(&r.host_id, &r.info.id) == k);
-        if row_of(&key).is_none() {
-            return ListDrop::Nothing;
-        }
-        let team_move = |lead: &SessionRow, before: Option<&str>| -> ListDrop {
-            let Some(lead_agent) = lead.info.agent.as_ref() else { return ListDrop::Nothing };
+        let Some(dragged) = row_of(&key).filter(|r| r.remote.is_none()) else { return ListDrop::Nothing };
+        let own = member_of.as_deref().and_then(row_of).filter(|lead| {
+            lead.members.iter().flatten().any(|m| vm::session_key(&m.host_id, &m.info.id) == key)
+        });
+        // `place`: the member the list showed the mover landing before; without one it lands last.
+        let team_move = |lead: &SessionRow, lead_agent_id: String, place: Option<Option<&str>>| -> ListDrop {
             let others: Vec<&SessionRow> =
                 lead.members.iter().flatten().filter(|m| vm::session_key(&m.host_id, &m.info.id) != key).collect();
-            let index =
-                before.and_then(|b| others.iter().position(|m| vm::session_key(&m.host_id, &m.info.id) == b)).unwrap_or(others.len());
+            let index = place.map_or(others.len(), |before| {
+                let kinds: Vec<(String, bool)> =
+                    others.iter().map(|m| (vm::session_key(&m.host_id, &m.info.id), needs_a_person(m))).collect();
+                drag::stored_place(&kinds, needs_a_person(dragged), before)
+            });
             let orders: Vec<Option<f64>> = others.iter().map(|m| m.info.agent.as_ref().and_then(|a| a.order).map(|o| o as f64)).collect();
             let place = drag::place_member(&orders, index);
             ListDrop::Team {
                 lead_session_id: lead.info.id.clone(),
-                lead_agent_id: lead_agent.id.clone(),
+                lead_agent_id,
                 order: place.order,
                 siblings: place
                     .siblings
                     .iter()
-                    .filter_map(|s| Some(SiblingMove { agent_id: others[s.index].info.agent.as_ref()?.id.clone(), order: s.order }))
+                    .map(|s| (others[s.index], s.order))
+                    .filter(|(row, _)| row.remote.is_none())
+                    .filter_map(|(row, order)| {
+                        Some(SiblingMove { host_id: row.host_id.clone(), agent_id: row.info.agent.as_ref()?.id.clone(), order })
+                    })
                     .collect(),
             }
         };
         if let Some(join) = &target.join {
-            return row_of(join).map_or(ListDrop::Nothing, |lead| team_move(lead, None));
+            let Some(lead) = row_of(join).filter(|lead| drag::team_drop_refusal(dragged, lead).is_none()) else {
+                return ListDrop::Nothing;
+            };
+            let place = (target.slot.lane == team_lane(join)).then_some(target.slot.before.as_deref());
+            return lead.info.agent.as_ref().map_or(ListDrop::Nothing, |agent| team_move(lead, agent.id.clone(), place));
         }
-        if member_of.is_some() && target.leave == Some(true) {
-            return ListDrop::Leave;
+        let held = dragged.info.agent.as_ref().and_then(|a| a.lead.clone());
+        if target.leave == Some(true) {
+            return if own.is_some() && held.is_some() { ListDrop::Leave } else { ListDrop::Nothing };
         }
         if drag::same_slot(&target.slot, &origin) {
             return ListDrop::Nothing;
         }
-        if let Some(lead) = member_of.as_deref().and_then(row_of)
+        if let (Some(lead), Some(held)) = (own, held)
             && target.slot.lane == team_lane(member_of.as_deref().unwrap_or_default())
         {
-            return team_move(lead, target.slot.before.as_deref());
+            return team_move(lead, held, Some(target.slot.before.as_deref()));
         }
         ListDrop::Nothing
     }
@@ -1039,7 +1210,7 @@ impl SessionList {
 
     pub fn toggle_team(&self, host_id: String, session_id: String) {
         let mut state = self.state();
-        let Some(row) = state.rows().into_iter().find(|r| r.host_id == host_id && r.info.id == session_id) else { return };
+        let Some(row) = state.list_rows().into_iter().find(|r| r.host_id == host_id && r.info.id == session_id) else { return };
         state.config = vm::toggle_team_expanded(&state.config, &row);
     }
 
@@ -1204,6 +1375,25 @@ impl SessionList {
                         .collect(),
                     text: entry.text,
                     retry: entry.retry.map(|r| FleetRetry { n: r.n, at: r.at }),
+                })
+            })
+            .collect()
+    }
+
+    // The other agents on a session's gateway, for its speaker lane: who its transcript can name, their hue and face.
+    pub fn cast_peers(&self, host_id: String, session_id: String) -> Vec<CastPeer> {
+        let state = self.state();
+        state
+            .rows()
+            .iter()
+            .filter(|row| row.host_id == host_id && row.info.id != session_id)
+            .filter_map(|row| {
+                let agent = row.info.agent.as_ref()?;
+                Some(CastPeer {
+                    session_id: row.info.id.clone(),
+                    name: agent.name.clone(),
+                    hue: wd_native::vm::face::agent_hue(&row.info),
+                    face: face_spec(row),
                 })
             })
             .collect()

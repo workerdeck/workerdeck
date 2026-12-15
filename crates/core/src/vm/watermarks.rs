@@ -133,9 +133,9 @@ pub fn catch_up_items(item_count: f64, mark_conversation: Option<f64>, conversat
     }
 }
 
-pub fn unseen_count(mark: Option<&Watermark>, prose_count: Option<f64>) -> f64 {
+pub fn unseen_count(mark: Option<&Watermark>, prose_count: Option<f64>, prose_base: Option<f64>) -> f64 {
     match (mark, prose_count) {
-        (Some(mark), Some(count)) => (count - mark.prose).max(0.0),
+        (Some(mark), Some(count)) => (count - mark.prose.max(prose_base.unwrap_or(0.0))).max(0.0),
         _ => 0.0,
     }
 }

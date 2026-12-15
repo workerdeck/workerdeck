@@ -3,21 +3,29 @@ use crate::controller::seq_index::TranscriptSeqIndex;
 use crate::controller::session::{self as connection, SessionConnection, Signal, Undelivered};
 use crate::controller::shell::{ShellAction, ShellSession};
 use crate::controller::transcript::{self as view, Navigation, TranscriptView, Update};
+use crate::speakers::{Cast, CastAgent, author_of, peer_names_of};
+use crate::vm::face::agent_hue;
 use crate::expansion::TermPress;
 use crate::planner::{Metrics, SubagentStripLine, TermLine, prompt_markdown, subagent_strip_line};
-use crate::protocol::{AttachedFrame, Body, Event};
+use crate::protocol::{AttachedFrame, Body, Event, ReactionsFrame};
 use crate::rest::{ModelOption, PermissionMode, SessionInfo, ShellInfo, encode_component, shell_record, tool_result_text};
 use crate::row_menu::{RowMenu, row_menu};
+use crate::vm::reactions::{
+    REACTION_EMOJI, ReactionGroup, ReactionMenu, ReactionTarget, RowActions, Reactions, reaction_groups, reaction_menu, row_targets, target_kind,
+    valid_reaction_id,
+};
 use crate::rows::{subagent_items, subagent_task, tool_call_item_index};
 use crate::scrubber::{Cluster, Peek};
 use crate::transcript::{
-    Item, TranscriptState, apply_event, hydrate_shell_output, hydrate_shell_row, hydrate_tool_result, seed_from_session_info,
+    Item, TranscriptState, apply_event, hydrate_shell_output, hydrate_shell_row, hydrate_tool_result, live_thought_ids,
+    seed_from_session_info,
 };
 use crate::vm::composer_lists::{Skill, SlashCommand, skills, slash_commands};
 use crate::vm::conversations::{
     PastView, CurrentConversation, SessionAddress, past_view, clear_context_offered, new_conversation_gate,
 };
 use crate::vm::pickers::{ModePicker, ModelPicker, PickerSource, mode_picker, model_picker};
+use crate::vm::presence::{DraftTracker, Hint, LiveBarPresence, Publisher, Room, live_bar_presence};
 use crate::vm::prompt::{Prompt, PromptBody, Selection, ShellRequest, answered_input, prompt_for, shell_proposal_input, shell_proposal_of};
 use crate::vm::session_chrome::{SessionChrome, session_chrome};
 use crate::vm::session_list::subagent_label;
@@ -39,7 +47,7 @@ pub enum ConnectionState {
     Unreachable,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Changed {
     pub transcript: bool,
     pub chrome: bool,
@@ -47,6 +55,10 @@ pub struct Changed {
     pub shells: bool,
     pub frames: bool,
     pub prompt: bool,
+    pub presence: bool,
+    pub fresh_allows: Vec<u16>,
+    // The marks under rows, or whether this client may react, or who it reacts as.
+    pub reactions: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -57,7 +69,8 @@ pub enum Effect {
     WakeAt(f64),
     // A REST call the platform answers with `responded`; `path` is under the session's own (`/sessions/:id`) when
     // `scoped`, else under the API base. `generation` rides as the conversation header on a mutating call.
-    Request { id: u64, method: &'static str, path: String, scoped: bool, generation: Option<i64> },
+    // `body`, when set, is JSON.
+    Request { id: u64, method: &'static str, path: String, scoped: bool, generation: Option<i64>, body: Option<String> },
     OpenSubagent { task_id: String },
     OpenShell { shell_id: String },
     Changed(Changed),
@@ -70,6 +83,9 @@ enum Pending {
     Verify(String),
     Kill(String),
     Catalog(String),
+    // The key of the (target, emoji) a set is in flight for, its body, the conversation it was written for, and the
+    // marks epoch it belongs to: an answer from before a teardown or attach is never taken.
+    React(String, String, i64, u64),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -140,6 +156,9 @@ pub struct LiveSession {
     view: TranscriptView,
     connection: ConnectionState,
     attached: Option<Box<AttachedFrame>>,
+    live_after: Option<i64>,
+    celebrated_tools: HashSet<String>,
+    activity: Option<crate::rest::SessionActivity>,
     protocol_mismatch: Option<i64>,
     protocol_error: Option<String>,
     init_model: Option<String>,
@@ -149,6 +168,7 @@ pub struct LiveSession {
     shells: HashMap<String, ShellSession>,
     frames: HashMap<String, TranscriptView>,
     hide_thinking: bool,
+    speaker_lane: Option<Vec<CastAgent>>,
     read_mark: Option<ReadMark>,
     navigation: Navigation,
     metrics: Metrics,
@@ -159,9 +179,20 @@ pub struct LiveSession {
     changed: Changed,
     published_chrome: SessionChrome,
     published_prompt: Option<Prompt>,
+    published_asked_at: Option<f64>,
     published_pickers: (ModelPicker, ModePicker),
     published_usage: UsageMark,
     published_lists: (usize, usize),
+    published_presence: Option<LiveBarPresence>,
+    published_picture_version: Option<i64>,
+    published_reactions: (bool, Option<String>, u64),
+    room: Room,
+    reactions: Reactions,
+    reactions_seq: u64,
+    marks_epoch: u64,
+    publisher: Publisher,
+    focused: bool,
+    draft: DraftTracker,
     sleep_sent_at: Option<i64>,
     catalog: Vec<ModelOption>,
     catalog_requested: bool,
@@ -187,6 +218,9 @@ impl LiveSession {
             view: TranscriptView::new(metrics, None),
             connection: ConnectionState::Connecting,
             attached: None,
+            live_after: None,
+            celebrated_tools: HashSet::new(),
+            activity: None,
             protocol_mismatch: None,
             protocol_error: None,
             init_model: None,
@@ -196,6 +230,7 @@ impl LiveSession {
             shells: HashMap::new(),
             frames: HashMap::new(),
             hide_thinking: false,
+            speaker_lane: None,
             read_mark: None,
             navigation: Navigation::default(),
             metrics,
@@ -206,9 +241,20 @@ impl LiveSession {
             changed: Changed::default(),
             published_chrome: SessionChrome::default(),
             published_prompt: None,
+            published_asked_at: None,
             published_pickers: Default::default(),
             published_usage: UsageMark::default(),
             published_lists: (0, 0),
+            published_presence: None,
+            published_picture_version: None,
+            published_reactions: (false, None, 0),
+            reactions_seq: 0,
+            marks_epoch: 0,
+            room: Room::default(),
+            reactions: Reactions::default(),
+            publisher: Publisher::default(),
+            focused: false,
+            draft: DraftTracker::default(),
             sleep_sent_at: None,
             catalog: Vec::new(),
             catalog_requested: false,
@@ -277,6 +323,12 @@ impl LiveSession {
         self.attached.as_ref().and_then(|frame| frame.pricing_overrides.as_ref())
     }
 
+    // The person the gateway takes this client for, by name.
+    pub fn you(&self) -> Option<String> {
+        let you = self.attached.as_ref()?.you.as_ref()?;
+        you.get("name").and_then(Value::as_str).filter(|name| !name.is_empty()).map(str::to_owned)
+    }
+
     pub fn can_run_shell(&self) -> bool {
         self.attached.as_ref().is_some_and(|frame| frame.shell == Some(true))
     }
@@ -317,7 +369,7 @@ impl LiveSession {
             Some(id) => (self.frames.get(id)?, &[][..]),
             None => (&self.view, bookmarks),
         };
-        Some(view.scrubber(self.state.pending_approvals.len(), bookmarks, rail_h, viewport_h))
+        Some(view.scrubber(self.state.pending_approvals.len(), bookmarks, rail_h, viewport_h, false))
     }
 
     pub fn scrubber_peek(&self, task_id: Option<&str>, cluster: &Cluster, y: f64) -> Option<Peek> {
@@ -338,6 +390,23 @@ impl LiveSession {
         prompt_for(pending.first()?, pending.len())
     }
 
+    // When the head prompt's tool call started (epoch ms), for the card's "asked Ns ago".
+    pub fn prompt_asked_at(&self) -> Option<f64> {
+        let id = self.state.pending_approvals.first()?.get("toolUseId")?.as_str()?;
+        match self.state.items.get(tool_call_item_index(&self.state.items, id)?)? {
+            Item::ToolCall(call) => call.ts,
+            _ => None,
+        }
+    }
+
+    // The agent cleared its context and nothing followed yet: the empty state carries the reset line.
+    pub fn reset_notice(&self) -> Option<String> {
+        match self.state.items.as_slice() {
+            [Item::Notice { id, text, .. }] if id.starts_with("reset-") => Some(text.to_string()),
+            _ => None,
+        }
+    }
+
     pub fn prompt_plan_lines(&self) -> Vec<TermLine> {
         match self.prompt().map(|prompt| prompt.body) {
             Some(PromptBody::Permission { model, .. }) => model.plan.map(|plan| prompt_markdown(&plan, &self.metrics)).unwrap_or_default(),
@@ -353,7 +422,12 @@ impl LiveSession {
         chrome.enabled &= !chrome.historical;
         chrome.conversation = self.conversation();
         if let Some(info) = self.session_info() {
-            let status = serde_json::from_value(Value::String(chrome.status.clone())).unwrap_or(info.status);
+            let status = if chrome.status.is_empty() { info.status } else {
+                serde_json::from_value(Value::String(chrome.status.clone())).unwrap_or(info.status)
+            };
+            if !chrome.historical {
+                chrome.live = Some(crate::vm::agent_status::agent_status(status, self.state.pending_approvals.len() as u32, self.activity.as_ref()));
+            }
             let live = SessionInfo {
                 status,
                 sdk_session_id: self.state.sdk_session_id.clone().or_else(|| info.sdk_session_id.clone()),
@@ -439,6 +513,7 @@ impl LiveSession {
             return;
         }
         let mut frame = TranscriptView::new(self.metrics, Some(task_id.to_owned()));
+        frame.set_live_thoughts(live_thought_ids(self.state.status, &self.state.items));
         self.fold_frame(task_id, &mut frame);
         self.frames.insert(task_id.to_owned(), frame);
         self.changed.frames = true;
@@ -514,6 +589,8 @@ impl LiveSession {
     pub fn tick(&mut self, now: f64) {
         self.now = now;
         self.conn.tick(now);
+        let hints = self.publisher.tick(now);
+        self.hint(hints);
         if self.hold.is_some_and(|hold| hold.expired(now)) {
             self.end_hold();
         }
@@ -536,6 +613,23 @@ impl LiveSession {
             self.hide_thinking = hide;
             self.dirty = true;
         }
+    }
+
+    // The speaker lane of the main transcript: on with the peer agents it can name (`None` turns it off). The session's
+    // own agent and the reader come from the attach frame, so the lane starts with the first one.
+    pub fn set_speaker_lane(&mut self, agents: Option<Vec<CastAgent>>) {
+        if self.speaker_lane != agents {
+            self.speaker_lane = agents;
+            self.dirty = true;
+        }
+    }
+
+    fn cast(&self) -> Option<Cast> {
+        let agents = self.speaker_lane.clone()?;
+        let info = self.session_info()?;
+        let you = self.attached.as_ref().and_then(|frame| author_of(frame.you.as_ref()));
+        let self_name = info.agent.as_ref().map_or_else(|| "Agent".to_owned(), |agent| agent.name.clone());
+        Some(Cast { self_name, self_hue: agent_hue(info), you, agents, peer_names: peer_names_of(&self.state.items) })
     }
 
     pub fn set_navigation(&mut self, navigation: Navigation) {
@@ -577,7 +671,8 @@ impl LiveSession {
 
     fn request(&mut self, pending: Pending) {
         let mut scoped = true;
-        let generation = matches!(pending, Pending::Kill(_)).then(|| self.conversation()).flatten();
+        let mut generation = matches!(pending, Pending::Kill(_)).then(|| self.conversation()).flatten();
+        let mut body = None;
         let (method, path) = match &pending {
             Pending::Result(call_id) => {
                 let Some(seq) = self.result_seq(call_id) else {
@@ -592,10 +687,15 @@ impl LiveSession {
                 scoped = false;
                 ("GET", "/profiles".to_owned())
             }
+            Pending::React(_, json, conversation, _) => {
+                generation = Some(*conversation);
+                body = Some(json.clone());
+                ("PUT", "/reactions".to_owned())
+            }
         };
         self.next_request += 1;
         self.requests.insert(self.next_request, pending);
-        self.effects.push(Effect::Request { id: self.next_request, method, path, scoped, generation });
+        self.effects.push(Effect::Request { id: self.next_request, method, path, scoped, generation, body });
     }
 
     // A 404 on a shell means the gateway no longer knows it; any other failure leaves the row as it was, and a
@@ -623,6 +723,16 @@ impl LiveSession {
             Pending::Catalog(profile) if ok => self.catalog = profile_models(body, &profile),
             Pending::Catalog(_) if status == 404 => {}
             Pending::Catalog(_) => self.catalog_requested = false,
+            Pending::React(_, _, _, epoch) => {
+                let answer = if ok && epoch == self.marks_epoch { serde_json::from_str::<ReactionsFrame>(body).ok() } else { None };
+                if let Some(frame) = answer
+                    && self.conn.can_react()
+                    && Some(frame.conversation) == self.conn.conversation()
+                    && self.reactions.apply_answer(&frame)
+                {
+                    self.reactions_moved();
+                }
+            }
         }
     }
 
@@ -665,7 +775,146 @@ impl LiveSession {
     }
 
     pub fn send(&mut self, text: String, attachment_ids: Vec<String>) {
+        let hints = self.publisher.prompt_sent();
+        self.hint(hints);
         self.act(|c| c.send(text, attachment_ids));
+    }
+
+    pub fn presence(&self) -> Option<LiveBarPresence> {
+        live_bar_presence(self.room.viewers(), &self.room.typing(self.now), self.conn.presence_key())
+    }
+
+    pub fn presence_key(&self) -> Option<&str> {
+        self.conn.presence_key()
+    }
+
+    // Whether this client may react here: a Claude or provider session whose gateway knows who this client is.
+    pub fn reactions_allowed(&self) -> bool {
+        self.conn.can_react()
+    }
+
+    // A row's targets and their groups, the last target the one a new reaction lands on (master's `RowReactions`).
+    pub fn row_reactions(&self, row: usize) -> Vec<(ReactionTarget, Vec<ReactionGroup>)> {
+        let Some(row) = self.view.row(row) else { return Vec::new() };
+        let self_key = self.conn.presence_key();
+        row_targets(row).into_iter().map(|target| {
+            let groups = reaction_groups(self.reactions.marks(&target), self_key);
+            (target, groups)
+        }).collect()
+    }
+
+    // Adds or takes back this client's `emoji` on `target` (a row's last target is where a new one lands). False when
+    // it cannot: reacting is not allowed here, the emoji is not one of the four, or the same set is still in flight.
+    // A refusal (409 after an identity change, 429) changes nothing; the room's next frame says what is true.
+    pub fn set_reaction(&mut self, target: &ReactionTarget, emoji: &str, present: bool) -> bool {
+        let (Some(self_key), Some(conversation)) = (self.conn.presence_key(), self.conn.conversation()) else { return false };
+        if !self.conn.can_react() || !REACTION_EMOJI.contains(&emoji) {
+            return false;
+        }
+        let key = format!("{}\u{0}{}\u{0}{emoji}", target.kind, target.id);
+        let epoch = self.marks_epoch;
+        if self.requests.values().any(|pending| matches!(pending, Pending::React(k, _, _, e) if *k == key && *e == epoch)) {
+            return false;
+        }
+        let json = serde_json::json!({"kind": target.kind, "id": target.id, "emoji": emoji, "present": present, "expectedSelfKey": self_key});
+        self.request(Pending::React(key, json.to_string(), conversation, epoch));
+        true
+    }
+
+    // A menu's emoji on a row: takes this client's mark back where the row's last target has it, else adds it there.
+    pub fn toggle_reaction(&mut self, row: usize, emoji: &str) -> bool {
+        let Some((target, _)) = self.row_reactions(row).pop() else { return false };
+        self.toggle_target(&target, emoji)
+    }
+
+    // A menu entry's own target, as the menu named it: whether this client's mark is there is read now, not when the
+    // menu opened, so a frame that landed in between is honoured. Refused when the menu came from another epoch.
+    pub fn toggle_target_reaction(&mut self, epoch: u64, kind: &str, id: &str, emoji: &str) -> bool {
+        if epoch != self.marks_epoch {
+            return false;
+        }
+        let Some(kind) = target_kind(kind).filter(|_| valid_reaction_id(id)) else { return false };
+        self.toggle_target(&ReactionTarget { kind, id: id.to_owned() }, emoji)
+    }
+
+    fn toggle_target(&mut self, target: &ReactionTarget, emoji: &str) -> bool {
+        let groups = reaction_groups(self.reactions.marks(target), self.conn.presence_key());
+        let mine = groups.iter().any(|group| group.emoji == emoji && group.mine);
+        self.set_reaction(target, emoji, !mine)
+    }
+
+    // Moves on every attach and teardown: a menu offered before one may not act after it.
+    pub fn menu_epoch(&self) -> u64 {
+        self.marks_epoch
+    }
+
+    // A long-press on `row` as the host drew it: `None` when the row there is no longer the one under `key`.
+    pub fn row_actions(&self, row: usize, key: &str) -> Option<RowActions> {
+        let shown = self.view.row(row)?;
+        if shown.key() != key {
+            return None;
+        }
+        let menu = row_menu(shown, self.can_background_tasks());
+        let react = self.row_reaction_menu(row);
+        Some(RowActions { row, key: key.to_owned(), epoch: self.marks_epoch, copy: menu.copy_text, background: menu.background_call_id, react })
+    }
+
+    // A menu's Run in Background, refused when the menu came from another epoch.
+    pub fn background_from_menu(&mut self, epoch: u64, tool_use_id: String) -> bool {
+        if epoch != self.marks_epoch {
+            return false;
+        }
+        self.background_task(Some(tool_use_id));
+        true
+    }
+
+    // A row menu's reactions, none where this client may not react or the row has no target.
+    pub fn row_reaction_menu(&self, row: usize) -> Option<ReactionMenu> {
+        if !self.reactions_allowed() {
+            return None;
+        }
+        reaction_menu(self.row_reactions(row))
+    }
+
+    pub fn picture_version(&self) -> Option<i64> {
+        self.room.picture_version()
+    }
+
+    pub fn set_focused(&mut self, focused: bool, now: f64) {
+        self.now = now;
+        self.focused = focused;
+        self.sync_presence();
+        self.pump();
+    }
+
+    pub fn draft_changed(&mut self, text: &str, shell_mode: bool, now: f64) {
+        self.now = now;
+        let Some(length) = self.draft.update(text, shell_mode, true) else { return };
+        let hints = self.publisher.draft(length, self.now);
+        self.hint(hints);
+        self.pump();
+    }
+
+    pub fn draft_gone(&mut self, now: f64) {
+        self.now = now;
+        let Some(length) = self.draft.dispose() else { return };
+        let hints = self.publisher.draft(length, self.now);
+        self.hint(hints);
+        self.pump();
+    }
+
+    fn sync_presence(&mut self) {
+        let hints = self.publisher.update(self.conn.presence_key().is_some(), self.focused, self.now);
+        self.hint(hints);
+    }
+
+    fn hint(&mut self, hints: Vec<Hint>) {
+        for hint in hints {
+            match hint {
+                Hint::Viewing(focused) => self.conn.set_viewing(focused),
+                Hint::Typing(length) => self.conn.typing(length),
+            }
+        }
     }
 
     pub fn approve(&mut self, request_id: String, updated_input: Option<Map<String, Value>>) {
@@ -859,14 +1108,34 @@ impl LiveSession {
             for signal in signals {
                 self.signal(signal);
             }
+            self.sync_presence();
         }
     }
 
     fn signal(&mut self, signal: Signal) {
         match signal {
-            Signal::Attached(frame) => self.attach(frame),
+            Signal::Attached(frame) => {
+                self.room.set(None, self.now);
+                self.attach(frame);
+            }
             Signal::Event(event) => self.event(event),
+            Signal::Presence(frame) => {
+                if frame.is_none() {
+                    self.clear_reactions();
+                }
+                self.room.set(frame.map(|frame| *frame), self.now)
+            }
+            Signal::Reactions(frame) => {
+                if self.reactions.apply(&frame) {
+                    self.reactions_moved();
+                }
+            }
             Signal::ConnectionChange(open) => {
+                self.live_after = None;
+                if !open {
+                    self.room.set(None, self.now);
+                    self.clear_reactions();
+                }
                 self.set_connection(if open { ConnectionState::Live } else { ConnectionState::Reconnecting });
                 if open {
                     let ids: Vec<String> = self.shells.keys().cloned().collect();
@@ -908,10 +1177,24 @@ impl LiveSession {
                 self.changed.chrome = true;
             }
             Signal::Finished => {
+                self.clear_reactions();
                 self.finished = true;
                 self.changed.chrome = true;
             }
         }
+    }
+
+    // Every teardown and attach: the sets in flight belong to the marks before it.
+    fn clear_reactions(&mut self) {
+        self.marks_epoch += 1;
+        if self.reactions.clear() {
+            self.reactions_moved();
+        }
+    }
+
+    fn reactions_moved(&mut self) {
+        self.reactions_seq += 1;
+        self.dirty = true;
     }
 
     fn set_connection(&mut self, state: ConnectionState) {
@@ -974,10 +1257,34 @@ impl LiveSession {
             self.catalog_requested = true;
             self.request(Pending::Catalog(profile));
         }
+        self.activity = frame.session.activity.clone();
+        self.clear_reactions();
+        if let Some(reactions) = &frame.reactions
+            && self.reactions.apply(reactions)
+        {
+            self.reactions_moved();
+        }
+        if self.attached.as_ref().is_some_and(|previous| previous.session.conversation != frame.session.conversation) {
+            self.celebrated_tools.clear();
+        }
+        self.live_after = Some(frame.session.last_seq);
         self.attached = Some(frame);
     }
 
     fn event(&mut self, event: Event) {
+        if self.live_after.is_some_and(|last| event.seq > last) {
+            crate::vm::agent_status::fold_activity(&mut self.activity, &event);
+            if self.focused
+                && self.history.is_none()
+                && let Body::PermissionResolved { request_id, behavior, author: Some(author) } = &event.body
+                && behavior.as_deref() == Some("allow")
+                && let Some(tool) = crate::transcript::pending_tool_use_id(self.buffer.as_ref().unwrap_or(&self.state), request_id)
+                && let Some(person) = author_of(Some(author))
+                && self.celebrated_tools.insert(tool.to_owned())
+            {
+                self.changed.fresh_allows.push(crate::vm::face::person_hue(Some(&person)));
+            }
+        }
         match &event.body {
             Body::UserMessage(message) if message.replay => {
                 if let Some(id) = running_shell(message.shell.as_deref()) {
@@ -1048,6 +1355,10 @@ impl LiveSession {
             let items = catch_up_items(mark.items as f64, mark.conversation.map(f64::from), attached);
             self.view.set_recap(Some(items as usize), mark.since_ms);
         }
+        let live = live_thought_ids(self.state.status, &self.state.items);
+        self.changed.transcript |= self.view.set_cast(self.cast());
+        self.changed.transcript |= self.view.set_live_thoughts(live.clone());
+        self.changed.transcript |= self.view.set_reactions(&self.reactions, self.conn.presence_key());
         let changed = self.view.update(Update {
             items: &self.state.items,
             metrics: self.metrics,
@@ -1059,6 +1370,7 @@ impl LiveSession {
         self.changed.transcript |= changed;
         let mut frames = std::mem::take(&mut self.frames);
         for (task_id, frame) in &mut frames {
+            self.changed.frames |= frame.set_live_thoughts(live.clone());
             self.changed.frames |= self.fold_frame(task_id, frame);
         }
         self.frames = frames;
@@ -1106,10 +1418,32 @@ impl LiveSession {
             self.published_prompt = prompt;
             self.changed.prompt = true;
         }
-        let wake = match (self.conn.wake_at(), self.hold.map(|hold| hold.deadline())) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (a, b) => a.or(b),
-        };
+        // The call can land after its request (another batch): the card's asked time follows it.
+        let asked_at = self.prompt_asked_at();
+        if asked_at != self.published_asked_at {
+            self.published_asked_at = asked_at;
+            self.changed.prompt = true;
+        }
+        let presence = self.presence();
+        if presence != self.published_presence {
+            self.published_presence = presence;
+            self.changed.presence = true;
+        }
+        let reactions = (self.reactions_allowed(), self.conn.presence_key().map(str::to_owned), self.reactions_seq);
+        if reactions != self.published_reactions {
+            self.published_reactions = reactions;
+            self.changed.reactions = true;
+        }
+        // Apart from the bar: a solo viewer has none, yet a past author's picture can still change.
+        let picture_version = self.picture_version();
+        if picture_version != self.published_picture_version {
+            self.published_picture_version = picture_version;
+            self.changed.presence = true;
+        }
+        let wake = [self.conn.wake_at(), self.hold.map(|hold| hold.deadline()), self.publisher.wake_at(), self.room.wake_at(self.now)]
+            .into_iter()
+            .flatten()
+            .reduce(f64::min);
         if wake != self.wake {
             self.wake = wake;
             if let Some(at) = wake {

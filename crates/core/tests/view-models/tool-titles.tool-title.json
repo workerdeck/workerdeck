@@ -9,6 +9,36 @@
         "Bash"
       ],
       [
+        "agent_create"
+      ],
+      [
+        "agent_update"
+      ],
+      [
+        "agent_remove"
+      ],
+      [
+        "agent_done"
+      ],
+      [
+        "profiles_list"
+      ],
+      [
+        "mcp__workerdeck__agent_create"
+      ],
+      [
+        "mcp__workerdeck__agent_update"
+      ],
+      [
+        "mcp__workerdeck__agent_remove"
+      ],
+      [
+        "mcp__workerdeck__agent_done"
+      ],
+      [
+        "mcp__workerdeck__profiles_list"
+      ],
+      [
         "mcp__workerdeck__peers_send"
       ],
       [
@@ -40,6 +70,16 @@
   "output": [
     "Reading a file",
     null,
+    "Creating an agent",
+    "Updating an agent",
+    "Removing an agent",
+    "Reporting back to the lead",
+    "Listing profiles",
+    "Creating an agent",
+    "Updating an agent",
+    "Removing an agent",
+    "Reporting back to the lead",
+    "Listing profiles",
     "Messaging a peer session",
     "Custom tool",
     "Reading carefully",

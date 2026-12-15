@@ -1,0 +1,73 @@
+{
+  "input": {
+    "fn": "cardChips",
+    "calls": [
+      [
+        {
+          "id": "a",
+          "status": "idle",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 0
+        }
+      ],
+      [
+        {
+          "id": "b",
+          "status": "idle",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 0,
+          "worktree": {
+            "name": "feature",
+            "root": "/x",
+            "main": "/y",
+            "primary": true
+          },
+          "agent": {
+            "name": "B",
+            "id": "b",
+            "temporary": true
+          }
+        }
+      ],
+      [
+        {
+          "id": "b",
+          "status": "idle",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 0,
+          "worktree": {
+            "name": "feature",
+            "root": "/x",
+            "main": "/y",
+            "primary": false
+          },
+          "agent": {
+            "name": "B",
+            "id": "b",
+            "temporary": true
+          }
+        }
+      ]
+    ]
+  },
+  "output": [
+    [
+      null,
+      false
+    ],
+    [
+      null,
+      true
+    ],
+    [
+      "feature",
+      true
+    ]
+  ]
+}

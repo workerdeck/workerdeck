@@ -2,10 +2,15 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use wd_native::Engine;
 use wd_native::expansion::TerminalExpansion;
-use wd_native::planner::{TermLine, plan_with};
+use wd_native::planner::{Ink, Mark, Role, Scene, TermLine, plan_scene, plan_with};
 use wd_native::projection::project;
+use wd_native::rest::MessageAuthor;
 use wd_native::rows::{BuildOptions, TerminalRows, parent_tool_use_id, subagent_items, subagent_task};
-use wd_native::transcript::Item;
+use wd_native::speakers::{
+    Cast, CastAgent, RowSpeech, Speaker, heading_speaker, opening, row_speech, speaker_key, speaker_label, turn_speaker,
+};
+use wd_native::transcript::{Item, live_thought_ids};
+use wd_native::vm::face::person_hue;
 use wd_native::vm::recap::{recap_line, summarize_since};
 use wd_native::vt::{CellText, Color, VtScreen};
 
@@ -180,6 +185,31 @@ fn encode(line: TermLine) -> Value {
             value["image"]["hostPath"] = json!(path);
         }
     }
+    let tail = line.tail;
+    if tail.role != Role::Body {
+        value["role"] = json!(if tail.role == Role::Heading { "heading" } else { "footer" });
+    }
+    if tail.mark != Mark::None {
+        value["mark"] = json!(tail.mark.raw());
+    }
+    if let Some(hue) = tail.hue {
+        value["hue"] = json!(hue);
+    }
+    if !tail.face.is_empty() {
+        value["face"] = json!(tail.face);
+    }
+    if !tail.inks.is_empty() {
+        let inks: Vec<Value> = tail
+            .inks
+            .iter()
+            .map(|run| match &run.ink {
+                Ink::Tone(tone) => json!([run.start, run.len, "tone", tone.raw()]),
+                Ink::Hue(hue) => json!([run.start, run.len, "hue", hue]),
+                Ink::Face { hue, face } => json!([run.start, run.len, "face", hue, face]),
+            })
+            .collect();
+        value["inks"] = json!(inks);
+    }
     value
 }
 
@@ -187,6 +217,30 @@ fn planned(rows: &TerminalRows, expansion: &TerminalExpansion, frame: Option<&st
     let metrics = Engine::default().metrics;
     for row in &rows.rows {
         out.extend(plan_with(row, &metrics, expansion, frame).into_iter().map(encode));
+    }
+}
+
+fn reader() -> MessageAuthor {
+    MessageAuthor { name: "Ana".into(), login: Some("ana@example.com".into()) }
+}
+
+fn cast() -> Cast {
+    Cast {
+        self_name: "Agent".into(),
+        self_hue: 250,
+        you: Some(reader()),
+        agents: vec![CastAgent { session_id: "listed-session".into(), name: "WD-Review".into(), hue: 32 }],
+        ..Cast::default()
+    }
+}
+
+fn planned_in_lane(rows: &TerminalRows, expansion: &TerminalExpansion, live: &[String], out: &mut Vec<Value>) {
+    let metrics = Engine::default().metrics;
+    let cast = cast();
+    for (index, row) in rows.rows.iter().enumerate() {
+        let previous = index.checked_sub(1).map(|before| &rows.rows[before]);
+        let scene = Scene { live_thoughts: live, cast: Some(&cast), opening: opening(previous, row, cast.you.as_ref()), marks: None };
+        out.extend(plan_scene(row, &metrics, expansion, None, &scene).into_iter().map(encode));
     }
 }
 
@@ -232,6 +286,80 @@ fn full_rows_match_goldens() {
         planned(&rows, &TerminalExpansion::everything(&rows.rows), None, &mut out);
         Value::Array(out)
     });
+}
+
+#[test]
+fn speaker_lane_rows_match_goldens() {
+    own(".cast.lines.jsonl", ".events.jsonl", &[], true, |case| {
+        let state = replay(case).state;
+        let live = live_thought_ids(state.status, &state.items);
+        let rows = recap_rows(&state.items);
+        let mut out = Vec::new();
+        planned_in_lane(&rows, &TerminalExpansion::default(), &live, &mut out);
+        planned_in_lane(&rows, &TerminalExpansion::everything(&rows.rows), &live, &mut out);
+        Value::Array(out)
+    });
+}
+
+// The native row keys spell an item's kind in camel case, the web's in snake case; the rest of the key is the same.
+fn web_key(key: &str) -> String {
+    let (kind, id) = key.split_once(':').unwrap_or((key, ""));
+    let mut out = String::new();
+    for c in kind.chars() {
+        if c.is_ascii_uppercase() {
+            out.push('_');
+        }
+        out.push(c.to_ascii_lowercase());
+    }
+    if key.contains(':') { format!("{out}:{id}") } else { out }
+}
+
+fn spoken(rows: &TerminalRows, you: Option<&MessageAuthor>, recap_at: Option<usize>) -> Value {
+    let speech: Vec<RowSpeech> = rows.rows.iter().map(|row| row_speech(Some(row), you)).collect();
+    let nobody = RowSpeech::default();
+    let listed: Vec<Value> = rows
+        .rows
+        .iter()
+        .enumerate()
+        .map(|(index, row)| {
+            let before = index.checked_sub(1).map_or(&nobody, |before| &speech[before]);
+            let current = &speech[index];
+            let heading = heading_speaker(before, current).map(|speaker| {
+                json!({
+                    "label": speaker_label(speaker, "Agent", you),
+                    "to": matches!(speaker, Speaker::Agent { .. }).then_some("Agent"),
+                })
+            });
+            let band = match &current.speaker {
+                Some(Speaker::Person(author)) => Some(person_hue(author.as_ref())),
+                _ => None,
+            };
+            json!({
+                "key": web_key(&row.key()),
+                "speaker": speaker_key(current.speaker.as_ref()),
+                "peerSend": current.peer_send,
+                "face": speaker_key(turn_speaker(before, current)),
+                "heading": heading,
+                "band": band,
+            })
+        })
+        .collect();
+    json!({ "you": you, "recapAt": recap_at, "rows": listed })
+}
+
+#[test]
+fn speakers_match_typescript_goldens() {
+    check(
+        ".speakers.json",
+        &[],
+        |case| json(&read(&format!("{case}.speakers.json"))),
+        |case| {
+            let items = items(case);
+            let recap_at = (items.len() >= 4).then_some(items.len() / 2);
+            let you = reader();
+            json!([spoken(&TerminalRows::build(&items), None, None), spoken(&recap_rows(&items), Some(&you), recap_at)])
+        },
+    );
 }
 
 #[test]

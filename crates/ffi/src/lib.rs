@@ -20,6 +20,7 @@ mod files;
 mod goal;
 mod list;
 mod pickers;
+mod presence;
 mod prompt;
 mod rest;
 mod scrubber;
@@ -45,13 +46,14 @@ pub use files::{
     HostEntry, HostEntryKind, HostFileContent, HostFileEditor, HostFileState, HostFiles, HostFilesAvailability, HostListing, HostRoot,
 };
 pub use list::{
-    DragFrame, FleetRetry, ListChip, ListDragTarget, ListDrop, ListError, ListFacet, ListFilter, ListGroup, ListRow, ListSortBy, Mark,
+    CastPeer, DragFrame, FleetRetry, ListChip, ListDragTarget, ListDrop, ListError, ListFacet, ListFilter, ListGroup, ListRow, ListSortBy, Mark,
     NewAgentSeed, ReasonChip, RowState, SessionList, SiblingMove, StepFold, StepKind,
 };
 pub use pickers::{ModePicker, ModeRow, ModelPicker, PickerRow};
-pub use prompt::{ChoiceKey, Prompt, PromptChoice, PromptKind, Question, QuestionOption, Selection};
+pub use presence::{LiveBarPresence, PresencePerson, PresenceTypist};
+pub use prompt::{ChoiceKey, Prompt, PromptCard, PromptChoice, PromptKind, Question, QuestionOption, Selection};
 pub use rest::*;
-pub use scrubber::{ScrubBand, ScrubCluster, ScrubMark, ScrubPeek, ScrubPeekLine};
+pub use scrubber::{Rail, ScrubBand, ScrubCluster, ScrubMark, ScrubPeek, ScrubPeekLine};
 pub use usage::{ContextSlice, ContextView, CostModelRow, CostView, SessionUsageView, Severity, SpendView, UsageWindowView};
 
 uniffi::setup_scaffolding!();
@@ -70,6 +72,14 @@ impl From<Metrics> for planner::Metrics {
     }
 }
 
+// A peer agent the speaker lane can name: its hue is `agent_hue` of its listed session.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CastAgent {
+    pub session_id: String,
+    pub name: String,
+    pub hue: u16,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum ConnectionState {
     Connecting,
@@ -79,7 +89,7 @@ pub enum ConnectionState {
     Unreachable,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Changed {
     pub transcript: bool,
     pub chrome: bool,
@@ -87,6 +97,10 @@ pub struct Changed {
     pub shells: bool,
     pub frames: bool,
     pub prompt: bool,
+    pub presence: bool,
+    pub fresh_allows: Vec<u16>,
+    // The marks under rows, whether this client may react, or who it reacts as.
+    pub reactions: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
@@ -96,7 +110,8 @@ pub enum Effect {
     Close,
     WakeAt { at: f64 },
     // `generation`, when set, goes out as `generation_header()`.
-    Request { id: u64, method: String, path: String, scoped: bool, generation: Option<i64> },
+    // `body`, when set, is JSON.
+    Request { id: u64, method: String, path: String, scoped: bool, generation: Option<i64>, body: Option<String> },
     OpenSubagent { task_id: String },
     OpenShell { shell_id: String },
     Changed { changed: Changed },
@@ -109,8 +124,8 @@ impl From<live::Effect> for Effect {
             live::Effect::Send { id, text } => Effect::Send { id, text },
             live::Effect::Close => Effect::Close,
             live::Effect::WakeAt(at) => Effect::WakeAt { at },
-            live::Effect::Request { id, method, path, scoped, generation } => {
-                Effect::Request { id, method: method.to_owned(), path, scoped, generation }
+            live::Effect::Request { id, method, path, scoped, generation, body } => {
+                Effect::Request { id, method: method.to_owned(), path, scoped, generation, body }
             }
             live::Effect::OpenSubagent { task_id } => Effect::OpenSubagent { task_id },
             live::Effect::OpenShell { shell_id } => Effect::OpenShell { shell_id },
@@ -122,6 +137,9 @@ impl From<live::Effect> for Effect {
                     shells: c.shells,
                     frames: c.frames,
                     prompt: c.prompt,
+                    presence: c.presence,
+                    fresh_allows: c.fresh_allows,
+                    reactions: c.reactions,
                 },
             },
         }
@@ -206,8 +224,18 @@ pub struct ReplayProgress {
     pub target: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct LiveStatus {
+    pub state: String,
+    pub text: String,
+    pub since: Option<f64>,
+    pub hue: u16,
+    pub face: Option<face::FaceSpec>,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct SessionChrome {
+    pub live: Option<LiveStatus>,
     pub status: String,
     pub status_label: String,
     pub busy: bool,
@@ -238,6 +266,7 @@ pub struct SessionChrome {
 impl From<wd_native::vm::session_chrome::SessionChrome> for SessionChrome {
     fn from(c: wd_native::vm::session_chrome::SessionChrome) -> Self {
         Self {
+            live: None,
             status: c.status,
             status_label: c.status_label,
             busy: c.busy,
@@ -363,6 +392,16 @@ impl Session {
             transcripts::keep(key, snapshot);
         }
     }
+
+    // A long-press menu for a host that builds it in Rust (`LiveSession::row_actions`).
+    pub fn row_actions(&self, row: u32, key: &str) -> Option<wd_native::vm::reactions::RowActions> {
+        self.live().row_actions(row as usize, key)
+    }
+
+    // A plan prompt's markdown as plain rows (gutter and text) for a host that draws it as text, not as a snapshot.
+    pub fn prompt_plan_rows(&self) -> Vec<String> {
+        self.live().prompt_plan_lines().into_iter().map(|line| format!("{}{}", line.gutter, line.text)).collect()
+    }
 }
 
 impl Drop for Session {
@@ -449,6 +488,14 @@ impl Session {
         self.act(|live| live.set_hide_thinking(hide))
     }
 
+    // The speaker lane of the main transcript: `Some` turns it on with the peer agents it can name, `None` off.
+    pub fn set_speaker_lane(&self, agents: Option<Vec<CastAgent>>) -> Vec<Effect> {
+        let agents = agents.map(|agents| {
+            agents.into_iter().map(|a| wd_native::speakers::CastAgent { session_id: a.session_id, name: a.name, hue: a.hue }).collect()
+        });
+        self.act(|live| live.set_speaker_lane(agents))
+    }
+
     pub fn set_navigation(&self, subagents: bool, shells: bool) -> Vec<Effect> {
         self.act(|live| live.set_navigation(Navigation { subagents, shells }))
     }
@@ -496,6 +543,63 @@ impl Session {
 
     pub fn prompt(&self) -> Option<Prompt> {
         self.live().prompt().map(Prompt::from)
+    }
+
+    pub fn prompt_asked_at(&self) -> Option<f64> {
+        self.live().prompt_asked_at()
+    }
+
+    pub fn reset_notice(&self) -> Option<String> {
+        self.live().reset_notice()
+    }
+
+    pub fn you(&self) -> Option<String> {
+        self.live().you()
+    }
+
+    pub fn presence(&self) -> Option<LiveBarPresence> {
+        self.live().presence().map(Into::into)
+    }
+
+    pub fn picture_version(&self) -> Option<i64> {
+        self.live().picture_version()
+    }
+
+    // A menu's emoji on a row (see `LiveSession::toggle_reaction`); nothing when it cannot be set.
+    pub fn toggle_reaction(&self, row: u32, emoji: String) -> Vec<Effect> {
+        self.act(|live| {
+            live.toggle_reaction(row as usize, &emoji);
+        })
+    }
+
+    // A menu entry's emoji on the target the menu named (a chip's own, or the picker's row target), in the menu's epoch.
+    pub fn toggle_target_reaction(&self, epoch: u64, kind: String, id: String, emoji: String) -> Vec<Effect> {
+        self.act(|live| {
+            live.toggle_target_reaction(epoch, &kind, &id, &emoji);
+        })
+    }
+
+    pub fn background_from_menu(&self, epoch: u64, tool_use_id: String) -> Vec<Effect> {
+        self.act(|live| {
+            live.background_from_menu(epoch, tool_use_id);
+        })
+    }
+
+    // Whether this client may react on the conversation on screen.
+    pub fn reactions_allowed(&self) -> bool {
+        self.live().reactions_allowed()
+    }
+
+    pub fn set_focused(&self, focused: bool, now: f64) -> Vec<Effect> {
+        self.act(|live| live.set_focused(focused, now))
+    }
+
+    pub fn draft_changed(&self, text: String, shell_mode: bool, now: f64) -> Vec<Effect> {
+        self.act(|live| live.draft_changed(&text, shell_mode, now))
+    }
+
+    pub fn draft_gone(&self, now: f64) -> Vec<Effect> {
+        self.act(|live| live.draft_gone(now))
     }
 
     // A plan prompt's markdown, laid out at the session's metrics, in the `transcript_lines` shape (one row).
@@ -661,7 +765,30 @@ impl Session {
     }
 
     pub fn chrome(&self) -> SessionChrome {
-        self.live().chrome().into()
+        use wd_native::vm::agent_status::AgentState;
+        let session = self.live();
+        let mut chrome = session.chrome();
+        let live = chrome.live.take().zip(session.session_info()).map(|(status, info)| {
+            let (state, pose) = match status.state {
+                AgentState::Idle => ("idle", face::FaceState::Idle),
+                AgentState::Working => ("working", face::FaceState::Working),
+                AgentState::Attention => ("attention", face::FaceState::Attention),
+            };
+            LiveStatus {
+                state: state.into(),
+                text: status.text,
+                since: status.since,
+                hue: wd_native::vm::face::agent_hue(info),
+                face: face::session_face(info, pose),
+            }
+        });
+        SessionChrome { live, ..chrome.into() }
+    }
+
+    // The session's own agent's face for the speaker lane's `self` key, in its live pose.
+    pub fn self_face(&self) -> Option<FaceSpec> {
+        let live = self.chrome().live.and_then(|live| live.face);
+        live.or_else(|| face::session_face(self.live().session_info()?, face::FaceState::Idle))
     }
 
     pub fn commands(&self) -> Vec<SlashCommand> {
@@ -809,6 +936,11 @@ pub fn tone_names() -> Vec<String> {
 #[uniffi::export]
 pub fn band_names() -> Vec<String> {
     planner::Band::ALL.iter().map(|b| b.raw().to_owned()).collect()
+}
+
+#[uniffi::export]
+pub fn mark_names() -> Vec<String> {
+    planner::Mark::ALL.iter().map(|m| m.raw().to_owned()).collect()
 }
 
 #[uniffi::export]

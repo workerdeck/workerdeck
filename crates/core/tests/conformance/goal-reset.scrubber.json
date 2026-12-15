@@ -14,11 +14,13 @@
       {
         "lane": "l",
         "kind": "user",
+        "hue": 128,
         "y": 0,
         "h": 117,
         "marks": [
           {
             "kind": "user",
+            "hue": 128,
             "itemIndex": 0,
             "rowIndex": 0,
             "turnIndex": null,
@@ -45,11 +47,13 @@
       {
         "lane": "l",
         "kind": "user",
+        "hue": 128,
         "y": 0,
         "h": 53,
         "marks": [
           {
             "kind": "user",
+            "hue": 128,
             "itemIndex": 0,
             "rowIndex": 0,
             "turnIndex": null,
@@ -60,6 +64,7 @@
       {
         "lane": "f",
         "kind": "approval",
+        "hue": null,
         "y": 118,
         "h": 2,
         "marks": []

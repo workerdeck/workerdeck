@@ -502,6 +502,65 @@
           "generation": 3
         }
       ]
+    },
+    {
+      "call": "setViewing",
+      "args": [
+        true
+      ],
+      "frames": [
+        {
+          "type": "presence",
+          "focused": true,
+          "generation": 3
+        }
+      ]
+    },
+    {
+      "call": "setViewing",
+      "args": [
+        false
+      ],
+      "frames": [
+        {
+          "type": "presence",
+          "focused": false,
+          "generation": 3
+        }
+      ]
+    },
+    {
+      "call": "typing",
+      "args": [
+        12
+      ],
+      "frames": [
+        {
+          "type": "typing",
+          "length": 12,
+          "generation": 3
+        }
+      ]
+    },
+    {
+      "call": "typing",
+      "args": [
+        0
+      ],
+      "frames": [
+        {
+          "type": "typing",
+          "length": 0,
+          "generation": 3
+        }
+      ]
+    },
+    {
+      "call": "typing",
+      "args": [
+        5000
+      ],
+      "frames": []
     }
   ]
 }

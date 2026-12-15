@@ -2,9 +2,12 @@ use crate::cells;
 use crate::expansion::{ExpansionKey, TermPress, TerminalExpansion};
 use crate::markdown::{self, Block as MdBlock, ListItem};
 use crate::rows::{Block, Leaf, Row, RunBlock, TaskBlock, is_peer_send, leaf_needs_blank, task_brief, task_child_items};
+use crate::speakers::{Cast, Opening, Speaker, author_of, row_speech};
+use crate::vm::reactions::{Marks, ReactionGroup, reaction_glyph, row_groups};
 use crate::transcript::{CompactionItem, ImageRef, Item, NoticeLevel, ShellItem, ToolCall, ToolCallStatus};
 use serde_json::Value;
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Metrics {
@@ -107,6 +110,119 @@ impl Band {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Role {
+    #[default]
+    Body = 0,
+    Heading,
+    Footer,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Mark {
+    #[default]
+    None = 0,
+    Prompt,
+    Brief,
+    Thinking,
+    ThinkingLive,
+    Text,
+    ToolWaiting,
+    ToolRunning,
+    ToolDone,
+    ToolFailed,
+    Result,
+    Shell,
+    PeerIn,
+    PeerOut,
+    Notice,
+    Fold,
+    FoldPending,
+    File,
+    TodoPending,
+    TodoInProgress,
+    TodoCompleted,
+}
+
+impl Mark {
+    pub const ALL: [Mark; 21] = [
+        Mark::None,
+        Mark::Prompt,
+        Mark::Brief,
+        Mark::Thinking,
+        Mark::ThinkingLive,
+        Mark::Text,
+        Mark::ToolWaiting,
+        Mark::ToolRunning,
+        Mark::ToolDone,
+        Mark::ToolFailed,
+        Mark::Result,
+        Mark::Shell,
+        Mark::PeerIn,
+        Mark::PeerOut,
+        Mark::Notice,
+        Mark::Fold,
+        Mark::FoldPending,
+        Mark::File,
+        Mark::TodoPending,
+        Mark::TodoInProgress,
+        Mark::TodoCompleted,
+    ];
+
+    pub fn raw(self) -> &'static str {
+        match self {
+            Mark::None => "none",
+            Mark::Prompt => "prompt",
+            Mark::Brief => "brief",
+            Mark::Thinking => "thinking",
+            Mark::ThinkingLive => "thinking-live",
+            Mark::Text => "text",
+            Mark::ToolWaiting => "tool-waiting",
+            Mark::ToolRunning => "tool-running",
+            Mark::ToolDone => "tool-done",
+            Mark::ToolFailed => "tool-failed",
+            Mark::Result => "result",
+            Mark::Shell => "shell",
+            Mark::PeerIn => "peer-in",
+            Mark::PeerOut => "peer-out",
+            Mark::Notice => "notice",
+            Mark::Fold => "fold",
+            Mark::FoldPending => "fold-pending",
+            Mark::File => "file",
+            Mark::TodoPending => "todo-pending",
+            Mark::TodoInProgress => "todo-in_progress",
+            Mark::TodoCompleted => "todo-completed",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Ink {
+    Tone(Tone),
+    Hue(u16),
+    Face { hue: u16, face: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InkRun {
+    pub start: usize,
+    pub len: usize,
+    pub ink: Ink,
+}
+
+pub const NO_HUE: u16 = u16::MAX;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LineTail {
+    pub role: Role,
+    pub mark: Mark,
+    pub hue: Option<u16>,
+    pub face: String,
+    pub inks: Vec<InkRun>,
+}
+
 pub mod glyph {
     pub const PROMPT: &str = "❯";
     pub const BULLET: &str = "●";
@@ -143,6 +259,7 @@ pub struct TermLine {
     pub elapsed_since: Option<f64>,
     pub press: Option<TermPress>,
     pub image: Option<TermImageBox>,
+    pub tail: LineTail,
 }
 
 pub const IMAGE_BOX_LINES: usize = 12;
@@ -234,6 +351,7 @@ impl TermLine {
             elapsed_since: None,
             press: None,
             image: None,
+            tail: LineTail::default(),
         }
     }
 }
@@ -252,6 +370,7 @@ pub struct Wrap {
     pub pulsing: bool,
     pub press: Option<TermPress>,
     pub in_open: bool,
+    pub mark: Mark,
 }
 
 impl Default for Wrap {
@@ -269,6 +388,7 @@ impl Default for Wrap {
             pulsing: false,
             press: None,
             in_open: false,
+            mark: Mark::None,
         }
     }
 }
@@ -299,6 +419,7 @@ pub fn wrap_body(text: &str, m: &Metrics, o: &Wrap) -> Vec<TermLine> {
             elapsed_since: None,
             press: o.press.clone(),
             image: None,
+            tail: LineTail { mark: if offset == 0 { o.mark } else { Mark::None }, ..LineTail::default() },
         });
     }
     out
@@ -342,6 +463,7 @@ fn styled_body(styled: &markdown::Styled, m: &Metrics, o: &Wrap) -> Vec<TermLine
             elapsed_since: None,
             press: o.press.clone(),
             image: None,
+            tail: LineTail { mark: if offset == 0 { o.mark } else { Mark::None }, ..LineTail::default() },
         });
     }
     out
@@ -808,21 +930,249 @@ pub fn tool_tone(call: &ToolCall) -> Tone {
     }
 }
 
+// What a row cannot say about itself: the thoughts still streaming in their lane, and with a cast the speaker lane,
+// which seats every line on the rail and opens the row as the row before it decides.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Scene<'a> {
+    pub live_thoughts: &'a [String],
+    pub cast: Option<&'a Cast>,
+    pub opening: Opening,
+    pub marks: Option<Marks<'a>>,
+}
+
+pub const RAIL_CELLS: usize = 4;
+const RAIL_SHIFT: usize = RAIL_CELLS - 2;
+
+struct Ctx<'a> {
+    m: Metrics,
+    scene: Scene<'a>,
+}
+
+impl std::ops::Deref for Ctx<'_> {
+    type Target = Metrics;
+
+    fn deref(&self) -> &Metrics {
+        &self.m
+    }
+}
+
+fn tool_mark(busy: bool, failed: bool, waiting: bool) -> Mark {
+    if failed {
+        Mark::ToolFailed
+    } else if !busy {
+        Mark::ToolDone
+    } else if waiting {
+        Mark::ToolWaiting
+    } else {
+        Mark::ToolRunning
+    }
+}
+
 pub fn plan(row: &Row, m: &Metrics) -> Vec<TermLine> {
     plan_with(row, m, &TerminalExpansion::default(), None)
 }
 
 pub fn plan_with(row: &Row, m: &Metrics, x: &TerminalExpansion, frame_parent_id: Option<&str>) -> Vec<TermLine> {
+    plan_scene(row, m, x, frame_parent_id, &Scene::default())
+}
+
+pub fn plan_scene(row: &Row, m: &Metrics, x: &TerminalExpansion, frame_parent_id: Option<&str>, scene: &Scene) -> Vec<TermLine> {
+    let groups = row_groups(row, scene.marks);
+    let Some(cast) = scene.cast else {
+        let ctx = &Ctx { m: *m, scene: *scene };
+        let mut lines = row_lines(row, ctx, x, frame_parent_id);
+        lines.extend(reaction_lines(&groups, scene.marks, ctx));
+        return lines;
+    };
+    let m = &Ctx { m: Metrics { width: m.width - RAIL_SHIFT as f64 * m.cell, ..*m }, scene: *scene };
+    let speaker = row_speech(Some(row), cast.you.as_ref()).speaker;
+    let mut lines = match &speaker {
+        Some(speaker) if scene.opening.heading => heading_lines(speaker, cast, scene.opening.face, m),
+        _ => Vec::new(),
+    };
+    let body = lines.len();
+    lines.extend(row_lines(row, m, x, frame_parent_id));
+    if let Some(speaker @ Speaker::Person(_)) = &speaker {
+        let hue = cast.hue(speaker);
+        for line in lines[body..].iter_mut().filter(|line| line.band == Band::User) {
+            line.tail.hue = Some(hue);
+        }
+    }
+    if let Row::Block(block) = row {
+        for call in answered_calls(block) {
+            lines.extend(footer_lines(&call, cast, m));
+        }
+    }
+    lines.extend(reaction_lines(&groups, scene.marks, m));
+    for line in &mut lines {
+        let railed = line.indent == 0
+            && line.columns == 2
+            && !line.nested
+            && (line.gutter.is_empty() || line.tail.mark != Mark::None || line.tail.role != Role::Body);
+        if railed {
+            line.columns = RAIL_CELLS;
+        } else {
+            line.indent += RAIL_SHIFT;
+        }
+    }
+    lines
+}
+
+fn row_lines(row: &Row, m: &Ctx, x: &TerminalExpansion, frame_parent_id: Option<&str>) -> Vec<TermLine> {
     match row {
+        Row::Recap { label } if m.scene.cast.is_some() => wrap_body(
+            label,
+            m,
+            &Wrap { gutter: Cow::Borrowed(glyph::RECAP), gutter_tone: Tone::Faint, tone: Tone::Faint, mark: Mark::Fold, ..Wrap::default() },
+        ),
         Row::Recap { label } => {
             wrap_body(&format!("{} {label}", glyph::RECAP), m, &Wrap { tone: Tone::Faint, columns: 0, ..Wrap::default() })
         }
         Row::Brief { id, text } => plan_brief(id, text, m, x, false, false),
-        Row::Block(block) => plan_block(block, m, x, false, frame_parent_id),
+        Row::Block(block) => block_lines(block, m, x, false, frame_parent_id),
     }
 }
 
+#[derive(Default)]
+struct Inked {
+    text: String,
+    strong: Vec<(usize, usize, u8)>,
+    inks: Vec<InkRun>,
+}
+
+impl Inked {
+    fn push(&mut self, text: &str, ink: Option<Ink>, strong: bool) {
+        let start = self.text.len();
+        self.text.push_str(text);
+        if strong {
+            self.strong.push((start, text.len(), markdown::STRONG));
+        }
+        if let Some(ink) = ink {
+            self.inks.push(InkRun { start, len: text.len(), ink });
+        }
+    }
+
+    // A name behind its mini face: the face is drawn over the two cells this reserves.
+    fn face(&mut self, name: &str, hue: u16, face: String) {
+        self.push("  ", None, false);
+        self.push(name, Some(Ink::Face { hue, face }), true);
+    }
+}
+
+// A face run keeps its mini face only where its two reserved cells sit before it on the same line; a wrapped
+// remainder is the name in its hue.
+fn inked_body(inked: &Inked, m: &Metrics, o: &Wrap, role: Role) -> Vec<TermLine> {
+    let text = &inked.text;
+    let ranges = cells::wrapped_ranges(text, m.columns(o.columns, o.indent, extra(m, o.nested)));
+    let mut lines = wrap_body(text, m, o);
+    for (line, (s, e)) in lines.iter_mut().zip(ranges) {
+        let clip = |start: usize, len: usize| {
+            let (a, b) = (start.max(s), (start + len).min(e));
+            (b > a).then_some((a, b))
+        };
+        line.tail.role = role;
+        line.attributed =
+            Some(inked.strong.iter().filter_map(|&(start, len, intent)| clip(start, len).map(|(a, b)| (a - s, b - a, intent))).collect());
+        line.tail.inks = inked
+            .inks
+            .iter()
+            .filter_map(|run| {
+                let (a, b) = clip(run.start, run.len)?;
+                let ink = match &run.ink {
+                    Ink::Face { hue, .. } if a != run.start || a < s + 2 || &text[a - 2..a] != "  " => Ink::Hue(*hue),
+                    ink => ink.clone(),
+                };
+                Some(InkRun { start: a - s, len: b - a, ink })
+            })
+            .collect();
+    }
+    lines
+}
+
+fn heading_lines(speaker: &Speaker, cast: &Cast, face: bool, m: &Metrics) -> Vec<TermLine> {
+    let mut text = Inked::default();
+    text.push(&cast.label(speaker), Some(Ink::Hue(cast.hue(speaker))), true);
+    if matches!(speaker, Speaker::Agent { .. }) {
+        text.push(" to", None, false);
+        text.face(&cast.self_name, cast.self_hue, cast.face(&Speaker::Own));
+    }
+    let mut lines = inked_body(&text, m, &Wrap { tone: Tone::Dim, ..Wrap::default() }, Role::Heading);
+    if face && let Some(first) = lines.first_mut() {
+        first.tail.face = cast.face(speaker);
+    }
+    lines
+}
+
+fn answered_calls(block: &Block) -> Vec<std::sync::Arc<ToolCall>> {
+    let calls: Vec<std::sync::Arc<ToolCall>> = match block {
+        Block::Item(leaf) => match &leaf.item {
+            Item::ToolCall(call) => vec![call.clone()],
+            _ => Vec::new(),
+        },
+        Block::Run(leaf) => leaf.run.clone(),
+        Block::Task(leaf) => std::iter::once(leaf.task.clone())
+            .chain(task_child_items(leaf).into_iter().filter_map(|item| match item {
+                Item::ToolCall(call) => Some(call),
+                _ => None,
+            }))
+            .collect(),
+    };
+    calls.into_iter().filter(|call| call.answered_by.is_some()).collect()
+}
+
+// The web's `Granted`: who answered a call's approval, the seal in the rail.
+fn footer_lines(call: &ToolCall, cast: &Cast, m: &Metrics) -> Vec<TermLine> {
+    let Some(answered) = &call.answered_by else {
+        return Vec::new();
+    };
+    let allow = answered.get("behavior").and_then(Value::as_str) == Some("allow");
+    let speaker = Speaker::Person(author_of(answered.get("author")));
+    let tone = if allow { Tone::Green } else { Tone::Red };
+    let mut text = Inked::default();
+    text.push(if allow { "Approved" } else { "Denied" }, None, true);
+    text.push(" by", Some(Ink::Tone(Tone::Dim)), false);
+    text.face(&cast.label(&speaker), cast.hue(&speaker), cast.face(&speaker));
+    let subject = tool_input_preview(&call.input, 60);
+    let subject = if subject.is_empty() { String::new() } else { format!("({subject})") };
+    text.push(&format!(" · {}{subject}", call.name), Some(Ink::Tone(Tone::Faint)), false);
+    let seal = if allow { "✓" } else { glyph::KILL };
+    inked_body(&text, m, &Wrap { gutter: Cow::Borrowed(seal), gutter_tone: tone, tone, ..Wrap::default() }, Role::Footer)
+}
+
+// A reaction's glyph in the theme's own tones, never a system emoji; filled when one of them is yours.
+pub const REACTION_GAP: &str = "   ";
+
+// The marks under a row as one footer: each group's glyph, then up to `REACTION_FACES` people as mini faces with their
+// names (`person-key:<presence key>`), then `+n` for the rest.
+fn reaction_lines(groups: &[ReactionGroup], marks: Option<Marks>, m: &Metrics) -> Vec<TermLine> {
+    if groups.is_empty() {
+        return Vec::new();
+    }
+    let self_key = marks.and_then(|marks| marks.self_key);
+    let mut text = Inked::default();
+    for (i, group) in groups.iter().enumerate() {
+        if i > 0 {
+            text.push(REACTION_GAP, None, false);
+        }
+        let (glyph, tone) = reaction_glyph(&group.emoji, group.mine);
+        text.push(glyph, Some(Ink::Tone(tone)), false);
+        for person in group.people.iter().take(crate::vm::reactions::REACTION_FACES) {
+            let name = if Some(person.key.as_str()) == self_key { crate::speakers::YOU } else { person.name.as_str() };
+            text.face(name, person.hue.rem_euclid(360.0) as u16 % 360, format!("person-key:{}", person.key));
+        }
+        let more = group.people.len().saturating_sub(crate::vm::reactions::REACTION_FACES);
+        if more > 0 {
+            text.push(&format!(" +{more}"), Some(Ink::Tone(Tone::Faint)), false);
+        }
+    }
+    inked_body(&text, m, &Wrap { tone: Tone::Dim, ..Wrap::default() }, Role::Footer)
+}
+
 pub fn plan_block(block: &Block, m: &Metrics, x: &TerminalExpansion, in_open: bool, frame: Option<&str>) -> Vec<TermLine> {
+    block_lines(block, &Ctx { m: *m, scene: Scene::default() }, x, in_open, frame)
+}
+
+fn block_lines(block: &Block, m: &Ctx, x: &TerminalExpansion, in_open: bool, frame: Option<&str>) -> Vec<TermLine> {
     match block {
         Block::Item(leaf) => plan_item(&leaf.item, m, x, in_open, frame),
         Block::Run(leaf) => plan_run(leaf, m, x, in_open, frame),
@@ -830,7 +1180,7 @@ pub fn plan_block(block: &Block, m: &Metrics, x: &TerminalExpansion, in_open: bo
     }
 }
 
-fn plan_leaf(leaf: &Leaf, m: &Metrics, x: &TerminalExpansion, in_open: bool) -> Vec<TermLine> {
+fn plan_leaf(leaf: &Leaf, m: &Ctx, x: &TerminalExpansion, in_open: bool) -> Vec<TermLine> {
     match leaf {
         Leaf::Item(block) => plan_item(&block.item, m, x, in_open, None),
         Leaf::Run(block) => plan_run(block, m, x, in_open, None),
@@ -878,6 +1228,7 @@ fn plan_live_tail(tail: &[String], m: &Metrics, nested: bool, press: &Option<Ter
                 nested,
                 press: press.clone(),
                 in_open,
+                mark: if offset == 0 { Mark::Result } else { Mark::None },
                 ..Wrap::default()
             },
         ));
@@ -885,7 +1236,7 @@ fn plan_live_tail(tail: &[String], m: &Metrics, nested: bool, press: &Option<Ter
     out
 }
 
-fn plan_run(block: &RunBlock, m: &Metrics, x: &TerminalExpansion, in_open: bool, frame: Option<&str>) -> Vec<TermLine> {
+fn plan_run(block: &RunBlock, m: &Ctx, x: &TerminalExpansion, in_open: bool, frame: Option<&str>) -> Vec<TermLine> {
     let run = &block.run;
     let Some(key) = block.expansion_key() else {
         return run.first().map(|c| plan_tool_call(c, m, x, in_open, frame)).unwrap_or_default();
@@ -909,6 +1260,7 @@ fn plan_run(block: &RunBlock, m: &Metrics, x: &TerminalExpansion, in_open: bool,
                 pulsing: busy,
                 press: press.clone(),
                 in_open: wash,
+                mark: if busy { Mark::ToolRunning } else { Mark::None },
                 ..Wrap::default()
             },
         ),
@@ -926,7 +1278,7 @@ fn plan_run(block: &RunBlock, m: &Metrics, x: &TerminalExpansion, in_open: bool,
     lines
 }
 
-fn plan_task(block: &TaskBlock, m: &Metrics, x: &TerminalExpansion, in_open: bool) -> Vec<TermLine> {
+fn plan_task(block: &TaskBlock, m: &Ctx, x: &TerminalExpansion, in_open: bool) -> Vec<TermLine> {
     let children = task_child_items(block);
     let busy = task_busy(&block.task, &children);
     let failed = call_failed(&block.task);
@@ -948,6 +1300,7 @@ fn plan_task(block: &TaskBlock, m: &Metrics, x: &TerminalExpansion, in_open: boo
             pulsing: busy,
             press: Some(TermPress::OpenSubagent(block.task.id.to_string())),
             in_open: wash,
+            mark: tool_mark(busy, failed, false),
             ..Wrap::default()
         },
     );
@@ -965,7 +1318,7 @@ fn plan_task(block: &TaskBlock, m: &Metrics, x: &TerminalExpansion, in_open: boo
             blank.in_open = true;
             lines.push(blank);
         }
-        lines.extend(plan_leaf(child, m, x, true));
+        lines.extend(plan_leaf(child, &Ctx { m: m.m, scene: Scene { opening: Opening::default(), ..m.scene } }, x, true));
     }
     lines
 }
@@ -987,6 +1340,7 @@ fn plan_brief(id: &str, text: &str, m: &Metrics, x: &TerminalExpansion, nested: 
         .map(|(offset, line)| {
             let mut out = TermLine::plain(if line.is_empty() { " ".to_owned() } else { line.clone() }, Tone::Dim);
             out.gutter = Cow::Borrowed(if offset == 0 { glyph::PROMPT } else { "" });
+            out.tail.mark = if offset == 0 { Mark::Brief } else { Mark::None };
             out.nested = nested;
             out.press = press.clone();
             out.in_open = wash;
@@ -1004,7 +1358,8 @@ fn plan_brief(id: &str, text: &str, m: &Metrics, x: &TerminalExpansion, nested: 
     lines
 }
 
-fn plan_thinking(id: &str, text: &str, m: &Metrics, x: &TerminalExpansion, nested: bool, in_open: bool) -> Vec<TermLine> {
+fn plan_thinking(id: &str, text: &str, m: &Ctx, x: &TerminalExpansion, nested: bool, in_open: bool) -> Vec<TermLine> {
+    let mark = if m.scene.live_thoughts.iter().any(|live| live == id) { Mark::ThinkingLive } else { Mark::Thinking };
     let body = text.trim();
     let first = body.split('\n').next().unwrap_or("");
     let cols = m.columns(2, 0, extra(m, nested));
@@ -1017,6 +1372,7 @@ fn plan_thinking(id: &str, text: &str, m: &Metrics, x: &TerminalExpansion, neste
         let mut line = TermLine::plain(clipped, Tone::Dim);
         line.gutter = Cow::Borrowed(glyph::THINKING);
         line.gutter_tone = Tone::Dim;
+        line.tail.mark = mark;
         line.italic = true;
         line.nested = nested;
         line.press = press;
@@ -1034,12 +1390,13 @@ fn plan_thinking(id: &str, text: &str, m: &Metrics, x: &TerminalExpansion, neste
             nested,
             press,
             in_open: true,
+            mark,
             ..Wrap::default()
         },
     )
 }
 
-fn plan_item(item: &Item, m: &Metrics, x: &TerminalExpansion, in_open: bool, frame: Option<&str>) -> Vec<TermLine> {
+fn plan_item(item: &Item, m: &Ctx, x: &TerminalExpansion, in_open: bool, frame: Option<&str>) -> Vec<TermLine> {
     let nested = is_nested(item.parent_tool_use_id().map(|p| &**p), frame);
     match item {
         Item::User { text, attachments, origin, .. } => {
@@ -1058,9 +1415,21 @@ fn plan_item(item: &Item, m: &Metrics, x: &TerminalExpansion, in_open: bool, fra
                         band,
                         nested,
                         in_open,
+                        mark: Mark::Prompt,
                         ..Wrap::default()
                     },
                 ));
+            }
+            if let Some(origin) = origin
+                && m.scene.cast.is_some()
+            {
+                let body = unsigned(text, &peer_name(origin));
+                lines.extend(wrap_body(
+                    if body.is_empty() { " " } else { body },
+                    m,
+                    &Wrap { tone: Tone::Fg, nested, in_open, ..Wrap::default() },
+                ));
+                return lines;
             }
             if let Some(origin) = origin {
                 let styled = peer_styled(&peer_name(origin), if text.is_empty() { " " } else { text });
@@ -1073,6 +1442,7 @@ fn plan_item(item: &Item, m: &Metrics, x: &TerminalExpansion, in_open: bool, fra
                         tone: Tone::Peer,
                         nested,
                         in_open,
+                        mark: Mark::PeerIn,
                         ..Wrap::default()
                     },
                 ));
@@ -1089,13 +1459,14 @@ fn plan_item(item: &Item, m: &Metrics, x: &TerminalExpansion, in_open: bool, fra
                     band: Band::User,
                     nested,
                     in_open,
+                    mark: if gutter.is_empty() { Mark::None } else { Mark::Prompt },
                     ..Wrap::default()
                 },
             ));
             lines
         }
-        Item::AssistantText { text, .. } => plan_markdown(text, m, glyph::BULLET, Tone::Fg, nested, in_open),
-        Item::Thinking { text, addressed: true, .. } => plan_markdown(text.trim(), m, glyph::BULLET, Tone::Fg, nested, in_open),
+        Item::AssistantText { text, .. } => plan_markdown(text, m, glyph::BULLET, Mark::Text, Tone::Fg, nested, in_open),
+        Item::Thinking { text, addressed: true, .. } => plan_markdown(text.trim(), m, glyph::BULLET, Mark::Text, Tone::Fg, nested, in_open),
         Item::Thinking { id, text, .. } => plan_thinking(id, text, m, x, nested, in_open),
         Item::FileDelivered { path, bytes, description, .. } => {
             let mut body = format!("{path} · {}", fmt_bytes(*bytes));
@@ -1106,7 +1477,14 @@ fn plan_item(item: &Item, m: &Metrics, x: &TerminalExpansion, in_open: bool, fra
             wrap_body(
                 &body,
                 m,
-                &Wrap { gutter: Cow::Borrowed(glyph::FILE), gutter_tone: Tone::Blue, tone: Tone::Dim, in_open, ..Wrap::default() },
+                &Wrap {
+                    gutter: Cow::Borrowed(glyph::FILE),
+                    gutter_tone: Tone::Blue,
+                    tone: Tone::Dim,
+                    in_open,
+                    mark: Mark::File,
+                    ..Wrap::default()
+                },
             )
         }
         Item::Compaction(item) => {
@@ -1120,6 +1498,7 @@ fn plan_item(item: &Item, m: &Metrics, x: &TerminalExpansion, in_open: bool, fra
                     tone: if failed { Tone::Red } else { Tone::Faint },
                     nested,
                     in_open,
+                    mark: if item.pending == Some(true) { Mark::FoldPending } else { Mark::Fold },
                     ..Wrap::default()
                 },
             )
@@ -1148,6 +1527,7 @@ fn plan_item(item: &Item, m: &Metrics, x: &TerminalExpansion, in_open: bool, fra
                 gutter_tone: if *level == NoticeLevel::Error { Tone::Red } else { Tone::Yellow },
                 tone: if *level == NoticeLevel::Error { Tone::Red } else { Tone::Dim },
                 in_open,
+                mark: Mark::Notice,
                 ..Wrap::default()
             },
         ),
@@ -1173,6 +1553,7 @@ fn plan_shell(item: &ShellItem, m: &Metrics, x: &TerminalExpansion, in_open: boo
             pulsing: running,
             press: if running { Some(TermPress::OpenShell(id.to_owned())) } else { toggle.clone() },
             in_open: wash,
+            mark: Mark::Shell,
             ..Wrap::default()
         },
     );
@@ -1258,6 +1639,7 @@ fn image_box_lines(image_box: TermImageBox, first: bool, nested: bool, press: &O
         .map(|offset| {
             let mut line = TermLine::plain(" ".to_owned(), Tone::Dim);
             line.gutter = Cow::Borrowed(if first && offset == 0 { glyph::OUTPUT } else { "" });
+            line.tail.mark = if first && offset == 0 { Mark::Result } else { Mark::None };
             line.columns = 3;
             line.indent = 1;
             line.nested = nested;
@@ -1269,7 +1651,7 @@ fn image_box_lines(image_box: TermImageBox, first: bool, nested: bool, press: &O
         .collect()
 }
 
-fn plan_tool_call(call: &ToolCall, m: &Metrics, x: &TerminalExpansion, in_open: bool, frame: Option<&str>) -> Vec<TermLine> {
+fn plan_tool_call(call: &ToolCall, m: &Ctx, x: &TerminalExpansion, in_open: bool, frame: Option<&str>) -> Vec<TermLine> {
     if is_peer_send(call) {
         return plan_peer_send(call, m, x, in_open, frame);
     }
@@ -1311,6 +1693,7 @@ fn plan_tool_call(call: &ToolCall, m: &Metrics, x: &TerminalExpansion, in_open: 
                 pulsing: busy,
                 press: press.clone(),
                 in_open: wash,
+                mark: tool_mark(busy, call_failed(call), call.status == ToolCallStatus::Pending),
                 ..Wrap::default()
             },
         ),
@@ -1353,6 +1736,7 @@ fn plan_tool_call(call: &ToolCall, m: &Metrics, x: &TerminalExpansion, in_open: 
                     nested,
                     press: press.clone(),
                     in_open: wash,
+                    mark: todos::mark(todo.status),
                     ..Wrap::default()
                 },
             ));
@@ -1421,6 +1805,7 @@ fn plan_tool_call(call: &ToolCall, m: &Metrics, x: &TerminalExpansion, in_open: 
                 nested,
                 press: press.clone(),
                 in_open: wash,
+                mark: if offset == 0 { Mark::Result } else { Mark::None },
                 ..Wrap::default()
             },
         ));
@@ -1476,23 +1861,91 @@ pub fn peer_delivered_to(text: &str) -> Option<PeerDelivery> {
     None
 }
 
-pub fn peer_send_target(call: &ToolCall) -> String {
+// Who a send went to: the receipt's name, else what the transcript named that session (`names`), else its short id.
+pub fn peer_send_target(call: &ToolCall, names: Option<&BTreeMap<String, String>>) -> String {
+    let delivered = call.result.as_ref().filter(|result| !result.is_error).and_then(|result| peer_delivered_to(&result.text));
+    let addressed = call.input.get("sessionId").and_then(Value::as_str);
+    let Some(session_id) = delivered.as_ref().map(|d| d.session_id.as_str()).or(addressed) else {
+        return "peer".to_owned();
+    };
+    delivered
+        .as_ref()
+        .and_then(|d| d.name.clone())
+        .or_else(|| names.and_then(|names| names.get(session_id)).cloned())
+        .unwrap_or_else(|| peer_short_id(session_id))
+}
+
+// A leading "Name: " signature repeats what the heading above already says.
+fn unsigned<'a>(text: &'a str, who: &str) -> &'a str {
+    text.strip_prefix(who).and_then(|rest| rest.strip_prefix(": ")).unwrap_or(text)
+}
+
+fn peer_send_session(call: &ToolCall) -> Option<String> {
     if let Some(result) = &call.result
         && !result.is_error
         && let Some(delivered) = peer_delivered_to(&result.text)
     {
-        return delivered.name.unwrap_or_else(|| peer_short_id(&delivered.session_id));
+        return Some(delivered.session_id);
     }
-    if let Some(session_id) = call.input.get("sessionId").and_then(Value::as_str) {
-        return peer_short_id(session_id);
-    }
-    "peer".to_owned()
+    call.input.get("sessionId").and_then(Value::as_str).map(str::to_owned)
 }
 
-fn plan_peer_send(call: &ToolCall, m: &Metrics, x: &TerminalExpansion, in_open: bool, frame: Option<&str>) -> Vec<TermLine> {
+// A peer send under the speaker lane: "Self to Target" as its own name line, the message below in plain ink.
+fn plan_peer_send_lane(call: &ToolCall, cast: &Cast, m: &Ctx, x: &TerminalExpansion, in_open: bool, nested: bool) -> Vec<TermLine> {
+    let failed = call_failed(call);
+    let target = Speaker::Agent { name: peer_send_target(call, Some(&cast.peer_names)), session_id: peer_send_session(call) };
+    let message = unsigned(peer_send_text(call), &cast.self_name);
+    let source: Vec<&str> = message.split('\n').collect();
+    let delivery = call.result.as_ref().map(|r| peer_one_line(&r.text)).unwrap_or_default();
+    let one_line = peer_one_line(&source.join(" "));
+    let clipped = cells::clipped(&one_line, m.columns(2, 0, extra(m, nested)));
+    let expandable = clipped != one_line || source.len() > 1 || !delivery.is_empty();
+    let key = ExpansionKey::Call(call.id.to_string());
+    let open = expandable && x.is_open(&key);
+    let press = expandable.then_some(TermPress::Toggle(key));
+    let wash = in_open || open;
+    let wrap = |tone: Tone| Wrap { tone, nested, press: press.clone(), in_open: wash, ..Wrap::default() };
+
+    let mut heading = Inked::default();
+    let ink = |ink: Ink| (!failed).then_some(ink);
+    heading.push(&cast.self_name, ink(Ink::Hue(cast.self_hue)), true);
+    heading.push(" to", None, false);
+    if failed {
+        heading.push(" ", None, false);
+        heading.push(&cast.label(&target), None, true);
+    } else {
+        heading.face(&cast.label(&target), cast.hue(&target), cast.face(&target));
+    }
+    let mut lines = inked_body(&heading, m, &wrap(if failed { Tone::Red } else { Tone::Dim }), Role::Heading);
+    if m.scene.opening.face
+        && let Some(first) = lines.first_mut()
+    {
+        first.tail.face = cast.face(&Speaker::Own);
+    }
+    if !open {
+        let mut line = TermLine::plain(if clipped.is_empty() { " ".to_owned() } else { clipped }, Tone::Fg);
+        line.nested = nested;
+        line.press = press;
+        line.in_open = wash;
+        lines.push(line);
+        return lines;
+    }
+    for line in &source {
+        lines.extend(wrap_body(if line.is_empty() { " " } else { line }, m, &wrap(Tone::Fg)));
+    }
+    if !delivery.is_empty() {
+        lines.extend(wrap_body(&delivery, m, &wrap(Tone::Faint)));
+    }
+    lines
+}
+
+fn plan_peer_send(call: &ToolCall, m: &Ctx, x: &TerminalExpansion, in_open: bool, frame: Option<&str>) -> Vec<TermLine> {
     let nested = is_nested(call.parent_tool_use_id.as_deref(), frame);
+    if let Some(cast) = m.scene.cast {
+        return plan_peer_send_lane(call, cast, m, x, in_open, nested);
+    }
     let tone = if call_failed(call) { Tone::Red } else { Tone::Peer };
-    let who = peer_send_target(call);
+    let who = peer_send_target(call, None);
     let source: Vec<&str> = peer_send_text(call).split('\n').collect();
     let delivery = call.result.as_ref().map(|r| peer_one_line(&r.text)).unwrap_or_default();
     let closed = peer_styled(&who, &peer_one_line(peer_send_text(call)));
@@ -1518,6 +1971,7 @@ fn plan_peer_send(call: &ToolCall, m: &Metrics, x: &TerminalExpansion, in_open: 
         let mut line = TermLine::plain(clipped, tone);
         line.gutter = Cow::Borrowed(glyph::PEER_OUT);
         line.gutter_tone = tone;
+        line.tail.mark = Mark::PeerOut;
         line.attributed = Some(runs);
         line.nested = nested;
         line.press = press;
@@ -1536,6 +1990,7 @@ fn plan_peer_send(call: &ToolCall, m: &Metrics, x: &TerminalExpansion, in_open: 
             nested,
             press: press.clone(),
             in_open: wash,
+            mark: Mark::PeerOut,
             ..Wrap::default()
         },
     );
@@ -1553,7 +2008,7 @@ fn plan_peer_send(call: &ToolCall, m: &Metrics, x: &TerminalExpansion, in_open: 
 }
 
 pub mod todos {
-    use super::{Tone, Value};
+    use super::{Mark, Tone, Value};
 
     pub const PREVIEW_TODOS: usize = 8;
 
@@ -1590,6 +2045,15 @@ pub mod todos {
             Status::Pending => Tone::Dim,
             Status::InProgress => Tone::Blue,
             Status::Completed => Tone::Faint,
+        }
+    }
+
+    // A todo's mark stands over the first cell of its text, where `line` puts the box glyph.
+    pub fn mark(status: Status) -> Mark {
+        match status {
+            Status::Pending => Mark::TodoPending,
+            Status::InProgress => Mark::TodoInProgress,
+            Status::Completed => Mark::TodoCompleted,
         }
     }
 
@@ -1711,10 +2175,18 @@ pub fn plan_diff(patch: &Value, m: &Metrics, nested: bool, press: Option<TermPre
 }
 
 pub fn prompt_markdown(source: &str, m: &Metrics) -> Vec<TermLine> {
-    plan_markdown(source, m, "", Tone::Fg, false, false)
+    plan_markdown(source, m, "", Mark::None, Tone::Fg, false, false)
 }
 
-fn plan_markdown(source: &str, m: &Metrics, gutter: &'static str, gutter_tone: Tone, nested: bool, in_open: bool) -> Vec<TermLine> {
+fn plan_markdown(
+    source: &str,
+    m: &Metrics,
+    gutter: &'static str,
+    mark: Mark,
+    gutter_tone: Tone,
+    nested: bool,
+    in_open: bool,
+) -> Vec<TermLine> {
     let mut lines: Vec<TermLine> = Vec::new();
     let mut first = true;
     let mut emit = |produced: Vec<TermLine>, lines: &mut Vec<TermLine>| {
@@ -1772,12 +2244,14 @@ fn plan_markdown(source: &str, m: &Metrics, gutter: &'static str, gutter_tone: T
         let mut line = TermLine::plain(String::new(), Tone::Fg);
         line.gutter = Cow::Borrowed(gutter);
         line.gutter_tone = gutter_tone;
+        line.tail.mark = mark;
         line.nested = nested;
         line.in_open = in_open;
         return vec![line];
     }
     lines[0].gutter = Cow::Borrowed(gutter);
     lines[0].gutter_tone = gutter_tone;
+    lines[0].tail.mark = mark;
     lines
 }
 
