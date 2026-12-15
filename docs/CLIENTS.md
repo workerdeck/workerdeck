@@ -1801,6 +1801,16 @@ far:
   roots through the core's `HostBrowser` (folders only), `Sessions.createProject` posts `/projects` and polls. New
   agent (a project heading's `+`, `src/pages/NewAgent.tsx`): `Sessions.agentForm` holds a `wdffi::CreateForm` per open
   form (profiles from `GET /profiles`), `agentFormSet` sets one field and answers the form, `createAgent` posts it.
+- Project archive (VS Code's Archived Projects, on a phone): `SessionList.groups` leaves archived projects out
+  (`SessionInfo.project_archived`, `ProjectEntry.archived`, split by the core's `split_archived` and
+  `split_archived_projects`, as protocol's `splitArchived`), and `archived_groups` draws them the same way, never
+  reorderable; `SessionsView.archived` carries them, so drags and the group order never see them. A project heading's
+  long press (`src/pages/HeadingMenu.tsx`, the system context menu) offers Archive project, or Unarchive project under
+  Archived: `Sessions.archiveProject` sends `PUT /projects/archive` and polls. The list ends in a folded **Archived**
+  section (count and chevron, open for as long as the app runs) with the archived headings and their cards: no grips, no
+  `+`, and the section is left out while a heading or card is lifted. Headless tests open the menu on a desktop platform
+  other than macOS (`rightClick`): a headless phone never opens the system menu, and a macOS run keeps gateways in the
+  real Keychain (`secrets.rs` `durable`).
 - Pairing by QR code: `wd.scanner` is the back camera reading QR codes, emitting `scan` (`{ text }`, each code once in
   a row) and `fail` (`{ reason: 'denied' | 'unavailable' }`). iOS uses AVFoundation's metadata output
   (`ios/ScannerView.swift`, `NSCameraUsageDescription` in `nsh.json`). Android has no QR decoder in the framework and the

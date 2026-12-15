@@ -12,6 +12,7 @@ const view = lazy(() => Sessions.view())
 const EMPTY: SessionsView = {
   loaded: false,
   groups: [],
+  archived: [],
   probes: [],
   filter: { search: '', states: [], gateways: [], projects: [], sortBy: 'recent', engaged: false },
 }

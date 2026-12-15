@@ -943,3 +943,43 @@ test('a permission reads as the approval card, a lead proposal shows its member 
   await app.waitUntil(() => app.texts().join('|').includes('also renames it'))
   expect(app.texts().join('|')).toMatch('Sonnet 5.5')
 })
+
+test('a project heading archives its project, the Archived section folds it away, and Unarchive restores it', async () => {
+  const requests: unknown[] = []
+  let archived = false
+  const old = { ...lead, id: 's9', cwd: '/work/old', agent: { id: 'O', name: 'Old-Hand' }, project: { name: 'Old', root: '/work/old' } }
+  // The drawn menu: a headless phone never opens the system's context menu, and a macOS run keeps gateways in the Keychain.
+  const app = await open('./App.tsx', {
+    platform: 'linux',
+    network: {
+      'GET http://localhost:9999/v1/sessions': () => ({
+        body: { sessions: [lead, archived ? { ...old, projectArchived: true } : old], projects: [] },
+      }),
+      'GET http://localhost:9999/v1/meta': { body: {} },
+      'PUT http://localhost:9999/v1/projects/archive': (request: StubRequest) => {
+        const body = JSON.parse(request.body ?? 'null')
+        requests.push(body)
+        archived = body.archived
+        return { body }
+      },
+    },
+  })
+  await app.press('role:button[Add gateway]')
+  await app.type('label:Address', 'http://localhost:9999')
+  await app.press('role:button[Save]')
+  await app.waitFor('Old-Hand')
+  expect(app.shows('id:archived-section')).toBe(false)
+  await app.rightClick('text:Old')
+  await app.press('Archive project')
+  await app.waitFor('id:archived-section')
+  expect(requests).toEqual([{ root: '/work/old', archived: true }])
+  expect(app.shows('Old-Hand')).toBe(false)
+  expect(app.shows('WD-Lead')).toBe(true)
+  await app.press('id:archived-section')
+  await app.waitFor('Old-Hand')
+  await app.rightClick('text:Old')
+  await app.press('Unarchive project')
+  await app.waitUntil(() => !app.shows('id:archived-section'))
+  expect(requests).toEqual([{ root: '/work/old', archived: true }, { root: '/work/old', archived: false }])
+  expect(app.shows('Old-Hand')).toBe(true)
+})

@@ -26,6 +26,7 @@ import {
 } from '../ui'
 import { wash } from '../ui/motion'
 import { AgentMenu } from './AgentMenu'
+import { HeadingMenu } from './HeadingMenu'
 import { cardScrolled, carried, cell, grabCard, LiftedCard, line, release, trackCard } from './CardMove'
 import { Grip } from './Grip'
 import { drop, END, gap, HEADING, lands, lift, Lifted, Line, moving, scrolled, track } from './ProjectMove'
@@ -33,6 +34,7 @@ import { drop, END, gap, HEADING, lands, lift, Lifted, Line, moving, scrolled, t
 type Edge = { first: boolean; last: boolean }
 type Item =
   | { kind: 'heading'; key: string; group: SessionGroup; spans: boolean }
+  | { kind: 'archived'; key: string; count: number; open: boolean }
   | ({ kind: 'card'; key: string; card: SessionCard; grip: boolean } & Edge)
 
 // What a drag can change decides who has a grip: a member moves within its team or out of it, and an agent on its
@@ -46,21 +48,37 @@ function cards(list: SessionCard[], peers: Map<string, number>): Item[] {
   })
 }
 
+// The Archived section at the end of the list: folded until pressed, for as long as the app runs.
+const archivedOpen = signal(false)
+
 // A folded project is its heading alone, and under it only the agents that still need a person. While a project
-// moves the core folds every project and hands over no cards.
+// moves the core folds every project and hands over no cards. Archived projects follow under their own section,
+// left out while anything is lifted; their cards have no grip.
 function items(): Item[] {
-  const groups = sessions().groups
-  const spans = new Set(groups.map((g) => g.hostId)).size > 1
+  const { groups, archived } = sessions()
+  const spans = new Set([...groups, ...archived].map((g) => g.hostId)).size > 1
   const peers = new Map<string, number>()
   for (const card of groups.flatMap((g) => (g.collapsed ? g.folded : g.cards))) {
     if (card.depth === 0 && card.agentId && card.actionable) {
       peers.set(card.hostId, (peers.get(card.hostId) ?? 0) + 1)
     }
   }
-  return groups.flatMap((group): Item[] => [
+  const drawn = (group: SessionGroup, grips: boolean): Item[] => [
     { kind: 'heading', key: `h:${group.key}`, group, spans },
-    ...cards(group.collapsed ? group.folded : group.cards, peers),
-  ])
+    ...cards(group.collapsed ? group.folded : group.cards, peers).map((item) =>
+      item.kind === 'card' && !grips ? { ...item, grip: false } : item,
+    ),
+  ]
+  const active = groups.flatMap((group) => drawn(group, true))
+  if (archived.length === 0 || moving() !== null || carried() !== null) {
+    return active
+  }
+  const open = archivedOpen()
+  return [
+    ...active,
+    { kind: 'archived', key: 'archived', count: archived.length, open },
+    ...(open ? archived.flatMap((group) => drawn(group, false)) : []),
+  ]
 }
 
 function open(card: SessionCard) {
@@ -323,50 +341,75 @@ function Heading(props: { group: SessionGroup; spans: boolean; onLift: Lift }) {
       <If when={lands(props.group.key)}>
         <Line />
       </If>
-      <BaseButton
-        onPress={() => Core.toggleGroup(props.group.key)}
-        accessibilityLabel={`${props.group.label}, ${props.group.collapsed ? 'folded' : 'unfolded'}`}
-        role="header"
-        class="flex-1 flex-row items-center gap-2.5 pb-2 pe-1 ps-5 pt-6"
-      >
-        <Glyph group={props.group} />
-        <Text class="line-clamp-1 shrink text-[15px] font-semibold text-foreground">{props.group.label}</Text>
-        <If when={props.group.collapsed ? props.group.foldSummary : null}>
-          {(summary) => (
-            <View class="min-w-0 shrink flex-row items-center gap-1">
-              <If when={props.group.foldAttention}>
-                <Icon name="circle-alert" size="xs" tone="warning" />
-              </If>
-              <Text class={`line-clamp-1 shrink text-xs ${props.group.foldAttention ? 'text-warning' : 'text-fg-3'}`} testID="fold-summary">
-                {summary()}
-              </Text>
+      <HeadingMenu group={props.group}>
+        <BaseButton
+          onPress={() => Core.toggleGroup(props.group.key)}
+          accessibilityLabel={`${props.group.label}, ${props.group.collapsed ? 'folded' : 'unfolded'}`}
+          role="header"
+          class="flex-1 flex-row items-center gap-2.5 pb-2 pe-1 ps-5 pt-6"
+        >
+          <Glyph group={props.group} />
+          <Text class="line-clamp-1 shrink text-[15px] font-semibold text-foreground">{props.group.label}</Text>
+          <If when={props.group.collapsed ? props.group.foldSummary : null}>
+            {(summary) => (
+              <View class="min-w-0 shrink flex-row items-center gap-1">
+                <If when={props.group.foldAttention}>
+                  <Icon name="circle-alert" size="xs" tone="warning" />
+                </If>
+                <Text class={`line-clamp-1 shrink text-xs ${props.group.foldAttention ? 'text-warning' : 'text-fg-3'}`} testID="fold-summary">
+                  {summary()}
+                </Text>
+              </View>
+            )}
+          </If>
+          <If when={props.spans ? props.group.gateway : null}>
+            {(gateway) => (
+              <View class="h-5 justify-center rounded-md border border-border px-1.5">
+                <Text class="line-clamp-1 text-[11px] font-medium text-fg-3">{gateway()}</Text>
+              </View>
+            )}
+          </If>
+          <View class="flex-1" />
+          <If when={props.group.working > 0}>
+            <View class="flex-row items-center gap-1">
+              <Spinner tone="primary" size="sm" />
+              <Text class="text-xs font-medium tabular-nums text-fg-3">{String(props.group.working)}</Text>
             </View>
-          )}
-        </If>
-        <If when={props.spans ? props.group.gateway : null}>
-          {(gateway) => (
-            <View class="h-5 justify-center rounded-md border border-border px-1.5">
-              <Text class="line-clamp-1 text-[11px] font-medium text-fg-3">{gateway()}</Text>
-            </View>
-          )}
-        </If>
-        <View class="flex-1" />
-        <If when={props.group.working > 0}>
-          <View class="flex-row items-center gap-1">
-            <Spinner tone="primary" size="sm" />
-            <Text class="text-xs font-medium tabular-nums text-fg-3">{String(props.group.working)}</Text>
-          </View>
-        </If>
-        <Icon name={props.group.collapsed ? 'chevron-right' : 'chevron-down'} size="sm" tone="fg-4" />
-      </BaseButton>
+          </If>
+          <Icon name={props.group.collapsed ? 'chevron-right' : 'chevron-down'} size="sm" tone="fg-4" />
+        </BaseButton>
+      </HeadingMenu>
       <If when={props.group.reorderable}>
         <Grip label={`Move ${props.group.label}`} testID={`grip-${props.group.label}`} bar="mt-4" onGrab={(y) => props.onLift(props.group, y)} />
       </If>
-      <If when={props.group.hostId && props.group.cwd && !props.group.missing}>
+      <If when={props.group.hostId && props.group.cwd && !props.group.missing && !props.group.archived}>
         <View class="pt-4">
           <IconButton icon="plus" label={`New agent in ${props.group.label}`} onPress={add} testID="heading-add" />
         </View>
       </If>
+    </View>
+  )
+}
+
+// The section the archived projects fold under, drawn as a project heading is.
+function ArchivedHeading(props: { count: number; open: boolean }) {
+  return (
+    <View class="flex-row items-center pe-2" style={{ height: HEADING }}>
+      <BaseButton
+        onPress={() => archivedOpen.set(!props.open)}
+        accessibilityLabel={`Archived, ${props.count} ${props.count === 1 ? 'project' : 'projects'}, ${props.open ? 'unfolded' : 'folded'}`}
+        role="header"
+        class="flex-1 flex-row items-center gap-2.5 pb-2 pe-1 ps-5 pt-6"
+        testID="archived-section"
+      >
+        <View class="size-6 items-center justify-center">
+          <Icon name="archive" size="sm" tone="fg-3" />
+        </View>
+        <Text class="line-clamp-1 shrink text-[15px] font-semibold text-fg-2">Archived</Text>
+        <Text class="text-xs tabular-nums text-fg-3">{String(props.count)}</Text>
+        <View class="flex-1" />
+        <Icon name={props.open ? 'chevron-down' : 'chevron-right'} size="sm" tone="fg-4" />
+      </BaseButton>
     </View>
   )
 }
@@ -381,8 +424,19 @@ function Row(props: { item: () => Item; onLift: Lift; onGrab: Grab }) {
     const it = props.item()
     return it.kind === 'card' ? it : null
   }
+  const section = () => {
+    const it = props.item()
+    return it.kind === 'archived' ? it : null
+  }
   return (
-    <If when={heading()} else={<If when={card()}>{(c) => <Card card={c().card} first={c().first} last={c().last} grip={c().grip} onGrab={props.onGrab} />}</If>}>
+    <If
+      when={heading()}
+      else={
+        <If when={card()} else={<If when={section()}>{(a) => <ArchivedHeading count={a().count} open={a().open} />}</If>}>
+          {(c) => <Card card={c().card} first={c().first} last={c().last} grip={c().grip} onGrab={props.onGrab} />}
+        </If>
+      }
+    >
       {(h) => <Heading group={h().group} spans={h().spans} onLift={props.onLift} />}
     </If>
   )

@@ -7,7 +7,7 @@ use std::{cell::RefCell, rc::Rc, sync::Arc, time::Duration};
 use nsh_core::{prelude::*, storage::Storage};
 use wd_native::{
     rest::calls::{
-        create_project, get_session, list_sessions, mesh_pairs, mesh_rows, meta, new_conversation, reroll_avatar, retire_agent, sleep_session, update_agent, AgentPatch, Edit, HttpCall,
+        archive_project, create_project, get_session, list_sessions, mesh_pairs, mesh_rows, meta, new_conversation, reroll_avatar, retire_agent, sleep_session, update_agent, AgentPatch, Edit, HttpCall,
         GENERATION_HEADER,
     },
     rest::error::Answer,
@@ -176,6 +176,8 @@ pub struct SessionGroup {
     pub unseen: u32,
     /// Its folder is gone: the heading can only be removed.
     pub missing: bool,
+    /// The operator archived the project: it is listed under Archived, and can be restored.
+    pub archived: bool,
     pub cards: Vec<SessionCard>,
     /// A folded heading's cards that still need a person; empty while unfolded.
     pub folded: Vec<SessionCard>,
@@ -218,6 +220,8 @@ pub struct SessionsView {
     /// Every gateway answered at least once since launch (or failed).
     pub loaded: bool,
     pub groups: Vec<SessionGroup>,
+    /// The archived projects, drawn after the rest under Archived.
+    pub archived: Vec<SessionGroup>,
     pub probes: Vec<GatewayProbe>,
     pub filter: ListFilterView,
 }
@@ -321,6 +325,7 @@ fn group(group: ListGroup) -> SessionGroup {
         attention: group.attention,
         unseen: group.unseen,
         missing: group.missing,
+        archived: group.archived,
         cards: group.rows.into_iter().map(card).collect(),
         folded: group.folded.into_iter().map(card).collect(),
     }
@@ -354,9 +359,11 @@ fn filter_view(list: &SessionList, probes: &[GatewayProbe]) -> ListFilterView {
 
 fn redraw(probes: Vec<GatewayProbe>, loaded: bool) {
     let list = list();
-    let groups = list.groups(nsh_core::time::unix_ms() as f64).into_iter().map(group).collect();
+    let now = nsh_core::time::unix_ms() as f64;
+    let groups = list.groups(now).into_iter().map(group).collect();
+    let archived = list.archived_groups(now).into_iter().map(group).collect();
     let filter = filter_view(&list, &probes);
-    global::<SessionsView>().set(SessionsView { loaded, groups, probes, filter });
+    global::<SessionsView>().set(SessionsView { loaded, groups, archived, probes, filter });
     save(&list);
 }
 
@@ -773,6 +780,14 @@ impl Sessions {
     pub async fn create_project(host_id: String, dir: String, name: String) -> Result<(), String> {
         let record = records().into_iter().find(|r| r.id == host_id).ok_or("That gateway is gone")?;
         call(&record, create_project(&dir, Some(&name), None)).await?;
+        poll_once().await;
+        Ok(())
+    }
+
+    /// Archives the project at `root` (`archived` true), or restores it; answers why it failed, if it did.
+    pub async fn archive_project(host_id: String, root: String, archived: bool) -> Result<(), String> {
+        let record = records().into_iter().find(|r| r.id == host_id).ok_or("That gateway is gone")?;
+        call(&record, archive_project(&root, archived)).await?;
         poll_once().await;
         Ok(())
     }
