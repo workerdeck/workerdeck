@@ -4,7 +4,7 @@ import type { Tone } from './Icon'
 
 // A progress ring with its label inside: the context window, a plan window. The ring is the reading, the label says
 // what is read; a barely used meter still shows a mark. A press opens what it measures.
-export function Ring(props: { fraction: number; label?: string; tone?: Tone; dim?: boolean; accessibilityLabel: string; onPress?: () => void }) {
+export function Ring(props: { fraction: number | null; label?: string; tone?: Tone; dim?: boolean; accessibilityLabel: string; onPress?: () => void }) {
   return (
     <BaseButton
       onPress={props.onPress}
@@ -20,12 +20,15 @@ export function Ring(props: { fraction: number; label?: string; tone?: Tone; dim
         draw={(cx, { width }) => {
           const center = width / 2
           const radius = center - 1.25
-          const share = Math.max(0.02, Math.min(Math.max(props.fraction, 0), 1))
           cx.lineWidth = 2.5
           cx.strokeStyle = token('border-strong')
           cx.beginPath()
           cx.arc(center, center, radius, 0, Math.PI * 2)
           cx.stroke()
+          if (props.fraction === null) {
+            return
+          }
+          const share = Math.max(0.02, Math.min(Math.max(props.fraction, 0), 1))
           cx.strokeStyle = token(props.tone ?? 'fg-3')
           cx.lineCap = 'round'
           cx.beginPath()

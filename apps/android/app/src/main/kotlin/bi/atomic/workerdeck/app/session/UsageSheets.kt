@@ -108,7 +108,12 @@ fun UsageHud(usage: SessionUsageView, open: (Meter) -> Unit) {
         ) {
             when {
                 windows.isNotEmpty() -> windows.forEach { window ->
-                    RadialGauge(window.fill, barTint(window.barSeverity, colors), window.initial, Modifier.alpha(if (window.stale) 0.45f else 1f))
+                    val fill = window.fill
+                    if (fill == null) {
+                        Text(window.initial, style = MaterialTheme.typography.labelMedium, color = barTint(window.barSeverity, colors))
+                    } else {
+                        RadialGauge(fill, barTint(window.barSeverity, colors), window.initial, Modifier.alpha(if (window.stale) 0.45f else 1f))
+                    }
                 }
                 usage.hudCostText != null -> Text(usage.hudCostText!!, style = MaterialTheme.typography.labelMedium, color = colors.secondary)
                 else -> Text("usage", style = MaterialTheme.typography.labelMedium, color = colors.secondary)
@@ -208,6 +213,7 @@ private fun UsageBody(usage: SessionUsageView) {
                 WindowCard(window)
             }
         }
+        usage.planNote?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.secondary, modifier = Modifier.padding(16.dp)) }
     }
     val cost = usage.cost
     SheetHeading("This session")
@@ -277,7 +283,8 @@ private fun WindowCard(window: UsageWindowView) {
             Text(window.longLabel, style = MaterialTheme.typography.bodyLarge, color = colors.primary, modifier = Modifier.weight(1f))
             Text(window.usedText, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = if (window.stale) colors.secondary else colors.primary)
         }
-        PaceBar(window.fill, window.pace, barTint(window.barSeverity, colors), Modifier.alpha(if (window.stale) 0.4f else 1f))
+        window.fill?.let { PaceBar(it, window.pace, barTint(window.barSeverity, colors), Modifier.alpha(if (window.stale) 0.4f else 1f)) }
+        window.statusText?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.secondary) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             window.resetText?.let {
                 Icon(Icons.Filled.Refresh, contentDescription = null, tint = colors.secondary, modifier = Modifier.size(12.dp))

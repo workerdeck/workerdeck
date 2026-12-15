@@ -33,7 +33,8 @@ impl From<usage::MeterSeverity> for Severity {
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct UsageWindowView {
     pub key: String,
-    pub utilization: f64,
+    pub utilization: Option<f64>,
+    pub status_text: Option<String>,
     pub status: String,
     pub resets_at: Option<f64>,
     pub overage: bool,
@@ -46,7 +47,7 @@ pub struct UsageWindowView {
     pub initial: String,
     pub percent_text: String,
     pub used_text: String,
-    pub fill: f64,
+    pub fill: Option<f64>,
     pub bar_severity: Severity,
     // The elapsed share of the window, drawn as a marker over the bar.
     pub pace: Option<f64>,
@@ -138,6 +139,7 @@ pub struct SessionUsageView {
     pub pricing_note: String,
     pub engine_name: String,
     pub windows_empty_text: String,
+    pub plan_note: Option<String>,
     // The status line's reading: the windows' rings spoken, else the session's cost when it has one.
     pub hud_label: String,
     pub hud_cost_text: Option<String>,
@@ -203,17 +205,24 @@ pub(crate) fn usage_view(live: &wd_native::controller::live::LiveSession, profil
         .map(|w| {
             let inferred = w.inferred_reset == Some(true);
             let stale = usage::usage_is_stale(w.updated_at, inferred, now_ms);
-            let utilization = w.info.utilization.unwrap_or(0.0);
+            let utilization = w.info.utilization;
+            let (label, severity) = match w.info.status.as_str() {
+                "allowed" => ("Allowed", Severity::None),
+                "allowed_warning" => ("Near limit", Severity::Warning),
+                "rejected" => ("Limit reached", Severity::Error),
+                _ => ("Status unknown", Severity::None),
+            };
             let updated_at = w.updated_at.filter(|at| *at > 0.0);
             UsageWindowView {
                 label: usage::window_label(&w.key),
                 long_label: usage::window_label_long(&w.key),
                 initial: usage::window_initial(&w.key),
-                percent_text: fmt::percent(utilization),
-                used_text: format!("{} used", fmt::percent(utilization)),
-                fill: usage::fill(utilization),
-                bar_severity: usage::bar_severity(utilization).into(),
-                pace: usage::pace(&w.key, w.info.resets_at, now_ms),
+                percent_text: utilization.map_or_else(|| label.to_owned(), fmt::percent),
+                used_text: utilization.map_or_else(|| "Usage unavailable".to_owned(), |v| format!("{} used", fmt::percent(v))),
+                status_text: utilization.is_none().then(|| label.to_owned()),
+                fill: utilization.map(usage::fill),
+                bar_severity: utilization.map_or(severity, |v| usage::bar_severity(v).into()),
+                pace: utilization.and_then(|_| usage::pace(&w.key, w.info.resets_at, now_ms)),
                 reset_text: w.info.resets_at.and_then(|at| fmt::resets(at, now_ms)),
                 fresh_text: if inferred {
                     Some("window reset \u{00B7} nothing reported since".to_owned())
@@ -221,7 +230,7 @@ pub(crate) fn usage_view(live: &wd_native::controller::live::LiveSession, profil
                     updated_at.map(|at| format!("{}{}", if stale { "last reported " } else { "" }, fmt::ago_precise(at, now_ms)))
                 },
                 stale,
-                severity: usage::meter_severity(w.info.utilization).into(),
+                severity: utilization.map_or(severity, |v| usage::meter_severity(Some(v)).into()),
                 key: w.key,
                 utilization,
                 status: w.info.status,
@@ -277,7 +286,11 @@ pub(crate) fn usage_view(live: &wd_native::controller::live::LiveSession, profil
     let engine_label = if claude { "Claude Code".to_owned() } else { capitalized(&engine) };
     let hud_label = windows.iter().take(3).map(|w| format!("{} {}", w.label, w.percent_text)).collect::<Vec<_>>().join(", ");
     let hud_cost_text = cost.display_usd.filter(|usd| windows.is_empty() && *usd > 0.0).map(|usd| fmt_cost(Some(usd)));
-    let windows_empty_text = if claude {
+    let setup_token = row.and_then(|r| r.pointer("/account/kind")).and_then(Value::as_str) == Some("setup-token");
+    let plan_note = setup_token.then(|| "This profile uses a Claude setup token. It can report limit status and reset times, but cannot fetch plan percentages or per-model limits.".to_owned());
+    let windows_empty_text = if setup_token {
+        "No plan windows reported yet.".to_owned()
+    } else if claude {
         "No plan windows reported. API-key profiles have none, and a subscription account reports them once any of its sessions has run a turn.".to_owned()
     } else {
         format!("Plan windows are a claude.ai subscription thing; this session runs on the {engine} engine.")
@@ -285,6 +298,7 @@ pub(crate) fn usage_view(live: &wd_native::controller::live::LiveSession, profil
     SessionUsageView {
         engine_name: engine_label.clone(),
         windows_empty_text,
+        plan_note,
         hud_label,
         hud_cost_text,
         profile,

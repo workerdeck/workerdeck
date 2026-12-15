@@ -14,20 +14,22 @@ function Meter(props: { bar: Bar }) {
         <Text class="line-clamp-1 flex-1 text-base text-foreground">{props.bar.label}</Text>
         <Text class="text-sm font-medium text-fg-2">{props.bar.value}</Text>
       </View>
-      <View class="h-4 justify-center">
-        <View class="h-2 overflow-hidden rounded-full bg-muted">
-          <View
-            class={`h-full rounded-full ${FILL[props.bar.severity] ?? 'bg-primary'}`}
-            style={{ width: `${Math.round(Math.min(Math.max(props.bar.fill, 0), 1) * 100)}%` }}
-          />
+      <If when={typeof props.bar.fill === 'number'}>
+        <View class="h-4 justify-center">
+          <View class="h-2 overflow-hidden rounded-full bg-muted">
+            <View
+              class={`h-full rounded-full ${FILL[props.bar.severity] ?? 'bg-primary'}`}
+              style={{ width: `${Math.round(Math.min(Math.max(props.bar.fill ?? 0, 0), 1) * 100)}%` }}
+            />
+          </View>
+          <If when={typeof props.bar.pace === 'number'}>
+            <View
+              class="absolute h-4 w-0.5 rounded-full bg-foreground"
+              style={{ left: `${Math.round(Math.min(Math.max(props.bar.pace ?? 0, 0), 1) * 100)}%` }}
+            />
+          </If>
         </View>
-        <If when={props.bar.pace !== null}>
-          <View
-            class="absolute h-4 w-0.5 rounded-full bg-foreground"
-            style={{ left: `${Math.round(Math.min(Math.max(props.bar.pace ?? 0, 0), 1) * 100)}%` }}
-          />
-        </If>
-      </View>
+      </If>
       <If when={props.bar.note}>{(note) => <Text class="text-sm text-fg-3">{note()}</Text>}</If>
     </View>
   )
@@ -90,6 +92,7 @@ export function UsageSheet(props: { open: boolean; onClose: () => void; usage: U
               {(bar) => <Meter bar={bar()} />}
             </Each>
           </If>
+          <If when={props.usage.planNote}>{(note) => <Note text={note()} />}</If>
           <SectionHeader title="This session" />
           <Each of={props.usage.cost} key={(fact) => fact.label}>
             {(fact, index) => <Row fact={fact()} strong={index() === 0} />}

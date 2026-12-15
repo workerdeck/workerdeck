@@ -4,6 +4,7 @@ import {
   LOCAL_COMMAND_CAVEAT,
   ENGINE_CAPABILITIES,
   goalNoticeRow,
+  keepUsageReading,
   mergeUsage,
   orderUsageWindows,
 } from '@workerdeck/protocol'
@@ -518,7 +519,7 @@ export function applyEvent(state: TranscriptState, event: SessionEvent): Transcr
 
     case 'rate_limit': {
       const key = event.info.rateLimitType
-      if (!key) {
+      if (!key || keepUsageReading(base.rateLimits?.[key], event.info)) {
         return base
       }
       return {

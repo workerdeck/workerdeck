@@ -53,6 +53,23 @@
         }
       ],
       [
+        {
+          "seven_day": {
+            "info": {
+              "status": "unknown",
+              "resetsAt": 1760003600
+            },
+            "updatedAt": 1760000000000
+          },
+          "seven_day_fable": {
+            "info": {
+              "status": "rejected"
+            },
+            "updatedAt": 1760000000000
+          }
+        }
+      ],
+      [
         null
       ],
       [
@@ -104,6 +121,23 @@
           "status": "allowed",
           "utilization": 0.31,
           "resetsAt": 1760086400000
+        },
+        "updatedAt": 1760000000000
+      }
+    ],
+    [
+      {
+        "key": "seven_day",
+        "info": {
+          "status": "unknown",
+          "resetsAt": 1760003600
+        },
+        "updatedAt": 1760000000000
+      },
+      {
+        "key": "seven_day_fable",
+        "info": {
+          "status": "rejected"
         },
         "updatedAt": 1760000000000
       }

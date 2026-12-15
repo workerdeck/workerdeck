@@ -69,6 +69,7 @@ enum Cmd {
     Lost(u64),
     SendDone(u64, u64, bool),
     Responded(u64, u16, String),
+    Profiles(String),
     Act(Command),
     Resize(Metrics),
     Visible(u32, u32),
@@ -208,7 +209,7 @@ pub struct Bar {
     pub label: String,
     /// What is used, as text.
     pub value: String,
-    pub fill: f64,
+    pub fill: Option<f64>,
     /// `none`, `warning` or `error`.
     pub severity: String,
     /// The elapsed share of a plan window, drawn as a marker over its bar.
@@ -229,6 +230,7 @@ pub struct Usage {
     pub plan: Option<String>,
     pub windows: Vec<Bar>,
     pub windows_empty_text: String,
+    pub plan_note: Option<String>,
     /// The session's cost and its evidence: the total first, then its parts and models.
     pub cost: Vec<Fact>,
     pub notes: Vec<String>,
@@ -250,7 +252,7 @@ fn usage(view: &SessionUsageView) -> Usage {
             key: "context".into(),
             label: "Used".into(),
             value: format!("{} \u{00B7} {}", context.used_text, context.percent_text),
-            fill: context.fill,
+            fill: Some(context.fill),
             severity: severity_name(context.bar_severity).into(),
             ..Bar::default()
         }),
@@ -264,7 +266,7 @@ fn usage(view: &SessionUsageView) -> Usage {
                 key: format!("{index}"),
                 label: slice.name.clone(),
                 value: slice.tokens_text.clone(),
-                fill: slice.fill,
+                fill: Some(slice.fill),
                 severity: "none".into(),
                 ..Bar::default()
             })
@@ -276,7 +278,10 @@ fn usage(view: &SessionUsageView) -> Usage {
             .iter()
             .map(|window| {
                 let overage = window.overage.then(|| "overage".to_owned());
-                let notes: Vec<String> = [window.reset_text.clone(), overage, window.fresh_text.clone()].into_iter().flatten().collect();
+                let notes: Vec<String> = [window.status_text.clone(), window.reset_text.clone(), overage, window.fresh_text.clone()]
+                    .into_iter()
+                    .flatten()
+                    .collect();
                 Bar {
                     key: window.key.clone(),
                     label: window.long_label.clone(),
@@ -290,6 +295,7 @@ fn usage(view: &SessionUsageView) -> Usage {
             })
             .collect(),
         windows_empty_text: view.windows_empty_text.clone(),
+        plan_note: view.plan_note.clone(),
         cost,
         notes: [view.cost.unpriced_text.clone(), view.cost.unknown_basis_text.clone(), view.cost.gap_text.clone()].into_iter().flatten().collect(),
         pricing_note: view.pricing_note.clone(),
@@ -301,7 +307,7 @@ fn usage(view: &SessionUsageView) -> Usage {
 pub struct Meter {
     pub key: String,
     /// The used share, 0 to 1.
-    pub fill: f64,
+    pub fill: Option<f64>,
     /// What the ring holds in its middle: the percentage for the context, the window's initial for a plan window.
     pub label: String,
     /// `none`, `warning` or `error`.
@@ -331,7 +337,7 @@ fn meters(usage: SessionUsageView) -> Meters {
     Meters {
         context: usage.context.map(|context| Meter {
             key: "context".into(),
-            fill: context.fill,
+            fill: Some(context.fill),
             label: context.ring_label,
             severity: severity_name(context.severity).into(),
             stale: false,
@@ -637,6 +643,14 @@ impl Worker {
             Cmd::Responded(id, status, body) => {
                 let effects = self.core.responded(id, status, body);
                 self.deliver(effects);
+            }
+            Cmd::Profiles(body) => {
+                if self.core.set_profiles(body) {
+                    let reading = self.core.usage(wall_ms());
+                    self.view.usage = usage(&reading);
+                    self.view.meters = meters(reading);
+                    let _ = self.ui.unbounded_send(Ui::View(self.view.clone()));
+                }
             }
             Cmd::Act(f) => {
                 let effects = f(&self.core);
@@ -1179,6 +1193,14 @@ impl Session {
     /// Pauses the goal, or resumes it.
     pub async fn pause_goal(handle: u32, paused: bool) -> Result<(), String> {
         goal_call(handle, |id, generation, _| Ok(pause_goal(id, paused, generation))).await
+    }
+
+    pub async fn refresh_usage(handle: u32) {
+        if let Ok((record, _)) = session_of(handle)
+            && let Ok(body) = crate::sessions::call(&record, wd_native::rest::calls::list_profiles()).await
+        {
+            command(handle, Cmd::Profiles(body));
+        }
     }
 
     /// The session's MCP servers, read now.

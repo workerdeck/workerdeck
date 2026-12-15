@@ -556,12 +556,7 @@ fn update_call(items: &mut [Item], id: &str, update: impl Fn(&mut ToolCall)) {
 }
 
 pub(crate) fn pending_tool_use_id<'a>(state: &'a TranscriptState, request_id: &str) -> Option<&'a str> {
-    state
-        .pending_approvals
-        .iter()
-        .find(|request| request.get("id").and_then(Value::as_str) == Some(request_id))?
-        .get("toolUseId")?
-        .as_str()
+    state.pending_approvals.iter().find(|request| request.get("id").and_then(Value::as_str) == Some(request_id))?.get("toolUseId")?.as_str()
 }
 
 pub fn apply_event(state: &mut TranscriptState, event: Event) {
@@ -621,6 +616,13 @@ pub fn apply_event(state: &mut TranscriptState, event: Event) {
             let Some(key) = info.get("rateLimitType").and_then(Value::as_str).filter(|key| !key.is_empty()).map(str::to_owned) else {
                 return;
             };
+            if info.get("status").and_then(Value::as_str) == Some("unknown")
+                && let Some((_, held)) = state.rate_limits.iter().find(|(name, _)| *name == key)
+                && let (Ok(held), Ok(incoming)) = (serde_json::from_value((**held).clone()), serde_json::from_value((*info).clone()))
+                && crate::vm::usage::keep_usage_reading(&held, &incoming)
+            {
+                return;
+            }
             set(&mut state.rate_limits, key, info);
             state.rate_limits_updated_at = Some(event.ts);
         }

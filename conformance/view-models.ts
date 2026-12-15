@@ -863,6 +863,11 @@ const PROFILE_USAGE: ProfileUsage = {
   'seven_day_oauth-apps': { info: { status: 'allowed', utilization: 0 }, updatedAt: T0 },
 }
 
+const RESET_ONLY: ProfileUsage = {
+  seven_day: { info: { status: 'unknown', resetsAt: T0 / 1000 + 3600 }, updatedAt: T0 },
+  seven_day_fable: { info: { status: 'rejected' }, updatedAt: T0 },
+}
+
 const USAGE_CASES: VmCase[] = [
   {
     module: 'usage',
@@ -872,6 +877,8 @@ const USAGE_CASES: VmCase[] = [
       [{ rateLimits: { five_hour: { status: 'allowed', utilization: 0.1 }, seven_day: { status: 'allowed', utilization: 0.2 } }, updatedAt: T0 + 5 }, PROFILE_USAGE],
       [{ rateLimits: { five_hour: { status: 'allowed', utilization: 0.1 } } }, undefined],
       [{}, PROFILE_USAGE],
+      [{ rateLimits: { seven_day: { status: 'rejected', resetsAt: T0 / 1000 + 3600, isUsingOverage: true } }, updatedAt: T0 - 1000 }, RESET_ONLY],
+      [{ rateLimits: { seven_day: { status: 'allowed_warning', resetsAt: T0 / 1000 } } }, RESET_ONLY],
     ],
   },
   {
@@ -885,7 +892,7 @@ const USAGE_CASES: VmCase[] = [
       [{}, T0 + 99 * 60_000],
     ],
   },
-  { module: 'usage', name: 'order', fn: 'orderUsageWindows', calls: [[PROFILE_USAGE], [undefined], [{}]] },
+  { module: 'usage', name: 'order', fn: 'orderUsageWindows', calls: [[PROFILE_USAGE], [RESET_ONLY], [undefined], [{}]] },
 ]
 
 const WATERMARKS: VmCase[] = [

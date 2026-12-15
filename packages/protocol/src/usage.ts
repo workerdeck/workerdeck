@@ -5,13 +5,30 @@ export type SessionUsage = {
   updatedAt?: number
 }
 
+export function usagePercent(info: RateLimitInfo): number | undefined {
+  return Number.isFinite(info.utilization) ? info.utilization : undefined
+}
+
+export function keepUsageReading(held: RateLimitInfo | undefined, incoming: RateLimitInfo): boolean {
+  return (
+    held !== undefined &&
+    incoming.status === 'unknown' &&
+    usagePercent(incoming) === undefined &&
+    incoming.resetsAt !== undefined &&
+    held.resetsAt === incoming.resetsAt &&
+    (held.status !== 'unknown' || usagePercent(held) !== undefined)
+  )
+}
+
 export function mergeUsage(session: SessionUsage, profile: ProfileUsage | undefined): ProfileUsage {
   const out: ProfileUsage = {}
   for (const [key, info] of Object.entries(session.rateLimits ?? {})) {
     out[key] = { info, updatedAt: session.updatedAt ?? 0 }
   }
   for (const [key, window] of Object.entries(profile ?? {})) {
-    out[key] = window
+    if (!keepUsageReading(out[key]?.info, window.info)) {
+      out[key] = window
+    }
   }
   return out
 }
@@ -38,9 +55,7 @@ export type UsageWindowRow = {
 }
 
 export function orderUsageWindows(usage: ProfileUsage | undefined): UsageWindowRow[] {
-  const all = Object.entries(usage ?? {})
-    .filter(([, w]) => w.info.utilization !== undefined)
-    .map(([key, w]) => ({ key, info: w.info, updatedAt: w.updatedAt, inferredReset: w.inferredReset }))
+  const all = Object.entries(usage ?? {}).map(([key, w]) => ({ key, info: w.info, updatedAt: w.updatedAt, inferredReset: w.inferredReset }))
   const named = ['five_hour', 'seven_day'].flatMap((key) => all.filter((w) => w.key === key))
   const perModel = all.filter((w) => w.key.startsWith('seven_day_')).sort((a, b) => a.key.localeCompare(b.key))
   return [...named, ...perModel]

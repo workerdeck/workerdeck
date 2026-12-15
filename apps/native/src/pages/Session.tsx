@@ -34,7 +34,7 @@ const SEVERITY: Record<string, Tone> = { warning: 'warning', error: 'danger' }
 function Gauge(props: { meter: Meter; calm: Tone; onPress: () => void }) {
   return (
     <Ring
-      fraction={props.meter.fill}
+      fraction={props.meter.fill ?? null}
       label={props.meter.label}
       tone={SEVERITY[props.meter.severity] ?? props.calm}
       dim={props.meter.stale}
@@ -174,6 +174,12 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
     return seen
   }
   const panel = signal<Panel | null>(null)
+  effect(() => {
+    const opened = handle()
+    if (opened !== null && panel() === 'usage') {
+      void Core.refreshUsage(opened)
+    }
+  })
   // The card is held at the choice: polls move cards while the alert is up.
   const act = async (action: 'new-conversation' | 'delete') => {
     const held = card()
