@@ -128,6 +128,10 @@ pub fn remove_project(root: &str) -> HttpCall {
     HttpCall { method: "DELETE", path: format!("/projects?root={}", encode_component(root)), body: None, generation: None }
 }
 
+pub fn archive_project(root: &str, archived: bool) -> HttpCall {
+    HttpCall::with("PUT", "/projects/archive".to_owned(), json!({ "root": root, "archived": archived }))
+}
+
 pub fn mesh_rows() -> HttpCall {
     HttpCall::get("/mesh/rows".into())
 }
@@ -488,6 +492,7 @@ mod tests {
         assert_eq!(create_project("/w/app", Some(" App "), None), call("POST", "/projects", Some(r#"{"dir":"/w/app","name":"App"}"#)));
         assert_eq!(create_project("/w/app", Some(""), Some("rocket")).body.as_deref(), Some(r#"{"dir":"/w/app","glyph":"rocket"}"#));
         assert_eq!(remove_project("/w/my app"), call("DELETE", "/projects?root=%2Fw%2Fmy%20app", None));
+        assert_eq!(archive_project("/w/app", true), call("PUT", "/projects/archive", Some(r#"{"root":"/w/app","archived":true}"#)));
     }
 
     #[test]

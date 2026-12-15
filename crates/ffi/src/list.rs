@@ -11,7 +11,7 @@ use wd_native::vm::mesh::{MeshHost, MeshReport, mesh_list_rows};
 use wd_native::vm::list_drag::{self as drag, DragRow, DragRowKind, DragTarget, Joinable, SessionDragContext, Slot, TeamBlock};
 use wd_native::vm::session_list::{
     self as vm, FoldableStepKind, GroupOptions, HostProject, SessionGroup, SessionRow, SessionState, SortBy, ViewConfig, filter_projects,
-    filter_rows, group_rows, host_project_ref, normalize_view_config, project_key,
+    filter_rows, group_rows, host_project_ref, normalize_view_config, project_key, split_archived, split_archived_projects,
 };
 use wd_native::vm::steps;
 use wd_native::vm::watermarks::{Seen, Watermarks, unseen_count};
@@ -320,6 +320,8 @@ pub struct ListGroup {
     pub fold_attention: bool,
     // The heading can be dragged onto another to reorder the list.
     pub reorderable: bool,
+    // The operator archived the project: it is listed apart, and can be restored.
+    pub archived: bool,
     pub collapsed: bool,
     pub sessions: u32,
     pub working: u32,
@@ -379,13 +381,6 @@ struct Drag {
 
 fn team_lane(lead: &str) -> String {
     format!("team:{lead}")
-}
-
-// While a card drags every team folds to its lead, except the dragged member's own, which shows every member.
-fn drag_team_view(lead: &SessionRow, dragged: &str) -> vm::TeamView {
-    let members = lead.members.clone().unwrap_or_default();
-    let own = members.iter().any(|m| vm::session_key(&m.host_id, &m.info.id) == dragged);
-    vm::TeamView { expanded: own, shown: if own { members } else { Vec::new() }, tray: Vec::new() }
 }
 
 fn to_target(target: &DragTarget) -> ListDragTarget {
@@ -512,7 +507,6 @@ struct State {
     marks: Watermarks,
     selected: Option<String>,
     drag: Option<Drag>,
-    group_drag: bool,
     metas: Vec<String>,
 }
 
@@ -562,12 +556,22 @@ impl State {
             .collect()
     }
 
+    // The list as drawn, archived projects left out: what the drag and the order read.
     fn drawn(&self, rows: &[SessionRow]) -> Vec<SessionGroup> {
-        let filtered = filter_rows(rows, &self.config);
+        self.drawn_part(rows, false)
+    }
+
+    // The projects the operator archived (`SessionInfo.project_archived`, `ProjectEntry.archived`), grouped alone.
+    fn drawn_part(&self, rows: &[SessionRow], archived: bool) -> Vec<SessionGroup> {
+        let (active, put_aside) = split_archived(rows);
+        let rows = if archived { put_aside } else { active };
+        let (active, put_aside) = split_archived_projects(&self.host_projects());
+        let projects = if archived { put_aside } else { active };
+        let filtered = filter_rows(&rows, &self.config);
         let options = GroupOptions {
             gateway_count: Some(self.hosts.len()),
-            all: Some(rows.to_vec()),
-            projects: Some(filter_projects(&self.host_projects(), &self.config)),
+            all: Some(rows.clone()),
+            projects: Some(filter_projects(&projects, &self.config)),
         };
         vm::order_groups(&group_rows(&filtered, &self.config, &options), &self.config)
     }
@@ -790,6 +794,84 @@ pub struct CastPeer {
     pub face: Option<FaceSpec>,
 }
 
+impl State {
+    fn list_groups(&self, archived: bool, now_ms: f64) -> Vec<ListGroup> {
+        let rows = self.list_rows();
+        let drawn = self.drawn_part(&rows, archived);
+        let config = self.config.clone();
+        let selected = self.selected.clone();
+        let multi_gateway = self.hosts.len() > 1;
+        let projects = self.host_projects();
+        drawn
+            .into_iter()
+            .map(|group| {
+                let summary = vm::group_summary(&group.rows);
+                let earlier = group.earlier == Some(true);
+                let collapsed = if earlier { config.earlier_open != Some(true) } else { vm::is_group_collapsed(&config, &group.key) };
+                let fold = if collapsed && !earlier { vm::group_fold_summary(&group.rows) } else { None };
+                let look = RowLook { show_gateway: earlier && multi_gateway, selected: selected.as_deref(), config: &config };
+                let mut out = Vec::new();
+                for row in &group.rows {
+                    if row.members.is_none() {
+                        out.push(list_row(row, 0, &look, None, steps_of(row, &config, now_ms)));
+                        continue;
+                    }
+                    let team = vm::team_view(row, &config, selected.as_deref());
+                    out.push(list_row(row, 0, &look, Some(&team), steps_of(row, &config, now_ms)));
+                    out.extend(team.shown.iter().map(|m| list_row(m, 1, &look, None, steps_of(m, &config, now_ms))));
+                }
+                let folded = if collapsed && !earlier {
+                    vm::folded_rows(&group.rows)
+                        .iter()
+                        .map(|row| {
+                            let team = row.members.as_ref().map(|_| vm::team_view(row, &config, selected.as_deref()));
+                            list_row(row, 0, &look, team.as_ref(), steps_of(row, &config, now_ms))
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                let entry = if group.rows.is_empty() { projects.iter().find(|p| project_key(&host_project_ref(p)) == group.key) } else { None };
+                let icon = match group.rows.first() {
+                    Some(row) => row.info.project.as_ref().and_then(|p| p.icon.clone()),
+                    None => entry.and_then(|p| p.entry.icon.clone()),
+                };
+                let shortcode = group.rows.first().and_then(|r| r.info.project.as_ref()).and_then(|p| p.shortcode.as_deref())
+                    .or_else(|| entry.and_then(|p| p.entry.shortcode.as_deref()));
+                let root = group.project_ref.as_ref().map(|r| r.root.as_str());
+                ListGroup {
+                    label: group.project.as_ref().or(group.label.as_ref()).map(|label| vm::human_project_name(label, root, shortcode)),
+                    gateway: group.gateway.clone(),
+                    host_id: group.project_ref.as_ref().map(|r| r.host_id.clone()),
+                    cwd: group.project_ref.as_ref().map(|r| r.root.clone()).filter(|root| !root.is_empty()),
+                    earlier,
+                    missing: entry.is_some_and(|p| p.entry.missing == Some(true)),
+                    project_icon_hash: match &icon {
+                        Some(ProjectIcon::Image { hash, .. }) => Some(hash.clone()),
+                        _ => None,
+                    },
+                    project_glyph: match &icon {
+                        Some(ProjectIcon::Glyph { name }) => Some(name.clone()),
+                        _ => None,
+                    },
+                    fold_summary: fold.as_ref().map(|f| f.text.clone()),
+                    fold_attention: fold.is_some_and(|f| f.attention > 0),
+                    reorderable: !earlier && !archived,
+                    archived,
+                    key: group.key,
+                    collapsed,
+                    sessions: summary.sessions as u32,
+                    working: summary.working as u32,
+                    attention: summary.attention as u32,
+                    unseen: summary.unseen as u32,
+                    rows: out,
+                    folded,
+                }
+            })
+            .collect()
+    }
+}
+
 #[derive(uniffi::Object)]
 pub struct SessionList {
     inner: Mutex<State>,
@@ -820,7 +902,6 @@ impl SessionList {
                 marks: Watermarks::from_json(marks_json.as_deref()),
                 selected: None,
                 drag: None,
-                group_drag: false,
                 metas: Vec::new(),
             }),
         })
@@ -863,87 +944,15 @@ impl SessionList {
         state.marks.forget_host(&host_id)
     }
 
-    // `now_ms` dates the cards' steps (a shell's promotion window).
+    // `now_ms` dates the cards' steps (a shell's promotion window). Archived projects are left out
+    // (`archived_groups`).
     pub fn groups(&self, now_ms: f64) -> Vec<ListGroup> {
-        let state = self.state();
-        let rows = state.list_rows();
-        let drawn = state.drawn(&rows);
-        let config = state.config.clone();
-        let selected = state.selected.clone();
-        let dragging = state.drag.as_ref().map(|d| d.key.clone());
-        let group_drag = state.group_drag;
-        let multi_gateway = state.hosts.len() > 1;
-        let projects = state.host_projects();
-        drawn
-            .into_iter()
-            .map(|group| {
-                let summary = vm::group_summary(&group.rows);
-                let earlier = group.earlier == Some(true);
-                let collapsed =
-                    group_drag || if earlier { config.earlier_open != Some(true) } else { vm::is_group_collapsed(&config, &group.key) };
-                let fold = if collapsed && !earlier { vm::group_fold_summary(&group.rows) } else { None };
-                let look = RowLook { show_gateway: earlier && multi_gateway, selected: selected.as_deref(), config: &config };
-                let mut out = Vec::new();
-                for row in &group.rows {
-                    if row.members.is_none() {
-                        out.push(list_row(row, 0, &look, None, steps_of(row, &config, now_ms)));
-                        continue;
-                    }
-                    let team = match &dragging {
-                        Some(key) => drag_team_view(row, key),
-                        None => vm::team_view(row, &config, selected.as_deref()),
-                    };
-                    out.push(list_row(row, 0, &look, Some(&team), steps_of(row, &config, now_ms)));
-                    out.extend(team.shown.iter().map(|m| list_row(m, 1, &look, None, steps_of(m, &config, now_ms))));
-                }
-                let folded = if collapsed && !earlier && !group_drag {
-                    vm::folded_rows(&group.rows)
-                        .iter()
-                        .map(|row| {
-                            let team = row.members.as_ref().map(|_| vm::team_view(row, &config, selected.as_deref()));
-                            list_row(row, 0, &look, team.as_ref(), steps_of(row, &config, now_ms))
-                        })
-                        .collect()
-                } else {
-                    Vec::new()
-                };
-                let entry = if group.rows.is_empty() { projects.iter().find(|p| project_key(&host_project_ref(p)) == group.key) } else { None };
-                let icon = match group.rows.first() {
-                    Some(row) => row.info.project.as_ref().and_then(|p| p.icon.clone()),
-                    None => entry.and_then(|p| p.entry.icon.clone()),
-                };
-                let shortcode = group.rows.first().and_then(|r| r.info.project.as_ref()).and_then(|p| p.shortcode.as_deref())
-                    .or_else(|| entry.and_then(|p| p.entry.shortcode.as_deref()));
-                let root = group.project_ref.as_ref().map(|r| r.root.as_str());
-                ListGroup {
-                    label: group.project.as_ref().or(group.label.as_ref()).map(|label| vm::human_project_name(label, root, shortcode)),
-                    gateway: group.gateway.clone(),
-                    host_id: group.project_ref.as_ref().map(|r| r.host_id.clone()),
-                    cwd: group.project_ref.as_ref().map(|r| r.root.clone()).filter(|root| !root.is_empty()),
-                    earlier,
-                    missing: entry.is_some_and(|p| p.entry.missing == Some(true)),
-                    project_icon_hash: match &icon {
-                        Some(ProjectIcon::Image { hash, .. }) => Some(hash.clone()),
-                        _ => None,
-                    },
-                    project_glyph: match &icon {
-                        Some(ProjectIcon::Glyph { name }) => Some(name.clone()),
-                        _ => None,
-                    },
-                    fold_summary: fold.as_ref().map(|f| f.text.clone()),
-                    fold_attention: fold.is_some_and(|f| f.attention > 0),
-                    reorderable: !earlier,
-                    key: group.key,
-                    collapsed,
-                    sessions: summary.sessions as u32,
-                    working: summary.working as u32,
-                    attention: summary.attention as u32,
-                    unseen: summary.unseen as u32,
-                    rows: out,
-                    folded,
-                }
-            })
-            .collect()
+        self.state().list_groups(false, now_ms)
+    }
+
+    // The archived projects' headings and cards, drawn as `groups` draws the rest; never reorderable.
+    pub fn archived_groups(&self, now_ms: f64) -> Vec<ListGroup> {
+        self.state().list_groups(true, now_ms)
     }
 
     // Drops heading `key` onto heading `onto`: further down lands after it, further up before it.
@@ -960,11 +969,6 @@ impl SessionList {
         }
         let before = if from < to { keys.get(to + 1).copied() } else { Some(onto.as_str()) };
         state.config = vm::place_group(&state.config, &drawn, &key, before);
-    }
-
-    // A heading lifted or put down: while one moves, every group draws folded with no rows, whatever its own fold.
-    pub fn set_group_drag(&self, on: bool) {
-        self.state().group_drag = on;
     }
 
     // Back to the default project order.
@@ -984,7 +988,7 @@ impl SessionList {
         state.config = vm::toggle_steps_expanded(&state.config, &host_id, &session_id, kind.into());
     }
 
-    // A card lifted: from here until `end_drag` every team folds to its lead but the dragged member's own.
+    // A card lifted: until `end_drag` the list reads the finger's place for it. Nothing folds or moves.
     pub fn begin_drag(&self, key: String) {
         let mut state = self.state();
         let rows = state.list_rows();

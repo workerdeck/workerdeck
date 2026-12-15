@@ -668,6 +668,8 @@ pub struct SessionInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<ProjectInfo>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_archived: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree: Option<SessionWorktree>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shells: Option<Vec<ShellInfo>>,

@@ -193,8 +193,16 @@ pub fn host_project_ref(project: &HostProject) -> ProjectRef {
     ProjectRef { host_id: project.host_id.clone(), root: project_root(&project.entry.root) }
 }
 
+pub fn split_archived_projects(projects: &[HostProject]) -> (Vec<HostProject>, Vec<HostProject>) {
+    projects.iter().cloned().partition(|p| p.entry.archived != Some(true))
+}
+
+pub fn split_archived(rows: &[SessionRow]) -> (Vec<SessionRow>, Vec<SessionRow>) {
+    rows.iter().cloned().partition(|row| row.info.project_archived != Some(true))
+}
+
 // The registered projects that still draw an empty heading under `config`: none while an adapter or state filter asks
-// for sessions. Archived ones are the caller's to split off, as rows are.
+// for sessions. Split off the archived ones first (`split_archived_projects`), as rows are.
 pub fn filter_projects(projects: &[HostProject], config: &ViewConfig) -> Vec<HostProject> {
     if !config.adapters.is_empty() || !config.states.is_empty() {
         return Vec::new();
@@ -1131,6 +1139,25 @@ mod tests {
             team_state: None,
             context: None,
         }
+    }
+
+    #[test]
+    fn archived_rows_and_projects_split_off_in_order() {
+        let mut gone = agent_row("h", "gone", serde_json::json!({ "id": "a-g", "name": "G" }));
+        gone.info.project_archived = Some(true);
+        let rows = vec![agent_row("h", "one", serde_json::json!({ "id": "a-1", "name": "1" })), gone, agent_row("h", "two", serde_json::json!({ "id": "a-2", "name": "2" }))];
+        let (active, archived) = split_archived(&rows);
+        assert_eq!(active.iter().map(|r| r.info.id.as_str()).collect::<Vec<_>>(), ["one", "two"]);
+        assert_eq!(archived.iter().map(|r| r.info.id.as_str()).collect::<Vec<_>>(), ["gone"]);
+        let project = |root: &str, archived: Option<bool>| HostProject {
+            host_id: "h".into(),
+            host_name: "h".into(),
+            local: true,
+            entry: ProjectEntry { root: root.into(), name: root.into(), shortcode: None, icon: None, archived, missing: None },
+        };
+        let (active, archived) = split_archived_projects(&[project("/a", None), project("/b", Some(true)), project("/c", Some(false))]);
+        assert_eq!(active.iter().map(|p| p.entry.root.as_str()).collect::<Vec<_>>(), ["/a", "/c"]);
+        assert_eq!(archived.iter().map(|p| p.entry.root.as_str()).collect::<Vec<_>>(), ["/b"]);
     }
 
     #[test]

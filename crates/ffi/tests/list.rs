@@ -351,19 +351,6 @@ fn headings_reorder_by_drop_and_reset() {
 }
 
 #[test]
-fn a_heading_in_motion_folds_every_group_to_its_heading_and_leaves_the_stored_folds_alone() {
-    let list = SessionList::new(None, None);
-    let other = r#","project":{"name":"other","root":"/work/other"}"#;
-    list.set_host("h1".into(), "mac".into(), true, body(&[idle("w", ""), idle("i", other)])).unwrap();
-    let config = list.config_json();
-    list.set_group_drag(true);
-    assert!(list.groups(0.0).iter().all(|g| g.collapsed && g.folded.is_empty()));
-    assert_eq!(list.config_json(), config);
-    list.set_group_drag(false);
-    assert!(list.groups(0.0).iter().all(|g| !g.collapsed));
-}
-
-#[test]
 fn the_filter_menu_drives_the_list_directly() {
     let agents = r#","subagents":[{"toolUseId":"a","agentType":"Explore","description":"d","status":"done","startedAt":0,"toolCount":1},{"toolUseId":"b","agentType":"Explore","description":"d","status":"running","startedAt":0,"toolCount":1}]"#;
     let stored = r#"{"groupBy":"state","subagents":"none","shells":"all","tasks":"none"}"#;
@@ -436,9 +423,10 @@ fn a_drag_reorders_a_member_inside_its_team_and_joins_another() {
     list.set_host("h1".into(), "mac".into(), true, body(&sessions)).unwrap();
     let frame = |key: &str, top: f64| DragFrame { key: format!("h1:{key}"), top, height: 36.0 };
 
+    let drawn = || list.groups(0.0).into_iter().flat_map(|g| g.rows).map(|r| r.session_id).collect::<Vec<_>>();
+    let before = drawn();
     list.begin_drag("h1:a".into());
-    let drawn: Vec<_> = list.groups(0.0).into_iter().flat_map(|g| g.rows).map(|r| r.session_id).collect();
-    assert_eq!(drawn, ["lead", "a", "b", "c", "solo"], "the dragged member's team draws every member");
+    assert_eq!(drawn(), before, "a lifted card folds and unfolds nothing");
     let frames = vec![frame("lead", 0.0), frame("a", 40.0), frame("b", 80.0), frame("c", 120.0), frame("solo", 160.0)];
     let target = list.drag_move(frames.clone(), 150.0).unwrap();
     assert_eq!((target.lane.as_str(), target.before.as_deref()), ("team:h1:lead", None));
@@ -451,8 +439,6 @@ fn a_drag_reorders_a_member_inside_its_team_and_joins_another() {
     assert_eq!(target.join.as_deref(), Some("h1:lead"));
     let ListDrop::Team { order, siblings, .. } = list.end_drag(true) else { panic!("no join") };
     assert_eq!((order, siblings.len()), (3.0, 0));
-    let drawn: Vec<_> = list.groups(0.0).into_iter().flat_map(|g| g.rows).map(|r| r.session_id).collect();
-    assert!(!drawn.contains(&"b".to_owned()), "the teams fold back to Auto once the drag ends");
 }
 
 #[test]
@@ -752,3 +738,27 @@ fn a_card_the_rows_lost_while_it_is_still_measured_under_the_finger_is_no_gap() 
     assert!(matches!(list.end_drag(true), ListDrop::Leave));
 }
 
+
+#[test]
+fn archived_projects_draw_apart_and_never_move() {
+    let list = SessionList::new(None, None);
+    let old = format!(
+        r#"{{"id":"old1","status":"idle","cwd":"/work/old","createdAt":1000,"lastSeq":4,"pendingPermissionCount":0,"project":{{"name":"Old","root":"/work/old"}},"projectArchived":true}}"#
+    );
+    let projects = r#"[{"root":"/work/gone","name":"Gone","archived":true},{"root":"/work/new","name":"New"}]"#;
+    let body = format!(r#"{{"sessions":[{},{old}],"projects":{projects}}}"#, idle("s1", ""));
+    list.set_host("h1".into(), "mac".into(), true, body).unwrap();
+    let active = list.groups(0.0);
+    let ids: Vec<_> = active.iter().flat_map(|g| g.rows.iter().map(|r| r.session_id.as_str())).collect();
+    assert_eq!(ids, ["s1"]);
+    assert!(active.iter().all(|g| !g.archived));
+    assert!(active.iter().any(|g| g.label.as_deref() == Some("New")));
+    assert!(!active.iter().any(|g| g.label.as_deref() == Some("Gone")));
+    let archived = list.archived_groups(0.0);
+    let labels: Vec<_> = archived.iter().map(|g| g.label.clone().unwrap_or_default()).collect();
+    assert_eq!(archived.len(), 2, "{labels:?}");
+    assert!(archived.iter().all(|g| g.archived && !g.reorderable));
+    let ids: Vec<_> = archived.iter().flat_map(|g| g.rows.iter().map(|r| r.session_id.as_str())).collect();
+    assert_eq!(ids, ["old1"]);
+    assert_eq!(archived.iter().find(|g| !g.rows.is_empty()).unwrap().cwd.as_deref(), Some("/work/old"));
+}
