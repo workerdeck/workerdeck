@@ -401,10 +401,14 @@ fn outer_stop(above: Option<&DragRow>, below: Option<&DragRow>, known: bool, ctx
     let ends = above.is_some_and(here) && !below.is_some_and(here);
     let next = below.filter(|row| team_of(row).is_none() && row.lane == ctx.group);
     if ctx.own.is_none() {
+        // A project's only measured card has no neighbour to mark its place: every boundary that is not inside
+        // its project is the one it rests at.
+        let alone = !above.is_some_and(here) && !below.is_some_and(here);
         let home = match (&ctx.origin.before, next) {
             (Some(before), Some(next)) => before == &next.key,
-            (Some(_), None) => !known && ends,
-            (None, _) => ends,
+            (Some(_), None) => !known && (ends || alone),
+            (None, Some(_)) => false,
+            (None, None) => ends || alone,
         };
         return home.then(|| Stop { target: slot_only(ctx.origin.clone()), place: None });
     }
@@ -434,16 +438,28 @@ pub fn stop_at(rows: &[DragRow], top: f64, ctx: &StopContext) -> Stop {
     };
     let known = ctx.origin.before.as_ref().is_some_and(|before| stack.iter().any(|row| &row.key == before));
     let outer = if continues { None } else { outer_stop(above, below, known, ctx) };
-    match (inner, outer, above) {
-        (Some(inner), Some(outer), Some(a)) => {
-            if top < a.top + a.height {
-                inner
+    let stay = Stop { target: slot_only(ctx.origin.clone()), place: None };
+    let Some(a) = above else { return outer.unwrap_or(stay) };
+    let line = a.top + a.height;
+    // Under a card with room below it (a heading, the list's end) its team is only joined close under it.
+    let apart = below.is_none_or(|b| b.top - line > 1.0);
+    let reach = line + a.height / 2.0;
+    // The card's own place gets a band around the line, so bringing it back never reads as the other stop.
+    let band = below.map_or(a.height / 8.0, |b| (a.height / 8.0).min((b.top + b.height / 2.0 - line) / 2.0));
+    match (inner, outer) {
+        (Some(inner), Some(outer)) => {
+            let split = if inner == stay {
+                line + band
+            } else if outer == stay {
+                line - band
             } else {
-                outer
-            }
+                line
+            };
+            if top < split { inner } else { outer }
         }
-        (Some(stop), None, _) | (None, Some(stop), _) => stop,
-        _ => Stop { target: slot_only(ctx.origin.clone()), place: None },
+        (Some(inner), None) if !apart || top < reach => inner,
+        (None, Some(outer)) => outer,
+        _ => stay,
     }
 }
 
@@ -563,5 +579,45 @@ mod tests {
         assert_eq!(last.target.slot.before, None);
         assert_eq!(last.place, Some(Place { before: Some("plain".into()), group: "g".into(), member: true }));
         assert_eq!(stop_at(&drawn(), 10.0, &ctx).place, None);
+    }
+
+    fn card(key: &str, lane: &str, top: f64, height: f64) -> DragRow {
+        DragRow { key: key.into(), lane: lane.into(), kind: DragRowKind::Row, top, height }
+    }
+
+    #[test]
+    fn a_teams_last_member_brought_back_to_its_place_stays_and_leaves_only_well_below_it() {
+        let only = vec![card("lead", "g", 0.0, 64.0), card("b", "team:lead", 64.0, 52.0)];
+        let mut ctx = context("b", Some("lead"), None);
+        let home = stop_at(&only, 64.0, &ctx);
+        assert_eq!((home.target.leave, home.place), (None, None));
+        assert_eq!(stop_at(&only, 70.0, &ctx).target.leave, None);
+        assert_eq!(stop_at(&only, 58.0, &ctx).target.leave, None);
+        assert_eq!(stop_at(&only, 90.0, &ctx).target.leave, Some(true));
+        let shown = vec![card("lead", "g", 0.0, 64.0), card("solo", "g", 64.0, 64.0), card("b", "g", 128.0, 64.0)];
+        assert_eq!(stop_at(&shown, 64.0, &ctx).target.leave, None, "with its gap shown out of the team it still comes home");
+
+        ctx = context("b", Some("lead"), None);
+        let tail = stop_at(&drawn(), 116.0, &ctx);
+        assert_eq!((tail.target.leave, tail.place), (None, None), "the last of several members");
+        assert_eq!(stop_at(&drawn(), 140.0, &ctx).target.leave, Some(true));
+    }
+
+    #[test]
+    fn a_projects_only_card_keeps_its_place_under_another_projects_agent() {
+        let rows = vec![card("lead", "g", 0.0, 64.0), card("b", "h", 120.0, 64.0)];
+        let mut ctx = context("b", None, None);
+        ctx.group = "h".into();
+        ctx.origin = Slot { lane: "h".into(), before: None };
+        ctx.groups.insert("b".into(), "h".into());
+        let home = stop_at(&rows, 120.0, &ctx);
+        assert_eq!((home.target.join, home.place), (None, None));
+        assert_eq!(stop_at(&rows, 100.0, &ctx).target.join, None, "far under the other project's agent is no join");
+        assert_eq!(stop_at(&rows, 300.0, &ctx).target.join, None);
+        assert_eq!(stop_at(&rows, 40.0, &ctx).target.join.as_deref(), Some("lead"), "just under its middle is");
+
+        let between = vec![card("lead", "g", 0.0, 64.0), card("b", "h", 120.0, 64.0), card("z", "z", 240.0, 64.0)];
+        ctx.groups.insert("z".into(), "z".into());
+        assert_eq!(stop_at(&between, 120.0, &ctx).target.join, None, "another project following changes nothing");
     }
 }

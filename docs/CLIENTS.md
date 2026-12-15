@@ -1785,9 +1785,12 @@ far:
   **Projects** (`ProjectDrag.tsx`, `ProjectSlots.ts`): a lift folds every project to its heading (`folded`; the
   saved folds are not touched) over 250 ms. The gap's place in the folded list is known before it folds (the height
   of what scrolls above the headings, `aboveHeadings`, plus 56 pt per heading above), so the same turn pads the list
-  (`padding`: `pad` items above and below) and scrolls it, and the gap stays under the finger. `slotAt` gives the
-  place among the other projects, `dropOnto` what `Sessions.moveGroup` takes (the core's `groupOrder`, saved with
-  the view config), called once at the drop with the place shown; `landed` keeps that order drawn until the core's
+  (`padding`: `pad` items above and below) and scrolls it, and the gap stays under the finger. The folded headings
+  sit one height apart under that known start, so the place is arithmetic (`slotNow`; `slotAt` over measured
+  headings only when the height above them was never measured) and holds while they slide. `dropOnto` gives what
+  `Sessions.moveGroup` takes (the core's `groupOrder`, saved with the view config), called once at the drop with
+  the place read then, inside the fold or a slide too, so a quick drag lands where the finger let go and one
+  brought back saves nothing; `landed` keeps that order drawn until the core's
   list carries it, and the list is scrolled so the heading stays where its gap showed.
   **Cards** (`CardDrag.tsx`): frames are measured, never assumed. `readFrames` (`CardFrames.ts`) measures every
   mounted cell and gives no reading when the list scrolled, a cell mounted, went or took another card while it
@@ -1796,15 +1799,19 @@ far:
   the TS goldens and unused by the native app). `rest_stack` takes the lifted card's frame out and closes its gap;
   each boundary of that stack holds up to two stops: into the team of the card above (a place among its members,
   first under a card that can lead, last under its last member), and, where no team continues below, out of every
-  team; the card's bottom line splits them. A member leaves only in the project it is drawn in; an agent of no team
-  has its own place there. Leads get a verdict from `vm::list_drag::team_drop_refusal`: a refused one gives a stop
+  team; the card's bottom line splits them, and when one of the two is the card's own place that one gets a band
+  around the line (an eighth of the card above), so a card brought back to where it rests, a team's last member
+  included, never reads as the other stop. Under a card with room below it (a heading, the list's end) its team is
+  joined only within half its height. A member leaves only in the project it is drawn in; an agent of no team has
+  its own place there, and a project's only measured card has it at every boundary outside its project. Leads get a verdict from `vm::list_drag::team_drop_refusal`: a refused one gives a stop
   with the refusal and no gap, never a leave, and a lead on another gateway is always refused, since a move goes
   through the mover's own gateway. A team draws its members that need a person first (`vm::team_view`), so a place
   is moved to the nearest one the list can draw (`showable_before`) and saved where that shows (`stored_place`), in
   any team. With no other member of its own team measured the card stays. A frame of a card the rows no longer hold,
   where the lifted card is, gives no target. The target carries the gap (`gap`, `gapBefore`, `gapGroup`,
   `gapMember`) that `withGap` draws, the card at the stop's depth. `endCardDrag(target, frames, top, commit)` reads
-  the stop once more at the drop, and `end_drag` judges a join again against the rows as they are and gives it the
+  the stop once more at the drop whatever the last answer drawn was (a refusal the card has since left does not
+  stand), and `end_drag` judges a join again against the rows as they are and gives it the
   place its gap showed; a leave or a reorder needs the card still in the team it was lifted from. The dropped card
   stays in its gap (`landing`) until the gateway has answered and the list was read again.
   The drag reads the mesh-aware rows the list draws: a paired gateway's member counts in the team's places and is

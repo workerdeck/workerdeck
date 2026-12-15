@@ -238,7 +238,8 @@ async function settle(held: Carried, commit: boolean) {
   }
 }
 
-// Puts the card down; with `commit` the gateway is asked for what its place means.
+// Puts the card down; with `commit` its stop is read again where it was let go, whatever the last answer drawn
+// was (a refusal it has since left included), and the gateway is asked for what that means.
 export function release(commit: boolean) {
   grab += 1
   finger = null
@@ -250,14 +251,15 @@ export function release(commit: boolean) {
   if (!held) {
     return
   }
-  const lands = commit && moved && !held.target?.refusal
-  if (!lands) {
+  const asks = commit && moved
+  const stays = asks && !!held.target?.gap
+  if (!stays) {
     animate(SLIDE_MS)
   }
-  landing.set(lands ? held : null)
+  landing.set(stays ? held : null)
   carried.set(null)
   settling = true
-  void settle(held, lands)
+  void settle(held, asks)
 }
 
 // The lifted card itself, drawn by the list's own component over the list at the finger, as the member or the

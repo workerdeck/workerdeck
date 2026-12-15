@@ -9,8 +9,8 @@ import { dropOnto, readEdges, slotAt, type Edge } from './ProjectSlots'
 // Moving a project: a heading grabbed by its grip lifts and every project folds to its heading (`folded`, the list's
 // own drawing, no saved fold changes). The folded list is padded and scrolled in the same turn so the lifted
 // heading's gap stays under the finger (`padding`). The lifted heading follows the finger on y alone, and the others
-// make room where it would land (`arranged`); the drop saves that order once (`Sessions.moveGroup`) and the
-// projects unfold.
+// make room where it would land (`arranged`); the drop reads the place under the finger once more, slides or not,
+// saves that order once (`Sessions.moveGroup`) and the projects unfold.
 export const HEADING = 56
 export const FOLD_MS = 250
 const SLIDE_MS = 180
@@ -110,14 +110,25 @@ function top(y: number) {
   return y - hold - frame.top + scroll.y
 }
 
+// The place under the finger now. The folded headings sit one height apart under what scrolls above them, so it
+// needs no reading and holds while they still slide; without that height it is read from the mounted headings.
+function slotNow(held: Moving): number | undefined {
+  if (headerHeight === null) {
+    return read === shifts ? slotAt(edges, movable(), held.key, top(held.y), HEADING) : undefined
+  }
+  const first = headerHeight + held.above + HEADING / 2
+  const others = movable().length - 1
+  return Math.min(others, Math.max(0, Math.ceil((top(held.y) - first) / HEADING)))
+}
+
 function place() {
   const held = moving()
-  if (!held || !moved || read !== shifts || Date.now() < still) {
+  if (!held || !moved || Date.now() < still) {
     return
   }
-  const slot = slotAt(edges, movable(), held.key, top(held.y), HEADING)
+  const slot = slotNow(held)
   if (slot !== undefined && slot !== held.slot) {
-    still = Date.now() + SLIDE_MS
+    still = reduceMotion() ? 0 : Date.now() + SLIDE_MS
     animate(SLIDE_MS)
     moving.set({ ...held, slot })
     if (phone) {
@@ -192,7 +203,7 @@ export async function liftProject(group: SessionGroup, y: number, around: ViewRe
   moved = Math.abs(finger - y) >= SLOP
   edges = []
   read = -1
-  still = Date.now() + FOLD_MS
+  still = reduceMotion() ? 0 : Date.now() + FOLD_MS
   if (phone) {
     Haptics.impact('medium')
   }
@@ -241,15 +252,17 @@ export function dropProject(commit: boolean): { key: string; at: number } | null
   if (!held) {
     return null
   }
-  const onto = commit && moved ? dropOnto(movable(), held.key, held.slot) : null
+  const slot = (commit && moved ? slotNow(held) : undefined) ?? held.slot
+  const onto = commit && moved ? dropOnto(movable(), held.key, slot) : null
   animate(FOLD_MS)
   if (onto) {
     Core.moveGroup(held.key, onto)
-    landed.set(held)
-    setTimeout(() => landed() === held && landed.set(null), 1000)
+    const lands = { ...held, slot }
+    landed.set(lands)
+    setTimeout(() => landed() === lands && landed.set(null), 1000)
   }
   moving.set(null)
-  const gap = headerHeight === null ? held.y - hold - frame.top : headerHeight + held.above + held.slot * HEADING - scroll.y
+  const gap = headerHeight === null ? held.y - hold - frame.top : headerHeight + held.above + slot * HEADING - scroll.y
   return { key: held.key, at: Math.min(Math.max(0, gap), Math.max(0, frame.height - HEADING)) }
 }
 

@@ -626,6 +626,33 @@ test('a project dropped at the end lands there with the Archived section open: t
   expect(order()).toEqual([lower, upper])
 })
 
+test('a quick project drag lands where the finger let go, and one brought back to its place saves nothing', async () => {
+  const shop = { ...lead, id: 's7', cwd: '/work/shop', agent: { id: 'S', name: 'Shop-Lead', leads: true } }
+  const app = await open('./App.tsx', {
+    network: {
+      'GET http://localhost:9999/v1/sessions': { body: { sessions: [lead, shop] } },
+      'GET http://localhost:9999/v1/meta': { body: {} },
+    },
+  })
+  await app.press('role:button[Add gateway]')
+  await app.type('label:Address', 'http://localhost:9999')
+  await app.press('role:button[Save]')
+  await app.waitFor('Shop-Lead')
+  const order = () => ['App', 'Shop'].sort((a, b) => app.layout(`id:grip-${a}`)!.y - app.layout(`id:grip-${b}`)!.y)
+  const [upper, lower] = order()
+  const grip = app.layout(`id:grip-${upper}`)!
+  const there = { x: 10, y: grip.height / 2 + 130 }
+  await app.touch([{ id: 1, actions: [{ type: 'down', target: `id:grip-${upper}` }, { type: 'move', position: there }, { type: 'move', position: { x: 10, y: grip.height / 2 } }, { type: 'up' }] }])
+  await app.waitFor('WD-Lead')
+  await app.wait(300)
+  expect(app.storage()['sessions.config'] ?? '').not.toContain('groupOrder')
+  expect(order()).toEqual([upper, lower])
+  await app.touch([{ id: 1, actions: [{ type: 'down', target: `id:grip-${upper}` }, { type: 'move', position: there }, { type: 'up' }] }])
+  await app.waitUntil(() => (app.storage()['sessions.config'] ?? '').includes('groupOrder'))
+  await app.waitFor('WD-Lead')
+  expect(order()).toEqual([lower, upper])
+})
+
 type Answer = (agent: string) => StubResponse
 
 function lead0(id: string) {
@@ -737,6 +764,24 @@ test('a team member dropped under another agent moves to its team, and a card th
   await app.drop()
   await app.wait(300)
   expect(patches.length).toBe(1)
+  expect(said).toEqual([])
+})
+
+test('a card let go on a team right after a card that refused it is read where it was let go', async () => {
+  const plain = { ...lead, id: 's10', title: 'Plain-Session', agent: undefined }
+  const { app, patches, said } = await team([plain])
+  await app.press('label:Show the whole team')
+  await app.waitFor('Member-C')
+  const grip = app.layout('id:move-Member-A')!
+  const under = (selector: string) => {
+    const to = app.layout(selector)!
+    return { x: 10, y: to.y + to.height / 2 + 16 - grip.height + grip.height / 2 - grip.y }
+  }
+  await app.touch([{ id: 1, actions: [{ type: 'down', target: 'id:move-Member-A' }, { type: 'pause', duration: 150 }, { type: 'move', position: under('Plain-Session') }] }])
+  await app.waitFor('Only an agent can lead a team')
+  await app.touch([{ id: 1, actions: [{ type: 'move', position: under('id:move-Solo') }, { type: 'up' }] }])
+  await app.waitUntil(() => patches.length === 1)
+  expect(patches).toEqual([['A', { lead: 'S', order: 0 }]])
   expect(said).toEqual([])
 })
 
