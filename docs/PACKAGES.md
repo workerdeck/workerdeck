@@ -1237,8 +1237,8 @@ an oracle for whether the shell exists.
 `services/peers.ts` is the server's `PeerDirectory`: visibility by `scopeMatches` with the
 sender's scope as principal, `list` over the registry plus dormant records, `peek` off a live
 runner's log (never a wake), `send` through `parking.ensureLive` then `runner.sendMessage(text,
-undefined, { origin })`, with a per-pair rate limit, a size cap and a hop chain that a human turn
-resets (watched through `onRegister`). `reset` (`peers_reset`) checks `peerOps(...).reset` and the
+undefined, { origin })`, with a per-pair rate limit and a size cap.
+`reset` (`peers_reset`) checks `peerOps(...).reset` and the
 keep-for-human refusals, then schedules on `ContextResetService.requestMember` (the `resets` dep)
 and hands the prompt over as a peer message once the cut ran. Supervisors (`agentSupervisors`, by
 agent id on both sides, config only) widen `opsBetween` server-side, never `peerOps`: a supervisor

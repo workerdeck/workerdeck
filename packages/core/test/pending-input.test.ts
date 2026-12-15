@@ -70,7 +70,7 @@ describe('claude pendingInput', () => {
     const first = harness.captured.inputs[0]!.uuid!
     harness.emit(assistant(first, 1))
     await tick()
-    runner.sendMessage('from a peer', undefined, { origin: { kind: 'peer', sessionId: 'p', name: 'P', engine: 'claude', hops: [] } })
+    runner.sendMessage('from a peer', undefined, { origin: { kind: 'peer', sessionId: 'p', name: 'P', engine: 'claude' } })
     await tick()
     harness.emit(result())
     await tick()
@@ -193,7 +193,7 @@ describe('claude pendingInput', () => {
     const mine = runner.inputSnapshot()
     expect(mine).toMatchObject({ pending: 1, peer: false })
     expect(mine.revision).not.toBe(empty.revision)
-    runner.sendMessage('from a peer', undefined, { origin: { kind: 'peer', sessionId: 'p', name: 'P', engine: 'claude', hops: [] } })
+    runner.sendMessage('from a peer', undefined, { origin: { kind: 'peer', sessionId: 'p', name: 'P', engine: 'claude' } })
     await tick()
     const both = runner.inputSnapshot()
     expect(both).toMatchObject({ pending: 2, peer: true })

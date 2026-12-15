@@ -69,7 +69,7 @@ Set exposure from the agent's card menu, or over REST with `PATCH /v1/agents/:id
 
 If an agent runs in `bypassPermissions` or `dontAsk` mode, clients ask for confirmation before setting exposure to `full`, because agents on paired gateways can message it without an approval prompt.
 
-The same peer guards apply across gateways: 16k character limit, per-pair rate limit, hop chain, and the peer message envelope. Remote peers appear in `peers_list` with qualified ids (`gatewayId:sessionId`) and the gateway name. In the composer, `#` mentions use the slug form (for example `#Stack-ruli`); an unqualified `#Stack` prefers a local agent.
+The same peer guards apply across gateways: 16k character limit, per-pair rate limit, and the peer message envelope. Remote peers appear in `peers_list` with qualified ids (`gatewayId:sessionId`) and the gateway name. In the composer, `#` mentions use the slug form (for example `#Stack-ruli`); an unqualified `#Stack` prefers a local agent.
 
 ## Teams across gateways
 

@@ -33,10 +33,6 @@ export type PeerSendResult = { delivered: true; sessionId: string; name?: string
 
 export type PeerResetResult = { scheduled: true; sessionId: string; name?: string } | { scheduled: false; reason: string }
 
-export type PeerSendOptions = {
-  hops?: string[]
-}
-
 export type PeerInterruptResult =
   | { interrupted: true; sessionId: string; name?: string; told: boolean }
   | { interrupted: false; reason: string }
@@ -60,7 +56,7 @@ export type PeerMention = {
 export interface PeerDirectory {
   list(from: string): Promise<PeerSessionSummary[]>
   peek(from: string, sessionId: string, options?: { recent?: number }): Promise<PeerPeek | undefined>
-  send(from: string, sessionId: string, text: string, options?: PeerSendOptions): Promise<PeerSendResult>
+  send(from: string, sessionId: string, text: string): Promise<PeerSendResult>
   reset?(from: string, sessionId: string, options?: { prompt?: string }): Promise<PeerResetResult>
   // A line `peers_list` appends after the rows, for a reach the directory knows it is missing (paired gateways down).
   notice?(from: string): Promise<string | undefined>

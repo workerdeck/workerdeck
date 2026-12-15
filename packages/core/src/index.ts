@@ -65,7 +65,6 @@ export type {
   PeerPeek,
   PersonAttribution,
   PeerResetResult,
-  PeerSendOptions,
   PeerSendResult,
   PeerSessionSummary,
   PeerToolName,

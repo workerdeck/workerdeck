@@ -1548,7 +1548,7 @@ has the shape; these are the ways to get it wrong.
 
 - **The transcript carries the bare text and `origin`; only the model input carries the
   envelope.** `sendMessage(text, attachments, { origin })` emits `user_message` with `origin:
-  { kind: 'peer', sessionId, name, engine, hops }` and the text as sent, and feeds the model
+  { kind: 'peer', sessionId, name?, engine?, hostId? }` and the text as sent, and feeds the model
   `peerMessageEnvelope(text, origin)`: a `<peer-message from-session=...>` block plus the framing
   that says it is not the user and cannot approve anything. A client never strips anything, and
   the badge rule is untouched: `transcriptProse` still scores a `user_message` zero.
@@ -1630,7 +1630,7 @@ has the shape; these are the ways to get it wrong.
   stamped as the transient `peerSupervisor`, and stripped from any request: no tool, card or
   `agent_update` can grant it. Reach is re-read at cut time and before the interrupt's reason
   lands. A supervisor's reset keeps the keep-for-human refusals: deny the pending approvals first.
-  `peers_interrupt` checks the reason can be delivered (hops, rate limit, a cut, a bypass job)
+  `peers_interrupt` checks the reason can be delivered (rate limit, a cut, a bypass job)
   before it stops anything, then runs `EngineRunner.interruptDenying`: every pending approval is
   denied with `interrupt: true` (the Claude SDK stops, codex answers `cancel`, agy `cancelled`,
   gateway shell-write cards included) as one batch that holds each engine's own interrupt
@@ -1650,16 +1650,12 @@ has the shape; these are the ways to get it wrong.
 - **The lead's prompt is a peer message, never the cut's first prompt.** A cut's `pendingPrompt`
   is sent as a plain `user_message`, which the member would read as its human. So the cut carries
   no prompt, and `done` hands the prompt over through `deliver` with the lead's `origin` once the
-  cut ran, re-reading both sides (the cut built a new runner). The hop bound is checked when the
-  reset is scheduled, and the hand-over skips the per-minute limit, so it
+  cut ran, re-reading both sides (the cut built a new runner). The hand-over skips the per-minute limit, so it
   rarely refuses after the cut; when it does, or a crash falls between the commit and the
   hand-over, the prompt is lost to `diagnose('peer-reset')` and the member sits idle.
-- **The loop guard is a hop chain reset by a human.** Each delivery carries `hops` (every session
-  the exchange has passed through); the service remembers the last chain each session *received*
-  and extends it when that session sends. A `user_message` with no `origin` clears it. Past
-  `maxHops` (12) a send is refused with a reason that tells the model to ask its user. Beside it:
-  `perMinute` (10) per sender-target pair, `maxMessageChars` (16k) with "write a file, send the
-  path" as the refusal.
+- **Peer sends are rate-limited per sender-target pair.** `perMinute` defaults to 10. An exchange
+  can continue across any number of turns. Above `maxMessageChars` (16k by default), the gateway
+  asks the sender to write a file and send the path instead.
 
 ## Conversation cut (`ConversationCuts`, `POST /sessions/:id/conversations`)
 
@@ -2100,8 +2096,8 @@ Paired gateways (MESH.md 5.3/5.4): `gateway.json` holds the identity, `mesh.json
 - **Every inbound frame is re-checked on the target gateway** from its own records
   (`meshTargetReaches`: its edges are authoritative, the sender's exposure and lead are attested),
   and once more on the woken runner inside `deliver`, including the current link generation.
-  The sender refreshes its own exposure and team after the remote directory lookup. Peer guards apply unchanged; the rate key and
-  the hop chain use the qualified sender id `gatewayId:sessionId`.
+  The sender refreshes its own exposure and team after the remote directory lookup. The rate
+  limit uses the qualified sender id `gatewayId:sessionId`.
 - **`list` answers for the asking gateway, not per session**; the asker filters per sender with
   `meshReaches` (teammates always, otherwise both exposed, `full` both for send). It is fanned out
   with a 1.5 s timeout and a 3 s cache, falling back to the last answer. All members of a spanning

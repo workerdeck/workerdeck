@@ -82,8 +82,7 @@ export function createMeshLocal(deps: MeshLocalDeps): MeshLocal {
         if (!sender || typeof params.target !== 'string' || typeof params.text !== 'string') {
           throw new Error('send names a target, a sender and the text')
         }
-        const hops = Array.isArray(params.hops) ? params.hops.filter((hop): hop is string => typeof hop === 'string').slice(0, 64) : []
-        return await peersOrThrow().meshSend(asker, params.target, sender, params.text, hops, valid)
+        return await peersOrThrow().meshSend(asker, params.target, sender, params.text, valid)
       }
       case 'reset': {
         const by = readMeshSender(params.by)

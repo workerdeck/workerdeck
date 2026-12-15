@@ -273,7 +273,6 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
         profileModels.watch(runner),
         spendLedger.watch(runner),
         shells?.watch(runner),
-        peers?.watch(runner),
         factory.watchAuthSource(runner),
         engineSleep.watch(runner),
         contextResets?.watch(runner),

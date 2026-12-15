@@ -8,11 +8,10 @@ import type { LateBoundRefs } from '../src/options.ts'
 import { PeerRunner } from './peer-runner.ts'
 import { eventually } from './helpers.ts'
 
-function rig(options?: { perMinute?: number; maxHops?: number; maxMessageChars?: number }) {
+function rig(options?: { perMinute?: number; maxMessageChars?: number }) {
   const registry = new SessionRegistry()
   const refs: LateBoundRefs = { registry }
   const service = createPeerService({ refs, projects: new ProjectInfoService(), options })
-  registry.observe((runner) => service.watch(runner))
   const add = (runner: PeerRunner) => {
     registry.register(runner)
     return runner
@@ -75,9 +74,7 @@ describe('peer service: send', () => {
     add(new PeerRunner('a', { title: 'Auth fix' }))
     const b = add(new PeerRunner('b'))
     expect(await service.send('a', 'b', 'hello')).toEqual({ delivered: true, sessionId: 'b', queued: false })
-    expect(b.sent).toEqual([
-      { text: 'hello', options: { origin: { kind: 'peer', sessionId: 'a', name: 'Auth fix', engine: 'claude', hops: ['a'] } } },
-    ])
+    expect(b.sent).toEqual([{ text: 'hello', options: { origin: { kind: 'peer', sessionId: 'a', name: 'Auth fix', engine: 'claude' } } }])
     b.status = 'running'
     expect(await service.send('a', 'b', 'more')).toMatchObject({ delivered: true, queued: true })
   })
@@ -130,21 +127,15 @@ describe('peer service: send', () => {
     expect((await service.send('a', 'c', '4')).delivered).toBe(true)
   })
 
-  it('bounds an agent-to-agent exchange by hops, and a human turn resets the chain', async () => {
-    const { service, add } = rig({ maxHops: 3, perMinute: 100 })
-    const a = add(new PeerRunner('a'))
-    const b = add(new PeerRunner('b'))
-    expect((await service.send('a', 'b', '1')).delivered).toBe(true)
-    expect(b.sent.at(-1)!.options!.origin!.hops).toEqual(['a'])
-    expect((await service.send('b', 'a', '2')).delivered).toBe(true)
-    expect(a.sent.at(-1)!.options!.origin!.hops).toEqual(['a', 'b'])
-    expect((await service.send('a', 'b', '3')).delivered).toBe(true)
-    expect(b.sent.at(-1)!.options!.origin!.hops).toEqual(['a', 'b', 'a'])
-    expect(await service.send('b', 'a', '4')).toMatchObject({ delivered: false, reason: expect.stringContaining('without a person') })
-
-    b.emit({ type: 'user_message', message: { role: 'user', content: 'carry on' }, parentToolUseId: null })
-    expect((await service.send('b', 'a', '5')).delivered).toBe(true)
-    expect(a.sent.at(-1)!.options!.origin!.hops).toEqual(['b'])
+  it('lets peers keep replying until one sender reaches the per-pair rate limit', async () => {
+    const { service, add } = rig()
+    add(new PeerRunner('a'))
+    add(new PeerRunner('b'))
+    for (let i = 0; i < 10; i++) {
+      expect((await service.send('a', 'b', 'question')).delivered).toBe(true)
+      expect((await service.send('b', 'a', 'reply')).delivered).toBe(true)
+    }
+    expect(await service.send('a', 'b', 'again')).toMatchObject({ delivered: false, reason: expect.stringContaining('rate limit') })
   })
 
   it('wakes a dormant target through parking when one is wired', async () => {
@@ -164,9 +155,7 @@ describe('peer service: send', () => {
     expect((await service.list('a')).map((row) => row.id)).toEqual(['d'])
     expect(await service.peek('a', 'd')).toMatchObject({ id: 'd', live: false, recent: [] })
     expect(await service.send('a', 'd', 'wake up')).toEqual({ delivered: true, sessionId: 'd', queued: false })
-    expect(dormant.sent).toEqual([
-      { text: 'wake up', options: { origin: { kind: 'peer', sessionId: 'a', engine: 'claude', hops: ['a'] } } },
-    ])
+    expect(dormant.sent).toEqual([{ text: 'wake up', options: { origin: { kind: 'peer', sessionId: 'a', engine: 'claude' } } }])
   })
 })
 
@@ -317,14 +306,12 @@ describe('peer service: teams', () => {
     expect(rows.find((row) => row.id === 'plain')).not.toHaveProperty('role')
     expect(rows.find((row) => row.id === 'plain')).not.toHaveProperty('agent')
   })
-
 })
 
 describe('peer service: a job running in bypass', () => {
   it("takes no peer message under disableBypassPermissions 'sessions'", async () => {
     const registry = new SessionRegistry()
     const service = createPeerService({ refs: { registry }, projects: new ProjectInfoService(), disableBypassPermissions: 'sessions' })
-    registry.observe((runner) => service.watch(runner))
     registry.register(new PeerRunner('a'))
     const job = new PeerRunner('j')
     const info = job.info.bind(job)
@@ -359,7 +346,9 @@ describe('peer service: reset', () => {
       liveShell: (id) => opts.shells?.includes(id) === true,
       onError: (error) => void errors.push(String(error)),
       ...(opts.perMinute ? { options: { perMinute: opts.perMinute } } : {}),
-      ...(opts.resets === false ? {} : { resets: { requestMember: (sessionId, request) => void requests.push({ sessionId, ...request }) } }),
+      ...(opts.resets === false
+        ? {}
+        : { resets: { requestMember: (sessionId, request) => void requests.push({ sessionId, ...request }) } }),
     })
     const runners = Object.fromEntries([...Object.keys(refs), 'plain'].map((id) => [id, new PeerRunner(id)]))
     for (const runner of Object.values(runners)) {
@@ -368,14 +357,17 @@ describe('peer service: reset', () => {
     return { service, requests, runners, registry, errors }
   }
 
-  it('schedules a lead\'s reset of its own member, and hands the prompt over as a peer message once the cut ran', async () => {
+  it("schedules a lead's reset of its own member, and hands the prompt over as a peer message once the cut ran", async () => {
     const { service, requests, runners } = resetRig()
     expect(await service.reset('lead', 'm1', { prompt: 'start on @NEXT.md' })).toEqual({ scheduled: true, sessionId: 'm1', name: 'Pip' })
     expect(requests).toMatchObject([{ sessionId: 'm1', reason: 'reset by its lead Atlas' }])
     expect(runners.m1!.sent).toEqual([])
     requests[0]!.done!()
     await eventually(() => expect(runners.m1!.sent).toHaveLength(1))
-    expect(runners.m1!.sent[0]).toMatchObject({ text: 'start on @NEXT.md', options: { origin: { kind: 'peer', sessionId: 'lead', name: 'Atlas' } } })
+    expect(runners.m1!.sent[0]).toMatchObject({
+      text: 'start on @NEXT.md',
+      options: { origin: { kind: 'peer', sessionId: 'lead', name: 'Atlas' } },
+    })
   })
 
   it('refuses anyone but its own lead, and itself', async () => {
@@ -482,7 +474,7 @@ describe('peer service: supervisors', () => {
   }
 
   function supervisorRig(
-    opts: { supervisors?: Record<string, string[]>; refs?: Record<string, AgentRef>; maxHops?: number; dropped?: string[] } = {
+    opts: { supervisors?: Record<string, string[]>; refs?: Record<string, AgentRef>; perMinute?: number; dropped?: string[] } = {
       supervisors: { S: ['A'] },
     },
   ) {
@@ -498,9 +490,8 @@ describe('peer service: supervisors', () => {
       supervisors: opts.supervisors,
       agent: (id) => (agentIds.has(id) && !opts.dropped?.includes(id) ? { id } : undefined),
       log: (line) => void logs.push(line),
-      ...(opts.maxHops ? { options: { maxHops: opts.maxHops, perMinute: 100 } } : {}),
+      options: { perMinute: opts.perMinute },
     })
-    registry.observe((runner) => service.watch(runner))
     const runners = Object.fromEntries([...Object.keys(refs), 'plain'].map((id) => [id, new SupervisedRunner(id)]))
     for (const runner of Object.values(runners)) {
       registry.register(runner)
@@ -590,7 +581,7 @@ describe('peer service: supervisors', () => {
     expect(runners.m1!.sent).toEqual([
       {
         text: 'stop pushing to master',
-        options: { origin: { kind: 'peer', sessionId: 'sup', name: 'Sentry', engine: 'claude', hops: ['sup'] } },
+        options: { origin: { kind: 'peer', sessionId: 'sup', name: 'Sentry', engine: 'claude' } },
       },
     ])
     expect(logs).toEqual(['supervisor Sentry (sup) interrupted m1, denying 1 pending approval(s)'])
@@ -603,15 +594,15 @@ describe('peer service: supervisors', () => {
   })
 
   it('refuses an interrupt whose reason could not be delivered before stopping anything', async () => {
-    const { service, runners } = supervisorRig({ supervisors: { S: ['A'] }, maxHops: 1 })
-    await service.send('lead', 'sup', 'one')
+    const { service, runners } = supervisorRig({ supervisors: { S: ['A'] }, perMinute: 1 })
+    expect((await service.send('sup', 'm1', 'one')).delivered).toBe(true)
     runners.m1!.status = 'running'
     expect(await service.interrupt('sup', 'm1', 'stop')).toMatchObject({
       interrupted: false,
-      reason: expect.stringContaining('without a person'),
+      reason: expect.stringContaining('rate limit'),
     })
     expect(runners.m1!.interrupts).toBe(0)
-    expect(runners.m1!.sent).toEqual([])
+    expect(runners.m1!.sent.map((message) => message.text)).toEqual(['one'])
   })
 
   it('denies one pending approval or all of them, and only ever denies', async () => {

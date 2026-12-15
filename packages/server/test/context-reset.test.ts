@@ -374,7 +374,7 @@ describe('context_reset through the gateway', () => {
     const reset = () => gatewayTools(first!).context_reset!.handler(REQUEST, {})
     expect((await reset()).content[0]!.text).toBe(CONTEXT_RESET_SCHEDULED)
     const runner = fx.server().registry.get(id)!
-    runner.sendMessage('from a peer', undefined, { origin: { kind: 'peer', sessionId: 'p', name: 'P', engine: 'claude', hops: [] } })
+    runner.sendMessage('from a peer', undefined, { origin: { kind: 'peer', sessionId: 'p', name: 'P', engine: 'claude' } })
     await eventually(() => expect(first!.captured.inputs).toHaveLength(2))
     first!.emit(RESULT)
     await until(() => runner.info().status === 'idle', 'the turn to end')
@@ -444,7 +444,7 @@ describe('context_reset through the gateway', () => {
     first.emit(INIT)
     first.emit(REPLY)
     const runner = fx.server().registry.get(id)!
-    runner.sendMessage('from a peer', undefined, { origin: { kind: 'peer', sessionId: 'p', name: 'P', engine: 'claude', hops: [] } })
+    runner.sendMessage('from a peer', undefined, { origin: { kind: 'peer', sessionId: 'p', name: 'P', engine: 'claude' } })
     await eventually(() => expect(first.captured.inputs).toHaveLength(2))
     first.emit(RESULT)
     await eventually(() => expect(runner.info().status).toBe('idle'))
