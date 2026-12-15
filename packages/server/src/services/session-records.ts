@@ -52,8 +52,7 @@ export type ConversationPeople = { n: number; first: MessageAuthor; multi?: true
 
 export type StartFailure = { n: number; error: string }
 
-// Conversation `n` has run no turn a person or peer started. `kickoff`: a reset's own prompt has yet to start its turn,
-// which leaves the conversation fresh.
+// `kickoff`: a reset's own prompt has yet to start the turn that leaves n fresh.
 export type FreshConversation = { n: number; kickoff?: true }
 
 // A named create's identity, kept with its first-start intent: the first conversation never starts without its index row.
@@ -189,35 +188,20 @@ export class SessionRecords {
   // `merge` is synchronous on purpose: a transaction must never await parking, a runner, or another queued op.
   // `undefined` leaves the record as it is, `null` removes it.
   transact(id: string, merge: SessionRecordMerge): Promise<SessionRecord | null> {
-    return this.#serial(id, async () => {
-      const current = this.#known(id, await this.#store.get(id))
-      const next = merge(current)
-      if (next === undefined) {
-        return current
-      }
-      if (next === null) {
-        if (current) {
-          await this.#store.delete(id)
-        }
-        this.#conversations.delete(id)
-        this.#fresh.delete(id)
-        return null
-      }
-      await this.#store.save(next)
-      this.#conversations.set(id, next.conversation)
-      this.#noteFresh(id, next)
-      return next
-    })
+    return this.#serial(id, () => this.#apply(id, merge))
   }
 
-  // A transaction whose result must be on disk before the caller acts on it: read back and compared.
-  async transactDurable(id: string, merge: (current: SessionRecord | null) => SessionRecord): Promise<SessionRecord> {
-    const next = (await this.transact(id, merge))!
-    const back = await this.#serial(id, () => this.#store.get(id))
-    if (!back || durableView(back) !== durableView(next)) {
-      throw new Error(`session record '${id}' did not read back as written`)
-    }
-    return next
+  // A transaction whose result must be on disk before the caller acts on it: read back and compared in the same turn of
+  // the queue, so no write queued behind it can land in between.
+  transactDurable(id: string, merge: (current: SessionRecord | null) => SessionRecord): Promise<SessionRecord> {
+    return this.#serial(id, async () => {
+      const next = (await this.#apply(id, merge))!
+      const back = await this.#store.get(id)
+      if (!back || durableView(back) !== durableView(next)) {
+        throw new Error(`session record '${id}' did not read back as written`)
+      }
+      return next
+    })
   }
 
   open(id: string, opening: SessionOpening): Promise<SessionRecord> {
@@ -311,6 +295,26 @@ export class SessionRecords {
 
   async flush(): Promise<void> {
     await Promise.all(this.#ops.values())
+  }
+
+  async #apply(id: string, merge: SessionRecordMerge): Promise<SessionRecord | null> {
+    const current = this.#known(id, await this.#store.get(id))
+    const next = merge(current)
+    if (next === undefined) {
+      return current
+    }
+    if (next === null) {
+      if (current) {
+        await this.#store.delete(id)
+      }
+      this.#conversations.delete(id)
+      this.#fresh.delete(id)
+      return null
+    }
+    await this.#store.save(next)
+    this.#conversations.set(id, next.conversation)
+    this.#noteFresh(id, next)
+    return next
   }
 
   #known(id: string, record: SessionRecord | null): SessionRecord | null {
