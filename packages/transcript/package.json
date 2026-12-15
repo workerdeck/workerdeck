@@ -1,6 +1,6 @@
 {
   "name": "@workerdeck/transcript",
-  "version": "5.1.0",
+  "version": "5.2.0",
   "type": "module",
   "description": "A stateless render model for agent session transcripts, plus adapters from the AI SDK UIMessage and Claude Code session files. Dependency-free, browser-safe.",
   "license": "MIT",
