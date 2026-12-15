@@ -409,7 +409,7 @@ fn a_row_carries_its_conversation_and_every_live_session_offers_a_cut() {
 }
 
 #[test]
-fn a_drag_reorders_a_member_inside_its_team_and_joins_another() {
+fn a_member_takes_a_place_in_its_team_and_an_agent_of_no_team_takes_one_in_another() {
     let list = SessionList::new(Some(r#"{"groupBy":"none"}"#.into()), None);
     let agent = |id: &str, lead: &str| format!(r#","agent":{{"id":"{id}","name":"{id}"{lead}}}"#);
     let member = |id: &str, order: u32| agent(id, &format!(r#","lead":"L","order":{order}"#));
@@ -421,41 +421,49 @@ fn a_drag_reorders_a_member_inside_its_team_and_joins_another() {
         idle("solo", &agent("S", "")),
     ];
     list.set_host("h1".into(), "mac".into(), true, body(&sessions)).unwrap();
-    let frame = |key: &str, top: f64| DragFrame { key: format!("h1:{key}"), top, height: 36.0 };
+    list.toggle_team("h1".into(), "lead".into());
+    let frame = |key: &str, top: f64| DragFrame { key: format!("h1:{key}"), top, height: 40.0 };
 
     let drawn = || list.groups(0.0).into_iter().flat_map(|g| g.rows).map(|r| r.session_id).collect::<Vec<_>>();
     let before = drawn();
     list.begin_drag("h1:a".into());
-    assert_eq!(drawn(), before, "a lifted card folds and unfolds nothing");
+    assert_eq!(drawn(), before, "a lifted card changes no row of the core's");
     let frames = vec![frame("lead", 0.0), frame("a", 40.0), frame("b", 80.0), frame("c", 120.0), frame("solo", 160.0)];
-    let target = list.drag_move(frames.clone(), 150.0).unwrap();
+    let rest = list.drag_move(frames.clone(), 40.0).unwrap();
+    assert_eq!((rest.before.as_deref(), rest.gap), (Some("h1:b"), false), "where it rests it shows no gap");
+    let target = list.drag_move(frames.clone(), 110.0).unwrap();
     assert_eq!((target.lane.as_str(), target.before.as_deref()), ("team:h1:lead", None));
+    assert_eq!((target.gap, target.gap_before.as_deref(), target.gap_member), (true, Some("h1:solo"), true));
+    let shown = vec![frame("lead", 0.0), frame("b", 40.0), frame("c", 80.0), frame("a", 120.0), frame("solo", 160.0)];
+    assert_eq!(list.drag_move(shown, 110.0).unwrap(), target, "the gap showing there changes no answer");
     let ListDrop::Team { lead_agent_id, order, siblings, .. } = list.end_drag(true) else { panic!("no team move") };
     assert_eq!((lead_agent_id.as_str(), order), ("L", 2.0));
     assert_eq!(siblings.iter().map(|s| (s.agent_id.as_str(), s.order)).collect::<Vec<_>>(), [("B", 0.0), ("C", 1.0)]);
 
     list.begin_drag("h1:solo".into());
-    let target = list.drag_move(frames, 18.0).unwrap();
-    assert_eq!(target.join.as_deref(), Some("h1:lead"));
+    let target = list.drag_move(frames, 50.0).unwrap();
+    assert_eq!((target.join.as_deref(), target.before.as_deref()), (Some("h1:lead"), Some("h1:a")));
+    assert_eq!((target.gap_before.as_deref(), target.gap_member), (Some("h1:a"), true));
     let ListDrop::Team { order, siblings, .. } = list.end_drag(true) else { panic!("no join") };
-    assert_eq!((order, siblings.len()), (3.0, 0));
+    assert_eq!((order, siblings.len()), (0.0, 3), "a join lands at the place its gap showed");
 }
 
 #[test]
-fn a_solo_agent_dropped_on_another_joins_it_and_a_plain_session_never_does() {
+fn an_agent_of_no_team_joins_the_agent_it_is_dropped_under_and_a_plain_session_is_refused() {
     let list = SessionList::new(Some(r#"{"groupBy":"none"}"#.into()), None);
     let sessions =
         [idle("solo", r#","agent":{"id":"S","name":"S"}"#), idle("other", r#","agent":{"id":"O","name":"O"}"#), idle("plain", "")];
     list.set_host("h1".into(), "mac".into(), true, body(&sessions)).unwrap();
-    let frame = |key: &str, top: f64| DragFrame { key: format!("h1:{key}"), top, height: 36.0 };
+    let frame = |key: &str, top: f64| DragFrame { key: format!("h1:{key}"), top, height: 40.0 };
     let frames = || vec![frame("solo", 0.0), frame("other", 40.0), frame("plain", 80.0)];
     list.begin_drag("h1:plain".into());
-    assert_eq!(list.drag_move(frames(), 18.0).unwrap().join, None);
+    assert_eq!(list.drag_move(frames(), 50.0).unwrap().refusal.as_deref(), Some("Only an agent can join a team"));
     list.end_drag(false);
     list.begin_drag("h1:other".into());
-    assert_eq!(list.drag_move(frames(), 58.0).unwrap().join, None);
-    let target = list.drag_move(frames(), 18.0).unwrap();
-    assert_eq!(target.join.as_deref(), Some("h1:solo"));
+    let rest = list.drag_move(frames(), 40.0).unwrap();
+    assert_eq!((rest.join, rest.gap), (None, false));
+    let target = list.drag_move(frames(), 30.0).unwrap();
+    assert_eq!((target.join.as_deref(), target.gap_before.as_deref(), target.gap_member), (Some("h1:solo"), Some("h1:plain"), true));
     assert!(matches!(list.end_drag(true), ListDrop::Team { order: 0.0, .. }));
 }
 
@@ -467,8 +475,8 @@ fn a_top_level_card_never_reorders() {
     assert_eq!(groups.iter().map(|g| g.label.clone().unwrap_or_default()).collect::<Vec<_>>(), ["App"]);
     assert!(!list.config_json().contains("customGroups"));
     list.begin_drag("h1:b".into());
-    let frames = vec![DragFrame { key: "h1:a".into(), top: 0.0, height: 36.0 }, DragFrame { key: "h1:b".into(), top: 40.0, height: 36.0 }];
-    list.drag_move(frames, 2.0).unwrap();
+    let frames = vec![DragFrame { key: "h1:a".into(), top: 0.0, height: 40.0 }, DragFrame { key: "h1:b".into(), top: 40.0, height: 40.0 }];
+    assert!(!list.drag_move(frames, 2.0).unwrap().gap);
     assert!(matches!(list.end_drag(true), ListDrop::Nothing));
 }
 
@@ -514,7 +522,7 @@ fn remote_cards_are_display_only_and_drop_when_the_report_clears() {
 }
 
 #[test]
-fn a_place_among_the_members_drawn_first_is_never_offered_to_one_that_is_not_and_the_drop_saves_what_the_line_showed() {
+fn a_place_among_the_members_drawn_first_is_never_offered_to_one_that_is_not_and_the_drop_saves_what_the_gap_showed() {
     let list = SessionList::new(Some(r#"{"groupBy":"none"}"#.into()), None);
     let agent = |id: &str, extra: &str| format!(r#","agent":{{"id":"{id}","name":"{id}"{extra}}}"#);
     let member = |id: &str, order: u32| agent(id, &format!(r#","lead":"L","order":{order}"#));
@@ -539,7 +547,8 @@ fn a_place_among_the_members_drawn_first_is_never_offered_to_one_that_is_not_and
 
     list.begin_drag("h1:c".into());
     let top = list.drag_move(frames(), 45.0).unwrap();
-    assert_eq!(top.before.as_deref(), Some("h1:a"), "over the first of the waiting members, the line is the first place C can show");
+    assert_eq!(top.before.as_deref(), Some("h1:a"), "above the waiting members, the gap is the first place C can show");
+    assert_eq!(top.gap_before.as_deref(), Some("h1:a"));
     assert_eq!(moved(list.end_drag(true)), (0.0, vec![("A".into(), 1.0), ("B".into(), 2.0)]), "C is stored first, so it draws above A");
 
     list.begin_drag("h1:b".into());
@@ -548,45 +557,38 @@ fn a_place_among_the_members_drawn_first_is_never_offered_to_one_that_is_not_and
     assert_eq!(moved(list.end_drag(true)), (3.0, vec![("C".into(), 1.0), ("D".into(), 2.0)]), "B is stored after D, the last of its kind");
 
     list.begin_drag("h1:b".into());
-    let low = list.drag_move(frames(), 190.0).unwrap();
-    assert_eq!(low.before.as_deref(), Some("h1:a"), "the team's end is not a place B can show: the line stays under D");
+    let low = list.drag_move(frames(), 150.0).unwrap();
+    assert_eq!(low.before.as_deref(), Some("h1:a"), "the team's end is not a place B can show: the gap stays under D");
+    assert!(list.drag_move(frames(), 170.0).unwrap().leave, "under the team's last member it is out");
+    list.end_drag(false);
 
     list.begin_drag("h1:d".into());
-    let own = list.drag_move(frames(), 190.0).unwrap();
-    assert_eq!(own.before.as_deref(), Some("h1:a"));
+    let own = list.drag_move(frames(), 150.0).unwrap();
+    assert_eq!((own.before.as_deref(), own.gap), (Some("h1:a"), false));
     assert!(matches!(list.end_drag(true), ListDrop::Nothing), "D already draws last of its kind: nothing to save");
 }
 
 #[test]
-fn a_drop_read_with_none_of_the_team_measured_moves_nothing() {
+fn under_its_lead_with_no_other_member_measured_a_member_stays() {
     let (list, frame) = team_of_three();
-    list.toggle_team("h1".into(), "lead".into());
     list.begin_drag("h1:a".into());
-    let first = list.drag_move(vec![frame("lead", 0.0), frame("a", 40.0), frame("b", 80.0), frame("other", 140.0)], 60.0).unwrap();
-    assert_eq!(first.before.as_deref(), Some("h1:b"), "its own place, above B");
-    let away = vec![frame("solo", 400.0), frame("plain", 480.0)];
-    let gap = list.drag_settle(away.clone(), 460.0).unwrap();
-    assert_eq!((gap.lane.as_str(), gap.before.as_deref(), gap.join, gap.leave), ("team:h1:lead", Some("h1:b"), None, false));
-    assert!(matches!(list.end_drag(true), ListDrop::Nothing), "a gap among unrelated rows keeps A where it was");
-
-    list.begin_drag("h1:a".into());
-    list.drag_move(vec![frame("lead", 0.0), frame("a", 40.0), frame("b", 80.0)], 60.0).unwrap();
-    let lead_only = list.drag_settle(vec![frame("lead", 0.0), frame("solo", 400.0)], 35.0).unwrap();
-    assert_eq!(lead_only.before.as_deref(), Some("h1:b"), "under its lead with no member measured, A stays");
+    let stays = list.drag_move(vec![frame("lead", 0.0), frame("solo", 400.0)], 35.0).unwrap();
+    assert_eq!((stays.before.as_deref(), stays.gap, stays.leave), (Some("h1:b"), false, false));
     assert!(matches!(list.end_drag(true), ListDrop::Nothing));
 }
 
 #[test]
 fn a_team_whose_lead_is_not_measured_still_places_its_member_among_the_members_that_are() {
     let (list, frame) = team_of_three();
-    list.toggle_team("h1".into(), "lead".into());
     let window = || vec![frame("a", 40.0), frame("b", 80.0), frame("other", 140.0)];
     list.begin_drag("h1:a".into());
-    let under = list.drag_move(window(), 110.0).unwrap();
+    let under = list.drag_move(window(), 70.0).unwrap();
     assert_eq!((under.lane.as_str(), under.before.as_deref(), under.leave, under.refusal), ("team:h1:lead", None, false, None));
+    assert_eq!((under.gap_before.as_deref(), under.gap_member), (Some("h1:other"), true));
     assert!(matches!(list.end_drag(true), ListDrop::Team { order: 1.0, .. }));
     list.begin_drag("h1:a".into());
-    assert!(list.drag_move(window(), 130.0).unwrap().leave, "the gap under the last measured member leaves the team");
+    let out = list.drag_move(window(), 90.0).unwrap();
+    assert_eq!((out.leave, out.gap_before.as_deref(), out.gap_member), (true, Some("h1:other"), false));
     list.end_drag(false);
 }
 
@@ -603,28 +605,30 @@ fn team_of_three() -> (std::sync::Arc<SessionList>, impl Fn(&str, f64) -> DragFr
         idle("plain", ""),
     ];
     list.set_host("h1".into(), "mac".into(), true, body(&sessions)).unwrap();
+    list.toggle_team("h1".into(), "lead".into());
     (list, |key: &str, top: f64| DragFrame { key: format!("h1:{key}"), top, height: 40.0 })
 }
 
 #[test]
-fn a_member_dropped_on_another_lead_transfers_and_no_card_takes_a_join_as_a_leave() {
+fn a_member_dropped_under_another_lead_transfers_and_a_refused_stop_is_never_a_leave() {
     let (list, frame) = team_of_three();
     let frames = || vec![frame("lead", 0.0), frame("a", 40.0), frame("b", 80.0), frame("other", 120.0), frame("solo", 160.0), frame("plain", 200.0)];
     list.begin_drag("h1:a".into());
-    let onto = list.drag_move(frames(), 140.0).unwrap();
+    let onto = list.drag_move(frames(), 110.0).unwrap();
     assert_eq!((onto.join.as_deref(), onto.leave, onto.refusal), (Some("h1:other"), false, None));
     let ListDrop::Team { lead_agent_id, order, siblings, .. } = list.end_drag(true) else { panic!("no transfer") };
     assert_eq!((lead_agent_id.as_str(), order), ("O", 1.0));
     assert!(siblings.is_empty());
 
     list.begin_drag("h1:a".into());
-    let plain = list.drag_move(frames(), 220.0).unwrap();
-    assert_eq!((plain.join, plain.refusal.as_deref()), (None, Some("Only an agent can lead a team")));
+    let plain = list.drag_move(frames(), 190.0).unwrap();
+    assert_eq!((plain.join, plain.leave, plain.gap, plain.refusal.as_deref()), (None, false, false, Some("Only an agent can lead a team")));
     assert!(matches!(list.end_drag(true), ListDrop::Nothing), "a refused drop asks for nothing, never a leave");
 
     list.begin_drag("h1:a".into());
-    assert_eq!(list.drag_move(frames(), 180.0).unwrap().join.as_deref(), Some("h1:solo"));
-    assert!(list.drag_move(frames(), 162.0).unwrap().leave, "the edge of a card outside the team still leaves it");
+    assert_eq!(list.drag_move(frames(), 150.0).unwrap().join.as_deref(), Some("h1:solo"));
+    let out = list.drag_move(frames(), 125.0).unwrap();
+    assert_eq!((out.leave, out.gap_before.as_deref(), out.gap_member), (true, Some("h1:solo"), false), "below another agent's line it is out of every team");
     assert!(matches!(list.end_drag(true), ListDrop::Leave));
 }
 
@@ -633,7 +637,7 @@ fn a_drop_is_judged_again_when_it_lands() {
     let (list, frame) = team_of_three();
     let frames = vec![frame("lead", 0.0), frame("a", 40.0), frame("b", 80.0), frame("other", 120.0), frame("solo", 160.0)];
     list.begin_drag("h1:a".into());
-    assert_eq!(list.drag_move(frames.clone(), 180.0).unwrap().join.as_deref(), Some("h1:solo"));
+    assert_eq!(list.drag_move(frames.clone(), 150.0).unwrap().join.as_deref(), Some("h1:solo"));
     let joined = idle("solo", r#","agent":{"id":"S","name":"S","lead":"O","order":1}"#);
     let agent = |id: &str, extra: &str| format!(r#","agent":{{"id":"{id}","name":"{id}"{extra}}}"#);
     let now = [
@@ -646,8 +650,8 @@ fn a_drop_is_judged_again_when_it_lands() {
     assert!(matches!(list.end_drag(true), ListDrop::Nothing), "the agent it aimed at joined a team meanwhile");
 
     list.begin_drag("h1:a".into());
-    assert_eq!(list.drag_move(frames.clone(), 140.0).unwrap().join.as_deref(), Some("h1:other"));
-    assert_eq!(list.drag_move(Vec::new(), 140.0), None);
+    assert_eq!(list.drag_move(frames.clone(), 110.0).unwrap().join.as_deref(), Some("h1:other"));
+    assert_eq!(list.drag_move(Vec::new(), 110.0), None);
     assert!(matches!(list.end_drag(true), ListDrop::Nothing), "a reading with no frames leaves no target behind");
 }
 
@@ -684,9 +688,9 @@ fn a_gateway_the_app_cannot_write_to_is_refused_and_remote_siblings_count_withou
         frame("mac:far:fl", 160.0),
         frame("win:wl", 200.0),
     ];
-    assert_eq!(list.drag_move(frames.clone(), 180.0).unwrap().refusal.as_deref(), Some("A team on Linux cannot be joined from this app yet"));
-    assert_eq!(list.drag_move(frames.clone(), 220.0).unwrap().refusal.as_deref(), Some("A team on Win cannot be joined from this app yet"));
-    let end = list.drag_move(frames, 150.0).unwrap();
+    assert_eq!(list.drag_move(frames.clone(), 150.0).unwrap().refusal.as_deref(), Some("A team on Linux cannot be joined from this app yet"));
+    assert_eq!(list.drag_move(frames.clone(), 190.0).unwrap().refusal.as_deref(), Some("A team on Win cannot be joined from this app yet"));
+    let end = list.drag_move(frames, 110.0).unwrap();
     assert_eq!((end.lane.as_str(), end.before), ("team:mac:lead", None));
     let ListDrop::Team { lead_agent_id, order, siblings, .. } = list.end_drag(true) else { panic!("no reorder") };
     assert_eq!((lead_agent_id.as_str(), order), ("L", 2.0));
@@ -702,36 +706,35 @@ fn a_gateway_the_app_cannot_write_to_is_refused_and_remote_siblings_count_withou
     let team: Vec<_> = drawn.iter().skip_while(|k| *k != "mac:far:fl").take(3).cloned().collect();
     assert_eq!(team, ["mac:far:fl", "mac:away", "mac:far:x"], "{drawn:?}");
     let frames = vec![frame("mac:far:fl", 0.0), frame("mac:away", 40.0), frame("mac:far:x", 80.0)];
-    let end = list.drag_move(frames, 110.0).unwrap();
+    let end = list.drag_move(frames, 70.0).unwrap();
     assert_eq!((end.lane.as_str(), end.before), ("team:mac:far:fl", None));
     let ListDrop::Team { lead_agent_id, order, siblings, .. } = list.end_drag(true) else { panic!("no reorder under a remote lead") };
     assert_eq!((lead_agent_id.as_str(), order, siblings.len()), ("far:FL", 1.0, 0));
 }
 
 #[test]
-fn a_drop_over_no_card_keeps_nothing_an_earlier_move_aimed_at() {
+fn a_reading_without_a_card_the_list_knows_is_no_target_and_the_place_it_rests_in_is_no_move() {
     let (list, frame) = team_of_three();
     let whole = || vec![frame("lead", 0.0), frame("a", 40.0), frame("b", 80.0), frame("other", 120.0), frame("solo", 200.0), frame("plain", 240.0)];
     list.begin_drag("h1:solo".into());
-    assert_eq!(list.drag_move(whole(), 140.0).unwrap().join.as_deref(), Some("h1:other"));
-    assert_eq!(list.drag_move(whole(), 180.0).unwrap().join.as_deref(), Some("h1:other"), "a move over a gap keeps the last answer");
-    let gap = list.drag_settle(whole(), 180.0).unwrap();
-    assert_eq!((gap.join, gap.leave, gap.refusal), (None, false, None));
-    assert!(matches!(list.end_drag(true), ListDrop::Nothing), "the drop reads the gap afresh");
-
-    list.begin_drag("h1:solo".into());
-    assert_eq!(list.drag_move(whole(), 140.0).unwrap().join.as_deref(), Some("h1:other"));
-    assert_eq!(list.drag_settle(vec![frame("solo", 200.0)], 140.0), None, "no card the list knows has a frame");
+    assert_eq!(list.drag_move(whole(), 150.0).unwrap().join.as_deref(), Some("h1:other"));
+    let rest = list.drag_move(whole(), 180.0).unwrap();
+    assert_eq!((rest.join, rest.leave, rest.refusal, rest.gap), (None, false, None, false));
     assert!(matches!(list.end_drag(true), ListDrop::Nothing));
 
     list.begin_drag("h1:solo".into());
-    assert_eq!(list.drag_move(whole(), 140.0).unwrap().join.as_deref(), Some("h1:other"));
-    assert_eq!(list.drag_settle(vec![DragFrame { key: "gone".into(), top: 0.0, height: 40.0 }], 140.0), None);
+    assert_eq!(list.drag_move(whole(), 150.0).unwrap().join.as_deref(), Some("h1:other"));
+    assert_eq!(list.drag_move(vec![frame("solo", 200.0)], 150.0), None, "no card the list knows has a frame");
     assert!(matches!(list.end_drag(true), ListDrop::Nothing));
 
     list.begin_drag("h1:solo".into());
-    assert_eq!(list.drag_settle(whole(), 140.0).unwrap().join.as_deref(), Some("h1:other"));
-    assert!(matches!(list.end_drag(true), ListDrop::Team { .. }), "a drop on a card still joins it");
+    assert_eq!(list.drag_move(whole(), 150.0).unwrap().join.as_deref(), Some("h1:other"));
+    assert_eq!(list.drag_move(vec![DragFrame { key: "gone".into(), top: 0.0, height: 40.0 }], 150.0), None);
+    assert!(matches!(list.end_drag(true), ListDrop::Nothing));
+
+    list.begin_drag("h1:solo".into());
+    assert_eq!(list.drag_move(whole(), 150.0).unwrap().join.as_deref(), Some("h1:other"));
+    assert!(matches!(list.end_drag(true), ListDrop::Team { .. }));
 }
 
 #[test]
@@ -739,7 +742,7 @@ fn a_leave_needs_the_team_the_card_was_lifted_from() {
     let (list, frame) = team_of_three();
     let frames = || vec![frame("lead", 0.0), frame("a", 40.0), frame("b", 80.0), frame("other", 120.0), frame("solo", 200.0)];
     list.begin_drag("h1:a".into());
-    assert!(list.drag_move(frames(), 180.0).unwrap().leave);
+    assert!(list.drag_move(frames(), 130.0).unwrap().leave);
     let agent = |id: &str, extra: &str| format!(r#","agent":{{"id":"{id}","name":"{id}"{extra}}}"#);
     let moved = [
         idle("lead", &agent("L", r#","leads":true"#)),
@@ -750,11 +753,10 @@ fn a_leave_needs_the_team_the_card_was_lifted_from() {
         idle("solo", &agent("S", "")),
     ];
     list.set_host("h1".into(), "mac".into(), true, body(&moved)).unwrap();
-    assert!(list.drag_settle(frames(), 180.0).unwrap().leave);
     assert!(matches!(list.end_drag(true), ListDrop::Nothing), "another client moved it to O meanwhile: the leave would undo that");
 
     list.begin_drag("h1:b".into());
-    assert!(list.drag_settle(frames(), 180.0).unwrap().leave);
+    assert!(list.drag_move(frames(), 130.0).unwrap().leave);
     assert!(matches!(list.end_drag(true), ListDrop::Leave));
 }
 
@@ -778,7 +780,7 @@ fn a_sibling_on_a_second_configured_gateway_is_written_on_its_own() {
     let drawn: Vec<_> = list.groups(0.0).into_iter().flat_map(|g| g.rows).map(|r| r.key).collect();
     assert_eq!(drawn, ["mac:lead", "win:w", "mac:a", "mac:b"]);
     let frames = vec![frame("mac:lead", 0.0), frame("win:w", 40.0), frame("mac:a", 80.0), frame("mac:b", 120.0)];
-    let first = list.drag_settle(frames, 45.0).unwrap();
+    let first = list.drag_move(frames, 45.0).unwrap();
     assert_eq!((first.lane.as_str(), first.before.as_deref()), ("team:mac:lead", Some("win:w")));
     let ListDrop::Team { lead_agent_id, order, siblings, .. } = list.end_drag(true) else { panic!("no reorder") };
     assert_eq!((lead_agent_id.as_str(), order), ("L", 0.0));
@@ -789,7 +791,7 @@ fn a_sibling_on_a_second_configured_gateway_is_written_on_its_own() {
 }
 
 #[test]
-fn a_card_the_rows_lost_while_it_is_still_measured_under_the_finger_is_no_gap() {
+fn a_card_the_rows_lost_while_it_is_still_measured_under_the_lifted_one_is_no_gap() {
     let (list, frame) = team_of_three();
     let frames = || vec![frame("lead", 0.0), frame("a", 40.0), frame("b", 80.0), frame("other", 120.0), frame("solo", 160.0)];
     let agent = |id: &str, extra: &str| format!(r#","agent":{{"id":"{id}","name":"{id}"{extra}}}"#);
@@ -801,23 +803,15 @@ fn a_card_the_rows_lost_while_it_is_still_measured_under_the_finger_is_no_gap() 
         idle("o1", &agent("O1", r#","lead":"O","order":0"#)),
     ];
     list.begin_drag("h1:a".into());
-    assert_eq!(list.drag_move(frames(), 180.0).unwrap().join.as_deref(), Some("h1:solo"));
+    assert_eq!(list.drag_move(frames(), 150.0).unwrap().join.as_deref(), Some("h1:solo"));
     list.set_host("h1".into(), "mac".into(), true, body(&without_solo)).unwrap();
-    assert_eq!(list.drag_move(frames(), 180.0), None, "the other cards still have frames, the one under the finger is gone");
-    assert_eq!(list.drag_settle(frames(), 180.0), None);
+    assert_eq!(list.drag_move(frames(), 150.0), None, "the other cards still have frames, the one the lifted card is over is gone");
     assert!(matches!(list.end_drag(true), ListDrop::Nothing), "never a leave");
 
     list.begin_drag("h1:a".into());
-    list.set_host("h1".into(), "mac".into(), true, body(&without_solo)).unwrap();
-    assert_eq!(list.drag_settle(frames(), 140.0).unwrap().join.as_deref(), Some("h1:other"), "a stale frame elsewhere does not block a known card");
+    assert_eq!(list.drag_move(frames(), 110.0).unwrap().join.as_deref(), Some("h1:other"), "a stale frame elsewhere does not block a known card");
     assert!(matches!(list.end_drag(true), ListDrop::Team { .. }));
-
-    list.begin_drag("h1:a".into());
-    let headed = vec![frame("lead", 0.0), frame("a", 40.0), frame("b", 80.0), DragFrame { key: "head:g".into(), top: 120.0, height: 40.0 }, frame("other", 160.0)];
-    assert!(list.drag_settle(headed, 130.0).unwrap().leave, "a heading under the finger is a real gap");
-    assert!(matches!(list.end_drag(true), ListDrop::Leave));
 }
-
 
 #[test]
 fn archived_projects_draw_apart_and_never_move() {

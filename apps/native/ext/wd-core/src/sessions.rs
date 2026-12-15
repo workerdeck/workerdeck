@@ -588,7 +588,11 @@ async fn act(target: ActionTarget, action: String, text: Option<String>) -> Resu
     outcome
 }
 
-/// A drawn card's frame while a card is dragged: `top` along the list's content, the unit `card_drag_move`'s `y` is in.
+fn drag_frames(frames: Vec<CardFrame>) -> Vec<DragFrame> {
+    frames.into_iter().map(|f| DragFrame { key: f.key, top: f.top, height: f.height }).collect()
+}
+
+/// A drawn card's frame while a card is dragged: `top` along the list's content, the unit `card_drag_move`'s `top` is in.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct CardFrame {
     /// The card's `key`.
@@ -608,8 +612,14 @@ pub struct CardDragTarget {
     pub join: Option<String>,
     /// It leaves its team.
     pub leave: bool,
-    /// Why the card under the finger cannot take it.
+    /// Why the card it would join cannot take it.
     pub refusal: Option<String>,
+    /// The list shows the card there: before the drawn card `gap_before`, or at the end of project `gap_group`'s
+    /// cards, as a team's member (`gap_member`) or not. Without a gap it keeps the place it rests in.
+    pub gap: bool,
+    pub gap_before: Option<String>,
+    pub gap_group: String,
+    pub gap_member: bool,
 }
 
 /// How a drop went. `committed` is `yes`, `no` (the gateway refused) or `unknown`: the mover's gateway never gave a
@@ -794,24 +804,31 @@ impl Sessions {
         redraw_now();
     }
 
-    /// Where the lifted card would land with the finger at `y`, over the frames of the cards drawn now: a place
-    /// among its own team's members, onto an agent to join it, or out of its team. Null when nothing is lifted or
-    /// the lifted card has no frame yet.
-    pub fn card_drag_move(frames: Vec<CardFrame>, y: f64, _cx: &mut ModuleCx) -> Option<CardDragTarget> {
-        let frames = frames.into_iter().map(|f| DragFrame { key: f.key, top: f.top, height: f.height }).collect();
-        list().drag_move(frames, y).map(|t| CardDragTarget { lane: t.lane, before: t.before, join: t.join, leave: t.leave, refusal: t.refusal })
+    /// The stop of the lifted card with its top edge at `top`, over the frames of the cards drawn now (its own being
+    /// its gap's): a place among a team's members, its own or one it joins, or out of every team. Null when nothing
+    /// is lifted or no other card has a frame.
+    pub fn card_drag_move(frames: Vec<CardFrame>, top: f64, _cx: &mut ModuleCx) -> Option<CardDragTarget> {
+        list().drag_move(drag_frames(frames), top).map(|t| CardDragTarget {
+            lane: t.lane,
+            before: t.before,
+            join: t.join,
+            leave: t.leave,
+            refusal: t.refusal,
+            gap: t.gap,
+            gap_before: t.gap_before,
+            gap_group: t.gap_group,
+            gap_member: t.gap_member,
+        })
     }
 
-    /// Puts the lifted card down. With `commit` its place is read once more, with the finger at `y` over `frames`
+    /// Puts the lifted card down. With `commit` its stop is read once more, with its top edge at `top` over `frames`
     /// (the cards as they are drawn at the drop, as `card_drag_move` takes them), and the gateway is asked for what
-    /// that place means: join or leave a team, a new team order. The place is read from the card's own, so a finger
-    /// over no card keeps nothing an earlier move aimed at. Without frames nothing is asked. A card that refuses the
-    /// drop answers `no` with its reason as the message, unpunctuated as `CardDragTarget.refusal`. Then the list is
-    /// read again.
-    pub async fn end_card_drag(target: ActionTarget, frames: Vec<CardFrame>, y: f64, commit: bool) -> CardDropOutcome {
+    /// that stop means: join or leave a team, a new team order. Without frames nothing is asked. A card that refuses
+    /// the drop answers `no` with its reason as the message, unpunctuated as `CardDragTarget.refusal`. Then the list
+    /// is read again.
+    pub async fn end_card_drag(target: ActionTarget, frames: Vec<CardFrame>, top: f64, commit: bool) -> CardDropOutcome {
         let list = list();
-        let frames = frames.into_iter().map(|f| DragFrame { key: f.key, top: f.top, height: f.height }).collect();
-        let place = if commit { list.drag_settle(frames, y) } else { None };
+        let place = if commit { list.drag_move(drag_frames(frames), top) } else { None };
         let drop = list.end_drag(place.is_some());
         redraw_now();
         match place.and_then(|p| p.refusal) {
