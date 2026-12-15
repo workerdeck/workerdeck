@@ -80,7 +80,7 @@ A new worktree contains tracked files, not the primary's local setup. The agent 
 checkout in its shell:
 
 - Install dependencies and copy only the ignored files the task needs. In WorkerDeck these
-  can include `_docs/` and `apps/ios/.deploy.env`. Preserve private files as private files;
+  can include `_docs/`. Preserve private files as private files;
   do not commit them as part of setup.
 - Check `.claude/settings.local.json`; without the local settings, permissions may differ.
 - Claude Code approvals are per path. Trust, `.mcp.json` and external instruction includes

@@ -1,5 +1,8 @@
 # Native core spike (2026-10-12)
 
+> Historical. The SwiftUI and Compose apps it names (`apps/ios`, `apps/android`) are retired; `apps/native` runs on
+> the core this spike chose.
+
 The record of why the native clients share a **Rust** core rather than the Swift kit. The spike
 code itself stayed local; what survived it is `crates/` (`docs/PACKAGES.md` § `crates/`).
 

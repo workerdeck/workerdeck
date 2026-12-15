@@ -80,39 +80,6 @@ cargo build -p wd-native-ffi && cargo run -p wd-native-ffi --features cli --bin 
   generate --library target/debug/libwdffi.dylib --language kotlin --out-dir <dir>   # or --language swift
 ```
 
-`apps/android` is a Gradle build (JDK 17 or 21, Android Studio's bundled JBR preferred; see the JDK note under Testing):
-`./gradlew :core:testDebugUnitTest` builds the host `libwdffi` (Cargo profile `host`: release
-unstripped, since `strip` drops the metadata uniffi-bindgen reads on Linux), generates the Kotlin bindings and
-runs the JVM tests against the real core; `./gradlew :core:assembleRelease` adds the `cargo ndk`
-cross-build (arm64-v8a, x86_64) and packs both into the AAR. CI runs both in its `android` job.
-
-No Android Studio needed: `pnpm android emu [--headless]` creates the `WorkerDeck_API36` AVD (Pixel 8,
-API 36 arm64) on first use and boots it, `pnpm android stop` shuts it down, `pnpm android gradle
-<task>` runs Gradle with a JDK it accepts (Android Studio's JBR if present, else a 21 or 17), and
-`pnpm android adb <args>` is the SDK's adb (`apps/android/scripts/android.sh`). Needs the SDK's
-`emulator`, `platform-tools` and `cmdline-tools`, and a JDK 17 or 21 when Android Studio is absent.
-
-`pnpm android dev [--headless]` is the one-command test rig: a private gateway from source on
-`127.0.0.1:8790` (key `androiddevkey`, a config that only turns shells on, an empty state under
-`/tmp/wd-android` with only a copy of `~/.workerdeck/profiles.json`, so no real session shows up), the emulator, and the debug app installed and
-launched. Debug builds pre-fill pairing with `http://10.0.2.2:8790` and that key; release builds
-leave it empty. `pnpm android dev stop` stops both. The emulator gets 2 cores (`WD_EMU_CORES`) at background priority
-(`taskpolicy -b`): headless it draws with SwiftShader on the CPU, so stop it when a check is done. It never touches the dev gateway. Release builds
-sign with the upload key when `WD_UPLOAD_STORE_FILE`, `WD_UPLOAD_STORE_PASSWORD`, `WD_UPLOAD_KEY_ALIAS`
-and `WD_UPLOAD_KEY_PASSWORD` are Gradle properties (`~/.gradle/gradle.properties`), else the debug key.
-CI uploads every `android` job's release APK as the artifact `workerdeck-android-<run>` (version code = run
-number, name `0.1.0+ci.<run>`), signed with the upload key when the repo secrets `WD_UPLOAD_KEYSTORE_B64` (the
-`.jks`, base64), `WD_UPLOAD_STORE_PASSWORD` and `WD_UPLOAD_KEY_PASSWORD` exist, else with the runner's throwaway
-debug key (installs only on a device without an earlier build).
-
-Performance, with the rig up: `pnpm android profile` regenerates the baseline and startup profiles into
-`app/src/release/generated/baselineProfiles/` (commit them; `profileinstaller` ships them), and `pnpm android bench`
-runs the `:baselineprofile` macrobenchmarks (cold start to the sessions list, transcript fling frame times, each
-with and without the profile). Both drive the `.bench` app id, so the everyday app's pairings are never touched,
-and pair it with the private gateway at `127.0.0.1:8790` through `adb reverse`, so a phone works as well as the
-emulator. Measure on a phone: the headless emulator renders in software and its startup spread (350 to 2500 ms)
-hides any difference. Debug builds log janky frames with their screen: `adb logcat -s JankStats`.
-
 `crates/ffi` is the apps' door into the core (UniFFI, lib `wdffi`, package and module names in
 `crates/ffi/uniffi.toml`); its byte-buffer formats are in `docs/NATIVE-CORE-SNAPSHOTS.md`. Library
 mode picks `uniffi.toml` up by itself: do not pass `--config`.
@@ -304,28 +271,6 @@ attaches to a session that already exists: **run it before calling any new repla
 It keeps text and non-text parts apart, which is the measurement `truncateResults` shipped
 without, and `--capture <file>` dumps every frame as JSONL so a control session can be diffed
 byte-for-byte across a rule change.
-**iOS is invisible to pnpm** and has two test surfaces of its own, both outside `pnpm test`:
-`swift test` in `apps/ios/WorkerDeckKit` for everything pure (the protocol mirror, the REST
-client, the core bindings; the reducer, planner and VT are Rust's and tested in `crates/`), and
-an **XCUITest target** for the handful of claims only a real touch can settle. The second is new and corrects a belief this repo held for months - that the app
-target could not be tested, because idb's synthetic input never lands. That was idb-specific:
-XCUITest drives the app through `testmanagerd` and works. So a hit-testing claim ("these two
-controls in one list row take separate taps") is now a test rather than an argument, which is
-exactly the kind of thing that had been shipping on a screenshot. `docs/CLIENTS.md` §`apps/ios` has
-the command and the xcodegen scheme gotcha that comes with adding a second target.
-**Android Gradle wants Android Studio's JDK** (`JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`,
-what `scripts/android.sh` falls back to): the default JDK 26 fails with a bare "26.0.1", and a GraalVM 21 picked by
-`java_home -v 21` compiles but fails the unit tests in `jlink`.
-**The UI suite is heavy (about 5 minutes, every test relaunches the app over the 60-turn fixture), so it runs
-in tiers.** While a slice is in progress run only the classes it touches (`-only-testing:WorkerDeckAppUITests/<Class>`);
-the full suite runs once before a commit. Logic belongs in a Rust unit test, not a UI assertion. Build the core with
-`apps/ios/scripts/build-core.sh --sim` for test runs (simulator and macOS slices only; the phone needs the default
-build), never `--debug` for an app build: that links a simulator app that dies in dyld at launch, one macOS crash
-dialog per test. Prefix the test command with `taskpolicy -b` to keep the machine responsive while it runs.
-Every test launches through `launchPreview` (`App/UITests/UITestSupport.swift`), which sets `UIPREVIEW_STILL` (animations
-off); a test reaches a far row through a jump (the rail, the catch-up bar), never a run of swipes, and takes
-screenshots only under `TEST_RUNNER_WD_UI_SNAPS=1` (a failure records its own).
-
 
 ## Measuring and reproducing in VS Code over CDP
 

@@ -3055,10 +3055,10 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
   verifies the server *builds* the blocks against a fake `queryFn`, never that the real CLI accepts
   them on streamed input.
 - **`image/heic` is not on that list, and it is what an iPhone shoots.** Transcoding is the client's
-  job (`AttachmentNormalizer` in iOS), which also downscales to 1568px, roughly a vision model's
+  job (the core's `vm::attachments` on native), which also downscales to 1568px, roughly a vision model's
   own resize target. The browser composer downscales too, to the same longest edge
   (`useAttachments`' `prepare`), re-encoding as JPEG at 0.85. The constant is spelled once per
-  client with nothing shared (`MAX_IMAGE_EDGE`, `ComposerAttachments.maxImageEdge`); tune one and
+  client with nothing shared (TS `MAX_IMAGE_EDGE`, Rust `vm::attachments::MAX_IMAGE_EDGE`); tune one and
   you've broken a pair. GIFs are exempt (a redraw keeps one frame of an animation); anything the
   browser cannot decode is uploaded as-is so the gateway answers with its own 415.
 - **The store is memory, for the session's lifetime, exactly like `/files`.** An attachment 404s
@@ -3459,7 +3459,7 @@ Five filters sit on the replay/live path, and compose. Keep them distinct:
   re-attaches with its own advanced `#lastSeq` and freezes the same way.
 - **The native apps keep the same cache in the Rust core.** `crates/ffi` holds the last 16 closed sessions'
   `TranscriptSnapshot`s (reduced state, seq index), keyed by the host's `cache_key` (gateway and session id; none for
-  a past conversation or a fixture). Hosts call `Session.park()` on close (Kotlin drops the object only at GC);
+  a past conversation or a fixture). Hosts call `Session.park()` on close;
   `Drop` is the fallback. A `Session` built with a cached key runs `LiveSession::resume`: the snapshot draws at once,
   the socket opens at its `last_seq`, and the first attach still runs `stale` (last seq, epoch, createdAt), so a cut
   or a dormant wake (both bump `epoch`) falls back to a replay from zero. A resume, unlike a reconnect, holds its

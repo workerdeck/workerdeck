@@ -20,7 +20,7 @@ The wrapup checklist and the release ledger. Dispatched from `AGENTS.md`.
   - `version:set` covers the 12 packages plus `apps/vscode` and `apps/embedded`. `workspace:*` needs no
     bumping, so the lockfile step is a no-op. It is not idempotent (a re-run at the same version
     fails on "Version not changed"), so add a new workspace member to its filter before the bump.
-    `apps/ios` and `apps/android` have no `package.json`; a bump does not reach them.
+    `apps/native` has no `package.json`; a bump does not reach it.
   - Versions are aligned: every package takes the number, even one whose API did not change.
   - Gate the release with `turbo run test --force --concurrency=1`, never from turbo's cache.
 - **post-publish: a missing package is staged, not lost. Wait, do not re-run.** npm holds a

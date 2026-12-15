@@ -105,9 +105,9 @@ stay in step, because there is one ordered, seq-numbered stream and everything r
       <br /><sub>The dashboard <code>npx workerdeck</code> already serves: file tree, Monaco editor, and the session panel with approvals, jobs and profiles.</sub>
     </td>
     <td align="center" valign="top" width="25%">
-      <a href="apps/ios"><img src="docs/assets/card-ios.png" alt="iOS App - a phone showing the transcript and an Allow / Deny approval prompt" /></a>
-      <br /><b><a href="apps/ios">iOS App</a></b>
-      <br /><sub>Native SwiftUI remote for the gateways you run - every session in one list, approve or deny on the spot.</sub>
+      <a href="apps/native"><img src="docs/assets/card-ios.png" alt="Mobile App - a phone showing the transcript and an Allow / Deny approval prompt" /></a>
+      <br /><b><a href="apps/native">iOS &amp; Android App</a></b>
+      <br /><sub>Native remote for the gateways you run - every session in one list, approve or deny on the spot.</sub>
     </td>
     <td align="center" valign="top" width="25%">
       <a href="apps/vscode"><img src="docs/assets/card-vscode.png" alt="VS Code Extension - the editor with the agent session in the bottom panel and sessions in the sidebar" /></a>
@@ -290,7 +290,7 @@ Each package has its own README, with the code for using it.
 | [`@workerdeck/ui`](packages/ui) | Styled agent-control components: the session panel (transcript, tool-call cards, permission prompts, composer with attachments and `@file` / `/command` / `#session` completion), the sessions browser, and the workspace around them. Tailwind v4 + Base UI. |
 | [`@workerdeck/web`](packages/web) | The dashboard as prebuilt static files, for serving from your own host. Zero runtime deps. |
 
-The apps - [`apps/ios`](apps/ios), [`apps/android`](apps/android), [`apps/vscode`](apps/vscode), the
+The apps - [`apps/native`](apps/native) (iOS and Android), [`apps/vscode`](apps/vscode), the
 [docs site](apps/docs) and [`apps/embedded`](apps/embedded) - are not published to npm. The extension ships on the
 [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=silkweave.workerdeck-vscode)
 instead, in lockstep with the packages above.

@@ -11,7 +11,7 @@ It comes in two shapes. `npx workerdeck` is a
 [turnkey instance](/workerdeck/docs/getting-started/run-an-instance/): gateway plus the full
 dashboard on one port, nothing to clone. The `@workerdeck/*` packages are the libraries behind
 it, for [embedding](/workerdeck/docs/guides/embed-in-your-app/) the same machinery in your own product.
-The [iOS app](https://github.com/workerdeck/workerdeck/tree/master/apps/ios) and the
+The [iOS and Android app](https://github.com/workerdeck/workerdeck/tree/master/apps/native) and the
 [VS Code extension](https://github.com/workerdeck/workerdeck/tree/master/apps/vscode) are two
 more clients of the same gateway, built from this repo.
 

@@ -103,7 +103,7 @@ ships.
 - `packages/web/src/components/shell/BrandMark.tsx` - inline mark in the dashboard sidebar
 - `apps/docs/src/components/Header.astro` - inline mark in the docs header
 - `apps/vscode/media/sidebar.svg` - the extension's activity-bar and panel icon
-- `apps/ios/App/Assets.xcassets/AppIcon.appiconset` - the iOS app icon (rendered PNGs, checked in)
+- `apps/native/icon.png` - the native app icon (`nsh.json` `icon`; a rendered PNG, checked in)
 - `docs/assets/banner.html` → `banner.png` - the mark in the banner's badge
 - `docs/assets/card-server.html` → `card-server.png` - the mark on the README's server slab
 - `apps/docs/public/og.png` - **a copy of `banner.png`**, and the docs site's social card. It is
@@ -126,7 +126,7 @@ the green back - you would only be writing a colour nobody ever sees.
 
 `icon.png` exists because **Apple cannot decode an SVG from bytes** - ImageIO
 lists 62 image types and none of them is SVG, and asset catalogs convert at
-*compile* time, which a file downloaded at runtime cannot use. The iOS app is
+*compile* time, which a file downloaded at runtime cannot use. The native app is
 the consumer: this repo's own `.workerdeck.json` declares an icon, and the phone
 would otherwise show none.
 
@@ -221,27 +221,21 @@ list, a cost and usage line you are willing to publish, and a diff whose content
 is a copy of the banner: Astro serves `public/` verbatim and the asset lives outside the app.
 Re-copy it whenever you re-shoot.
 
-## Regenerating the iOS app icon
+## Regenerating the native app icon
 
-Three renditions, all 1024: the opaque tile, plus the transparent-ground layer
-that iOS 18 uses for the Dark and Tinted home-screen appearances. Alpha is
-mandatory on the variants and forbidden on the opaque one (App Store validation
-rejects an app icon with an alpha channel), which is what the `-alpha remove`
-and `PNG32:` flags are for. Run from the repo root:
+One opaque 1024 tile, `apps/native/icon.png`, from which nsh builds every platform's
+icon. Alpha is forbidden (App Store validation rejects an app icon with an alpha
+channel), which is what the `-alpha remove` flag is for. Run from the repo root:
 
 ```sh
-D=apps/ios/App/Assets.xcassets/AppIcon.appiconset
 rsvg-convert -w 1024 -h 1024 docs/assets/app-icon-apple-master.svg -o /tmp/icon.png
-magick /tmp/icon.png -background black -alpha remove -alpha off PNG24:"$D/icon-1024.png"
-rsvg-convert -w 1024 -h 1024 docs/assets/app-icon-apple-layer.svg -o "$D/icon-1024-dark.png"
-magick "$D/icon-1024-dark.png" -colorspace Gray -set colorspace sRGB PNG32:"$D/icon-1024-tinted.png"
+magick /tmp/icon.png -background black -alpha remove -alpha off PNG24:apps/native/icon.png
 ```
 
 Never round the corners yourself - iOS masks the icon, and the pre-rounded
-512 preview tiles would come out double-masked. The catalog is wired through
-`apps/ios/project.yml` (`sources` + `ASSETCATALOG_COMPILER_APPICON_NAME`), not
-through Xcode's UI: the `.xcodeproj` is generated and any UI edit is lost on the
-next `xcodegen generate`.
+512 preview tiles would come out double-masked. `app-icon-apple-layer.svg` is the
+transparent-ground layer iOS 18 uses for the Dark and Tinted appearances; the
+native app does not ship those variants yet.
 
 ## The loading state
 

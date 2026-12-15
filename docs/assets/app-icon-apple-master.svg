@@ -2,7 +2,7 @@
   Apple square 1024 master: the SAME tile as app-icon-apple-dark.svg with the
   ~22.4% corner radius (and the hairline that traced it) removed. iOS masks the
   icon itself, so shipping the pre-rounded preview would get double-masked.
-  This is the file that feeds apps/ios AppIcon "Any Appearance".
+  This is the file that feeds apps/native/icon.png.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
   <defs>

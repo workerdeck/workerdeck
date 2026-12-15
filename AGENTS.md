@@ -12,8 +12,8 @@ doc for whatever you are about to touch:
   to touch: engine, permission, parking, bridge, packaging.
 - `docs/PACKAGES.md` - **per-package rules you cannot infer from the types.** One `##` section
   per package. Read the section for the package you're changing before you change it.
-- `docs/CLIENTS.md` - the VS Code extension, `apps/embedded` (the reference embedding) and the
-  iOS app; same shape, one `##` section each.
+- `docs/CLIENTS.md` - the VS Code extension, `apps/embedded` (the reference embedding) and
+  `apps/native` (the iOS + Android app); same shape, one `##` section each.
 - `docs/WORKTREES.md` - project identity, worktree inventory, setup, sharing and safe archive.
 - `docs/ARCHITECTURE.md` - package map, dependency rule, session/job/dormancy lifecycles.
 - `docs/DEVELOPMENT.md` - tooling (pnpm/turbo/tsgo/oxlint/oxfmt, the `@workerdeck/source`
@@ -49,11 +49,9 @@ Detail for every one of these is in `docs/PACKAGES.md` / `docs/CLIENTS.md`.
 | `packages/cli` | Published unscoped as **`workerdeck`**. Gateway + dashboard on one port. |
 | `apps/vscode` | The VS Code extension. No webview draws its own header; no view has screens. |
 | `apps/embedded` | The reference embedding - read it before designing another one. |
-| `apps/ios` | Native iOS remote control (iOS 18+). `WorkerDeckKit/` hand-mirrors protocol, the transcript runs on the Rust core. |
 | `apps/docs` | Astro site → Pages. Keep in sync with README. |
-| `apps/android` | Android (Gradle, outside pnpm/turbo). `:core` wraps `crates/ffi`: snapshot decoders and the session thread, no logic; `:app` is the Compose app over it. |
-| `apps/native` | The coming iOS + Android app in [Native Shell](https://nsh.dev) (nsh 0.9.0, pinned): TSX screens over `ext/wd-core`, an nshm crate wrapping `crates/core`; the transcript stays a native renderer (Swift on iOS, a Kotlin View on Android) wrapped as an nsh native component. Outside pnpm/turbo. Replaces `apps/ios` + `apps/android` when it reaches parity. |
-| `crates/` | Rust core shared by the **native** clients only (iOS and Android): decode, reducer, planner, VT, and every piece of app logic both apps need (view models, controllers); Kotlin never mirrors Swift. Ports the Swift kit; TS stays the source of truth, checked by `pnpm fixtures:golden` goldens. Cargo, outside pnpm/turbo. |
+| `apps/native` | The iOS + Android app in [Native Shell](https://nsh.dev) (nsh 0.9.0, pinned): TSX screens over `ext/wd-core`, an nshm crate wrapping `crates/core`; the transcript stays a native renderer (Swift on iOS, a Kotlin View on Android) wrapped as an nsh native component. Outside pnpm/turbo. |
+| `crates/` | Rust core used by `apps/native` only (iOS and Android): decode, reducer, planner, VT, and every piece of app logic both apps need (view models, controllers) TS stays the source of truth, checked by `pnpm fixtures:golden` goldens. Cargo, outside pnpm/turbo. |
 
 **Dependency direction:** `protocol ← core ← queue ← server ← cli`,
 `protocol ← client ← react ← ui ← web`, `sandbox` a leaf either side may use, `transcript` a leaf `ui` depends on. `crates/` depends on nothing in the TS tree and nothing TS loads it. The browser side

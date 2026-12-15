@@ -297,7 +297,7 @@ behind a `WatermarkStore` seam: lifetime `activity`/`prose` take the max, `itemC
 rules, not preferences: the extension's unread status-bar item counts the *same* rows its
 list shows, so a client that filtered differently would announce work it is hiding. Tests live
 in `packages/react/test/session-list.test.ts` + `watermarks.test.ts` (protocol has no
-vitest of its own); Swift mirrors in `WorkerDeckKit`. `usage.ts` joined them with the plan
+vitest of its own); Rust ports in `crates/core` (`vm/`). `usage.ts` joined them with the plan
 meters: `mergeUsage` is **which reading a client renders** - the gateway's per-profile state
 (`ProfileInfo.usage`) wins unless it only has a reset time and the session has a reading
 for that same reset. The session's transcript fills gaps -
@@ -2795,8 +2795,8 @@ unexpected response) - 2 is **never** treated as safe.
 
 ## `crates/` (Rust, native clients only)
 
-One Rust core for the native apps: iOS and Android over the same UniFFI bindings, so Kotlin never
-becomes a third hand mirror of the protocol and the reducer. **TypeScript stays the source of
+One Rust core for `apps/native` (iOS and Android), linked as Rust crates by `apps/native/ext/wd-core`, so neither
+platform becomes a hand mirror of the protocol and the reducer. **TypeScript stays the source of
 truth** for the wire and the shared rules; the web, VS Code and the gateway never load
 Rust (V8 replays the spike fixture in 72 ms, so there is nothing to win there). Why Rust and not
 the Swift kit cross-compiled: `docs/NATIVE-CORE-SPIKE.md`.
@@ -2806,7 +2806,7 @@ talking to the OS belongs here, not only the hot path: the transcript and sessio
 (expansion, presses, replay hold, attach and reconnect as sans-IO state), the view models (session
 list, agents, pricing, usage, unread, watermarks), REST decode and request building. The platform
 keeps networking I/O, key storage, pickers and
-all UI. Kotlin never carries logic iOS has in Swift: port it here first and point both apps at it.
+all UI. The Swift and Java views carry no logic: port it here first and point both platforms at it.
 
 A Cargo workspace at the repo root (`Cargo.toml`, `rust-toolchain.toml`, `rustfmt.toml`), outside
 pnpm's globs and invisible to turbo:
@@ -2814,14 +2814,13 @@ pnpm's globs and invisible to turbo:
 | Crate | Directory | What |
 | --- | --- | --- |
 | `wd-native` | `crates/core` | Pure, no FFI: decode, `apply_event`, rows, planner, markdown, height book, VT screen, `Engine` |
-| `wd-native-ffi` | `crates/ffi` | The apps' door: UniFFI (lib `wdffi`), one `Session` object, byte snapshots per `docs/NATIVE-CORE-SNAPSHOTS.md`; Kotlin side in `apps/android/core` |
+| `wd-native-ffi` | `crates/ffi` | The apps' door: UniFFI (lib `wdffi`), one `Session` object, byte snapshots per `docs/NATIVE-CORE-SNAPSHOTS.md`; consumed by `apps/native/ext/wd-core` |
 | `wd-native-bench` | `crates/bench` | `wdbench`, the spike's workloads plus the `dump` / `dump-vt` cross-check modes |
 
-Every module in `wd-native` began as a port of a `WorkerDeckKit` file and keeps its names. iOS now
-runs on the core and the Swift reducer, planner and VT files are deleted, so the right column
-names where each module came from:
+Every module in `wd-native` began as a port of a file in `WorkerDeckKit`, the retired SwiftUI app's kit, and keeps
+its names; the right column names where each module came from:
 
-| Rust | Swift (`apps/ios/WorkerDeckKit/Sources/WorkerDeckKit`) |
+| Rust | Swift origin (retired `WorkerDeckKit`) |
 | --- | --- |
 | `protocol.rs` | `ProtocolTypes.swift`: unknown frame and event types, and modeled types with missing or mistyped required fields, decode to `Unknown` (the Swift `catch { .unknown }`); a scalar of the wrong shape reads as absent |
 | `transcript.rs` | `Transcript.swift` (`applyEvent`); text is `Arc<str>` so a row rebuild clones by refcount |
@@ -2850,7 +2849,7 @@ content_type, body)` turns an answer into `RestError { status, kind, message }` 
 HTML behind a wrong key or path) `NotGateway`, then `NotFound`, `Conflict` and `Refused` carrying the
 gateway's own `{error}`; a 204 is a success. The FFI exports them as free functions (`*_call`,
 `session_request_call` for a live session's `Request` effect, `rest_error`). The apps keep only
-transport (Swift `WorkerClient.perform` / `fetch`, Kotlin `GatewayClient.perform`): base URL, auth
+transport (nsh `fetch` in `apps/native/ext/wd-core`): base URL, auth
 header, TLS, timeouts, and byte fetches, where any 2xx is the answer. A body a core view model eats
 (`SessionList.set_host`, `set_meta`, `set_profiles`) goes to it whole. Moved so far (R1): sessions
 list, get, update, sleep, delete, stop and background task, kill shell, resolve permission, agents
@@ -2860,8 +2859,8 @@ and action, shells list, get and output, host files (roots, list, find, read, wr
 files, project icon and tool result (text and image). The native apps serve Claude
 and Codex sessions only, so a provider session's file store (`/sessions/:id/files`) has no call here. An upload is the one call
 with a raw body: the core names the path (`?name=`), the platform sends the bytes under their
-media type (Swift `WorkerClient.upload`). A screen that decides things from an answer takes it
-whole as an `HttpAnswer { status, content_type, body }` (Swift `WorkerClient.answer`, status 0
+media type. A screen that decides things from an answer takes it
+whole as an `HttpAnswer { status, content_type, body }` (status 0
 for no answer) and reads and classifies it itself; a body that does not parse is `Unreadable`.
 
 **R3's view models.** `vm::host_files` (FFI `HostFiles`, `HostFileEditor`): `HostFiles.session(cwd)`

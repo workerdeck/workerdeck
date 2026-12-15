@@ -94,8 +94,8 @@ ride through as `sdk_event` rather than breaking older clients.
   broader than `transcriptActivity() > 0`: deltas and tool results count zero rows and still
   mutate items); `session-list.ts` is the sessions list view model; `watermarks.ts` is the unread
   model. They live here because a client that filtered or counted differently would announce work
-  it is hiding. Change one, change every consumer - including the Swift mirror in
-  `apps/ios/WorkerDeckKit`.
+  it is hiding. Change one, change every consumer - including the Rust port in
+  `crates/core` that `apps/native` runs on.
 - **`activityCount` is monotonic across a `conversation_reset`.** It is an unread *cursor*
   diffed against stored monotonic watermarks, not an item count - resetting it to the fresh row
   count would leave every stored mark above it and that session's badge silently dead. After a
