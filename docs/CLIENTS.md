@@ -118,7 +118,9 @@ face it keeps the circle (`docs/GOTCHAS.md` §VS Code surfaces). The sidebar's `
 The window status bar is the panel's bar, and each of its badges is its own boolean
 setting (`workerdeck.statusBar.*`), read per render so a change is just a re-render - usage is
 three of them now (`sessionUsage`/`weeklyUsage` on, `modelUsage` off, over protocol's lanes),
-and a lane with no window hides rather than showing a dash. A running session colours its
+and a lane with no window hides. A window without a percentage shows its status. The tooltip
+and Usage view show any reset time and explain the scope of a connected Claude setup token.
+A running session colours its
 status badge via the **foreground** (`charts.blue`), not a background: VS Code accepts only
 `statusBarItem.errorBackground`/`warningBackground` and silently ignores anything else, and
 both are alarm colours for a session that is merely working. Model

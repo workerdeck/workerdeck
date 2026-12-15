@@ -158,6 +158,13 @@ describe('per-profile plan usage on GET /profiles', () => {
     expect(usage?.seven_day?.info.utilization).toBe(0)
     expect(usage?.seven_day?.inferredReset).toBeUndefined()
 
+    runner.emitRateLimit({ status: 'rejected', rateLimitType: 'seven_day_fable', resetsAt: resetsAtIn(-60_000) }, reportedAt)
+    expect((await getProfile(gateway.base, 'plan-a')).usage?.seven_day_fable).toEqual({
+      info: { status: 'allowed', rateLimitType: 'seven_day_fable' },
+      updatedAt: reportedAt,
+      inferredReset: true,
+    })
+
     runner.emitRateLimit({
       status: 'allowed',
       rateLimitType: 'five_hour',

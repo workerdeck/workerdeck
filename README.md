@@ -310,6 +310,8 @@ It never implements a provider's OAuth flow and never touches a CLI's credential
 broker it offers is opt-in and runs the official CLI: **Connect account** on a Claude profile runs
 `claude setup-token` for you, shows its sign-in link, passes back the code you paste, and keeps the
 long-lived token it prints for that profile only (a 0600 file, never in an API response or a log).
+That token cannot fetch plan percentages or per-model limits. Usage still shows any status and
+reset time Claude reports.
 **Sign in** on a codex profile with its own `codexHome` runs `codex login --device-auth` and shows
 its link and one-time code; codex keeps that login itself, and WorkerDeck never reads it.
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { rateLimitWindows } from '../src/lib/transcript.ts'
 import { mergeUsage, usageInfos } from '@workerdeck/protocol'
 import type { ProfileUsage, RateLimitInfo } from '@workerdeck/protocol'
 
@@ -52,5 +53,25 @@ describe('mergeUsage', () => {
   it('flattens back to the shape every existing meter reads', () => {
     const merged = mergeUsage({ rateLimits: { seven_day: info(12) }, updatedAt: 1 }, { five_hour: { info: info(70), updatedAt: 5_000 } })
     expect(usageInfos(merged)).toEqual({ five_hour: info(70), seven_day: info(12) })
+  })
+})
+
+describe('rateLimitWindows', () => {
+  it('keeps weekly status and reset readings without requiring a session limit', () => {
+    const weekly = { status: 'allowed', resetsAt: 1_800_000_000 }
+    const fable = { status: 'rejected' }
+    expect(
+      rateLimitWindows({
+        rateLimits: { seven_day_fable: fable, seven_day: weekly, overage: { status: 'allowed' } },
+        rateLimitsUpdatedAt: 1_000,
+      }),
+    ).toEqual([
+      { key: 'seven_day', info: weekly, updatedAt: 1_000 },
+      { key: 'seven_day_fable', info: fable, updatedAt: 1_000 },
+    ])
+  })
+
+  it('does not invent absent windows', () => {
+    expect(rateLimitWindows({})).toEqual([])
   })
 })

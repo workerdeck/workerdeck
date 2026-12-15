@@ -53,7 +53,7 @@ function serveWindow(held: HeldWindow, now: number): ProfileUsageWindow {
         // The dropped `resetsAt`/`isUsingOverage` describe the window that rolled, not this one.
         status: 'allowed',
         rateLimitType: held.info.rateLimitType,
-        utilization: 0,
+        ...(held.info.utilization !== undefined ? { utilization: 0 } : {}),
       },
       updatedAt: held.updatedAt,
       inferredReset: true,

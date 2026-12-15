@@ -75,6 +75,10 @@ and reads the token the command prints when it succeeds.
 - **Expiry.** 30 days before the year is up the profile card shows "expires soon" and the gateway
   logs a line; once it has passed, the profile reports unavailable with a "reconnect" reason.
 - **Scope.** The token can only make model requests: no claude.ai connectors, no Remote Control.
+  It cannot fetch subscription percentages or per-model limits. In **Usage**, a window
+  marked **Usage unavailable** still shows the status and any reset time Claude reported.
+  For full readings, use a profile signed in through the official Claude Code CLI without
+  a connected setup token. The windows available depend on your plan.
   Configure MCP servers on the gateway or the profile instead. `connectors: false` on a profile
   turns claude.ai connectors off explicitly for any login (`ENABLE_CLAUDEAI_MCP_SERVERS=false`).
 - **Who may connect.** `canManageProfiles` principals by default; an embedder can widen that per

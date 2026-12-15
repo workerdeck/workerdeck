@@ -112,6 +112,47 @@ describe('rateLimitEventsFromUsage', () => {
     ).toEqual([])
   })
 
+  it('keeps a weekly reset without a percentage and skips malformed model names independently', () => {
+    const resets_at = '2026-12-20T04:00:00Z'
+    expect(
+      rateLimitEventsFromUsage({
+        rate_limits_available: true,
+        rate_limits: {
+          seven_day: { utilization: null, resets_at },
+          seven_day_opus: { utilization: null, resets_at: 'invalid' },
+          model_scoped: [
+            null,
+            { utilization: 42 },
+            { display_name: 3, utilization: 42 },
+            { display_name: '!!', utilization: 42 },
+            { display_name: 'Fable', utilization: 0 },
+          ],
+        },
+      }),
+    ).toEqual([
+      { type: 'rate_limit', info: { status: 'allowed', rateLimitType: 'seven_day', resetsAt: Date.parse(resets_at) / 1000 } },
+      { type: 'rate_limit', info: { status: 'allowed', rateLimitType: 'seven_day_fable', utilization: 0 } },
+    ])
+  })
+
+  it('prefers a measured model bucket to a duplicate reset-only reading', () => {
+    const resets_at = '2026-12-20T04:00:00Z'
+    expect(
+      rateLimitEventsFromUsage({
+        rate_limits_available: true,
+        rate_limits: {
+          seven_day_opus: { utilization: null, resets_at },
+          model_scoped: [{ display_name: 'Opus', utilization: 40 }],
+        },
+      }),
+    ).toEqual([
+      {
+        type: 'rate_limit',
+        info: { status: 'allowed', rateLimitType: 'seven_day_opus', utilization: 40, resetsAt: Date.parse(resets_at) / 1000 },
+      },
+    ])
+  })
+
   it('does not list a per-model bucket twice under a name it already emitted', () => {
     const events = rateLimitEventsFromUsage({
       rate_limits_available: true,

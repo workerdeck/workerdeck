@@ -1,5 +1,5 @@
 import * as vscode from 'vscode'
-import type { ContextUsage, RateLimitInfo } from '@workerdeck/protocol'
+import type { ContextUsage } from '@workerdeck/protocol'
 import type { SessionVitals } from '@workerdeck/ui'
 import {
   currentModel,
@@ -11,6 +11,8 @@ import {
   modelLabel,
   statusPresentation,
   tightestWindow,
+  SETUP_TOKEN_USAGE_NOTE,
+  usageStatus,
   usageWindow,
   windowLabel,
 } from '@workerdeck/ui/format'
@@ -66,21 +68,28 @@ function contextTooltip(usage: ContextUsage): vscode.MarkdownString {
   return md
 }
 
-function usageTooltip(rateLimits: Record<string, RateLimitInfo>, now: number, updatedAt: number | undefined): vscode.MarkdownString {
+function usageTooltip(vitals: SessionVitals, now: number): vscode.MarkdownString {
+  const { rateLimits, rateLimitsUpdatedAt: updatedAt, usesSetupToken } = vitals
   const md = new vscode.MarkdownString()
   md.appendMarkdown('**Plan usage**\n\n')
-  for (const [key, info] of Object.entries(rateLimits)) {
-    const pct = info.utilization !== undefined ? `${info.utilization.toFixed(1)}%` : '-'
+  for (const [key, info] of Object.entries(rateLimits ?? {})) {
+    const pct = info.utilization !== undefined ? `${info.utilization.toFixed(1)}%` : 'Usage unavailable'
     md.appendMarkdown(`- ${windowLabel(key)}: \`${pct}\``)
     if (info.resetsAt !== undefined) {
       md.appendMarkdown(` · resets in ${formatCountdown(info.resetsAt * 1000, now)}`)
     }
     if (info.status === 'rejected') {
       md.appendMarkdown(' · **limit reached**')
-    } else if (info.isUsingOverage) {
+    } else if (info.utilization === undefined) {
+      md.appendMarkdown(` · ${usageStatus(info.status)}`)
+    }
+    if (info.isUsingOverage) {
       md.appendMarkdown(' · using overage')
     }
     md.appendMarkdown('\n')
+  }
+  if (usesSetupToken) {
+    md.appendMarkdown(`\n${SETUP_TOKEN_USAGE_NOTE}\n`)
   }
   // A reading is only as good as its age: a session that last ran days ago replays its last `rate_limit` on attach,
   // and without this line that stale number is indistinguishable from a live one.
@@ -307,16 +316,16 @@ export class SessionStatusBar implements vscode.Disposable {
     for (const [index, { badge, lane }] of USAGE_BADGES.entries()) {
       const item = this.#usage[index]!
       const window = badgeEnabled(badge) ? usageWindow(rateLimits, lane) : undefined
-      if (!window) {
+      if (!window || !vitals) {
         item.hide()
         continue
       }
       const pct = window.info.utilization
       // No made-up 0%: the CLI omits utilization on some updates.
-      const reading = pct !== undefined ? `${pct.toFixed(0)}%` : '-'
+      const reading = pct !== undefined ? `${pct.toFixed(0)}%` : usageStatus(window.info.status)
       item.text = `$(pulse) ${windowLabel(window.key)} ${reading}`
       item.backgroundColor = severityBackground(window.info.status === 'rejected' ? 'error' : meterSeverity(pct))
-      item.tooltip = usageTooltip(rateLimits ?? {}, now, vitals?.rateLimitsUpdatedAt)
+      item.tooltip = usageTooltip(vitals, now)
       item.show()
       anyUsage = true
     }

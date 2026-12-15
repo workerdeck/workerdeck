@@ -157,7 +157,7 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
   session's `rate_limit` events, served as `ProfileInfo.usage`. Last-write-wins is by the event's
   own `ts`, never arrival order. The 0%-after-reset inference happens at serve time (confirmed
   `inferredReset: true` in that file), since a fabricated `rate_limit` event would replay from
-  transcripts forever; an absent window stays unknown, never 0%. `usageIsStale` (protocol, older
+  transcripts forever. Infer a zero only for a previously measured window. `usageIsStale` (protocol, older
   than `USAGE_STALE_AFTER_MS`, 15 min) is what every surface dims and labels "last reported..." by;
   never hide a stale reading. `mergeUsage` (protocol) prefers the profile's per-window reading
   wherever it exists, not by comparing timestamps.
@@ -2510,6 +2510,9 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
 - **Scope**: the token is `user:inference` only. No claude.ai connectors, no Remote Control.
   Nor the subscription usage endpoint: `/api/oauth/usage` answers 403 `oauth_scope_insufficient`
   (needs `user:profile`), and `count_tokens` accepts it but carries no rate-limit headers (CCStatusBar, 2026-10-13).
+  Clients use `ProfileInfo.account?.kind === 'setup-token'` to explain the limitation. The
+  CLI can still push a weekly status and reset time without utilization. Display those details
+  even when the plan has no five-hour window.
   `ProfileInfo.connectors: false` sets `ENABLE_CLAUDEAI_MCP_SERVERS=false` for any login; the
   inverse gotcha is that variable inherited from an operator's env silently disables them today.
 - **Guard order**: Claude engine, declared (403), `configDirGuard`, then `canManageProfiles` or the

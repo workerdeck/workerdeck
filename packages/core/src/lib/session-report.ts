@@ -177,7 +177,7 @@ function rateLimitReports(events: readonly SessionEvent[], now: number): Session
     return {
       window: info.rateLimitType!,
       status: info.status,
-      usedPercent: reset !== undefined && reset <= now ? 0 : (info.utilization ?? null),
+      usedPercent: info.utilization === undefined ? null : reset !== undefined && reset <= now ? 0 : info.utilization,
       resetsAt: reset === undefined ? null : new Date(reset).toISOString(),
       ...(info.isUsingOverage ? { usingOverage: true } : {}),
       observedAt: new Date(event.ts).toISOString(),

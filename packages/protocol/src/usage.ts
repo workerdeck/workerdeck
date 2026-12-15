@@ -38,9 +38,7 @@ export type UsageWindowRow = {
 }
 
 export function orderUsageWindows(usage: ProfileUsage | undefined): UsageWindowRow[] {
-  const all = Object.entries(usage ?? {})
-    .filter(([, w]) => w.info.utilization !== undefined)
-    .map(([key, w]) => ({ key, info: w.info, updatedAt: w.updatedAt, inferredReset: w.inferredReset }))
+  const all = Object.entries(usage ?? {}).map(([key, w]) => ({ key, info: w.info, updatedAt: w.updatedAt, inferredReset: w.inferredReset }))
   const named = ['five_hour', 'seven_day'].flatMap((key) => all.filter((w) => w.key === key))
   const perModel = all.filter((w) => w.key.startsWith('seven_day_')).sort((a, b) => a.key.localeCompare(b.key))
   return [...named, ...perModel]

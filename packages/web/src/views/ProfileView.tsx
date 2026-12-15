@@ -6,7 +6,19 @@ import { useHosts } from '@/lib/hosts.ts'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { errorMessage, orderUsageWindows } from '@workerdeck/protocol'
 import { useAsync } from '@workerdeck/react'
-import { AccountConnectDialog, Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Spinner, UsageMeters, toast } from '@workerdeck/ui'
+import {
+  AccountConnectDialog,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Input,
+  Spinner,
+  UsageMeters,
+  toast,
+} from '@workerdeck/ui'
 import { accountExpiry, type ProfileAccount, type ProfileInfo } from '@workerdeck/protocol'
 import { Code, KeyRound, Trash2, Unplug } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -124,6 +136,7 @@ export function ProfileView() {
 
   const profile = detail?.profile
   const config = detail?.config
+  const usesSetupToken = profile?.account?.kind === 'setup-token'
   const usageWindows = useMemo(() => orderUsageWindows(profile?.usage), [profile?.usage])
   const [connecting, setConnecting] = useState(false)
   const engine = profile?.engine ?? 'claude'
@@ -223,14 +236,13 @@ export function ProfileView() {
               </CardContent>
             </Card>
 
-            {/* Absent means nothing has reported - unknown, never 0% - so the card stays away rather than drawing empty bars. */}
-            {usageWindows.length > 0 ? (
+            {usageWindows.length > 0 || usesSetupToken ? (
               <Card>
                 <CardHeader>
                   <CardTitle>Plan usage</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <UsageMeters windows={usageWindows} />
+                  <UsageMeters usesSetupToken={usesSetupToken} windows={usageWindows} />
                 </CardContent>
               </Card>
             ) : null}

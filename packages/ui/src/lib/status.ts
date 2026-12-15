@@ -14,6 +14,9 @@ export type StatusReadings = {
   connection?: 'connecting' | 'live' | 'reconnecting' | 'offline' | 'unreachable'
 }
 
+export const SETUP_TOKEN_USAGE_NOTE =
+  'This profile uses a Claude setup token. It can report limit status and reset times, but cannot fetch plan percentages or per-model limits.'
+
 const STATUS_META: Record<SessionStatus, StatusPresentation> = {
   starting: { icon: 'loading~spin', label: 'Starting', severity: 'none' },
   running: { icon: 'loading~spin', label: 'Running', severity: 'none' },
@@ -97,6 +100,23 @@ export function tightestWindow(rateLimits: Record<string, RateLimitInfo> | undef
     }
   }
   return best
+}
+
+export function usageStatus(status: string): string {
+  switch (status) {
+    case 'allowed': {
+      return 'Allowed'
+    }
+    case 'allowed_warning': {
+      return 'Near limit'
+    }
+    case 'rejected': {
+      return 'Limit reached'
+    }
+    default: {
+      return 'Status unknown'
+    }
+  }
 }
 
 export function windowLabel(key: string): string {

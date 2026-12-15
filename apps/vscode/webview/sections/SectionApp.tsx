@@ -66,13 +66,13 @@ export function SectionApp({ bridge, kind }: { bridge: Bridge; kind: SectionKind
       if (!caps.rateLimits) {
         return <Empty>{engine} reports no plan usage.</Empty>
       }
-      const windows = rateLimitWindows({ rateLimits: vitals?.rateLimits })
+      const windows = rateLimitWindows({ rateLimits: vitals?.rateLimits, rateLimitsUpdatedAt: vitals?.rateLimitsUpdatedAt })
       return (
         <Pad>
-          {windows.length === 0 ? (
+          {windows.length === 0 && !vitals?.usesSetupToken ? (
             <div className="py-1 text-body-sm text-fg-4">No plan-usage reading yet.</div>
           ) : (
-            <UsageMeters windows={windows} className="gap-4" />
+            <UsageMeters usesSetupToken={vitals?.usesSetupToken} windows={windows} className="gap-4" />
           )}
         </Pad>
       )

@@ -306,9 +306,9 @@ afternoon's `seven_day` event and would beat a genuinely fresher profile entry, 
 tracker (fed from every session on the profile, by event `ts`) is never behind what one
 transcript holds. The session half is coverage, not correctness - an in-memory map is empty
 after a restart, and a session with no profile has no account state at all.
-`orderUsageWindows` is the ordering-and-drop-the-unknown rule beside it, because the panel
-renders windows off a merged transcript and the dashboard's profile page renders them off
-`ProfileInfo.usage` with no session in sight. Tests in `packages/react/test/usage.test.ts`,
+`orderUsageWindows` orders the reported session, weekly and per-model windows. The panel
+uses a merged transcript and the dashboard uses `ProfileInfo.usage`. A window can carry
+only a status or reset time. Keep it visible with "Usage unavailable" and omit the bar. Tests in `packages/react/test/usage.test.ts`,
 mirrored in `crates/core` (`vm/usage`, the native clients' copy) - including the case that
 pins profile-wins-unconditionally, which is the one a well-meaning "make it compare timestamps"
 change breaks.
@@ -967,7 +967,8 @@ the event's own `ts`, never arrival order** (it subscribes from seq 0, so a rebu
 replayed reading must not clobber a live one), and the **0%-after-reset inference happens at
 serve time** - it is a function of the wall clock, and a fabricated `rate_limit` event would be
 replayed from transcripts forever and captured into parking snapshots. `inferredReset` keeps
-that zero distinguishable from an engine-reported one; absent stays **unknown, never 0%**.
+that zero distinguishable from an engine-reported one. A window with no percentage stays
+unknown even after a reset.
 **Spend per profile** (`spend-ledger.ts` → `ProfileInfo.spend`) is the same argument carried into
 money: plan usage says how full the window is, and says nothing about what the account has actually
 spent over a week. `SpendLedger` banks a per-turn delta by differencing the session-cumulative
