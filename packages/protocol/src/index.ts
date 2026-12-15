@@ -999,7 +999,7 @@ export type SessionInfo = {
   proseCount?: number
   // `proseCount` when the current conversation began: prose before it is never unread.
   proseBase?: number
-  // No turn a person or peer started has run in this conversation; a reset's own kickoff turn does not count.
+  // No turn has started in this conversation but a reset's own kickoff: a person's, a peer's or one the engine began all count.
   fresh?: true
   lastActivityAt?: number
   contextUsage?: ContextReading

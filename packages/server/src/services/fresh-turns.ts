@@ -12,7 +12,7 @@ export class FreshTurns {
   }
 
   watch(runner: Runner): () => void {
-    let status: SessionStatus | undefined
+    let status: SessionStatus = runner.info().status
     return runner.subscribe((event) => {
       if (event.type !== 'status_changed') {
         return
@@ -22,7 +22,7 @@ export class FreshTurns {
       if (started && this.#records.freshOf(runner.id)) {
         this.#records.transact(runner.id, turnStarted).catch(this.#onError)
       }
-    }, 0)
+    }, runner.info().lastSeq)
   }
 }
 
