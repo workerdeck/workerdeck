@@ -415,6 +415,10 @@ export class ConversationCuts {
     for (const record of await ctx.records.list()) {
       try {
         await ctx.locks.run([record.id], async () => {
+          const marked = (await ctx.records.get(record.id))?.fresh
+          if (marked?.handOver) {
+            await ctx.records.transactDurable(record.id, (latest) => withoutKickoff(latest!, marked.n))
+          }
           const current = await ctx.records.get(record.id)
           if (current?.cut?.phase === 'prepared') {
             await this.#rollback(record.id)
@@ -423,10 +427,6 @@ export class ConversationCuts {
           } else if (current?.pendingPrompt?.state === 'sending') {
             const prompt = current.pendingPrompt
             await ctx.records.transactDurable(record.id, (latest) => ({ ...latest!, pendingPrompt: { ...prompt, state: 'uncertain' } }))
-          }
-          const fresh = (await ctx.records.get(record.id))?.fresh
-          if (fresh?.handOver) {
-            await ctx.records.transactDurable(record.id, (latest) => withoutKickoff(latest!, fresh.n))
           }
         })
       } catch (error) {

@@ -171,6 +171,7 @@ export class ContextResetService implements ContextResetDirectory {
 
   async #run(runner: Runner, request: PendingReset): Promise<void> {
     this.#running.add(runner.id)
+    const from = this.#options.conversationOf?.(runner.id)
     try {
       const refused = await request.guard?.()
       if (refused) {
@@ -199,9 +200,11 @@ export class ContextResetService implements ContextResetDirectory {
       }
       request.done?.({ current: () => true, settle: () => {} })
     } catch (error) {
-      // A cut that committed but failed to start never hands over: its kickoff must not wait for the next turn.
-      if (request.kickoff) {
-        this.#settleKickoff(runner.id, this.#options.conversationOf?.(runner.id), false)
+      // A cut that committed but failed to start never hands over: its kickoff must not wait for the next turn. One that
+      // never committed touches nothing, an earlier reset's kickoff still being handed over included.
+      const to = this.#options.conversationOf?.(runner.id)
+      if (request.kickoff && from !== undefined && to !== undefined && to > from) {
+        this.#settleKickoff(runner.id, to, false)
       }
       this.#options.onError?.(error, runner.id)
     } finally {

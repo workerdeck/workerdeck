@@ -58,6 +58,7 @@ async function gateway(
   dir: string,
   wrap: (store: SessionRecordStore) => SessionRecordStore = (store) => store,
   extra: Partial<WorkerServerOptions> = {},
+  beforeListen: (server: WorkerServer) => void = () => {},
 ) {
   const built: TeamEngine[] = []
   const adapter = (engine: ProfileEngine): EngineAdapter => ({
@@ -81,6 +82,7 @@ async function gateway(
     ...extra,
   })
   fixture.servers.push(server)
+  beforeListen(server)
   const { port } = await server.listen(0, '127.0.0.1')
   const runner = (id: string): TeamEngine => server.registry.get(id) as TeamEngine
   return { server, runner, base: `http://127.0.0.1:${port}/v1` }
@@ -714,5 +716,68 @@ describe('lead-created agents', () => {
     expect(runner(member).sent).not.toContain('read your notes')
     await turn(server, runner(member), member)
     expect(await freshOf(base, member)).toBe(false)
+  })
+
+  it("a second reset that fails before its commit leaves the first reset's kickoff, still being handed over, alone", async () => {
+    const { server, runner, base } = await gateway(await fixture.stateDir())
+    const lead = await agent(base, 'Nova')
+    const member = await agent(base, 'Mia', 'claude-a', lead)
+    await settled(server, lead)
+    await settled(server, member)
+    await turn(server, runner(member), member)
+
+    const parking = server.parking
+    const ensureLive = parking.ensureLive.bind(parking)
+    const held = deferred()
+    let holding = true
+    parking.ensureLive = async (id) => {
+      if (holding && id === member && server.records.conversationOf(member) === 2) {
+        holding = false
+        await held.promise
+      }
+      return ensureLive(id)
+    }
+    expect(await runner(lead).config.peers!.reset!(lead, member, { prompt: 'read your notes' })).toMatchObject({ scheduled: true })
+    await until(() => !holding, 'the hand-over held')
+    await settled(server, member)
+    server.cuts.faults.add('commit')
+    expect(await runner(lead).config.peers!.reset!(lead, member, { prompt: 'again' })).toMatchObject({ scheduled: true })
+    await until(
+      async () => (await server.records.get(member))?.cut === undefined && server.records.conversationOf(member) === 2,
+      'the failed cut',
+    )
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    server.cuts.faults.clear()
+    held.resolve()
+    await until(() => runner(member)?.sent.includes('read your notes') === true, 'the first hand-over')
+    await until(async () => (await server.records.get(member))?.fresh?.handOver === undefined, 'the delivery kept')
+    expect((await server.records.get(member))?.fresh).toEqual({ n: 2, kickoff: true })
+  })
+
+  it('a kickoff lost to a crash after its commit is disarmed even when the recovery start fails and is retried', async () => {
+    const dir = await fixture.stateDir()
+    const first = await gateway(dir)
+    const lead = await agent(first.base, 'Nova')
+    const member = await agent(first.base, 'Mia', 'claude-a', lead)
+    await settled(first.server, lead)
+    await settled(first.server, member)
+    await turn(first.server, first.runner(member), member)
+    first.server.cuts.faults.add('after-commit')
+    expect(await first.runner(lead).config.peers!.reset!(lead, member, { prompt: 'read your notes' })).toMatchObject({ scheduled: true })
+    await until(async () => (await first.server.records.get(member))?.conversation === 2, 'the committed cut')
+    await first.server.records.flush()
+    // A crash right after the commit: the process never got to disarm the kickoff it was handing over.
+    await first.server.records.transactDurable(member, (current) => ({ ...current!, fresh: { n: 2, kickoff: true, handOver: true } }))
+    await first.server.parking.flush()
+    await first.server.close()
+    fixture.servers.splice(fixture.servers.indexOf(first.server), 1)
+
+    const second = await gateway(dir, undefined, {}, (server) => server.cuts.faults.add('start'))
+    await until(async () => (await second.server.records.get(member))?.startFailed?.n === 2, 'the failed recovery start')
+    second.server.cuts.faults.clear()
+    expect((await call(second.base, `/sessions/${member}/conversations/retry`, 'POST', { expectedGeneration: 2 })).status).toBe(200)
+    await settled(second.server, member)
+    await turn(second.server, second.runner(member), member)
+    expect(await freshOf(second.base, member)).toBe(false)
   })
 })

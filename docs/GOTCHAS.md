@@ -1809,8 +1809,10 @@ code map in `docs/PACKAGES.md` server.
   `CutRequest.kickoff` instead, marked `handOver` while that message lives only in memory. Delivered,
   the mark goes (`keepKickoff`); lost, the kickoff goes (`dropKickoff`); both act only on the n they
   were armed for, and only on a `handOver` mark, never a carried prompt's kickoff. Startup recovery
-  disarms any kickoff still marked `handOver`, since a restart lost its hand-over and the first
-  ordinary turn must end the fresh conversation; so does a cut that committed but failed to start.
+  disarms any kickoff still marked `handOver`, before it starts a committed cut (whose start may
+  fail), since a restart lost its hand-over and the first ordinary turn must end the fresh
+  conversation; so does a cut that committed but failed to start, while one that never committed
+  touches nothing, an earlier reset's kickoff still being handed over included.
   A hand-over is delivered only while the member is still in that n (`KickoffHandOver.current`,
   checked again right before the send), never into a newer conversation.
 - **A cut announces only after it lifts its gate.** `#startCommitted` reaches `#announce` (the
