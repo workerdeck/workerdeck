@@ -34,11 +34,12 @@ async function list(sessions: object[], extra: Record<string, StubResponse> = {}
   return { app, iconAsks: () => iconAsks }
 }
 
-test('a project heading draws its picture, read once through one of its sessions', async () => {
+test('a project heading draws its picture alone, with no tile behind it, read once through one of its sessions', async () => {
   const { app, iconAsks } = await list([agent('s1', 'Pic-Lead', '/work/pic', { type: 'image', mediaType: 'image/svg+xml', hash: 'h1' })])
   await app.waitFor('Pic-Lead')
   await app.waitFor('id:project-picture')
   expect(iconAsks()).toBe(1)
+  expect(app.shows('id:project-tile')).toBe(false)
   expect(app.shows('id:project-glyph-folder')).toBe(false)
 })
 
@@ -54,6 +55,7 @@ test('a glyph project draws its lucide icon, an unknown name the folder, and a p
   expect(app.shows('rocket')).toBe(false)
   expect(app.shows('P')).toBe(true)
   expect(app.shows('id:project-picture')).toBe(false)
+  expect(app.count('id:project-tile')).toBe(3)
 })
 
 test('a picture the gateway does not have leaves the letter', async () => {

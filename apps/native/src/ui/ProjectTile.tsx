@@ -3,8 +3,8 @@ import { Faces, ProjectIcons, type SessionGroup } from 'wd-core'
 import { Icon } from './Icon'
 import { lucide, projectGlyphs, type IconName } from './lucide'
 
-// A project heading's tile, as the web's `ProjectIcon`: its picture, else its lucide glyph (an unknown one draws the
-// folder), else the first letter of its name.
+// A project heading's mark, as the web's `ProjectIcon`: its picture alone, else its lucide glyph (an unknown one draws
+// the folder) or the first letter of its name on a tile.
 export function ProjectTile(props: { group: SessionGroup }) {
   const tile = computed(() => Faces.projectTile(props.group.cwd ?? props.group.key, colorScheme() === 'dark'))
   const src = signal<string | null>(null)
@@ -33,10 +33,10 @@ export function ProjectTile(props: { group: SessionGroup }) {
     return projectGlyphs.has(name) && name in lucide ? (name as IconName) : 'folder'
   }
   return (
-    <View class="size-6 items-center justify-center overflow-hidden rounded-md" style={{ backgroundColor: tile().background }}>
-      <If
-        when={src()}
-        else={
+    <If
+      when={src()}
+      else={
+        <View testID="project-tile" class="size-6 items-center justify-center rounded-md" style={{ backgroundColor: tile().background }}>
           <If
             when={glyph()}
             else={
@@ -51,10 +51,10 @@ export function ProjectTile(props: { group: SessionGroup }) {
               </View>
             )}
           </If>
-        }
-      >
-        {(uri) => <Image src={uri()} testID="project-picture" class="absolute inset-0" onError={() => src.set(null)} accessibilityElementsHidden />}
-      </If>
-    </View>
+        </View>
+      }
+    >
+      {(uri) => <Image src={uri()} testID="project-picture" class="size-6" style={{ objectFit: 'contain' }} onError={() => src.set(null)} accessibilityElementsHidden />}
+    </If>
   )
 }
