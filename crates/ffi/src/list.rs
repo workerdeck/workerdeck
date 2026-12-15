@@ -7,8 +7,8 @@ use wd_native::rest::{ProfileEngine, ProjectEntry, ProjectIcon, SessionInfo};
 use wd_native::vm::conversations::{clear_context_offered, new_conversation_gate};
 use wd_native::vm::create_form::{AgentSeed as FormSeed, SeedLead};
 use wd_native::vm::engine_mark::{EngineMark, engine_mark};
-use wd_native::vm::mesh::{MeshHost, MeshReport, mesh_list_rows};
 use wd_native::vm::list_drag::{self as drag, DragRow, DragRowKind, DragTarget, Joinable, Slot, Stop, StopContext, team_lane};
+use wd_native::vm::mesh::{MeshHost, MeshReport, mesh_list_rows};
 use wd_native::vm::session_list::{
     self as vm, FoldableStepKind, GroupOptions, HostProject, SessionGroup, SessionRow, SessionState, SortBy, ViewConfig, filter_projects,
     filter_rows, group_rows, host_project_ref, normalize_view_config, project_key, split_archived, split_archived_projects,
@@ -369,12 +369,7 @@ pub struct SiblingMove {
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum ListDrop {
     Nothing,
-    Team {
-        lead_session_id: String,
-        lead_agent_id: String,
-        order: f64,
-        siblings: Vec<SiblingMove>,
-    },
+    Team { lead_session_id: String, lead_agent_id: String, order: f64, siblings: Vec<SiblingMove> },
     Leave,
 }
 
@@ -550,7 +545,8 @@ impl State {
     }
 
     fn list_rows(&self) -> Vec<SessionRow> {
-        let hosts: Vec<_> = self.hosts.iter().map(|h| MeshHost { host_id: h.id.clone(), host_name: h.name.clone(), local: h.local }).collect();
+        let hosts: Vec<_> =
+            self.hosts.iter().map(|h| MeshHost { host_id: h.id.clone(), host_name: h.name.clone(), local: h.local }).collect();
         let mesh = self.hosts.iter().filter_map(|h| Some((h.id.as_str(), h.mesh.as_ref()?))).collect();
         mesh_list_rows(self.rows(), &hosts, &mesh)
     }
@@ -723,9 +719,11 @@ fn list_row(row: &SessionRow, depth: u8, look: &RowLook, team: Option<&vm::TeamV
         temporary,
         actionable: row.remote.is_none(),
         remote_gateway: row.remote.as_ref().map(|r| r.gateway.clone()),
-        remote_status: row.remote.as_ref().filter(|r| !r.online).map(|r| {
-            if r.unpaired == Some(true) { "Unavailable".into() } else { "Offline".into() }
-        }),
+        remote_status: row
+            .remote
+            .as_ref()
+            .filter(|r| !r.online)
+            .map(|r| if r.unpaired == Some(true) { "Unavailable".into() } else { "Offline".into() }),
         lead_gateway: if depth == 0 { row.lead_gateway.clone() } else { None },
         agent: info.agent.as_ref().map(|a| a.name.clone()),
         agent_id: info.agent.as_ref().map(|a| a.id.clone()),
@@ -876,12 +874,17 @@ impl State {
                     out.extend(team.shown.iter().map(|m| list_row(m, 1, &look, None, steps_of(m, &config, now_ms))));
                 }
                 let folded = if collapsed && !plain_earlier { self.waiting_rows(&group.rows, &look, now_ms) } else { Vec::new() };
-                let entry = if group.rows.is_empty() { projects.iter().find(|p| project_key(&host_project_ref(p)) == group.key) } else { None };
+                let entry =
+                    if group.rows.is_empty() { projects.iter().find(|p| project_key(&host_project_ref(p)) == group.key) } else { None };
                 let icon = match group.rows.first() {
                     Some(row) => row.info.project.as_ref().and_then(|p| p.icon.clone()),
                     None => entry.and_then(|p| p.entry.icon.clone()),
                 };
-                let shortcode = group.rows.first().and_then(|r| r.info.project.as_ref()).and_then(|p| p.shortcode.as_deref())
+                let shortcode = group
+                    .rows
+                    .first()
+                    .and_then(|r| r.info.project.as_ref())
+                    .and_then(|p| p.shortcode.as_deref())
                     .or_else(|| entry.and_then(|p| p.entry.shortcode.as_deref()));
                 let root = group.project_ref.as_ref().map(|r| r.root.as_str());
                 ListGroup {
@@ -1068,7 +1071,8 @@ impl SessionList {
         for group in &drawn {
             for (at, row) in group.rows.iter().enumerate() {
                 let row_key = key_of(row);
-                let shown = row.members.as_ref().map(|_| vm::team_view(row, &state.config, state.selected.as_deref()).shown).unwrap_or_default();
+                let shown =
+                    row.members.as_ref().map(|_| vm::team_view(row, &state.config, state.selected.as_deref()).shown).unwrap_or_default();
                 for (place, member) in shown.iter().enumerate() {
                     let member_key = key_of(member);
                     if member_key == key {
@@ -1128,9 +1132,10 @@ impl SessionList {
             drawn.iter().flat_map(|g| g.rows.iter()).flat_map(|r| std::iter::once(r).chain(r.members.iter().flatten())).collect();
         let row_of = |k: &str| grouped.iter().copied().find(|r| vm::session_key(&r.host_id, &r.info.id) == k);
         let Some(dragged) = row_of(&key).filter(|r| r.remote.is_none()) else { return ListDrop::Nothing };
-        let own = member_of.as_deref().and_then(row_of).filter(|lead| {
-            lead.members.iter().flatten().any(|m| vm::session_key(&m.host_id, &m.info.id) == key)
-        });
+        let own = member_of
+            .as_deref()
+            .and_then(row_of)
+            .filter(|lead| lead.members.iter().flatten().any(|m| vm::session_key(&m.host_id, &m.info.id) == key));
         // `place`: the member the list showed the mover landing before; without one it lands last.
         let team_move = |lead: &SessionRow, lead_agent_id: String, place: Option<Option<&str>>| -> ListDrop {
             let others: Vec<&SessionRow> =
@@ -1294,11 +1299,7 @@ impl SessionList {
             .into_iter()
             .filter_map(|lead| {
                 let agent = lead.info.agent.as_ref()?;
-                Some(TeamLead {
-                    session_id: lead.info.id.clone(),
-                    agent_id: agent.id.clone(),
-                    name: agent.name.clone(),
-                })
+                Some(TeamLead { session_id: lead.info.id.clone(), agent_id: agent.id.clone(), name: agent.name.clone() })
             })
             .collect();
         let lead = lead_session_id.and_then(|id| state.find(&host_id, &id)?.agent.as_ref().map(|a| a.id.clone()));
@@ -1333,11 +1334,7 @@ impl SessionList {
             .into_iter()
             .filter_map(|lead| {
                 let agent = lead.info.agent.as_ref()?;
-                Some(TeamLead {
-                    session_id: lead.info.id.clone(),
-                    agent_id: agent.id.clone(),
-                    name: agent.name.clone(),
-                })
+                Some(TeamLead { session_id: lead.info.id.clone(), agent_id: agent.id.clone(), name: agent.name.clone() })
             })
             .collect()
     }

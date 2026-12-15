@@ -498,7 +498,10 @@ mod tests {
     fn a_plain_permission_card_names_the_tool_its_subject_and_what_the_call_says_it_does() {
         let bash = json!({ "id": "r", "toolName": "Bash", "input": { "command": "pnpm build", "description": "Rebuild the dashboard" } });
         let card = prompt_for(&bash, 1).unwrap().card.unwrap();
-        assert_eq!((card.label.as_str(), card.subject.as_str(), card.description.as_deref()), ("Bash", "pnpm build", Some("Rebuild the dashboard")));
+        assert_eq!(
+            (card.label.as_str(), card.subject.as_str(), card.description.as_deref()),
+            ("Bash", "pnpm build", Some("Rebuild the dashboard"))
+        );
         let run = json!({ "id": "r", "toolName": "mcp__workerdeck__shell_run", "input": { "command": "ls" } });
         assert_eq!(prompt_for(&run, 1).unwrap().card, None, "a shell request draws its own form");
         let codex = json!({ "id": "r", "toolName": "CodexPermissions", "displayName": "Grant permissions", "title": "Network access", "input": {} });

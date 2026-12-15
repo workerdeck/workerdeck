@@ -300,10 +300,7 @@ mod tests {
 
     fn seed() -> AgentSeed {
         AgentSeed {
-            leads: vec![
-                SeedLead { agent_id: "a1".into(), name: "Lead".into() },
-                SeedLead { agent_id: "a2".into(), name: "Other".into() },
-            ],
+            leads: vec![SeedLead { agent_id: "a1".into(), name: "Lead".into() }, SeedLead { agent_id: "a2".into(), name: "Other".into() }],
         }
     }
 
@@ -510,7 +507,9 @@ mod tests {
         assert_eq!(form.agent(), &seed());
         let mut fields = form.fields().clone();
         fields.profile = Some("cx".into());
-        form.update(fields, |profile| Some(AgentSeed { leads: vec![SeedLead { agent_id: "c1".into(), name: profile.unwrap_or("").into() }] }));
+        form.update(fields, |profile| {
+            Some(AgentSeed { leads: vec![SeedLead { agent_id: "c1".into(), name: profile.unwrap_or("").into() }] })
+        });
         assert_eq!(form.agent().leads[0].name, "cx");
     }
 }

@@ -3,30 +3,28 @@ use crate::controller::seq_index::TranscriptSeqIndex;
 use crate::controller::session::{self as connection, SessionConnection, Signal, Undelivered};
 use crate::controller::shell::{ShellAction, ShellSession};
 use crate::controller::transcript::{self as view, Navigation, TranscriptView, Update};
-use crate::speakers::{Cast, CastAgent, author_of, peer_names_of};
-use crate::vm::face::agent_hue;
 use crate::expansion::TermPress;
 use crate::planner::{Metrics, SubagentStripLine, TermLine, prompt_markdown, subagent_strip_line};
 use crate::protocol::{AttachedFrame, Body, Event, ReactionsFrame};
 use crate::rest::{ModelOption, PermissionMode, SessionInfo, ShellInfo, encode_component, shell_record, tool_result_text};
 use crate::row_menu::{RowMenu, row_menu};
-use crate::vm::reactions::{
-    REACTION_EMOJI, ReactionGroup, ReactionMenu, ReactionTarget, RowActions, Reactions, reaction_groups, reaction_menu, row_targets, target_kind,
-    valid_reaction_id,
-};
 use crate::rows::{subagent_items, subagent_task, tool_call_item_index};
 use crate::scrubber::{Cluster, Peek};
+use crate::speakers::{Cast, CastAgent, author_of, peer_names_of};
 use crate::transcript::{
     Item, TranscriptState, apply_event, hydrate_shell_output, hydrate_shell_row, hydrate_tool_result, live_thought_ids,
     seed_from_session_info,
 };
 use crate::vm::composer_lists::{Skill, SlashCommand, skills, slash_commands};
-use crate::vm::conversations::{
-    PastView, CurrentConversation, SessionAddress, past_view, clear_context_offered, new_conversation_gate,
-};
+use crate::vm::conversations::{CurrentConversation, PastView, SessionAddress, clear_context_offered, new_conversation_gate, past_view};
+use crate::vm::face::agent_hue;
 use crate::vm::pickers::{ModePicker, ModelPicker, PickerSource, mode_picker, model_picker};
 use crate::vm::presence::{DraftTracker, Hint, LiveBarPresence, Publisher, Room, live_bar_presence};
 use crate::vm::prompt::{Prompt, PromptBody, Selection, ShellRequest, answered_input, prompt_for, shell_proposal_input, shell_proposal_of};
+use crate::vm::reactions::{
+    REACTION_EMOJI, ReactionGroup, ReactionMenu, ReactionTarget, Reactions, RowActions, reaction_groups, reaction_menu, row_targets,
+    target_kind, valid_reaction_id,
+};
 use crate::vm::session_chrome::{SessionChrome, session_chrome};
 use crate::vm::session_list::subagent_label;
 use crate::vm::watermarks::catch_up_items;
@@ -422,11 +420,14 @@ impl LiveSession {
         chrome.enabled &= !chrome.historical;
         chrome.conversation = self.conversation();
         if let Some(info) = self.session_info() {
-            let status = if chrome.status.is_empty() { info.status } else {
+            let status = if chrome.status.is_empty() {
+                info.status
+            } else {
                 serde_json::from_value(Value::String(chrome.status.clone())).unwrap_or(info.status)
             };
             if !chrome.historical {
-                chrome.live = Some(crate::vm::agent_status::agent_status(status, self.state.pending_approvals.len() as u32, self.activity.as_ref()));
+                chrome.live =
+                    Some(crate::vm::agent_status::agent_status(status, self.state.pending_approvals.len() as u32, self.activity.as_ref()));
             }
             let live = SessionInfo {
                 status,
@@ -797,10 +798,13 @@ impl LiveSession {
     pub fn row_reactions(&self, row: usize) -> Vec<(ReactionTarget, Vec<ReactionGroup>)> {
         let Some(row) = self.view.row(row) else { return Vec::new() };
         let self_key = self.conn.presence_key();
-        row_targets(row).into_iter().map(|target| {
-            let groups = reaction_groups(self.reactions.marks(&target), self_key);
-            (target, groups)
-        }).collect()
+        row_targets(row)
+            .into_iter()
+            .map(|target| {
+                let groups = reaction_groups(self.reactions.marks(&target), self_key);
+                (target, groups)
+            })
+            .collect()
     }
 
     // Adds or takes back this client's `emoji` on `target` (a row's last target is where a new one lands). False when
@@ -816,7 +820,8 @@ impl LiveSession {
         if self.requests.values().any(|pending| matches!(pending, Pending::React(k, _, _, e) if *k == key && *e == epoch)) {
             return false;
         }
-        let json = serde_json::json!({"kind": target.kind, "id": target.id, "emoji": emoji, "present": present, "expectedSelfKey": self_key});
+        let json =
+            serde_json::json!({"kind": target.kind, "id": target.id, "emoji": emoji, "present": present, "expectedSelfKey": self_key});
         self.request(Pending::React(key, json.to_string(), conversation, epoch));
         true
     }
@@ -856,7 +861,14 @@ impl LiveSession {
         }
         let menu = row_menu(shown, self.can_background_tasks());
         let react = self.row_reaction_menu(row);
-        Some(RowActions { row, key: key.to_owned(), epoch: self.marks_epoch, copy: menu.copy_text, background: menu.background_call_id, react })
+        Some(RowActions {
+            row,
+            key: key.to_owned(),
+            epoch: self.marks_epoch,
+            copy: menu.copy_text,
+            background: menu.background_call_id,
+            react,
+        })
     }
 
     // A menu's Run in Background, refused when the menu came from another epoch.

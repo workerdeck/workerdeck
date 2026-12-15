@@ -1,6 +1,6 @@
 use crate::protocol::{
-    Ack, AttachedFrame, ClientFrame, Event, Frame, PROTOCOL_VERSION, PermissionBehavior, PresenceFrame, SHELL_INPUT_MAX, ShellAttachedFrame,
-    decode_frame,
+    Ack, AttachedFrame, ClientFrame, Event, Frame, PROTOCOL_VERSION, PermissionBehavior, PresenceFrame, SHELL_INPUT_MAX,
+    ShellAttachedFrame, decode_frame,
 };
 use crate::rest::PermissionMode;
 use serde_json::{Map, Value};

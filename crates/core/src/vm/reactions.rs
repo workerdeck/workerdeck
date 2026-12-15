@@ -157,7 +157,14 @@ pub fn reaction_menu(mut targets: Vec<(ReactionTarget, Vec<ReactionGroup>)>) -> 
         .flat_map(|(target, groups)| {
             groups.into_iter().map(move |group| {
                 let (glyph, tone) = reaction_glyph(&group.emoji, group.mine);
-                ReactionChip { target: target.clone(), count: group.people.len(), mine: group.mine, glyph, tone: tone.raw(), emoji: group.emoji }
+                ReactionChip {
+                    target: target.clone(),
+                    count: group.people.len(),
+                    mine: group.mine,
+                    glyph,
+                    tone: tone.raw(),
+                    emoji: group.emoji,
+                }
             })
         })
         .collect();
@@ -185,8 +192,7 @@ impl Reactions {
     }
 
     fn apply_at(&mut self, frame: &ReactionsFrame, answer: bool) -> bool {
-        if self.conversation == Some(frame.conversation)
-            && (frame.revision < self.revision || (answer && frame.revision == self.revision))
+        if self.conversation == Some(frame.conversation) && (frame.revision < self.revision || (answer && frame.revision == self.revision))
         {
             return false;
         }
@@ -232,7 +238,14 @@ mod tests {
     }
 
     fn user(id: &str, parent: Option<&str>) -> Item {
-        Item::User { id: id.into(), text: "hi".into(), parent_tool_use_id: parent.map(Into::into), attachments: None, origin: None, author: None }
+        Item::User {
+            id: id.into(),
+            text: "hi".into(),
+            parent_tool_use_id: parent.map(Into::into),
+            attachments: None,
+            origin: None,
+            author: None,
+        }
     }
 
     #[test]
@@ -273,7 +286,10 @@ mod tests {
     fn groups_follow_the_emoji_order_and_say_which_are_mine() {
         let marks = [mark("user", "u", "laugh", "bo"), mark("user", "u", "heart", "ada"), mark("user", "u", "laugh", "me")];
         let groups = reaction_groups(&marks, Some("me"));
-        assert_eq!(groups.iter().map(|g| (g.emoji.as_str(), g.people.len(), g.mine)).collect::<Vec<_>>(), [("heart", 1, false), ("laugh", 2, true)]);
+        assert_eq!(
+            groups.iter().map(|g| (g.emoji.as_str(), g.people.len(), g.mine)).collect::<Vec<_>>(),
+            [("heart", 1, false), ("laugh", 2, true)]
+        );
         assert!(reaction_groups(&[], Some("me")).is_empty());
     }
 

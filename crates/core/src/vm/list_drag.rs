@@ -496,7 +496,13 @@ mod tests {
 
     // lead 0..64, a 64..116, b 116..168, solo 168..232, plain 232..296, all in project `g`.
     fn drawn() -> Vec<DragRow> {
-        let card = |key: &str, lane: &str, top: f64, height: f64| DragRow { key: key.into(), lane: lane.into(), kind: DragRowKind::Row, top, height };
+        let card = |key: &str, lane: &str, top: f64, height: f64| DragRow {
+            key: key.into(),
+            lane: lane.into(),
+            kind: DragRowKind::Row,
+            top,
+            height,
+        };
         vec![
             card("lead", "g", 0.0, 64.0),
             card("a", "team:lead", 64.0, 52.0),

@@ -892,10 +892,7 @@ fn decode_cold(ty: &str, e: &Value) -> Option<Body> {
             author: e.get("author").filter(|author| author.is_object()).cloned().map(Arc::new),
         },
         "tool_output" => Body::ToolOutput { tool_use_id: text(e, "toolUseId")?, tail: text(e, "tail")? },
-        "execution_dispatched" => Body::ExecutionDispatched {
-            execution_id: text(e, "executionId")?,
-            backend: text(e, "backend"),
-        },
+        "execution_dispatched" => Body::ExecutionDispatched { execution_id: text(e, "executionId")?, backend: text(e, "backend") },
         "execution_result" => {
             let output = e.get("output")?;
             let value = output.get("value").unwrap_or(&Value::Null);

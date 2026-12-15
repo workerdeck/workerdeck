@@ -612,7 +612,8 @@ fn team_of_three() -> (std::sync::Arc<SessionList>, impl Fn(&str, f64) -> DragFr
 #[test]
 fn a_member_dropped_under_another_lead_transfers_and_a_refused_stop_is_never_a_leave() {
     let (list, frame) = team_of_three();
-    let frames = || vec![frame("lead", 0.0), frame("a", 40.0), frame("b", 80.0), frame("other", 120.0), frame("solo", 160.0), frame("plain", 200.0)];
+    let frames =
+        || vec![frame("lead", 0.0), frame("a", 40.0), frame("b", 80.0), frame("other", 120.0), frame("solo", 160.0), frame("plain", 200.0)];
     list.begin_drag("h1:a".into());
     let onto = list.drag_move(frames(), 110.0).unwrap();
     assert_eq!((onto.join.as_deref(), onto.leave, onto.refusal), (Some("h1:other"), false, None));
@@ -628,7 +629,11 @@ fn a_member_dropped_under_another_lead_transfers_and_a_refused_stop_is_never_a_l
     list.begin_drag("h1:a".into());
     assert_eq!(list.drag_move(frames(), 150.0).unwrap().join.as_deref(), Some("h1:solo"));
     let out = list.drag_move(frames(), 125.0).unwrap();
-    assert_eq!((out.leave, out.gap_before.as_deref(), out.gap_member), (true, Some("h1:solo"), false), "below another agent's line it is out of every team");
+    assert_eq!(
+        (out.leave, out.gap_before.as_deref(), out.gap_member),
+        (true, Some("h1:solo"), false),
+        "below another agent's line it is out of every team"
+    );
     assert!(matches!(list.end_drag(true), ListDrop::Leave));
 }
 
@@ -688,7 +693,10 @@ fn a_gateway_the_app_cannot_write_to_is_refused_and_remote_siblings_count_withou
         frame("mac:far:fl", 160.0),
         frame("win:wl", 200.0),
     ];
-    assert_eq!(list.drag_move(frames.clone(), 150.0).unwrap().refusal.as_deref(), Some("A team on Linux cannot be joined from this app yet"));
+    assert_eq!(
+        list.drag_move(frames.clone(), 150.0).unwrap().refusal.as_deref(),
+        Some("A team on Linux cannot be joined from this app yet")
+    );
     assert_eq!(list.drag_move(frames.clone(), 190.0).unwrap().refusal.as_deref(), Some("A team on Win cannot be joined from this app yet"));
     let end = list.drag_move(frames, 110.0).unwrap();
     assert_eq!((end.lane.as_str(), end.before), ("team:mac:lead", None));
@@ -715,7 +723,8 @@ fn a_gateway_the_app_cannot_write_to_is_refused_and_remote_siblings_count_withou
 #[test]
 fn a_reading_without_a_card_the_list_knows_is_no_target_and_the_place_it_rests_in_is_no_move() {
     let (list, frame) = team_of_three();
-    let whole = || vec![frame("lead", 0.0), frame("a", 40.0), frame("b", 80.0), frame("other", 120.0), frame("solo", 200.0), frame("plain", 240.0)];
+    let whole =
+        || vec![frame("lead", 0.0), frame("a", 40.0), frame("b", 80.0), frame("other", 120.0), frame("solo", 200.0), frame("plain", 240.0)];
     list.begin_drag("h1:solo".into());
     assert_eq!(list.drag_move(whole(), 150.0).unwrap().join.as_deref(), Some("h1:other"));
     let rest = list.drag_move(whole(), 180.0).unwrap();
@@ -771,8 +780,16 @@ fn a_sibling_on_a_second_configured_gateway_is_written_on_its_own() {
     ];
     list.set_host("mac".into(), "Mac".into(), true, body(&mac)).unwrap();
     list.set_host("win".into(), "Win".into(), false, body(&[idle("w", &agent("W", r#","lead":"mac-id:L","order":0"#))])).unwrap();
-    list.set_mesh("mac".into(), Some(r#"{"gatewayId":"mac-id","pairs":[{"gatewayId":"win-id","name":"Win"}]}"#.into()), Some(r#"{"rows":[]}"#.into()));
-    list.set_mesh("win".into(), Some(r#"{"gatewayId":"win-id","pairs":[{"gatewayId":"mac-id","name":"Mac"}]}"#.into()), Some(r#"{"rows":[]}"#.into()));
+    list.set_mesh(
+        "mac".into(),
+        Some(r#"{"gatewayId":"mac-id","pairs":[{"gatewayId":"win-id","name":"Win"}]}"#.into()),
+        Some(r#"{"rows":[]}"#.into()),
+    );
+    list.set_mesh(
+        "win".into(),
+        Some(r#"{"gatewayId":"win-id","pairs":[{"gatewayId":"mac-id","name":"Mac"}]}"#.into()),
+        Some(r#"{"rows":[]}"#.into()),
+    );
     let frame = |key: &str, top: f64| DragFrame { key: key.into(), top, height: 40.0 };
 
     list.toggle_team("mac".into(), "lead".into());
@@ -809,16 +826,18 @@ fn a_card_the_rows_lost_while_it_is_still_measured_under_the_lifted_one_is_no_ga
     assert!(matches!(list.end_drag(true), ListDrop::Nothing), "never a leave");
 
     list.begin_drag("h1:a".into());
-    assert_eq!(list.drag_move(frames(), 110.0).unwrap().join.as_deref(), Some("h1:other"), "a stale frame elsewhere does not block a known card");
+    assert_eq!(
+        list.drag_move(frames(), 110.0).unwrap().join.as_deref(),
+        Some("h1:other"),
+        "a stale frame elsewhere does not block a known card"
+    );
     assert!(matches!(list.end_drag(true), ListDrop::Team { .. }));
 }
 
 #[test]
 fn archived_projects_draw_apart_and_never_move() {
     let list = SessionList::new(None, None);
-    let old = format!(
-        r#"{{"id":"old1","status":"idle","cwd":"/work/old","createdAt":1000,"lastSeq":4,"pendingPermissionCount":0,"project":{{"name":"Old","root":"/work/old"}},"projectArchived":true}}"#
-    );
+    let old = r#"{"id":"old1","status":"idle","cwd":"/work/old","createdAt":1000,"lastSeq":4,"pendingPermissionCount":0,"project":{"name":"Old","root":"/work/old"},"projectArchived":true}"#;
     let projects = r#"[{"root":"/work/gone","name":"Gone","archived":true},{"root":"/work/new","name":"New"}]"#;
     let body = format!(r#"{{"sessions":[{},{old}],"projects":{projects}}}"#, idle("s1", ""));
     list.set_host("h1".into(), "mac".into(), true, body).unwrap();
@@ -847,7 +866,8 @@ fn archived_at(id: &str, root: &str, extra: &str) -> String {
 fn the_closed_archived_section_counts_its_projects_and_hands_over_the_agents_that_need_a_person() {
     let list = SessionList::new(None, None);
     let waiting = archived_at("w1", "/work/old", r#","pendingPermissionCount":1"#).replace(r#""pendingPermissionCount":0,"#, "");
-    let plain = r#"{"id":"e1","status":"closed","cwd":"/loose","createdAt":1000,"lastSeq":4,"pendingPermissionCount":0,"projectArchived":true}"#;
+    let plain =
+        r#"{"id":"e1","status":"closed","cwd":"/loose","createdAt":1000,"lastSeq":4,"pendingPermissionCount":0,"projectArchived":true}"#;
     let body = format!(r#"{{"sessions":[{},{waiting},{},{plain}]}}"#, idle("s1", ""), archived_at("o2", "/work/other", ""));
     list.set_host("h1".into(), "mac".into(), true, body).unwrap();
     let section = list.archived_section(0.0);
@@ -861,7 +881,9 @@ fn the_closed_archived_section_counts_its_projects_and_hands_over_the_agents_tha
 fn an_earlier_group_in_both_parts_keeps_its_own_key_and_fold() {
     let list = SessionList::new(None, None);
     let loose = |id: &str, archived: bool| {
-        format!(r#"{{"id":"{id}","status":"closed","cwd":"/loose{id}","createdAt":1000,"lastSeq":4,"pendingPermissionCount":0,"projectArchived":{archived}}}"#)
+        format!(
+            r#"{{"id":"{id}","status":"closed","cwd":"/loose{id}","createdAt":1000,"lastSeq":4,"pendingPermissionCount":0,"projectArchived":{archived}}}"#
+        )
     };
     list.set_host("h1".into(), "mac".into(), true, body(&[loose("a", false), loose("b", true)])).unwrap();
     let active = list.groups(0.0);

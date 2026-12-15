@@ -886,7 +886,7 @@ fn every_live_session_offers_new_conversation_and_says_why_it_waits() {
 
 #[test]
 fn a_past_conversation_names_the_current_one_and_a_closed_session() {
-    use wd_native::vm::conversations::{PastKind, CurrentConversation};
+    use wd_native::vm::conversations::{CurrentConversation, PastKind};
     let mut host = Host::showing(Some(1));
     host.open();
     attach_past(&mut host, 0, 0, 0.0);
@@ -1050,10 +1050,13 @@ fn activity_starts_at_attach_and_ignores_replay_on_every_connection() {
     let mut host = Host::new();
     host.open();
     for (last, text) in [(2, "Editing a.ts"), (4, "Reading b.ts")] {
-        host.frame(json!({"type":"attached","protocolVersion":1,"replayingFrom":last-2,"session":{
-            "id":"s1","status":"running","cwd":"/repo","createdAt":1,"lastSeq":last,"pendingPermissionCount":0,
-            "activity":{"text":text,"since":100}
-        }}), 0.0);
+        host.frame(
+            json!({"type":"attached","protocolVersion":1,"replayingFrom":last-2,"session":{
+                "id":"s1","status":"running","cwd":"/repo","createdAt":1,"lastSeq":last,"pendingPermissionCount":0,
+                "activity":{"text":text,"since":100}
+            }}),
+            0.0,
+        );
         let fresh = json!({"type":"status_changed","status":"running","fresh":true});
         host.frame(event_frame(last, fresh.clone()), 1.0);
         assert_eq!(host.live.chrome().live.unwrap().text, text);
@@ -1108,7 +1111,10 @@ fn presence_shows_company_and_expires_typing() {
     host.frame(json!({"type": "presence", "conversation": 2, "viewers": [{"key": "me", "name": "Toby", "hue": 30}], "typing": []}), 2.0);
     assert_eq!(host.live.presence(), None);
     host.effects.clear();
-    host.frame(json!({"type": "presence", "conversation": 2, "viewers": viewers, "typing": [{"key": "dan", "length": 30, "ttlMs": 6000}]}), 3.0);
+    host.frame(
+        json!({"type": "presence", "conversation": 2, "viewers": viewers, "typing": [{"key": "dan", "length": 30, "ttlMs": 6000}]}),
+        3.0,
+    );
     assert!(host.effects.iter().any(|effect| matches!(effect, Effect::WakeAt(at) if (*at - 9.0).abs() < 1e-9)));
     assert!(host.changed().presence);
     let bar = host.live.presence().unwrap();
@@ -1138,7 +1144,10 @@ fn focus_publishes_a_renewed_lease_and_throttled_draft_lengths() {
     host.live.draft_changed("hi", false, 1.2);
     host.live.draft_changed("hi!", false, 1.3);
     host.drain();
-    assert_eq!(hints(&mut host), [json!({"type": "typing", "length": 0, "generation": 2}), json!({"type": "typing", "length": 1, "generation": 2})]);
+    assert_eq!(
+        hints(&mut host),
+        [json!({"type": "typing", "length": 0, "generation": 2}), json!({"type": "typing", "length": 1, "generation": 2})]
+    );
     host.live.tick(4.1);
     host.drain();
     assert_eq!(hints(&mut host), [json!({"type": "typing", "length": 3, "generation": 2})]);
@@ -1247,7 +1256,13 @@ fn reacting_host(reactions: bool) -> Host {
             "session": {"id": "s1", "status": "running", "cwd": "/repo", "createdAt": 1.0, "lastSeq": 0, "conversation": 2, "pendingPermissionCount": 0}}),
         1.0,
     );
-    host.frame(event_frame(1, json!({"type": "user_message", "message": {"role": "user", "content": "hi"}, "parentToolUseId": null, "uuid": "u1"})), 1.0);
+    host.frame(
+        event_frame(
+            1,
+            json!({"type": "user_message", "message": {"role": "user", "content": "hi"}, "parentToolUseId": null, "uuid": "u1"}),
+        ),
+        1.0,
+    );
     host.changed();
     host
 }
@@ -1309,7 +1324,13 @@ fn a_history_attach_takes_the_marks_of_the_conversation_it_asked_for() {
                 "session": {"id": "s1", "status": "running", "cwd": "/repo", "createdAt": 1.0, "lastSeq": 0, "conversation": 4, "pendingPermissionCount": 0}}),
             1.0,
         );
-        host.frame(event_frame(1, json!({"type": "user_message", "message": {"role": "user", "content": "hi"}, "parentToolUseId": null, "uuid": "u1"})), 1.0);
+        host.frame(
+            event_frame(
+                1,
+                json!({"type": "user_message", "message": {"role": "user", "content": "hi"}, "parentToolUseId": null, "uuid": "u1"}),
+            ),
+            1.0,
+        );
         assert_eq!(hearts(&host), shown);
         assert!(!host.live.reactions_allowed());
     }

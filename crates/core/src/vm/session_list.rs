@@ -681,11 +681,7 @@ pub fn group_rows(rows: &[SessionRow], config: &ViewConfig, options: &GroupOptio
     let multi_gateway = gateway_count > 1;
     let mut groups: Vec<(String, SessionGroup)> = Vec::new();
     for row in sorted {
-        let anchor = if row.remote.is_some() {
-            row.members.iter().flatten().find(|m| m.remote.is_none()).unwrap_or(&row)
-        } else {
-            &row
-        };
+        let anchor = if row.remote.is_some() { row.members.iter().flatten().find(|m| m.remote.is_none()).unwrap_or(&row) } else { &row };
         let project_ref = project_ref_of(anchor);
         let key = project_key(&project_ref);
         if let Some((_, group)) = groups.iter_mut().find(|(_, g)| g.key == key) {
@@ -708,7 +704,14 @@ pub fn group_rows(rows: &[SessionRow], config: &ViewConfig, options: &GroupOptio
     }
     // Judged on the unfiltered list: a project whose agents a filter hid, or whose only agent draws under a lead
     // elsewhere, has agents. An ended session outside any agent is not one.
-    let drawn: HashSet<String> = options.all.as_deref().unwrap_or(rows).iter().filter(|r| r.remote.is_none() && !is_earlier(r)).map(|r| project_key(&project_ref_of(r))).collect();
+    let drawn: HashSet<String> = options
+        .all
+        .as_deref()
+        .unwrap_or(rows)
+        .iter()
+        .filter(|r| r.remote.is_none() && !is_earlier(r))
+        .map(|r| project_key(&project_ref_of(r)))
+        .collect();
     for project in projects {
         let project_ref = host_project_ref(project);
         let key = project_key(&project_ref);
@@ -1145,7 +1148,11 @@ mod tests {
     fn archived_rows_and_projects_split_off_in_order() {
         let mut gone = agent_row("h", "gone", serde_json::json!({ "id": "a-g", "name": "G" }));
         gone.info.project_archived = Some(true);
-        let rows = vec![agent_row("h", "one", serde_json::json!({ "id": "a-1", "name": "1" })), gone, agent_row("h", "two", serde_json::json!({ "id": "a-2", "name": "2" }))];
+        let rows = vec![
+            agent_row("h", "one", serde_json::json!({ "id": "a-1", "name": "1" })),
+            gone,
+            agent_row("h", "two", serde_json::json!({ "id": "a-2", "name": "2" })),
+        ];
         let (active, archived) = split_archived(&rows);
         assert_eq!(active.iter().map(|r| r.info.id.as_str()).collect::<Vec<_>>(), ["one", "two"]);
         assert_eq!(archived.iter().map(|r| r.info.id.as_str()).collect::<Vec<_>>(), ["gone"]);

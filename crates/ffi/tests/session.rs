@@ -91,7 +91,8 @@ fn a_dropped_session_leaves_its_transcript_for_the_next_open_with_its_key() {
 
 #[test]
 fn agent_proposals_show_the_full_decision_without_an_editable_input() {
-    let create = r#"{"id":"c","toolName":"agent_create","toolUseId":"t1","input":{"name":"Build","permissionMode":"dontAsk","prompt":"a\nb"}}"#;
+    let create =
+        r#"{"id":"c","toolName":"agent_create","toolUseId":"t1","input":{"name":"Build","permissionMode":"dontAsk","prompt":"a\nb"}}"#;
     let prompt = attached_with(&[create]).prompt().unwrap();
     assert_eq!(prompt.kind, PromptKind::AgentCreate);
     assert!(prompt.subject.is_none() && prompt.proposal.is_none());

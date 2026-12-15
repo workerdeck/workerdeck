@@ -724,7 +724,8 @@ pub fn face_tree(o: &FaceOptions) -> FaceNode {
         let wave = |amp: f64, cls: &str, opacity: f64, paint: Paint| {
             path(vec![a("class", format!("wave {cls}")), d(&format!("{}V40H-8Z", wave_top(amp))), a("fill", paint), a("opacity", opacity)])
         };
-        let back = if let Some(tone) = warn { wave(1.1, "back", 0.7, color(Some(tone), "glow")) } else { wave(1.1, "back", 0.45, fill.clone()) };
+        let back =
+            if let Some(tone) = warn { wave(1.1, "back", 0.7, color(Some(tone), "glow")) } else { wave(1.1, "back", 0.45, fill.clone()) };
         let mut tide = vec![back, wave(0.8, "front", if warn.is_some() { 1.0 } else { 0.9 }, fill)];
         if let Some(tone) = warn {
             tide.push(path(vec![
@@ -1402,16 +1403,7 @@ mod tests {
     use super::*;
 
     fn opts(face: &ResolvedFace, state: FaceState) -> FaceOptions<'_> {
-        FaceOptions {
-            face,
-            project: "blue",
-            state,
-            size: 40.0,
-            id: "f",
-            context: Some(0.6),
-            phase: Some("a"),
-            theme: FaceTheme::Dark,
-        }
+        FaceOptions { face, project: "blue", state, size: 40.0, id: "f", context: Some(0.6), phase: Some("a"), theme: FaceTheme::Dark }
     }
 
     #[test]

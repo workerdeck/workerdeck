@@ -512,27 +512,35 @@ fn run(module: &str, fn_name: &str, args: &[Value]) -> Value {
                 }
                 PromptBody::AgentUpdate(model) => {
                     let agent = model.agent_update.as_ref().unwrap();
-                    let changes: Vec<_> = agent.changes.iter().map(|c| {
-                        (c.label(), c.value(c.before.as_deref()), c.value(c.after.as_deref()), c.unsupervised())
-                    }).collect();
+                    let changes: Vec<_> = agent
+                        .changes
+                        .iter()
+                        .map(|c| (c.label(), c.value(c.before.as_deref()), c.value(c.after.as_deref()), c.unsupervised()))
+                        .collect();
                     json!({"model":model,"also":agent.also(),"changes":changes})
                 }
                 _ => Value::Null,
             }
-        },
+        }
         "activity" if fn_name == "watchActivityScript" => {
             use wd_native::controller::live::LiveSession;
             use wd_native::planner::Metrics;
             let mut live = LiveSession::new(0, true, "n".into(), Metrics { cell: 8.0, line: 16.0, width: 800.0, font_size: 13.0 }, None);
             live.opened();
             live.received(&json!({"type":"attached","protocolVersion":1,"replayingFrom":0,"session":a.raw(0)}).to_string(), 0.0);
-            out(a.raw(1).as_array().unwrap().iter().map(|event| {
-                live.received(&json!({"type":"event","event":event}).to_string(), 1.0);
-                live.chrome().live
-            }).collect::<Vec<_>>())
-        },
+            out(a
+                .raw(1)
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|event| {
+                    live.received(&json!({"type":"event","event":event}).to_string(), 1.0);
+                    live.chrome().live
+                })
+                .collect::<Vec<_>>())
+        }
         "session-list" if fn_name == "meshScript" => {
-            use wd_native::vm::mesh::{mesh_list_rows, MeshReport, MeshHost};
+            use wd_native::vm::mesh::{MeshHost, MeshReport, mesh_list_rows};
             let reports: std::collections::HashMap<String, MeshReport> = a.get(2);
             let mesh = reports.iter().map(|(k, v)| (k.as_str(), v)).collect();
             let rows = mesh_list_rows(a.get(0), &a.get::<Vec<MeshHost>>(1), &mesh);
@@ -540,8 +548,10 @@ fn run(module: &str, fn_name: &str, args: &[Value]) -> Value {
             let groups = sl::group_rows(&rows, &config, &sl::GroupOptions::default());
             let teams: Vec<_> = groups.iter().flat_map(|g| &g.rows).map(|r| sl::team_view(r, &config, None)).collect();
             json!({"rows":rows,"groups":groups,"teams":teams})
-        },
-        "session-list" if fn_name == "humanProjectName" => out(sl::human_project_name(a.raw(0).as_str().unwrap(), a.raw(1).as_str(), a.raw(2).as_str())),
+        }
+        "session-list" if fn_name == "humanProjectName" => {
+            out(sl::human_project_name(a.raw(0).as_str().unwrap(), a.raw(1).as_str(), a.raw(2).as_str()))
+        }
         "session-list" if fn_name == "cardChips" => out(sl::card_chips(&a.info(0))),
         "authors" => out(face::person_hue(a.opt(0).as_ref())),
         "presence" => presence(fn_name, &a),

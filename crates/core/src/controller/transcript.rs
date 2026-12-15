@@ -1,5 +1,4 @@
 use crate::book::{HeightBook, Lane, PlanCache};
-use crate::vm::reactions::{Marks, Reactions};
 use crate::expansion::{ExpansionKey, TermPress, TerminalExpansion, row_expansion_keys};
 use crate::planner::{Metrics, TermLine, plan_scene};
 use crate::rows::{BuildOptions, Row, TerminalRows};
@@ -7,6 +6,7 @@ use crate::scrubber::{self, Cluster, Peek, Recap, ScrubberInput, build_clusters}
 use crate::speakers::Cast;
 use crate::transcript::{Item, ShellItem, ToolCall};
 use crate::vm::fmt::ago;
+use crate::vm::reactions::{Marks, Reactions};
 use crate::vm::recap::{CatchUp, catch_up, recap_line, summarize_since};
 use serde_json::Value;
 use std::sync::Arc;

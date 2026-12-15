@@ -60,7 +60,14 @@ fn nested_text(id: &str, body: &str, parent: &str) -> Item {
 }
 
 fn user(id: &str, body: &str, parent: Option<&str>) -> Item {
-    Item::User { id: id.into(), text: body.into(), parent_tool_use_id: parent.map(Into::into), attachments: None, origin: None, author: None }
+    Item::User {
+        id: id.into(),
+        text: body.into(),
+        parent_tool_use_id: parent.map(Into::into),
+        attachments: None,
+        origin: None,
+        author: None,
+    }
 }
 
 fn thinking(id: &str, body: &str, parent: &str) -> Item {
