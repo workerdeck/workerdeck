@@ -1818,7 +1818,12 @@ far:
   long press (`src/pages/HeadingMenu.tsx`, the system context menu) offers Archive project, or Unarchive project under
   Archived: `Sessions.archiveProject` sends `PUT /projects/archive` and polls. The list ends in a folded **Archived**
   section (count and chevron, open for as long as the app runs) with the archived headings and their cards: no grips, no
-  `+`, and the section is left out while a heading or card is lifted. Headless tests open the menu on a desktop platform
+  `+`, and the section is left out while a heading or card is lifted. Closed, it reads as a folded project does
+  (`SessionList.archived_section`: the project count without Earlier, "N need you", and the agents that need a person as
+  cards under it), and the hero's count includes archived agents. Archived headings key as `archived:<key>`, so a project
+  or Earlier drawn in both parts never shares a fold or a cell. The heading menu binds the host, root and state when it
+  opens. Each host's polls are numbered as they start and an answer older than the newest applied is dropped; the
+  refresh after an archive keeps the host's cards if it fails. Headless tests open the menu on a desktop platform
   other than macOS (`rightClick`): a headless phone never opens the system menu, and a macOS run keeps gateways in the
   real Keychain (`secrets.rs` `durable`).
 - Pairing by QR code: `wd.scanner` is the back camera reading QR codes, emitting `scan` (`{ text }`, each code once in

@@ -823,3 +823,60 @@ fn archived_projects_draw_apart_and_never_move() {
     assert_eq!(ids, ["old1"]);
     assert_eq!(archived.iter().find(|g| !g.rows.is_empty()).unwrap().cwd.as_deref(), Some("/work/old"));
 }
+
+fn archived_at(id: &str, root: &str, extra: &str) -> String {
+    format!(
+        r#"{{"id":"{id}","status":"idle","cwd":"{root}","createdAt":1000,"lastSeq":4,"pendingPermissionCount":0,"project":{{"name":"P","root":"{root}"}},"projectArchived":true{extra}}}"#
+    )
+}
+
+#[test]
+fn the_closed_archived_section_counts_its_projects_and_hands_over_the_agents_that_need_a_person() {
+    let list = SessionList::new(None, None);
+    let waiting = archived_at("w1", "/work/old", r#","pendingPermissionCount":1"#).replace(r#""pendingPermissionCount":0,"#, "");
+    let plain = r#"{"id":"e1","status":"closed","cwd":"/loose","createdAt":1000,"lastSeq":4,"pendingPermissionCount":0,"projectArchived":true}"#;
+    let body = format!(r#"{{"sessions":[{},{waiting},{},{plain}]}}"#, idle("s1", ""), archived_at("o2", "/work/other", ""));
+    list.set_host("h1".into(), "mac".into(), true, body).unwrap();
+    let section = list.archived_section(0.0);
+    assert_eq!(section.projects, 2, "Earlier is no project");
+    assert_eq!(section.attention, 1);
+    assert_eq!(section.waiting.iter().map(|r| r.session_id.as_str()).collect::<Vec<_>>(), ["w1"]);
+    assert!(section.fold_summary.unwrap().contains("1 needs you"));
+}
+
+#[test]
+fn an_earlier_group_in_both_parts_keeps_its_own_key_and_fold() {
+    let list = SessionList::new(None, None);
+    let loose = |id: &str, archived: bool| {
+        format!(r#"{{"id":"{id}","status":"closed","cwd":"/loose{id}","createdAt":1000,"lastSeq":4,"pendingPermissionCount":0,"projectArchived":{archived}}}"#)
+    };
+    list.set_host("h1".into(), "mac".into(), true, body(&[loose("a", false), loose("b", true)])).unwrap();
+    let active = list.groups(0.0);
+    let archived = list.archived_groups(0.0);
+    let (a, b) = (active.iter().find(|g| g.earlier).unwrap(), archived.iter().find(|g| g.earlier).unwrap());
+    assert_ne!(a.key, b.key);
+    let before = a.collapsed;
+    list.toggle_group(b.key.clone());
+    assert_eq!(list.groups(0.0).iter().find(|g| g.earlier).unwrap().collapsed, before);
+    assert_ne!(list.archived_groups(0.0).iter().find(|g| g.earlier).unwrap().collapsed, b.collapsed);
+}
+
+#[test]
+fn a_registry_and_its_sessions_that_disagree_draw_one_heading_in_each_part_under_distinct_keys() {
+    for (session_archived, entry_archived) in [(false, true), (true, false)] {
+        let list = SessionList::new(None, None);
+        let session = format!(
+            r#"{{"id":"s1","status":"idle","cwd":"/work/app","createdAt":1000,"lastSeq":4,"pendingPermissionCount":0,"project":{{"name":"App","root":"/work/app"}},"projectArchived":{session_archived}}}"#
+        );
+        let body = format!(r#"{{"sessions":[{session}],"projects":[{{"root":"/work/app","name":"App","archived":{entry_archived}}}]}}"#);
+        list.set_host("h1".into(), "mac".into(), true, body).unwrap();
+        let (active, archived) = (list.groups(0.0), list.archived_groups(0.0));
+        assert_eq!((active.len(), archived.len()), (1, 1));
+        assert_ne!(active[0].key, archived[0].key);
+        let carded = if session_archived { &archived[0] } else { &active[0] };
+        let empty = if session_archived { &active[0] } else { &archived[0] };
+        assert_eq!(carded.rows.len(), 1);
+        assert!(empty.rows.is_empty());
+        assert_eq!(list.archived_section(0.0).projects, 1);
+    }
+}

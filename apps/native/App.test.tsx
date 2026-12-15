@@ -998,3 +998,88 @@ test('a headless run keeps saved gateways in memory, a macOS one too, so a test 
   const again = await open('./App.tsx', { platform: 'macos', network })
   await again.waitFor('No gateways')
 })
+
+const oldHand = { ...lead, id: 's9', cwd: '/work/old', agent: { id: 'O', name: 'Old-Hand' }, project: { name: 'Old', root: '/work/old' } }
+
+async function withGateway(app: Awaited<ReturnType<typeof open>>) {
+  await app.press('role:button[Add gateway]')
+  await app.type('label:Address', 'http://localhost:9999')
+  await app.press('role:button[Save]')
+  await app.waitFor('WD-Lead')
+}
+
+test('an approval asked in an archived project shows under the closed Archived section and in the count', async () => {
+  let asks = false
+  const app = await open('./App.tsx', {
+    network: {
+      'GET http://localhost:9999/v1/sessions': () => ({
+        body: { sessions: [lead, { ...oldHand, projectArchived: true, pendingPermissionCount: asks ? 1 : 0 }], projects: [] },
+      }),
+      'GET http://localhost:9999/v1/meta': { body: {} },
+    },
+  })
+  await withGateway(app)
+  await app.waitFor('id:archived-section')
+  expect(app.shows('Old-Hand')).toBe(false)
+  asks = true
+  await app.waitFor('Old-Hand', { timeout: 8000 })
+  expect(app.shows('id:archived-summary')).toBe(true)
+  expect(app.texts()).toContain('1 needs you')
+  expect(app.shows('2 agents · 1 needs you')).toBe(true)
+})
+
+test('a poll that started before an archive and answers after it never brings the project back', async () => {
+  let archived = false
+  let slow = false
+  let started = 0
+  const app = await open('./App.tsx', {
+    platform: 'linux',
+    network: {
+      'GET http://localhost:9999/v1/sessions': () => {
+        started += 1
+        const sessions = [lead, archived ? { ...oldHand, projectArchived: true } : oldHand]
+        return { body: { sessions, projects: [] }, delay: slow ? 3000 : 0 }
+      },
+      'GET http://localhost:9999/v1/meta': { body: {} },
+      'PUT http://localhost:9999/v1/projects/archive': (request: StubRequest) => {
+        archived = JSON.parse(request.body ?? '{}').archived
+        slow = false
+        return { body: { root: '/work/old', archived } }
+      },
+    },
+  })
+  await withGateway(app)
+  await app.waitFor('Old-Hand')
+  slow = true
+  const before = started
+  await app.waitUntil(() => started > before, { timeout: 8000 })
+  await app.rightClick('text:Old')
+  await app.press('Archive project')
+  await app.waitFor('id:archived-section')
+  expect(app.shows('Old-Hand')).toBe(false)
+  await app.wait(3500)
+  expect(app.shows('id:archived-section')).toBe(true)
+  expect(app.shows('Old-Hand')).toBe(false)
+})
+
+test('a refresh that fails after an archive went through keeps the cards', async () => {
+  let failing = false
+  const app = await open('./App.tsx', {
+    platform: 'linux',
+    network: {
+      'GET http://localhost:9999/v1/sessions': () => (failing ? { error: 'connection reset' } : { body: { sessions: [lead, oldHand], projects: [] } }),
+      'GET http://localhost:9999/v1/meta': { body: {} },
+      'PUT http://localhost:9999/v1/projects/archive': () => {
+        failing = true
+        return { body: { root: '/work/old', archived: true } }
+      },
+    },
+  })
+  await withGateway(app)
+  await app.waitFor('Old-Hand')
+  await app.rightClick('text:Old')
+  await app.press('Archive project')
+  await app.wait(200)
+  expect(app.shows('WD-Lead')).toBe(true)
+  expect(app.shows('Old-Hand')).toBe(true)
+})

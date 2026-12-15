@@ -1,7 +1,7 @@
 import { colorScheme, computed, effect, keyboardFrame, List, safeArea, signal, Text, View, type HeaderItem, type JSX, type ListRef, type ViewRef } from 'nsh'
 import { Button as BaseButton } from 'nsh/base'
 import { platform } from 'os'
-import { Faces, Sessions as Core, type SessionCard, type SessionGroup } from 'wd-core'
+import { Faces, Sessions as Core, type ArchivedSection, type SessionCard, type SessionGroup } from 'wd-core'
 import { nav } from '../nav'
 import { gateways, sessions } from '../store'
 import {
@@ -35,7 +35,7 @@ import { drop, gap, HEADING, lands, lift, Lifted, Line, moving, scrolled, track 
 type Edge = { first: boolean; last: boolean }
 type Item =
   | { kind: 'heading'; key: string; group: SessionGroup; spans: boolean }
-  | { kind: 'archived'; key: string; count: number; open: boolean }
+  | { kind: 'archived'; key: string; section: ArchivedSection; open: boolean }
   | ({ kind: 'card'; key: string; card: SessionCard; grip: boolean } & Edge)
 
 // What a drag can change decides who has a grip: a member moves within its team or out of it, and an agent on its
@@ -63,21 +63,22 @@ function items(): Item[] {
       peers.set(card.hostId, (peers.get(card.hostId) ?? 0) + 1)
     }
   }
+  const gripless = (list: SessionCard[]) => cards(list, peers).map((item) => (item.kind === 'card' ? { ...item, grip: false } : item))
   const drawn = (group: SessionGroup, grips: boolean): Item[] => [
     { kind: 'heading', key: `h:${group.key}`, group, spans },
-    ...cards(group.collapsed ? group.folded : group.cards, peers).map((item) =>
-      item.kind === 'card' && !grips ? { ...item, grip: false } : item,
-    ),
+    ...(grips ? cards(group.collapsed ? group.folded : group.cards, peers) : gripless(group.collapsed ? group.folded : group.cards)),
   ]
   const active = groups.flatMap((group) => drawn(group, true))
   if (archived.length === 0 || moving() !== null || carried() !== null) {
     return active
   }
+  // Closed, the section reads as a folded project does: what its agents do, and the ones that need a person.
   const open = archivedOpen()
+  const section = sessions().archivedSection
   return [
     ...active,
-    { kind: 'archived', key: 'archived', count: archived.length, open },
-    ...(open ? archived.flatMap((group) => drawn(group, false)) : []),
+    { kind: 'archived', key: 'archived', section, open },
+    ...(open ? archived.flatMap((group) => drawn(group, false)) : gripless(section.waiting)),
   ]
 }
 
@@ -392,12 +393,15 @@ function Heading(props: { group: SessionGroup; spans: boolean; onLift: Lift }) {
 }
 
 // The section the archived projects fold under, drawn as a project heading is.
-function ArchivedHeading(props: { count: number; open: boolean }) {
+function ArchivedHeading(props: { section: ArchivedSection; open: boolean }) {
+  const count = () => props.section.projects
+  const fold = () => (props.open ? null : props.section.foldSummary)
+  const warn = () => props.section.attention > 0
   return (
     <View class="flex-row items-center pe-2" style={{ height: HEADING }}>
       <BaseButton
         onPress={() => archivedOpen.set(!props.open)}
-        accessibilityLabel={`Archived, ${props.count} ${props.count === 1 ? 'project' : 'projects'}, ${props.open ? 'unfolded' : 'folded'}`}
+        accessibilityLabel={`Archived, ${count()} ${count() === 1 ? 'project' : 'projects'}, ${props.open ? 'unfolded' : 'folded'}`}
         role="header"
         class="flex-1 flex-row items-center gap-2.5 pb-2 pe-1 ps-5 pt-6"
         testID="archived-section"
@@ -406,7 +410,19 @@ function ArchivedHeading(props: { count: number; open: boolean }) {
           <Icon name="archive" size="sm" tone="fg-3" />
         </View>
         <Text class="line-clamp-1 shrink text-[15px] font-semibold text-fg-2">Archived</Text>
-        <Text class="text-xs tabular-nums text-fg-3">{String(props.count)}</Text>
+        <Text class="text-xs tabular-nums text-fg-3">{String(count())}</Text>
+        <If when={fold()}>
+          {(summary) => (
+            <View class="min-w-0 shrink flex-row items-center gap-1">
+              <If when={warn()}>
+                <Icon name="circle-alert" size="xs" tone="warning" />
+              </If>
+              <Text class={`line-clamp-1 shrink text-xs ${warn() ? 'text-warning' : 'text-fg-3'}`} testID="archived-summary">
+                {summary()}
+              </Text>
+            </View>
+          )}
+        </If>
         <View class="flex-1" />
         <Icon name={props.open ? 'chevron-down' : 'chevron-right'} size="sm" tone="fg-4" />
       </BaseButton>
@@ -432,7 +448,7 @@ function Row(props: { item: () => Item; onLift: Lift; onGrab: Grab }) {
     <If
       when={heading()}
       else={
-        <If when={card()} else={<If when={section()}>{(a) => <ArchivedHeading count={a().count} open={a().open} />}</If>}>
+        <If when={card()} else={<If when={section()}>{(a) => <ArchivedHeading section={a().section} open={a().open} />}</If>}>
           {(c) => <Card card={c().card} first={c().first} last={c().last} grip={c().grip} onGrab={props.onGrab} />}
         </If>
       }
@@ -456,7 +472,7 @@ function Tail() {
 }
 
 function summary() {
-  const groups = sessions().groups
+  const groups = [...sessions().groups, ...sessions().archived]
   const count = groups.reduce((n, g) => n + g.sessions, 0)
   const working = groups.reduce((n, g) => n + g.working, 0)
   const attention = groups.reduce((n, g) => n + g.attention, 0)

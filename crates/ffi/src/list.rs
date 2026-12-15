@@ -799,7 +799,44 @@ pub struct CastPeer {
     pub face: Option<FaceSpec>,
 }
 
+// What the closed Archived section still says: how many projects it holds (Earlier is no project), the fold
+// reading of every archived agent, and the ones that need a person, drawn under it as a folded heading's are.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ArchivedSection {
+    pub projects: u32,
+    pub attention: u32,
+    pub fold_summary: Option<String>,
+    pub waiting: Vec<ListRow>,
+}
+
+// Prefixes an archived heading's key (`ListGroup.key`); `toggle_group` takes it as it comes.
+const ARCHIVED_KEY: &str = "archived:";
+
 impl State {
+    fn waiting_rows(&self, rows: &[SessionRow], look: &RowLook<'_>, now_ms: f64) -> Vec<ListRow> {
+        vm::folded_rows(rows)
+            .iter()
+            .map(|row| {
+                let team = row.members.as_ref().map(|_| vm::team_view(row, &self.config, self.selected.as_deref()));
+                list_row(row, 0, look, team.as_ref(), steps_of(row, &self.config, now_ms))
+            })
+            .collect()
+    }
+
+    fn archived_section(&self, now_ms: f64) -> ArchivedSection {
+        let rows = self.list_rows();
+        let drawn = self.drawn_part(&rows, true);
+        let all: Vec<SessionRow> = drawn.iter().flat_map(|g| g.rows.iter().cloned()).collect();
+        let fold = vm::group_fold_summary(&all);
+        let look = RowLook { show_gateway: false, selected: self.selected.as_deref(), config: &self.config };
+        ArchivedSection {
+            projects: drawn.iter().filter(|g| g.earlier != Some(true)).count() as u32,
+            attention: vm::group_summary(&all).attention as u32,
+            fold_summary: fold.map(|f| f.text),
+            waiting: self.waiting_rows(&all, &look, now_ms),
+        }
+    }
+
     fn list_groups(&self, archived: bool, now_ms: f64) -> Vec<ListGroup> {
         let rows = self.list_rows();
         let drawn = self.drawn_part(&rows, archived);
@@ -812,8 +849,12 @@ impl State {
             .map(|group| {
                 let summary = vm::group_summary(&group.rows);
                 let earlier = group.earlier == Some(true);
-                let collapsed = if earlier { config.earlier_open != Some(true) } else { vm::is_group_collapsed(&config, &group.key) };
-                let fold = if collapsed && !earlier { vm::group_fold_summary(&group.rows) } else { None };
+                // Archived headings fold under keys of their own, so a project or Earlier drawn in both parts never
+                // shares a fold (or a cell) with its other half; an archived Earlier folds as a project does.
+                let key = if archived { format!("{ARCHIVED_KEY}{}", group.key) } else { group.key.clone() };
+                let plain_earlier = earlier && !archived;
+                let collapsed = if plain_earlier { config.earlier_open != Some(true) } else { vm::is_group_collapsed(&config, &key) };
+                let fold = if collapsed && !plain_earlier { vm::group_fold_summary(&group.rows) } else { None };
                 let look = RowLook { show_gateway: earlier && multi_gateway, selected: selected.as_deref(), config: &config };
                 let mut out = Vec::new();
                 for row in &group.rows {
@@ -825,17 +866,7 @@ impl State {
                     out.push(list_row(row, 0, &look, Some(&team), steps_of(row, &config, now_ms)));
                     out.extend(team.shown.iter().map(|m| list_row(m, 1, &look, None, steps_of(m, &config, now_ms))));
                 }
-                let folded = if collapsed && !earlier {
-                    vm::folded_rows(&group.rows)
-                        .iter()
-                        .map(|row| {
-                            let team = row.members.as_ref().map(|_| vm::team_view(row, &config, selected.as_deref()));
-                            list_row(row, 0, &look, team.as_ref(), steps_of(row, &config, now_ms))
-                        })
-                        .collect()
-                } else {
-                    Vec::new()
-                };
+                let folded = if collapsed && !plain_earlier { self.waiting_rows(&group.rows, &look, now_ms) } else { Vec::new() };
                 let entry = if group.rows.is_empty() { projects.iter().find(|p| project_key(&host_project_ref(p)) == group.key) } else { None };
                 let icon = match group.rows.first() {
                     Some(row) => row.info.project.as_ref().and_then(|p| p.icon.clone()),
@@ -863,7 +894,7 @@ impl State {
                     fold_attention: fold.is_some_and(|f| f.attention > 0),
                     reorderable: !earlier && !archived,
                     archived,
-                    key: group.key,
+                    key,
                     collapsed,
                     sessions: summary.sessions as u32,
                     working: summary.working as u32,
@@ -958,6 +989,11 @@ impl SessionList {
     // The archived projects' headings and cards, drawn as `groups` draws the rest; never reorderable.
     pub fn archived_groups(&self, now_ms: f64) -> Vec<ListGroup> {
         self.state().list_groups(true, now_ms)
+    }
+
+    // The closed Archived section's reading: its project count, its fold summary and its waiting cards.
+    pub fn archived_section(&self, now_ms: f64) -> ArchivedSection {
+        self.state().archived_section(now_ms)
     }
 
     // Drops heading `key` onto heading `onto`: further down lands after it, further up before it.

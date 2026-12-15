@@ -2,7 +2,13 @@
 // nsh's fetch (2 s while anything works or waits, else 5 s) and feeds the bodies to the core's `SessionList`, which
 // owns grouping, order and state. TSX reads the drawn result through `Sessions.view()`.
 
-use std::{cell::RefCell, rc::Rc, sync::Arc, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    rc::Rc,
+    sync::Arc,
+    time::Duration,
+};
 
 use nsh_core::{prelude::*, storage::Storage};
 use wd_native::{
@@ -28,6 +34,10 @@ struct Poll {
     started: RefCell<bool>,
     meta_read: RefCell<Vec<String>>,
     saved: RefCell<(String, String)>,
+    // Each host's reads are numbered as they start; an answer older than the newest one applied is dropped, so a
+    // slow poll cannot bring back what a later one (after an archive, say) already took away.
+    issued: Cell<u64>,
+    applied: RefCell<HashMap<String, u64>>,
 }
 
 // Folds, filters, order and read marks outlive the app, in the device's app storage.
@@ -44,7 +54,14 @@ impl Default for PollState {
         list.set_search(String::new());
         let saved = RefCell::new((config.unwrap_or_default(), marks.unwrap_or_default()));
         save_into(&list, &saved);
-        Self(Rc::new(Poll { list, started: RefCell::new(false), meta_read: RefCell::new(Vec::new()), saved }))
+        Self(Rc::new(Poll {
+            list,
+            started: RefCell::new(false),
+            meta_read: RefCell::new(Vec::new()),
+            saved,
+            issued: Cell::new(0),
+            applied: RefCell::new(HashMap::new()),
+        }))
     }
 }
 
@@ -214,6 +231,19 @@ pub struct GatewayProbe {
     pub error: Option<String>,
 }
 
+/// What the Archived section says while it is closed.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct ArchivedSection {
+    /// Archived projects (Earlier is none).
+    pub projects: u32,
+    /// Archived agents that need a person.
+    pub attention: u32,
+    /// "1 needs you · 2 working", as a folded heading reads.
+    pub fold_summary: Option<String>,
+    /// The archived agents that need a person, drawn under the closed section.
+    pub waiting: Vec<SessionCard>,
+}
+
 /// The list as screens draw it.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct SessionsView {
@@ -222,6 +252,7 @@ pub struct SessionsView {
     pub groups: Vec<SessionGroup>,
     /// The archived projects, drawn after the rest under Archived.
     pub archived: Vec<SessionGroup>,
+    pub archived_section: ArchivedSection,
     pub probes: Vec<GatewayProbe>,
     pub filter: ListFilterView,
 }
@@ -362,8 +393,15 @@ fn redraw(probes: Vec<GatewayProbe>, loaded: bool) {
     let now = nsh_core::time::unix_ms() as f64;
     let groups = list.groups(now).into_iter().map(group).collect();
     let archived = list.archived_groups(now).into_iter().map(group).collect();
+    let section = list.archived_section(now);
+    let archived_section = ArchivedSection {
+        projects: section.projects,
+        attention: section.attention,
+        fold_summary: section.fold_summary,
+        waiting: section.waiting.into_iter().map(card).collect(),
+    };
     let filter = filter_view(&list, &probes);
-    global::<SessionsView>().set(SessionsView { loaded, groups, archived, probes, filter });
+    global::<SessionsView>().set(SessionsView { loaded, groups, archived, archived_section, probes, filter });
     save(&list);
 }
 
@@ -433,16 +471,35 @@ pub(crate) async fn answer(record: &Record, call: impl Into<Req>) -> Result<(u16
 }
 
 pub(crate) async fn poll_once() {
+    poll_hosts(false).await;
+}
+
+// With `keep`, a host that does not answer keeps its last reading (a refresh after a change that went through);
+// otherwise its cards go. Either way its probe says why.
+async fn poll_hosts(keep: bool) {
     let records = records();
     let list = list();
+    let held = global::<SessionsView>().get().probes;
     let mut probes = Vec::new();
     for record in &records {
         let name = record.display_name();
-        let error = match call(record, list_sessions()).await {
+        let seq = poll().issued.get() + 1;
+        poll().issued.set(seq);
+        let answer = call(record, list_sessions()).await;
+        if poll().applied.borrow().get(&record.id).is_some_and(|newest| *newest > seq) {
+            probes.extend(held.iter().find(|p| p.id == record.id).cloned());
+            continue;
+        }
+        poll().applied.borrow_mut().insert(record.id.clone(), seq);
+        let error = match answer {
             Ok(body) => list.set_host(record.id.clone(), name.clone(), record.local(), body).err().map(|e| e.to_string()),
             Err(error) => Some(error),
         };
         if error.is_some() {
+            if keep {
+                probes.push(GatewayProbe { id: record.id.clone(), name, error });
+                continue;
+            }
             let _ = list.set_host(record.id.clone(), name.clone(), record.local(), r#"{"sessions":[]}"#.into());
         } else if !poll().meta_read.borrow().contains(&record.id)
             && let Ok(body) = call(record, meta()).await
@@ -788,7 +845,7 @@ impl Sessions {
     pub async fn archive_project(host_id: String, root: String, archived: bool) -> Result<(), String> {
         let record = records().into_iter().find(|r| r.id == host_id).ok_or("That gateway is gone")?;
         call(&record, archive_project(&root, archived)).await?;
-        poll_once().await;
+        poll_hosts(true).await;
         Ok(())
     }
 

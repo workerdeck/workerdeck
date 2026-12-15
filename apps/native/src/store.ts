@@ -13,6 +13,7 @@ const EMPTY: SessionsView = {
   loaded: false,
   groups: [],
   archived: [],
+  archivedSection: { projects: 0, attention: 0, foldSummary: null, waiting: [] },
   probes: [],
   filter: { search: '', states: [], gateways: [], projects: [], sortBy: 'recent', engaged: false },
 }

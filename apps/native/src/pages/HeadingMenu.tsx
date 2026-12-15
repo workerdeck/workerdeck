@@ -1,4 +1,4 @@
-import { Text, type JSX } from 'nsh'
+import { signal, Text, type JSX } from 'nsh'
 import { AlertDialog, ContextMenu, MenuItem as BaseMenuItem, type MenuButtonItem } from 'nsh/base'
 import { Sessions as Core, type SessionGroup } from 'wd-core'
 import { backdrop, popup } from '../ui/surface'
@@ -16,13 +16,23 @@ async function run(held: Held) {
 // A project heading's long-press menu: archive the project, or restore an archived one. A heading with no project
 // (Earlier) has none.
 export function HeadingMenu(props: { group: SessionGroup; children: JSX.Element }) {
-  const label = () => (props.group.archived ? 'Unarchive project' : 'Archive project')
-  const items = (): MenuButtonItem[] => [{ id: 'archive', label: label(), icon: props.group.archived ? 'tray.and.arrow.up' : 'archivebox' }]
-  // Held when chosen: the cell is recycled and a poll can move the list under an open menu.
-  const choose = () => {
+  // What the menu acts on, bound when it opens: a poll can recycle the cell for another project, or archive this one,
+  // while the menu is up, and the choice still means the project and the action it showed.
+  const held = signal<Held | null>(null)
+  const live = (): Held | null => {
     const { hostId, cwd, archived } = props.group
-    if (hostId && cwd) {
-      void run({ hostId, root: cwd, archived })
+    return hostId && cwd ? { hostId, root: cwd, archived } : null
+  }
+  const bind = () => held.set(live())
+  const shown = () => held()?.archived ?? props.group.archived
+  const label = () => (shown() ? 'Unarchive project' : 'Archive project')
+  const items = (): MenuButtonItem[] => [{ id: 'archive', label: label(), icon: shown() ? 'tray.and.arrow.up' : 'archivebox' }]
+  const choose = () => {
+    // A system menu that never reported opening acts on what it shows now.
+    const target = held() ?? live()
+    held.set(null)
+    if (target) {
+      void run(target)
     }
   }
   return (
@@ -30,6 +40,7 @@ export function HeadingMenu(props: { group: SessionGroup; children: JSX.Element 
       <ContextMenu
         items={items()}
         title={props.group.label}
+        onOpen={bind}
         onSelect={choose}
         class="flex-1"
         presentation="sheet"
