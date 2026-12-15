@@ -1,5 +1,5 @@
 import * as vscode from 'vscode'
-import type { ContextUsage } from '@workerdeck/protocol'
+import { usagePercent, type ContextUsage } from '@workerdeck/protocol'
 import type { SessionVitals } from '@workerdeck/ui'
 import {
   currentModel,
@@ -73,14 +73,15 @@ function usageTooltip(vitals: SessionVitals, now: number): vscode.MarkdownString
   const md = new vscode.MarkdownString()
   md.appendMarkdown('**Plan usage**\n\n')
   for (const [key, info] of Object.entries(rateLimits ?? {})) {
-    const pct = info.utilization !== undefined ? `${info.utilization.toFixed(1)}%` : 'Usage unavailable'
+    const utilization = usagePercent(info)
+    const pct = utilization !== undefined ? `${utilization.toFixed(1)}%` : 'Usage unavailable'
     md.appendMarkdown(`- ${windowLabel(key)}: \`${pct}\``)
     if (info.resetsAt !== undefined) {
       md.appendMarkdown(` · resets in ${formatCountdown(info.resetsAt * 1000, now)}`)
     }
     if (info.status === 'rejected') {
       md.appendMarkdown(' · **limit reached**')
-    } else if (info.utilization === undefined) {
+    } else if (utilization === undefined) {
       md.appendMarkdown(` · ${usageStatus(info.status)}`)
     }
     if (info.isUsingOverage) {
@@ -320,7 +321,7 @@ export class SessionStatusBar implements vscode.Disposable {
         item.hide()
         continue
       }
-      const pct = window.info.utilization
+      const pct = usagePercent(window.info)
       // No made-up 0%: the CLI omits utilization on some updates.
       const reading = pct !== undefined ? `${pct.toFixed(0)}%` : usageStatus(window.info.status)
       item.text = `$(pulse) ${windowLabel(window.key)} ${reading}`

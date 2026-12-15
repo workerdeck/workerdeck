@@ -1,5 +1,5 @@
 import type { Runner } from '@workerdeck/core'
-import type { ProfileUsage, ProfileUsageWindow, RateLimitInfo } from '@workerdeck/protocol'
+import { keepUsageReading, usagePercent, type ProfileUsage, type ProfileUsageWindow, type RateLimitInfo } from '@workerdeck/protocol'
 
 type HeldWindow = { info: RateLimitInfo; updatedAt: number }
 
@@ -24,7 +24,10 @@ export class ProfileUsageTracker {
         this.#profiles.set(profile, (windows = new Map()))
       }
       const held = windows.get(type)
-      if (held && held.updatedAt > event.ts) {
+      if (keepUsageReading(held?.info, event.info)) {
+        return
+      }
+      if (held && held.updatedAt > event.ts && !keepUsageReading(event.info, held.info)) {
         return
       }
       windows.set(type, { info: event.info, updatedAt: event.ts })
@@ -51,9 +54,9 @@ function serveWindow(held: HeldWindow, now: number): ProfileUsageWindow {
     return {
       info: {
         // The dropped `resetsAt`/`isUsingOverage` describe the window that rolled, not this one.
-        status: 'allowed',
+        status: held.info.status === 'unknown' ? 'unknown' : 'allowed',
         rateLimitType: held.info.rateLimitType,
-        ...(held.info.utilization !== undefined ? { utilization: 0 } : {}),
+        ...(usagePercent(held.info) !== undefined ? { utilization: 0 } : {}),
       },
       updatedAt: held.updatedAt,
       inferredReset: true,

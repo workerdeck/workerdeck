@@ -299,7 +299,8 @@ list shows, so a client that filtered differently would announce work it is hidi
 in `packages/react/test/session-list.test.ts` + `watermarks.test.ts` (protocol has no
 vitest of its own); Swift mirrors in `WorkerDeckKit`. `usage.ts` joined them with the plan
 meters: `mergeUsage` is **which reading a client renders** - the gateway's per-profile state
-(`ProfileInfo.usage`) wins every window it holds, the session's transcript fills the rest -
+(`ProfileInfo.usage`) wins unless it only has a reset time and the session has a reading
+for that same reset. The session's transcript fills gaps -
 and the reason it is not a timestamp comparison is the rule worth keeping: the reducer stores
 **one** clock for the whole map, so this session's morning `five_hour` is dated with the
 afternoon's `seven_day` event and would beat a genuinely fresher profile entry, while the
@@ -308,10 +309,9 @@ transcript holds. The session half is coverage, not correctness - an in-memory m
 after a restart, and a session with no profile has no account state at all.
 `orderUsageWindows` orders the reported session, weekly and per-model windows. The panel
 uses a merged transcript and the dashboard uses `ProfileInfo.usage`. A window can carry
-only a status or reset time. Keep it visible with "Usage unavailable" and omit the bar. Tests in `packages/react/test/usage.test.ts`,
-mirrored in `crates/core` (`vm/usage`, the native clients' copy) - including the case that
-pins profile-wins-unconditionally, which is the one a well-meaning "make it compare timestamps"
-change breaks.
+only a status or reset time. Keep it visible with "Usage unavailable" and omit the bar.
+`usagePercent` treats a literal null from older gateways or replays as missing. Tests in
+`packages/react/test/usage.test.ts`, native mirror in `crates/core` (`vm/usage`).
 `isJobRun` is the third of these rules and the one a client gets wrong silently. A job run is an
 ordinary registry session in every respect - `JobQueue`'s claim path creates it and stamps
 `meta.jobId` (nothing else in the tree may ever write that key), and `JobInfo.sessionId` points

@@ -160,7 +160,9 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
   transcripts forever. Infer a zero only for a previously measured window. `usageIsStale` (protocol, older
   than `USAGE_STALE_AFTER_MS`, 15 min) is what every surface dims and labels "last reported..." by;
   never hide a stale reading. `mergeUsage` (protocol) prefers the profile's per-window reading
-  wherever it exists, not by comparing timestamps.
+  wherever it exists. A poll with just a reset time has status `unknown`. For the same window
+  and reset time, `keepUsageReading` preserves a known status, overage and timestamp over that
+  fallback across the runner, profile and transcript. A different reset time starts a new window.
 - **The CLI's own session title is a poll, not an event.** No `SDKMessage` union member carries
   it; it lives on `SDKSessionInfo.summary` / `.customTitle`, returned only by `getSessionInfo` and
   `listSessions`. `SessionRunner` reads it at `system_init` and after each turn

@@ -7,6 +7,7 @@ import {
   type ChecklistItem,
   type ContextReading,
   type ContextUsage,
+  type RateLimitInfo,
   type SessionActivity,
   type SessionEvent,
   type SessionEventBody,
@@ -99,6 +100,16 @@ export class EventLog {
     this.#fold(event)
     this.#retain(event)
     return event
+  }
+
+  latestRateLimit(key: string): RateLimitInfo | undefined {
+    for (let i = this.#events.length - 1; i >= 0; i--) {
+      const event = this.#events[i]!
+      if (event.type === 'rate_limit' && event.info.rateLimitType === key) {
+        return event.info
+      }
+    }
+    return undefined
   }
 
   at(seq: number): SessionEvent | undefined {

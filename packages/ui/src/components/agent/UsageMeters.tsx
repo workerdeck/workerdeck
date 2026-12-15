@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { usageIsStale, type UsageWindowRow } from '@workerdeck/protocol'
+import { usageIsStale, usagePercent, type UsageWindowRow } from '@workerdeck/protocol'
 import { RotateCcw } from 'lucide-react'
 import { cn } from '../../lib/utils.ts'
 import { formatAgoPrecise, formatCountdown, formatRateLimitWindowLong, rateLimitWindowSeconds } from '../../lib/format.ts'
@@ -40,7 +40,7 @@ export function UsageMeters({ windows, now, className, usesSetupToken }: UsageMe
 
 function UsageMeter({ window, now }: { window: UsageWindowRow; now: number }) {
   const { key: windowKey, info, updatedAt, inferredReset } = window
-  const utilization = info.utilization
+  const utilization = usagePercent(info)
   // Drawn differently rather than hidden: this is still the best answer anyone has, it is just not a claim about
   // right now, and a stale reading asserted as current is how a number from two days ago passes for the truth.
   const stale = usageIsStale(window, now)

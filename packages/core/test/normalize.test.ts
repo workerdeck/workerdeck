@@ -130,7 +130,7 @@ describe('rateLimitEventsFromUsage', () => {
         },
       }),
     ).toEqual([
-      { type: 'rate_limit', info: { status: 'allowed', rateLimitType: 'seven_day', resetsAt: Date.parse(resets_at) / 1000 } },
+      { type: 'rate_limit', info: { status: 'unknown', rateLimitType: 'seven_day', resetsAt: Date.parse(resets_at) / 1000 } },
       { type: 'rate_limit', info: { status: 'allowed', rateLimitType: 'seven_day_fable', utilization: 0 } },
     ])
   })

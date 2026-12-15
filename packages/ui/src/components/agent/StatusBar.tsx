@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { ConnectionState, TranscriptState } from '@workerdeck/react'
 import type { ContextUsage, ProfileEngine, RateLimitInfo, SessionTask } from '@workerdeck/protocol'
-import { taskCountLabel, taskSummary } from '@workerdeck/protocol'
+import { taskCountLabel, taskSummary, usagePercent } from '@workerdeck/protocol'
 import { RefreshCw, WifiOff } from 'lucide-react'
 import { Badge } from '../ui/Badge.tsx'
 import { ProgressRing } from '../ui/ProgressRing.tsx'
@@ -93,7 +93,7 @@ function RateLimitMeter({
   now: number
   usesSetupToken?: boolean
 }) {
-  const pct = info.utilization
+  const pct = usagePercent(info)
   const resetsAtMs = info.resetsAt !== undefined ? info.resetsAt * 1000 : undefined
   return (
     <Tip

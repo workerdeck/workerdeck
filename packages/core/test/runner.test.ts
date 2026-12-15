@@ -506,6 +506,28 @@ describe('SessionRunner', () => {
     expect(limits[0]!.info.utilization).toBeUndefined()
   })
 
+  it('keeps a pushed rejection when a poll returns only the same weekly reset', async () => {
+    const resetsAt = Math.floor(Date.now() / 1000) + 3600
+    const seven_day = { utilization: null, resets_at: new Date(resetsAt * 1000).toISOString() }
+    const { harness, runner, events } = makeRunner({}, { usage: { rate_limits_available: true, rate_limits: { seven_day } } })
+    void runner.start()
+    harness.emit(initMessage)
+    await tick()
+    harness.emit({
+      type: 'rate_limit_event',
+      rate_limit_info: { status: 'rejected', rateLimitType: 'seven_day', resetsAt },
+      uuid: 'uuid-blocked',
+      session_id: 'sdk-session-1',
+    } as unknown as SDKMessage)
+    await tick()
+    await runner.refreshUsage(0)
+    const latest = () => events.filter((event) => event.type === 'rate_limit').at(-1)?.info
+    expect(latest()).toMatchObject({ status: 'rejected', resetsAt })
+    seven_day.resets_at = new Date((resetsAt + 604800) * 1000).toISOString()
+    await runner.refreshUsage(0)
+    expect(latest()).toMatchObject({ status: 'unknown', resetsAt: resetsAt + 604800 })
+  })
+
   it('polls the plan usage, naming the plan once and re-reporting the windows', async () => {
     const { harness, runner, events } = makeRunner(
       {},

@@ -113,7 +113,7 @@ export function rateLimitEventsFromUsage(usage: UsageRateLimits): SessionEventBo
     }
     const reset = Number.isFinite(resetsAt) ? resetsAt / 1000 : windows.get(rateLimitType)?.resetsAt
     windows.set(rateLimitType, {
-      status: 'allowed',
+      status: utilization === null ? 'unknown' : 'allowed',
       rateLimitType,
       ...(utilization !== null ? { utilization } : {}),
       ...(reset !== undefined ? { resetsAt: reset } : {}),

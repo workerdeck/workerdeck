@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rateLimitWindows } from '../src/lib/transcript.ts'
+import { applyEvent, initialTranscriptState, rateLimitWindows } from '../src/lib/transcript.ts'
 import { mergeUsage, usageInfos } from '@workerdeck/protocol'
 import type { ProfileUsage, RateLimitInfo } from '@workerdeck/protocol'
 
@@ -57,6 +57,21 @@ describe('mergeUsage', () => {
 })
 
 describe('rateLimitWindows', () => {
+  it('preserves a warning and overage across a reset-only reading on the transcript and profile', () => {
+    const warning = { status: 'allowed_warning', rateLimitType: 'seven_day', isUsingOverage: true, resetsAt: 1_900_000_000 }
+    const poll = { status: 'unknown', rateLimitType: 'seven_day', resetsAt: warning.resetsAt }
+    const state = applyEvent(initialTranscriptState, { type: 'rate_limit', info: warning, seq: 1, ts: 1000 })
+    const next = applyEvent(state, { type: 'rate_limit', info: poll, seq: 2, ts: 2000 })
+    expect(next.rateLimits?.seven_day).toEqual(warning)
+    expect(next.rateLimitsUpdatedAt).toBe(1000)
+    expect(mergeUsage({ rateLimits: state.rateLimits, updatedAt: 1000 }, { seven_day: { info: poll, updatedAt: 2000 } }).seven_day).toEqual(
+      {
+        info: warning,
+        updatedAt: 1000,
+      },
+    )
+  })
+
   it('keeps weekly status and reset readings without requiring a session limit', () => {
     const weekly = { status: 'allowed', resetsAt: 1_800_000_000 }
     const fable = { status: 'rejected' }
