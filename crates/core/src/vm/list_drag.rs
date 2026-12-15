@@ -2,7 +2,7 @@
 // `team-drop.ts`. Goldens: `list-drag.*`.
 use super::session_list::SessionRow;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -305,6 +305,148 @@ pub fn place_member(others: &[Option<f64>], index: usize) -> Placement {
     Placement { order: index as f64, siblings }
 }
 
+// Where the lifted card's gap shows in the drawn list: before `before`, or at the end of `group`'s cards; `member` draws
+// it as a team's member.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Place {
+    pub before: Option<String>,
+    pub group: String,
+    pub member: bool,
+}
+
+// What a drop here asks for, and the gap that shows it; no `place` is the card's own.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Stop {
+    pub target: DragTarget,
+    pub place: Option<Place>,
+}
+
+// `own`: the lead of the team the card was lifted from. `group`: the project it is drawn in. `groups`: each top-level
+// card's project. `urgent`: the cards a team draws first.
+#[derive(Debug, Clone, Default)]
+pub struct StopContext {
+    pub dragged: String,
+    pub origin: Slot,
+    pub own: Option<String>,
+    pub group: String,
+    pub groups: HashMap<String, String>,
+    pub joinable: HashMap<String, Joinable>,
+    pub urgent: HashSet<String>,
+}
+
+pub fn team_lane(lead: &str) -> String {
+    format!("team:{lead}")
+}
+
+fn team_of(row: &DragRow) -> Option<&str> {
+    row.lane.strip_prefix("team:")
+}
+
+// The drawn cards without the lifted one, its gap closed: where they rest whatever place the gap shows at.
+pub fn rest_stack(rows: &[DragRow], dragged: &str) -> Vec<DragRow> {
+    let gap = rows.iter().find(|row| row.key == dragged).map(|row| (row.top, row.height));
+    let mut stack: Vec<DragRow> = rows
+        .iter()
+        .filter(|row| row.key != dragged)
+        .map(|row| match gap {
+            Some((top, height)) if row.top > top => DragRow { top: row.top - height, ..row.clone() },
+            _ => row.clone(),
+        })
+        .collect();
+    stack.sort_by(|a, b| a.top.total_cmp(&b.top));
+    stack
+}
+
+fn team_stop(stack: &[DragRow], lead: &str, before: Option<&str>, ctx: &StopContext) -> Option<Stop> {
+    let own = ctx.own.as_deref() == Some(lead);
+    if !own {
+        match ctx.joinable.get(lead)? {
+            Joinable::Yes(true) => {}
+            Joinable::Yes(false) => return None,
+            Joinable::No(message) => {
+                let refusal = Some(Refusal { key: lead.into(), message: message.clone() });
+                return Some(Stop { target: DragTarget { slot: ctx.origin.clone(), refusal, ..DragTarget::default() }, place: None });
+            }
+        }
+    }
+    let lane = team_lane(lead);
+    let others: Vec<(String, bool)> =
+        stack.iter().filter(|row| row.lane == lane).map(|row| (row.key.clone(), ctx.urgent.contains(&row.key))).collect();
+    let stay = Stop { target: slot_only(ctx.origin.clone()), place: None };
+    if own && others.is_empty() {
+        return Some(stay);
+    }
+    let before = showable_before(&others, ctx.urgent.contains(&ctx.dragged), before);
+    let slot = Slot { lane, before };
+    if own && same_slot(&slot, &ctx.origin) {
+        return Some(stay);
+    }
+    let group = ctx.groups.get(lead)?.clone();
+    let within = |row: &&DragRow| match team_of(row) {
+        Some(other) => ctx.groups.get(other) == Some(&group),
+        None => row.lane == group,
+    };
+    let after = || {
+        let last = stack.iter().rposition(|row| row.lane == slot.lane).or_else(|| stack.iter().position(|row| row.key == lead))?;
+        stack.get(last + 1).filter(within).map(|row| row.key.clone())
+    };
+    let place = Place { before: slot.before.clone().or_else(after), group, member: true };
+    Some(Stop { target: DragTarget { slot, join: (!own).then(|| lead.to_string()), ..DragTarget::default() }, place: Some(place) })
+}
+
+// The stop outside every team at this boundary: a member leaves its team there, in the project it is drawn in; a
+// card of no team has only the place it was lifted from.
+fn outer_stop(above: Option<&DragRow>, below: Option<&DragRow>, known: bool, ctx: &StopContext) -> Option<Stop> {
+    let here = |row: &DragRow| team_of(row).map_or(Some(&row.lane), |lead| ctx.groups.get(lead)) == Some(&ctx.group);
+    let ends = above.is_some_and(here) && !below.is_some_and(here);
+    let next = below.filter(|row| team_of(row).is_none() && row.lane == ctx.group);
+    if ctx.own.is_none() {
+        let home = match (&ctx.origin.before, next) {
+            (Some(before), Some(next)) => before == &next.key,
+            (Some(_), None) => !known && ends,
+            (None, _) => ends,
+        };
+        return home.then(|| Stop { target: slot_only(ctx.origin.clone()), place: None });
+    }
+    if next.is_none() && !ends {
+        return None;
+    }
+    let place = Place { before: next.map(|row| row.key.clone()), group: ctx.group.clone(), member: false };
+    Some(Stop { target: DragTarget { slot: ctx.origin.clone(), leave: Some(true), ..DragTarget::default() }, place: Some(place) })
+}
+
+// The stop of a lifted card whose top edge is at `top`, over the drawn cards as measured with its gap wherever it
+// shows. The cards rest as `rest_stack` has them, so the gap moving never changes the answer; the card passes a
+// neighbour when its top crosses that one's middle. A boundary under a team's last member, or under a card that can
+// lead, holds two stops: into the team above its line, out of every team below it.
+pub fn stop_at(rows: &[DragRow], top: f64, ctx: &StopContext) -> Stop {
+    let stack = rest_stack(rows, &ctx.dragged);
+    let at = stack.iter().filter(|row| row.top + row.height / 2.0 < top).count();
+    let above = at.checked_sub(1).and_then(|i| stack.get(i));
+    let below = stack.get(at);
+    let inner = above.and_then(|a| match team_of(a) {
+        Some(lead) => team_stop(&stack, lead, below.filter(|b| b.lane == a.lane).map(|b| b.key.as_str()), ctx),
+        None => team_stop(&stack, &a.key, below.filter(|b| team_of(b) == Some(a.key.as_str())).map(|b| b.key.as_str()), ctx),
+    });
+    let continues = match (above, below) {
+        (Some(a), Some(b)) => team_of(b).is_some_and(|lead| lead == team_of(a).unwrap_or(&a.key)),
+        _ => false,
+    };
+    let known = ctx.origin.before.as_ref().is_some_and(|before| stack.iter().any(|row| &row.key == before));
+    let outer = if continues { None } else { outer_stop(above, below, known, ctx) };
+    match (inner, outer, above) {
+        (Some(inner), Some(outer), Some(a)) => {
+            if top < a.top + a.height {
+                inner
+            } else {
+                outer
+            }
+        }
+        (Some(stop), None, _) | (None, Some(stop), _) => stop,
+        _ => Stop { target: slot_only(ctx.origin.clone()), place: None },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -334,5 +476,92 @@ mod tests {
         let got = place_member(&[Some(0.0), Some(1.0), Some(2.0)], 1);
         assert_eq!(got.order, 1.0);
         assert_eq!(got.siblings, vec![SiblingOrder { index: 1, order: 2.0 }, SiblingOrder { index: 2, order: 3.0 }]);
+    }
+
+    // lead 0..64, a 64..116, b 116..168, solo 168..232, plain 232..296, all in project `g`.
+    fn drawn() -> Vec<DragRow> {
+        let card = |key: &str, lane: &str, top: f64, height: f64| DragRow { key: key.into(), lane: lane.into(), kind: DragRowKind::Row, top, height };
+        vec![
+            card("lead", "g", 0.0, 64.0),
+            card("a", "team:lead", 64.0, 52.0),
+            card("b", "team:lead", 116.0, 52.0),
+            card("solo", "g", 168.0, 64.0),
+            card("plain", "g", 232.0, 64.0),
+        ]
+    }
+
+    fn context(dragged: &str, own: Option<&str>, before: Option<&str>) -> StopContext {
+        let groups = ["lead", "solo", "plain"].into_iter().map(|key| (key.to_string(), "g".to_string())).collect();
+        let joinable = [
+            ("lead".to_string(), Joinable::Yes(true)),
+            ("solo".to_string(), Joinable::Yes(true)),
+            ("plain".to_string(), Joinable::No("only an agent can lead a team".into())),
+        ]
+        .into_iter()
+        .filter(|(key, _)| key != dragged)
+        .collect();
+        StopContext {
+            dragged: dragged.into(),
+            origin: Slot { lane: own.map_or_else(|| "g".to_string(), team_lane), before: before.map(str::to_string) },
+            own: own.map(str::to_string),
+            group: "g".into(),
+            groups,
+            joinable,
+            urgent: HashSet::new(),
+        }
+    }
+
+    #[test]
+    fn a_lifted_card_at_rest_stays_wherever_its_gap_shows() {
+        let member = context("a", Some("lead"), Some("b"));
+        assert_eq!(stop_at(&drawn(), 64.0, &member).place, None);
+        let mut moved = drawn();
+        moved[1].top = 116.0;
+        moved[2].top = 64.0;
+        assert_eq!(stop_at(&moved, 64.0, &member).place, None);
+        let solo = context("solo", None, Some("plain"));
+        let rest = stop_at(&drawn(), 168.0, &solo);
+        assert_eq!((rest.place, rest.target.join), (None, None));
+    }
+
+    #[test]
+    fn a_member_passes_its_neighbour_at_the_middle_and_leaves_below_the_team() {
+        let ctx = context("a", Some("lead"), Some("b"));
+        assert_eq!(stop_at(&drawn(), 89.0, &ctx).place, None);
+        let last = stop_at(&drawn(), 91.0, &ctx);
+        assert_eq!(last.target.slot, Slot { lane: "team:lead".into(), before: None });
+        assert_eq!(last.place, Some(Place { before: Some("solo".into()), group: "g".into(), member: true }));
+        let out = stop_at(&drawn(), 117.0, &ctx);
+        assert_eq!(out.target.leave, Some(true));
+        assert_eq!(out.place, Some(Place { before: Some("solo".into()), group: "g".into(), member: false }));
+    }
+
+    #[test]
+    fn a_member_joins_another_agent_under_it_and_is_refused_by_a_plain_session() {
+        let ctx = context("a", Some("lead"), Some("b"));
+        let join = stop_at(&drawn(), 160.0, &ctx);
+        assert_eq!(join.target.join.as_deref(), Some("solo"));
+        assert_eq!(join.place, Some(Place { before: Some("plain".into()), group: "g".into(), member: true }));
+        let root = stop_at(&drawn(), 185.0, &ctx);
+        assert_eq!((root.target.leave, root.place.map(|p| p.before)), (Some(true), Some(Some("plain".into()))));
+        let refused = stop_at(&drawn(), 230.0, &ctx);
+        assert_eq!(refused.target.refusal.map(|r| r.key), Some("plain".into()));
+        assert_eq!(refused.place, None);
+        let end = stop_at(&drawn(), 250.0, &ctx);
+        assert_eq!(end.place, Some(Place { before: None, group: "g".into(), member: false }));
+    }
+
+    #[test]
+    fn an_agent_of_no_team_takes_a_place_among_a_teams_members() {
+        let ctx = context("solo", None, Some("plain"));
+        let between = stop_at(&drawn(), 100.0, &ctx);
+        assert_eq!(between.target.join.as_deref(), Some("lead"));
+        assert_eq!(between.target.slot, Slot { lane: "team:lead".into(), before: Some("b".into()) });
+        let first = stop_at(&drawn(), 40.0, &ctx);
+        assert_eq!(first.target.slot.before.as_deref(), Some("a"));
+        let last = stop_at(&drawn(), 150.0, &ctx);
+        assert_eq!(last.target.slot.before, None);
+        assert_eq!(last.place, Some(Place { before: Some("plain".into()), group: "g".into(), member: true }));
+        assert_eq!(stop_at(&drawn(), 10.0, &ctx).place, None);
     }
 }
