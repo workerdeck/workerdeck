@@ -216,7 +216,7 @@ stay in step, because there is one ordered, seq-numbered stream and everything r
   `peers_list`, `peers_peek` (status, checklist, the last few lines, without interrupting) and
   `peers_send`, and a team lead gets `peers_reset` to start one of its members on a fresh context. A message lands as a peer-stamped message that never cuts into a running turn, so a
   Claude session in one repo can ask a Codex session in another to do something and read how far
-  it got. Scope-bounded, rate-limited, and loop-guarded by a hop chain a human turn resets. In the
+  it got. The gateway enforces session scope, message size and a per-pair rate limit. In the
   composer, `#` names one of them: it completes from the sessions this gateway shows and sends a
   hint, not an order - "commit what #Astra left unstaged" tells the agent which session to go and
   read, and the transcript keeps the bare text you typed.
@@ -310,6 +310,8 @@ It never implements a provider's OAuth flow and never touches a CLI's credential
 broker it offers is opt-in and runs the official CLI: **Connect account** on a Claude profile runs
 `claude setup-token` for you, shows its sign-in link, passes back the code you paste, and keeps the
 long-lived token it prints for that profile only (a 0600 file, never in an API response or a log).
+That token cannot fetch plan percentages or per-model limits. Usage still shows any status and
+reset time Claude reports.
 **Sign in** on a codex profile with its own `codexHome` runs `codex login --device-auth` and shows
 its link and one-time code; codex keeps that login itself, and WorkerDeck never reads it.
 

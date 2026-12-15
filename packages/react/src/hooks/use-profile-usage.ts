@@ -12,6 +12,7 @@ export type UseProfileUsageOptions = {
 export type UseProfileUsageResult = {
   usage: ProfileUsage | undefined
   spend: ProfileSpend | undefined
+  usesSetupToken: boolean
   refresh: () => void
 }
 
@@ -24,6 +25,7 @@ export function useProfileUsage(
   const cacheKey = profile ? profileUsageCacheKey(client, profile) : undefined
   const [usage, setUsage] = useState<ProfileUsage | undefined>(() => (cacheKey ? readProfileUsageCache(cacheKey) : undefined))
   const [spend, setSpend] = useState<ProfileSpend | undefined>(undefined)
+  const [usesSetupToken, setUsesSetupToken] = useState(false)
   const [nonce, setNonce] = useState(0)
   const refresh = useCallback(() => setNonce((n) => n + 1), [])
 
@@ -33,6 +35,7 @@ export function useProfileUsage(
   useEffect(() => {
     setUsage(cacheKey ? readProfileUsageCache(cacheKey) : undefined)
     setSpend(undefined)
+    setUsesSetupToken(false)
   }, [cacheKey])
 
   const alive = useAliveRef()
@@ -60,6 +63,7 @@ export function useProfileUsage(
           }
           setUsage(next)
           setSpend(found?.spend)
+          setUsesSetupToken(found?.account?.kind === 'setup-token')
         })
         .catch(() => {})
     }
@@ -71,5 +75,5 @@ export function useProfileUsage(
     }
   }, [client, profile, enabled, intervalMs, nonce, cacheKey])
 
-  return { usage, spend, refresh }
+  return { usage, spend, usesSetupToken, refresh }
 }

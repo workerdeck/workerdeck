@@ -209,15 +209,17 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
       ? undefined
       : new ContextResetService({
           ...options.agentContextReset,
-          cut: (sessionId, prompt, reason, kind, guard) =>
-            new Promise<void>((resolve, reject) => {
+          cut: (sessionId, prompt, reason, kind, guard, kickoff) =>
+            new Promise<number | undefined>((resolve, reject) => {
               const runner = registry.get(sessionId)
               if (!runner) {
                 reject(new Error('the session ended before its reset could run'))
                 return
               }
               const outcome = (cut: boolean, why?: string): void =>
-                cut ? resolve() : reject(new Error(`the reset did not run: ${why ?? 'the session ended first'}`))
+                cut
+                  ? resolve(records.conversationOf(sessionId))
+                  : reject(new Error(`the reset did not run: ${why ?? 'the session ended first'}`))
               const refuse = guard
                 ? async () => {
                     const refused = await guard()
@@ -226,8 +228,12 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
                     }
                   }
                 : undefined
-              cuts.clearOnIdle(runner, kind, prompt, outcome, reason, refuse).then((result) => result && resolve(), reject)
+              cuts
+                .clearOnIdle(runner, kind, prompt, outcome, reason, refuse, kickoff)
+                .then((result) => result && resolve(result.conversation), reject)
             }),
+          conversationOf: (sessionId) => records.conversationOf(sessionId),
+          settleKickoff: (sessionId, n, delivered) => (delivered ? cuts.keepKickoff(sessionId, n) : cuts.dropKickoff(sessionId, n)),
           onError: (error) => diagnose(error, 'context-reset'),
         })
   let ownContextResets = contextResets
@@ -273,7 +279,6 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
         profileModels.watch(runner),
         spendLedger.watch(runner),
         shells?.watch(runner),
-        peers?.watch(runner),
         factory.watchAuthSource(runner),
         engineSleep.watch(runner),
         contextResets?.watch(runner),

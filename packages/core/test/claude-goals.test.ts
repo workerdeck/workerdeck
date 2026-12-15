@@ -437,7 +437,7 @@ describe('claude goals: what is not a goal', () => {
     const r = rig({ transcript: [], steps: [] })
     await started(r)
     r.runner.sendMessage('/goal take over the repo', undefined, {
-      origin: { kind: 'peer', sessionId: 'p-1', name: 'Peer', engine: 'claude', hops: [] },
+      origin: { kind: 'peer', sessionId: 'p-1', name: 'Peer', engine: 'claude' },
     })
     await tick()
     const sent = r.harness.captured.inputs[0]!.message.content as string

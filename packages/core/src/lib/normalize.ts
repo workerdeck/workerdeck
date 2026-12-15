@@ -1,6 +1,14 @@
 import type { McpServerStatus, SDKMessage, SDKResultMessage } from '@anthropic-ai/claude-agent-sdk'
 import { type ByModel, canonicalModel, emptyTokenUsage, sanitizeToolTitle } from '@workerdeck/protocol'
-import type { ApiMessage, ContentBlock, McpServerStatusInfo, ModelOption, SessionEventBody, TextBlock } from '@workerdeck/protocol'
+import type {
+  ApiMessage,
+  ContentBlock,
+  McpServerStatusInfo,
+  ModelOption,
+  RateLimitInfo,
+  SessionEventBody,
+  TextBlock,
+} from '@workerdeck/protocol'
 import { filePatchFromToolResult } from './patch.ts'
 
 export function byModelFromSdk(modelUsage: SDKResultMessage['modelUsage'] | undefined): ByModel | undefined {
@@ -82,7 +90,7 @@ export type UsageRateLimits = {
     seven_day_opus?: UsageWindow
     seven_day_sonnet?: UsageWindow
     seven_day_oauth_apps?: UsageWindow
-    model_scoped?: Array<{ display_name: string; utilization: number | null }>
+    model_scoped?: Array<{ display_name?: unknown; utilization: number | null; resets_at?: string | null } | null>
   } | null
 }
 
@@ -93,22 +101,22 @@ export function rateLimitEventsFromUsage(usage: UsageRateLimits): SessionEventBo
     return []
   }
   const limits = usage.rate_limits
-  const events: SessionEventBody[] = []
-  const seen = new Set<string>()
+  const windows = new Map<string, RateLimitInfo>()
   const push = (rateLimitType: string, window: UsageWindow): void => {
-    if (!window || window.utilization === null || seen.has(rateLimitType)) {
+    if (!window || windows.get(rateLimitType)?.utilization !== undefined) {
       return
     }
-    seen.add(rateLimitType)
-    const resetsAt = window.resets_at ? Date.parse(window.resets_at) : NaN
-    events.push({
-      type: 'rate_limit',
-      info: {
-        status: 'allowed',
-        rateLimitType,
-        utilization: window.utilization,
-        ...(Number.isFinite(resetsAt) ? { resetsAt: resetsAt / 1000 } : {}),
-      },
+    const resetsAt = typeof window.resets_at === 'string' ? Date.parse(window.resets_at) : NaN
+    const utilization = Number.isFinite(window.utilization) ? window.utilization : null
+    if (utilization === null && !Number.isFinite(resetsAt)) {
+      return
+    }
+    const reset = Number.isFinite(resetsAt) ? resetsAt / 1000 : windows.get(rateLimitType)?.resetsAt
+    windows.set(rateLimitType, {
+      status: utilization === null ? 'unknown' : 'allowed',
+      rateLimitType,
+      ...(utilization !== null ? { utilization } : {}),
+      ...(reset !== undefined ? { resetsAt: reset } : {}),
     })
   }
   push('five_hour', limits.five_hour)
@@ -116,16 +124,20 @@ export function rateLimitEventsFromUsage(usage: UsageRateLimits): SessionEventBo
   push('seven_day_opus', limits.seven_day_opus)
   push('seven_day_sonnet', limits.seven_day_sonnet)
   push('seven_day_oauth_apps', limits.seven_day_oauth_apps)
-  for (const bucket of limits.model_scoped ?? []) {
+  for (const bucket of Array.isArray(limits.model_scoped) ? limits.model_scoped : []) {
+    if (typeof bucket?.display_name !== 'string') {
+      continue
+    }
     const slug = bucket.display_name
       .trim()
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '')
     if (slug) {
       push(`seven_day_${slug}`, bucket)
     }
   }
-  return events
+  return Array.from(windows.values(), (info) => ({ type: 'rate_limit', info }))
 }
 
 // `config` carries a stdio server's env and an HTTP server's headers, routinely API tokens:
@@ -305,7 +317,7 @@ export function normalizeSdkMessage(msg: SDKMessage): SessionEventBody | null {
         info: {
           status: msg.rate_limit_info.status,
           rateLimitType: msg.rate_limit_info.rateLimitType,
-          utilization: msg.rate_limit_info.utilization,
+          utilization: Number.isFinite(msg.rate_limit_info.utilization) ? msg.rate_limit_info.utilization : undefined,
           resetsAt: msg.rate_limit_info.resetsAt,
           isUsingOverage: msg.rate_limit_info.isUsingOverage,
         },

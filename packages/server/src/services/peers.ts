@@ -10,7 +10,6 @@ import {
   type PeerInterruptResult,
   type PeerPeek,
   type PeerResetResult,
-  type PeerSendOptions,
   type PeerSendResult,
   type PeerMention,
   type PeerSessionSummary,
@@ -33,7 +32,7 @@ import { scopeMatches } from '../lib/scope.ts'
 import { isUnknownOutcome, MeshUnreachableError, type MeshListRow, type MeshService } from '../mesh/service.ts'
 import { meshReaches, meshTargetReaches, type MeshReach, type MeshSender, type MeshTarget } from '../mesh/policy.ts'
 import type { LateBoundRefs } from '../options.ts'
-import type { MemberResetRequest } from './context-resets.ts'
+import type { KickoffHandOver, MemberResetRequest } from './context-resets.ts'
 import type { ProjectInfoService } from './project-info.ts'
 import type { SessionRegistry } from './registry.ts'
 
@@ -41,7 +40,6 @@ export type PeerServiceOptions = {
   enabled?: boolean
   maxMessageChars?: number
   perMinute?: number
-  maxHops?: number
 }
 
 export type PeerServiceDeps = {
@@ -66,9 +64,9 @@ export type PeerServiceDeps = {
 }
 
 const DEFAULT_PER_MINUTE = 10
-const DEFAULT_MAX_HOPS = 12
 const WINDOW_MS = 60_000
 
+const MOVED_ON = 'the member moved on to a newer conversation'
 const NO_OPS: PeerOps = { list: false, send: false, peek: false, reset: false }
 const ALL_OPS: PeerOps = { list: true, send: true, peek: true, reset: true }
 const PROVIDER_REFUSED =
@@ -82,9 +80,8 @@ export type PeerService = PeerDirectory & {
   reset: NonNullable<PeerDirectory['reset']>
   interrupt: NonNullable<PeerDirectory['interrupt']>
   deny: NonNullable<PeerDirectory['deny']>
-  watch(runner: Runner): () => void
   meshPeek(asker: string, target: string, sender: MeshSender, recent?: number): Promise<PeerPeek | undefined>
-  meshSend(asker: string, target: string, sender: MeshSender, text: string, hops: string[], valid?: () => boolean): Promise<PeerSendResult>
+  meshSend(asker: string, target: string, sender: MeshSender, text: string, valid?: () => boolean): Promise<PeerSendResult>
   meshReset(asker: string, target: string, by: MeshSender, prompt?: string, valid?: () => boolean): Promise<PeerResetResult>
 }
 
@@ -96,12 +93,7 @@ export const OUTCOME_UNKNOWN =
 export function createPeerService(deps: PeerServiceDeps): PeerService {
   const perMinute = deps.options?.perMinute ?? DEFAULT_PER_MINUTE
   const maxChars = deps.options?.maxMessageChars ?? PEER_MESSAGE_MAX_CHARS
-  const maxHops = deps.options?.maxHops ?? DEFAULT_MAX_HOPS
   const sent = new Map<string, number[]>()
-  // The chain of sessions that led to the last peer message each session received, cleared when a human speaks to
-  // it: two agents answering each other without a person in the loop is the loop this bounds.
-  const inbound = new Map<string, string[]>()
-
   // Local only, by agent id: a qualified mesh id (`gateway:id`) never matches, and a member's lead must still be a live
   // local agent, since an orphan keeps the raw id of a lead record dropped at startup.
   const supervises = (from: SessionInfo, to: SessionInfo): boolean => {
@@ -276,7 +268,6 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     me: SessionInfo,
     target: { mesh: MeshService; gatewayId: string; id: string },
     text: string,
-    options?: PeerSendOptions,
   ): Promise<PeerSendResult> => {
     const qualified = `${target.gatewayId}:${target.id}`
     const found = await findRemote(me, target.gatewayId, target.id)
@@ -297,14 +288,11 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     if (!underRateLimit(me.id, qualified)) {
       return { delivered: false, reason: `rate limit: at most ${perMinute} messages a minute to one session. Batch what you have to say.` }
     }
-    const own = target.mesh.identity.gatewayId
-    const hops = [...(options?.hops ?? inbound.get(me.id) ?? [])].map((hop) => (hop.includes(':') ? hop : `${own}:${hop}`))
     try {
       const result = await target.mesh.request<PeerSendResult>(target.gatewayId, 'send', {
         target: target.id,
         sender: attest(fresh),
         text,
-        hops,
       })
       return result.delivered ? { ...result, sessionId: qualified } : result
     } catch (error) {
@@ -346,7 +334,6 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     target: string,
     from: MeshSender,
     text: string,
-    hops: string[],
     valid: () => boolean = () => true,
   ): Promise<PeerSendResult> => {
     if (text.length > maxChars) {
@@ -370,7 +357,6 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
           .mesh?.()
           ?.pairs()
           .find((pair) => pair.gatewayId === asker)?.name ?? asker,
-      hops: [...hops, qualified],
     }
     return deliver(info, text, origin, qualified, (current) => valid() && targetReach('send', current, asker, from))
   }
@@ -401,7 +387,7 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     }
   }
 
-  const send = async (from: string, sessionId: string, text: string, options?: PeerSendOptions): Promise<PeerSendResult> => {
+  const send = async (from: string, sessionId: string, text: string): Promise<PeerSendResult> => {
     const me = await sender(from)
     if (sessionId === from) {
       return { delivered: false, reason: 'that is this session' }
@@ -414,14 +400,13 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     }
     const remote = remoteOf(sessionId)
     if (remote) {
-      return remoteSend(me, remote, text, options)
+      return remoteSend(me, remote, text)
     }
     const target = await infoOf(sessionId)
     if (!target || !opsBetween(me, target).send) {
       return { delivered: false, reason: `no such session: ${sessionId}` }
     }
-    const hops = [...(options?.hops ?? inbound.get(from) ?? []), from]
-    const origin: MessageOrigin = { kind: 'peer', sessionId: from, name: me.agent?.name ?? me.title, engine: me.engine, hops }
+    const origin: MessageOrigin = { kind: 'peer', sessionId: from, name: me.agent?.name ?? me.title, engine: me.engine }
     const result = await deliver(target, text, origin, from, (current) => opsBetween(me, current).send)
     if (result.delivered && supervises(me, target)) {
       audit(me, `sent a message to ${sessionId}`)
@@ -441,13 +426,6 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     const sessionId = target.id
     if (target.status === 'closed' || target.status === 'failed') {
       return { delivered: false, reason: `session ${sessionId} is ${target.status}` }
-    }
-    const hops = origin.hops ?? []
-    if (hops.length > maxHops) {
-      return {
-        delivered: false,
-        reason: `${hops.length} messages have passed between sessions without a person speaking; stop and ask your user before continuing.`,
-      }
     }
     if (rateKey !== undefined && !underRateLimit(rateKey, sessionId)) {
       return { delivered: false, reason: `rate limit: at most ${perMinute} messages a minute to one session. Batch what you have to say.` }
@@ -477,7 +455,6 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     } catch (error) {
       return { delivered: false, reason: error instanceof Error ? error.message : String(error) }
     }
-    inbound.set(sessionId, hops)
     return {
       delivered: true,
       sessionId,
@@ -538,13 +515,6 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     if (!runner) {
       return { scheduled: false, reason: `session ${sessionId} could not be woken` }
     }
-    const hops = [...(inbound.get(from) ?? []), from]
-    if (prompt !== undefined && hops.length > maxHops) {
-      return {
-        scheduled: false,
-        reason: `${hops.length} messages have passed between sessions without a person speaking; stop and ask your user before continuing.`,
-      }
-    }
     const current = (): SessionInfo => deps.projects.withProject(runner.info())
     const role = peerOps(me, target).reset ? 'lead' : 'supervisor'
     const leadNow = async (): Promise<SessionInfo | undefined> => {
@@ -566,21 +536,27 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     }
     const name = me.agent?.name ?? me.title
     // The cut built a new runner, so both sides are read afresh. The hand-over skips the per-minute message limit.
-    const handOver = (): void => {
+    const handOver = ({ current, settle }: KickoffHandOver): void => {
       if (prompt === undefined) {
         return
       }
-      const origin: MessageOrigin = { kind: 'peer', sessionId: from, name, engine: me.engine, hops }
-      const lost = (why: string): void =>
+      const origin: MessageOrigin = { kind: 'peer', sessionId: from, name, engine: me.engine }
+      const lost = (why: string): void => {
+        settle(false)
         deps.onError?.(new Error(`the prompt for the reset of ${sessionId} was not delivered: ${why}`), from)
+      }
       void Promise.all([infoOf(from), infoOf(sessionId)])
         .then(async ([lead, fresh]) => {
           if (!lead || lead.status === 'closed' || lead.status === 'failed' || !fresh) {
             lost('its lead or the member has ended')
             return
           }
-          const result = await deliver(fresh, prompt, origin, undefined, (info) => opsBetween(lead, info).send)
-          if (!result.delivered) {
+          const result = current()
+            ? await deliver(fresh, prompt, origin, undefined, (info) => current() && opsBetween(lead, info).send)
+            : { delivered: false as const, reason: MOVED_ON }
+          if (result.delivered) {
+            settle(true)
+          } else {
             lost(result.reason)
           }
         })
@@ -588,7 +564,7 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     }
     const reason = role === 'lead' ? `reset by its lead ${name ?? from}` : `reset by supervisor ${name ?? from}`
     try {
-      deps.resets.requestMember(sessionId, { reason, guard: refusal, done: handOver })
+      deps.resets.requestMember(sessionId, { reason, kickoff: prompt !== undefined, guard: refusal, done: handOver })
     } catch (error) {
       return { scheduled: false, reason: error instanceof Error ? error.message : String(error) }
     }
@@ -628,11 +604,7 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     if (!runner || !stop || (status !== 'running' && status !== 'awaiting_approval')) {
       return { interrupted: false, reason: `${target.agent?.name ?? sessionId} is not running a turn` }
     }
-    const hops = [...(inbound.get(from) ?? []), from]
-    const refused =
-      hops.length > maxHops
-        ? `${hops.length} messages have passed between sessions without a person speaking; stop and ask your user before continuing.`
-        : (deps.refuse?.(sessionId) ?? refuseJobInput(runner.info(), deps.disableBypassPermissions))
+    const refused = deps.refuse?.(sessionId) ?? refuseJobInput(runner.info(), deps.disableBypassPermissions)
     if (refused) {
       return { interrupted: false, reason: refused }
     }
@@ -650,7 +622,7 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
       audit(me, `failed to interrupt ${sessionId}; its pending approvals were denied`)
       throw error
     }
-    const origin: MessageOrigin = { kind: 'peer', sessionId: from, name, engine: me.engine, hops }
+    const origin: MessageOrigin = { kind: 'peer', sessionId: from, name, engine: me.engine }
     const [now, fresh] = await Promise.all([infoOf(from), infoOf(sessionId)])
     const told =
       now && fresh
@@ -761,43 +733,47 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     const refusal = async (): Promise<string | undefined> =>
       edge() ? (deps.refuse?.(target) ?? keptForHuman(current(), runner)) : 'its lead left the team'
     const qualified = `${asker}:${by.sessionId}`
-    const handOver = (): void => {
+    const handOver = ({ current, settle }: KickoffHandOver): void => {
       if (prompt === undefined) {
         return
+      }
+      const lost = (error: unknown): void => {
+        settle(false)
+        deps.onError?.(error, target)
       }
       const origin: MessageOrigin = {
         kind: 'peer',
         sessionId: qualified,
         ...(by.name ? { name: by.name } : {}),
         ...(isEngine(by.engine) ? { engine: by.engine } : {}),
-        hops: [qualified],
       }
       void infoOf(target)
         .then(async (fresh) => {
-          const result =
-            fresh && edge()
-              ? await deliver(fresh, prompt, origin, undefined, () => edge())
+          const result = !current()
+            ? { delivered: false as const, reason: MOVED_ON }
+            : fresh && edge()
+              ? await deliver(fresh, prompt, origin, undefined, () => current() && edge())
               : { delivered: false as const, reason: 'its lead left the team' }
-          if (!result.delivered) {
-            deps.onError?.(new Error(`the prompt for the reset of ${target} was not delivered: ${result.reason}`), target)
+          if (result.delivered) {
+            settle(true)
+          } else {
+            lost(new Error(`the prompt for the reset of ${target} was not delivered: ${result.reason}`))
           }
         })
-        .catch((error: unknown) => deps.onError?.(error, target))
+        .catch(lost)
     }
     try {
-      deps.resets.requestMember(target, { reason: `reset by its lead ${by.name ?? qualified}`, guard: refusal, done: handOver })
+      deps.resets.requestMember(target, {
+        reason: `reset by its lead ${by.name ?? qualified}`,
+        kickoff: prompt !== undefined,
+        guard: refusal,
+        done: handOver,
+      })
     } catch (error) {
       return { scheduled: false, reason: error instanceof Error ? error.message : String(error) }
     }
     return { scheduled: true, sessionId: target, name: info.agent?.name ?? info.title }
   }
-
-  const watch = (runner: Runner): (() => void) =>
-    runner.subscribe((event) => {
-      if (event.type === 'user_message' && !event.origin && !event.synthetic && event.parentToolUseId == null && !event.replay) {
-        inbound.delete(runner.id)
-      }
-    }, runner.info().lastSeq)
 
   return {
     list,
@@ -807,7 +783,6 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     notice,
     interrupt,
     deny,
-    watch,
     meshPeek,
     meshSend,
     meshReset,

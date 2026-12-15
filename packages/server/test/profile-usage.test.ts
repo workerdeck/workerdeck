@@ -116,6 +116,24 @@ describe('per-profile plan usage on GET /profiles', () => {
     expect(usage?.five_hour?.updatedAt).toBe(t3)
   })
 
+  it('preserves the pushed status and timestamp across reset-only polls from a sibling session', async () => {
+    const gateway = await startGateway()
+    await create(gateway.base, 'plan-a')
+    await create(gateway.base, 'plan-a')
+    const updatedAt = Date.now() - 2_000
+    const resetsAt = resetsAtIn(3_600_000)
+    const info = { status: 'rejected', rateLimitType: 'seven_day', resetsAt }
+    gateway.built[0]!.emitRateLimit(info, updatedAt)
+    gateway.built[1]!.emitRateLimit({ ...info, status: 'unknown' }, updatedAt + 1_000)
+    expect((await getProfile(gateway.base, 'plan-a')).usage?.seven_day).toEqual({ info, updatedAt })
+    const sibling = { ...info, rateLimitType: 'seven_day_fable', status: 'allowed_warning', isUsingOverage: true }
+    gateway.built[1]!.emitRateLimit({ ...info, rateLimitType: 'seven_day_fable', status: 'unknown' }, updatedAt + 1_000)
+    gateway.built[0]!.emitRateLimit(sibling, updatedAt)
+    expect((await getProfile(gateway.base, 'plan-a')).usage?.seven_day_fable).toEqual({ info: sibling, updatedAt })
+    gateway.built[1]!.emitRateLimit({ ...info, status: 'allowed' })
+    expect((await getProfile(gateway.base, 'plan-a')).usage?.seven_day?.info.status).toBe('allowed')
+  })
+
   it('keeps profiles apart - a reading on one account says nothing about another', async () => {
     const gateway = await startGateway()
     await create(gateway.base, 'plan-a')
@@ -157,6 +175,13 @@ describe('per-profile plan usage on GET /profiles', () => {
     })
     expect(usage?.seven_day?.info.utilization).toBe(0)
     expect(usage?.seven_day?.inferredReset).toBeUndefined()
+
+    runner.emitRateLimit({ status: 'rejected', rateLimitType: 'seven_day_fable', resetsAt: resetsAtIn(-60_000) }, reportedAt)
+    expect((await getProfile(gateway.base, 'plan-a')).usage?.seven_day_fable).toEqual({
+      info: { status: 'allowed', rateLimitType: 'seven_day_fable' },
+      updatedAt: reportedAt,
+      inferredReset: true,
+    })
 
     runner.emitRateLimit({
       status: 'allowed',

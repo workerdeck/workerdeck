@@ -483,9 +483,9 @@ the full message plus the delivery result. The recipient's name only reaches a c
 result's prose, so `peerDeliveredPrefix` / `peerDeliveredTo` (protocol) are the one format both
 sides agree on.
 
-Visibility is the session-scope rule with the sender's scope as the principal. Three guards bound
-an unattended exchange: a per-pair rate limit, a size cap that points at a file instead, and a hop
-chain that a human turn resets (`docs/GOTCHAS.md` §Peer messaging). Delegation with an
+Visibility is the session-scope rule with the sender's scope as the principal. The gateway limits
+the send rate per pair and directs oversized messages to a file
+(`docs/GOTCHAS.md` §Peer messaging). Delegation with an
 accept/reject/fulfil contract is the next layer, not this one.
 
 ### Across gateways

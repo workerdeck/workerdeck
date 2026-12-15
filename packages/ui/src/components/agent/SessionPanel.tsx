@@ -209,6 +209,7 @@ export type SessionVitals = {
   cwd: TranscriptState['cwd']
   contextUsage: TranscriptState['contextUsage']
   tasks: SessionTask[]
+  usesSetupToken?: boolean
   rateLimits: TranscriptState['rateLimits']
   // When the newest window in `rateLimits` was reported, as event time - not receive time. External chrome (the
   // VS Code status bar, iOS) cannot otherwise tell a live reading from one a days-old session just replayed.
@@ -404,7 +405,11 @@ export function SessionPanel({
 
   const capabilities = state.capabilities
 
-  const { usage: profileUsage, spend: profileSpend } = useProfileUsage(client, state.session?.profile, {
+  const {
+    usage: profileUsage,
+    spend: profileSpend,
+    usesSetupToken,
+  } = useProfileUsage(client, state.session?.profile, {
     enabled: capabilities.rateLimits,
   })
   const usage = useMemo(
@@ -472,6 +477,7 @@ export function SessionPanel({
     contextUsage: state.contextUsage,
     tasks,
     rateLimits,
+    usesSetupToken,
     rateLimitsUpdatedAt: usageUpdatedAt,
     itemCount: state.items.length,
     conversation: state.session?.conversation,
@@ -639,6 +645,7 @@ export function SessionPanel({
   const statusBar = statusExternal ? null : (
     <StatusBar
       state={state}
+      usesSetupToken={usesSetupToken}
       rateLimits={rateLimits}
       connection={connection}
       placement={statusPlacement}
@@ -845,6 +852,7 @@ export function SessionPanel({
               <SessionInfoDialog state={state} client={client} sessionId={sessionId} {...dialog('info')} />
               <ContextDialog usage={state.contextUsage} engine={state.engine ?? 'claude'} {...dialog('context')} />
               <UsageDialog
+                usesSetupToken={usesSetupToken}
                 rateLimits={windows}
                 subscriptionType={state.subscriptionType}
                 engine={state.engine ?? 'claude'}

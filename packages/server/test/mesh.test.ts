@@ -173,7 +173,6 @@ describe('mesh: peers', () => {
       sessionId: `aaaa:${ace.id}`,
       name: 'Ace',
       hostId: 'AAAA',
-      hops: [`aaaa:${ace.id}`],
     })
     expect(received(b, bee.id)).toEqual([])
     expect(await a.server.peers!.send(ace.id, `bbbb:${cid.id}`, 'x'.repeat(16_001))).toMatchObject({ delivered: false })

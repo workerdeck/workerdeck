@@ -18,6 +18,7 @@ import {
 } from '@anthropic-ai/claude-agent-sdk'
 import {
   ENGINE_CAPABILITIES,
+  keepUsageReading,
   errorMessage,
   type ContextUsage,
   type GoalInput,
@@ -1347,6 +1348,14 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
         this.core.emit({ type: 'plan_info', subscriptionType })
       }
       for (const body of rateLimitEventsFromUsage(usage)) {
+        if (
+          body.type === 'rate_limit' &&
+          body.info.status === 'unknown' &&
+          body.info.rateLimitType &&
+          keepUsageReading(this.core.log.latestRateLimit(body.info.rateLimitType), body.info)
+        ) {
+          continue
+        }
         this.core.emit(body)
       }
     } catch {}

@@ -8,6 +8,7 @@ import { UsageMeters, useMinuteClock } from './UsageMeters.tsx'
 
 export interface UsageDialogProps {
   rateLimits: UsageWindowRow[]
+  usesSetupToken?: boolean
   subscriptionType?: string
   engine: ProfileEngine
   totalCostUsd?: number
@@ -104,6 +105,7 @@ function formatMultiple(ratio: number): string {
 
 export function UsageDialog({
   rateLimits,
+  usesSetupToken,
   subscriptionType,
   engine,
   totalCostUsd,
@@ -134,14 +136,14 @@ export function UsageDialog({
           }
         />
         <DialogBody>
-          {rateLimits.length === 0 ? (
+          {rateLimits.length === 0 && !usesSetupToken ? (
             <p className="py-6 text-center text-body-sm text-fg-4">
               {engine === 'claude'
                 ? 'This session reports no plan windows - API-key sessions have none, and a subscription session reports them once a turn has run.'
                 : `Plan windows are a claude.ai subscription thing; this session runs on the ${engine} engine.`}
             </p>
           ) : (
-            <UsageMeters windows={rateLimits} now={now} />
+            <UsageMeters usesSetupToken={usesSetupToken} windows={rateLimits} now={now} />
           )}
           <div className="mt-5 border-t border-border pt-3">
             <CostEvidence cost={cost} engine={engine} />

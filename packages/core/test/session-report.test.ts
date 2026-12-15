@@ -36,7 +36,7 @@ function info(overrides: Partial<SessionInfo> = {}): SessionInfo {
   } as SessionInfo
 }
 
-function rateLimit(seq: number, ts: number, type: string, utilization: number, resetsAt?: number): SessionEvent {
+function rateLimit(seq: number, ts: number, type: string, utilization: number | undefined, resetsAt?: number): SessionEvent {
   return { seq, ts, type: 'rate_limit', info: { status: 'allowed', rateLimitType: type, utilization, ...(resetsAt ? { resetsAt } : {}) } }
 }
 
@@ -91,6 +91,7 @@ describe('buildSessionReport', () => {
       rateLimit(2, NOW - 60_000, 'seven_day', 40, resetSoon),
       rateLimit(3, NOW - 60 * 60_000, 'seven_day_opus', 90),
       rateLimit(4, NOW - 30_000, 'seven_day', 42, resetSoon),
+      rateLimit(5, NOW - 30_000, 'seven_day_fable', undefined, NOW / 1000 - 10),
     ]
     const report = buildSessionReport({
       info: info(),
@@ -105,6 +106,7 @@ describe('buildSessionReport', () => {
       expect.objectContaining({ window: 'five_hour', usedPercent: 0, stale: true }),
       expect.objectContaining({ window: 'seven_day', usedPercent: 42, stale: false, resetsAt: new Date(resetSoon * 1000).toISOString() }),
       expect.objectContaining({ window: 'seven_day_opus', usedPercent: 90, resetsAt: null, stale: true }),
+      expect.objectContaining({ window: 'seven_day_fable', usedPercent: null }),
     ])
   })
 })

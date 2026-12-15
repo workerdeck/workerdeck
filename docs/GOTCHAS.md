@@ -157,10 +157,12 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
   session's `rate_limit` events, served as `ProfileInfo.usage`. Last-write-wins is by the event's
   own `ts`, never arrival order. The 0%-after-reset inference happens at serve time (confirmed
   `inferredReset: true` in that file), since a fabricated `rate_limit` event would replay from
-  transcripts forever; an absent window stays unknown, never 0%. `usageIsStale` (protocol, older
+  transcripts forever. Infer a zero only for a previously measured window. `usageIsStale` (protocol, older
   than `USAGE_STALE_AFTER_MS`, 15 min) is what every surface dims and labels "last reported..." by;
   never hide a stale reading. `mergeUsage` (protocol) prefers the profile's per-window reading
-  wherever it exists, not by comparing timestamps.
+  wherever it exists. A poll with just a reset time has status `unknown`. For the same window
+  and reset time, `keepUsageReading` preserves a known status, overage and timestamp over that
+  fallback across the runner, profile and transcript. A different reset time starts a new window.
 - **The CLI's own session title is a poll, not an event.** No `SDKMessage` union member carries
   it; it lives on `SDKSessionInfo.summary` / `.customTitle`, returned only by `getSessionInfo` and
   `listSessions`. `SessionRunner` reads it at `system_init` and after each turn
@@ -1548,7 +1550,7 @@ has the shape; these are the ways to get it wrong.
 
 - **The transcript carries the bare text and `origin`; only the model input carries the
   envelope.** `sendMessage(text, attachments, { origin })` emits `user_message` with `origin:
-  { kind: 'peer', sessionId, name, engine, hops }` and the text as sent, and feeds the model
+  { kind: 'peer', sessionId, name?, engine?, hostId? }` and the text as sent, and feeds the model
   `peerMessageEnvelope(text, origin)`: a `<peer-message from-session=...>` block plus the framing
   that says it is not the user and cannot approve anything. A client never strips anything, and
   the badge rule is untouched: `transcriptProse` still scores a `user_message` zero.
@@ -1630,7 +1632,7 @@ has the shape; these are the ways to get it wrong.
   stamped as the transient `peerSupervisor`, and stripped from any request: no tool, card or
   `agent_update` can grant it. Reach is re-read at cut time and before the interrupt's reason
   lands. A supervisor's reset keeps the keep-for-human refusals: deny the pending approvals first.
-  `peers_interrupt` checks the reason can be delivered (hops, rate limit, a cut, a bypass job)
+  `peers_interrupt` checks the reason can be delivered (rate limit, a cut, a bypass job)
   before it stops anything, then runs `EngineRunner.interruptDenying`: every pending approval is
   denied with `interrupt: true` (the Claude SDK stops, codex answers `cancel`, agy `cancelled`,
   gateway shell-write cards included) as one batch that holds each engine's own interrupt
@@ -1650,16 +1652,12 @@ has the shape; these are the ways to get it wrong.
 - **The lead's prompt is a peer message, never the cut's first prompt.** A cut's `pendingPrompt`
   is sent as a plain `user_message`, which the member would read as its human. So the cut carries
   no prompt, and `done` hands the prompt over through `deliver` with the lead's `origin` once the
-  cut ran, re-reading both sides (the cut built a new runner). The hop bound is checked when the
-  reset is scheduled, and the hand-over skips the per-minute limit, so it
+  cut ran, re-reading both sides (the cut built a new runner). The hand-over skips the per-minute limit, so it
   rarely refuses after the cut; when it does, or a crash falls between the commit and the
   hand-over, the prompt is lost to `diagnose('peer-reset')` and the member sits idle.
-- **The loop guard is a hop chain reset by a human.** Each delivery carries `hops` (every session
-  the exchange has passed through); the service remembers the last chain each session *received*
-  and extends it when that session sends. A `user_message` with no `origin` clears it. Past
-  `maxHops` (12) a send is refused with a reason that tells the model to ask its user. Beside it:
-  `perMinute` (10) per sender-target pair, `maxMessageChars` (16k) with "write a file, send the
-  path" as the refusal.
+- **Peer sends are rate-limited per sender-target pair.** `perMinute` defaults to 10. An exchange
+  can continue across any number of turns. Above `maxMessageChars` (16k by default), the gateway
+  asks the sender to write a file and send the path instead.
 
 ## Conversation cut (`ConversationCuts`, `POST /sessions/:id/conversations`)
 
@@ -1806,7 +1804,17 @@ code map in `docs/PACKAGES.md` server.
   `FreshTurns` drops it at the first turn start of n (status into `running` from anything but
   `running`/`awaiting_approval`, or a `fresh` run); a `kickoff` is consumed by that first turn instead.
   Being on the durable record, it survives sleep, wake and a restart mid-kickoff; server decorate
-  turns it into `SessionInfo.fresh`.
+  turns it into `SessionInfo.fresh`. A `peers_reset` (local or mesh) cuts with an empty prompt and
+  hands the lead's prompt over afterwards as a peer message, so its cut arms the kickoff from
+  `CutRequest.kickoff` instead, marked `handOver` while that message lives only in memory. Delivered,
+  the mark goes (`keepKickoff`); lost, the kickoff goes (`dropKickoff`); both act only on the n they
+  were armed for, and only on a `handOver` mark, never a carried prompt's kickoff. Startup recovery
+  disarms any kickoff still marked `handOver`, before it starts a committed cut (whose start may
+  fail), since a restart lost its hand-over and the first ordinary turn must end the fresh
+  conversation; so does a cut that committed but failed to start, while one that never committed
+  touches nothing, an earlier reset's kickoff still being handed over included.
+  A hand-over is delivered only while the member is still in that n (`KickoffHandOver.current`,
+  checked again right before the send), never into a newer conversation.
 - **A cut announces only after it lifts its gate.** `#startCommitted` reaches `#announce` (the
   `conversation_started` frame, and the `executed` ack of a typed `/clear`) a few awaits before
   `#cut`'s `finally` ungates, so a client acting on either at once met `CUT_IN_PROGRESS`. Inside the
@@ -2100,8 +2108,8 @@ Paired gateways (MESH.md 5.3/5.4): `gateway.json` holds the identity, `mesh.json
 - **Every inbound frame is re-checked on the target gateway** from its own records
   (`meshTargetReaches`: its edges are authoritative, the sender's exposure and lead are attested),
   and once more on the woken runner inside `deliver`, including the current link generation.
-  The sender refreshes its own exposure and team after the remote directory lookup. Peer guards apply unchanged; the rate key and
-  the hop chain use the qualified sender id `gatewayId:sessionId`.
+  The sender refreshes its own exposure and team after the remote directory lookup. The rate
+  limit uses the qualified sender id `gatewayId:sessionId`.
 - **`list` answers for the asking gateway, not per session**; the asker filters per sender with
   `meshReaches` (teammates always, otherwise both exposed, `full` both for send). It is fanned out
   with a 1.5 s timeout and a 3 s cache, falling back to the last answer. All members of a spanning
@@ -2514,6 +2522,9 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
 - **Scope**: the token is `user:inference` only. No claude.ai connectors, no Remote Control.
   Nor the subscription usage endpoint: `/api/oauth/usage` answers 403 `oauth_scope_insufficient`
   (needs `user:profile`), and `count_tokens` accepts it but carries no rate-limit headers (CCStatusBar, 2026-10-13).
+  Clients use `ProfileInfo.account?.kind === 'setup-token'` to explain the limitation. The
+  CLI can still push a weekly status and reset time without utilization. Display those details
+  even when the plan has no five-hour window.
   `ProfileInfo.connectors: false` sets `ENABLE_CLAUDEAI_MCP_SERVERS=false` for any login; the
   inverse gotcha is that variable inherited from an operator's env silently disables them today.
 - **Guard order**: Claude engine, declared (403), `configDirGuard`, then `canManageProfiles` or the

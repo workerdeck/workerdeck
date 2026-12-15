@@ -931,7 +931,6 @@ export type MessageOrigin = {
   name?: string
   engine?: ProfileEngine
   hostId?: string
-  hops?: string[]
 }
 
 // `peers_send` answers the model in prose, not in a structured result, so the recipient's name only

@@ -1,5 +1,6 @@
 import {
   usageIsStale,
+  usagePercent,
   type ContextUsageCategory,
   type ContextReading,
   type ProfileEngine,
@@ -173,11 +174,12 @@ function rateLimitReports(events: readonly SessionEvent[], now: number): Session
   }
   return [...latest.values()].map((event) => {
     const { info } = event
+    const utilization = usagePercent(info)
     const reset = info.resetsAt === undefined ? undefined : info.resetsAt * 1000
     return {
       window: info.rateLimitType!,
       status: info.status,
-      usedPercent: reset !== undefined && reset <= now ? 0 : (info.utilization ?? null),
+      usedPercent: utilization === undefined ? null : reset !== undefined && reset <= now ? 0 : utilization,
       resetsAt: reset === undefined ? null : new Date(reset).toISOString(),
       ...(info.isUsingOverage ? { usingOverage: true } : {}),
       observedAt: new Date(event.ts).toISOString(),

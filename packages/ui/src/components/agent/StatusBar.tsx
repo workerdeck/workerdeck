@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { ConnectionState, TranscriptState } from '@workerdeck/react'
 import type { ContextUsage, ProfileEngine, RateLimitInfo, SessionTask } from '@workerdeck/protocol'
-import { taskCountLabel, taskSummary } from '@workerdeck/protocol'
+import { taskCountLabel, taskSummary, usagePercent } from '@workerdeck/protocol'
 import { RefreshCw, WifiOff } from 'lucide-react'
 import { Badge } from '../ui/Badge.tsx'
 import { ProgressRing } from '../ui/ProgressRing.tsx'
@@ -10,13 +10,14 @@ import { Tip } from '../ui/Tooltip.tsx'
 import { cn } from '../../lib/utils.ts'
 import { formatCost, formatCountdown, formatTokens } from '../../lib/format.ts'
 import { contextNote } from '../../lib/context-note.ts'
-import { meterColorClass } from '../../lib/status.ts'
+import { meterColorClass, SETUP_TOKEN_USAGE_NOTE, usageStatus } from '../../lib/status.ts'
 import { cssColor } from '../../lib/css.ts'
 import { STATUS_META } from './status.ts'
 import { useMotionClock } from './motion-clock.ts'
 
 export interface StatusBarProps {
   state: TranscriptState
+  usesSetupToken?: boolean
   rateLimits?: Record<string, RateLimitInfo>
   connection?: ConnectionState
   onOpenStatus?: () => void
@@ -81,8 +82,18 @@ function ContextMeter({ usage, engine }: { usage: ContextUsage; engine: ProfileE
   )
 }
 
-function RateLimitMeter({ label, info, now }: { label: string; info: RateLimitInfo; now: number }) {
-  const pct = info.utilization
+function RateLimitMeter({
+  label,
+  info,
+  now,
+  usesSetupToken,
+}: {
+  label: string
+  info: RateLimitInfo
+  now: number
+  usesSetupToken?: boolean
+}) {
+  const pct = usagePercent(info)
   const resetsAtMs = info.resetsAt !== undefined ? info.resetsAt * 1000 : undefined
   return (
     <Tip
@@ -90,7 +101,7 @@ function RateLimitMeter({ label, info, now }: { label: string; info: RateLimitIn
         <div className="flex min-w-36 flex-col gap-1 py-0.5">
           <div className="flex items-center justify-between gap-2">
             <span>{label} usage</span>
-            <span className="font-mono text-fg-3">{pct !== undefined ? `${pct.toFixed(1)}%` : '-'}</span>
+            <span className="font-mono text-fg-3">{pct !== undefined ? `${pct.toFixed(1)}%` : 'Usage unavailable'}</span>
           </div>
           {resetsAtMs !== undefined ? (
             <div className="flex items-center justify-between gap-2">
@@ -99,19 +110,22 @@ function RateLimitMeter({ label, info, now }: { label: string; info: RateLimitIn
             </div>
           ) : null}
           {info.isUsingOverage ? <div className="text-warning">Using overage</div> : null}
-          {info.status === 'rejected' ? <div className="text-danger">Limit reached</div> : null}
+          {info.status === 'rejected' || pct === undefined ? (
+            <div className={cn(info.status === 'rejected' && 'text-danger')}>{usageStatus(info.status)}</div>
+          ) : null}
+          {usesSetupToken ? <div className="max-w-64">{SETUP_TOKEN_USAGE_NOTE}</div> : null}
         </div>
       }
     >
       <span
         className={cn(
           'cursor-default font-mono text-label whitespace-nowrap',
-          info.status === 'rejected' ? 'text-danger' : meterColorClass(pct ?? 0),
+          info.status === 'rejected' ? 'text-danger' : pct === undefined ? 'text-fg-3' : meterColorClass(pct),
         )}
       >
-        <ProgressRing value={pct ?? 0} className="mr-1 inline-block align-middle" />
+        {pct !== undefined ? <ProgressRing value={pct} className="mr-1 inline-block align-middle" /> : null}
         {label}
-        {pct !== undefined ? ` ${pct.toFixed(0)}%` : ''}
+        {pct !== undefined ? ` ${pct.toFixed(0)}%` : ` ${usageStatus(info.status)}`}
         {resetsAtMs !== undefined ? <span className="text-fg-4"> · {formatCountdown(resetsAtMs, now)}</span> : null}
       </span>
     </Tip>
@@ -137,6 +151,7 @@ function Slot({ onClick, hint, children }: { onClick?: () => void; hint: string;
 export function StatusBar({
   state,
   rateLimits,
+  usesSetupToken,
   connection,
   onOpenStatus,
   onOpenContext,
@@ -192,8 +207,8 @@ export function StatusBar({
       {session || weekly ? (
         <Slot onClick={onOpenUsage} hint="Plan usage">
           <span className="inline-flex items-baseline gap-2">
-            {session ? <RateLimitMeter label="Session" info={session} now={now} /> : null}
-            {weekly ? <RateLimitMeter label="Weekly" info={weekly} now={now} /> : null}
+            {session ? <RateLimitMeter usesSetupToken={usesSetupToken} label="Session" info={session} now={now} /> : null}
+            {weekly ? <RateLimitMeter usesSetupToken={usesSetupToken} label="Weekly" info={weekly} now={now} /> : null}
           </span>
         </Slot>
       ) : null}

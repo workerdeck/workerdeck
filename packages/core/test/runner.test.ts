@@ -433,12 +433,20 @@ describe('SessionRunner', () => {
         parent_tool_use_id: parent,
         message: { ...(assistantMessage as { message: object }).message, id: uuid, usage },
       }) as unknown as SDKMessage
-    harness.emit(withUsage('a1', { input_tokens: 10, cache_read_input_tokens: 50_000, cache_creation_input_tokens: 2000, output_tokens: 500 }))
+    harness.emit(
+      withUsage('a1', { input_tokens: 10, cache_read_input_tokens: 50_000, cache_creation_input_tokens: 2000, output_tokens: 500 }),
+    )
     harness.emit(withUsage('a2', { input_tokens: 1, cache_read_input_tokens: 90_000, output_tokens: 10 }, 'task-1'))
     await tick()
 
     const readings = () => events.filter((e) => e.type === 'context_usage').map((e) => (e as { usage: { totalTokens: number } }).usage)
-    expect(readings().at(-1)).toEqual({ categories: [], totalTokens: 52_510, maxTokens: 200_000, percentage: 26.255, model: 'claude-test-1' })
+    expect(readings().at(-1)).toEqual({
+      categories: [],
+      totalTokens: 52_510,
+      maxTokens: 200_000,
+      percentage: 26.255,
+      model: 'claude-test-1',
+    })
 
     capabilities.contextUsage = exact
     harness.emit(resultMessage)
@@ -479,6 +487,45 @@ describe('SessionRunner', () => {
     })
     expect((rateLimit as { info: Record<string, unknown> }).info.overageStatus).toBeUndefined()
     expect(events.some((e) => e.type === 'sdk_event')).toBe(false)
+  })
+
+  it('keeps a weekly push without utilization when the profile cannot poll usage', async () => {
+    const { harness, runner, events } = makeRunner({}, { usage: { rate_limits_available: false, rate_limits: null } })
+    void runner.start()
+    harness.emit(initMessage)
+    harness.emit({
+      type: 'rate_limit_event',
+      rate_limit_info: { status: 'allowed', rateLimitType: 'seven_day', resetsAt: 1_800_000_000 },
+      uuid: 'uuid-weekly',
+      session_id: 'sdk-session-1',
+    } as unknown as SDKMessage)
+    await tick()
+    await runner.refreshUsage(0)
+    const limits = events.filter((event) => event.type === 'rate_limit')
+    expect(limits).toMatchObject([{ info: { status: 'allowed', rateLimitType: 'seven_day', resetsAt: 1_800_000_000 } }])
+    expect(limits[0]!.info.utilization).toBeUndefined()
+  })
+
+  it('keeps a pushed rejection when a poll returns only the same weekly reset', async () => {
+    const resetsAt = Math.floor(Date.now() / 1000) + 3600
+    const seven_day = { utilization: null, resets_at: new Date(resetsAt * 1000).toISOString() }
+    const { harness, runner, events } = makeRunner({}, { usage: { rate_limits_available: true, rate_limits: { seven_day } } })
+    void runner.start()
+    harness.emit(initMessage)
+    await tick()
+    harness.emit({
+      type: 'rate_limit_event',
+      rate_limit_info: { status: 'rejected', rateLimitType: 'seven_day', resetsAt },
+      uuid: 'uuid-blocked',
+      session_id: 'sdk-session-1',
+    } as unknown as SDKMessage)
+    await tick()
+    await runner.refreshUsage(0)
+    const latest = () => events.filter((event) => event.type === 'rate_limit').at(-1)?.info
+    expect(latest()).toMatchObject({ status: 'rejected', resetsAt })
+    seven_day.resets_at = new Date((resetsAt + 604800) * 1000).toISOString()
+    await runner.refreshUsage(0)
+    expect(latest()).toMatchObject({ status: 'unknown', resetsAt: resetsAt + 604800 })
   })
 
   it('polls the plan usage, naming the plan once and re-reporting the windows', async () => {
@@ -963,9 +1010,7 @@ describe('SessionRunner', () => {
     await tick()
 
     const authors = new Map(
-      events
-        .filter((e): e is Extract<SessionEvent, { type: 'user_message' }> => e.type === 'user_message')
-        .map((e) => [e.uuid, e.author]),
+      events.filter((e): e is Extract<SessionEvent, { type: 'user_message' }> => e.type === 'user_message').map((e) => [e.uuid, e.author]),
     )
     expect(authors.get('h-first')).toEqual(toby)
     expect(authors.get('h-result')).toBeUndefined()

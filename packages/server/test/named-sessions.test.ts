@@ -689,7 +689,7 @@ describe('recheck probes', () => {
     const id = (await call(base, '/sessions', 'POST', { cwd: '/tmp', profile: 'claude-a' })).body.session.id as string
     await settled(server, id)
     built[0]!.confirmable = false
-    built[0]!.sendMessage('from a peer', undefined, { origin: { kind: 'peer', sessionId: 'p', name: 'P', engine: 'claude', hops: [] } })
+    built[0]!.sendMessage('from a peer', undefined, { origin: { kind: 'peer', sessionId: 'p', name: 'P', engine: 'claude' } })
     const refused = await call(base, `/sessions/${id}/conversations`, 'POST', { expectedGeneration: 1 })
     expect(refused).toMatchObject({ status: 409, body: { code: 'unconfirmed_input', pendingInput: 1, mayIncludePeer: true } })
   })

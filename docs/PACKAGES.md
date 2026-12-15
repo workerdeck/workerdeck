@@ -299,19 +299,19 @@ list shows, so a client that filtered differently would announce work it is hidi
 in `packages/react/test/session-list.test.ts` + `watermarks.test.ts` (protocol has no
 vitest of its own); Swift mirrors in `WorkerDeckKit`. `usage.ts` joined them with the plan
 meters: `mergeUsage` is **which reading a client renders** - the gateway's per-profile state
-(`ProfileInfo.usage`) wins every window it holds, the session's transcript fills the rest -
+(`ProfileInfo.usage`) wins unless it only has a reset time and the session has a reading
+for that same reset. The session's transcript fills gaps -
 and the reason it is not a timestamp comparison is the rule worth keeping: the reducer stores
 **one** clock for the whole map, so this session's morning `five_hour` is dated with the
 afternoon's `seven_day` event and would beat a genuinely fresher profile entry, while the
 tracker (fed from every session on the profile, by event `ts`) is never behind what one
 transcript holds. The session half is coverage, not correctness - an in-memory map is empty
 after a restart, and a session with no profile has no account state at all.
-`orderUsageWindows` is the ordering-and-drop-the-unknown rule beside it, because the panel
-renders windows off a merged transcript and the dashboard's profile page renders them off
-`ProfileInfo.usage` with no session in sight. Tests in `packages/react/test/usage.test.ts`,
-mirrored in `crates/core` (`vm/usage`, the native clients' copy) - including the case that
-pins profile-wins-unconditionally, which is the one a well-meaning "make it compare timestamps"
-change breaks.
+`orderUsageWindows` orders the reported session, weekly and per-model windows. The panel
+uses a merged transcript and the dashboard uses `ProfileInfo.usage`. A window can carry
+only a status or reset time. Keep it visible with "Usage unavailable" and omit the bar.
+`usagePercent` treats a literal null from older gateways or replays as missing. Tests in
+`packages/react/test/usage.test.ts`, native mirror in `crates/core` (`vm/usage`).
 `isJobRun` is the third of these rules and the one a client gets wrong silently. A job run is an
 ordinary registry session in every respect - `JobQueue`'s claim path creates it and stamps
 `meta.jobId` (nothing else in the tree may ever write that key), and `JobInfo.sessionId` points
@@ -967,7 +967,8 @@ the event's own `ts`, never arrival order** (it subscribes from seq 0, so a rebu
 replayed reading must not clobber a live one), and the **0%-after-reset inference happens at
 serve time** - it is a function of the wall clock, and a fabricated `rate_limit` event would be
 replayed from transcripts forever and captured into parking snapshots. `inferredReset` keeps
-that zero distinguishable from an engine-reported one; absent stays **unknown, never 0%**.
+that zero distinguishable from an engine-reported one. A window with no percentage stays
+unknown even after a reset.
 **Spend per profile** (`spend-ledger.ts` → `ProfileInfo.spend`) is the same argument carried into
 money: plan usage says how full the window is, and says nothing about what the account has actually
 spent over a week. `SpendLedger` banks a per-turn delta by differencing the session-cumulative
@@ -1237,8 +1238,8 @@ an oracle for whether the shell exists.
 `services/peers.ts` is the server's `PeerDirectory`: visibility by `scopeMatches` with the
 sender's scope as principal, `list` over the registry plus dormant records, `peek` off a live
 runner's log (never a wake), `send` through `parking.ensureLive` then `runner.sendMessage(text,
-undefined, { origin })`, with a per-pair rate limit, a size cap and a hop chain that a human turn
-resets (watched through `onRegister`). `reset` (`peers_reset`) checks `peerOps(...).reset` and the
+undefined, { origin })`, with a per-pair rate limit and a size cap.
+`reset` (`peers_reset`) checks `peerOps(...).reset` and the
 keep-for-human refusals, then schedules on `ContextResetService.requestMember` (the `resets` dep)
 and hands the prompt over as a peer message once the cut ran. Supervisors (`agentSupervisors`, by
 agent id on both sides, config only) widen `opsBetween` server-side, never `peerOps`: a supervisor
