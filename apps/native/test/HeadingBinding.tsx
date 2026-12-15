@@ -3,7 +3,9 @@ import { HeadingBinding, itemId, type Held } from '../src/pages/HeadingBinding'
 
 const a: Held = { hostId: 'h', root: '/work/a', archived: false }
 const b: Held = { hostId: 'h', root: '/work/b', archived: true }
-const name = (held: Held | null) => (held ? `${held.root} ${held.archived ? 'restore' : 'archive'}` : 'nothing')
+function name(held: Held | null) {
+  return held ? `${held.root} ${held.archived ? 'restore' : 'archive'}` : 'nothing'
+}
 
 // As iOS runs a menu: its item is taken from the heading as drawn, then it says it opened.
 function show(m: HeadingBinding, drawn: Held) {

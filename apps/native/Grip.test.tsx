@@ -1,6 +1,8 @@
 import { expect, open, test, type TouchAction } from 'nsh/test'
 
-const finger = (id: number, ...actions: TouchAction[]) => ({ id, actions })
+function finger(id: number, ...actions: TouchAction[]) {
+  return { id, actions }
+}
 
 test('the grip is the responder from the touch down and keeps it from a view around that claims the moves', async () => {
   const app = await open('./test/Grip.tsx')
