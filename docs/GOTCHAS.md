@@ -1799,15 +1799,22 @@ code map in `docs/PACKAGES.md` server.
 - **`proseBase` is where n's prose began; `unseenCount` never counts below it.** The runner reports
   `counterBase.prose` beside the lifetime `proseCount`, so prose left unread in n stops badging the
   moment a clear, `context_reset` or `peers_reset` cuts to n+1.
-- **`fresh` lives on the record, not the runner.** `SessionRecord.fresh = { n, kickoff? }` is written
-  at the create and at every cut commit (`kickoff` only for a reset that carries a prompt), and
-  `FreshTurns` drops it at the first turn start of n (status into `running` from anything but
-  `running`/`awaiting_approval`, or a `fresh` run); a `kickoff` is consumed by that first turn instead.
+- **`fresh` lives on the record, not the runner.** `SessionRecord.fresh = { n, kickoff?, handOver?, awaitingInput? }` is written
+  at the create and at every cut commit (`kickoff` only for a reset that carries a prompt). A plain
+  cut ends at the first turn start of n (status into `running` from anything but
+  `running`/`awaiting_approval`, or a `fresh` run). A kickoff ends at the first input after the
+  kickoff prompt, even mid-turn (Tobias, 2026-12-15: a lead's kickoff is one long turn): `FreshTurns`
+  watches every engine's echo of an accepted top-level `user_message` (a person's, a queued one, a
+  local or paired peer's). The kickoff's echo replaces `kickoff` with `awaitingInput`, so even after
+  a restart the first follow-up drops `fresh` and a promptless run leaves it alone.
+  Replay, synthetic, shell, subagent and tool-result messages never count.
   Being on the durable record, it survives sleep, wake and a restart mid-kickoff; server decorate
   turns it into `SessionInfo.fresh`. A `peers_reset` (local or mesh) cuts with an empty prompt and
   hands the lead's prompt over afterwards as a peer message, so its cut arms the kickoff from
-  `CutRequest.kickoff` instead, marked `handOver` while that message lives only in memory. Delivered,
-  the mark goes (`keepKickoff`); lost, the kickoff goes (`dropKickoff`); both act only on the n they
+  `CutRequest.kickoff` instead, marked `handOver` while that message lives only in memory. The gateway
+  identifies that send by its origin object, which the engines echo unchanged. Its echo or delivery
+  confirmation (`keepKickoff`) sets `awaitingInput`. A different input during delivery ends freshness.
+  A lost hand-over disarms the kickoff (`dropKickoff`). Both callbacks act only on the n they
   were armed for, and only on a `handOver` mark, never a carried prompt's kickoff. Startup recovery
   disarms any kickoff still marked `handOver`, before it starts a committed cut (whose start may
   fail), since a restart lost its hand-over and the first ordinary turn must end the fresh

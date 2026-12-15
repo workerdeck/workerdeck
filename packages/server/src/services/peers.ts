@@ -33,6 +33,7 @@ import { isUnknownOutcome, MeshUnreachableError, type MeshListRow, type MeshServ
 import { meshReaches, meshTargetReaches, type MeshReach, type MeshSender, type MeshTarget } from '../mesh/policy.ts'
 import type { LateBoundRefs } from '../options.ts'
 import type { KickoffHandOver, MemberResetRequest } from './context-resets.ts'
+import { handOverOrigin } from './fresh-turns.ts'
 import type { ProjectInfoService } from './project-info.ts'
 import type { SessionRegistry } from './registry.ts'
 
@@ -552,7 +553,7 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
             return
           }
           const result = current()
-            ? await deliver(fresh, prompt, origin, undefined, (info) => current() && opsBetween(lead, info).send)
+            ? await deliver(fresh, prompt, handOverOrigin(origin), undefined, (info) => current() && opsBetween(lead, info).send)
             : { delivered: false as const, reason: MOVED_ON }
           if (result.delivered) {
             settle(true)
@@ -752,7 +753,7 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
           const result = !current()
             ? { delivered: false as const, reason: MOVED_ON }
             : fresh && edge()
-              ? await deliver(fresh, prompt, origin, undefined, () => current() && edge())
+              ? await deliver(fresh, prompt, handOverOrigin(origin), undefined, () => current() && edge())
               : { delivered: false as const, reason: 'its lead left the team' }
           if (result.delivered) {
             settle(true)

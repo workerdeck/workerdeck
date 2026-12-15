@@ -464,17 +464,16 @@ export class ConversationCuts {
     return this.#onKickoff(id, n, (record) => withoutKickoff(record, n))
   }
 
-  // A lead's kickoff for n was delivered: it is armed like a carried prompt, a restart included.
   keepKickoff(id: string, n: number): Promise<void> {
-    return this.#onKickoff(id, n, (record) => ({ ...record, fresh: { n, kickoff: true } }))
+    return this.#onKickoff(id, n, (record) => ({ ...record, fresh: { n, awaitingInput: true } }))
   }
 
   #onKickoff(id: string, n: number, change: (record: SessionRecord) => SessionRecord): Promise<void> {
     const ctx = this.#ctx
     return ctx.locks.run([id], async () => {
-      const fresh = (await ctx.records.get(id))?.fresh
-      if (fresh?.handOver && fresh.n === n) {
-        await ctx.records.transactDurable(id, (current) => change(current!))
+      const pending = (record: SessionRecord | null) => record?.conversation === n && record.fresh?.n === n && record.fresh.handOver
+      if (pending(await ctx.records.get(id))) {
+        await ctx.records.transactDurable(id, (current) => (pending(current) ? change(current!) : current!))
       }
     })
   }

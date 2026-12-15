@@ -967,6 +967,10 @@ describe('a mutation names its conversation and is re-checked under the lock', (
 })
 
 describe('a fresh conversation', () => {
+  function input(runner: Engine, content = 'continue'): void {
+    runner.emit({ type: 'user_message', parentToolUseId: null, message: { role: 'user', content } })
+  }
+
   async function freshOf(base: string, id: string): Promise<boolean> {
     return (await call(base, `/sessions/${id}`)).body.session.fresh === true
   }
@@ -1007,7 +1011,7 @@ describe('a fresh conversation', () => {
     expect(await freshOf(base, id)).toBe(false)
   })
 
-  it("stays fresh through a reset's kickoff turn, approvals included, and ends at the next turn", async () => {
+  it("stays fresh through a reset's kickoff turn, approvals included, and ends at the next input", async () => {
     const dir = await fixture.stateDir()
     const { server, base, built } = await gateway(dir)
     const id = await create(base)
@@ -1017,6 +1021,7 @@ describe('a fresh conversation', () => {
     expect(await freshOf(base, id)).toBe(true)
 
     const runner = built.at(-1)!
+    input(runner, 'read your notes')
     runner.busy()
     runner.emit({ type: 'status_changed', status: 'awaiting_approval' })
     runner.emit({ type: 'status_changed', status: 'running' })
@@ -1024,7 +1029,8 @@ describe('a fresh conversation', () => {
     await server.records.flush()
     expect(await freshOf(base, id)).toBe(true)
 
-    await turn(server, runner, id)
+    input(runner)
+    await server.records.flush()
     expect(await freshOf(base, id)).toBe(false)
   })
 
@@ -1044,6 +1050,22 @@ describe('a fresh conversation', () => {
     expect((await server.records.get(id))?.fresh).toEqual({ n: 3 })
   })
 
+  it('does not rearm a hand-over when a follow-up lands while delivery is being confirmed', async () => {
+    const { server, base, built } = await gateway(await fixture.stateDir())
+    const id = await create(base)
+    await settled(server, id)
+    await server.cuts.clearOnIdle(built[0]!, 'peer_reset', undefined, undefined, undefined, undefined, true)
+    await settled(server, id)
+    const runner = built.at(-1)!
+    const transact = server.records.transactDurable.bind(server.records)
+    vi.spyOn(server.records, 'transactDurable').mockImplementationOnce((key, merge) => {
+      input(runner, 'one more thing')
+      return transact(key, merge)
+    })
+    await server.cuts.keepKickoff(id, 2)
+    expect((await server.records.get(id))?.fresh).toBeUndefined()
+  })
+
   it("never drops a reset's own carried prompt as a lost hand-over", async () => {
     const dir = await fixture.stateDir()
     const { server, base, built } = await gateway(dir)
@@ -1055,7 +1077,18 @@ describe('a fresh conversation', () => {
     expect((await server.records.get(id))?.fresh).toEqual({ n: 2, kickoff: true })
   })
 
-  it('counts an engine-started run inside a turn as a new turn', async () => {
+  it('drops freshness when a person sends input before a failed hand-over settles', async () => {
+    const { server, base, built } = await gateway(await fixture.stateDir())
+    const id = await create(base)
+    await settled(server, id)
+    await server.cuts.clearOnIdle(built[0]!, 'peer_reset', undefined, undefined, undefined, undefined, true)
+    await settled(server, id)
+    input(built.at(-1)!)
+    await server.cuts.dropKickoff(id, 2)
+    expect((await server.records.get(id))?.fresh).toBeUndefined()
+  })
+
+  it('keeps fresh when the engine starts another run without a prompt', async () => {
     const dir = await fixture.stateDir()
     const { server, base, built } = await gateway(dir)
     const id = await create(base, { prompt: undefined })
@@ -1064,8 +1097,12 @@ describe('a fresh conversation', () => {
     await server.cuts.clearOnIdle(runner, 'context_reset', 'continue')
     await settled(server, id)
     const next = built.at(-1)!
+    input(next)
     next.busy()
     next.emit({ type: 'status_changed', status: 'running', fresh: true })
+    await server.records.flush()
+    expect(await freshOf(base, id)).toBe(true)
+    input(next)
     next.settle()
     await server.records.flush()
     expect(await freshOf(base, id)).toBe(false)
@@ -1078,6 +1115,8 @@ describe('a fresh conversation', () => {
     await settled(first.server, id)
     await first.server.cuts.clearOnIdle(first.built[0]!, 'context_reset', 'continue')
     await settled(first.server, id)
+    input(first.built.at(-1)!)
+    await first.server.records.flush()
     await stop(first.server)
 
     const second = await gateway(dir)
@@ -1090,7 +1129,8 @@ describe('a fresh conversation', () => {
     const third = await gateway(dir)
     expect(await freshOf(third.base, id)).toBe(true)
     const again = (await third.server.parking.ensureLive(id)) as Engine
-    await turn(third.server, again, id)
+    input(again)
+    await third.server.records.flush()
     expect(await freshOf(third.base, id)).toBe(false)
   })
 
@@ -1125,9 +1165,11 @@ describe('a fresh conversation', () => {
     expect((await call(base, `/sessions/${id}/conversations/pending`, 'POST', { expectedGeneration: 2, send: true })).status).toBe(200)
     const runner = built.at(-1)!
     expect(runner.sent).toEqual(['read your notes'])
+    input(runner, 'read your notes')
     await turn(server, runner, id)
     expect(await freshOf(base, id)).toBe(true)
-    await turn(server, runner, id)
+    input(runner)
+    await server.records.flush()
     expect(await freshOf(base, id)).toBe(false)
   })
 

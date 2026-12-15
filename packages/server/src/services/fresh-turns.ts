@@ -1,6 +1,16 @@
 import type { Runner } from '@workerdeck/core'
-import type { SessionStatus } from '@workerdeck/protocol'
+import type { MessageOrigin, SessionEvent, SessionStatus } from '@workerdeck/protocol'
 import type { SessionRecord, SessionRecords } from './session-records.ts'
+
+type Trigger = 'turn' | 'input' | 'handOver'
+
+const handOvers = new WeakSet<MessageOrigin>()
+
+// echoUser retains the exact origin even when the engine defers its echo until after backfill.
+export function handOverOrigin(origin: MessageOrigin): MessageOrigin {
+  handOvers.add(origin)
+  return origin
+}
 
 export class FreshTurns {
   readonly #records: SessionRecords
@@ -12,27 +22,49 @@ export class FreshTurns {
   }
 
   watch(runner: Runner): () => void {
-    let status: SessionStatus = runner.info().status
+    const info = runner.info()
+    const n = info.conversation ?? this.#records.conversationOf(runner.id)
+    let status: SessionStatus = info.status
     return runner.subscribe((event) => {
-      if (event.type !== 'status_changed') {
+      let trigger: Trigger
+      if (event.type === 'status_changed') {
+        const started = event.status === 'running' && (event.fresh === true || (status !== 'running' && status !== 'awaiting_approval'))
+        status = event.status
+        if (!started) {
+          return
+        }
+        trigger = 'turn'
+      } else if (event.type === 'user_message' && isInput(event)) {
+        trigger = event.origin && handOvers.has(event.origin) ? 'handOver' : 'input'
+      } else {
         return
       }
-      const started = event.status === 'running' && (event.fresh === true || (status !== 'running' && status !== 'awaiting_approval'))
-      status = event.status
-      if (started && this.#records.freshOf(runner.id)) {
-        this.#records.transact(runner.id, turnStarted).catch(this.#onError)
+      if (this.#records.freshOf(runner.id)) {
+        this.#records.transact(runner.id, (current) => advance(current, n, trigger)).catch(this.#onError)
       }
-    }, runner.info().lastSeq)
+    }, info.lastSeq)
   }
 }
 
-function turnStarted(current: SessionRecord | null): SessionRecord | undefined {
+function isInput(event: Extract<SessionEvent, { type: 'user_message' }>): boolean {
+  if (event.replay || event.synthetic || event.shell || event.parentToolUseId != null) {
+    return false
+  }
+  const { content } = event.message
+  return typeof content === 'string' || content.some((block) => block.type === 'text' || block.type === 'image')
+}
+
+function advance(current: SessionRecord | null, n: number | undefined, trigger: Trigger): SessionRecord | undefined {
   const fresh = current?.fresh
-  if (!current || fresh?.n !== current.conversation) {
+  if (!current || current.conversation !== n || fresh?.n !== n) {
     return undefined
   }
-  if (fresh.kickoff) {
-    return { ...current, fresh: { n: fresh.n } }
+  if (fresh.kickoff && trigger === (fresh.handOver ? 'handOver' : 'input')) {
+    return { ...current, fresh: { n, awaitingInput: true } }
+  }
+  const ends = fresh.handOver || fresh.awaitingInput ? trigger === 'input' : !fresh.kickoff && trigger === 'turn'
+  if (!ends) {
+    return undefined
   }
   const { fresh: _ran, ...rest } = current
   return rest

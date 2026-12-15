@@ -52,9 +52,7 @@ export type ConversationPeople = { n: number; first: MessageAuthor; multi?: true
 
 export type StartFailure = { n: number; error: string }
 
-// `kickoff`: a reset's own prompt has yet to start the turn that leaves n fresh. `handOver`: that prompt is a lead's peer
-// message not yet delivered, held only in memory, so a restart disarms the kickoff.
-export type FreshConversation = { n: number; kickoff?: true; handOver?: true }
+export type FreshConversation = { n: number; kickoff?: true; handOver?: true; awaitingInput?: true }
 
 // A named create's identity, kept with its first-start intent: the first conversation never starts without its index row.
 export type PendingIdentity = { agent: StoredAgent }

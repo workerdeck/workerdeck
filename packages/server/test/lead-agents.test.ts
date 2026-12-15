@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { AgentToolDirectory, EngineAdapter, SessionRunnerConfig } from '@workerdeck/core'
+import type { AgentToolDirectory, AttachmentInput, EngineAdapter, SendMessageOptions, SessionRunnerConfig } from '@workerdeck/core'
 import { ENGINE_CAPABILITIES, type ModelOption, type ProfileEngine, type ProfileInfo, type SessionInfo } from '@workerdeck/protocol'
 import {
   createFileSessionRecordStore,
@@ -37,11 +37,14 @@ class TeamEngine extends EngineRunner {
     super(id, config)
   }
 
-  override sendMessage(text: string): void {
+  override sendMessage(text: string, _attachments?: readonly AttachmentInput[], options?: SendMessageOptions): void {
     if (TeamEngine.refusing.has(this.id)) {
       throw new Error('input refused')
     }
     super.sendMessage(text)
+    if (options?.origin) {
+      this.emit({ type: 'user_message', message: { role: 'user', content: text }, parentToolUseId: null, origin: options.origin })
+    }
   }
 
   override info(): SessionInfo {
@@ -599,7 +602,7 @@ describe('lead-created agents', () => {
     await settled(server, id)
   }
 
-  it("a lead's peers_reset with a prompt leaves its member fresh through the kickoff it hands over, until the next turn", async () => {
+  it("a lead's hand-over stays fresh until the next peer message", async () => {
     const { server, runner, base } = await gateway(await fixture.stateDir())
     const lead = await agent(base, 'Nova')
     const member = await agent(base, 'Mia', 'claude-a', lead)
@@ -616,11 +619,13 @@ describe('lead-created agents', () => {
     )
     await settled(server, member)
     await until(async () => (await server.records.get(member))?.fresh?.handOver === undefined, 'the delivery kept')
-    expect((await server.records.get(member))?.fresh).toEqual({ n: 2, kickoff: true })
-    await turn(server, runner(member), member)
+    expect((await server.records.get(member))?.fresh).toEqual({ n: 2, awaitingInput: true })
+    runner(member).busy()
+    await server.records.flush()
     expect(await freshOf(base, member)).toBe(true)
 
-    await turn(server, runner(member), member)
+    expect(await runner(lead).config.peers!.send(lead, member, 'a follow-up')).toMatchObject({ delivered: true, queued: true })
+    await server.records.flush()
     expect(await freshOf(base, member)).toBe(false)
   })
 
@@ -751,7 +756,7 @@ describe('lead-created agents', () => {
     held.resolve()
     await until(() => runner(member)?.sent.includes('read your notes') === true, 'the first hand-over')
     await until(async () => (await server.records.get(member))?.fresh?.handOver === undefined, 'the delivery kept')
-    expect((await server.records.get(member))?.fresh).toEqual({ n: 2, kickoff: true })
+    expect((await server.records.get(member))?.fresh).toEqual({ n: 2, awaitingInput: true })
   })
 
   it('a kickoff lost to a crash after its commit is disarmed even when the recovery start fails and is retried', async () => {
