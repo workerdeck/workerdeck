@@ -227,9 +227,15 @@ function Rail(props: { branch: Branch; testID: string }) {
     <View class="absolute inset-y-0 start-8 w-4" style={{ pointerEvents: 'none' }} testID={props.testID}>
       <View class="absolute inset-y-0 start-0 w-0.5">
         <View class={line(props.branch !== 'stem')} />
-        <View class={`flex-1 ${props.branch === 'stem' ? 'pt-5' : ''}`}>
-          <View class={line(props.branch !== 'end')} />
+        <View class="flex-1">
+          <If when={props.branch === 'stem'}>
+            <View class="h-5" />
+          </If>
+          <View class={line(props.branch !== 'end')} testID={`${props.testID}-down`} />
         </View>
+        <If when={props.branch === 'stem'}>
+          <View class="h-px bg-border-strong" />
+        </If>
       </View>
       <If when={props.branch !== 'stem'}>
         <View class="absolute inset-0 justify-center">

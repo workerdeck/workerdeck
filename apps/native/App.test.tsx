@@ -750,6 +750,12 @@ test("a team's rail runs from its lead through the members shown, keeps the lift
   const rail = app.layout('id:rail-Member-C')!
   const grip = app.layout('id:move-Member-C')!
   expect([rail.x - grip.x, rail.width, rail.height]).toEqual([32, 16, grip.height])
+  const stem = app.layout('id:rail-WD-Lead')!
+  const down = app.layout('id:rail-WD-Lead-down')!
+  const faceBottom = stem.y + (stem.height - 1) / 2 + 20
+  expect([stem.height, down.y, down.y + down.height]).toEqual([65, faceBottom, stem.y + stem.height - 1])
+  const through = app.layout('id:rail-Member-A-down')!
+  expect([through.y - app.layout('id:rail-Member-A')!.y, through.height]).toEqual([grip.height / 2, grip.height / 2])
   await app.dragAndHold('id:move-Member-B', { x: 0, y: 0 })
   await app.waitFor('id:card-lifted')
   expect(app.count('id:rail-Member-B')).toBe(1)
