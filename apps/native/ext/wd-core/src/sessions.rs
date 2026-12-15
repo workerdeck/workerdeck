@@ -142,6 +142,8 @@ pub struct SessionCard {
     pub asleep: bool,
     /// Turns the reader has not seen.
     pub unseen: u32,
+    /// No turn since its last clear or reset.
+    pub fresh: bool,
     /// It waits on the reader.
     pub needs_you: bool,
     pub reasons: Vec<CardReason>,
@@ -315,6 +317,7 @@ fn card(row: ListRow) -> SessionCard {
         face: row.face.map(Face::from),
         asleep: row.asleep,
         unseen: row.unseen,
+        fresh: row.fresh,
         needs_you: row.needs_you,
         reasons: row.reasons.into_iter().map(|r| CardReason { label: r.label, title: r.title, danger: r.danger }).collect(),
         depth: u32::from(row.depth),

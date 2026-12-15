@@ -83,7 +83,8 @@ pub fn mesh_session_rows(mesh: &[MeshRow], host: &MeshHost, held: &HashSet<Strin
             "pendingPermissionCount":if r.remote.online{s["pendingPermissionCount"].clone()}else{json!(0)},
             "createdAt":s.get("lastActivityAt").unwrap_or(&json!(0)),"lastSeq":0,
             "project":project,"engine":s["engine"],"model":s["model"],"title":s["title"],
-            "contextUsage":s["contextUsage"],"lastActivityAt":s["lastActivityAt"]
+            "contextUsage":s["contextUsage"],"lastActivityAt":s["lastActivityAt"],
+            "fresh":if r.remote.online && s["fresh"] == json!(true){json!(true)}else{Value::Null}
             }))
             .ok()?;
             Some(SessionRow {

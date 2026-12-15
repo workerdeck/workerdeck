@@ -98,9 +98,14 @@ function quiet(card: SessionCard) {
 // While the line itself says it waits on you, the reasons and the count give way to it.
 function Trailing(props: { card: SessionCard }) {
   return (
-    <If when={props.card.detailTone !== 'attention'}>
-      <Counts card={props.card} />
-    </If>
+    <>
+      <If when={props.card.detailTone !== 'attention'}>
+        <Counts card={props.card} />
+      </If>
+      <If when={props.card.fresh}>
+        <Icon name="sparkle" size="xs" tone="fg-4" />
+      </If>
+    </>
   )
 }
 

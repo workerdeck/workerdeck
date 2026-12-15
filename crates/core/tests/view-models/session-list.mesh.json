@@ -107,7 +107,8 @@
                   "project": "Remote",
                   "engine": "codex",
                   "model": "m",
-                  "lastActivityAt": 1760000000000
+                  "lastActivityAt": 1760000000000,
+                  "fresh": true
                 }
               },
               {
@@ -128,7 +129,8 @@
                   "project": "Remote",
                   "engine": "codex",
                   "model": "m",
-                  "lastActivityAt": 1760000000000
+                  "lastActivityAt": 1760000000000,
+                  "fresh": true
                 }
               },
               {
@@ -149,7 +151,8 @@
                   "project": "Remote",
                   "engine": "codex",
                   "model": "m",
-                  "lastActivityAt": 1760000000000
+                  "lastActivityAt": 1760000000000,
+                  "fresh": true
                 }
               },
               {
@@ -168,7 +171,8 @@
                   "project": "Remote",
                   "engine": "codex",
                   "model": "m",
-                  "lastActivityAt": 1760000000000
+                  "lastActivityAt": 1760000000000,
+                  "fresh": true
                 }
               },
               {
@@ -187,7 +191,8 @@
                   "project": "Remote",
                   "engine": "codex",
                   "model": "m",
-                  "lastActivityAt": 1760000000000
+                  "lastActivityAt": 1760000000000,
+                  "fresh": true
                 }
               },
               {
@@ -202,7 +207,8 @@
                   "project": "Remote",
                   "engine": "codex",
                   "model": "m",
-                  "lastActivityAt": 1760000000000
+                  "lastActivityAt": 1760000000000,
+                  "fresh": true
                 }
               }
             ]
@@ -414,7 +420,8 @@
                   "project": "Remote",
                   "engine": "codex",
                   "model": "m",
-                  "lastActivityAt": 1760000000000
+                  "lastActivityAt": 1760000000000,
+                  "fresh": true
                 }
               },
               {
@@ -435,7 +442,8 @@
                   "project": "Remote",
                   "engine": "codex",
                   "model": "m",
-                  "lastActivityAt": 1760000000000
+                  "lastActivityAt": 1760000000000,
+                  "fresh": true
                 }
               },
               {
@@ -456,7 +464,8 @@
                   "project": "Remote",
                   "engine": "codex",
                   "model": "m",
-                  "lastActivityAt": 1760000000000
+                  "lastActivityAt": 1760000000000,
+                  "fresh": true
                 }
               },
               {
@@ -475,7 +484,8 @@
                   "project": "Remote",
                   "engine": "codex",
                   "model": "m",
-                  "lastActivityAt": 1760000000000
+                  "lastActivityAt": 1760000000000,
+                  "fresh": true
                 }
               },
               {
@@ -494,7 +504,8 @@
                   "project": "Remote",
                   "engine": "codex",
                   "model": "m",
-                  "lastActivityAt": 1760000000000
+                  "lastActivityAt": 1760000000000,
+                  "fresh": true
                 }
               },
               {
@@ -509,7 +520,8 @@
                   "project": "Remote",
                   "engine": "codex",
                   "model": "m",
-                  "lastActivityAt": 1760000000000
+                  "lastActivityAt": 1760000000000,
+                  "fresh": true
                 }
               }
             ]
@@ -616,6 +628,7 @@
             "engine": "codex",
             "model": "m",
             "lastActivityAt": 1760000000000,
+            "fresh": true,
             "project": {
               "name": "Remote",
               "root": "/far"
@@ -682,6 +695,7 @@
             "engine": "codex",
             "model": "m",
             "lastActivityAt": 1760000000000,
+            "fresh": true,
             "project": {
               "name": "Remote",
               "root": "/far"
@@ -714,6 +728,7 @@
             "engine": "codex",
             "model": "m",
             "lastActivityAt": 1760000000000,
+            "fresh": true,
             "project": {
               "name": "Remote",
               "root": "/far"
@@ -775,6 +790,7 @@
                     "engine": "codex",
                     "model": "m",
                     "lastActivityAt": 1760000000000,
+                    "fresh": true,
                     "project": {
                       "name": "Remote",
                       "root": "/far"
@@ -868,6 +884,7 @@
                 "engine": "codex",
                 "model": "m",
                 "lastActivityAt": 1760000000000,
+                "fresh": true,
                 "project": {
                   "name": "Remote",
                   "root": "/far"
@@ -939,6 +956,7 @@
                 "engine": "codex",
                 "model": "m",
                 "lastActivityAt": 1760000000000,
+                "fresh": true,
                 "project": {
                   "name": "Remote",
                   "root": "/far"

@@ -38,6 +38,30 @@
           "seenAt": 1760000000000
         },
         {}
+      ],
+      [
+        {
+          "itemCount": 0,
+          "activity": 0,
+          "prose": 2,
+          "seenAt": 1760000000000
+        },
+        {
+          "proseCount": 5,
+          "proseBase": 4
+        }
+      ],
+      [
+        {
+          "itemCount": 0,
+          "activity": 0,
+          "prose": 4,
+          "seenAt": 1760000000000
+        },
+        {
+          "proseCount": 5,
+          "proseBase": 1
+        }
       ]
     ]
   },
@@ -45,6 +69,8 @@
     0,
     3,
     0,
-    0
+    0,
+    1,
+    1
   ]
 }

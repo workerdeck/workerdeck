@@ -660,6 +660,10 @@ pub struct SessionInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prose_count: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prose_base: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fresh: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_activity_at: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context_usage: Option<ContextReading>,

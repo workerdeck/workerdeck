@@ -944,6 +944,8 @@ const WATERMARKS: VmCase[] = [
       [{ itemCount: 0, activity: 0, prose: 2, seenAt: T0 }, { proseCount: 5 }],
       [{ itemCount: 0, activity: 0, prose: 9, seenAt: T0 }, { proseCount: 5 }],
       [{ itemCount: 0, activity: 0, prose: 2, seenAt: T0 }, {}],
+      [{ itemCount: 0, activity: 0, prose: 2, seenAt: T0 }, { proseCount: 5, proseBase: 4 }],
+      [{ itemCount: 0, activity: 0, prose: 4, seenAt: T0 }, { proseCount: 5, proseBase: 1 }],
     ],
   },
   {
@@ -1593,6 +1595,7 @@ const meshSessions = [
   gatewayId: 'far',
   session: {
     id: 'far:s' + i, status: 'running', pendingPermissionCount: 1, cwd: '/far', project: 'Remote', engine: 'codex', model: 'm', lastActivityAt: T0,
+    fresh: true,
   },
 }))
 const meshLocal = [
