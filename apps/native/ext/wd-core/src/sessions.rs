@@ -38,6 +38,8 @@ struct Poll {
     // slow poll cannot bring back what a later one (after an archive, say) already took away.
     issued: Cell<u64>,
     applied: RefCell<HashMap<String, u64>>,
+    // Each host's probe as its newest applied read left it: what the published probes are composed from.
+    probes: RefCell<HashMap<String, Option<String>>>,
 }
 
 // Folds, filters, order and read marks outlive the app, in the device's app storage.
@@ -61,6 +63,7 @@ impl Default for PollState {
             saved,
             issued: Cell::new(0),
             applied: RefCell::new(HashMap::new()),
+            probes: RefCell::new(HashMap::new()),
         }))
     }
 }
@@ -475,19 +478,17 @@ pub(crate) async fn poll_once() {
 }
 
 // With `keep`, a host that does not answer keeps its last reading (a refresh after a change that went through);
-// otherwise its cards go. Either way its probe says why.
+// otherwise its cards go. Either way its probe says why. Each host's reads are numbered as they start: a read applies
+// nothing once a later one has been applied (its sessions, meta, mesh and probe alike), and the probes published are
+// each host's newest, whichever read publishes.
 async fn poll_hosts(keep: bool) {
-    let records = records();
     let list = list();
-    let held = global::<SessionsView>().get().probes;
-    let mut probes = Vec::new();
-    for record in &records {
+    for record in &records() {
         let name = record.display_name();
         let seq = poll().issued.get() + 1;
         poll().issued.set(seq);
         let answer = call(record, list_sessions()).await;
-        if poll().applied.borrow().get(&record.id).is_some_and(|newest| *newest > seq) {
-            probes.extend(held.iter().find(|p| p.id == record.id).cloned());
+        if !records().iter().any(|r| r.id == record.id) || poll().applied.borrow().get(&record.id).is_some_and(|newest| *newest > seq) {
             continue;
         }
         poll().applied.borrow_mut().insert(record.id.clone(), seq);
@@ -495,25 +496,45 @@ async fn poll_hosts(keep: bool) {
             Ok(body) => list.set_host(record.id.clone(), name.clone(), record.local(), body).err().map(|e| e.to_string()),
             Err(error) => Some(error),
         };
+        poll().probes.borrow_mut().insert(record.id.clone(), error.clone());
         if error.is_some() {
-            if keep {
-                probes.push(GatewayProbe { id: record.id.clone(), name, error });
-                continue;
+            if !keep {
+                let _ = list.set_host(record.id.clone(), name, record.local(), r#"{"sessions":[]}"#.into());
+                list.set_mesh(record.id.clone(), None, None);
             }
-            let _ = list.set_host(record.id.clone(), name.clone(), record.local(), r#"{"sessions":[]}"#.into());
-        } else if !poll().meta_read.borrow().contains(&record.id)
+            continue;
+        }
+        if !poll().meta_read.borrow().contains(&record.id)
             && let Ok(body) = call(record, meta()).await
+            && newest(&record.id, seq)
             && list.set_meta(record.id.clone(), body)
         {
             poll().meta_read.borrow_mut().push(record.id.clone());
         }
-        let pairs = if error.is_none() { call(record, mesh_pairs()).await.ok() } else { None };
+        let pairs = call(record, mesh_pairs()).await.ok();
         let rows = if pairs.is_some() { call(record, mesh_rows()).await.ok() } else { None };
-        list.set_mesh(record.id.clone(), pairs, rows);
-        probes.push(GatewayProbe { id: record.id.clone(), name, error });
+        if newest(&record.id, seq) {
+            list.set_mesh(record.id.clone(), pairs, rows);
+        }
     }
-    redraw(probes, true);
+    redraw(published_probes(), true);
     crate::cast::recast();
+}
+
+// No read of `host` started after `seq` has been applied.
+fn newest(host: &str, seq: u64) -> bool {
+    poll().applied.borrow().get(host).is_none_or(|newest| *newest == seq)
+}
+
+fn published_probes() -> Vec<GatewayProbe> {
+    let held = poll().probes.borrow().clone();
+    records()
+        .into_iter()
+        .filter_map(|record| {
+            let error = held.get(&record.id)?.clone();
+            Some(GatewayProbe { name: record.display_name(), id: record.id, error })
+        })
+        .collect()
 }
 
 /// What a card action acts on, held from the moment the reader chose it: a poll that moves the list or a cut that
@@ -656,6 +677,7 @@ pub(crate) fn refresh_soon() {
 pub(crate) fn forget(host_id: &str) {
     list().remove_host(host_id.to_owned());
     poll().meta_read.borrow_mut().retain(|id| id != host_id);
+    poll().probes.borrow_mut().remove(host_id);
     let probes = global::<SessionsView>().get().probes.into_iter().filter(|p| p.id != host_id).collect();
     redraw(probes, true);
 }

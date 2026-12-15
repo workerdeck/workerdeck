@@ -1824,8 +1824,11 @@ far:
   `+`, and the section is left out while a heading or card is lifted. Closed, it reads as a folded project does
   (`SessionList.archived_section`: the project count without Earlier, "N need you", and the agents that need a person as
   cards under it), and the hero's count includes archived agents. Archived headings key as `archived:<key>`, so a project
-  or Earlier drawn in both parts never shares a fold or a cell. The heading menu binds the host, root and state when it
-  opens. Each host's polls are numbered as they start and an answer older than the newest applied is dropped; the
+  or Earlier drawn in both parts never shares a fold or a cell. The heading menu acts through `HeadingBinding`: each opening binds
+  the host, root and state under its own identity, a choice acts only when that binding exists and matches what the
+  menu showed (the system menu's item id carries it), once, and a dismissal keeps it only `LATE_MS` for nsh's late
+  selection; anything unclear does nothing. Each host's polls are numbered as they start: a read applies nothing
+  (sessions, meta, mesh, probe) once a later one was applied, and the published probes are each host's newest. The
   refresh after an archive keeps the host's cards if it fails. Headless tests open the menu on a desktop platform
   other than macOS (`rightClick`): a headless phone never opens the system menu, and a macOS run keeps gateways in the
   real Keychain (`secrets.rs` `durable`).

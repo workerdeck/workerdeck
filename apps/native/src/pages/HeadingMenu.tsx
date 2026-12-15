@@ -2,8 +2,7 @@ import { signal, Text, type JSX } from 'nsh'
 import { AlertDialog, ContextMenu, MenuItem as BaseMenuItem, type MenuButtonItem } from 'nsh/base'
 import { Sessions as Core, type SessionGroup } from 'wd-core'
 import { backdrop, popup } from '../ui/surface'
-
-type Held = { hostId: string; root: string; archived: boolean }
+import { HeadingBinding, LATE_MS, token, type Held } from './HeadingBinding'
 
 async function run(held: Held) {
   try {
@@ -14,23 +13,33 @@ async function run(held: Held) {
 }
 
 // A project heading's long-press menu: archive the project, or restore an archived one. A heading with no project
-// (Earlier) has none.
+// (Earlier) has none. The cell is recycled and polls move the list under an open menu, so a choice acts on what the
+// menu was opened on (`HeadingBinding`), or on nothing.
 export function HeadingMenu(props: { group: SessionGroup; children: JSX.Element }) {
-  // What the menu acts on, bound when it opens: a poll can recycle the cell for another project, or archive this one,
-  // while the menu is up, and the choice still means the project and the action it showed.
-  const held = signal<Held | null>(null)
+  const binding = new HeadingBinding()
+  const version = signal(0)
   const live = (): Held | null => {
     const { hostId, cwd, archived } = props.group
     return hostId && cwd ? { hostId, root: cwd, archived } : null
   }
-  const bind = () => held.set(live())
-  const shown = () => held()?.archived ?? props.group.archived
-  const label = () => (shown() ? 'Unarchive project' : 'Archive project')
-  const items = (): MenuButtonItem[] => [{ id: 'archive', label: label(), icon: shown() ? 'tray.and.arrow.up' : 'archivebox' }]
-  const choose = () => {
-    // A system menu that never reported opening acts on what it shows now.
-    const target = held() ?? live()
-    held.set(null)
+  const shown = () => (version(), binding.shows(live()))
+  const label = () => (shown()?.archived ? 'Unarchive project' : 'Archive project')
+  const items = (): MenuButtonItem[] => [
+    { id: `archive:${token(shown()) ?? ''}`, label: label(), icon: shown()?.archived ? 'tray.and.arrow.up' : 'archivebox' },
+  ]
+  const opened = () => {
+    binding.open(live())
+    version.set(version() + 1)
+  }
+  const closed = () => {
+    const opening = binding.close()
+    if (opening !== null) {
+      setTimeout(() => (binding.expire(opening), version.set(version() + 1)), LATE_MS)
+    }
+  }
+  const choose = (shows: string | null) => {
+    const target = binding.take(shows)
+    version.set(version() + 1)
     if (target) {
       void run(target)
     }
@@ -40,8 +49,9 @@ export function HeadingMenu(props: { group: SessionGroup; children: JSX.Element 
       <ContextMenu
         items={items()}
         title={props.group.label}
-        onOpen={bind}
-        onSelect={choose}
+        onOpen={opened}
+        onClose={closed}
+        onSelect={({ id }) => choose(id.startsWith('archive:') ? id.slice('archive:'.length) : null)}
         class="flex-1"
         presentation="sheet"
         grabber
@@ -49,7 +59,7 @@ export function HeadingMenu(props: { group: SessionGroup; children: JSX.Element 
         backdropClass={backdrop}
         trigger={props.children}
       >
-        <BaseMenuItem onSelect={choose} class="min-h-11 flex-row items-center rounded-(--radius) px-3">
+        <BaseMenuItem onSelect={() => choose(token(shown()))} class="min-h-11 flex-row items-center rounded-(--radius) px-3">
           <Text class="text-base text-foreground">{label()}</Text>
         </BaseMenuItem>
       </ContextMenu>

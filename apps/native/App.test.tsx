@@ -1110,3 +1110,40 @@ test('a refresh that fails after an archive went through keeps the cards', async
   expect(app.shows('WD-Lead')).toBe(true)
   expect(app.shows('Old-Hand')).toBe(true)
 })
+
+test('a slow poll that answers after a failed refresh leaves the newer error banner standing', async () => {
+  let slow = false
+  let failing = false
+  let started = 0
+  const app = await open('./App.tsx', {
+    platform: 'linux',
+    network: {
+      'GET http://localhost:9999/v1/sessions': () => {
+        started += 1
+        if (failing) {
+          return { error: 'connection reset' }
+        }
+        return { body: { sessions: [lead, oldHand], projects: [] }, delay: slow ? 3000 : 0 }
+      },
+      'GET http://localhost:9999/v1/meta': { body: {} },
+      'PUT http://localhost:9999/v1/projects/archive': () => {
+        slow = false
+        failing = true
+        return { body: { root: '/work/old', archived: true } }
+      },
+    },
+  })
+  await withGateway(app)
+  await app.waitFor('Old-Hand')
+  slow = true
+  const before = started
+  await app.waitUntil(() => started > before, { timeout: 8000 })
+  await app.rightClick('text:Old')
+  await app.press('Archive project')
+  const banner = () => app.texts().some((text) => text.endsWith('does not answer'))
+  await app.waitUntil(banner)
+  failing = false
+  await app.wait(3200)
+  expect(banner()).toBe(true)
+  expect(app.shows('Old-Hand')).toBe(true)
+})
