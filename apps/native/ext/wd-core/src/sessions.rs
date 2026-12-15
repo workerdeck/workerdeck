@@ -480,45 +480,59 @@ pub(crate) async fn poll_once() {
 // With `keep`, a host that does not answer keeps its last reading (a refresh after a change that went through);
 // otherwise its cards go. Either way its probe says why. Each host's reads are numbered as they start: a read applies
 // nothing once a later one has been applied (its sessions, meta, mesh and probe alike), and the probes published are
-// each host's newest, whichever read publishes.
+// each host's newest, whichever read publishes. A read whose gateway was edited (address or key) or removed while it
+// was out applies nothing either.
 async fn poll_hosts(keep: bool) {
     let list = list();
-    for record in &records() {
+    let ids: Vec<String> = records().into_iter().map(|r| r.id).collect();
+    for id in &ids {
+        // Read now, not when the pass began: an edit while an earlier host was asked moves this one's address.
+        let Some(record) = current(id) else { continue };
         let name = record.display_name();
         let seq = poll().issued.get() + 1;
         poll().issued.set(seq);
-        let answer = call(record, list_sessions()).await;
-        if !records().iter().any(|r| r.id == record.id) || poll().applied.borrow().get(&record.id).is_some_and(|newest| *newest > seq) {
+        let answer = call(&record, list_sessions()).await;
+        if !still(&record) || poll().applied.borrow().get(id).is_some_and(|newest| *newest > seq) {
             continue;
         }
-        poll().applied.borrow_mut().insert(record.id.clone(), seq);
+        poll().applied.borrow_mut().insert(id.clone(), seq);
         let error = match answer {
-            Ok(body) => list.set_host(record.id.clone(), name.clone(), record.local(), body).err().map(|e| e.to_string()),
+            Ok(body) => list.set_host(id.clone(), name.clone(), record.local(), body).err().map(|e| e.to_string()),
             Err(error) => Some(error),
         };
-        poll().probes.borrow_mut().insert(record.id.clone(), error.clone());
+        poll().probes.borrow_mut().insert(id.clone(), error.clone());
         if error.is_some() {
             if !keep {
-                let _ = list.set_host(record.id.clone(), name, record.local(), r#"{"sessions":[]}"#.into());
-                list.set_mesh(record.id.clone(), None, None);
+                let _ = list.set_host(id.clone(), name, record.local(), r#"{"sessions":[]}"#.into());
+                list.set_mesh(id.clone(), None, None);
             }
             continue;
         }
-        if !poll().meta_read.borrow().contains(&record.id)
-            && let Ok(body) = call(record, meta()).await
-            && newest(&record.id, seq)
-            && list.set_meta(record.id.clone(), body)
+        if !poll().meta_read.borrow().contains(id)
+            && let Ok(body) = call(&record, meta()).await
+            && still(&record)
+            && newest(id, seq)
+            && list.set_meta(id.clone(), body)
         {
-            poll().meta_read.borrow_mut().push(record.id.clone());
+            poll().meta_read.borrow_mut().push(id.clone());
         }
-        let pairs = call(record, mesh_pairs()).await.ok();
-        let rows = if pairs.is_some() { call(record, mesh_rows()).await.ok() } else { None };
-        if newest(&record.id, seq) {
-            list.set_mesh(record.id.clone(), pairs, rows);
+        let pairs = call(&record, mesh_pairs()).await.ok();
+        let rows = if pairs.is_some() { call(&record, mesh_rows()).await.ok() } else { None };
+        if still(&record) && newest(id, seq) {
+            list.set_mesh(id.clone(), pairs, rows);
         }
     }
     redraw(published_probes(), true);
     crate::cast::recast();
+}
+
+fn current(id: &str) -> Option<Record> {
+    records().into_iter().find(|r| r.id == id)
+}
+
+// The gateway is still saved at the address and with the key `asked` was read with.
+fn still(asked: &Record) -> bool {
+    current(&asked.id).is_some_and(|now| now.base_url == asked.base_url && now.auth_key == asked.auth_key)
 }
 
 // No read of `host` started after `seq` has been applied.

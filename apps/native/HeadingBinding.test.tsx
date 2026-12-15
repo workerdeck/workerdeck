@@ -1,16 +1,16 @@
 import { expect, open, test } from 'nsh/test'
 
-test('a heading menu acts on what it opened on and showed, once, a late choice too, and on nothing when that is unclear', async () => {
+test('a heading menu acts on the binding its item shows, once, a late choice too, and on nothing no binding matches', async () => {
   const app = await open('./test/HeadingBinding.tsx')
   expect(app.texts()).toEqual([
-    'chosen: /work/a archive',
-    'chosen twice: nothing',
+    'chosen: /work/a archive, then nothing',
     'late: /work/a archive',
-    'open, expired: /work/a archive',
     'dismissed, expired: nothing',
-    'recycled, no open: nothing',
+    'recycled to B within the late wait, B chosen: /work/b restore',
+    "A's late choice after B opened, then B's: /work/a archive, then /work/b restore",
+    'recycled to B, its open missed: nothing',
     'never opened: nothing',
-    'showed another: nothing',
-    'reopened on another: /work/b restore',
+    'an item nothing bound: nothing, then /work/a archive',
+    'drawn item: /work/a archive',
   ])
 })

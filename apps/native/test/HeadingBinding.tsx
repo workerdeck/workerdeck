@@ -1,51 +1,60 @@
 import { mount, Text, View } from 'nsh'
-import { HeadingBinding, token, type Held } from '../src/pages/HeadingBinding'
+import { HeadingBinding, itemId, type Held } from '../src/pages/HeadingBinding'
 
 const a: Held = { hostId: 'h', root: '/work/a', archived: false }
 const b: Held = { hostId: 'h', root: '/work/b', archived: true }
 const name = (held: Held | null) => (held ? `${held.root} ${held.archived ? 'restore' : 'archive'}` : 'nothing')
 
-function runs(): [string, Held | null][] {
-  const out: [string, Held | null][] = []
+// As iOS runs a menu: its item is taken from the heading as drawn, then it says it opened.
+function show(m: HeadingBinding, drawn: Held) {
+  const item = itemId(drawn)
+  m.open(drawn)
+  return item
+}
+
+function runs(): [string, string][] {
+  const out: [string, string][] = []
+  const say = (what: string, ...held: (Held | null)[]) => out.push([what, held.map(name).join(', then ')])
   let m = new HeadingBinding()
-  m.open(a)
-  out.push(['chosen', m.take(token(a))])
-  out.push(['chosen twice', m.take(token(a))])
+  let item = show(m, a)
+  say('chosen', m.take(item), m.take(item))
   m = new HeadingBinding()
-  m.open(a)
+  item = show(m, a)
   m.close()
-  out.push(['late', m.take(token(a))])
+  say('late', m.take(item))
   m = new HeadingBinding()
-  m.expire(m.open(a))
-  out.push(['open, expired', m.take(token(a))])
-  m = new HeadingBinding()
+  item = show(m, a)
   m.expire(m.close() ?? -1)
-  m.open(a)
-  const first = m.close() ?? -1
-  m.expire(first)
-  out.push(['dismissed, expired', m.take(token(a))])
+  say('dismissed, expired', m.take(item))
   m = new HeadingBinding()
-  m.open(a)
+  const itemA = show(m, a)
   m.close()
-  out.push(['recycled, no open', m.take(token(b))])
+  const itemB = show(m, b)
+  say('recycled to B within the late wait, B chosen', m.take(itemB))
   m = new HeadingBinding()
-  out.push(['never opened', m.take(token(a))])
-  m = new HeadingBinding()
-  m.open(a)
-  out.push(['showed another', m.take(token(b))])
-  m = new HeadingBinding()
-  const old = m.open(a)
+  const lateA = show(m, a)
   m.close()
-  m.open(b)
-  m.expire(old)
-  out.push(['reopened on another', m.take(token(b))])
+  const openB = show(m, b)
+  say("A's late choice after B opened, then B's", m.take(lateA), m.take(openB))
+  m = new HeadingBinding()
+  show(m, a)
+  m.close()
+  say('recycled to B, its open missed', m.take(itemId(b)))
+  m = new HeadingBinding()
+  say('never opened', m.take(itemId(a)))
+  m = new HeadingBinding()
+  show(m, a)
+  say('an item nothing bound', m.take(itemId(b)), m.take(itemA))
+  m = new HeadingBinding()
+  show(m, a)
+  say('drawn item', m.take(m.openItem() ?? ''))
   return out
 }
 
 mount(() => (
   <View>
-    {runs().map(([what, held]) => (
-      <Text>{`${what}: ${name(held)}`}</Text>
+    {runs().map(([what, result]) => (
+      <Text>{`${what}: ${result}`}</Text>
     ))}
   </View>
 ))

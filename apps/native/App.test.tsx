@@ -1147,3 +1147,55 @@ test('a slow poll that answers after a failed refresh leaves the newer error ban
   expect(banner()).toBe(true)
   expect(app.shows('Old-Hand')).toBe(true)
 })
+
+test("a poll that stalled on one gateway asks an edited one with its new key, and its old key's answer never lands", async () => {
+  const keyA = 'aaaaaaaaaaaaaaaaaaaaaaaa'
+  const keyB = 'bbbbbbbbbbbbbbbbbbbbbbbb'
+  let stall = false
+  let stalled = 0
+  const oldKeyAsks: number[] = []
+  let edited = false
+  const fresh = { ...lead, id: 's7', cwd: '/work/two', agent: { id: 'F', name: 'Fresh-Agent' } }
+  const stale = { ...lead, id: 's8', cwd: '/work/two', agent: { id: 'S', name: 'Stale-Agent' } }
+  const app = await open('./App.tsx', {
+    network: {
+      'GET http://localhost:9999/v1/sessions': () => {
+        if (stall) {
+          stall = false
+          stalled += 1
+          return { body: { sessions: [lead] }, delay: 3000 }
+        }
+        return { body: { sessions: [lead] } }
+      },
+      'GET http://localhost:9999/v1/meta': { body: {} },
+      'GET http://localhost:9998/v1/sessions': (request: StubRequest) => {
+        const old = request.headers['authorization'] === `Bearer ${keyA}`
+        if (old && edited) {
+          oldKeyAsks.push(1)
+        }
+        return { body: { sessions: [old ? stale : fresh] } }
+      },
+      'GET http://localhost:9998/v1/meta': { body: {} },
+    },
+  })
+  await withGateway(app)
+  await app.press('id:more >> nth=1')
+  await app.press('Gateways')
+  await app.press('role:button[Add gateway] >> nth=1')
+  await app.type('label:Address', `http://localhost:9998/#pair=${keyA}`)
+  await app.type('label:Name', 'Two')
+  await app.press('role:button[Save]')
+  await app.waitFor('text:Two')
+  stall = true
+  await app.waitUntil(() => stalled > 0, { timeout: 8000 })
+  edited = true
+  await app.press('role:button[Add gateway] >> nth=1')
+  await app.type('label:Address', `http://localhost:9998/#pair=${keyB}`)
+  await app.press('role:button[Save]')
+  await app.back()
+  await app.waitFor('Fresh-Agent')
+  await app.wait(3500)
+  expect(oldKeyAsks).toEqual([])
+  expect(app.shows('Stale-Agent')).toBe(false)
+  expect(app.shows('Fresh-Agent')).toBe(true)
+})
