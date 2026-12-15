@@ -1770,7 +1770,11 @@ far:
   `gripTouches` (`Grip.tsx`) follows that id alone, so a second finger neither steers nor ends it; the grip hears
   its own `onResponderEnd`/`Terminate` too, for an end the container never hears (the event went down another
   finger's path), a new grab or the screen going cancels a drag left open, and an event that shows the finger gone
-  cancels it uncommitted. A lift measures first, so each gesture has an id and a measure that
+  cancels it uncommitted. **The claim is at touch start, the lift 250 ms later** (`HOLD_MS`; Tobias, 2026-12-15:
+  a swipe over a grip moved rows by accident): a finger that travels more than 10pt before then lifts nothing for
+  as long as it stays down, and a tap does nothing. That early touch does not scroll the list either: handing it
+  to the list would mean claiming after the hold, on a move, which is the outward claim the rule above forbids and
+  which no headless run can prove safe on a device. A lift measures first, so each gesture has an id and a measure that
   answers after a release is dropped. **The lifted row is the row's own component** drawn once more over the list
   (`LiftedProject`, `LiftedCard`: `Heading` / `Card` with `lifted`), at the finger less the point it was taken by, y
   only; the row in the list stays as an invisible gap. An overlay and not a translated cell, because the cell is

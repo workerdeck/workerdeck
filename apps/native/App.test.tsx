@@ -18,6 +18,9 @@ const lead = {
   agent: { id: 'L', name: 'WD-Lead', leads: true },
 }
 
+// A grip lifts its row after a 250 ms rest: a drag that means to move one rests first.
+const HELD = { hold: 300 }
+
 test('no gateway: the empty state adds one, and its agents show', async () => {
   const app = await open('./App.tsx', {
     network: {
@@ -467,7 +470,7 @@ test('a project moves by its grip: every project folds to its heading, the other
   await app.waitFor('Shop-Lead')
   const order = () => ['App', 'Shop'].sort((a, b) => app.layout(`id:grip-${a}`)!.y - app.layout(`id:grip-${b}`)!.y)
   const [upper, lower] = order()
-  await app.dragAndHold(`id:grip-${upper}`, { x: 0, y: app.layout(`id:grip-${lower}`)!.y - app.layout(`id:grip-${upper}`)!.y + 130 })
+  await app.dragAndHold(`id:grip-${upper}`, { x: 0, y: app.layout(`id:grip-${lower}`)!.y - app.layout(`id:grip-${upper}`)!.y + 130 }, HELD)
   await app.waitFor('id:project-lifted')
   await app.waitUntil(() => order()[0] === lower)
   expect(app.shows('WD-Lead')).toBe(false)
@@ -497,7 +500,7 @@ test('a held grip folds the projects and moves none, a project short of its neig
   await app.waitFor('Zoo-Lead')
   const order = () => ['App', 'Shop', 'Zoo'].sort((a, b) => app.layout(`id:grip-${a}`)!.y - app.layout(`id:grip-${b}`)!.y)
   const [first, middle] = order()
-  await app.dragAndHold(`id:grip-${middle}`, { x: 0, y: 0 })
+  await app.dragAndHold(`id:grip-${middle}`, { x: 0, y: 0 }, HELD)
   await app.waitFor('id:project-lifted')
   await app.wait(400)
   expect(app.shows('WD-Lead')).toBe(false)
@@ -505,13 +508,13 @@ test('a held grip folds the projects and moves none, a project short of its neig
   await app.drop()
   await app.waitFor('WD-Lead')
   expect(order()[1]).toBe(middle)
-  await app.dragAndHold(`id:grip-${middle}`, { x: 0, y: 20 })
+  await app.dragAndHold(`id:grip-${middle}`, { x: 0, y: 20 }, HELD)
   await app.wait(500)
   expect(order()[1]).toBe(middle)
   await app.drop()
   await app.wait(200)
   expect(app.storage()['sessions.config'] ?? '').not.toContain('groupOrder')
-  await app.dragAndHold(`id:grip-${first}`, { x: 0, y: 500 })
+  await app.dragAndHold(`id:grip-${first}`, { x: 0, y: 500 }, HELD)
   await app.waitUntil(() => order()[2] === first)
   await app.drop()
   await app.waitUntil(() => (app.storage()['sessions.config'] ?? '').includes('groupOrder'))
@@ -541,6 +544,10 @@ test('the grip holds the list still under any drag, while a drag on the rest of 
   await app.drag(`id:grip-P${third}`, { x: 0, y: -20 }, { hold: 0 })
   await app.wait(400)
   expect(at()).toBe(rest)
+  await app.dragAndHold(`id:grip-P${third}`, { x: 0, y: 60 })
+  await app.wait(400)
+  expect([app.shows('id:project-lifted'), at()]).toEqual([false, rest])
+  await app.drop()
   expect(app.storage()['sessions.config'] ?? '').not.toContain('groupOrder')
   await app.drag(`label:P${third}, unfolded`, { x: 0, y: -100 })
   await app.wait(200)
@@ -564,7 +571,7 @@ test('a grip held still in a scrolled list moves nothing, and a project carried 
   const [second, top] = tops[1]!
   const list = long.layout('id:sessions')!
   await long.scroll('id:sessions', top - list.y - 20)
-  await long.dragAndHold(`id:grip-P${second}`, { x: 0, y: 0 })
+  await long.dragAndHold(`id:grip-P${second}`, { x: 0, y: 0 }, HELD)
   await long.waitFor('id:project-lifted')
   await long.wait(400)
   await long.drop()
@@ -592,7 +599,7 @@ test('a grip held still in a scrolled list moves nothing, and a project carried 
   const grabbed = shown.sort((a, b) => app.layout(`id:grip-${a}`)!.y - app.layout(`id:grip-${b}`)!.y)[0]!
   const frame = app.layout('id:sessions')!
   const down = frame.y + frame.height - 20 - app.layout(`id:grip-${grabbed}`)!.y
-  await app.dragAndHold(`id:grip-${grabbed}`, { x: 0, y: Math.max(40, down) })
+  await app.dragAndHold(`id:grip-${grabbed}`, { x: 0, y: Math.max(40, down) }, HELD)
   await app.wait(800)
   await app.drop()
   await app.waitUntil(() => placed().length > 0)
@@ -616,7 +623,7 @@ test('a project dropped at the end lands there with the Archived section open: t
   await app.waitFor('Old-0')
   const order = () => ['App', 'Shop'].sort((a, b) => app.layout(`id:grip-${a}`)!.y - app.layout(`id:grip-${b}`)!.y)
   const [upper, lower] = order()
-  await app.dragAndHold(`id:grip-${upper}`, { x: 0, y: app.layout(`id:grip-${lower}`)!.y - app.layout(`id:grip-${upper}`)!.y + 130 })
+  await app.dragAndHold(`id:grip-${upper}`, { x: 0, y: app.layout(`id:grip-${lower}`)!.y - app.layout(`id:grip-${upper}`)!.y + 130 }, HELD)
   await app.waitUntil(() => order()[0] === lower)
   expect(app.shows('Old-0')).toBe(false)
   await app.drop()
@@ -642,12 +649,12 @@ test('a quick project drag lands where the finger let go, and one brought back t
   const [upper, lower] = order()
   const grip = app.layout(`id:grip-${upper}`)!
   const there = { x: 10, y: grip.height / 2 + 130 }
-  await app.touch([{ id: 1, actions: [{ type: 'down', target: `id:grip-${upper}` }, { type: 'move', position: there }, { type: 'move', position: { x: 10, y: grip.height / 2 } }, { type: 'up' }] }])
+  await app.touch([{ id: 1, actions: [{ type: 'down', target: `id:grip-${upper}` }, { type: 'pause', duration: 300 }, { type: 'move', position: there }, { type: 'move', position: { x: 10, y: grip.height / 2 } }, { type: 'up' }] }])
   await app.waitFor('WD-Lead')
   await app.wait(300)
   expect(app.storage()['sessions.config'] ?? '').not.toContain('groupOrder')
   expect(order()).toEqual([upper, lower])
-  await app.touch([{ id: 1, actions: [{ type: 'down', target: `id:grip-${upper}` }, { type: 'move', position: there }, { type: 'up' }] }])
+  await app.touch([{ id: 1, actions: [{ type: 'down', target: `id:grip-${upper}` }, { type: 'pause', duration: 300 }, { type: 'move', position: there }, { type: 'up' }] }])
   await app.waitUntil(() => (app.storage()['sessions.config'] ?? '').includes('groupOrder'))
   await app.waitFor('WD-Lead')
   expect(order()).toEqual([lower, upper])
@@ -691,7 +698,7 @@ async function carry(app: Awaited<ReturnType<typeof team>>['app'], name: string,
   const to = app.layout(onto)!
   const held = app.layout(`id:move-${name}`)!
   const closed = held.y < to.y ? held.height : 0
-  await app.dragAndHold(`id:move-${name}`, { x: 0, y: to.y + to.height / 2 + 16 - closed - held.y })
+  await app.dragAndHold(`id:move-${name}`, { x: 0, y: to.y + to.height / 2 + 16 - closed - held.y }, HELD)
 }
 
 function above(app: Awaited<ReturnType<typeof team>>['app'], upper: string, lower: string) {
@@ -703,7 +710,11 @@ test('a member moves by its grip: held still it asks for nothing, dragged within
   expect(app.shows('id:move-WD-Lead')).toBe(false)
   await app.press('label:Show the whole team')
   await app.waitFor('Member-C')
-  await app.dragAndHold('id:move-Member-A', { x: 0, y: 0 })
+  await app.dragAndHold('id:move-Member-A', { x: 0, y: 70 })
+  await app.wait(400)
+  expect([app.shows('id:card-lifted'), above(app, 'Member-A', 'Member-B')]).toEqual([false, true])
+  await app.drop()
+  await app.dragAndHold('id:move-Member-A', { x: 0, y: 0 }, HELD)
   await app.waitFor('id:card-lifted')
   await app.wait(300)
   expect(above(app, 'Member-A', 'Member-B')).toBe(true)
@@ -712,7 +723,7 @@ test('a member moves by its grip: held still it asks for nothing, dragged within
   expect(app.shows('id:card-lifted')).toBe(false)
   expect(patches).toEqual([])
   const down = app.layout('id:move-Member-C')!.y - app.layout('id:move-Member-A')!.y - 10
-  await app.dragAndHold('id:move-Member-A', { x: 0, y: down })
+  await app.dragAndHold('id:move-Member-A', { x: 0, y: down }, HELD)
   await app.waitUntil(() => above(app, 'Member-C', 'Member-A'))
   expect(app.shows('id:card-lifted-member')).toBe(true)
   expect(above(app, 'Member-B', 'Member-C')).toBe(true)
@@ -731,7 +742,7 @@ test('a member dragged out of its team leaves it', async () => {
   await app.waitFor('Member-C')
   const last = app.layout('id:move-Member-C')!
   const held = app.layout('id:move-Member-B')!
-  await app.dragAndHold('id:move-Member-B', { x: 0, y: last.y + last.height + 60 - (held.y + held.height / 2) })
+  await app.dragAndHold('id:move-Member-B', { x: 0, y: last.y + last.height + 60 - (held.y + held.height / 2) }, HELD)
   await app.waitFor('id:card-lifted-out')
   await app.drop()
   await app.waitUntil(() => patches.length === 1)
@@ -756,14 +767,14 @@ test("a team's rail runs from its lead through the members shown, keeps the lift
   expect([stem.height, down.y, down.y + down.height]).toEqual([65, faceBottom, stem.y + stem.height - 1])
   const through = app.layout('id:rail-Member-A-down')!
   expect([through.y - app.layout('id:rail-Member-A')!.y, through.height]).toEqual([grip.height / 2, grip.height / 2])
-  await app.dragAndHold('id:move-Member-B', { x: 0, y: 0 })
+  await app.dragAndHold('id:move-Member-B', { x: 0, y: 0 }, HELD)
   await app.waitFor('id:card-lifted')
   expect(app.count('id:rail-Member-B')).toBe(1)
   await app.drop()
   await app.wait(300)
   const last = app.layout('id:move-Member-C')!
   const held = app.layout('id:move-Member-B')!
-  await app.dragAndHold('id:move-Member-B', { x: 0, y: last.y + last.height + 60 - (held.y + held.height / 2) })
+  await app.dragAndHold('id:move-Member-B', { x: 0, y: last.y + last.height + 60 - (held.y + held.height / 2) }, HELD)
   await app.waitFor('id:card-lifted-out')
   await app.waitUntil(() => !app.shows('id:rail-Member-B'))
   expect(app.shows('id:rail-Member-C')).toBe(true)
@@ -786,7 +797,7 @@ test('a card lifted in a list scrolled to its end keeps every row still: the Arc
   const before = seen()
   expect(before.length).toBeGreaterThan(1)
   expect(app.shows('Old-Hand')).toBe(true)
-  await app.dragAndHold(`id:move-${before.at(-1)![0]}`, { x: 0, y: 0 })
+  await app.dragAndHold(`id:move-${before.at(-1)![0]}`, { x: 0, y: 0 }, HELD)
   await app.waitFor('id:card-lifted')
   await app.wait(300)
   expect(app.shows('id:archived-section')).toBe(false)
@@ -836,7 +847,7 @@ test('a card let go on a team right after a card that refused it is read where i
     const to = app.layout(selector)!
     return { x: 10, y: to.y + to.height / 2 + 16 - grip.height + grip.height / 2 - grip.y }
   }
-  await app.touch([{ id: 1, actions: [{ type: 'down', target: 'id:move-Member-A' }, { type: 'pause', duration: 150 }, { type: 'move', position: under('Plain-Session') }] }])
+  await app.touch([{ id: 1, actions: [{ type: 'down', target: 'id:move-Member-A' }, { type: 'pause', duration: 300 }, { type: 'move', position: under('Plain-Session') }] }])
   await app.waitFor('Only an agent can lead a team')
   await app.touch([{ id: 1, actions: [{ type: 'move', position: under('id:move-Solo') }, { type: 'up' }] }])
   await app.waitUntil(() => patches.length === 1)
@@ -850,7 +861,7 @@ test('a card brought back to the place it rests in asks for nothing, whatever st
   const grip = app.layout('id:move-Solo')!
   const chevron = app.layout('label:Show the whole team')!
   const under = { x: 10, y: chevron.y + chevron.height / 2 + 16 + grip.height / 2 - grip.y }
-  await app.touch([{ id: 1, actions: [{ type: 'down', target: 'id:move-Solo' }, { type: 'pause', duration: 150 }, { type: 'move', position: under }] }])
+  await app.touch([{ id: 1, actions: [{ type: 'down', target: 'id:move-Solo' }, { type: 'pause', duration: 300 }, { type: 'move', position: under }] }])
   await app.waitFor('id:card-lifted-member')
   await app.touch([{ id: 1, actions: [{ type: 'move', position: { x: 10, y: grip.height / 2 } }, { type: 'pause', duration: 300 }] }])
   await app.waitFor('id:card-lifted')
@@ -896,7 +907,7 @@ test("a team member on a second gateway is renumbered through its own gateway", 
   await app.press('label:Show the whole team')
   await app.waitFor('Member-W')
   const up = app.layout('id:move-Member-W')!.y - app.layout('id:move-Member-B')!.y - 10
-  await app.dragAndHold('id:move-Member-B', { x: 0, y: up })
+  await app.dragAndHold('id:move-Member-B', { x: 0, y: up }, HELD)
   await app.waitUntil(() => app.layout('id:move-Member-B')!.y < app.layout('id:move-Member-W')!.y)
   await app.drop()
   await app.waitUntil(() => patches.length === 3)
@@ -908,7 +919,7 @@ test('a team order that saved in part says how many agents it missed', async () 
   await app.press('label:Show the whole team')
   await app.waitFor('Member-C')
   const down = app.layout('id:move-Member-C')!.y - app.layout('id:move-Member-A')!.y - 10
-  await app.dragAndHold('id:move-Member-A', { x: 0, y: down })
+  await app.dragAndHold('id:move-Member-A', { x: 0, y: down }, HELD)
   await app.waitUntil(() => above(app, 'Member-C', 'Member-A'))
   await app.drop()
   await app.waitUntil(() => said.length === 1)
@@ -921,7 +932,7 @@ test('a move the gateway never answered may have gone through, a refused one did
   await lost.app.press('label:Show the whole team')
   await lost.app.waitFor('Member-C')
   const down = lost.app.layout('id:move-Member-C')!.y - lost.app.layout('id:move-Member-A')!.y - 10
-  await lost.app.dragAndHold('id:move-Member-A', { x: 0, y: down })
+  await lost.app.dragAndHold('id:move-Member-A', { x: 0, y: down }, HELD)
   await lost.app.waitUntil(() => above(lost.app, 'Member-C', 'Member-A'))
   await lost.app.drop()
   await lost.app.waitUntil(() => lost.said.length === 1)
@@ -983,7 +994,7 @@ test("a paired gateway's member keeps its place in the team order and is never w
   await app.waitFor('Far-Member')
   expect(app.shows('id:move-Far-Member')).toBe(false)
   const up = app.layout('id:move-Member-B')!.y - app.layout('id:move-Member-C')!.y - 10
-  await app.dragAndHold('id:move-Member-C', { x: 0, y: up })
+  await app.dragAndHold('id:move-Member-C', { x: 0, y: up }, HELD)
   await app.waitUntil(() => above(app, 'Member-C', 'Member-B'))
   await app.drop()
   await app.waitUntil(() => patches.length === 3)

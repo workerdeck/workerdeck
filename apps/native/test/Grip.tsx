@@ -10,6 +10,7 @@ mount(() => {
   const around = signal('not asked')
   const at = signal('no moves')
   const ends = signal<string[]>([])
+  const taken = signal('not taken')
   const touches = gripTouches({
     move: (y) => at.set(`finger at ${Math.round(y)}`),
     done: (commit) => ends.set([...ends(), commit ? 'dropped' : 'cancelled']),
@@ -26,11 +27,12 @@ mount(() => {
           {...touches}
         >
           <Text>{grip()}</Text>
+          <Text>{taken()}</Text>
           <Text>{around()}</Text>
           <Text>{at()}</Text>
           <Text>{ends().length > 0 ? ends().join(', ') : 'holding'}</Text>
           <View class="h-16">
-            <Grip label="Move row" testID="grip" onGrab={() => grip.set('grabbed')} />
+            <Grip label="Move row" testID="grip" onGrab={(y) => (grip.set('grabbed'), taken.set(`taken at ${Math.round(y)}`))} />
           </View>
           <View class="h-16" testID="row" onTouchStart={() => {}} />
         </View>

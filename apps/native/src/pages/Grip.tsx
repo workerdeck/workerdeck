@@ -1,15 +1,47 @@
 import { View, type GestureResponderEvent } from 'nsh'
 
 // The finger on a grip, by its touch id: a drag follows that finger alone and ends with it, whatever other fingers
-// do meanwhile.
+// do meanwhile. The row lifts once the finger has rested on the grip for `HOLD_MS`: one that travels past `SLOP`
+// first lifts nothing for as long as it stays down, so a swipe that starts on a grip moves no row.
+const HOLD_MS = 250
+const SLOP = 10
+
 let held: number | null = null
+let lifted = false
+let rest: ReturnType<typeof setTimeout> | null = null
+let from = { x: 0, y: 0 }
+let at = 0
 let over: (commit: boolean) => void = () => {}
+
+function settle() {
+  if (rest) {
+    clearTimeout(rest)
+    rest = null
+  }
+}
 
 function end(commit: boolean) {
   if (held !== null) {
     held = null
-    over(commit)
+    settle()
+    if (lifted) {
+      lifted = false
+      over(commit)
+    }
   }
+}
+
+// Whether the finger's move is a lifted row's to follow: before the lift it only says where the finger rests, or
+// that it has left.
+function follows(x: number, y: number) {
+  if (rest) {
+    if (Math.abs(x - from.x) > SLOP || Math.abs(y - from.y) > SLOP) {
+      settle()
+    } else {
+      at = y
+    }
+  }
+  return lifted
 }
 
 function ours(touch: { identifier: number }) {
@@ -34,7 +66,9 @@ export function gripTouches(on: { move: (y: number) => void; done: (commit: bool
     onTouchMove: (e: GestureResponderEvent) => {
       const finger = e.touches.find(ours)
       if (finger) {
-        on.move(finger.pageY)
+        if (follows(finger.pageX, finger.pageY)) {
+          on.move(finger.pageY)
+        }
       } else {
         end(false)
       }
@@ -44,10 +78,10 @@ export function gripTouches(on: { move: (y: number) => void; done: (commit: bool
   }
 }
 
-// The handle at the screen's leading edge: a faint bar in the row's own padding, grabbed to move the row at once.
+// The handle at the screen's leading edge: a faint bar in the row's own padding, held to move the row.
 // It takes the touch as it lands and keeps it: a responder holds off only the scroll views around it, so it has to
-// sit inside the list for the list to stay still under the finger. It hears its own finger lift or be taken too,
-// for when the view around hears neither.
+// sit inside the list for the list to stay still under the finger, from the first point and through the hold. It
+// hears its own finger lift or be taken too, for when the view around hears neither.
 export function Grip(props: { label: string; testID: string; bar?: string; onGrab: (y: number) => void }) {
   return (
     <View
@@ -56,8 +90,17 @@ export function Grip(props: { label: string; testID: string; bar?: string; onGra
       onStartShouldSetResponder={() => true}
       onResponderGrant={(e) => {
         end(false)
-        held = e.identifier
-        props.onGrab(e.pageY)
+        const mine = e.identifier
+        held = mine
+        from = { x: e.pageX, y: e.pageY }
+        at = e.pageY
+        rest = setTimeout(() => {
+          rest = null
+          if (held === mine) {
+            lifted = true
+            props.onGrab(at)
+          }
+        }, HOLD_MS)
         return true
       }}
       onResponderTerminationRequest={() => false}
