@@ -983,3 +983,18 @@ test('a project heading archives its project, the Archived section folds it away
   expect(requests).toEqual([{ root: '/work/old', archived: true }, { root: '/work/old', archived: false }])
   expect(app.shows('Old-Hand')).toBe(true)
 })
+
+test('a headless run keeps saved gateways in memory, a macOS one too, so a test never writes the Keychain', async () => {
+  const network = {
+    'GET http://localhost:9999/v1/sessions': { body: { sessions: [lead] } },
+    'GET http://localhost:9999/v1/meta': { body: {} },
+  }
+  const app = await open('./App.tsx', { platform: 'macos', network })
+  expect(await app.fake('wd-core/secrets', 'durable')).toBe(false)
+  await app.press('role:button[Add gateway]')
+  await app.type('label:Address', 'http://localhost:9999')
+  await app.press('role:button[Save]')
+  await app.waitFor('WD-Lead')
+  const again = await open('./App.tsx', { platform: 'macos', network })
+  await again.waitFor('No gateways')
+})

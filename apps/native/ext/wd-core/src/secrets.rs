@@ -3,6 +3,10 @@
 // The iOS simulator keeps files in the app's data directory instead: nsh signs its dev host ad hoc without the
 // keychain entitlement, so the Keychain answers errSecMissingEntitlement there.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use nsh_core::{JsonValue, fake::Fake};
+
 #[cfg(all(target_vendor = "apple", not(target_abi = "sim")))]
 mod platform {
     use security_framework::passwords::{get_generic_password, set_generic_password};
@@ -130,9 +134,32 @@ fn durable() -> bool {
     false
 }
 
+// Set by the headless driver (`nsh test`) through the fake it installs before an app starts, and never in an app:
+// a test keeps its secrets in memory whatever `platform` it asks for, so a macOS run never writes the real Keychain.
+static HEADLESS: AtomicBool = AtomicBool::new(false);
+
+pub(crate) struct Headless;
+
+impl Fake for Headless {
+    fn install(&self) {
+        HEADLESS.store(true, Ordering::Relaxed);
+    }
+
+    fn call(&self, method: &str, _args: &[JsonValue]) -> Result<JsonValue, String> {
+        match method {
+            "durable" => Ok(JsonValue::Bool(!HEADLESS.load(Ordering::Relaxed))),
+            _ => Err(format!("no method `{method}`")),
+        }
+    }
+}
+
+fn kept() -> bool {
+    !HEADLESS.load(Ordering::Relaxed) && durable()
+}
+
 pub fn load(name: &str) -> Result<Option<String>, String> {
     #[cfg(any(target_vendor = "apple", target_os = "android"))]
-    if durable() {
+    if kept() {
         return platform::load(name);
     }
     memory::load(name)
@@ -140,7 +167,7 @@ pub fn load(name: &str) -> Result<Option<String>, String> {
 
 pub fn save(name: &str, value: &str) -> Result<(), String> {
     #[cfg(any(target_vendor = "apple", target_os = "android"))]
-    if durable() {
+    if kept() {
         return platform::save(name, value);
     }
     memory::save(name, value)

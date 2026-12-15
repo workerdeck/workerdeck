@@ -21,6 +21,7 @@ mod sessions;
 #[native_module("wd-core")]
 fn native(registry: &mut Registry) {
     registry.module::<Core>().module::<face::Faces>().module::<gateways::Gateways>().module::<sessions::Sessions>().module::<session::Session>().module::<prompt::Answers>().module::<pictures::Pictures>();
+    registry.fake("wd-core/secrets", std::sync::Arc::new(secrets::Headless));
 }
 
 /// The shared Rust core: wire rules, view models and the session controller.
