@@ -22,9 +22,18 @@ import {
   seedFromSessionInfo,
   type TranscriptState,
 } from '../lib/transcript.ts'
-import { deleteTranscriptCache, readTranscriptCache, transcriptCacheKey, writeTranscriptCache } from '../lib/transcript-cache.ts'
+import {
+  deleteTranscriptCache,
+  hasTranscriptStore,
+  loadPersistedTranscript,
+  persistTranscript,
+  readTranscriptCache,
+  transcriptCacheKey,
+  withinReadWait,
+  writeTranscriptCache,
+} from '../lib/transcript-cache.ts'
 import { attachSeedToken, planAttach, shouldWriteParting } from '../lib/attach-plan.ts'
-import { attachClock, attachTimingWanted, reportAttachTiming } from '../lib/attach-timing.ts'
+import { attachClock, attachTimingWanted, reportAttachTiming, type AttachTiming } from '../lib/attach-timing.ts'
 
 type SeedAction = { type: 'transcript_seed'; state: TranscriptState }
 type HydrateAction = { type: 'transcript_hydrate_result'; toolUseId: string; text: string }
@@ -78,6 +87,8 @@ export function staleAttach(frame: AttachedFrame, held: TranscriptState): boolea
 
 export const REPLAY_HOLD_MAX_MS = 1500
 export const REPLAY_BATCH_IDLE_MS = 100
+export const PERSIST_INTERVAL_MS = 15_000
+export const PERSIST_SETTLE_MS = 1_000
 
 // `uncertain`: the gateway no longer knows whether an earlier attempt ran; the person decides before sending again.
 export type UnsentPrompt = { text: string; uncertain?: true }
@@ -92,7 +103,8 @@ export type UseClaudeSessionOptions = {
 type PendingTiming = {
   handle: SessionHandle
   startedAt: number
-  seeded: boolean
+  seededFrom?: AttachTiming['seededFrom']
+  storeWaitMs?: number
   afterSeq: number
   timedOut: boolean
   openMs?: number
@@ -176,6 +188,7 @@ export function useClaudeSession(
   const seededForRef = useRef(attachSeedToken(0, cacheId === undefined ? '' : transcriptCacheKey(client, cacheId)))
   const skipCacheRef = useRef(false)
   const timingRef = useRef<PendingTiming | undefined>(undefined)
+  const persistNowRef = useRef<(() => void) | undefined>(undefined)
 
   useEffect(() => {
     if (!sessionId || cacheId === undefined) {
@@ -183,13 +196,14 @@ export function useClaudeSession(
     }
     const cache = optionsRef.current?.cacheTranscript !== false
     const key = transcriptCacheKey(client, cacheId)
+    const skipCache = skipCacheRef.current
     const plan = planAttach({
       resyncSeq,
       key,
       seededFor: seededForRef.current,
       current: stateRef.current,
       cacheEnabled: cache,
-      skipCache: skipCacheRef.current,
+      skipCache,
       warm: readTranscriptCache(key),
     })
     skipCacheRef.current = false
@@ -197,108 +211,177 @@ export function useClaudeSession(
       dispatch({ type: 'transcript_seed', state: plan.held })
       seededForRef.current = plan.seedToken
     }
-    const handle = client.attach(sessionId, {
-      truncateResults: true,
-      imageRefs: true,
-      slim: true,
-      batch: true,
-      ...(plan.afterSeq === undefined ? {} : { afterSeq: plan.afterSeq }),
-      ...(conversation === undefined ? {} : { conversation }),
-    })
-    handleRef.current = handle
-    setHandleState(handle)
-    const timing: PendingTiming | undefined = attachTimingWanted()
-      ? { handle, startedAt: attachClock(), seeded: plan.seed, afterSeq: plan.afterSeq ?? 0, timedOut: false }
-      : undefined
-    timingRef.current = timing
-    let batch: SessionEvent[] = []
-    let batchUntil = 0
-    let batchTimer: ReturnType<typeof setTimeout> | undefined
-    const flush = () => {
-      clearTimeout(batchTimer)
-      batchTimer = undefined
-      batchUntil = 0
-      if (batch.length > 0) {
-        dispatch({ type: 'transcript_batch', events: batch })
-        batch = []
-      }
+    const startedAt = attachClock()
+    let closed = false
+    let teardown: (() => void) | undefined
+    if (plan.afterSeq === undefined && cache && !skipCache && hasTranscriptStore()) {
+      void withinReadWait(loadPersistedTranscript(key)).then((loaded) => {
+        if (closed) {
+          return
+        }
+        if (loaded && loaded.lastSeq > 0) {
+          dispatch({ type: 'transcript_seed', state: loaded })
+          stateRef.current = loaded
+          teardown = connect(loaded.lastSeq, 'store')
+          return
+        }
+        teardown = connect(undefined, undefined)
+      })
+    } else {
+      teardown = connect(plan.afterSeq, plan.afterSeq === undefined ? undefined : 'memory')
     }
-    const offEvent = handle.on('event', (event: SessionEvent) => {
-      if (batchUntil === 0) {
-        dispatch(event)
-        return
-      }
-      batch.push(event)
-      if (event.seq >= batchUntil) {
-        flush()
-        return
-      }
-      clearTimeout(batchTimer)
-      batchTimer = setTimeout(flush, REPLAY_BATCH_IDLE_MS)
-    })
-    const offAttached = handle.on('attached', (frame: AttachedFrame) => {
-      flush()
-      if (staleAttach(frame, stateRef.current)) {
-        offEvent()
-        deleteTranscriptCache(key)
-        skipCacheRef.current = true
-        setResyncSeq((n) => n + 1)
-        return
-      }
-      dispatch(frame)
-      if (timing && timing.attachedMs === undefined) {
-        timing.attachedMs = attachClock() - timing.startedAt
-        timing.replayedEvents = Math.max(0, frame.session.lastSeq - frame.replayingFrom)
-      }
-      batchUntil = frame.session.lastSeq > frame.replayingFrom ? frame.session.lastSeq : 0
-      setReplayTarget(initialReplayTarget(frame))
-      setProtocolMismatch(frame.protocolVersion === PROTOCOL_VERSION ? undefined : frame.protocolVersion)
-      setShell(frame.shell === true)
-      setYou((current) => (sameAuthor(current, frame.you) ? current : frame.you))
-      setPricing(mergePricing(frame.pricingOverrides).pricing)
-    })
-    const offConn = handle.on('connectionChange', (open: boolean) => {
-      if (open && timing && timing.openMs === undefined) {
-        timing.openMs = attachClock() - timing.startedAt
-      }
-      setConnection(open ? 'live' : 'reconnecting')
-    })
-    const offRetry = handle.on('reconnectAttempt', (attempts: number) => {
-      const down = attempts >= OFFLINE_AFTER_ATTEMPTS
-      setConnection(handle.everConnected ? (down ? 'offline' : 'reconnecting') : down ? 'unreachable' : 'connecting')
-    })
-    const offProtocolError = handle.on('protocolError', (message: string) => {
-      optionsRef.current?.onProtocolError?.(message)
-    })
-    const offStale = handle.on('undeliveredPrompt', ({ text, uncertain }) => {
-      const prompt: UnsentPrompt = uncertain ? { text, uncertain } : { text }
-      setUnsentPrompts((held) => [...held, prompt])
-      optionsRef.current?.onUndeliveredPrompt?.(prompt)
-    })
     return () => {
-      clearTimeout(batchTimer)
-      batch = []
-      offEvent()
-      offAttached()
-      offConn()
-      offRetry()
-      offProtocolError()
-      offStale()
-      handle.detach()
-      timingRef.current = undefined
-      handleRef.current = null
-      setHandleState(undefined)
+      closed = true
+      teardown?.()
       setConnection('connecting')
       setProtocolMismatch(undefined)
       setShell(false)
       setUnsentPrompts([])
       setReplayTarget(undefined)
       const parting = stateRef.current
-      if (shouldWriteParting({ cacheEnabled: cache, skipCache: skipCacheRef.current, parting })) {
+      if (shouldWriteParting({ cacheEnabled: cache, skipCache: skipCacheRef.current, parting }) && parting.session?.id === sessionId) {
         writeTranscriptCache(key, parting)
+        void persistTranscript(key, parting)
+      }
+    }
+
+    function connect(afterSeq: number | undefined, seededFrom: AttachTiming['seededFrom']): () => void {
+      const handle = client.attach(sessionId!, {
+        truncateResults: true,
+        imageRefs: true,
+        slim: true,
+        batch: true,
+        ...(afterSeq === undefined ? {} : { afterSeq }),
+        ...(conversation === undefined ? {} : { conversation }),
+      })
+      handleRef.current = handle
+      setHandleState(handle)
+      const timing: PendingTiming | undefined = attachTimingWanted()
+        ? {
+            handle,
+            startedAt,
+            ...(seededFrom === undefined ? {} : { seededFrom }),
+            ...(seededFrom === 'store' ? { storeWaitMs: attachClock() - startedAt } : {}),
+            afterSeq: afterSeq ?? 0,
+            timedOut: false,
+          }
+        : undefined
+      timingRef.current = timing
+      let batch: SessionEvent[] = []
+      let batchUntil = 0
+      let batchTimer: ReturnType<typeof setTimeout> | undefined
+      const flush = () => {
+        clearTimeout(batchTimer)
+        batchTimer = undefined
+        batchUntil = 0
+        if (batch.length > 0) {
+          dispatch({ type: 'transcript_batch', events: batch })
+          batch = []
+        }
+      }
+      const offEvent = handle.on('event', (event: SessionEvent) => {
+        if (batchUntil === 0) {
+          dispatch(event)
+          return
+        }
+        batch.push(event)
+        if (event.seq >= batchUntil) {
+          flush()
+          return
+        }
+        clearTimeout(batchTimer)
+        batchTimer = setTimeout(flush, REPLAY_BATCH_IDLE_MS)
+      })
+      const offAttached = handle.on('attached', (frame: AttachedFrame) => {
+        flush()
+        if (staleAttach(frame, stateRef.current)) {
+          offEvent()
+          deleteTranscriptCache(key)
+          skipCacheRef.current = true
+          setResyncSeq((n) => n + 1)
+          return
+        }
+        dispatch(frame)
+        if (timing && timing.attachedMs === undefined) {
+          timing.attachedMs = attachClock() - timing.startedAt
+          timing.replayedEvents = Math.max(0, frame.session.lastSeq - frame.replayingFrom)
+        }
+        batchUntil = frame.session.lastSeq > frame.replayingFrom ? frame.session.lastSeq : 0
+        setReplayTarget(initialReplayTarget(frame))
+        setProtocolMismatch(frame.protocolVersion === PROTOCOL_VERSION ? undefined : frame.protocolVersion)
+        setShell(frame.shell === true)
+        setYou((current) => (sameAuthor(current, frame.you) ? current : frame.you))
+        setPricing(mergePricing(frame.pricingOverrides).pricing)
+      })
+      const offConn = handle.on('connectionChange', (open: boolean) => {
+        if (open && timing && timing.openMs === undefined) {
+          timing.openMs = attachClock() - timing.startedAt
+        }
+        setConnection(open ? 'live' : 'reconnecting')
+      })
+      const offRetry = handle.on('reconnectAttempt', (attempts: number) => {
+        const down = attempts >= OFFLINE_AFTER_ATTEMPTS
+        setConnection(handle.everConnected ? (down ? 'offline' : 'reconnecting') : down ? 'unreachable' : 'connecting')
+      })
+      const offProtocolError = handle.on('protocolError', (message: string) => {
+        optionsRef.current?.onProtocolError?.(message)
+      })
+      const offStale = handle.on('undeliveredPrompt', ({ text, uncertain }) => {
+        const prompt: UnsentPrompt = uncertain ? { text, uncertain } : { text }
+        setUnsentPrompts((held) => [...held, prompt])
+        optionsRef.current?.onUndeliveredPrompt?.(prompt)
+      })
+      return () => {
+        clearTimeout(batchTimer)
+        batch = []
+        offEvent()
+        offAttached()
+        offConn()
+        offRetry()
+        offProtocolError()
+        offStale()
+        handle.detach()
+        timingRef.current = undefined
+        handleRef.current = null
+        setHandleState(undefined)
       }
     }
   }, [client, sessionId, conversation, resyncSeq])
+
+  useEffect(() => {
+    if (!sessionId || cacheId === undefined || optionsRef.current?.cacheTranscript === false || !hasTranscriptStore()) {
+      return
+    }
+    const key = transcriptCacheKey(client, cacheId)
+    let savedSeq = -1
+    const save = () => {
+      const current = stateRef.current
+      if (current.lastSeq === savedSeq || current.session?.id !== sessionId) {
+        return
+      }
+      if (!shouldWriteParting({ cacheEnabled: true, skipCache: skipCacheRef.current, parting: current })) {
+        return
+      }
+      savedSeq = current.lastSeq
+      void persistTranscript(key, current)
+    }
+    persistNowRef.current = save
+    const timer = setInterval(save, PERSIST_INTERVAL_MS)
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        save()
+      }
+    }
+    const page = typeof window === 'undefined' ? undefined : window
+    page?.addEventListener('pagehide', save)
+    page?.document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      persistNowRef.current = undefined
+      clearInterval(timer)
+      page?.removeEventListener('pagehide', save)
+      page?.document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [client, sessionId, cacheId])
 
   useEffect(() => {
     if (replayTarget === undefined) {
@@ -325,6 +408,15 @@ export function useClaudeSession(
   const replaying = replayTarget !== undefined && state.lastSeq < replayTarget
   const reconnectNow = useCallback(() => handleRef.current?.reconnectNow(), [])
 
+  // A write started from `pagehide` rarely lands before the page is gone, so the first copy is taken once the replay is in.
+  useEffect(() => {
+    if (!connected || replaying) {
+      return
+    }
+    const timer = setTimeout(() => persistNowRef.current?.(), PERSIST_SETTLE_MS)
+    return () => clearTimeout(timer)
+  }, [connected, replaying])
+
   useEffect(() => {
     const timing = timingRef.current
     if (!timing || timing.attachedMs === undefined || replaying || !sessionId) {
@@ -334,7 +426,9 @@ export function useClaudeSession(
     reportAttachTiming({
       sessionId,
       ...(conversation === undefined ? {} : { conversation }),
-      seeded: timing.seeded,
+      seeded: timing.seededFrom !== undefined,
+      ...(timing.seededFrom === undefined ? {} : { seededFrom: timing.seededFrom }),
+      ...(timing.storeWaitMs === undefined ? {} : { storeWaitMs: timing.storeWaitMs }),
       afterSeq: timing.afterSeq,
       replayedEvents: timing.replayedEvents ?? 0,
       ...(timing.openMs === undefined ? {} : { openMs: timing.openMs }),

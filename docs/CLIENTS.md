@@ -16,6 +16,13 @@ Vite for the webview, both from `@workerdeck/source`), importing `client`/`react
 webview CSP has no external `connect-src`, and the bridge refuses URLs not belonging to a
 registered gateway.
 
+**Transcripts persist in the extension host, not the webview.** Every session tab is its own webview, so the
+react package's in-memory transcript LRU never survives a tab; the panel installs `bridge.transcriptStore`, whose
+`wd-transcript-*` messages `src/transcript-files.ts` answers with files under `globalStorageUri/transcripts`
+(0600, written via a `.partial` rename, one queue for all webviews, pruned to 16 by mtime). Webview IndexedDB is
+not used: its storage follows the webview's origin, which is not something the extension controls. The host keeps
+its own copy of the bound (16) so the extension bundle never imports React.
+
 **Your profile picture.** The application setting `workerdeck.personPicture` takes a file path, including `~/`.
 The extension host checks the signature and size (PNG, JPEG, WebP or GIF up to 512 KiB) and uploads to each
 gateway on connection and when the path or person changes. Clearing or resetting the setting clears the upload.

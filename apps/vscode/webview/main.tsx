@@ -1,14 +1,17 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { enableAttachTimingLog } from '@workerdeck/react'
+import { enableAttachTimingLog, setTranscriptStore } from '@workerdeck/react'
 import './styles.css'
 import '@xterm/xterm/css/xterm.css'
 import { Bridge, PANEL_REPLAY_KINDS } from './bridge.ts'
 import { syncVsCodeTheme } from './theme.ts'
 import { App } from './App.tsx'
 
+declare const WD_BUILD: string
+
 syncVsCodeTheme()
 const bridge = new Bridge(PANEL_REPLAY_KINDS)
+setTranscriptStore(bridge.transcriptStore, WD_BUILD)
 
 const root = document.getElementById('root')
 if (!root) {

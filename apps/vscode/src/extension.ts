@@ -11,6 +11,7 @@ import { GatewaysViewProvider } from './gateways-view.ts'
 import { AgentFaceIcons, peerRowsOf } from './agent-faces.ts'
 import { addGateway, editGateway, type GatewayFlowDeps } from './new-gateway.ts'
 import { HostStore } from './hosts.ts'
+import { setTranscriptDir } from './transcript-files.ts'
 import { createAgent, createProject, type NewAgentDeps } from './new-agent.ts'
 import { showPastAgents } from './conversations.ts'
 import { SessionPanelView } from './panel.ts'
@@ -49,6 +50,7 @@ const ACTIVE_SESSION_KEY = 'workerdeck.activeSession'
 
 export function activate(context: vscode.ExtensionContext): void {
   const store = new HostStore(context)
+  setTranscriptDir(vscode.Uri.joinPath(context.globalStorageUri, 'transcripts').fsPath)
   const model = new SessionsModel(store)
   const fs = new WorkerdeckFileSystem(store)
   const files = new FilesViewProvider(context.extensionUri, store, fs)

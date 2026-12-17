@@ -93,8 +93,19 @@ export type TransportToWebview =
   | { kind: 'wd-ws-event'; id: number; event: 'close'; code?: number; reason?: string }
   | { kind: 'wd-ws-event'; id: number; event: 'error'; message?: string }
 
+export type TranscriptToHost =
+  | { kind: 'wd-transcript-read'; id: number; key: string }
+  | { kind: 'wd-transcript-write'; id: number; key: string; value: string }
+  | { kind: 'wd-transcript-remove'; id: number; key: string }
+  | { kind: 'wd-transcript-clear'; id: number }
+
+export type TranscriptRequest = TranscriptToHost extends infer M ? (M extends TranscriptToHost ? Omit<M, 'id'> : never) : never
+
+export type TranscriptToWebview = { kind: 'wd-transcript-done'; id: number; value?: string; error?: string }
+
 export type PanelToHost =
   | TransportToHost
+  | TranscriptToHost
   | { kind: 'wd-ready' }
   | { kind: 'wd-focus' }
   | { kind: 'wd-focus-held' }
@@ -121,6 +132,7 @@ export type PanelToHost =
 
 export type HostToPanel =
   | TransportToWebview
+  | TranscriptToWebview
   | {
       kind: 'wd-show-session'
       session?: {

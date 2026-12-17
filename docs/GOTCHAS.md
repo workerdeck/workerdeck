@@ -3399,6 +3399,12 @@ Six filters sit on the replay/live path, and compose. Keep them distinct:
    replay (2026-12-17): signatures were 318 KB of base64 that barely compresses, usage 240 KB. Like image refs it
    also applies to live events (`SubscriberSet`), never touches the stored log, and is its own flag.
 
+- **A persisted transcript is only as good as the build that wrote it.** The persistent store (`docs/PACKAGES.md`
+  § `packages/react`, Persistent transcript cache) keys every entry by `build` and drops a foreign one unread; never
+  weaken that to the package version, since a dev rebuild changes the reducer's state without changing the version.
+  Staleness against the gateway is still `staleAttach`'s job, and it must delete from both layers
+  (`deleteTranscriptCache` does), or the next reopen seeds the same stale rows again and loops through a resync.
+
 - **Batched replay (`batch=1`) is framing, not a filter.** The attach replay goes out as `{ type: 'events' }` frames
   of up to `REPLAY_BATCH_CHARS` (256 KiB) of JSON each; live events stay one `event` frame each. Through `tailscale
   serve` a long session's 300 to 1,200 single-event frames were what cost the time (2026-12-17: 0.75 to 3 s, the hold

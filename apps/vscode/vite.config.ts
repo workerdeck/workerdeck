@@ -2,9 +2,12 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig, defaultClientConditions } from 'vite'
 import react from '@vitejs/plugin-react-swc'
 import tailwindcss from '@tailwindcss/vite'
+import pkg from './package.json' with { type: 'json' }
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // Names the build that wrote a persisted transcript: any other build drops it unread.
+  define: { WD_BUILD: JSON.stringify(`${pkg.version}+${Date.now()}`) },
   resolve: {
     conditions: ['@workerdeck/source', ...defaultClientConditions],
   },

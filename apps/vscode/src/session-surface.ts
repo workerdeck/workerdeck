@@ -7,6 +7,7 @@ import { apiUrl } from './hosts.ts'
 import { isLocalHost } from './machine.ts'
 import { clientFor } from './gateway.ts'
 import { WebviewTransportHost } from './webview-transports.ts'
+import { handleTranscriptMessage, isTranscriptMessage } from './transcript-files.ts'
 import {
   attachTimingLog,
   catchUpMode,
@@ -141,6 +142,10 @@ export abstract class SessionSurface<V extends WebviewSurface> extends WebviewHo
   }
 
   protected override intercept(msg: PanelToHost): Promise<boolean> | boolean {
+    if (isTranscriptMessage(msg)) {
+      void handleTranscriptMessage(msg, (reply) => this.post(reply))
+      return true
+    }
     return this.#transports?.handle(msg) ?? false
   }
 

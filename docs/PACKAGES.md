@@ -1399,6 +1399,31 @@ and decoded characters from `SessionHandle.received`) only while a `subscribeAtt
 costs nothing by default. `enableAttachTimingLog()` logs each one and keeps the last 100 in
 `globalThis.wdAttachTimings`; the dashboard turns it on with `?attachTiming` or localStorage
 `workerdeck:attach-timing=1`, VS Code with `workerdeck.debug.attachTiming`. Characters are pre-deflate.
+`seeded` means the attach started after a cached transcript's last seq; `seededFrom` says whether that copy came
+from the in-memory LRU or the persistent store, and `storeWaitMs` how long the store took to answer.
+
+**Persistent transcript cache** (`lib/transcript-cache.ts`, `lib/indexeddb-transcript-store.ts`). Behind the
+5-entry in-memory LRU sits an optional `TranscriptStore` (`read`/`write`/`remove`/`clear`, strings only), installed
+once per page with `setTranscriptStore(store, build)`. The dashboard uses `createIndexedDbTranscriptStore()`
+(database `workerdeck-transcripts`); VS Code uses files in the extension's global storage, reached through the
+bridge (`docs/CLIENTS.md` § `apps/vscode`). Without a store nothing changes. The rules:
+
+- An attach that holds nothing (a memory miss) asks the store first and waits at most `PERSISTED_READ_WAIT_MS`
+  (300 ms). A hit is seeded and attached with `afterSeq`; a miss, an error or a late answer attaches cold, and a
+  late answer is dropped. This is the one place an attach waits on anything before opening its socket.
+- An entry is the JSON envelope `{ build, key, savedAt, state }`. `build` is the client bundle's stamp (the
+  apps' Vite `define` `WD_BUILD`, version plus build time): `TranscriptState`'s shape is only stable within a
+  build, so an entry another build wrote is deleted unread. A key mismatch (a hash collision on disk) also misses.
+- Writes: `PERSIST_SETTLE_MS` (1 s) after the socket is live and the replay is in, then every `PERSIST_INTERVAL_MS`
+  (15 s) while `lastSeq` moved, on detach (with the memory write), and on `pagehide` or the page going hidden. The
+  early write is the one that counts: a reload or a closed VS Code tab tears the page down without React cleanup,
+  and an IndexedDB write started from `pagehide` rarely lands before the page is gone (measured: with only the
+  timer and `pagehide`, a reload after a short visit never found an entry). A state is only written for the session it belongs to (`session.id`), and
+  never while `staleAttach` has it marked for a resync.
+- Bounds: `PERSISTED_TRANSCRIPTS` (16) entries, oldest write evicted first, like the native disk cache; an entry
+  over `PERSISTED_MAX_CHARS` (8 MB of JSON) is removed instead of written.
+- Invalidation needs nothing new: `staleAttach` (rebuilt log, new epoch, other `createdAt`) deletes the key from
+  both layers, and a `/clear` arrives as a `conversation_reset` in the `afterSeq` replay.
 
 **Queued messages.** A `user_message` echo with `queued: true` (sent behind a running turn) draws a user item with
 `queued: true` until an `input_consumed { uuids }` names its uuid; `queuedMessages(state)` lists the held ones. Both

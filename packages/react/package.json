@@ -36,6 +36,7 @@
     "@types/ws": "^8.18.2",
     "@workerdeck/core": "workspace:*",
     "@workerdeck/server": "workspace:*",
+    "fake-indexeddb": "^6.2.9",
     "react": "^19.3.1",
     "rimraf": "^6.1.4",
     "tsdown": "^0.23.9",

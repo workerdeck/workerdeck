@@ -1,4 +1,12 @@
-import type { HostToWebview, TransportToWebview, WebviewToHost } from '../src/bridge-protocol.ts'
+import type { TranscriptStore } from '@workerdeck/react'
+import type {
+  HostToWebview,
+  TranscriptRequest,
+  TranscriptToHost,
+  TranscriptToWebview,
+  TransportToWebview,
+  WebviewToHost,
+} from '../src/bridge-protocol.ts'
 
 // Kinds in `replayKinds` have their last value replayed to late subscribers: the host answers our
 // `wd-ready` (sent at module load) before React has mounted and listened.
@@ -13,12 +21,13 @@ declare function acquireVsCodeApi(): VsCodeApi
 
 let nextId = 1
 
-export type AppHostMessage = Exclude<HostToWebview, TransportToWebview>
+export type AppHostMessage = Exclude<HostToWebview, TransportToWebview | TranscriptToWebview>
 
 export const PANEL_REPLAY_KINDS: readonly AppHostMessage['kind'][] = ['wd-show-session', 'wd-peer-rows', 'wd-presence']
 
 export class Bridge {
   readonly #vscode: VsCodeApi
+  readonly #pendingTranscripts = new Map<number, { resolve: (value: string | undefined) => void; reject: (err: Error) => void }>()
   readonly #pendingFetches = new Map<number, { resolve: (res: Response) => void; reject: (err: Error) => void }>()
   readonly #sockets = new Map<number, BridgedWebSocket>()
   readonly #hostListeners = new Set<(msg: AppHostMessage) => void>()
@@ -83,6 +92,16 @@ export class Bridge {
         this.#sockets.get(msg.id)?.dispatch(msg)
         return
       }
+      case 'wd-transcript-done': {
+        const pending = this.#pendingTranscripts.get(msg.id)
+        this.#pendingTranscripts.delete(msg.id)
+        if (msg.error === undefined) {
+          pending?.resolve(msg.value)
+        } else {
+          pending?.reject(new Error(msg.error))
+        }
+        return
+      }
       default: {
         if (this.#replayKinds.includes(msg.kind)) {
           this.#lastByKind.set(msg.kind, msg)
@@ -92,6 +111,22 @@ export class Bridge {
         }
         return
       }
+    }
+  }
+
+  // Transcripts persist in the extension's storage, not the webview's: every session tab is its own webview.
+  get transcriptStore(): TranscriptStore {
+    const ask = (request: TranscriptRequest) =>
+      new Promise<string | undefined>((resolve, reject) => {
+        const id = nextId++
+        this.#pendingTranscripts.set(id, { resolve, reject })
+        this.post({ ...request, id } as TranscriptToHost)
+      })
+    return {
+      read: (key) => ask({ kind: 'wd-transcript-read', key }),
+      write: async (key, value) => void (await ask({ kind: 'wd-transcript-write', key, value })),
+      remove: async (key) => void (await ask({ kind: 'wd-transcript-remove', key })),
+      clear: async () => void (await ask({ kind: 'wd-transcript-clear' })),
     }
   }
 

@@ -5,7 +5,7 @@
     "moduleResolution": "NodeNext",
     "customConditions": ["@workerdeck/source"],
     "allowImportingTsExtensions": true,
-    "lib": ["ES2022"],
+    "lib": ["ES2022", "DOM"],
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,

@@ -1,7 +1,14 @@
 export { usePresence, type UsePresenceResult } from './hooks/use-presence.ts'
 export { initialReplayTarget, REPLAY_HOLD_MAX_MS, staleAttach, useClaudeSession } from './hooks/use-session.ts'
 export type { ConnectionState, UnsentPrompt, UseClaudeSessionOptions, UseClaudeSessionResult } from './hooks/use-session.ts'
-export { clearTranscriptCache } from './lib/transcript-cache.ts'
+export {
+  clearTranscriptCache,
+  setTranscriptStore,
+  PERSISTED_TRANSCRIPTS,
+  PERSISTED_MAX_CHARS,
+  type TranscriptStore,
+} from './lib/transcript-cache.ts'
+export { createIndexedDbTranscriptStore, type IndexedDbStoreOptions } from './lib/indexeddb-transcript-store.ts'
 export { clearProfileUsageCache } from './lib/profile-usage-cache.ts'
 export { clearDrafts } from './lib/draft-store.ts'
 export { attachmentKind, useAttachments } from './hooks/use-attachments.ts'

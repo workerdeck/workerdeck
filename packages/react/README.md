@@ -151,6 +151,11 @@ send(text, attachments.readyIds) // the message names ids; bytes never enter the
   nothing and the stale rows would stand forever. Opt out with `cacheTranscript: false` if your
   principal varies on one base URL by means the client cannot see, and call
   `clearTranscriptCache()` on an in-place logout.
+- **Persistent transcripts (opt-in).** `setTranscriptStore(createIndexedDbTranscriptStore(), build)`
+  at startup keeps the last 16 transcripts across reloads, so reopening a session paints at once and
+  replays only what it missed. `build` should change with every bundle you ship (an entry written by
+  another build is dropped). Any `{ read, write, remove, clear }` string store works in place of
+  IndexedDB; `clearTranscriptCache()` clears it too.
 
 ## License
 

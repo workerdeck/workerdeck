@@ -3,8 +3,11 @@
 export type AttachTiming = {
   sessionId: string
   conversation?: number
-  // A held transcript (the in-memory cache or the panel's own state) painted before the socket opened.
+  // A cached transcript painted before the socket opened, and attached after its last seq.
   seeded: boolean
+  seededFrom?: 'memory' | 'store'
+  // How long the persistent store took to answer, when it was the one that seeded.
+  storeWaitMs?: number
   afterSeq: number
   replayedEvents: number
   openMs?: number
@@ -51,7 +54,7 @@ export function enableAttachTimingLog(): () => void {
     held.push(timing)
     held.splice(0, Math.max(0, held.length - 100))
     console.info(
-      `[workerdeck] attach ${timing.sessionId}: reveal ${Math.round(timing.revealMs)} ms (open ${Math.round(timing.openMs ?? -1)}, attached ${Math.round(timing.attachedMs)}), ${timing.replayedEvents} events, ${timing.frames} frames, ${(timing.chars / 1024).toFixed(1)} KiB${timing.seeded ? ', seeded' : ''}${timing.timedOut ? ', hold timed out' : ''}`,
+      `[workerdeck] attach ${timing.sessionId}: reveal ${Math.round(timing.revealMs)} ms (open ${Math.round(timing.openMs ?? -1)}, attached ${Math.round(timing.attachedMs)}), ${timing.replayedEvents} events, ${timing.frames} frames, ${(timing.chars / 1024).toFixed(1)} KiB${timing.seededFrom === undefined ? '' : `, seeded from ${timing.seededFrom}${timing.storeWaitMs === undefined ? '' : ` in ${Math.round(timing.storeWaitMs)} ms`}`}${timing.timedOut ? ', hold timed out' : ''}`,
     )
   })
 }
