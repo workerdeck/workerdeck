@@ -9,6 +9,15 @@ export type {
   WorkerServer,
   WorkerServerOptions,
 } from './options.ts'
+export {
+  appendVary,
+  COMPRESS_MIN_BYTES,
+  compressOnce,
+  compressSync,
+  isCompressible,
+  negotiateEncoding,
+  type ContentEncoding,
+} from './lib/compression.ts'
 export { sandboxedProviderProfile } from './lib/sandboxed-profile.ts'
 export { createProviderRunner } from './lib/provider-runner.ts'
 export { isMissing, readJsonOr, writeFileAtomic, writeJsonAtomic, type JsonWriteOptions } from './lib/atomic-file.ts'
@@ -41,11 +50,7 @@ export {
 } from './services/session-records.ts'
 export type { FileSessionRecordStoreOptions, SessionRecord, SessionRecordMerge, SessionRecordStore } from './services/session-records.ts'
 export { createFileProfileStore, createMemoryProfileStore, type ProfileStore } from './services/profile-store.ts'
-export {
-  createFileProjectRootsStore,
-  createMemoryProjectRootsStore,
-  type ProjectRootsStore,
-} from './services/project-roots.ts'
+export { createFileProjectRootsStore, createMemoryProjectRootsStore, type ProjectRootsStore } from './services/project-roots.ts'
 export {
   createFileAgentStore,
   createMemoryAgentStore,

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
+import { appendVary, COMPRESS_MIN_BYTES, compressSync, negotiateEncoding } from './compression.ts'
 
 // oxlint-disable-next-line no-control-regex
 export const CONTROL_RE = /[\u0000-\u001f\u007f]/
@@ -27,12 +28,16 @@ export function untrustedDownloadHeaders(filename: string, contentType: string, 
 }
 
 export function json(res: ServerResponse, status: number, body: unknown): void {
-  const payload = JSON.stringify(body)
+  const payload = Buffer.from(JSON.stringify(body) ?? 'null', 'utf8')
+  const encoding = payload.length >= COMPRESS_MIN_BYTES ? negotiateEncoding(res.req) : undefined
+  const sent = encoding ? compressSync(payload, encoding) : payload
   res.writeHead(status, {
     'content-type': 'application/json',
-    'content-length': Buffer.byteLength(payload),
+    'content-length': sent.length,
+    vary: appendVary(res.getHeader('vary'), 'accept-encoding'),
+    ...(encoding ? { 'content-encoding': encoding } : {}),
   })
-  res.end(payload)
+  res.end(sent)
 }
 
 export type Refusal = { status: number; error: string }

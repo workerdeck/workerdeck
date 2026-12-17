@@ -3,6 +3,15 @@ import { createReadStream } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join, resolve, sep } from 'node:path'
+import {
+  appendVary,
+  COMPRESS_MIN_BYTES,
+  compressOnce,
+  compressSync,
+  isCompressible,
+  negotiateEncoding,
+  type ContentEncoding,
+} from '@workerdeck/server'
 
 const CONTENT_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -94,14 +103,43 @@ function htmlHeaders(html: string): Record<string, string> {
 }
 
 export function sendHtml(req: IncomingMessage, res: ServerResponse, status: number, html: string, cache: string): void {
-  const body = Buffer.from(html, 'utf8')
+  const raw = Buffer.from(html, 'utf8')
+  const encoding = raw.length >= COMPRESS_MIN_BYTES ? negotiateEncoding(req) : undefined
+  const body = encoding ? compressSync(raw, encoding) : raw
   res.writeHead(status, {
     'content-type': 'text/html; charset=utf-8',
     'content-length': body.byteLength,
     'cache-control': cache,
+    vary: appendVary(res.getHeader('vary'), 'accept-encoding'),
+    ...(encoding ? { 'content-encoding': encoding } : {}),
     ...htmlHeaders(html),
   })
   res.end(req.method === 'HEAD' ? undefined : body)
+}
+
+type CompressedFile = { mtimeMs: number; size: number; encoded: Map<ContentEncoding, Promise<Buffer>> }
+
+const COMPRESSED_CACHE_LIMIT = 256
+const compressedFiles = new Map<string, CompressedFile>()
+
+// A dashboard asset is compressed once per build and kept: the bundle is a few megabytes, served to every remote load.
+function compressedFile(filePath: string, mtimeMs: number, size: number, encoding: ContentEncoding): Promise<Buffer> {
+  let entry = compressedFiles.get(filePath)
+  if (!entry || entry.mtimeMs !== mtimeMs || entry.size !== size) {
+    if (compressedFiles.size >= COMPRESSED_CACHE_LIMIT) {
+      compressedFiles.delete(compressedFiles.keys().next().value!)
+    }
+    entry = { mtimeMs, size, encoded: new Map() }
+    compressedFiles.set(filePath, entry)
+  }
+  let encoded = entry.encoded.get(encoding)
+  if (!encoded) {
+    const owner = entry
+    encoded = readFile(filePath).then((bytes) => compressOnce(bytes, encoding))
+    encoded.catch(() => owner.encoded.delete(encoding))
+    entry.encoded.set(encoding, encoded)
+  }
+  return encoded
 }
 
 export type ServeResult = 'served' | 'not-found' | 'method-not-allowed'
@@ -117,12 +155,14 @@ export async function serveFile(
   }
 
   let size: number
+  let mtimeMs: number
   try {
     const info = await stat(filePath)
     if (!info.isFile()) {
       return 'not-found'
     }
     size = info.size
+    mtimeMs = info.mtimeMs
   } catch {
     return 'not-found'
   }
@@ -136,10 +176,30 @@ export async function serveFile(
     sendHtml(req, res, 200, html, options.immutable ? 'public, max-age=31536000, immutable' : 'no-cache, must-revalidate')
     return 'served'
   }
+  const cacheControl = options.immutable ? 'public, max-age=31536000, immutable' : 'no-cache, must-revalidate'
+  const compressible = isCompressible(contentType)
+  const encoding = compressible && size >= COMPRESS_MIN_BYTES ? negotiateEncoding(req) : undefined
+  if (encoding) {
+    const body = await compressedFile(filePath, mtimeMs, size, encoding).catch(() => undefined)
+    if (body === undefined) {
+      return 'not-found'
+    }
+    res.writeHead(200, {
+      'content-type': contentType,
+      'content-length': body.length,
+      'content-encoding': encoding,
+      'cache-control': cacheControl,
+      vary: appendVary(res.getHeader('vary'), 'accept-encoding'),
+      'x-content-type-options': 'nosniff',
+    })
+    res.end(req.method === 'HEAD' ? undefined : body)
+    return 'served'
+  }
   res.writeHead(200, {
     'content-type': contentType,
     'content-length': size,
-    'cache-control': options.immutable ? 'public, max-age=31536000, immutable' : 'no-cache, must-revalidate',
+    'cache-control': cacheControl,
+    ...(compressible ? { vary: appendVary(res.getHeader('vary'), 'accept-encoding') } : {}),
     'x-content-type-options': 'nosniff',
   })
   if (req.method === 'HEAD') {

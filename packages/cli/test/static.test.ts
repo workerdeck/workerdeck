@@ -1,6 +1,11 @@
-import { resolve } from 'node:path'
+import { mkdtemp, writeFile } from 'node:fs/promises'
+import { createServer, get, type IncomingHttpHeaders } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { brotliDecompressSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { contentTypeFor, dashboardCsp, looksLikeAsset, resolveWithinRoot } from '../src/lib/static.ts'
+import { contentTypeFor, dashboardCsp, looksLikeAsset, resolveWithinRoot, serveFile } from '../src/lib/static.ts'
 
 describe('resolveWithinRoot', () => {
   const root = '/srv/web'
@@ -73,5 +78,55 @@ describe('dashboardCsp', () => {
     expect(csp).toMatch(/img-src 'self' data: blob:/)
     expect(csp).not.toMatch(/img-src[^;]*https:/)
     expect(csp).not.toContain("'unsafe-eval'")
+  })
+})
+
+describe('serveFile compression', () => {
+  async function fetchAsset(path: string, headers: Record<string, string>): Promise<{ headers: IncomingHttpHeaders; bytes: Buffer }> {
+    const server = createServer((req, res) => {
+      void serveFile(req, res, path, { immutable: true })
+    })
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+    const { port } = server.address() as AddressInfo
+    try {
+      return await new Promise((done, reject) => {
+        get({ port, host: '127.0.0.1', headers }, (res) => {
+          const chunks: Buffer[] = []
+          res.on('data', (chunk: Buffer) => chunks.push(chunk))
+          res.on('end', () => done({ headers: res.headers, bytes: Buffer.concat(chunks) }))
+        }).on('error', reject)
+      })
+    } finally {
+      await new Promise((done) => server.close(done))
+    }
+  }
+
+  it('serves a text asset brotli-encoded, and the same bytes again from the cache', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'wd-static-'))
+    const file = join(dir, 'app.js')
+    const source = 'export const line = "a dashboard bundle line"\n'.repeat(500)
+    await writeFile(file, source)
+
+    const first = await fetchAsset(file, { 'accept-encoding': 'gzip, br' })
+    expect(first.headers['content-encoding']).toBe('br')
+    expect(first.headers.vary).toBe('accept-encoding')
+    expect(Number(first.headers['content-length'])).toBe(first.bytes.length)
+    expect(brotliDecompressSync(first.bytes).toString('utf8')).toBe(source)
+
+    const again = await fetchAsset(file, { 'accept-encoding': 'br' })
+    expect(again.bytes.equals(first.bytes)).toBe(true)
+
+    const plain = await fetchAsset(file, {})
+    expect(plain.headers['content-encoding']).toBeUndefined()
+    expect(plain.bytes.toString('utf8')).toBe(source)
+  })
+
+  it('leaves binary assets alone', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'wd-static-'))
+    const file = join(dir, 'font.woff2')
+    await writeFile(file, Buffer.alloc(4096, 7))
+    const { headers } = await fetchAsset(file, { 'accept-encoding': 'br' })
+    expect(headers['content-encoding']).toBeUndefined()
+    expect(headers.vary).toBeUndefined()
   })
 })

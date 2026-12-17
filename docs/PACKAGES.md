@@ -831,6 +831,12 @@ projects the stored `session` block through protocol's `pickCreateSessionRequest
 hold one written before it did, and the record is the second place a smuggled key can live.
 ## `packages/server`
 
+**HTTP compression** (`lib/compression.ts`): `json()` brotli-encodes (quality 4, gzip 6 without `br`) every body of
+1 KiB or more whose request accepts it, synchronously, and appends `accept-encoding` to `Vary` (the CORS path sets
+`Vary: origin` first, so never overwrite it). User bytes (`sendUntrusted`, produced files, tool-result images) stay
+identity. The CLI's dashboard reuses the helpers: assets compress once at quality 9, cached in memory per path, mtime
+and size; the 4 MB editor bundle goes out at 0.86 MB. Session sockets compress separately (permessage-deflate).
+
 **Profile pictures** (`services/person-pictures.ts`) live under `people.pictureDir` (memory only if omitted).
 The CLI sets it to `pictures/` in the state directory. Each atomic file is named by the SHA-256 of `authorKey`
 and holds the image plus a URL digest for automatic imports. The public person key is a per-process HMAC.
