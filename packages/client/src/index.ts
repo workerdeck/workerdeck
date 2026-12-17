@@ -76,16 +76,10 @@ import type {
   SessionSettingsPatch,
   UpdateSessionResponse,
 } from '@workerdeck/protocol'
-import {
-  GENERATION_HEADER,
-  INPUT_CHANGED_CODE,
-  PERSON_HEADER,
-  PERSON_QUERY,
-  UNCONFIRMED_INPUT_CODE,
-} from '@workerdeck/protocol'
+import { GENERATION_HEADER, INPUT_CHANGED_CODE, PERSON_HEADER, PERSON_QUERY, UNCONFIRMED_INPUT_CODE } from '@workerdeck/protocol'
 import { SessionHandle, type AttachOptions } from './session-handle.ts'
 import { QueueHandle } from './queue-handle.ts'
-import { sessionWsUrl } from './ws-url.ts'
+import { sessionWsUrl, type SessionSocketOptions } from './ws-url.ts'
 
 type ToolResultResponse = { seq: number; toolUseId: string; content: ToolResultBlock['content']; isError: boolean }
 
@@ -94,7 +88,7 @@ export type FetchBody = NonNullable<NonNullable<Parameters<typeof fetch>[1]>['bo
 export type ClientOptions = {
   baseUrl: string
   headers?: Record<string, string>
-  buildWsUrl?: (sessionId: string, afterSeq: number, truncateResults?: boolean, imageRefs?: boolean, conversation?: number, slim?: boolean) => string
+  buildWsUrl?: (sessionId: string, afterSeq: number, options: SessionSocketOptions) => string
   buildQueueWsUrl?: () => string
   WebSocketImpl?: typeof WebSocket
   fetchImpl?: typeof fetch
@@ -642,10 +636,9 @@ export class WorkerDeckClient {
     return new QueueHandle(this, options)
   }
 
-  openSocket(sessionId: string, afterSeq: number, truncateResults = false, imageRefs = false, conversation?: number, slim = false): WebSocket {
+  openSocket(sessionId: string, afterSeq: number, options: SessionSocketOptions = {}): WebSocket {
     const url =
-      this.#options.buildWsUrl?.(sessionId, afterSeq, truncateResults, imageRefs, conversation, slim) ??
-      sessionWsUrl(this.#options.baseUrl, sessionId, afterSeq, truncateResults, imageRefs, conversation, slim)
+      this.#options.buildWsUrl?.(sessionId, afterSeq, options) ?? sessionWsUrl(this.#options.baseUrl, sessionId, afterSeq, options)
     const person = this.#person
     return new this.#WebSocketImpl(person ? `${url}${url.includes('?') ? '&' : '?'}${PERSON_QUERY}=${encodeURIComponent(person)}` : url)
   }
@@ -735,9 +728,5 @@ export type { QueueHandleEvents } from './queue-handle.ts'
 export { apiUrl, isLoopbackHost } from './host-url.ts'
 export type { HostUrl } from './host-url.ts'
 export { hostAuth } from './host-auth.ts'
-export {
-  runTeamMove,
-  teamMoveMessage,
-  type TeamMoveOutcome,
-  type TeamMovePlan,
-} from './team-move.ts'
+export type { SessionSocketOptions } from './ws-url.ts'
+export { runTeamMove, teamMoveMessage, type TeamMoveOutcome, type TeamMovePlan } from './team-move.ts'

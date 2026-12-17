@@ -12,8 +12,7 @@ export function hostAuth(options: { baseUrl: string; key: string }): Pick<Client
 
   return {
     headers: { authorization: `Bearer ${key}` },
-    buildWsUrl: (sessionId, afterSeq, truncateResults, imageRefs, conversation, slim) =>
-      withKey(sessionWsUrl(baseUrl, sessionId, afterSeq, truncateResults, imageRefs, conversation, slim)),
+    buildWsUrl: (sessionId, afterSeq, options) => withKey(sessionWsUrl(baseUrl, sessionId, afterSeq, options)),
     buildQueueWsUrl: () => withKey(`${wsRoot}/queue/ws`),
   }
 }

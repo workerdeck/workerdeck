@@ -93,7 +93,7 @@ The queue stream has no replay: on (re)connect, re-list jobs and treat the strea
 - **Zero runtime dependencies** - the only dependency is `@workerdeck/protocol`, which is
   itself dependency-free wire types.
 - Browsers cannot set WS headers: authenticate the socket with a ticket query param via
-  `buildWsUrl(sessionId, afterSeq)` (and `buildQueueWsUrl`) or with cookies.
+  `buildWsUrl(sessionId, afterSeq, options)` (and `buildQueueWsUrl`) or with cookies.
 
 ## Rules you cannot infer from the types
 

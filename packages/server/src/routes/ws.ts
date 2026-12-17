@@ -53,6 +53,8 @@ export const SESSION_SOCKET_BUFFERED_MAX = 16 * 1024 * 1024
 export const SESSION_SOCKET_BACKPRESSURE_CODE = 1013
 // A cut rolled back under a live socket: nothing moved on, so a reconnect attaches the same conversation.
 export const CONVERSATION_KEPT_CODE = 1012
+// One `events` frame carries replayed events up to about this much JSON; a single larger event still goes alone.
+export const REPLAY_BATCH_CHARS = 256 * 1024
 
 export function attachClient(ctx: ServerContext, ws: WebSocket, runner: Runner, req: IncomingMessage, access: AttachAccess): void {
   const { attached } = ctx
@@ -61,6 +63,7 @@ export function attachClient(ctx: ServerContext, ws: WebSocket, runner: Runner, 
   const truncateResults = url.searchParams.get('truncateResults') === '1'
   const imageRefs = url.searchParams.get('imageRefs') === '1'
   const slim = url.searchParams.get('slim') === '1'
+  const batch = url.searchParams.get('batch') === '1'
 
   const send = (frame: ServerFrame): void => {
     if (ws.readyState === ws.OPEN) {
@@ -114,6 +117,7 @@ export function attachClient(ctx: ServerContext, ws: WebSocket, runner: Runner, 
     ...(access.auth.person ? { you: access.auth.person } : {}),
   })
   let live = false
+  const replayed = batch ? new ReplayBatcher((text) => ws.readyState === ws.OPEN && ws.send(text)) : undefined
   const unsubscribe = runner.subscribe(
     (event) => {
       // Replay is exempt: it is bounded by the log, and capping it would refuse every attach to a long session.
@@ -127,11 +131,16 @@ export function attachClient(ctx: ServerContext, ws: WebSocket, runner: Runner, 
       ) {
         leavePresence()
       }
+      if (!live && replayed) {
+        replayed.add(event)
+        return
+      }
       send({ type: 'event', event })
     },
     afterSeq,
     { coalesceReplay: true, truncateResults, imageRefs, slim },
   )
+  replayed?.flush()
   live = true
   const detachClient = attached.attach(runner.id)
   // Typed `/clear` prompts whose outcome is still to come; the announce settles them before this socket closes.
@@ -632,4 +641,32 @@ function detachShells(client: Client): void {
     detach()
   }
   client.shells.clear()
+}
+
+// The replay is delivered synchronously inside `subscribe`, so everything added here is flushed before any live event.
+class ReplayBatcher {
+  #parts: string[] = []
+  #chars = 0
+  readonly #write: (text: string) => void
+
+  constructor(write: (text: string) => void) {
+    this.#write = write
+  }
+
+  add(event: SessionEvent): void {
+    const part = JSON.stringify(event)
+    if (this.#chars > 0 && this.#chars + part.length > REPLAY_BATCH_CHARS) {
+      this.flush()
+    }
+    this.#parts.push(part)
+    this.#chars += part.length + 1
+  }
+
+  flush(): void {
+    if (this.#parts.length > 0) {
+      this.#write(`{"type":"events","events":[${this.#parts.join(',')}]}`)
+    }
+    this.#parts = []
+    this.#chars = 0
+  }
 }

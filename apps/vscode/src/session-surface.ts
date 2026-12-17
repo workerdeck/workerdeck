@@ -337,23 +337,22 @@ export abstract class SessionSurface<V extends WebviewSurface> extends WebviewHo
     if (this.view?.visible) {
       return
     }
-    let frame: {
-      type?: string
-      event?: {
-        type?: string
-        byPolicy?: boolean
-        request?: { id?: string; toolName?: string; title?: string; input?: { name?: unknown; agent?: unknown } }
-      }
-    }
+    let frame: { type?: string; event?: TappedEvent; events?: TappedEvent[] }
     try {
       frame = JSON.parse(text)
     } catch {
       return
     }
-    if (frame.type !== 'event' || frame.event?.type !== 'permission_requested' || frame.event.byPolicy) {
-      return
+    const events = frame.type === 'event' && frame.event ? [frame.event] : frame.type === 'events' ? (frame.events ?? []) : []
+    for (const event of events) {
+      if (event?.type === 'permission_requested' && !event.byPolicy) {
+        this.#toastPermission(session, event)
+      }
     }
-    const request = frame.event.request
+  }
+
+  #toastPermission(session: SessionRef, event: TappedEvent): void {
+    const request = event.request
     const requestId = request?.id
     if (!requestId) {
       return
@@ -411,6 +410,12 @@ export abstract class SessionSurface<V extends WebviewSurface> extends WebviewHo
   protected disposeTransports(): void {
     this.#transports?.dispose()
   }
+}
+
+type TappedEvent = {
+  type?: string
+  byPolicy?: boolean
+  request?: { id?: string; toolName?: string; title?: string; input?: { name?: unknown; agent?: unknown } }
 }
 
 // A gateway on this very machine - loopback, or reached by a LAN/tailnet name that resolves back here -

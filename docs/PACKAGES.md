@@ -1316,10 +1316,10 @@ client renders** (489 MB against 44 MB of text, two thirds of it `Read` looking 
 one session's attach fell from 4,550 KB to 771 KB with no image in it. It is its own flag rather
 than a widening of `truncateResults` because "additive on this protocol" then rests on a client that
 never asked being unable to receive one *by construction*, not by release archaeology.
-`buildWsUrl` took an optional third parameter rather than becoming an options object, so every
-existing implementation still typechecks - and a custom one that ignores it merely gets a full
-replay, which is safe because every client keys its rendering off the server's own marker and
-never off what it asked for. `slim` joined as a sixth parameter the same way.
+`buildWsUrl` and `openSocket` take the socket's asks as one `SessionSocketOptions` object (`truncateResults`,
+`imageRefs`, `slim`, `batch`, `conversation`; positional until 2026-12-17). A custom builder that drops one merely
+gets the unfiltered or unbatched replay, which is safe because every client keys its rendering off the server's own
+marker and never off what it asked for.
 The three blob-returning methods - `readProducedFile`, `toolResultImage`, `projectIcon` - all
 **fetch bytes rather than hand back a URL**, and that is the whole reason each exists. A gateway
 URL in an `<img src>` carries a credential in exactly one of this project's four clients (the

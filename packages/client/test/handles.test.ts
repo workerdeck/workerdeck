@@ -385,6 +385,22 @@ describe('SessionHandle framing', () => {
     handle.detach()
   })
 
+  it('asks for a batched replay and unpacks an events frame in order, dropping what it already holds', () => {
+    const handle = makeClient().attach('s1', { afterSeq: 5, batch: true })
+    settle()
+    expect(latest().url).toContain('batch=1')
+    const seqs: number[] = []
+    handle.on('event', (event) => seqs.push(event.seq))
+
+    latest().deliver({ type: 'events', events: [{ seq: 5 }, { seq: 6 }, { seq: 7 }] })
+    latest().deliver({ type: 'events', events: [{ seq: 7 }, { seq: 8 }] })
+    latest().deliver({ type: 'event', event: { seq: 9 } })
+
+    expect(seqs).toEqual([6, 7, 8, 9])
+    expect(handle.lastSeq).toBe(9)
+    handle.detach()
+  })
+
   it('reattaches from lastSeq rather than the seq it was constructed with', () => {
     const handle = makeClient().attach('s1', { afterSeq: 5 })
     settle()

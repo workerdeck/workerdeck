@@ -21,6 +21,8 @@ export type AttachOptions = {
   truncateResults?: boolean
   imageRefs?: boolean
   slim?: boolean
+  // Replayed history arrives in `events` frames of many events each; live events stay one `event` frame each.
+  batch?: boolean
   // A past conversation of the session: a read-only socket that never moves the client's conversation token.
   conversation?: number
 }
@@ -305,18 +307,26 @@ export class SessionHandle {
     }
   }
 
+  #acceptEvent(event: SessionEvent): void {
+    if (
+      this.#options.conversation === undefined &&
+      (event.type === 'session_closed' || (event.type === 'status_changed' && (event.status === 'closed' || event.status === 'failed')))
+    ) {
+      this.#endPresence()
+    }
+    if (event.seq <= this.#lastSeq) {
+      return
+    }
+    this.#lastSeq = event.seq
+    this.#events.emit('event', event)
+  }
+
   #connect(): void {
     if (this.#closed) {
       return
     }
-    const ws = this.#client.openSocket(
-      this.sessionId,
-      this.#lastSeq,
-      this.#options.truncateResults,
-      this.#options.imageRefs,
-      this.#options.conversation,
-      this.#options.slim,
-    )
+    const { truncateResults, imageRefs, slim, batch, conversation } = this.#options
+    const ws = this.#client.openSocket(this.sessionId, this.#lastSeq, { truncateResults, imageRefs, slim, batch, conversation })
     this.#ws = ws
     let opened = false
     ws.onopen = () => {
@@ -370,18 +380,14 @@ export class SessionHandle {
           this.#events.emit('presence', frame)
         }
       } else if (frame.type === 'event') {
-        const event = frame.event
-        if (
-          this.#options.conversation === undefined &&
-          (event.type === 'session_closed' || (event.type === 'status_changed' && (event.status === 'closed' || event.status === 'failed')))
-        ) {
-          this.#endPresence()
+        this.#acceptEvent(frame.event)
+      } else if (frame.type === 'events') {
+        for (const event of frame.events) {
+          if (this.#closed || this.#ws !== ws) {
+            return
+          }
+          this.#acceptEvent(event)
         }
-        if (frame.event.seq <= this.#lastSeq) {
-          return
-        }
-        this.#lastSeq = frame.event.seq
-        this.#events.emit('event', frame.event)
       } else if (frame.type === 'shell_attached') {
         this.#events.emit('shellAttached', {
           shellId: frame.shellId,

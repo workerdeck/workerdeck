@@ -3399,6 +3399,15 @@ Six filters sit on the replay/live path, and compose. Keep them distinct:
    replay (2026-12-17): signatures were 318 KB of base64 that barely compresses, usage 240 KB. Like image refs it
    also applies to live events (`SubscriberSet`), never touches the stored log, and is its own flag.
 
+- **Batched replay (`batch=1`) is framing, not a filter.** The attach replay goes out as `{ type: 'events' }` frames
+  of up to `REPLAY_BATCH_CHARS` (256 KiB) of JSON each; live events stay one `event` frame each. Through `tailscale
+  serve` a long session's 300 to 1,200 single-event frames were what cost the time (2026-12-17: 0.75 to 3 s, the hold
+  often timing out, against 0.5 to 0.75 s direct). Correct only because `subscribe()` delivers the replay
+  synchronously: `attachClient` buffers while `live` is false and flushes before setting it, so no live event can
+  overtake the history. A runner that ever replays asynchronously falls back to single frames, never reorders.
+  Anything that reads raw socket frames must unpack both shapes (VS Code's permission toast tap does); the Rust
+  client does not ask yet. Opt-in, so no `PROTOCOL_VERSION` bump.
+
 - **The client end of an image ref is a bounded, promise-keyed cache, and eviction must revoke.**
   `useToolResultImages` caches the pending promise per address, not the resolved URL, since a
   transcript row re-renders on every streamed delta. The key is the whole address

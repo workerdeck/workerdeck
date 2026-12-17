@@ -201,6 +201,7 @@ export function useClaudeSession(
       truncateResults: true,
       imageRefs: true,
       slim: true,
+      batch: true,
       ...(plan.afterSeq === undefined ? {} : { afterSeq: plan.afterSeq }),
       ...(conversation === undefined ? {} : { conversation }),
     })

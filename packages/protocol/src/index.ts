@@ -511,6 +511,8 @@ export type ServerFrame =
   | PresenceFrame
   | ReactionsFrame
   | { type: 'event'; event: SessionEvent }
+  // Only on a socket that asked for `batch=1`: the attach replay, in order, many events per frame. Live events stay `event`.
+  | { type: 'events'; events: SessionEvent[] }
   | { type: 'shell_attached'; shellId: string; shell: ShellInfo; cols: number; rows: number; scrollback: string }
   | { type: 'shell_output'; shellId: string; data: string }
   | { type: 'shell_detached'; shellId: string; reason: string }
