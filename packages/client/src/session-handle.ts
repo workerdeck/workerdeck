@@ -66,6 +66,7 @@ export class SessionHandle {
   #conversation: number | undefined
   readonly #nonce = Math.random().toString(36).slice(2, 10) + Date.now().toString(36)
   #connectTimer: ReturnType<typeof setTimeout> | undefined
+  #received = { frames: 0, chars: 0 }
 
   constructor(client: WorkerDeckClient, sessionId: string, options: AttachOptions = {}) {
     this.#client = client
@@ -84,6 +85,11 @@ export class SessionHandle {
   // False until a socket has opened once: a failing first attach never reached the gateway at all.
   get everConnected(): boolean {
     return this.#everConnected
+  }
+
+  // Every frame this handle has received, across reconnects, as decoded text (before JSON.parse).
+  get received(): { frames: number; chars: number } {
+    return { ...this.#received }
   }
 
   on<K extends keyof SessionHandleEvents>(kind: K, listener: Listener<SessionHandleEvents[K]>): () => void {
@@ -332,7 +338,10 @@ export class SessionHandle {
       if (this.#closed || this.#ws !== ws) {
         return
       }
-      const frame = JSON.parse(String(msg.data)) as ServerFrame
+      const text = String(msg.data)
+      this.#received.frames += 1
+      this.#received.chars += text.length
+      const frame = JSON.parse(text) as ServerFrame
       if (frame.type === 'attached') {
         this.#attachedHere = true
         const conversation = (frame.session as Partial<AttachedFrame['session']> | undefined)?.conversation

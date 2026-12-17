@@ -514,6 +514,7 @@ export function activate(context: vscode.ExtensionContext): void {
         e.affectsConfiguration('workerdeck.fontSize') ||
         e.affectsConfiguration('workerdeck.fontFamily') ||
         e.affectsConfiguration('workerdeck.catchUpMode') ||
+        e.affectsConfiguration('workerdeck.debug.attachTiming') ||
         e.affectsConfiguration('workerdeck.terminal') ||
         e.affectsConfiguration('workerdeck.transcript') ||
         e.affectsConfiguration('workerdeck.actionStyle') ||

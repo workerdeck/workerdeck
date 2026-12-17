@@ -8,6 +8,7 @@ import { isLocalHost } from './machine.ts'
 import { clientFor } from './gateway.ts'
 import { WebviewTransportHost } from './webview-transports.ts'
 import {
+  attachTimingLog,
   catchUpMode,
   showThinking,
   transcriptExperience,
@@ -43,7 +44,6 @@ export type SurfaceDelegate = {
   openSession: (surface: AnySurface, sessionId: string) => void
   presenceChanged: () => void
 }
-
 
 export function sameSession(a: SessionRef | undefined, hostId: string, sessionId: string, conversation?: number): boolean {
   return a?.sessionId === sessionId && a.host.id === hostId && a.conversation === conversation
@@ -119,6 +119,7 @@ export abstract class SessionSurface<V extends WebviewSurface> extends WebviewHo
       'data-catch-up': catchUpMode() ? 'on' : 'off',
       'data-thinking': showThinking() ? 'show' : 'hide',
       'data-experience': transcriptExperience() ? 'on' : 'off',
+      'data-attach-timing': attachTimingLog() ? 'on' : 'off',
     }
   }
 

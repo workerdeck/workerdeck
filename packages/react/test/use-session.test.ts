@@ -4,6 +4,7 @@ import type { SessionEvent, SessionEventBody, ShellInfo } from '@workerdeck/prot
 import { REPLAY_BATCH_IDLE_MS, useClaudeSession, type UseClaudeSessionResult } from '../src/hooks/use-session.ts'
 import type { ShellItem } from '../src/lib/transcript.ts'
 import { renderHook } from './hook-runner.ts'
+import { subscribeAttachTiming, type AttachTiming } from '../src/lib/attach-timing.ts'
 
 type Listener = (payload: unknown) => void
 
@@ -25,6 +26,9 @@ class FakeHandle {
     this.sent.push(text)
   }
   detach(): void {}
+  get received() {
+    return { frames: 4, chars: 1234 }
+  }
 }
 
 let seq = 0
@@ -205,5 +209,35 @@ describe('useClaudeSession', () => {
     expect(await hook.current.loadShellOutput('sh_1')).toBe(false)
     expect(shellRow(hook.current).missing).toBe(true)
     hook.unmount()
+  })
+
+  it('reports one attach timing once the replay has revealed, and none without a listener', () => {
+    const reports: AttachTiming[] = []
+    const { client, handles } = fakeClient()
+    renderHook(() => useClaudeSession(client, 's1', { cacheTranscript: false }))
+    handles[0]!.emit('attached', attached(1))
+    handles[0]!.emit('event', streamDelta('quiet'))
+    expect(reports).toEqual([])
+
+    const off = subscribeAttachTiming((timing) => reports.push(timing))
+    try {
+      const second = fakeClient()
+      renderHook(() => useClaudeSession(second.client, 's1', { cacheTranscript: false }))
+      const handle = second.handles[0]!
+      handle.emit('connectionChange', true)
+      const events = [streamDelta('a'), streamDelta('b')]
+      handle.emit('attached', attached(events.at(-1)!.seq, events[0]!.seq - 1))
+      handle.emit('event', events[0])
+      expect(reports).toEqual([])
+      handle.emit('event', events[1])
+      expect(reports).toHaveLength(1)
+      expect(reports[0]).toMatchObject({ sessionId: 's1', seeded: false, replayedEvents: 2, timedOut: false, frames: 4, chars: 1234 })
+      expect(reports[0]!.revealMs).toBeGreaterThanOrEqual(reports[0]!.attachedMs)
+      handle.emit('attached', attached(events.at(-1)!.seq, events.at(-1)!.seq))
+      handle.emit('event', streamDelta('live'))
+      expect(reports).toHaveLength(1)
+    } finally {
+      off()
+    }
   })
 })

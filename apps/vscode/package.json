@@ -1232,6 +1232,12 @@
             "description": "Draw the agent panel's transcript with a speaker lane: a face and a name line per turn in each speaker's colour, prompt bands tinted per person, the approval card, and a live status bar above the composer. Off keeps the plain terminal transcript.",
             "order": 8
           },
+          "workerdeck.debug.attachTiming": {
+            "type": "boolean",
+            "default": false,
+            "description": "Diagnostics: log how long each agent panel takes from attach to showing its transcript, with frames and characters received, to the webview's developer console.",
+            "order": 99
+          },
           "workerdeck.actionStyle": {
             "type": "string",
             "enum": [

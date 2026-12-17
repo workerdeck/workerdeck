@@ -54,3 +54,4 @@ export type {
   UseShellTerminalOptions,
   UseShellTerminalResult,
 } from './hooks/use-shell-terminal.ts'
+export { enableAttachTimingLog, subscribeAttachTiming, type AttachTiming, type AttachTimingListener } from './lib/attach-timing.ts'

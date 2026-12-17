@@ -1,5 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { enableAttachTimingLog } from '@workerdeck/react'
 import './styles.css'
 import '@xterm/xterm/css/xterm.css'
 import { Bridge, PANEL_REPLAY_KINDS } from './bridge.ts'
@@ -23,6 +24,9 @@ const catchUp = root.dataset.catchUp !== 'off'
 const hideThinking = root.dataset.thinking === 'hide'
 const experience = root.dataset.experience !== 'off'
 const panelFontSize = Number(root.dataset.panelFontSize) || undefined
+if (root.dataset.attachTiming === 'on') {
+  enableAttachTimingLog()
+}
 
 createRoot(root).render(
   <StrictMode>

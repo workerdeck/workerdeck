@@ -24,6 +24,7 @@ import {
 } from '../lib/transcript.ts'
 import { deleteTranscriptCache, readTranscriptCache, transcriptCacheKey, writeTranscriptCache } from '../lib/transcript-cache.ts'
 import { attachSeedToken, planAttach, shouldWriteParting } from '../lib/attach-plan.ts'
+import { attachClock, attachTimingWanted, reportAttachTiming } from '../lib/attach-timing.ts'
 
 type SeedAction = { type: 'transcript_seed'; state: TranscriptState }
 type HydrateAction = { type: 'transcript_hydrate_result'; toolUseId: string; text: string }
@@ -86,6 +87,17 @@ export type UseClaudeSessionOptions = {
   // A prompt the gateway refused before the engine saw it: the text, for the composer to offer again.
   onUndeliveredPrompt?: (prompt: UnsentPrompt) => void
   cacheTranscript?: boolean
+}
+
+type PendingTiming = {
+  handle: SessionHandle
+  startedAt: number
+  seeded: boolean
+  afterSeq: number
+  timedOut: boolean
+  openMs?: number
+  attachedMs?: number
+  replayedEvents?: number
 }
 
 export type UseClaudeSessionResult = {
@@ -163,6 +175,7 @@ export function useClaudeSession(
   stateRef.current = state
   const seededForRef = useRef(attachSeedToken(0, cacheId === undefined ? '' : transcriptCacheKey(client, cacheId)))
   const skipCacheRef = useRef(false)
+  const timingRef = useRef<PendingTiming | undefined>(undefined)
 
   useEffect(() => {
     if (!sessionId || cacheId === undefined) {
@@ -193,6 +206,10 @@ export function useClaudeSession(
     })
     handleRef.current = handle
     setHandleState(handle)
+    const timing: PendingTiming | undefined = attachTimingWanted()
+      ? { handle, startedAt: attachClock(), seeded: plan.seed, afterSeq: plan.afterSeq ?? 0, timedOut: false }
+      : undefined
+    timingRef.current = timing
     let batch: SessionEvent[] = []
     let batchUntil = 0
     let batchTimer: ReturnType<typeof setTimeout> | undefined
@@ -228,6 +245,10 @@ export function useClaudeSession(
         return
       }
       dispatch(frame)
+      if (timing && timing.attachedMs === undefined) {
+        timing.attachedMs = attachClock() - timing.startedAt
+        timing.replayedEvents = Math.max(0, frame.session.lastSeq - frame.replayingFrom)
+      }
       batchUntil = frame.session.lastSeq > frame.replayingFrom ? frame.session.lastSeq : 0
       setReplayTarget(initialReplayTarget(frame))
       setProtocolMismatch(frame.protocolVersion === PROTOCOL_VERSION ? undefined : frame.protocolVersion)
@@ -235,7 +256,12 @@ export function useClaudeSession(
       setYou((current) => (sameAuthor(current, frame.you) ? current : frame.you))
       setPricing(mergePricing(frame.pricingOverrides).pricing)
     })
-    const offConn = handle.on('connectionChange', (open: boolean) => setConnection(open ? 'live' : 'reconnecting'))
+    const offConn = handle.on('connectionChange', (open: boolean) => {
+      if (open && timing && timing.openMs === undefined) {
+        timing.openMs = attachClock() - timing.startedAt
+      }
+      setConnection(open ? 'live' : 'reconnecting')
+    })
     const offRetry = handle.on('reconnectAttempt', (attempts: number) => {
       const down = attempts >= OFFLINE_AFTER_ATTEMPTS
       setConnection(handle.everConnected ? (down ? 'offline' : 'reconnecting') : down ? 'unreachable' : 'connecting')
@@ -258,6 +284,7 @@ export function useClaudeSession(
       offProtocolError()
       offStale()
       handle.detach()
+      timingRef.current = undefined
       handleRef.current = null
       setHandleState(undefined)
       setConnection('connecting')
@@ -276,7 +303,12 @@ export function useClaudeSession(
     if (replayTarget === undefined) {
       return
     }
-    const timer = setTimeout(() => setReplayTarget(undefined), REPLAY_HOLD_MAX_MS)
+    const timer = setTimeout(() => {
+      if (timingRef.current) {
+        timingRef.current.timedOut = true
+      }
+      setReplayTarget(undefined)
+    }, REPLAY_HOLD_MAX_MS)
     return () => clearTimeout(timer)
   }, [replayTarget])
   useEffect(() => {
@@ -291,6 +323,26 @@ export function useClaudeSession(
   // Derived at render, not in an effect, so the reveal lands in the same commit as the replay's final event - an effect is one visible frame late.
   const replaying = replayTarget !== undefined && state.lastSeq < replayTarget
   const reconnectNow = useCallback(() => handleRef.current?.reconnectNow(), [])
+
+  useEffect(() => {
+    const timing = timingRef.current
+    if (!timing || timing.attachedMs === undefined || replaying || !sessionId) {
+      return
+    }
+    timingRef.current = undefined
+    reportAttachTiming({
+      sessionId,
+      ...(conversation === undefined ? {} : { conversation }),
+      seeded: timing.seeded,
+      afterSeq: timing.afterSeq,
+      replayedEvents: timing.replayedEvents ?? 0,
+      ...(timing.openMs === undefined ? {} : { openMs: timing.openMs }),
+      attachedMs: timing.attachedMs,
+      revealMs: attachClock() - timing.startedAt,
+      timedOut: timing.timedOut,
+      ...timing.handle.received,
+    })
+  }, [replaying, state, sessionId, conversation])
 
   const loadFullResult = useCallback(
     async (toolUseId: string): Promise<boolean> => {

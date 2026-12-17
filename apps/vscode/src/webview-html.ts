@@ -12,6 +12,10 @@ export function catchUpMode(): boolean {
   return vscode.workspace.getConfiguration('workerdeck').get<boolean>('catchUpMode') !== false
 }
 
+export function attachTimingLog(): boolean {
+  return vscode.workspace.getConfiguration('workerdeck').get<boolean>('debug.attachTiming') === true
+}
+
 export function panelFontSize(): number {
   const wd = vscode.workspace.getConfiguration('workerdeck')
   const editor = vscode.workspace.getConfiguration('editor')
