@@ -18,16 +18,16 @@ describe('hostAuth', () => {
     expect(hostAuth({ baseUrl: 'http://x', key: '' })).toEqual({})
   })
 
-  it('carries truncateResults and imageRefs into the keyed session socket url', () => {
+  it('carries the replay filters into the keyed session socket url', () => {
     RecordingSocket.urls = []
     const keyed = clientFor('s3cr&t')
     const open = new WorkerDeckClient({ baseUrl: 'https://gw.example:8080', WebSocketImpl: RecordingSocket as unknown as typeof WebSocket })
-    keyed.openSocket('a/b', 7, true, true)
-    open.openSocket('a/b', 7, true, true)
+    keyed.openSocket('a/b', 7, true, true, undefined, true)
+    open.openSocket('a/b', 7, true, true, undefined, true)
     keyed.openSocket('a/b', 0)
     const [withKey, withoutKey, plain] = RecordingSocket.urls
     expect(withKey).toBe(`${withoutKey}&key=s3cr%26t`)
-    expect(withoutKey).toBe('wss://gw.example:8080/sessions/a%2Fb/ws?afterSeq=7&truncateResults=1&imageRefs=1')
+    expect(withoutKey).toBe('wss://gw.example:8080/sessions/a%2Fb/ws?afterSeq=7&truncateResults=1&imageRefs=1&slim=1')
     expect(plain).toBe('wss://gw.example:8080/sessions/a%2Fb/ws?afterSeq=0&key=s3cr%26t')
   })
 

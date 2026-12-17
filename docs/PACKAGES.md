@@ -140,13 +140,13 @@ caller must never drop the log's highest-seq event whatever the rule says - a cl
 hold waits for it. Two more joined it, both lifted
 out of the VS Code extension once a second client needed them. `ToolResultBlock.truncated`/`total_chars` and
 `TOOL_RESULT_HEAD_CHARS` are the family's **sixth** rule and the only one that changes an
-event's *content* rather than deciding whether to send it: a `tool_result` over 8,000 characters
+event's *content* rather than deciding whether to send it: a `tool_result` over 2,500 characters
 replays as its head, with the rest one fetch away. Measured, three frames of 641/463/396 KB were
 68% of one session's 3.1 MB attach, and the cut is *structural* - proportional to whatever is
 actually large, wherever it sits, which a row window is not. On the **block**, never the event,
 because `user_message.patch` already has to caveat "only when the message carries exactly one
 `tool_result`" and a message answering three calls truncates whichever of them is large. The
-constant lives here so `packages/ui` can assert the relationship that matters: at 8,000 it
+constant lives here so `packages/ui` can assert the relationship that matters: at 2,500 it
 exceeds both clients' own budgets (~400 collapsed, 2,000 open), so both un-pressed states are
 byte-identical to an untruncated attach and only the uncapped press fetches. Additive at
 protocol **7** rather than a bump, and that is sound only because it is opt-in *and the opt-in
@@ -1313,7 +1313,7 @@ never asked being unable to receive one *by construction*, not by release archae
 `buildWsUrl` took an optional third parameter rather than becoming an options object, so every
 existing implementation still typechecks - and a custom one that ignores it merely gets a full
 replay, which is safe because every client keys its rendering off the server's own marker and
-never off what it asked for.
+never off what it asked for. `slim` joined as a sixth parameter the same way.
 The three blob-returning methods - `readProducedFile`, `toolResultImage`, `projectIcon` - all
 **fetch bytes rather than hand back a URL**, and that is the whole reason each exists. A gateway
 URL in an `<img src>` carries a credential in exactly one of this project's four clients (the

@@ -64,7 +64,7 @@ handle.on('event', (event) => console.log(event.seq, event.type))
 On reconnect the handle asks the server for events after the last seq it saw, so the stream is
 gapless and duplicates are dropped; commands sent while disconnected are buffered and flushed on
 reopen. Browsers cannot set WebSocket headers - authenticate the socket with a ticket query
-param via `buildWsUrl(sessionId, afterSeq, truncateResults, imageRefs, conversation)` (keep every
+param via `buildWsUrl(sessionId, afterSeq, truncateResults, imageRefs, conversation, slim)` (keep every
 query parameter `sessionWsUrl` would add, `conversation` included) or with cookies.
 
 ### Conversations

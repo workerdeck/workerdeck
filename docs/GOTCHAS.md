@@ -3342,7 +3342,7 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
   SDK's `McpServerStatus` tool type stops at the three hints and has no title at all, so the claude
   engine probes for one and reports it only when the CLI happens to forward it.
 
-## Attach replay (the hold, the cache, the five filters)
+## Attach replay (the hold, the cache, the six filters)
 
 - **Only a fresh attach (`replayingFrom === 0`) yields a hold target; the reconnect's `undefined` is
   load-bearing.** A reconnect replays into a transcript the reader is already looking at, and
@@ -3359,7 +3359,7 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
   `status !== 'starting'` instead: a fresh claude session with a prompt, and one waking from
   engine sleep, sit in `starting` until the CLI's `system_init`, seconds later.
 
-Five filters sit on the replay/live path, and compose. Keep them distinct:
+Six filters sit on the replay/live path, and compose. Keep them distinct:
 
 1. **Drop-below-reset**: `subscribe()` skips transcript content strictly below the latest
    `conversation_reset`.
@@ -3369,7 +3369,7 @@ Five filters sit on the replay/live path, and compose. Keep them distinct:
    `parking.ts` subscribes from seq 0 and branches on `status_changed`, so a global default would
    silently skip a record write. The WS attach in `server.ts` is the one caller.
 4. **Truncate results** (`truncateResults`, replay-path only): a `tool_result` block over
-   `TOOL_RESULT_HEAD_CHARS` (8,000) is delivered as its head with `truncated`/`total_chars` set; the
+   `TOOL_RESULT_HEAD_CHARS` (2,500) is delivered as its head with `truncated`/`total_chars` set; the
    rest is one `GET /sessions/:id/events/:seq/result?toolUseId=` away. `replaySlice` copies, the
    stored log is never mutated. Opt-in from the rendering unit only (`useClaudeSession`, iOS's own
    attach), since a caller that asked for heads without knowing how to fetch them back would show
@@ -3394,6 +3394,10 @@ Five filters sit on the replay/live path, and compose. Keep them distinct:
    worse fates than an address: discarded, they cost 335 KB median per attached watcher for
    nothing; kept, they need a second decode-from-event render path that pins base64 inside
    `TranscriptState`, which the transcript LRU then retains across session switches.
+6. **Slim** (`slim`): an `assistant_message` is delivered without `message.usage` and without its thinking
+   blocks' `signature`, which no renderer reads (the TS clients and `crates/core` alike). Measured on a 1.9 MB
+   replay (2026-12-17): signatures were 318 KB of base64 that barely compresses, usage 240 KB. Like image refs it
+   also applies to live events (`SubscriberSet`), never touches the stored log, and is its own flag.
 
 - **The client end of an image ref is a bounded, promise-keyed cache, and eviction must revoke.**
   `useToolResultImages` caches the pending promise per address, not the resolved URL, since a

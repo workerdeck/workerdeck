@@ -5,6 +5,7 @@ import {
   supersededDeltaSeqs,
   TOOL_RESULT_HEAD_CHARS,
   transcriptContent,
+  type ContentBlock,
   type SessionEvent,
   type ToolResultBlock,
 } from '@workerdeck/protocol'
@@ -86,9 +87,10 @@ export function replaySlice(
     coalesceReplay?: boolean
     truncateResults?: boolean
     imageRefs?: boolean
+    slim?: boolean
   },
 ): SessionEvent[] {
-  const { afterSeq, resetSeq = 0, coalesceReplay, truncateResults, imageRefs } = options
+  const { afterSeq, resetSeq = 0, coalesceReplay, truncateResults, imageRefs, slim } = options
   const stale = coalesceReplay ? staleReplaySeqs(events, afterSeq) : undefined
   const residue = coalesceReplay ? resetResidueSeqs(events, afterSeq, resetSeq) : undefined
   const superseded = coalesceReplay ? supersededDeltaSeqs(events, afterSeq) : undefined
@@ -114,6 +116,9 @@ export function replaySlice(
     }
     if (truncateResults) {
       delivered = truncateResultBlocks(delivered)
+    }
+    if (slim) {
+      delivered = slimMessage(delivered)
     }
     out.push(delivered)
   }
@@ -230,4 +235,26 @@ export function refImageParts(event: SessionEvent): SessionEvent {
     return event
   }
   return { ...event, message: { ...event.message, content: blocks } }
+}
+
+export function slimMessage(event: SessionEvent): SessionEvent {
+  if (event.type !== 'assistant_message') {
+    return event
+  }
+  const { usage, ...message } = event.message
+  const content = message.content
+  const signed = Array.isArray(content) && content.some((block) => block.type === 'thinking' && 'signature' in block)
+  if (usage === undefined && !signed) {
+    return event
+  }
+  if (signed) {
+    message.content = (content as ContentBlock[]).map((block) => {
+      if (block.type !== 'thinking' || !('signature' in block)) {
+        return block
+      }
+      const { signature: _signature, ...rest } = block as ContentBlock & { signature?: unknown }
+      return rest
+    })
+  }
+  return { ...event, message }
 }

@@ -94,7 +94,7 @@ export type FetchBody = NonNullable<NonNullable<Parameters<typeof fetch>[1]>['bo
 export type ClientOptions = {
   baseUrl: string
   headers?: Record<string, string>
-  buildWsUrl?: (sessionId: string, afterSeq: number, truncateResults?: boolean, imageRefs?: boolean, conversation?: number) => string
+  buildWsUrl?: (sessionId: string, afterSeq: number, truncateResults?: boolean, imageRefs?: boolean, conversation?: number, slim?: boolean) => string
   buildQueueWsUrl?: () => string
   WebSocketImpl?: typeof WebSocket
   fetchImpl?: typeof fetch
@@ -642,10 +642,10 @@ export class WorkerDeckClient {
     return new QueueHandle(this, options)
   }
 
-  openSocket(sessionId: string, afterSeq: number, truncateResults = false, imageRefs = false, conversation?: number): WebSocket {
+  openSocket(sessionId: string, afterSeq: number, truncateResults = false, imageRefs = false, conversation?: number, slim = false): WebSocket {
     const url =
-      this.#options.buildWsUrl?.(sessionId, afterSeq, truncateResults, imageRefs, conversation) ??
-      sessionWsUrl(this.#options.baseUrl, sessionId, afterSeq, truncateResults, imageRefs, conversation)
+      this.#options.buildWsUrl?.(sessionId, afterSeq, truncateResults, imageRefs, conversation, slim) ??
+      sessionWsUrl(this.#options.baseUrl, sessionId, afterSeq, truncateResults, imageRefs, conversation, slim)
     const person = this.#person
     return new this.#WebSocketImpl(person ? `${url}${url.includes('?') ? '&' : '?'}${PERSON_QUERY}=${encodeURIComponent(person)}` : url)
   }

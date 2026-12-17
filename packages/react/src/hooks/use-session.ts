@@ -187,6 +187,7 @@ export function useClaudeSession(
     const handle = client.attach(sessionId, {
       truncateResults: true,
       imageRefs: true,
+      slim: true,
       ...(plan.afterSeq === undefined ? {} : { afterSeq: plan.afterSeq }),
       ...(conversation === undefined ? {} : { conversation }),
     })

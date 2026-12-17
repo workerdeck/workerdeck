@@ -1,11 +1,12 @@
 import type { SessionEvent } from '@workerdeck/protocol'
 import type { SessionEventListener } from '../runner-interface.ts'
-import { refImageParts, replaySlice } from './replay.ts'
+import { refImageParts, replaySlice, slimMessage } from './replay.ts'
 
 export type SubscribeOptions = {
   coalesceReplay?: boolean
   truncateResults?: boolean
   imageRefs?: boolean
+  slim?: boolean
 }
 
 export class SubscriberSet {
@@ -33,7 +34,8 @@ export class SubscriberSet {
   emit(event: SessionEvent): void {
     for (const [listener, asked] of this.#listeners) {
       try {
-        listener(asked.imageRefs ? refImageParts(event) : event)
+        const refed = asked.imageRefs ? refImageParts(event) : event
+        listener(asked.slim ? slimMessage(refed) : refed)
       } catch {}
     }
   }

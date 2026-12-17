@@ -134,7 +134,7 @@ export interface Runner {
   subscribe(
     listener: SessionEventListener,
     afterSeq?: number,
-    options?: { coalesceReplay?: boolean; truncateResults?: boolean; imageRefs?: boolean },
+    options?: { coalesceReplay?: boolean; truncateResults?: boolean; imageRefs?: boolean; slim?: boolean },
   ): () => void
   eventAt?(seq: number): SessionEvent | undefined
   sendMessage(text: string, attachments?: readonly AttachmentInput[], options?: SendMessageOptions): void

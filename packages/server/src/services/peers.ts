@@ -162,7 +162,7 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     const runner = registry().get(sessionId)
     const events: SessionEvent[] = []
     if (runner && limit > 0) {
-      runner.subscribe((event) => events.push(event), 0, { truncateResults: true, imageRefs: true })()
+      runner.subscribe((event) => events.push(event), 0, { truncateResults: true, imageRefs: true, slim: true })()
     }
     return { runner, lines: recentLines(events, limit) }
   }

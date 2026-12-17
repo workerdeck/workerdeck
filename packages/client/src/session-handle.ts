@@ -20,6 +20,7 @@ export type AttachOptions = {
   reconnect?: boolean
   truncateResults?: boolean
   imageRefs?: boolean
+  slim?: boolean
   // A past conversation of the session: a read-only socket that never moves the client's conversation token.
   conversation?: number
 }
@@ -308,6 +309,7 @@ export class SessionHandle {
       this.#options.truncateResults,
       this.#options.imageRefs,
       this.#options.conversation,
+      this.#options.slim,
     )
     this.#ws = ws
     let opened = false

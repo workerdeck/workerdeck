@@ -29,7 +29,7 @@ export type ToolResultBlock = {
   total_chars?: number
 }
 
-export const TOOL_RESULT_HEAD_CHARS = 8_000
+export const TOOL_RESULT_HEAD_CHARS = 2_500
 
 export type ImageRefPart = {
   type: 'image_ref'

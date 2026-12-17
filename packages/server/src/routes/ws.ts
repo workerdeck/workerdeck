@@ -60,6 +60,7 @@ export function attachClient(ctx: ServerContext, ws: WebSocket, runner: Runner, 
   const afterSeq = Number(url.searchParams.get('afterSeq') ?? '0') || 0
   const truncateResults = url.searchParams.get('truncateResults') === '1'
   const imageRefs = url.searchParams.get('imageRefs') === '1'
+  const slim = url.searchParams.get('slim') === '1'
 
   const send = (frame: ServerFrame): void => {
     if (ws.readyState === ws.OPEN) {
@@ -129,7 +130,7 @@ export function attachClient(ctx: ServerContext, ws: WebSocket, runner: Runner, 
       send({ type: 'event', event })
     },
     afterSeq,
-    { coalesceReplay: true, truncateResults, imageRefs },
+    { coalesceReplay: true, truncateResults, imageRefs, slim },
   )
   live = true
   const detachClient = attached.attach(runner.id)
