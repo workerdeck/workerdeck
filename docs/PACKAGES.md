@@ -1394,6 +1394,12 @@ which it has already withdrawn (`leave`, best effort), so the gateway's one sent
 `teamMoveMessage` is the sentence both hosts show.
 ## `packages/react`
 
+**Attach timing** (`lib/attach-timing.ts`): `useClaudeSession` measures an attach (open, attached, reveal ms, frames
+and decoded characters from `SessionHandle.received`) only while a `subscribeAttachTiming` listener exists, so it
+costs nothing by default. `enableAttachTimingLog()` logs each one and keeps the last 100 in
+`globalThis.wdAttachTimings`; the dashboard turns it on with `?attachTiming` or localStorage
+`workerdeck:attach-timing=1`, VS Code with `workerdeck.debug.attachTiming`. Characters are pre-deflate.
+
 **Queued messages.** A `user_message` echo with `queued: true` (sent behind a running turn) draws a user item with
 `queued: true` until an `input_consumed { uuids }` names its uuid; `queuedMessages(state)` lists the held ones. Both
 events replay unchanged (no coalesce key), so an attach mid-hold rebuilds the same state. Only the provider engine

@@ -325,8 +325,14 @@ export class SessionHandle {
     if (this.#closed) {
       return
     }
-    const { truncateResults, imageRefs, slim, batch, conversation } = this.#options
-    const ws = this.#client.openSocket(this.sessionId, this.#lastSeq, { truncateResults, imageRefs, slim, batch, conversation })
+    const { truncateResults, imageRefs, slim, batch } = this.#options
+    const ws = this.#client.openSocket(this.sessionId, this.#lastSeq, {
+      truncateResults,
+      imageRefs,
+      slim,
+      batch,
+      conversation: this.#options.conversation,
+    })
     this.#ws = ws
     let opened = false
     ws.onopen = () => {

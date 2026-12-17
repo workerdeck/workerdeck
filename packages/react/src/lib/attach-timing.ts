@@ -39,15 +39,15 @@ export function attachClock(): number {
   return typeof performance === 'undefined' ? Date.now() : performance.now()
 }
 
-type TimingLog = { __wdAttachTimings?: AttachTiming[] }
+type TimingLog = { wdAttachTimings?: AttachTiming[] }
 
-// The diagnostics switch both clients expose: each attach goes to the console and to `globalThis.__wdAttachTimings`
+// The diagnostics switch both clients expose: each attach goes to the console and to `globalThis.wdAttachTimings`
 // (the last 100), where a browser driver reads them back.
 export function enableAttachTimingLog(): () => void {
   const log = globalThis as TimingLog
-  log.__wdAttachTimings ??= []
+  log.wdAttachTimings ??= []
   return subscribeAttachTiming((timing) => {
-    const held = log.__wdAttachTimings!
+    const held = log.wdAttachTimings!
     held.push(timing)
     held.splice(0, Math.max(0, held.length - 100))
     console.info(
