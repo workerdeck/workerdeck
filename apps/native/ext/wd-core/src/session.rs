@@ -494,63 +494,82 @@ fn tls_config() -> Result<rustls::ClientConfig, String> {
     let builder = rustls::ClientConfig::builder_with_provider(provider.clone())
         .with_safe_default_protocol_versions()
         .map_err(|e| e.to_string())?;
-    let verifier = rustls_platform_verifier::Verifier::new(provider).map_err(|e| e.to_string())?;
-    Ok(builder.dangerous().with_custom_certificate_verifier(Arc::new(verifier)).with_no_client_auth())
+    #[cfg(target_os = "android")]
+    let builder = builder.with_root_certificates(rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned()));
+    #[cfg(not(target_os = "android"))]
+    let builder = {
+        let verifier = rustls_platform_verifier::Verifier::new(provider).map_err(|e| e.to_string())?;
+        builder.dangerous().with_custom_certificate_verifier(Arc::new(verifier))
+    };
+    Ok(builder.with_no_client_auth())
+}
+
+struct LostOnDrop<'a> {
+    generation: u64,
+    tx: &'a UnboundedSender<Cmd>,
+}
+
+impl Drop for LostOnDrop<'_> {
+    fn drop(&mut self) {
+        let _ = self.tx.send(Cmd::Lost(self.generation));
+    }
 }
 
 async fn connect(generation: u64, url: String, auth: String, tx: UnboundedSender<Cmd>) {
-    let socket = async {
-        let mut request = url.into_client_request().map_err(|e| e.to_string())?;
-        if !auth.is_empty() {
-            let value = HeaderValue::from_str(&format!("Bearer {auth}")).map_err(|e| e.to_string())?;
-            request.headers_mut().insert("authorization", value);
-        }
-        let connector = tokio_tungstenite::Connector::Rustls(Arc::new(tls_config()?));
-        let config = WebSocketConfig::default().max_message_size(Some(64 << 20)).max_frame_size(Some(64 << 20));
-        tokio_tungstenite::connect_async_tls_with_config(request, Some(config), false, Some(connector))
-            .await
-            .map(|(socket, _)| socket)
-            .map_err(|e| e.to_string())
+    let _lost = LostOnDrop { generation, tx: &tx };
+    if let Err(error) = run_socket(generation, url, auth, &tx).await {
+        log::info!("session socket: {error}");
     }
-    .await;
-    let socket = match socket {
-        Ok(socket) => socket,
-        Err(error) => {
-            log::info!("session socket: {error}");
-            let _ = tx.send(Cmd::Lost(generation));
-            return;
-        }
-    };
+}
+
+async fn run_socket(generation: u64, url: String, auth: String, tx: &UnboundedSender<Cmd>) -> Result<(), String> {
+    let mut request = url.into_client_request().map_err(|e| e.to_string())?;
+    if !auth.is_empty() {
+        let value = HeaderValue::from_str(&format!("Bearer {auth}")).map_err(|e| e.to_string())?;
+        request.headers_mut().insert("authorization", value);
+    }
+    let connector = tokio_tungstenite::Connector::Rustls(Arc::new(tls_config()?));
+    let config = WebSocketConfig::default().max_message_size(Some(64 << 20)).max_frame_size(Some(64 << 20));
+    let handshake = tokio_tungstenite::connect_async_tls_with_config(request, Some(config), false, Some(connector));
+    let (socket, _) = tokio::time::timeout(Duration::from_secs(30), handshake)
+        .await
+        .map_err(|_| "handshake timed out".to_string())?
+        .map_err(|e| e.to_string())?;
     let (mut write, mut read) = socket.split();
     let (out, mut outbox) = unbounded_channel::<(u64, String)>();
     if tx.send(Cmd::Opened(generation, out)).is_err() {
-        return;
+        return Ok(());
     }
-    let done = tx.clone();
-    runtime().spawn(async move {
+    let send = async {
         while let Some((id, text)) = outbox.recv().await {
             let ok = write.send(Message::text(text)).await.is_ok();
-            if done.send(Cmd::SendDone(generation, id, ok)).is_err() {
-                break;
+            if tx.send(Cmd::SendDone(generation, id, ok)).is_err() || !ok {
+                return;
             }
         }
         let _ = write.close().await;
-    });
-    while let Some(message) = read.next().await {
-        let text = match message {
-            Ok(Message::Text(text)) => text.as_str().to_owned(),
-            Ok(Message::Binary(bytes)) => match String::from_utf8(bytes.to_vec()) {
-                Ok(text) => text,
-                Err(_) => continue,
-            },
-            Ok(Message::Close(_)) | Err(_) => break,
-            Ok(_) => continue,
-        };
-        if tx.send(Cmd::Frame(generation, text)).is_err() {
-            return;
+    };
+    let receive = async {
+        while let Some(message) = read.next().await {
+            let text = match message {
+                Ok(Message::Text(text)) => text.as_str().to_owned(),
+                Ok(Message::Binary(bytes)) => match String::from_utf8(bytes.to_vec()) {
+                    Ok(text) => text,
+                    Err(_) => continue,
+                },
+                Ok(Message::Close(_)) | Err(_) => break,
+                Ok(_) => continue,
+            };
+            if tx.send(Cmd::Frame(generation, text)).is_err() {
+                break;
+            }
         }
+    };
+    tokio::select! {
+        _ = send => {}
+        _ = receive => {}
     }
-    let _ = tx.send(Cmd::Lost(generation));
+    Ok(())
 }
 
 struct Worker {
@@ -1225,6 +1244,25 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn socket_panic_reports_the_lost_generation() {
+        let (tx, mut rx) = unbounded_channel();
+        let task = runtime().spawn(async move {
+            let _lost = LostOnDrop { generation: 7, tx: &tx };
+            panic!("verifier panicked");
+        });
+        assert!(runtime().block_on(task).unwrap_err().is_panic());
+        assert!(matches!(rx.try_recv(), Ok(Cmd::Lost(7))));
+    }
+
+    #[test]
+    fn invalid_handshake_reports_loss_once() {
+        let (tx, mut rx) = unbounded_channel();
+        runtime().block_on(connect(9, "invalid url".into(), String::new(), tx));
+        assert!(matches!(rx.try_recv(), Ok(Cmd::Lost(9))));
+        assert!(rx.try_recv().is_err());
+    }
 
     #[test]
     fn a_late_view_from_a_closed_session_is_dropped_and_an_open_one_replaced() {

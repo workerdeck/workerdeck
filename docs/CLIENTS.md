@@ -984,6 +984,9 @@ Rules:
   own tokio runtime (spawn through its handle, never ambient `tokio::spawn` or nsh's command thread), the WebSocket
   over tokio-tungstenite on that runtime, the core's `Effect::Request` through nsh `fetch` on the engine thread. TSX
   holds a numeric handle and reads `Session.views()`; the transcript component takes the handle as its `session` prop.
+- Android session WebSockets trust the bundled `webpki-roots` set. The platform verifier requires Android JNI setup
+  that the app does not ship. Apple keeps the platform verifier. Test Android attaches over `wss://` because a plain
+  `ws://` emulator gateway skips certificate verification.
 - `wd.transcript` (iOS) is the old app's renderer as plain UIKit. Rust pushes byte snapshots into a Swift sink from the
   worker thread; the sink decodes there and applies on main in call order. A layout always goes with the lines after it,
   and every metrics change gets a fresh pair: the view draws only with both. The view calls back into Rust

@@ -3255,6 +3255,7 @@ dependencies = [
  "tokio-tungstenite",
  "wd-native",
  "wd-native-ffi",
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]
