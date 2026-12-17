@@ -7,6 +7,15 @@ gateway and protocol it talks to.
 
 ## [Unreleased]
 
+## [5.4.0] - 2026-12-17
+
+### Added
+
+- Reopening an agent shows its transcript at once: the last 16 transcripts are kept in the extension's storage, so
+  a closed tab or a window reload paints from that copy and fetches only what happened since (measured on a remote
+  gateway: 0.2 s and a few KiB instead of 0.6 to 1.7 s and up to 1 MB). The web dashboard does the same in the
+  browser.
+
 ## [5.3.0] - 2026-12-17
 
 ### Added
