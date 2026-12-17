@@ -7,6 +7,19 @@ gateway and protocol it talks to.
 
 ## [Unreleased]
 
+## [5.3.0] - 2026-12-17
+
+### Added
+
+- Agent panels open faster on a remote gateway: the gateway compresses its API responses and the dashboard's files
+  (the 4 MB editor bundle goes out at 0.86 MB), sends a session's history in a few large frames instead of one per
+  event, and leaves out per-message usage and thinking signatures that no panel draws.
+- `workerdeck.debug.attachTiming` logs how long each agent panel takes from attach to showing its transcript.
+
+### Changed
+
+- Oversized tool results replay as a 2,500-character head (was 8,000); the full result is still one click away.
+
 ## [5.2.1] - 2026-12-15
 
 ### Fixed
