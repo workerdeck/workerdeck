@@ -246,12 +246,8 @@ impl SessionConnection {
         }
         let Some(frame) = decode_frame(text.as_bytes()) else { return };
         match frame {
-            Frame::Event(event) => {
-                if event.seq > self.last_seq {
-                    self.last_seq = event.seq;
-                    self.signals.push(Signal::Event(event));
-                }
-            }
+            Frame::Event(event) => self.accept(event),
+            Frame::Events(events) => events.into_iter().for_each(|event| self.accept(event)),
             Frame::Attached(mut attached) => {
                 self.attached = true;
                 if !self.history
@@ -297,6 +293,13 @@ impl SessionConnection {
                 }
             }
             Frame::Unknown => {}
+        }
+    }
+
+    fn accept(&mut self, event: Event) {
+        if event.seq > self.last_seq {
+            self.last_seq = event.seq;
+            self.signals.push(Signal::Event(event));
         }
     }
 

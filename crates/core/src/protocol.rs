@@ -11,6 +11,8 @@ pub const SHELL_INPUT_MAX: usize = 4096;
 
 pub enum Frame {
     Event(Event),
+    // A `batch=1` socket's attach replay, in order; an event this reader cannot follow is left out, as a lone frame is.
+    Events(Vec<Event>),
     ShellOutput { shell_id: String, data: String },
     Attached(Box<AttachedFrame>),
     ProtocolError(String),
@@ -454,6 +456,8 @@ struct RawFrame<'a> {
     ty: LStr,
     #[serde(borrow, default)]
     event: Option<&'a RawValue>,
+    #[serde(borrow, default)]
+    events: Option<Vec<&'a RawValue>>,
     #[serde(rename = "shellId", default)]
     shell_id: LStr,
     #[serde(default)]
@@ -619,6 +623,7 @@ pub fn decode_frame(line: &[u8]) -> Option<Frame> {
             let event = decode_event(raw.event?.get())?;
             Some(Frame::Event(event))
         }
+        "events" => Some(Frame::Events(raw.events?.into_iter().filter_map(|event| decode_event(event.get())).collect())),
         "shell_output" => match (raw.shell_id.0, raw.data.0) {
             (Some(shell_id), Some(data)) => Some(Frame::ShellOutput { shell_id, data }),
             _ => Some(Frame::Unknown),

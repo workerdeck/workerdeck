@@ -523,6 +523,19 @@ fn ever_connected_flips_on_the_first_open_only() {
 }
 
 #[test]
+fn an_events_frame_delivers_its_replay_in_order_deduped_by_seq() {
+    let mut wire = Wire::connected(0, false);
+    wire.push(&event_frame(1));
+    wire.push(
+        r#"{"type":"events","events":[{"type":"status_changed","status":"idle","seq":1,"ts":1},
+        {"type":"status_changed","status":"idle","seq":2,"ts":1},{"seq":3},
+        {"type":"session_renamed_someday","to":"b","seq":4,"ts":1}]}"#,
+    );
+    wire.push(&event_frame(5));
+    assert_eq!(wire.event_seqs(), [1, 2, 4, 5]);
+}
+
+#[test]
 fn an_unknown_event_type_decodes_as_unknown_and_keeps_its_seq() {
     let json = br#"{"type":"event","event":{"type":"session_renamed_someday","to":"b","seq":7,"ts":1}}"#;
     let Some(Frame::Event(event)) = decode_frame(json) else { panic!("expected an event") };

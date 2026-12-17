@@ -69,7 +69,7 @@ pub fn socket_url(base_url: &str, session_id: &str, after_seq: i64, conversation
     let base = api_base(base_url);
     let base = base.strip_prefix("http").map_or(base.clone(), |rest| format!("ws{rest}"));
     let past = conversation.map_or_else(String::new, |n| format!("&conversation={n}"));
-    format!("{base}/sessions/{}/ws?afterSeq={after_seq}&truncateResults=1&imageRefs=1&slim=1{past}", encode_component(session_id))
+    format!("{base}/sessions/{}/ws?afterSeq={after_seq}&truncateResults=1&imageRefs=1&slim=1&batch=1{past}", encode_component(session_id))
 }
 
 // One picture of a tool result, under the API base: the web's `toolResultImage`. A stale seq 404s, never another call's.
@@ -271,10 +271,10 @@ mod tests {
     fn the_socket_url_swaps_the_scheme_and_encodes_the_id() {
         assert_eq!(
             socket_url("https://deck.example", "a b", 7, None),
-            "wss://deck.example/v1/sessions/a%20b/ws?afterSeq=7&truncateResults=1&imageRefs=1&slim=1"
+            "wss://deck.example/v1/sessions/a%20b/ws?afterSeq=7&truncateResults=1&imageRefs=1&slim=1&batch=1"
         );
         assert!(socket_url("10.0.2.2:8790", "s", -1, None).starts_with("ws://10.0.2.2:8790/v1/"));
-        assert!(socket_url("https://deck.example", "s", 0, Some(2)).ends_with("&slim=1&conversation=2"));
+        assert!(socket_url("https://deck.example", "s", 0, Some(2)).ends_with("&slim=1&batch=1&conversation=2"));
     }
 
     #[test]

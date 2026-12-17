@@ -3411,8 +3411,8 @@ Six filters sit on the replay/live path, and compose. Keep them distinct:
   often timing out, against 0.5 to 0.75 s direct). Correct only because `subscribe()` delivers the replay
   synchronously: `attachClient` buffers while `live` is false and flushes before setting it, so no live event can
   overtake the history. A runner that ever replays asynchronously falls back to single frames, never reorders.
-  Anything that reads raw socket frames must unpack both shapes (VS Code's permission toast tap does); the Rust
-  client does not ask yet. Opt-in, so no `PROTOCOL_VERSION` bump.
+  Anything that reads raw socket frames must unpack both shapes (VS Code's permission toast tap does; the Rust
+  client decodes `Frame::Events` and asks for `batch=1` since 2026-12-17). Opt-in, so no `PROTOCOL_VERSION` bump.
 
 - **The client end of an image ref is a bounded, promise-keyed cache, and eviction must revoke.**
   `useToolResultImages` caches the pending promise per address, not the resolved URL, since a

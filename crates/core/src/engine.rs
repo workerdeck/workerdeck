@@ -38,6 +38,10 @@ impl Engine {
                 apply_event(&mut self.state, event);
                 true
             }
+            Some(Frame::Events(events)) => {
+                events.into_iter().for_each(|event| apply_event(&mut self.state, event));
+                true
+            }
             Some(Frame::ShellOutput { data, .. }) => {
                 self.vt.feed(&data);
                 true
