@@ -1063,6 +1063,13 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
   Dropping either half loses one engine's write-through: with only the dormant half, a renamed
   provider session lists correctly until the next restart, then comes back under its old title.
 
+- **The dormant-wake history cache is keyed by the transcript file, never extended.** The key is the transcript's
+  path, size and mtime, the project dir and the SDK version (a newer SDK may chain messages differently); any
+  mismatch is a full SDK read and a rewrite. Never append a tail to a cached entry: the SDK resolves the chain by
+  `parentUuid` (branches, compaction), so a tail parse is not a full read. Entries hold the SDK's messages complete,
+  base64 images included, because the woken log serves the full-result route. An empty read is never cached, and a
+  corrupt file is a silent miss, never a failed wake.
+
 - **A session outlives its runner two ways, and they are not interchangeable.** A provider
   session's live record keeps its state as a `RunnerSnapshot`; `Runner.snapshot()` is optional
   because only `AiSdkRunner` implements it (claude and codex run behind a binary that owns its own

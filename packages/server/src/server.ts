@@ -30,6 +30,7 @@ import { OWNERS_REMOVED, RELAY_REMOVED } from './lib/removed-fields.ts'
 import { detectDefaultProfiles } from './lib/profile-env.ts'
 import type { DiagnosticSink, WorkerServer, WorkerServerOptions } from './options.ts'
 import { changeFace } from './routes/agents.ts'
+import { createClaudeHistoryCache } from './services/claude-history-cache.ts'
 import { createHistoryReader } from './services/history-reader.ts'
 import { LifecycleLocks, CUT_IN_PROGRESS } from './services/lifecycle-locks.ts'
 import { reconcileIdentity } from './routes/named-sessions.ts'
@@ -359,6 +360,9 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
       : undefined,
     shells: shellDirectory ? shellDirectoryHandle(() => ownShells) : undefined,
     goals: goalDirectoryHandle(() => ownGoals),
+    historyCache: options.sessions?.historyCacheDir
+      ? createClaudeHistoryCache({ dir: options.sessions.historyCacheDir, onError: (error, op) => diagnose(error, `history-cache-${op}`) })
+      : undefined,
     shellAgentWrite: options.shell?.agentWrite,
     pricing: pricing.pricing,
     registry,

@@ -183,6 +183,8 @@ export type { EngineAdapter, EngineAvailability, EngineRunnerRequest, ModelCatal
 export { claudeAdapter } from './engines/claude/adapter.ts'
 export { CLAUDE_CATALOG } from './engines/claude/catalog.ts'
 export { claudeHistoryEvent, claudeHistoryEvents, claudeSessionMessages, resolveClaudeSdkEntry } from './engines/claude/history.ts'
+export { findClaudeTranscript, tailGoalStatuses } from './engines/claude/goals.ts'
+export type { GoalStatus, GoalStatusFn } from './engines/claude/goals.ts'
 export { codexAdapter, resolveBundledCodexExecutable, resolveBundledRipgrep } from './engines/codex/adapter.ts'
 export type { CodexAdapterConfig } from './engines/codex/adapter.ts'
 export { CODEX_CATALOG } from './engines/codex/catalog.ts'

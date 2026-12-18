@@ -128,6 +128,8 @@ export type WorkerServerOptions = {
   effortDefaults?: Record<string, string>
   sessions?: {
     store?: SessionRecordStore
+    // Where a dormant Claude session's parsed history is kept between wakes, keyed by its transcript's size and mtime.
+    historyCacheDir?: string
   }
   parking?: {
     persistLive?: boolean

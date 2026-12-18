@@ -137,11 +137,11 @@ const MARK = Buffer.from('"goal_status"')
 // Read-only, and only from the end: the statuses since the latest set (inclusive), oldest first. The project
 // directory is the CLI's own slug of the cwd, so it is found by listing, never re-derived.
 export async function readGoalStatuses(sdkSessionId: string, options: { configDir: string }): Promise<GoalStatus[] | undefined> {
-  const path = await findTranscript(sdkSessionId, options.configDir)
+  const path = await findClaudeTranscript(sdkSessionId, options.configDir)
   return path === undefined ? undefined : await tailGoalStatuses(path)
 }
 
-async function findTranscript(sdkSessionId: string, configDir: string): Promise<string | undefined> {
+export async function findClaudeTranscript(sdkSessionId: string, configDir: string): Promise<string | undefined> {
   const root = join(configDir, 'projects')
   let dirs: string[]
   try {

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
-import type { Runner, SessionRunnerConfig } from '@workerdeck/core'
+import { claudeAdapter, type Runner, type SessionRunnerConfig } from '@workerdeck/core'
 import { ENGINE_CAPABILITIES } from '@workerdeck/protocol'
 import type { ContextUsage, PermissionMode, ProfileInfo, SessionEvent, SessionEventBody, SessionInfo } from '@workerdeck/protocol'
 import { createWorkerServer, type WorkerServer } from '../src/index.ts'
@@ -200,13 +200,23 @@ afterEach(async () => {
   }
 })
 
-async function startGateway(store: RuntimeStore): Promise<Gateway> {
+async function startGateway(store: RuntimeStore, historyCacheDir?: string): Promise<Gateway> {
   const built: ResumableRunner[] = []
   const server = createWorkerServer({
     allowUnauthenticated: true,
     allowedCwdRoots: ['/tmp'],
-    profiles: [profile('resumable'), profile('plain'), profile('slow')],
-    sessions: { store: store.records },
+    profiles: [profile('resumable'), profile('plain'), profile('slow'), { name: 'claude', configDir: tmpdir() }],
+    sessions: { store: store.records, ...(historyCacheDir ? { historyCacheDir } : {}) },
+    engines: {
+      claude: {
+        ...claudeAdapter,
+        createRunner: ({ config, id }) => {
+          const runner = new ResumableRunner(id ?? `session-${built.length + 1}`, config)
+          built.push(runner)
+          return runner
+        },
+      },
+    },
     createEngineRunner: ({ config, profile: p, id }) => {
       const runnerId = id ?? `session-${built.length + 1}`
       const runner =
@@ -424,6 +434,33 @@ describe('sessions that survive a restart', () => {
     const rebuilt = second.built[0]!
     expect(rebuilt.id).toBe(session.id)
     expect(rebuilt.config.resume).toBe('engine-session-1')
+  })
+
+  it('reads a woken Claude session through the history cache when the gateway has one, and only on resume', async () => {
+    const dir = await stateDir()
+    const first = await startGateway(fileRuntimeStore(dir), join(dir, 'history-cache'))
+    const provider = await create(first.base)
+    const session = await create(first.base, 'claude')
+    expect(first.built[1]!.config.historyFn).toBeUndefined()
+    await eventually(async () => {
+      expect(await fileRuntimeStore(dir).get(session.id)).not.toBeNull()
+      expect(await fileRuntimeStore(dir).get(provider.id)).not.toBeNull()
+    })
+    await first.server.close()
+    servers.splice(servers.indexOf(first.server), 1)
+
+    const second = await startGateway(fileRuntimeStore(dir), join(dir, 'history-cache'))
+    await attachOnce(second, provider.id)
+    await attachOnce(second, session.id)
+    expect(second.built[0]!.config.historyFn).toBeUndefined()
+    expect(second.built[1]!.config.historyFn).toBeTypeOf('function')
+    expect(second.built[1]!.config.goalStatusFn).toBeTypeOf('function')
+    await second.server.close()
+    servers.splice(servers.indexOf(second.server), 1)
+
+    const third = await startGateway(fileRuntimeStore(dir))
+    await attachOnce(third, session.id)
+    expect(third.built[0]!.config.historyFn).toBeUndefined()
   })
 
   it('hands the last context reading back to the woken runner, so the meter shows before the first turn', async () => {

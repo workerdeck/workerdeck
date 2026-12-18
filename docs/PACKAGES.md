@@ -899,6 +899,13 @@ in `session-factory.ts`'s `buildRunner`, fresh on every build like `pricing`, so
 never pins a stale map (`effortDefaults` is a transient host-only key). The WS `set_effort` command
 calls `runner.setEffort`, a `protocol_error` where the engine has none. `isEffortMap` validates both.
 
+**Claude history cache** lives in `services/claude-history-cache.ts`: with `sessions.historyCacheDir` set (the CLI
+sets `<stateDir>/history-cache`), `buildRunner` gives every resumed Claude runner a caching `historyFn` and
+`goalStatusFn`, so a dormant wake parses a small JSON file instead of the SDK re-reading a 20 to 45 MB transcript.
+One `<sdkSessionId>.messages.json` and one `.goals.json` per conversation (0600, temp + rename), written in the
+background after a miss; 64 MiB per entry, 512 MiB in all, least recently used evicted first. Rules in
+`docs/GOTCHAS.md` §Parking.
+
 **Engine sleep** lives in `services/engine-sleep.ts` (`EngineSleepTimers`, the idle timer behind
 `engineSleepAfterMs`) and `routes/sleep.ts` (`sleepRunner`, shared by `POST /sessions/:id/sleep`
 and the WS `sleep` command: 501 without `runner.sleep`, 409 with the runner's own reason). The timer

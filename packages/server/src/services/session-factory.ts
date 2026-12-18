@@ -1,4 +1,5 @@
 import type { PendingIdentity } from './session-records.ts'
+import type { ClaudeHistoryCache } from './claude-history-cache.ts'
 import {
   supportsPermissionMode,
   type CreateSessionRequest,
@@ -51,6 +52,7 @@ export type SessionFactoryDeps = {
   peers?: PeerDirectory
   contextReset?: { directory: ContextResetDirectory; defaultEnabled: boolean }
   goals?: GoalDirectory
+  historyCache?: ClaudeHistoryCache
   shells?: ShellDirectory
   shellAgentWrite?: ShellAgentWriteOption
   pricing?: PricingTable
@@ -319,6 +321,11 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
       if (withAccount !== env) {
         config.env = withAccount
       }
+    }
+    if (deps.historyCache && config.resume && engineOf(profile) === 'claude') {
+      const configDir = cliConfigDir(config.env ?? process.env)
+      config.historyFn ??= deps.historyCache.history(configDir)
+      config.goalStatusFn ??= deps.historyCache.goalStatuses
     }
     const efforts = { ...deps.effortDefaults, ...profile?.defaults?.efforts }
     if (Object.keys(efforts).length > 0) {
