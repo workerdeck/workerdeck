@@ -333,6 +333,7 @@ it did not. Protocol is `PROTOCOL_VERSION` at the release (the relay wire is 2 f
 
 | Version | Published | Protocol | Highlights | Notes |
 | --- | --- | --- | --- | --- |
+| 5.5.0 | 2026-12-18 | 1 | Dormant-wake history cache (`<stateDir>/history-cache`, keyed by transcript size, mtime and SDK version): a Claude wake 0.3-1.2 s -> 20-120 ms; a profile with its own config dir backfills in a child | additive: server option `sessions.historyCacheDir`, `claudeHistoryFor`; core exports `findClaudeTranscript`, `tailGoalStatuses` |
 | 5.4.0 | 2026-12-17 | 1 | Persistent transcript cache: dashboard (IndexedDB) and VS Code (extension storage) reopen a session from a stored copy and replay only the gap; attach timing reports `seededFrom`/`storeWaitMs` | additive: `setTranscriptStore`, `createIndexedDbTranscriptStore` in react |
 | 5.3.0 | 2026-12-17 | 1 | Remote speed: HTTP compression (JSON + dashboard assets), opt-in `slim` and `batch` session sockets, 2,500-char result heads, attach timing; Android TLS verifies against webpki-roots | client `buildWsUrl`/`openSocket` take one `SessionSocketOptions` object (was positional; minor by choice) |
 | 5.2.1 | 2026-12-15 | 1 | Fresh sparkle ends at the first input after a reset's kickoff | patch; native store identity `ai.silkweave.workerdeck` rides along (no npm surface) |

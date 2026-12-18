@@ -7,6 +7,18 @@ gateway and protocol it talks to.
 
 ## [Unreleased]
 
+## [5.5.0] - 2026-12-18
+
+### Changed
+
+- Opening an agent that was asleep is faster: the gateway keeps a parsed copy of each Claude conversation's history,
+  so a wake no longer re-reads the whole transcript (measured on a remote gateway: 20 to 120 ms instead of 0.3 to
+  1.2 s).
+
+### Fixed
+
+- An agent on a Claude profile with its own config folder no longer wakes with an empty transcript.
+
 ## [5.4.0] - 2026-12-17
 
 ### Added
