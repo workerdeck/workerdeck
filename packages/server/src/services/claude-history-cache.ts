@@ -23,7 +23,7 @@ export type ClaudeHistoryCacheOptions = {
 }
 
 export type ClaudeHistoryCache = {
-  history(configDir: string): HistoryFn
+  history(configDir: string, read?: HistoryFn): HistoryFn
   goalStatuses: GoalStatusFn
   settled(): Promise<void>
 }
@@ -118,11 +118,11 @@ export function createClaudeHistoryCache(options: ClaudeHistoryCacheOptions): Cl
   }
 
   return {
-    history(configDir) {
+    history(configDir, readFor = read) {
       return async (sdkSessionId, readOptions) => {
         const key = SAFE_ID.test(sdkSessionId) ? await transcriptKey(sdkSessionId, configDir) : undefined
         if (!key) {
-          return read(sdkSessionId, readOptions)
+          return readFor(sdkSessionId, readOptions)
         }
         const dir = readOptions.dir ?? null
         const file = join(options.dir, `${sdkSessionId}.messages.json`)
@@ -130,7 +130,7 @@ export function createClaudeHistoryCache(options: ClaudeHistoryCacheOptions): Cl
         if (hit && Array.isArray(hit.messages)) {
           return hit.messages
         }
-        const messages = await read(sdkSessionId, readOptions)
+        const messages = await readFor(sdkSessionId, readOptions)
         if (Array.isArray(messages) && messages.length > 0) {
           background(() => store(file, { v: FORMAT, sdk, dir, ...key, messages } satisfies MessagesEntry))
         }

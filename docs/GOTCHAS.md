@@ -1063,6 +1063,12 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
   Dropping either half loses one engine's write-through: with only the dormant half, a renamed
   provider session lists correctly until the next restart, then comes back under its old title.
 
+- **A woken Claude session on a profile with its own config dir reads its history in a child.** The SDK's
+  `getSessionMessages` looks only under the gateway process's `CLAUDE_CONFIG_DIR`, never the runner's `env`, so an
+  in-process backfill of such a profile comes back empty. `claudeHistoryFor` (`services/history-reader.ts`) gives
+  `buildRunner` a child read with the profile's dir, the same one the REST history route uses; a profile on the
+  gateway's own dir (or one whose `projects` is symlinked into it) stays in process.
+
 - **The dormant-wake history cache is keyed by the transcript file, never extended.** The key is the transcript's
   path, size and mtime, the project dir and the SDK version (a newer SDK may chain messages differently); any
   mismatch is a full SDK read and a rewrite. Never append a tail to a cached entry: the SDK resolves the chain by

@@ -460,7 +460,7 @@ describe('sessions that survive a restart', () => {
 
     const third = await startGateway(fileRuntimeStore(dir))
     await attachOnce(third, session.id)
-    expect(third.built[0]!.config.historyFn).toBeUndefined()
+    expect(third.built[0]!.config.goalStatusFn).toBeUndefined()
   })
 
   it('hands the last context reading back to the woken runner, so the meter shows before the first turn', async () => {

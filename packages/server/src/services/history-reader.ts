@@ -154,29 +154,12 @@ export function createHistoryReader(options: HistoryReaderOptions = {}): History
     const messages =
       canonicalDir(configDir) === canonicalDir(cliConfigDir(gatewayEnv))
         ? await abortable((options.claudeHistory ?? claudeSessionMessages)(sessionId, { dir: target.cwd }), signal)
-        : await readClaudeInChild(sessionId, target.cwd, { ...env, CLAUDE_CONFIG_DIR: configDir }, signal)
+        : await claudeMessagesInChild(sessionId, target.cwd, { ...env, CLAUDE_CONFIG_DIR: configDir }, signal, options)
     if (!Array.isArray(messages) || messages.length === 0) {
       return MISSING
     }
     const events = claudeHistoryEvents(messages)
     return events.length === 0 ? MISSING : { kind: 'ok', events }
-  }
-
-  async function readClaudeInChild(
-    sessionId: string,
-    dir: string,
-    env: Record<string, string | undefined>,
-    signal: AbortSignal,
-  ): Promise<Awaited<ReturnType<HistoryFn>>> {
-    const entry = (options.claudeSdkEntry ?? resolveClaudeSdkEntry)()
-    if (!entry) {
-      throw new Error('the Claude Agent SDK could not be resolved for a history read')
-    }
-    const childEnv = definedEnv(withoutGatewaySecrets(env))
-    const args = ['--input-type=module', '-e', CLAUDE_CHILD_SCRIPT, pathToFileURL(entry).href, sessionId, dir]
-    const child = (options.spawnChild ?? defaultSpawn)(args, childEnv)
-    const stdout = await collectChild(child, signal)
-    return JSON.parse(stdout) as Awaited<ReturnType<HistoryFn>>
   }
 
   async function readCodex(
@@ -243,6 +226,46 @@ export function createHistoryReader(options: HistoryReaderOptions = {}): History
       return run(job, signal)
     },
   }
+}
+
+// The SDK reads transcripts from the gateway's own CLAUDE_CONFIG_DIR, so a profile with another config dir is read in
+// a child that has the profile's.
+export function claudeHistoryFor(
+  configDir: string,
+  env: Record<string, string | undefined>,
+  gatewayEnv: Record<string, string | undefined> = process.env,
+  options: Pick<HistoryReaderOptions, 'spawnChild' | 'claudeSdkEntry' | 'timeoutMs'> = {},
+): HistoryFn | undefined {
+  if (canonicalDir(configDir) === canonicalDir(cliConfigDir(gatewayEnv))) {
+    return undefined
+  }
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  return (sessionId, readOptions) =>
+    claudeMessagesInChild(
+      sessionId,
+      readOptions.dir ?? process.cwd(),
+      { ...env, CLAUDE_CONFIG_DIR: configDir },
+      AbortSignal.timeout(timeoutMs),
+      options,
+    )
+}
+
+async function claudeMessagesInChild(
+  sessionId: string,
+  dir: string,
+  env: Record<string, string | undefined>,
+  signal: AbortSignal,
+  options: Pick<HistoryReaderOptions, 'spawnChild' | 'claudeSdkEntry'>,
+): Promise<Awaited<ReturnType<HistoryFn>>> {
+  const entry = (options.claudeSdkEntry ?? resolveClaudeSdkEntry)()
+  if (!entry) {
+    throw new Error('the Claude Agent SDK could not be resolved for a history read')
+  }
+  const childEnv = definedEnv(withoutGatewaySecrets(env))
+  const args = ['--input-type=module', '-e', CLAUDE_CHILD_SCRIPT, pathToFileURL(entry).href, sessionId, dir]
+  const child = (options.spawnChild ?? defaultSpawn)(args, childEnv)
+  const stdout = await collectChild(child, signal)
+  return JSON.parse(stdout) as Awaited<ReturnType<HistoryFn>>
 }
 
 function defaultSpawn(args: string[], env: Record<string, string>): ReaderChild {

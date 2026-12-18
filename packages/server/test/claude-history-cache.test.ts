@@ -115,6 +115,16 @@ describe('claude history cache', () => {
     expect(t.read).toHaveBeenCalledTimes(2)
   })
 
+  it("misses through the reader it is handed, a profile's child read, and caches what that returns", async () => {
+    const t = setup()
+    const own = vi.fn<HistoryFn>(async () => [message('p', 'from the profile')])
+    expect((await t.cache.history(t.configDir, own)(ID, { dir: '/work/app' }))[0]?.uuid).toBe('p')
+    await t.cache.settled()
+    expect((await t.rebuild().history(t.configDir, own)(ID, { dir: '/work/app' }))[0]?.uuid).toBe('p')
+    expect(own).toHaveBeenCalledTimes(1)
+    expect(t.read).not.toHaveBeenCalled()
+  })
+
   it('caches goal statuses under the same transcript key', async () => {
     const t = setup()
     const first = await t.cache.goalStatuses(ID, { configDir: t.configDir })
