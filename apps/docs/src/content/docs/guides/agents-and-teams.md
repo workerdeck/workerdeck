@@ -145,8 +145,8 @@ In the dashboard or VS Code, open the agent to see its card. Choose an option, t
 or add a note. A card can group up to four questions. Use **Next** or the tabs to review them,
 answer or **Skip** each one, then submit the whole card. The arrows switch between open cards.
 
-**Minimize** or press **Esc** to come back later. Click the question count (for example, **? 2**)
-in the status bar to reopen the cards. The number counts cards, so four questions together count
+**Minimize** or press **Esc** to come back later. Click the amber pill above the message box (for
+example, **? 2 questions**) to reopen the cards; in VS Code the window status bar shows the same count. The number counts cards, so four questions together count
 as one. An approval takes priority and temporarily hides the parked card.
 
 Your answer wakes a dormant agent and arrives as a message with the original question.
