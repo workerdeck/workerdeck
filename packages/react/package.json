@@ -31,17 +31,17 @@
     "react": "^18.0.0 || ^19.0.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
-    "@types/react": "^19.3.3",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "@types/ws": "^8.18.2",
     "@workerdeck/core": "workspace:*",
     "@workerdeck/server": "workspace:*",
     "fake-indexeddb": "^6.2.9",
     "react": "^19.3.1",
-    "rimraf": "^6.1.4",
-    "tsdown": "^0.23.9",
+    "rimraf": "^6.1.5",
+    "tsdown": "^0.23.11",
     "vitest": "^5.1.2",
-    "ws": "^8.23.1"
+    "ws": "^8.23.4"
   },
   "author": "Tobias Strebitzer",
   "repository": {

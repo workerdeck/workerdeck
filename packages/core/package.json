@@ -41,9 +41,9 @@
   "devDependencies": {
     "@jitl/quickjs-ng-wasmfile-release-asyncify": "^0.31.0",
     "@openai/codex": "~0.177.3",
-    "@types/node": "^26.6.11",
-    "rimraf": "^6.1.4",
-    "tsdown": "^0.23.9",
+    "@types/node": "^26.6.12",
+    "rimraf": "^6.1.5",
+    "tsdown": "^0.23.11",
     "vitest": "^5.1.2",
     "zod": "^4.6.7"
   },
