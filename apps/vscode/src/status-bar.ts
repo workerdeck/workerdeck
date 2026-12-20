@@ -31,6 +31,7 @@ export type StatusBadge =
   | 'modelUsage'
   | 'model'
   | 'effort'
+  | 'questions'
   | 'mode'
   | 'thinking'
 
@@ -225,6 +226,7 @@ export class SessionStatusBar implements vscode.Disposable {
   readonly #usage: readonly vscode.StatusBarItem[]
   readonly #model: vscode.StatusBarItem
   readonly #effort: vscode.StatusBarItem
+  readonly #questions: vscode.StatusBarItem
   readonly #mode: vscode.StatusBarItem
   #subject: StatusBarSubject | undefined
   #vitals: SessionVitals | undefined
@@ -238,6 +240,8 @@ export class SessionStatusBar implements vscode.Disposable {
     this.#model = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 45)
     this.#effort = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 44)
     this.#mode = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 43)
+    this.#questions = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 42.5)
+    this.#questions.command = 'workerdeck.openQuestions'
     this.#status.command = 'workerdeck.sessionInfo.focus'
     this.#context.command = 'workerdeck.context.focus'
     for (const item of this.#usage) {
@@ -249,7 +253,7 @@ export class SessionStatusBar implements vscode.Disposable {
   }
 
   get #items(): vscode.StatusBarItem[] {
-    return [this.#status, this.#context, ...this.#usage, this.#model, this.#effort, this.#mode]
+    return [this.#status, this.#context, ...this.#usage, this.#model, this.#effort, this.#mode, this.#questions]
   }
 
   update(subject: StatusBarSubject | undefined, vitals: SessionVitals | undefined): void {
@@ -350,6 +354,14 @@ export class SessionStatusBar implements vscode.Disposable {
       this.#effort.show()
     } else {
       this.#effort.hide()
+    }
+
+    if (badgeEnabled('questions') && vitals?.openQuestions) {
+      this.#questions.text = `? ${vitals.openQuestions}`
+      this.#questions.tooltip = 'WorkerDeck: open parked questions'
+      this.#questions.show()
+    } else {
+      this.#questions.hide()
     }
 
     const mode = vitals?.permissionMode

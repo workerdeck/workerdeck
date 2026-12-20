@@ -1,4 +1,5 @@
 import type { TranscriptItem } from '@workerdeck/react'
+import { parkedTitle } from '../../lib/parked-questions.ts'
 import { foldsTogether, isPeerSend } from './tool-run.ts'
 
 export type ToolCallItem = Extract<TranscriptItem, { kind: 'tool_call' }>
@@ -42,7 +43,7 @@ export function taskChildItems(block: TaskBlock): TranscriptItem[] {
 
 function pushLeaf(out: LeafBlock[], item: TranscriptItem, index: number, alone?: (item: ToolCallItem) => boolean): void {
   const previous = out.at(-1)
-  if (isRunCall(item) && !isPeerSend(item) && !alone?.(item)) {
+  if (isRunCall(item) && !isPeerSend(item) && !parkedTitle(item) && !alone?.(item)) {
     if (previous && 'run' in previous && foldsTogether(previous.run[0]!, item)) {
       previous.run.push(item)
       previous.indices.push(index)

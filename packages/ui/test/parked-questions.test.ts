@@ -1,0 +1,73 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import type { ParkedQuestion } from '@workerdeck/protocol'
+import { initialTranscriptState } from '@workerdeck/react'
+import { ParkedQuestions } from '../src/components/agent/ParkedQuestions.tsx'
+import { StatusBar } from '../src/components/agent/StatusBar.tsx'
+import { terminalBlocks, type ToolCallItem } from '../src/components/terminal/blocks.ts'
+import { chooseOption, packAnswer, parkedTitle } from '../src/lib/parked-questions.ts'
+
+const pack: ParkedQuestion = {
+  id: 'q3',
+  state: 'open',
+  askedBy: { sessionId: 'a', name: 'Builder' },
+  askedAt: 1,
+  updatedBy: { sessionId: 'b', name: 'Scout' },
+  updatedAt: 5,
+  items: [
+    { header: 'Cache', question: 'Which database?', options: [{ label: 'SQLite' }, { label: 'Postgres' }] },
+    { header: 'Scope', question: 'Which files?', options: [] },
+  ],
+}
+
+describe('parked questions', () => {
+  it('replaces a single choice, toggles multiple choices and preserves a note', () => {
+    const first = chooseOption({ choices: [], text: 'local' }, 'SQLite')
+    expect(chooseOption(first, 'Postgres')).toEqual({ choices: ['Postgres'], text: 'local' })
+    const both = chooseOption(first, 'Postgres', true)
+    expect(both.choices).toEqual(['SQLite', 'Postgres'])
+    expect(chooseOption(both, 'SQLite', true).choices).toEqual(['Postgres'])
+  })
+
+  it('requires a complete pack, includes the edit revision and sends no skipped data', () => {
+    const skip = { choices: ['SQLite'], text: 'old', skipped: true as const }
+    expect(packAnswer(pack, [skip])).toBeUndefined()
+    expect(packAnswer(pack, [skip, { choices: [], text: '  ' }])).toBeUndefined()
+    expect(packAnswer(pack, [skip, { choices: [], text: ' docs ' }])).toEqual({
+      updatedAt: 5,
+      items: [
+        { choices: [], skipped: true },
+        { choices: [], text: 'docs' },
+      ],
+    })
+  })
+
+  it('keeps the count accessible when the dock is hidden and shows the editor on reopen', () => {
+    const props = { open: [pack], onMinimize: () => {}, onAnswer: () => {} }
+    expect(renderToStaticMarkup(createElement(ParkedQuestions, { ...props, hidden: true }))).toBe('')
+    const card = renderToStaticMarkup(createElement(ParkedQuestions, props))
+    expect(card).toContain('edited by Scout')
+    expect(card).toContain('SQLite (recommended)')
+    expect(card).toContain('1-2 to choose · Esc to minimize')
+    expect(card).toContain('data-tone="faint">Next')
+    const state = { ...initialTranscriptState, questions: [pack] }
+    expect(renderToStaticMarkup(createElement(StatusBar, { state, onOpenQuestions: () => {} }))).toContain('Open parked questions (1)')
+    expect(renderToStaticMarkup(createElement(StatusBar, { state }))).not.toContain('Open parked questions')
+  })
+
+  it('keeps the parking receipt separate from adjacent tool calls', () => {
+    const item: ToolCallItem = {
+      id: 'ask',
+      kind: 'tool_call',
+      name: 'mcp__workerdeck__question_ask',
+      input: { items: pack.items },
+      status: 'settled',
+      parentToolUseId: null,
+      result: { text: 'Parked as q3. Keep working; the answer arrives as a message.', isError: false },
+    }
+    expect(parkedTitle(item)).toBe('Parked q3: Cache')
+    expect(parkedTitle({ ...item, input: null })).toBeUndefined()
+    expect(terminalBlocks([item, { ...item, id: 'read', name: 'Read' }])).toHaveLength(2)
+  })
+})

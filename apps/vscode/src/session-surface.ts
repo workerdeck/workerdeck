@@ -400,6 +400,14 @@ export abstract class SessionSurface<V extends WebviewSurface> extends WebviewHo
     this.post({ kind: 'wd-set-model', model })
   }
 
+  async openQuestions(): Promise<void> {
+    if (!this.vitals?.openQuestions) {
+      return
+    }
+    await this.focus()
+    this.post({ kind: 'wd-open-questions' })
+  }
+
   setEffort(effort?: string): void {
     this.post({ kind: 'wd-set-effort', effort })
   }

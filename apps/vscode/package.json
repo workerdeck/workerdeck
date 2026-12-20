@@ -255,6 +255,11 @@
         "category": "WorkerDeck"
       },
       {
+        "command": "workerdeck.openQuestions",
+        "title": "Open Parked Questions",
+        "category": "WorkerDeck"
+      },
+      {
         "command": "workerdeck.selectModel",
         "title": "Select Model",
         "category": "WorkerDeck"
@@ -1385,6 +1390,12 @@
             "default": true,
             "markdownDescription": "Show the thinking toggle in the window status bar: one click flips `#workerdeck.showThinking#` for every open transcript, without reloading them.",
             "order": 11
+          },
+          "workerdeck.statusBar.questions": {
+            "type": "boolean",
+            "default": true,
+            "description": "Show the focused session's parked question count. Click to reopen the questions.",
+            "order": 12
           }
         }
       },

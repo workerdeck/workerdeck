@@ -1,5 +1,6 @@
 import type { FilePatch, PatchHunk } from '@workerdeck/protocol'
 import type { TranscriptItem } from '@workerdeck/react'
+import { parkedTitle } from '../../lib/parked-questions.ts'
 import { compactionText, formatBytes, formatCost, formatDuration, toolInputPreview } from '../../lib/format.ts'
 import { taskChildItems, type TerminalBlock, type ToolCallItem } from './blocks.ts'
 import { IMAGE_BOX_LINES, hostImagePathOf } from './image-box.ts'
@@ -590,7 +591,8 @@ function toolRowHeight(item: ToolCallItem, m: CellMetrics, extraPx: number): Acc
   const preview = todos ? todos.summary : toolInputPreview(item.input)
   const backend = item.backend && item.backend !== 'server' ? ` · ${item.backend}` : ''
   const elapsed = toolBusy(item) && item.ts !== undefined ? ELAPSED_WIDEST : ''
-  let acc = rowH(`${item.name}(${preview})${backend}${elapsed}`, m, { gutterCells: 2, extraPx })
+  const heading = parkedTitle(item) ?? `${item.name}(${preview})`
+  let acc = rowH(`${heading}${backend}${elapsed}`, m, { gutterCells: 2, extraPx })
   for (const line of liveTailLines(item)) {
     acc = add(acc, rowH(line || ' ', m, { indentCells: 3, gutterCells: 3, extraPx }))
   }

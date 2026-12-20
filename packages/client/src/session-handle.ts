@@ -4,6 +4,7 @@ import type {
   PermissionMode,
   PresenceFrame,
   PresenceCommand,
+  QuestionAnswer,
   ReactionChange,
   ReactionsFrame,
   SetGoalRequest,
@@ -167,6 +168,10 @@ export class SessionHandle {
       },
       clientId,
     )
+  }
+
+  answerQuestion(id: string, answer: QuestionAnswer): void {
+    this.#sendFrame({ type: 'answer_question', id, answer })
   }
 
   approve(requestId: string, updatedInput?: Record<string, unknown>): void {

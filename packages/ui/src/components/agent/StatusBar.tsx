@@ -25,6 +25,7 @@ export interface StatusBarProps {
   onOpenUsage?: () => void
   tasks?: readonly SessionTask[]
   onOpenTasks?: () => void
+  onOpenQuestions?: () => void
   controls?: ReactNode
   actions?: ReactNode
   placement?: 'top' | 'bottom'
@@ -158,6 +159,7 @@ export function StatusBar({
   onOpenUsage,
   tasks,
   onOpenTasks,
+  onOpenQuestions,
   controls,
   actions,
   placement = 'top',
@@ -222,6 +224,17 @@ export function StatusBar({
       {controls ? <span className="self-center">{controls}</span> : null}
       <span className="flex-1" />
       <span className="font-mono text-label text-fg-3">{formatCost(state.costUsd ?? (state.totalCostUsd || undefined))}</span>
+      {onOpenQuestions && state.questions?.length ? (
+        <button
+          type="button"
+          onClick={onOpenQuestions}
+          title="Open parked questions"
+          aria-label={`Open parked questions (${state.questions.length})`}
+          className="sticky right-0 rounded-md bg-surface px-1 font-mono text-label font-semibold text-warning tabular-nums hover:bg-surface-hover"
+        >
+          ? {state.questions.length}
+        </button>
+      ) : null}
       {actions ? <span className="self-center">{actions}</span> : null}
     </div>
   )

@@ -56,6 +56,7 @@ import type {
   WriteHostFileResponse,
   HostEntryResponse,
   ProfileInfo,
+  QuestionAnswer,
   QueueStats,
   ResolvePermissionRequest,
   ShellInfo,
@@ -390,6 +391,10 @@ export class WorkerDeckClient {
   sessionFileUrl(sessionId: string, path: string): string {
     const encoded = path.split('/').filter(Boolean).map(encodeURIComponent).join('/')
     return `${this.#options.baseUrl}${this.#sess(sessionId, `/files/${encoded}`)}`
+  }
+
+  async answerQuestion(sessionId: string, id: string, answer: QuestionAnswer): Promise<void> {
+    await this.#call('POST', this.#sess(sessionId, `/questions/${encodeURIComponent(id)}/answer`), answer)
   }
 
   async resolvePermission(sessionId: string, requestId: string, decision: ResolvePermissionRequest): Promise<void> {

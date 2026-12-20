@@ -48,7 +48,7 @@ export interface ChoicesProps {
   onFocus: (index: number) => void
   onChoose: (index: number) => void
   active?: boolean
-  autoFocus?: boolean
+  autoFocus?: boolean | 'idle'
   label: string
 }
 
@@ -77,7 +77,8 @@ export function Choices({ options, focused, onFocus, onChoose, active = true, au
       return
     }
     const focusIsInList = refs.current.some((row) => row !== null && row === document.activeElement)
-    if (!focusIsInList && (!autoFocus || isTyping(document.activeElement))) {
+    const editing = autoFocus === 'idle' ? isEditable(document.activeElement) : isTyping(document.activeElement)
+    if (!focusIsInList && (!autoFocus || editing)) {
       return
     }
     refs.current[focused]?.focus()

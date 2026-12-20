@@ -163,7 +163,7 @@ export function activate(context: vscode.ExtensionContext): void {
       syncPresence(registry.all(), registry.focused, { focused: vscode.window.state.focused, showMine: showMyPresence() })
     }
   }
-  const lastStatus = new WeakMap<AnySurface, string | undefined>()
+  const lastStatus = new WeakMap<AnySurface, { status?: string; openQuestions?: number }>()
   const surfaceDelegate: SurfaceDelegate = {
     openPanel: async (surface, p) => {
       registry.setFocused(surface)
@@ -182,12 +182,12 @@ export function activate(context: vscode.ExtensionContext): void {
       await vscode.commands.executeCommand(`${SECTION_VIEWS[p]}.focus`)
     },
     vitals: (surface) => {
-      // Only a status change nudges the model: the rest of `vitals` moves on every stream delta.
-      const status = surface.vitals?.status
-      if (status !== lastStatus.get(surface)) {
-        lastStatus.set(surface, status)
+      const { status, openQuestions } = surface.vitals ?? {}
+      const last = lastStatus.get(surface)
+      if (status !== last?.status || openQuestions !== last?.openQuestions) {
+        lastStatus.set(surface, { status, openQuestions })
         model.nudge()
-        if (surface === registry.focused) {
+        if (status !== last?.status && surface === registry.focused) {
           files.refresh()
         }
       }

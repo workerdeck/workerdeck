@@ -352,6 +352,17 @@ describe('SessionHandle framing', () => {
     handle.detach()
   })
 
+  it('sends the reviewed question revision and the conversation together', () => {
+    const handle = makeClient().attach('s1')
+    settle()
+    latest().accept()
+    latest().deliver({ type: 'attached', protocolVersion: 1, session: { conversation: 2 }, replayingFrom: 0 })
+    const answer = { updatedAt: 7, items: [{ choices: ['SQLite'], text: 'Local only' }] }
+    handle.answerQuestion('q1', answer)
+    expect(latest().sent.map((raw) => JSON.parse(raw))).toEqual([{ type: 'answer_question', id: 'q1', answer, generation: 2 }])
+    handle.detach()
+  })
+
   it('sends goal commands stamped with the conversation the socket attached to', () => {
     const handle = makeClient().attach('s1')
     settle()
@@ -677,6 +688,15 @@ describe('stable session address', () => {
       return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(answer) } as unknown as Response)
     })
   }
+
+  it('posts a parked answer under the session conversation header', async () => {
+    const calls: { method?: string; url: string; body?: unknown; generation?: string }[] = []
+    const client = recording(calls, { ok: true })
+    client.noteConversation('s1', 2)
+    const answer = { updatedAt: 7, items: [{ choices: ['SQLite'] }] }
+    await client.answerQuestion('s1', 'q/1', answer)
+    expect(calls).toEqual([{ method: 'POST', url: 'http://host/v1/sessions/s1/questions/q%2F1/answer', body: answer, generation: '2' }])
+  })
 
   it('sets, pauses and clears a goal under the session conversation header', async () => {
     const calls: { method?: string; url: string; body?: unknown; generation?: string }[] = []

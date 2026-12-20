@@ -83,6 +83,7 @@ import { SessionPanelProviders } from './session-panel-providers.tsx'
 import { useCatchUp, type CatchUpMark } from './use-catch-up.ts'
 import { useHostImage } from './use-host-image.ts'
 import { SessionInfoDialog } from './SessionInfoDialog.tsx'
+import { ParkedQuestions } from './ParkedQuestions.tsx'
 import { StatusBar } from './StatusBar.tsx'
 import { Transcript } from './Transcript.tsx'
 import { SpeakerProvider } from '../terminal/peer-names.tsx'
@@ -158,6 +159,7 @@ export type SessionControls = {
   setEffort: (effort?: string) => void
   setPermissionMode: (mode: PermissionMode) => void
   interrupt: () => void
+  openQuestions?: () => void
   focusComposer: () => void
   insertComposerText: (text: string) => void
 }
@@ -208,6 +210,7 @@ export type SessionVitals = {
   composerCommands: ComposerCommandRow[]
   cwd: TranscriptState['cwd']
   contextUsage: TranscriptState['contextUsage']
+  openQuestions?: number
   tasks: SessionTask[]
   usesSetupToken?: boolean
   rateLimits: TranscriptState['rateLimits']
@@ -276,6 +279,7 @@ export function SessionPanel({
   const statusExternal = statusSurface === 'external'
   const controlsInStatus = controlsSurface === 'status' && !statusExternal
   const controlsExternal = controlsSurface === 'external' || controlsInStatus
+  const [sendingAnswer, setSendingAnswer] = useState<string>()
   const [protocolError, setProtocolError] = useState<string | undefined>(undefined)
   const [panel, setPanel] = useState<Panel | undefined>()
   const {
@@ -291,6 +295,7 @@ export function SessionPanel({
     handle,
     send,
     runShell,
+    answerQuestion,
     approve,
     deny,
     interrupt,
@@ -306,7 +311,13 @@ export function SessionPanel({
     killShell,
     setShellAgentWrite,
     setShellKeepAwake,
-  } = useClaudeSession(client, address, { onProtocolError: setProtocolError, cacheTranscript })
+  } = useClaudeSession(client, address, {
+    onProtocolError: (message) => {
+      setSendingAnswer(undefined)
+      setProtocolError(message)
+    },
+    cacheTranscript,
+  })
   const {
     shellId: framedShellId,
     enterShell,
@@ -377,6 +388,19 @@ export function SessionPanel({
   const liveStatus = useLiveStatus(state, leadRow?.info ?? state.session, experience ? handle : undefined)
   const presence = usePresence(handle, experience ? presenceFocused : undefined)
   const readOnly = conversationReadOnly(hostReadOnly, address)
+  const questions = !readOnly && state.session?.id === sessionId ? state.questions : undefined
+  const [minimized, setMinimized] = useState(false)
+  const blocking = !readOnly && state.capabilities.interactiveApprovals && state.pendingApprovals.length > 0
+  useEffect(() => {
+    if (!questions) {
+      setMinimized(false)
+    }
+  }, [questions])
+  useEffect(() => {
+    if (connection !== 'live' || !questions?.some((question) => question.id === sendingAnswer)) {
+      setSendingAnswer(undefined)
+    }
+  }, [questions, connection, sendingAnswer])
   const rowReactions = useRowReactions({
     reactions: presence.reactions,
     selfKey: presence.selfKey,
@@ -476,6 +500,7 @@ export function SessionPanel({
     cwd: state.cwd,
     contextUsage: state.contextUsage,
     tasks,
+    openQuestions: questions?.length,
     rateLimits,
     usesSetupToken,
     rateLimitsUpdatedAt: usageUpdatedAt,
@@ -502,6 +527,7 @@ export function SessionPanel({
     setEffort: (effort) => setters.current.setEffort(effort),
     setPermissionMode: (mode) => setters.current.setPermissionMode(mode),
     interrupt: () => setters.current.interrupt(),
+    openQuestions: () => setMinimized(false),
     focusComposer: () => composerRef.current?.focus(),
     insertComposerText: (text) => composerRef.current?.insertText(text),
   })
@@ -650,6 +676,7 @@ export function SessionPanel({
       connection={connection}
       placement={statusPlacement}
       controls={controlsInStatus && !readOnly ? sessionControls : undefined}
+      onOpenQuestions={questions ? () => setMinimized(false) : undefined}
       onOpenStatus={external && !onOpenPanel ? undefined : () => openPanel('info')}
       onOpenContext={external && !onOpenPanel ? undefined : () => openPanel('context')}
       onOpenUsage={external && !onOpenPanel ? undefined : () => openPanel('usage')}
@@ -798,7 +825,23 @@ export function SessionPanel({
           {catchUp && newCount > 0 && !replaying && subagentId === undefined && framedShellId === undefined ? (
             <CatchUpBanner count={newCount} since={catchUp.since} onJump={() => jumpToRecap.current?.()} onDismiss={dismissCatchUp} />
           ) : null}
-          {!readOnly && capabilities.interactiveApprovals && state.pendingApprovals.length > 0 ? (
+          {questions ? (
+            <ParkedQuestions
+              key={sessionId}
+              open={questions}
+              hidden={blocking || minimized}
+              sending={sendingAnswer}
+              disabled={connection !== 'live' || replaying}
+              onMinimize={() => setMinimized(true)}
+              onAnswer={(id, answer) => {
+                setSendingAnswer(id)
+                answerQuestion(id, answer)
+              }}
+              {...cell}
+              affordances={affordances}
+            />
+          ) : null}
+          {blocking ? (
             <ApprovalPrompts
               requests={state.pendingApprovals}
               {...cell}

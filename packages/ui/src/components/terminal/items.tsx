@@ -16,6 +16,7 @@ import { Pressable, useRevealOnOpen, type PressModifiers } from './press.tsx'
 import { IMAGE_BOX_LINES, IMAGE_UNAVAILABLE, baseName, hostImagePathOf, imagePlaceholder, resultImageName } from './image-box.ts'
 import { collapsedResult } from './result-preview.ts'
 import { useToolResultFetcher } from '../agent/tool-result-fetch.tsx'
+import { parkedTitle } from '../../lib/parked-questions.ts'
 import { useToolTitle } from '../agent/tool-titles.tsx'
 import { useHostImageSrc, useToolResultImageSrc, type ToolResultImageState } from '../agent/tool-result-image.tsx'
 import { ViewableImage, useOpenImage } from '../agent/image-viewer.tsx'
@@ -313,7 +314,8 @@ export function ToolRow({ item }: { item: ToolCallItem }) {
   const todos = todoPreview(item.name, item.input)
   const drawing = useToolDrawing(item)
   const builtInTitle = useToolTitle(item.name)
-  const title = drawing?.title ?? builtInTitle
+  const parked = drawing ? undefined : parkedTitle(item)
+  const title = drawing?.title ?? parked ?? builtInTitle
   const body = drawing?.body?.(open)
   const hostPath = hostImagePathOf(item)
 
@@ -338,7 +340,7 @@ export function ToolRow({ item }: { item: ToolCallItem }) {
             <Ink bold tone="bright" className={busy ? 'term-shimmer' : undefined}>
               {title ?? item.name}
             </Ink>
-            <Ink tone="dim">({drawing?.summary ?? (todos ? todos.summary : toolInputPreview(item.input))})</Ink>
+            {parked ? null : <Ink tone="dim">({drawing?.summary ?? (todos ? todos.summary : toolInputPreview(item.input))})</Ink>}
             {elapsed ? (
               <Ink tone="faint">
                 {' '}

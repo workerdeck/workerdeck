@@ -8,6 +8,7 @@ import type {
   ModelOption,
   PermissionMode,
   PricingTable,
+  QuestionAnswer,
   SessionAddress,
   SessionEvent,
   ShellInfo,
@@ -129,6 +130,7 @@ export type UseClaudeSessionResult = {
   effectiveModel?: string
   handle: SessionHandle | undefined
   send: (text: string, attachmentIds?: string[]) => void
+  answerQuestion: SessionHandle['answerQuestion']
   approve: (requestId: string, updatedInput?: Record<string, unknown>) => void
   deny: (requestId: string, message?: string, interrupt?: boolean) => void
   interrupt: () => void
@@ -558,6 +560,7 @@ export function useClaudeSession(
   const actions = useMemo(
     () => ({
       send: (text: string, attachmentIds?: string[]) => handleRef.current?.send(text, attachmentIds),
+      answerQuestion: (id: string, answer: QuestionAnswer) => handleRef.current?.answerQuestion(id, answer),
       approve: (requestId: string, updatedInput?: Record<string, unknown>) => handleRef.current?.approve(requestId, updatedInput),
       deny: (requestId: string, message?: string, interrupt?: boolean) => handleRef.current?.deny(requestId, message, interrupt),
       interrupt: () => handleRef.current?.interrupt(),

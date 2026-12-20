@@ -92,6 +92,8 @@ export function App({
                 }
               : undefined,
           )
+        } else if (msg.kind === 'wd-open-questions') {
+          controls.current?.openQuestions?.()
         } else if (msg.kind === 'wd-set-model') {
           controls.current?.setModel(msg.model)
         } else if (msg.kind === 'wd-set-effort') {

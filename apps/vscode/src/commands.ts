@@ -99,6 +99,7 @@ export function sessionCommands({ store, panel, registry, selectSession, moveToP
       }
       await moveToPanel(tab)
     },
+    'workerdeck.openQuestions': () => registry.focused.openQuestions(),
     'workerdeck.selectModel': () => selectModel(registry.focused),
     'workerdeck.selectEffort': () => selectEffort(registry.focused),
     'workerdeck.selectPermissionMode': () => selectPermissionMode(registry.focused),

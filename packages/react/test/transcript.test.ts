@@ -720,6 +720,24 @@ describe('transcript reducer', () => {
     expect((settled.items[0] as { pending?: boolean }).pending).toBeUndefined()
   })
 
+  it('keeps parked questions across a reset until the next complete queue replaces them', () => {
+    const question = {
+      id: 'q1',
+      state: 'open' as const,
+      askedAt: 1,
+      updatedAt: 1,
+      askedBy: { sessionId: 's1', name: 'Builder' },
+      items: [{ header: 'Storage', question: 'Which database?', options: [{ label: 'SQLite' }] }],
+    }
+    const state = run(initialTranscriptState, [{ type: 'questions', open: [question] }, { type: 'conversation_reset' }])
+    expect(state.questions).toEqual([question])
+    const edited = { ...question, updatedAt: 2, context: 'For local builds' }
+    const next = run(state, [{ type: 'questions', open: [edited] }])
+    expect(next.questions).toEqual([edited])
+    expect(next.items).toEqual([])
+    expect(run(next, [{ type: 'questions', open: [] }]).questions).toBeUndefined()
+  })
+
   it('conversation_reset empties the transcript and keeps session-scoped state', () => {
     seq = 0
     const before = run(initialTranscriptState, [

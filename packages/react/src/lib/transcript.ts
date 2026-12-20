@@ -20,6 +20,7 @@ import type {
   MessageAuthor,
   MessageOrigin,
   ModelOption,
+  ParkedQuestion,
   PermissionMode,
   PermissionRequest,
   ProfileEngine,
@@ -138,6 +139,7 @@ export type TranscriptState = {
   models?: ModelOption[]
   commands?: SlashCommandInfo[]
   skills?: SkillInfo[]
+  questions?: ParkedQuestion[]
   checklist?: ChecklistItem[]
   goal?: SessionGoal | null
   // Only what the client cannot derive: host- and MCP-declared titles. `toolTitle()` folds the
@@ -469,6 +471,10 @@ export function applyEvent(state: TranscriptState, event: SessionEvent): Transcr
 
     case 'skills': {
       return { ...base, skills: event.skills }
+    }
+
+    case 'questions': {
+      return { ...base, questions: event.open.length ? event.open : undefined }
     }
 
     case 'checklist': {

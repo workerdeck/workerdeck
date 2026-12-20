@@ -155,6 +155,7 @@ export type HostToPanel =
   | { kind: 'wd-thinking'; hide: boolean }
   // Whether this surface publishes the person as viewing: the host's half of `usePresence`'s focus.
   | { kind: 'wd-presence'; focused: boolean }
+  | { kind: 'wd-open-questions' }
   | { kind: 'wd-set-effort'; effort?: string }
   | { kind: 'wd-set-permission-mode'; mode: PermissionMode }
   | { kind: 'wd-insert-composer-text'; text: string }

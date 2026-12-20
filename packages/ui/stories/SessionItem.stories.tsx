@@ -263,3 +263,7 @@ export const GoalUnderLabel: Story = {
     }),
   },
 }
+
+export const ParkedQuestions: Story = {
+  args: { row: makeRow({ id: 'questions', agent: { id: 'builder', name: 'Builder' }, title: 'Import cache', openQuestions: 3 }) },
+}
