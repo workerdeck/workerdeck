@@ -315,9 +315,14 @@ const SESSION_LIST: VmCase[] = [
       [info('a4', { status: 'failed' })],
       [info('a5', { status: 'closed' })],
       [info('a6', { status: 'running', statusLabel: { text: 'Need the key', waitingOn: 'human', setAt: T0 } })],
+      [info('q1', { openQuestions: 1 })],
+      [info('q2', { openQuestions: 2, statusLabel: { text: 'Needs Input', waitingOn: 'human', setAt: T0 } })],
+      [info('q3', { openQuestions: 1, failure: { message: 'stopped', at: T0 } })],
+      [info('q4', { openQuestions: 0, statusLabel: { text: 'Needs Input', waitingOn: 'human', setAt: T0 } })],
       [info('a7', { status: 'idle', statusLabel: { text: 'Waiting on CI', setAt: T0 } })],
       [
         info('a8', {
+          openQuestions: 2,
           status: 'awaiting_approval',
           pendingPermissionCount: 1,
           failure: { message: 'x', at: T0 },
@@ -568,6 +573,8 @@ const SESSION_LIST: VmCase[] = [
     calls: [
       ['failed', info('t1', { failure: { message: 'engine exited', at: T0 } })],
       ['failed', info('t2', { failure: { message: '', at: T0 } })],
+      ['question', info('q1', { openQuestions: 1 })],
+      ['question', info('q2', { openQuestions: 3 })],
       ['blocked', info('t3', { statusLabel: { text: 'Need the key', waitingOn: 'human', setAt: T0 } })],
       ['blocked', info('t4')],
       ['approval', info('t5', { pendingPermissionCount: 1 })],
@@ -1054,6 +1061,14 @@ const TOOL_TITLES: VmCase[] = [
     name: 'tool-title',
     fn: 'toolTitle',
     calls: [
+      ['question_ask'],
+      ['question_list'],
+      ['question_update'],
+      ['question_withdraw'],
+      ['mcp__workerdeck__question_ask'],
+      ['mcp__workerdeck__question_list'],
+      ['mcp__workerdeck__question_update'],
+      ['mcp__workerdeck__question_withdraw'],
       ['fs_read'],
       ['Bash'],
       ['agent_create'],

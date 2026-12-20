@@ -3,7 +3,7 @@ use crate::vm::text::{collapse_whitespace, js_trim};
 
 pub const TOOL_TITLE_MAX_CHARS: usize = 64;
 
-pub const BUILTIN_TOOL_TITLES: [(&str, &str); 41] = [
+pub const BUILTIN_TOOL_TITLES: [(&str, &str); 49] = [
     ("fs_read", "Reading a file"),
     ("fs_write", "Writing a file"),
     ("fs_list", "Listing files"),
@@ -35,6 +35,14 @@ pub const BUILTIN_TOOL_TITLES: [(&str, &str); 41] = [
     ("mcp__workerdeck__peers_peek", "Peeking at a peer session"),
     ("mcp__workerdeck__peers_send", "Messaging a peer session"),
     ("mcp__workerdeck__peers_reset", "Resetting a team member"),
+    ("question_ask", "Parking a question"),
+    ("question_list", "Listing questions"),
+    ("question_update", "Updating a question"),
+    ("question_withdraw", "Withdrawing a question"),
+    ("mcp__workerdeck__question_ask", "Parking a question"),
+    ("mcp__workerdeck__question_list", "Listing questions"),
+    ("mcp__workerdeck__question_update", "Updating a question"),
+    ("mcp__workerdeck__question_withdraw", "Withdrawing a question"),
     ("session_info", "Checking session info"),
     ("mcp__workerdeck__session_info", "Checking session info"),
     ("set_status", "Setting status"),

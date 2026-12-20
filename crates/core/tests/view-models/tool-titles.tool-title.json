@@ -3,6 +3,30 @@
     "fn": "toolTitle",
     "calls": [
       [
+        "question_ask"
+      ],
+      [
+        "question_list"
+      ],
+      [
+        "question_update"
+      ],
+      [
+        "question_withdraw"
+      ],
+      [
+        "mcp__workerdeck__question_ask"
+      ],
+      [
+        "mcp__workerdeck__question_list"
+      ],
+      [
+        "mcp__workerdeck__question_update"
+      ],
+      [
+        "mcp__workerdeck__question_withdraw"
+      ],
+      [
         "fs_read"
       ],
       [
@@ -68,6 +92,14 @@
     ]
   },
   "output": [
+    "Parking a question",
+    "Listing questions",
+    "Updating a question",
+    "Withdrawing a question",
+    "Parking a question",
+    "Listing questions",
+    "Updating a question",
+    "Withdrawing a question",
     "Reading a file",
     null,
     "Creating an agent",

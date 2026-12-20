@@ -33,6 +33,30 @@
         }
       ],
       [
+        "question",
+        {
+          "id": "q1",
+          "status": "idle",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 0,
+          "openQuestions": 1
+        }
+      ],
+      [
+        "question",
+        {
+          "id": "q2",
+          "status": "idle",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 0,
+          "openQuestions": 3
+        }
+      ],
+      [
         "blocked",
         {
           "id": "t3",
@@ -97,6 +121,8 @@
   "output": [
     "engine exited",
     "Failed",
+    "A question is waiting",
+    "3 questions waiting",
     "Waiting on you: Need the key",
     "Waiting on you",
     "An approval is waiting",

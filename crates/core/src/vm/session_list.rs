@@ -257,6 +257,7 @@ pub struct SubsetSummary {
 pub enum AttentionReason {
     Approval,
     Failed,
+    Question,
     Blocked,
 }
 
@@ -270,6 +271,8 @@ pub fn attention_of(info: &SessionInfo) -> Attention {
         Some(AttentionReason::Approval)
     } else if info.failure.is_some() {
         Some(AttentionReason::Failed)
+    } else if info.open_questions.unwrap_or_default() > 0 {
+        Some(AttentionReason::Question)
     } else if info.status_label.as_ref().and_then(|label| label.waiting_on.as_deref()) == Some("human") {
         Some(AttentionReason::Blocked)
     } else {
@@ -282,6 +285,7 @@ pub fn attention_label(reason: AttentionReason) -> &'static str {
     match reason {
         AttentionReason::Approval => "Approval",
         AttentionReason::Failed => "Failed",
+        AttentionReason::Question => "Question",
         AttentionReason::Blocked => "Blocked",
     }
 }
@@ -292,6 +296,10 @@ pub fn attention_title(reason: AttentionReason, info: &SessionInfo) -> String {
         AttentionReason::Failed => {
             info.failure.as_ref().map(|f| f.message.clone()).filter(|m| !m.is_empty()).unwrap_or_else(|| "Failed".to_owned())
         }
+        AttentionReason::Question => match info.open_questions {
+            Some(count) if count > 1 => format!("{count} questions waiting"),
+            _ => "A question is waiting".to_owned(),
+        },
         AttentionReason::Blocked => match info.status_label.as_ref().map(|l| l.text.as_str()).filter(|t| !t.is_empty()) {
             Some(text) => format!("Waiting on you: {text}"),
             None => "Waiting on you".to_owned(),

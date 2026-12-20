@@ -458,6 +458,64 @@
       ],
       [
         {
+          "id": "q1",
+          "status": "idle",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 0,
+          "openQuestions": 1
+        }
+      ],
+      [
+        {
+          "id": "q2",
+          "status": "idle",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 0,
+          "openQuestions": 2,
+          "statusLabel": {
+            "text": "Needs Input",
+            "waitingOn": "human",
+            "setAt": 1760000000000
+          }
+        }
+      ],
+      [
+        {
+          "id": "q3",
+          "status": "idle",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 0,
+          "openQuestions": 1,
+          "failure": {
+            "message": "stopped",
+            "at": 1760000000000
+          }
+        }
+      ],
+      [
+        {
+          "id": "q4",
+          "status": "idle",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 0,
+          "openQuestions": 0,
+          "statusLabel": {
+            "text": "Needs Input",
+            "waitingOn": "human",
+            "setAt": 1760000000000
+          }
+        }
+      ],
+      [
+        {
           "id": "a7",
           "status": "idle",
           "cwd": "/work/alpha",
@@ -478,6 +536,7 @@
           "createdAt": 1760000000000,
           "lastSeq": 0,
           "pendingPermissionCount": 1,
+          "openQuestions": 2,
           "failure": {
             "message": "x",
             "at": 1760000000000
@@ -555,6 +614,26 @@
     },
     {
       "reasons": []
+    },
+    {
+      "reasons": [
+        "blocked"
+      ]
+    },
+    {
+      "reasons": [
+        "question"
+      ]
+    },
+    {
+      "reasons": [
+        "question"
+      ]
+    },
+    {
+      "reasons": [
+        "failed"
+      ]
     },
     {
       "reasons": [
