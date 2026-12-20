@@ -1452,8 +1452,9 @@ emoji that no client draws any more).
   order. A supplied stale timestamp or an already resolved id gets HTTP 409. The conversation generation
   guard still applies. An answer wakes a dormant asker, delivers a self-contained human `user_message` and
   clears `waitingOn`. A teammate withdrawal queues the reason as a peer message for the asker. It goes to
-  a live runner immediately or waits for the next wake, including a silent provider restore. Editing and
-  withdrawing never wake the asker. Self-withdrawal sends no notice.
+  a live runner immediately or waits for the next wake, including a silent provider restore. Neither editing
+  nor withdrawing rebuilds a dormant runner, but a withdrawal notice to a live runner can wake its sleeping
+  engine. Self-withdrawal sends no notice.
 - **Keep the turn moving.** All four tools run without an approval card. Claude's `PreToolUse` hook matches
   only the registered `mcp__workerdeck__` tools so `dontAsk` cannot deny them before `canUseTool`. The callback
   also allows their bare and WorkerDeck-prefixed names by policy when the directory is installed. Never strip
