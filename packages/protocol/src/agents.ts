@@ -161,6 +161,15 @@ export function teamReaches(from: AgentRef | undefined, to: AgentRef | undefined
   return true
 }
 
+function teamKey(agent: AgentRef | undefined): string | undefined {
+  return agent?.lead ?? (agent?.leads ? agent.id : undefined)
+}
+
+export function sameTeam(from: AgentRef | undefined, to: AgentRef | undefined): boolean {
+  const key = teamKey(from)
+  return key !== undefined && key === teamKey(to)
+}
+
 export type PeerParty = { agent?: AgentRef }
 
 export type PeerOps = { list: boolean; send: boolean; peek: boolean; reset: boolean }

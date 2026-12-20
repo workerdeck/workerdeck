@@ -1,3 +1,4 @@
+import type { ParkedQuestion, QuestionAnswer } from './questions.ts'
 import type { ReactionsFrame } from './reactions.ts'
 import type { Person, PresenceCommand, PresenceFrame } from './presence.ts'
 import type { MessageAuthor } from './authors.ts'
@@ -234,6 +235,7 @@ export type SessionEventBody =
     }
   | { type: 'skills'; skills: SkillInfo[] }
   | { type: 'tool_titles'; titles: Record<string, string> }
+  | { type: 'questions'; open: ParkedQuestion[] }
   | { type: 'checklist'; items: ChecklistItem[] }
   | { type: 'status_label'; label: StatusLabel | null }
   // `notice` marks the changes that earn a transcript row; one without is a state tick (codex usage) and coalesces.
@@ -412,6 +414,7 @@ export type SessionCommand =
   | { type: 'set_permission_mode'; mode: PermissionMode }
   | { type: 'set_model'; model?: string }
   | { type: 'set_effort'; effort?: string }
+  | { type: 'answer_question'; id: string; answer: QuestionAnswer }
   | { type: 'set_goal'; text: string; tokenBudget?: number | null }
   | { type: 'clear_goal' }
   | { type: 'pause_goal'; paused: boolean }
@@ -987,6 +990,7 @@ export type SessionInfo = {
   conversation?: number
   pendingPermissionCount: number
   subagents?: SubagentInfo[]
+  openQuestions?: number
   checklist?: ChecklistItem[]
   meta?: Record<string, unknown>
   title?: string
@@ -1139,6 +1143,9 @@ export function replayCoalesceKey(body: SessionEventBody): string | undefined {
     case 'user_message': {
       return body.shell ? `shell:${body.shell.id}` : undefined
     }
+    case 'questions': {
+      return 'questions'
+    }
     case 'checklist': {
       return 'checklist'
     }
@@ -1175,6 +1182,9 @@ function transientSdkKey(payload: { type: string; subtype?: unknown }): string |
 }
 
 export function logCoalesceKey(body: SessionEventBody): string | undefined {
+  if (body.type === 'questions') {
+    return replayCoalesceKey(body)
+  }
   if (body.type === 'sdk_event') {
     return body.payload.type === 'system' && body.payload.subtype === 'thinking_tokens' ? replayCoalesceKey(body) : undefined
   }
@@ -1477,6 +1487,7 @@ export * from './presence.ts'
 export * from './reactions.ts'
 export * from './agents.ts'
 export * from './faces.ts'
+export * from './questions.ts'
 export * from './checklist.ts'
 export * from './conversation-cut.ts'
 export * from './conversations.ts'

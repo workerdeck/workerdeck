@@ -31,7 +31,7 @@ export function sessionState(info: SessionInfo): SessionState {
   return 'idle'
 }
 
-export type AttentionReason = 'approval' | 'failed' | 'blocked'
+export type AttentionReason = 'approval' | 'failed' | 'question' | 'blocked'
 
 export type Attention = { reasons: AttentionReason[] }
 
@@ -45,18 +45,29 @@ export function attentionOf(info: SessionInfo): Attention {
   if (info.failure) {
     return { reasons: ['failed'] }
   }
+  if ((info.openQuestions ?? 0) > 0) {
+    return { reasons: ['question'] }
+  }
   if (info.statusLabel?.waitingOn === 'human') {
     return { reasons: ['blocked'] }
   }
   return { reasons: [] }
 }
 
-export const ATTENTION_LABELS: Record<AttentionReason, string> = { approval: 'Approval', failed: 'Failed', blocked: 'Blocked' }
+export const ATTENTION_LABELS: Record<AttentionReason, string> = {
+  approval: 'Approval',
+  failed: 'Failed',
+  question: 'Question',
+  blocked: 'Blocked',
+}
 
 // A reason chip's tooltip: the failure's message, the label the agent is blocked on, or how many approvals wait.
 export function attentionTitle(reason: AttentionReason, info: SessionInfo): string {
   if (reason === 'failed') {
     return info.failure?.message || ATTENTION_LABELS.failed
+  }
+  if (reason === 'question') {
+    return (info.openQuestions ?? 0) > 1 ? `${info.openQuestions} questions waiting` : 'A question is waiting'
   }
   if (reason === 'blocked') {
     return info.statusLabel?.text ? `Waiting on you: ${info.statusLabel.text}` : 'Waiting on you'

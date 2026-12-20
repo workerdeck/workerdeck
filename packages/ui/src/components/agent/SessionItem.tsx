@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CircleX, Hand, Pin, ShieldAlert, Sparkle, Unplug, Waypoints } from 'lucide-react'
+import { CircleQuestionMark, CircleX, Hand, Pin, ShieldAlert, Sparkle, Unplug, Waypoints } from 'lucide-react'
 import type { ReactNode } from 'react'
 import {
   ATTENTION_LABELS,
@@ -352,7 +352,7 @@ function PinButton({ name, pinned, onToggle }: { name: string; pinned: boolean; 
   )
 }
 
-const REASON_ICONS = { approval: ShieldAlert, blocked: Hand, failed: CircleX } as const
+const REASON_ICONS = { approval: ShieldAlert, question: CircleQuestionMark, blocked: Hand, failed: CircleX } as const
 
 function ReasonChips({ info }: { info: SessionInfo }) {
   return attentionOf(info).reasons.map((reason) => {
@@ -362,10 +362,15 @@ function ReasonChips({ info }: { info: SessionInfo }) {
         key={reason}
         role="img"
         title={attentionTitle(reason, info)}
-        aria-label={ATTENTION_LABELS[reason]}
-        className={cn('flex size-4 shrink-0 items-center justify-center', reason === 'failed' ? 'text-danger' : 'text-warning')}
+        aria-label={reason === 'question' ? attentionTitle(reason, info) : ATTENTION_LABELS[reason]}
+        className={cn(
+          'flex h-4 shrink-0 items-center justify-center',
+          reason === 'question' ? 'gap-0.5 text-label font-semibold tabular-nums' : 'w-4',
+          reason === 'failed' ? 'text-danger' : 'text-warning',
+        )}
       >
         <Icon className="size-3.5" />
+        {reason === 'question' ? info.openQuestions : null}
       </span>
     )
   })
