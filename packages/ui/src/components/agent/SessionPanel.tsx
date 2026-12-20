@@ -676,7 +676,6 @@ export function SessionPanel({
       connection={connection}
       placement={statusPlacement}
       controls={controlsInStatus && !readOnly ? sessionControls : undefined}
-      onOpenQuestions={questions ? () => setMinimized(false) : undefined}
       onOpenStatus={external && !onOpenPanel ? undefined : () => openPanel('info')}
       onOpenContext={external && !onOpenPanel ? undefined : () => openPanel('context')}
       onOpenUsage={external && !onOpenPanel ? undefined : () => openPanel('usage')}
@@ -829,7 +828,9 @@ export function SessionPanel({
             <ParkedQuestions
               key={sessionId}
               open={questions}
-              hidden={blocking || minimized}
+              blocking={blocking}
+              minimized={minimized}
+              onReopen={() => setMinimized(false)}
               sending={sendingAnswer}
               disabled={connection !== 'live' || replaying}
               onMinimize={() => setMinimized(true)}

@@ -44,15 +44,21 @@ describe('parked questions', () => {
   })
 
   it('keeps the count accessible when the dock is hidden and shows the editor on reopen', () => {
-    const props = { open: [pack], onMinimize: () => {}, onAnswer: () => {} }
-    expect(renderToStaticMarkup(createElement(ParkedQuestions, { ...props, hidden: true }))).toBe('')
+    const props = { open: [pack], onReopen: () => {}, onMinimize: () => {}, onAnswer: () => {} }
+    const minimized = renderToStaticMarkup(createElement(ParkedQuestions, { ...props, minimized: true }))
+    expect(minimized).toContain('? 1 question')
+    expect(minimized).not.toContain('SQLite')
+    expect(
+      renderToStaticMarkup(createElement(ParkedQuestions, { ...props, blocking: true, open: [pack, { ...pack, id: 'q4' }] })),
+    ).toContain('? 2 questions')
+    expect(renderToStaticMarkup(createElement(ParkedQuestions, { ...props, minimized: true, open: [] }))).toBe('')
     const card = renderToStaticMarkup(createElement(ParkedQuestions, props))
     expect(card).toContain('edited by Scout')
     expect(card).toContain('SQLite (recommended)')
     expect(card).toContain('1-2 to choose · Esc to minimize')
     expect(card).toContain('data-tone="faint">Next')
     const state = { ...initialTranscriptState, questions: [pack] }
-    expect(renderToStaticMarkup(createElement(StatusBar, { state, onOpenQuestions: () => {} }))).toContain('Open parked questions (1)')
+    expect(card).not.toContain('Open parked questions')
     expect(renderToStaticMarkup(createElement(StatusBar, { state }))).not.toContain('Open parked questions')
   })
 

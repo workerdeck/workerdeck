@@ -1627,7 +1627,9 @@ Rules you cannot infer from the types:
 
 **Parked questions.** `SessionPanel` keeps `ParkedQuestions` mounted behind a blocking prompt or while minimized.
 Key each pack by id and `updatedAt` so a draft survives switching packs but an edit resets it. `packAnswer`
-requires an answer or skip per item and stamps the version shown. `StatusBar` reopens the dock. With an
+requires an answer or skip per item and stamps the version shown. A right-aligned amber pill above
+the composer reopens the minimized card. During a blocking prompt it requests reopening once the prompt clears.
+The pill occupies its own row outside the transcript scroller so the last line stays visible. With an
 external status bar, use `vitals.openQuestions` and the panel's `openQuestions()` control. The mounted
 `KeyboardSubmission` play test in `ParkedQuestions.stories.tsx` runs only in Storybook. `pnpm test` exercises
 the pure helpers in `test/parked-questions.test.ts`.

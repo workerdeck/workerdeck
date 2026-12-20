@@ -8,33 +8,56 @@ import { TerminalSurface, type TerminalSurfaceProps } from '../terminal/surface.
 
 interface ParkedQuestionsProps extends Pick<TerminalSurfaceProps, 'fontSize' | 'lineHeight' | 'affordances'> {
   open: ParkedQuestion[]
-  hidden?: boolean
+  minimized?: boolean
+  blocking?: boolean
+  onReopen: () => void
   disabled?: boolean
   sending?: string
   onMinimize: () => void
   onAnswer: (id: string, answer: QuestionAnswer) => void
 }
 
-export function ParkedQuestions({ open, hidden, ...props }: ParkedQuestionsProps) {
+export function ParkedQuestions({ open, minimized, blocking, onReopen, ...props }: ParkedQuestionsProps) {
   const [selected, setSelected] = useState<string>()
   const index = Math.max(
     0,
     open.findIndex((pack) => pack.id === selected),
   )
-  return open.map((pack, position) => (
-    <Pack
-      key={`${pack.id}:${pack.updatedAt}`}
-      pack={pack}
-      hidden={hidden || position !== index}
-      open={open}
-      index={position}
-      select={setSelected}
-      {...props}
-    />
-  ))
+  const hidden = blocking || minimized
+  const label = `${open.length} ${open.length === 1 ? 'question' : 'questions'}`
+  const action = blocking ? 'Open parked questions after approval' : 'Open parked questions'
+  return (
+    <>
+      {hidden && open.length > 0 ? (
+        <div className="flex shrink-0 justify-end px-3 py-1">
+          <button
+            type="button"
+            title={action}
+            aria-label={`${action} (${label})`}
+            onClick={onReopen}
+            className="rounded-full border border-warning/40 bg-warning/15 px-3 py-1 text-label font-semibold text-warning tabular-nums hover:bg-warning/25 focus-visible:outline-2 focus-visible:outline-warning"
+          >
+            ? {label}
+          </button>
+        </div>
+      ) : null}
+      {open.map((pack, position) => (
+        <Pack
+          key={`${pack.id}:${pack.updatedAt}`}
+          pack={pack}
+          hidden={hidden || position !== index}
+          open={open}
+          index={position}
+          select={setSelected}
+          {...props}
+        />
+      ))}
+    </>
+  )
 }
 
-interface PackProps extends ParkedQuestionsProps {
+interface PackProps extends Omit<ParkedQuestionsProps, 'minimized' | 'blocking' | 'onReopen'> {
+  hidden?: boolean
   pack: ParkedQuestion
   index: number
   select: (id: string) => void

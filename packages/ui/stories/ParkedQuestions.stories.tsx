@@ -57,7 +57,9 @@ function Demo({ questions, minimized, blocking }: DemoProps) {
     <div data-slot="session-panel" className="mx-auto max-w-2xl bg-bg p-3 text-fg">
       <ParkedQuestions
         open={open}
-        hidden={pending || collapsed}
+        blocking={pending}
+        minimized={collapsed}
+        onReopen={() => setCollapsed(false)}
         onMinimize={() => setCollapsed(true)}
         onAnswer={(id, value) => {
           setAnswer(value)
@@ -68,7 +70,6 @@ function Demo({ questions, minimized, blocking }: DemoProps) {
       <StatusBar
         state={{ ...initialTranscriptState, questions: open, status: pending ? 'awaiting_approval' : 'running' }}
         placement="bottom"
-        onOpenQuestions={() => setCollapsed(false)}
       />
       {answer ? <pre className="mt-3 text-label whitespace-pre-wrap">{JSON.stringify(answer, null, 2)}</pre> : null}
     </div>
@@ -120,7 +121,7 @@ export const KeyboardSubmission: Story = {
     if (canvasElement.querySelector('[data-slot="parked-questions"]')) {
       throw new Error('Escape did not minimize the card')
     }
-    flushSync(() => button('? 1').click())
+    flushSync(() => button('? 1 question').click())
     flushSync(() => button('Next').click())
     flushSync(() => button('Skip').click())
     flushSync(() => button('Submit answers').click())
