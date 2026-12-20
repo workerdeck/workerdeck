@@ -19,6 +19,7 @@ const options = {
   // Resolve workspace deps to their TS source, same as every dev entry in the
   // repo - dev never builds packages.
   conditions: ['@workerdeck/source'],
+  mainFields: ['module', 'main'],
   external: [
     'vscode',
     // Optional native accelerators `ws` requires in a try/catch. Left external
