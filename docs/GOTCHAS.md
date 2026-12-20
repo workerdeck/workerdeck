@@ -147,6 +147,10 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
   and after every turn and re-emits windows as ordinary `rate_limit` events
   (`rateLimitEventsFromUsage`). That control request is marked experimental in the SDK; if it
   disappears, usage goes back to change-only and nothing else breaks.
+- **The push and the poll use different scales.** `rate_limit_event` reports `utilization` as a
+  fraction (0.93); `/usage` reports percent (93). `rateLimitEventsFromPush` converts, and emits
+  every entry of the undocumented `unifiedWindows`, mapping `seven_day_overage_included` (the
+  per-model bucket, Fable only as of 2026-12-18) to `seven_day_fable`, the poll's key for it.
 - **A session's own rate-limit reading can be arbitrarily old; the poll has no timer.** Its
   event-driven call sites (promptless start, `system_init`, `turn_result`) mean an idle session is
   never refreshed by anything it does itself, and replay re-installs the last reading as current.
@@ -2543,8 +2547,9 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
   Nor the subscription usage endpoint: `/api/oauth/usage` answers 403 `oauth_scope_insufficient`
   (needs `user:profile`), and `count_tokens` accepts it but carries no rate-limit headers (CCStatusBar, 2026-10-13).
   Clients use `ProfileInfo.account?.kind === 'setup-token'` to explain the limitation. The
-  CLI can still push a weekly status and reset time without utilization. Display those details
-  even when the plan has no five-hour window.
+  turn's push is then the only usage source: weekly, plus Fable's window after a Fable turn.
+  It can carry a status and reset time without utilization. Display those details even when
+  the plan has no five-hour window.
   `ProfileInfo.connectors: false` sets `ENABLE_CLAUDEAI_MCP_SERVERS=false` for any login; the
   inverse gotcha is that variable inherited from an operator's env silently disables them today.
 - **Guard order**: Claude engine, declared (403), `configDirGuard`, then `canManageProfiles` or the
