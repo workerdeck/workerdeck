@@ -1017,7 +1017,7 @@ Rules:
   (empty detents, capped at large) that follows expanding rows, and a footer of terminal buttons that never scrolls
   away ("Chat about this" or Skip on the left, Back / Next / Submit on the right). A blocking AskUserQuestion opens it
   once per request id; a swipe down or "minimize" keeps the answers and leaves a reopen button (`closeOnSwipe`, off
-  by default in nsh), Cancel or "Chat about this" denies, Submit sends and closes. Parked questions ride
+  by default in nsh), "Chat about this" denies, Submit sends and closes. Parked questions ride
   `SessionView.questions` (the `questions` event replaces the whole open set) and open only from the amber `? N`
   pill (N counts packs) above the composer, never while a prompt is blocking. Their footer adds Skip, and Submit
   needs every item answered or skipped. The sheet is keyed by pack id and `updatedAt`, so an edit resets its fields
