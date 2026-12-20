@@ -38,6 +38,7 @@ const HOST_ONLY_KEY_TABLE: Record<HostOnlyKey, 'durable' | 'transient'> = {
   effortDefaults: 'transient',
   statusLabel: 'durable',
   goal: 'durable',
+  questions: 'transient',
   goals: 'transient',
   goalStatusFn: 'transient',
   counterBase: 'transient',

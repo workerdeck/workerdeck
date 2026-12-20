@@ -10,6 +10,7 @@ import {
   type SessionInfo,
 } from '@workerdeck/protocol'
 import {
+  QUESTION_TOOLS,
   GOAL_TOOL_NAMES,
   getEngineAdapter,
   shellOwnershipRefusal,
@@ -562,6 +563,7 @@ describe('the gateway stamps the directory only where a shell of that session co
       'shell_propose',
       'mcp_reconnect',
       'mcp_reload',
+      ...QUESTION_TOOLS.names,
       ...GOAL_TOOL_NAMES,
     ])
   })
@@ -589,6 +591,7 @@ describe('the gateway stamps the directory only where a shell of that session co
       'shell_propose',
       'mcp_reconnect',
       'mcp_reload',
+      ...QUESTION_TOOLS.names,
       ...GOAL_TOOL_NAMES,
     ])
 
@@ -609,6 +612,7 @@ describe('the gateway stamps the directory only where a shell of that session co
       'shell_read',
       'mcp_reconnect',
       'mcp_reload',
+      ...QUESTION_TOOLS.names,
       ...GOAL_TOOL_NAMES,
     ])
   })

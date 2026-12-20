@@ -4,6 +4,7 @@ import { createVfs, type SandboxVfs } from '@workerdeck/sandbox'
 import type { ToolExecutionResult, ToolExecutor } from '../../executors/tool-executor.ts'
 import type { WebFetchFn } from './web-fetch.ts'
 import type { ContextResetDirectory } from '../../lib/context-reset.ts'
+import type { QuestionDirectory } from '../../lib/question-tool.ts'
 import type { PeerDirectory } from '../../lib/peers.ts'
 import type { ShellDirectory } from '../../lib/shells.ts'
 import type { SessionReportSource } from '../../lib/session-report.ts'
@@ -31,6 +32,7 @@ export type ToolContextOptions = {
   limits?: { timeoutMs?: number; memoryLimitBytes?: number }
   onDispatch?: (executionId: string, toolName: string) => void
   onSettle?: (executionId: string, result: ToolExecutionResult) => void
+  questions?: QuestionDirectory
   peers?: PeerDirectory
   contextReset?: ContextResetDirectory
   shells?: ShellDirectory
@@ -123,6 +125,7 @@ export function createToolContext(options: ToolContextOptions): ToolContext {
       status: options.status,
       avatar: options.avatar,
       reset: options.contextReset,
+      questions: options.questions,
       peers: options.peers,
       shells: options.shells,
       write: options.shellWrite === true,

@@ -51,6 +51,7 @@ type SessionCall<K extends ItemKind> = ResolvedSession & {
 type ItemHandlers = { [K in ItemKind]: (call: SessionCall<K>) => Promise<void> | void }
 
 const ITEM_HANDLERS: ItemHandlers = {
+  'answer-question': () => fail(405, 'method not allowed'),
   reactions: () => fail(405, 'method not allowed'),
   conversations: () => fail(404, 'not found'),
   session: handleSession,
@@ -120,6 +121,13 @@ export async function handleSessions(
   }
   if (route.kind === 'reactions') {
     await handleReactions(ctx, req, res, auth, before, expected, recheck)
+    return
+  }
+  if (route.kind === 'answer-question') {
+    requireMethod(req, 'POST')
+    const answer = await readJsonBody(req, ctx.maxBodyBytes)
+    await ctx.questions.answer(route.id, route.qid, answer, async () => void (await recheck()), auth.person)
+    json(res, 200, {ok:true})
     return
   }
   if (route.kind === 'goal') {

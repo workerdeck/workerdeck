@@ -13,6 +13,7 @@ import type { Reactions } from './services/reactions.ts'
 import type { Presence } from './services/presence.ts'
 import type { AttachedClients } from './services/attached-clients.ts'
 import type { EngineSleepTimers } from './services/engine-sleep.ts'
+import type { QuestionService } from './services/questions.ts'
 import type { GoalService } from './services/goals.ts'
 import type { LifecycleLocks } from './services/lifecycle-locks.ts'
 import type { ConversationCuts } from './services/conversation-cuts.ts'
@@ -51,6 +52,7 @@ export type ServerContext = {
   records: SessionRecords
   cuts: ConversationCuts
   engineSleep: EngineSleepTimers
+  questions: QuestionService
   goals: GoalService
   // Undefined when peer messaging is off; the send path then resolves no `#` mentions.
   peers: PeerDirectory | undefined

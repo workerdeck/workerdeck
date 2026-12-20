@@ -12,11 +12,12 @@ import {
   type ProfileEngine,
   type ProfileInfo,
 } from '@workerdeck/protocol'
-import { SET_STATUS_GUIDANCE, composeInstructions } from '@workerdeck/core'
+import { QUESTION_GUIDANCE, SET_STATUS_GUIDANCE, composeInstructions } from '@workerdeck/core'
 import type {
   AgentToolDirectory,
   AvatarDirectory,
   ContextResetDirectory,
+  QuestionDirectory,
   GoalDirectory,
   EngineAdapter,
   PeerDirectory,
@@ -52,6 +53,7 @@ export type SessionFactoryDeps = {
   agentSupervisors?: Record<string, string[]>
   peers?: PeerDirectory
   contextReset?: { directory: ContextResetDirectory; defaultEnabled: boolean }
+  questions?: QuestionDirectory
   goals?: GoalDirectory
   historyCache?: ClaudeHistoryCache
   shells?: ShellDirectory
@@ -304,6 +306,7 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
       ...(deps.pricing ? { pricing: deps.pricing } : {}),
     }
     delete config.contextReset
+    config.questions = deps.questions
     delete config.goals
     delete config.avatar
     delete config.shells
@@ -391,7 +394,7 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
     const identity = agentName ? agentIdentity(agentName) : undefined
     const guidance = guided ? SET_STATUS_GUIDANCE : undefined
     if (guidance || identity) {
-      config.instructions = composeInstructions(config.instructions, identity, guidance)
+      config.instructions = composeInstructions(config.instructions, identity, guidance, config.questions ? QUESTION_GUIDANCE : undefined)
     }
     const instructionScope = options?.instructionScope ?? deps.agentInstructionScope?.(id ?? restore?.id)
     if (instructionScope === 'cwd') {

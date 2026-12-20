@@ -73,6 +73,7 @@ export type {
 export { CONTEXT_RESET_PROMPT_MAX, CONTEXT_RESET_REASON_MAX, CONTEXT_RESET_TOOL, contextResetDirectoryHandle } from './lib/context-reset.ts'
 export type { ContextResetDirectory, ContextResetRequest } from './lib/context-reset.ts'
 export { SESSION_INFO_TOOL, buildSessionReport } from './lib/session-report.ts'
+export { QUESTION_TOOLS, QUESTION_GUIDANCE, questionDirectoryHandle, type QuestionDirectory, type QuestionRequest } from './lib/question-tool.ts'
 export { SET_STATUS_GUIDANCE, SET_STATUS_TOOL, type StatusLabelSink } from './lib/status-label.ts'
 export {
   GOAL_TOOL_NAMES,

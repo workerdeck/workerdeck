@@ -34,6 +34,7 @@ export type SessionRateLimitReport = {
 }
 
 export type SessionReport = {
+  openQuestions?: string[]
   session: { id: string; title?: string; profile?: string; cwd?: string; status: string; createdAt: string }
   engine: ProfileEngine
   vendor: string | null

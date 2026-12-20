@@ -96,6 +96,7 @@ export function createEngineSession(options: EngineSessionOptions): AiSdkRunner 
     webFetch,
     onFileDelivered:
       options.capabilities?.deliverFiles === false || !isGranted('deliverFiles') ? undefined : (file) => runner?.emitFileDelivered(file),
+    questions: options.config.questions,
     peers: options.config.peers,
     contextReset: options.config.contextReset,
     avatar: options.config.avatar,

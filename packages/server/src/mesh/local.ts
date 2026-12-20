@@ -97,6 +97,13 @@ export function createMeshLocal(deps: MeshLocalDeps): MeshLocal {
           valid,
         )
       }
+      case 'question': {
+        const by = readMeshSender(params.by)
+        if (!by || typeof params.target !== 'string' || typeof params.request !== 'object' || params.request === null) {
+          throw new Error('question requires a target, sender and request')
+        }
+        return await deps.ctx().questions.meshChange(asker, params.target, by, params.request as Record<string, unknown>, valid)
+      }
       case 'goal': {
         const by = readMeshSender(params.by)
         if (!by || typeof params.target !== 'string' || typeof params.change !== 'object' || params.change === null) {

@@ -18,6 +18,7 @@ export type SessionItemRoute =
   | { kind: 'peers'; id: string }
   | { kind: 'reactions'; id: string }
   | { kind: 'sleep'; id: string }
+  | { kind: 'answer-question'; id: string; qid: string }
   | { kind: 'goal'; id: string; pause: boolean }
   | { kind: 'conversations'; id: string; conversation?: string }
 
@@ -93,6 +94,9 @@ function itemRoute(rawId: string, parts: string[]): SessionItemRoute | null {
   }
   if (length === 2 && section === 'sleep') {
     return { kind: 'sleep', id: decode(rawId) }
+  }
+  if (length === 4 && section === 'questions' && fourth === 'answer') {
+    return { kind: 'answer-question', id: decode(rawId), qid: decode(third!) }
   }
   if (section === 'goal' && (length === 2 || (length === 3 && third === 'pause'))) {
     return { kind: 'goal', id: decode(rawId), pause: length === 3 }

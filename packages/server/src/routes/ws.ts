@@ -467,6 +467,14 @@ async function handleCommand(ctx: ServerContext, frame: ClientFrame, bound: Boun
       await runner.setEffort(frame.effort)
       return
     }
+    case 'answer_question': {
+      await ctx.questions.answer(runner.id, frame.id, frame.answer, () => {
+        if (ctx.registry.get(runner.id) !== runner || tokenRefusal(ctx, frame, bound)) {
+          throw new Error(CONVERSATION_ENDED)
+        }
+      }, access.auth.person)
+      return
+    }
     case 'set_goal':
     case 'clear_goal':
     case 'pause_goal': {

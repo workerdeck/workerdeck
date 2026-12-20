@@ -33,6 +33,7 @@ import {
   runSupervisorTool,
   type PeerDirectory,
 } from './peers.ts'
+import { QUESTION_TOOLS, QUESTION_TOOL_SHAPES, type QuestionDirectory } from './question-tool.ts'
 import { GOAL_TOOL_NAMES, GOAL_TOOL_SHAPE, isGoalToolName, runGoalTool, type GoalDirectory } from './goal-tool.ts'
 import {
   AGENT_TOOL_SHAPE,
@@ -53,6 +54,7 @@ export type SessionToolSources = {
   supervise?: boolean
   shells?: ShellDirectory
   mcp?: McpControl
+  questions?: QuestionDirectory
   goals?: GoalDirectory
   write: boolean
   propose?: ShellProposalGate
@@ -64,7 +66,7 @@ export type SessionTool = GatewayToolShape & { name: string; run(args: unknown, 
 // The gateway's own tools a session is offered, session_info, set_status, change_avatar, context_reset, peers, shells, mcp_reconnect, mcp_reload, goals: the order every engine
 // registers them in.
 export function sessionTools(sources: SessionToolSources, from: () => string): SessionTool[] {
-  const { report, status, avatar, reset, peers, supervise, shells, mcp, goals, write, propose, agents } = sources
+  const { report, status, avatar, reset, peers, supervise, shells, mcp, goals, questions, write, propose, agents } = sources
   return [
     ...(report ? [{ name: SESSION_INFO_TOOL, ...SESSION_INFO_TOOL_SHAPE, run: () => runSessionInfoTool(report, from()) }] : []),
     ...(status
@@ -95,6 +97,13 @@ export function sessionTools(sources: SessionToolSources, from: () => string): S
       : []),
     ...(mcp
       ? mcpToolNames(mcp).map((name) => ({ name, ...MCP_TOOL_SHAPE[name], run: (args: unknown) => runMcpTool(mcp, from(), name, args) }))
+      : []),
+    ...(questions
+      ? QUESTION_TOOLS.names.map((name) => ({
+          name,
+          ...QUESTION_TOOL_SHAPES[name],
+          run: (args: unknown) => QUESTION_TOOLS.run(questions, from(), name, args),
+        }))
       : []),
     ...(goals
       ? GOAL_TOOL_NAMES.map((name) => ({ name, ...GOAL_TOOL_SHAPE[name], run: (args: unknown) => runGoalTool(goals, from(), name, args) }))
@@ -145,6 +154,9 @@ export function runSessionTool(
   }
   if (sources.mcp && isMcpToolName(name)) {
     return runMcpTool(sources.mcp, from, name, args)
+  }
+  if (sources.questions && QUESTION_TOOLS.is(name)) {
+    return QUESTION_TOOLS.run(sources.questions, from, name, args)
   }
   if (sources.goals && isGoalToolName(name)) {
     return runGoalTool(sources.goals, from, name, args)

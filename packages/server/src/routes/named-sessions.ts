@@ -206,6 +206,7 @@ export async function endSession(ctx: ServerContext, id: string): Promise<void> 
   await ctx.parking.discard(id)
   ctx.attachmentStore.drop(id)
   ctx.producedFiles.drop(id)
+  ctx.questions.delete(id)
 }
 
 export async function reconcileIdentity(ctx: ServerContext, onError: (error: unknown) => void, dropOrphans: boolean): Promise<void> {

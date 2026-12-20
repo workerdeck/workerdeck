@@ -76,6 +76,10 @@ export class SessionParkManager {
           void this.#persistLive(runner)
           return
         }
+        case 'questions': {
+          this.touch(runner)
+          return
+        }
         case 'system_init':
         case 'status_label': {
           void this.#rememberDormant(runner)
@@ -173,6 +177,22 @@ export class SessionParkManager {
       const info: SessionInfo = { ...record.info, statusLabel }
       await this.#options.store.save({ ...record, info, config: { ...record.config, statusLabel } })
       return info
+    })
+  }
+
+  setQuestionCount(id: string, count: number): Promise<void> {
+    return this.#queue(id, async () => {
+      const record = await this.#options.store.get(id)
+      if (!record || this.#options.registry.get(id)) {
+        return
+      }
+      const info = {...record.info}
+      if (count) {
+        info.openQuestions = count
+      } else {
+        delete info.openQuestions
+      }
+      await this.#options.store.save({...record, info})
     })
   }
 

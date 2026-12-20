@@ -5,6 +5,7 @@ import { WebSocketServer } from 'ws'
 import {
   avatarDirectoryHandle,
   contextResetDirectoryHandle,
+  questionDirectoryHandle,
   goalDirectoryHandle,
   agentToolDirectoryHandle,
   getEngineAdapter,
@@ -44,6 +45,7 @@ import { createAuthService } from './services/auth.ts'
 import { AvailabilityTracker } from './services/availability.ts'
 import { EngineSleepTimers } from './services/engine-sleep.ts'
 import { ContextResetService } from './services/context-resets.ts'
+import { QuestionService } from './services/questions.ts'
 import { GoalService } from './services/goals.ts'
 import { LeadAgentService } from './services/lead-agents.ts'
 import { Reactions } from './services/reactions.ts'
@@ -256,6 +258,8 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     },
   }
   let ownAvatarChanges: AvatarDirectory | undefined = avatarChanges
+  const questions = new QuestionService(() => ctx, options.sessions?.questionDir, error => diagnose(error, 'questions'))
+  let ownQuestions: QuestionService | undefined = questions
   const goals = new GoalService(() => ctx, {
     confirmWaitMs: options.goalConfirmWaitMs,
     onError: (error) => diagnose(error, 'goal'),
@@ -272,6 +276,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     onRegister: (runner) => {
       const detachers = [
         () => presence.clear(runner.id),
+        questions.watch(runner),
         reactions.watch(runner),
         notifier.watch(runner),
         producedFiles.watch(runner),
@@ -359,6 +364,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
       ? { directory: contextResetDirectoryHandle(() => ownContextResets), defaultEnabled: contextResets.defaultEnabled }
       : undefined,
     shells: shellDirectory ? shellDirectoryHandle(() => ownShells) : undefined,
+    questions: questionDirectoryHandle(() => ownQuestions),
     goals: goalDirectoryHandle(() => ownGoals),
     historyCache: options.sessions?.historyCacheDir
       ? createClaudeHistoryCache({ dir: options.sessions.historyCacheDir, onError: (error, op) => diagnose(error, `history-cache-${op}`) })
@@ -466,6 +472,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     records,
     cuts,
     engineSleep,
+    questions,
     goals,
     peers: peers ? peerDirectoryHandle(() => ownPeers) : undefined,
     mesh,
@@ -560,6 +567,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
       cuts.close()
       ownContextResets = undefined
       ownAvatarChanges = undefined
+      ownQuestions = undefined
       ownGoals = undefined
       ownLeadAgents = undefined
       return agentWrites

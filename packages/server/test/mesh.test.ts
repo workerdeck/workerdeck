@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { WebSocket } from 'ws'
+import { claudeAdapter, type QuestionDirectory } from '@workerdeck/core'
 import { MESH_PROTOCOL } from '../src/mesh/service.ts'
 import type { AgentInfo, AgentResponse, MeshPairsResponse, MeshRowsResponse, PeerSessionSummary, SessionEvent } from '@workerdeck/protocol'
 import { createWorkerServer, type WorkerServer } from '../src/index.ts'
@@ -26,13 +27,23 @@ afterAll(() => {
   rmSync(HOME, { recursive: true, force: true })
 })
 
-type Gateway = { id: string; server: WorkerServer; base: string; root: string; pairs: MeshPairStore }
+type Gateway = { id: string; server: WorkerServer; base: string; root: string; pairs: MeshPairStore; questions: () => QuestionDirectory }
 
 async function gateway(id: string, open = false): Promise<Gateway> {
+  let questions: QuestionDirectory | undefined
   const pairs = createMemoryMeshPairStore()
   const server = createWorkerServer({
     authenticate: (req) => (open || req.headers.authorization === `Bearer ${KEY}` ? { operator: true } : null),
     allowedCwdRoots: ['/tmp'],
+    engines: {
+      claude: {
+        ...claudeAdapter,
+        createRunner: (input) => {
+          questions = input.config.questions
+          return claudeAdapter.createRunner(input)
+        },
+      },
+    },
     profiles: [{ name: 'default', configDir: CLAUDE_CONFIG }],
     buildRunnerConfig: (req) => ({ ...req, queryFn: (params) => fakeHarness().queryFn(params) }),
     mesh: {
@@ -47,7 +58,7 @@ async function gateway(id: string, open = false): Promise<Gateway> {
   })
   servers.push(server)
   const { base } = await listenOn(server)
-  return { id, server, base, root: base.replace(/\/v1$/, ''), pairs }
+  return { id, server, base, questions: () => questions!, root: base.replace(/\/v1$/, ''), pairs }
 }
 
 async function call<T>(
@@ -203,6 +214,24 @@ describe('mesh: teams', () => {
     const left = await call<AgentResponse>(a, `/agents/${member.id}`, 'PATCH', { lead: null })
     expect(left.body.agent.lead).toBeUndefined()
     await eventually(async () => expect((await agentInfo(b, lead.id)).remoteMembers).toBeUndefined())
+  })
+
+  it('restricts remote question changes to a shared team and rechecks after leaving', async () => {
+    const [a, b] = await paired()
+    const lead = await agent(b, 'Lead', 'full')
+    const member = await agent(a, 'Member', 'full')
+    const tools = a.questions()
+    const target = `bbbb:${lead.id}`
+    await expect(tools.perform(member.id, { kind: 'list', target })).rejects.toThrow(/teammate/)
+    expect((await call(a, `/agents/${member.id}`, 'PATCH', { lead: target })).status).toBe(200)
+    await peers(a, member.id)
+    await b.questions().perform(lead.id, { kind: 'ask', items: [{ header: 'Test', question: 'Which?', options: [] }] })
+    await tools.perform(member.id, { kind: 'update', target, id: 'q1', context: 'remote' })
+    expect(await tools.perform(member.id, { kind: 'list', target })).toContain('remote')
+    await tools.perform(member.id, { kind: 'withdraw', target, id: 'q1', reason: 'settled' })
+    expect(received(b, lead.id).at(-1)).toMatchObject({ origin: { kind: 'peer', sessionId: `aaaa:${member.id}` } })
+    expect((await call(a, `/agents/${member.id}`, 'PATCH', { lead: null })).status).toBe(200)
+    await expect(tools.perform(member.id, { kind: 'list', target })).rejects.toThrow(/teammate/)
   })
 
   it('refuses a lead that is a member, and a mover that leads', async () => {

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type {
   ContextUsage,
   GoalNotice,
+  ParkedQuestion,
   PermissionRequest,
   SessionEvent,
   SessionGoal,
@@ -33,6 +34,7 @@ export type SessionReportFacts = { vendor: string | undefined; context: LiveCont
 export abstract class EngineRunner<C extends EngineRunnerConfig> {
   readonly id: string
   readonly createdAt: number
+  #openQuestions: string[] = []
   protected config: C
   protected readonly core: RunnerCore
   protected readonly localCommands: LocalCommandQueue
@@ -58,7 +60,7 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
 
   async sessionReport(): Promise<SessionReport> {
     const facts = await this.reportFacts()
-    return buildSessionReport({
+    const report = buildSessionReport({
       info: this.info(),
       vendor: facts.vendor,
       context: facts.context,
@@ -66,6 +68,7 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
       rateLimitsSupported: facts.rateLimits,
       events: this.core.log.events,
     })
+    return this.config.questions ? { ...report, openQuestions: this.#openQuestions } : report
   }
 
   // Called from the base constructor, before the subclass's own fields exist: the hooks may only close over them.
@@ -111,6 +114,11 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
 
   setTitle(title: string | undefined): void {
     this.config = withTitle(this.config, title)
+  }
+
+  setQuestions(open: ParkedQuestion[]): void {
+    this.#openQuestions = open.map(question => question.id)
+    this.core.emit({ type: 'questions', open })
   }
 
   setStatusLabel(input: StatusLabelInput | null): StatusLabel | null {
@@ -211,6 +219,7 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
       shells: this.config.shells,
       write: this.config.shellAgentWrite !== undefined,
       propose: this.config.shells && this.config.shellPropose === true ? this.#proposeShell : undefined,
+      questions: this.config.questions,
       goals: this.config.goals,
       agents: this.config.agentTools
         ? {
@@ -319,6 +328,7 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
       scope: this.config.scope,
       agentContextReset: this.config.contextReset ? (true as const) : undefined,
       title: sessionTitle(this.config, engineTitle),
+      ...(this.#openQuestions.length ? { openQuestions: this.#openQuestions.length } : {}),
       statusLabel: (log.statusLabel === undefined ? this.config.statusLabel : log.statusLabel) ?? undefined,
       activity: this.core.status === 'idle' || this.core.status === 'failed' || this.core.status === 'closed' ? undefined : log.activity,
       goal: this.goal ?? undefined,

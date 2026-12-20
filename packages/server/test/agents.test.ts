@@ -1,4 +1,4 @@
-import { SET_STATUS_GUIDANCE, type SessionRunnerConfig } from '@workerdeck/core'
+import { QUESTION_GUIDANCE, SET_STATUS_GUIDANCE, type SessionRunnerConfig } from '@workerdeck/core'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -170,7 +170,7 @@ describe('agents', () => {
     const { body } = await call<AgentResponse>(first.base, '/agents', 'POST', { name: 'Wren', config: { cwd: '/tmp/project' } })
     const sessionId = body.session!.id
     first.harness.emit(initMessage)
-    await eventually(() => expect(appended(first.harness)).toBe(`${WREN}\n\n${SET_STATUS_GUIDANCE}`))
+    await eventually(() => expect(appended(first.harness)).toBe(`${WREN}\n\n${SET_STATUS_GUIDANCE}\n\n${QUESTION_GUIDANCE}`))
     await eventually(async () => expect(await fileRuntimeStore(join(dir, 'sessions')).get(sessionId)).not.toBeNull())
     await eventually(async () => expect((await first.server.records.get(sessionId))?.identity).toBeUndefined())
 
@@ -186,7 +186,7 @@ describe('agents', () => {
     ws.close()
     const woken = await second.server.parking.ensureLive(sessionId)
     woken?.sendMessage('wake')
-    await eventually(() => expect(appended(second.harness)).toBe(`${WREN}\n\n${SET_STATUS_GUIDANCE}`))
+    await eventually(() => expect(appended(second.harness)).toBe(`${WREN}\n\n${SET_STATUS_GUIDANCE}\n\n${QUESTION_GUIDANCE}`))
     expect((await call<{ sessions: SessionInfo[] }>(second.base, '/sessions')).body.sessions[0]?.agent?.name).toBe('Wren')
   })
 
@@ -195,7 +195,7 @@ describe('agents', () => {
     const gateway = await startGateway(dir)
     await call<AgentResponse>(gateway.base, '/agents', 'POST', { name: 'Wren', config: { cwd: '/tmp/project' } })
     gateway.harness.emit(initMessage)
-    await eventually(() => expect(appended(gateway.harness)).toBe(`${WREN}\n\n${SET_STATUS_GUIDANCE}`))
+    await eventually(() => expect(appended(gateway.harness)).toBe(`${WREN}\n\n${SET_STATUS_GUIDANCE}\n\n${QUESTION_GUIDANCE}`))
   })
 
   it('keeps an agent whose session never ran a turn across a restart, waking it fresh', async () => {
