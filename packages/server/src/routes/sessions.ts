@@ -127,7 +127,7 @@ export async function handleSessions(
     requireMethod(req, 'POST')
     const answer = await readJsonBody(req, ctx.maxBodyBytes)
     await ctx.questions.answer(route.id, route.qid, answer, async () => void (await recheck()), auth.person)
-    json(res, 200, {ok:true})
+    json(res, 200, { ok: true })
     return
   }
   if (route.kind === 'goal') {

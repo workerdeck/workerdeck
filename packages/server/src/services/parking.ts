@@ -180,22 +180,6 @@ export class SessionParkManager {
     })
   }
 
-  setQuestionCount(id: string, count: number): Promise<void> {
-    return this.#queue(id, async () => {
-      const record = await this.#options.store.get(id)
-      if (!record || this.#options.registry.get(id)) {
-        return
-      }
-      const info = {...record.info}
-      if (count) {
-        info.openQuestions = count
-      } else {
-        delete info.openQuestions
-      }
-      await this.#options.store.save({...record, info})
-    })
-  }
-
   async listInfo(): Promise<SessionInfo[]> {
     await Promise.all(this.#storeOps.values())
     const records = await this.#options.store.list()

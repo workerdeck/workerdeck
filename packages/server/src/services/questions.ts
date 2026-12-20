@@ -28,19 +28,60 @@ export class QuestionService implements QuestionDirectory {
     this.#store.delete(id)
   }
 
+  async reconcile(): Promise<void> {
+    const ctx = this.#ctx()
+    for (const { id, runtime } of await ctx.records.list()) {
+      if (runtime?.info.openQuestions) {
+        await this.#setCount(id, this.#store.get(id).open.length)
+      }
+    }
+  }
+
+  async #setCount(id: string, count: number): Promise<void> {
+    const ctx = this.#ctx()
+    await ctx.parking.flush(id)
+    await ctx.records.transact(id, (current) => {
+      const runtime = current?.runtime
+      if (!current || !runtime || ctx.registry.get(id) || runtime.info.openQuestions === (count || undefined)) {
+        return undefined
+      }
+      const info = { ...runtime.info }
+      if (count) {
+        info.openQuestions = count
+      } else {
+        delete info.openQuestions
+      }
+      return { ...current, runtime: { ...runtime, info } }
+    })
+  }
+
   watch(runner: Runner): () => void {
     const { id } = runner
     const seed = () => {
       try {
         const queue = this.#store.get(id)
-        if (queue.open.length || queue.next > 1) {
+        if (queue.next > 1 || (runner.info().engine === 'provider' && runner.info().lastSeq > 0)) {
           runner.setQuestions?.(queue.open)
         }
       } catch (error) {
         this.#report(error)
       }
     }
+    const scheduleNotices = () => {
+      if (this.#store.hasNotices(id)) {
+        void this.#ctx()
+          .locks.run([id], async () => {
+            if (this.#ctx().registry.get(id) === runner) {
+              this.#deliverNotices(id)
+            }
+          })
+          .catch(this.#report)
+      }
+    }
     seed()
+    if (runner.info().status === 'idle') {
+      scheduleNotices()
+    }
     return runner.subscribe((event) => {
       if (event.type === 'conversation_reset') {
         queueMicrotask(() => {
@@ -49,10 +90,8 @@ export class QuestionService implements QuestionDirectory {
           }
         })
       }
-      if (event.type === 'status_changed' && event.status === 'idle' && this.#store.hasNotices(id)) {
-        void this.#ctx()
-          .locks.run([id], async () => this.#deliverNotices(id))
-          .catch(this.#report)
+      if (event.type === 'status_changed' && event.status === 'idle') {
+        scheduleNotices()
       }
     }, runner.info().lastSeq)
   }
@@ -268,7 +307,7 @@ export class QuestionService implements QuestionDirectory {
     if (runner) {
       runner.setQuestions?.(queue.open)
     } else {
-      await ctx.parking.setQuestionCount(id, queue.open.length)
+      await this.#setCount(id, queue.open.length)
     }
   }
 }

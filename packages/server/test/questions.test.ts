@@ -1,7 +1,9 @@
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { WebSocket } from 'ws'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AiSdkRunner } from '@workerdeck/core'
+import type { LanguageModel } from 'ai'
 import type { AttachmentInput, EngineAdapter, SendMessageOptions } from '@workerdeck/core'
 import { ENGINE_CAPABILITIES, type ParkedQuestion, type SessionEvent, type SessionInfo, type StatusLabelInput } from '@workerdeck/protocol'
 import { createFileSessionRecordStore, createWorkerServer } from '../src/index.ts'
@@ -154,6 +156,51 @@ describe('question service', () => {
     await until(() => latest(id).sent.length === 2, 'notice and answer')
     expect(latest(id).sent.some((message) => message.includes('Postgres'))).toBe(true)
     expect(latest(id).open).toHaveLength(0)
+  })
+
+  it('preserves a dormant failure and delivers a peer notice on a silent provider restore', async () => {
+    const { id, server, agent, tools } = await gateway()
+    const reviewer = await agent('Reviewer', id)
+    await tools.perform(id, ask)
+    await server.parking.flush(id)
+    server.registry.evict(id)
+    const failure = { message: 'start failed', start: true as const, conversation: 1, at: 1 }
+    await server.records.transact(id, (current) => ({ ...current!, failure }))
+    await tools.perform(reviewer, { kind: 'withdraw', target: id, id: 'q1', reason: 'settled' })
+    expect((await server.records.get(id))?.failure).toEqual(failure)
+    const languageModel = { modelId: 'test' } as LanguageModel
+    const source = new AiSdkRunner({ languageModel }, id)
+    const runner = new AiSdkRunner({ languageModel, restore: source.snapshot()! })
+    const sent = vi.spyOn(runner, 'sendMessage').mockImplementation(() => {})
+    server.registry.register(runner)
+    await runner.start()
+    await until(() => sent.mock.calls.length === 1, 'notice without any user input')
+    expect(sent.mock.calls[0]?.[0]).toBe('q1 withdrawn by Reviewer: settled')
+    source.close()
+  })
+
+  it('clears the stored count and stale provider cards when the question store was memory only', async () => {
+    const { id, server, tools, latest } = await gateway()
+    await tools.perform(id, ask)
+    await server.parking.flush(id)
+    const languageModel = { modelId: 'test' } as LanguageModel
+    const source = new AiSdkRunner({ languageModel }, id)
+    source.setQuestions(latest(id).open)
+    const restore = source.snapshot()!
+    const store = createFileSessionRecordStore({ dir: await fixture.stateDir() })
+    await store.save((await server.records.get(id))!)
+    const fresh = createWorkerServer({ allowUnauthenticated: true, sessions: { store } })
+    fixture.servers.push(fresh)
+    await listenOn(fresh)
+    expect((await fresh.parking.get(id))?.info.openQuestions).toBeUndefined()
+    const runner = new AiSdkRunner({ languageModel, restore })
+    fresh.registry.register(runner)
+    await runner.start()
+    const events: SessionEvent[] = []
+    runner.subscribe((event) => events.push(event))()
+    expect(events.filter((event) => event.type === 'questions')).toMatchObject([{ open: [] }])
+    expect(runner.info().openQuestions).toBeUndefined()
+    source.close()
   })
 
   it('refuses stale socket generations and leaves a failed delivery open for retry', async () => {

@@ -70,8 +70,8 @@ export type EngineRunnerConfig = CreateSessionRequest & {
   // goal was cleared) and differs from absent (never known): a cleared goal must not come back from the engine's store.
   goal?: SessionGoal | null
   // Set by the gateway; its presence is what offers the `goal_*` tools.
-  questions?: QuestionDirectory
   goals?: GoalDirectory
+  questions?: QuestionDirectory
   // Set by the gateway: the directory behind `agent_create`, `agent_update` and `agent_remove` (offered with `agentCreate`, a
   // lead an operator created) and `agent_done` (offered with `agentDone`, a temporary member).
   agentTools?: AgentToolDirectory
@@ -156,8 +156,8 @@ export interface Runner {
   signOutMcpServer?(name: string): Promise<void>
   setTitle(title: string | undefined): void
   // Null clears. Emits `status_label`; the label shows on `info().statusLabel`.
-  setQuestions?(open: ParkedQuestion[]): void
   setStatusLabel?(label: StatusLabelInput | null): StatusLabel | null
+  setQuestions?(open: ParkedQuestion[]): void
   // Goals (engines with `capabilities.goals`). Each resolves once the engine confirmed the change and the
   // `goal_changed` event is emitted; it rejects with the engine's refusal. Validation and provenance (`setBy`) are the
   // gateway's: the runner stamps what it is given. `pauseGoal` only where `capabilities.goals.pause`. `by` names who

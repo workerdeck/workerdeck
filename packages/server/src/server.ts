@@ -258,7 +258,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     },
   }
   let ownAvatarChanges: AvatarDirectory | undefined = avatarChanges
-  const questions = new QuestionService(() => ctx, options.sessions?.questionDir, error => diagnose(error, 'questions'))
+  const questions = new QuestionService(() => ctx, options.sessions?.questionDir, (error) => diagnose(error, 'questions'))
   let ownQuestions: QuestionService | undefined = questions
   const goals = new GoalService(() => ctx, {
     confirmWaitMs: options.goalConfirmWaitMs,
@@ -594,6 +594,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     preflight,
     listen: async (port, host) => {
       await preflight()
+      await questions.reconcile()
       await profiles.refreshStored()
       await profiles.seedStore()
       await agents.hydrate()
