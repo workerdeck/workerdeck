@@ -174,8 +174,8 @@ the `inset` prop tells it how much the dock and the keyboard cover.
 ## Motion inventory: prompt card (step (d), prompts)
 
 Approvals dock between the transcript and the composer in a scroll capped at 60% of the screen. Numbered rows take
-taps where the terminal takes keys. Deny opens a reason row. Questions open in a large bottom sheet with a terminal
-body and a fixed footer for Back, Next and Submit. The Review tab shows all answers. The amber pill counts parked
+taps where the terminal takes keys. Deny opens a reason row. Questions open in a content-sized terminal sheet capped below the status bar.
+Swipe down or tap minimize to keep a draft. A fixed footer holds Chat about this or Skip, Back, Next and Submit. The Review tab shows all answers. The amber pill counts parked
 packs. Each parked item accepts choices, a note or an explicit Skip. Samples in the Gallery.
 
 | Change | Motion | Reduced motion |

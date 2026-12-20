@@ -252,6 +252,26 @@ test('an approval: Deny opens the reason, Allow and Stop reach the session', asy
   expect(calls).toEqual(['deny shell use turbo false', 'approve shell', 'deny shell use turbo true'])
 })
 
+test('a question fits its content, grows for Other and keeps the draft on a downward swipe', async () => {
+  const app = await gallery()
+  await app.press('id:sample-question')
+  await app.waitFor('id:prompt-header')
+  const top = () => app.layout('id:prompt-header')!.y
+  const before = top()
+  const footer = app.layout('id:prompt-next')!.y
+  expect(app.layout('id:prompt-chat')!.y).toBe(footer)
+  await app.press('id:prompt-other')
+  await app.waitFor('id:prompt-text')
+  expect(top()).toBeLessThan(before)
+  expect(app.layout('id:prompt-next')!.y).toBe(footer)
+  await app.type('id:prompt-text', 'Keep this answer')
+  await app.drag('id:prompt-header', { x: 0, y: 200 })
+  await app.waitFor('id:prompt-header', { state: 'gone' })
+  await app.press('id:prompt-open')
+  await app.press('id:prompt-review')
+  await app.waitFor('Keep this answer')
+})
+
 test('a question: one step each, a multi-select, then the review submits every answer', async () => {
   let sent: unknown = null
   const app = await open('./App.tsx', {
@@ -275,6 +295,20 @@ test('a question: one step each, a multi-select, then the review submits every a
   ])
 })
 
+test('a parked question scrolls on a short screen without moving the footer', async () => {
+  const app = await open('./test/Parked.tsx', { height: 320, width: 375 })
+  await app.press('id:parked-open')
+  await app.waitFor('Parked q1, 1 of 1')
+  const footer = () => app.layout('id:prompt-skip')!
+  const before = footer()
+  expect(before.y + before.height).toBeLessThan(321)
+  expect(app.layout('id:prompt-header')!.y).toBeGreaterThan(0)
+  await app.scroll('id:prompt', 150)
+  expect(footer().y).toBe(before.y)
+  await app.press('id:prompt-skip')
+  await app.waitFor('Skipped')
+})
+
 test('parked answers carry the displayed version, notes and explicit skips, with a readable conflict', async () => {
   let sent: unknown
   const app = await open('./App.tsx', {
@@ -293,6 +327,9 @@ test('parked answers carry the displayed version, notes and explicit skips, with
   await app.waitFor('Plan the release')
   await app.press('Prompts first')
   await app.type('id:prompt-note', 'please')
+  await app.press('id:prompt-minimize')
+  await app.waitFor('id:prompt-header', { state: 'gone' })
+  await app.press('id:parked-open')
   await app.press('id:prompt-next')
   await app.press('id:prompt-back')
   await app.press('id:prompt-next')

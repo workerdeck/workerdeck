@@ -109,17 +109,26 @@ export function TermInput(props: {
   )
 }
 
-// A tab of a question prompt's strip: inverse when it is the current one.
-export function TermChip(props: { label: string; current: boolean; onPress: () => void; testID?: string }) {
+export function TermChip(props: {
+  label: string
+  current?: boolean
+  primary?: boolean
+  dim?: boolean
+  disabled?: boolean
+  onPress: () => void
+  testID?: string
+}) {
+  const inverse = () => props.current || props.primary
   return (
     <BaseButton
       onPress={props.onPress}
+      disabled={props.disabled}
       selected={props.current}
       accessibilityLabel={props.label}
       testID={props.testID}
-      class={`min-h-11 justify-center px-[7px] ${props.current ? 'bg-term-blue' : ''} ${wash} ${focusRing}`}
+      class={`min-h-11 min-w-11 items-center justify-center px-[7px] disabled:opacity-40 ${inverse() ? 'bg-term-blue' : ''} ${wash} ${focusRing}`}
     >
-      <Text class={`${term} ${props.current ? 'text-background' : 'text-term-fg'}`}>{props.label}</Text>
+      <Text class={`${term} ${inverse() ? 'text-background' : props.dim ? 'text-term-dim' : 'text-term-fg'}`}>{props.label}</Text>
     </BaseButton>
   )
 }

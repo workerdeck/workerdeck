@@ -1013,9 +1013,11 @@ Rules:
   the transcript's terminal style through `src/ui/Term.tsx` (numbered rows that take taps where the terminal takes
   keys), keyed by request id so a new prompt resets its fields. An approval stays docked: a `Scroll` with the height
   cap on the `Scroll` itself (a cap on a wrapper lets the `Scroll` grow to its content and never scroll).
-- Questions open in a bottom `Sheet` (`src/ui/Sheet.tsx`) with Back / Next / Submit in its footer, so the actions
-  never scroll away. A blocking AskUserQuestion opens it once per request id; closing the sheet keeps the answers
-  and leaves a reopen button, Cancel or "Chat about this" denies, Submit sends and closes. Parked questions ride
+- Questions open in a terminal-style bottom sheet: a mono header line with a dim "minimize", content-sized height
+  (empty detents, capped at large) that follows expanding rows, and a footer of terminal buttons that never scrolls
+  away ("Chat about this" or Skip on the left, Back / Next / Submit on the right). A blocking AskUserQuestion opens it
+  once per request id; a swipe down or "minimize" keeps the answers and leaves a reopen button (`closeOnSwipe`, off
+  by default in nsh), Cancel or "Chat about this" denies, Submit sends and closes. Parked questions ride
   `SessionView.questions` (the `questions` event replaces the whole open set) and open only from the amber `? N`
   pill (N counts packs) above the composer, never while a prompt is blocking. Their footer adds Skip, and Submit
   needs every item answered or skipped. The sheet is keyed by pack id and `updatedAt`, so an edit resets its fields

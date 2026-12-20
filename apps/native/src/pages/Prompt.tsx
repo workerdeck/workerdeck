@@ -311,19 +311,16 @@ function Questions(props: QuestionsProps) {
     <Sheet
       open={props.open}
       onOpenChange={props.onOpenChange}
-      title={props.prompt?.heading ?? 'Parked questions'}
-      detents={['large']}
+      title={props.prompt?.heading ?? `Parked ${props.pack?.id}, ${step() < count() ? `${step() + 1} of ${count()}` : 'review'}`}
+      terminal
       footer={
-        <View class="flex-row justify-end gap-2">
-          <Button
-            label="Back"
-            variant="ghost"
-            disabled={step() === 0 || saving()}
-            onPress={() => step.set(step() - 1)}
-            testID="prompt-back"
-          />
+        <View class="flex-row items-center gap-1">
+          <If when={props.prompt}>
+            <TermChip label="Chat about this" dim disabled={saving()} onPress={dismiss} testID="prompt-chat" />
+          </If>
           <If when={!!props.pack && step() < count()}>
-            <Button
+            <TermChip
+              dim
               label="Skip"
               onPress={() => {
                 update(EMPTY, true)
@@ -332,20 +329,21 @@ function Questions(props: QuestionsProps) {
               testID="prompt-skip"
             />
           </If>
+          <View class="flex-1" />
+          <TermChip label="Back" disabled={step() === 0 || saving()} onPress={() => step.set(step() - 1)} testID="prompt-back" />
           <If
             when={step() < count()}
             else={
-              <Button
-                variant="primary"
-                label={complete() || props.pack ? 'Submit' : 'Submit anyway'}
-                disabled={!!props.pack && !complete()}
-                loading={saving()}
+              <TermChip
+                primary
+                label={saving() ? 'Sending…' : complete() || props.pack ? 'Submit' : 'Submit anyway'}
+                disabled={saving() || (!!props.pack && !complete())}
                 onPress={() => void submit()}
                 testID="prompt-submit"
               />
             }
           >
-            <Button variant="primary" label="Next" disabled={!!props.pack && !answered(step())} onPress={advance} testID="prompt-next" />
+            <TermChip primary label="Next" disabled={!!props.pack && !answered(step())} onPress={advance} testID="prompt-next" />
           </If>
         </View>
       }
@@ -355,7 +353,7 @@ function Questions(props: QuestionsProps) {
           {error()}
         </TermText>
       </If>
-      <Scroll class="flex-1" keyboardShouldPersistTaps="handled" testID="prompt">
+      <Scroll class="min-h-0 shrink" keyboardShouldPersistTaps="handled" testID="prompt">
         <View class="px-4 py-2">
           <If when={(props.packs?.length ?? 0) > 1}>
             <Scroll horizontal>
@@ -412,9 +410,6 @@ function Questions(props: QuestionsProps) {
                 <TermText>
                   {complete() ? 'Ready to submit your answers?' : 'Some questions are unanswered.'}
                 </TermText>
-                <If when={props.prompt}>
-                  <TermRow index={0} label="Cancel" tone="red" onPress={dismiss} />
-                </If>
               </View>
             }
           >
@@ -483,6 +478,7 @@ function Questions(props: QuestionsProps) {
                     <TermRow
                       index={options()}
                       label="Other…"
+                      testID="prompt-other"
                       marker={selection().otherActive ? '[✓] ' : '[ ] '}
                       markerTone={selection().otherActive ? 'green' : 'faint'}
                       onPress={() => update(Answers.toggleOther(selection(), multiple()))}
@@ -492,10 +488,10 @@ function Questions(props: QuestionsProps) {
                         value={selection().other}
                         onChange={(other) => update({ ...selection(), other })}
                         placeholder="Type your own answer"
+                        testID="prompt-text"
                         onSubmit={advance}
                       />
                     </If>
-                    <TermRow index={options() + 1} label="Chat about this" onPress={dismiss} />
                   </If>
                 </View>
               )
