@@ -311,6 +311,23 @@ test('parked answers carry the displayed version, notes and explicit skips, with
   ])
 })
 
+test('a parked draft and a late conflict stay with their own pack', async () => {
+  const app = await open('./test/Parked.tsx', { clock: {} })
+  await app.press('id:parked-open')
+  await app.press('Prompts')
+  await app.press('id:prompt-next')
+  await app.press('id:prompt-submit')
+  await app.press('q2')
+  await app.waitFor('Pack q2')
+  await app.wait(1100)
+  await app.waitFor('What comes first?')
+  expect(app.count('Review the edited question')).toBe(0)
+  await app.press('q1')
+  await app.waitFor('Review the edited question')
+  await app.waitFor('Review your answers')
+  await app.waitFor('Prompts')
+})
+
 test('the model and mode sheet: a pick reaches the session and closes it, a greyed mode takes no press', async () => {
   const calls: string[] = []
   const app = await open('./App.tsx', {

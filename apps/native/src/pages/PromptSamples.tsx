@@ -168,7 +168,10 @@ export function PromptSamples() {
       </View>
       <ParkedQuestions
         handle={0}
-        packs={[{ id: 'q1', updatedAt: 1234, context: 'Plan the release', items: SAMPLES.question!.questions }]}
+        packs={[
+          { id: 'q1', updatedAt: 1234, context: 'Plan the release', items: SAMPLES.question!.questions },
+          { id: 'q2', updatedAt: 1235, context: 'Plan the follow-up', items: SAMPLES.question!.questions },
+        ]}
       />
       <View class="overflow-hidden rounded-(--radius-lg) border border-border">
         <Each of={[SAMPLES[kind()]!]} key={(p) => p.requestId}>

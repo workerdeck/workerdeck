@@ -363,8 +363,8 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
                   </Each>
                 )}
               </If>
-              <If when={handle() && !view()?.prompt && view()?.questions?.length}>
-                <ParkedQuestions handle={handle()!} packs={view()?.questions ?? []} />
+              <If when={handle() && view()?.questions?.length}>
+                <ParkedQuestions blocked={!!view()?.prompt} handle={handle()!} packs={view()?.questions ?? []} />
               </If>
               <LiveBar live={view()?.live} presence={view()?.presence} hostId={props.hostId} />
               <Composer

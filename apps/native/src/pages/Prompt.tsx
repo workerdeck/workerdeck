@@ -246,20 +246,26 @@ interface QuestionsProps {
   prompt?: Prompt
   packs?: ParkedQuestion[]
   select?: (id: string) => void
-  failure?: string
-  report?: (message: string) => void
+  answer?: typeof Core.answerQuestion
+  draft?: ReturnType<typeof questionDraft>
   pack?: ParkedQuestion
   questions: Question[]
   open: boolean
   onOpenChange: (open: boolean) => void
 }
 
+function questionDraft(questions: Question[], error = signal('')) {
+  return {
+    answers: signal<Selection[]>(questions.map(() => EMPTY)),
+    skipped: signal<boolean[]>(questions.map(() => false)),
+    step: signal(0),
+    saving: signal(false),
+    error,
+  }
+}
+
 function Questions(props: QuestionsProps) {
-  const answers = signal<Selection[]>(props.questions.map(() => EMPTY))
-  const skipped = signal<boolean[]>(props.questions.map(() => false))
-  const step = signal(0)
-  const saving = signal(false)
-  const error = signal('')
+  const { answers, skipped, step, saving, error } = props.draft ?? questionDraft(props.questions)
   const count = () => props.questions.length
   const text = (index: number) => Answers.text(answers()[index] ?? EMPTY)
   const answered = (index: number) => skipped()[index] || text(index) !== ''
@@ -275,10 +281,10 @@ function Questions(props: QuestionsProps) {
     }
     saving.set(true)
     error.set('')
-    props.report?.('')
     try {
       if (props.pack) {
-        await Core.answerQuestion(
+        const answer = props.answer ?? Core.answerQuestion
+        await answer(
           props.handle,
           props.pack.id,
           props.pack.updatedAt,
@@ -289,12 +295,7 @@ function Questions(props: QuestionsProps) {
         props.onOpenChange(false)
       }
     } catch (reason) {
-      const message = reason instanceof Error ? reason.message : String(reason)
-      if (props.report) {
-        props.report(message)
-      } else {
-        error.set(message)
-      }
+      error.set(reason instanceof Error ? reason.message : String(reason))
     } finally {
       saving.set(false)
     }
@@ -313,7 +314,7 @@ function Questions(props: QuestionsProps) {
       title={props.prompt?.heading ?? 'Parked questions'}
       detents={['large']}
       footer={
-        <>
+        <View class="flex-row justify-end gap-2">
           <Button
             label="Back"
             variant="ghost"
@@ -346,12 +347,12 @@ function Questions(props: QuestionsProps) {
           >
             <Button variant="primary" label="Next" disabled={!!props.pack && !answered(step())} onPress={advance} testID="prompt-next" />
           </If>
-        </>
+        </View>
       }
     >
-      <If when={props.failure || error()}>
+      <If when={error()}>
         <TermText tone="red" class="px-4">
-          {props.failure || error()}
+          {error()}
         </TermText>
       </If>
       <Scroll class="flex-1" keyboardShouldPersistTaps="handled" testID="prompt">
@@ -506,37 +507,47 @@ function Questions(props: QuestionsProps) {
   )
 }
 
-export function ParkedQuestions(props: { handle: number; packs: ParkedQuestion[] }) {
+export function ParkedQuestions(props: { handle: number; packs: ParkedQuestion[]; blocked?: boolean; answer?: typeof Core.answerQuestion }) {
   const open = signal(false)
   const selected = signal('')
-  const failure = signal('')
   const current = () => props.packs.find((pack) => pack.id === selected()) ?? props.packs[0]
   return (
     <View class="flex-row flex-wrap gap-2 px-3">
-      <Button
-        class="rounded-full bg-term-yellow/20"
-        label={`? ${props.packs.length}`}
-        size="sm"
-        onPress={() => open.set(true)}
-        testID="parked-open"
-      />
-      <Each of={current() ? [current()!] : []} key={(pack) => `${pack.id}:${pack.updatedAt}`}>
-        {(pack) => (
-          <Questions
-            handle={props.handle}
-            pack={pack()}
-            questions={pack().items}
-            open={open()}
-            onOpenChange={open.set}
-            packs={props.packs}
-            failure={failure()}
-            report={failure.set}
-            select={(id) => {
-              failure.set('')
-              selected.set(id)
-            }}
-          />
-        )}
+      <If when={!props.blocked}>
+        <Button
+          class="rounded-full bg-term-yellow/20"
+          label={`? ${props.packs.length}`}
+          size="sm"
+          onPress={() => open.set(true)}
+          testID="parked-open"
+        />
+      </If>
+      <Each of={props.packs} key={(pack) => pack.id}>
+        {(pack) => {
+          const failure = signal('')
+          return (
+            <Each of={[pack()]} key={(version) => version.updatedAt}>
+              {(version) => {
+                const draft = questionDraft(version().items, failure)
+                return (
+                  <If when={!props.blocked && current()?.id === version().id}>
+                    <Questions
+                      handle={props.handle}
+                      pack={version()}
+                      questions={version().items}
+                      open={open()}
+                      onOpenChange={open.set}
+                      packs={props.packs}
+                      draft={draft}
+                      answer={props.answer}
+                      select={selected.set}
+                    />
+                  </If>
+                )
+              }}
+            </Each>
+          )
+        }}
       </Each>
     </View>
   )
