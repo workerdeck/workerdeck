@@ -367,6 +367,7 @@ pub enum Body {
     Capabilities { models: Option<Arc<Value>>, commands: Option<Arc<Value>>, default_model: Option<String> },
     Skills(Arc<Value>),
     Checklist(Vec<Value>),
+    Questions(Vec<crate::vm::prompt::ParkedQuestion>),
     GoalChanged { goal: Option<Box<crate::rest::SessionGoal>>, notice: Option<crate::vm::goal::GoalNotice> },
     ToolTitles(Vec<(String, String)>),
     FileProduced { path: String, file_id: String, media_type: Option<String>, bytes: Option<f64> },
@@ -852,6 +853,7 @@ fn decode_cold(ty: &str, e: &Value) -> Option<Body> {
         }
         "skills" => Body::Skills(present(e, "skills")?),
         "checklist" => Body::Checklist(e.get("items")?.as_array()?.clone()),
+        "questions" => Body::Questions(serde_json::from_value(e.get("open")?.clone()).ok()?),
         "goal_changed" => Body::GoalChanged {
             goal: match e.get("goal")? {
                 Value::Null => None,

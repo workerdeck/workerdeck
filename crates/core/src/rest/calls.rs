@@ -159,6 +159,10 @@ pub fn update_session(id: &str, patch: &SessionPatch, generation: i64) -> HttpCa
     HttpCall::with("PATCH", session(id), Value::Object(body)).for_conversation(generation)
 }
 
+pub fn answer_question(id: &str, qid: &str, body: Value, generation: i64) -> HttpCall {
+    HttpCall::with("POST", format!("{}/questions/{}/answer", session(id), encode_component(qid)), body).for_conversation(generation)
+}
+
 // A human's goal. `token_budget`: `None` leaves the budget alone, `Some(None)` removes it (codex only).
 pub fn set_goal(id: &str, input: &crate::vm::goal::GoalInput, generation: i64) -> HttpCall {
     let body = serde_json::to_value(input).unwrap_or_else(|_| json!({ "text": input.text }));
@@ -397,6 +401,15 @@ mod tests {
         assert_eq!(delete_session("s?1", 1), at("DELETE", "/sessions/s%3F1", None, 1));
         assert_eq!(stop_task("s", "tu/1", 3), at("POST", "/sessions/s/tasks/tu%2F1/stop", None, 3));
         assert_eq!(kill_shell("s", "sh#1", 1), at("POST", "/sessions/s/shells/sh%231/kill", None, 1));
+    }
+
+    #[test]
+    fn answering_a_parked_pack_encodes_both_ids_and_keeps_the_generation() {
+        let body = json!({"updatedAt": 42, "items": [{"choices":["A"]}]});
+        assert_eq!(
+            answer_question("s 1", "q/2", body.clone(), 3),
+            at("POST", "/sessions/s%201/questions/q%2F2/answer", Some(&body.to_string()), 3)
+        );
     }
 
     #[test]

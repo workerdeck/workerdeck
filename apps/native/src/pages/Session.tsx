@@ -7,7 +7,7 @@ import { LiveBar, SessionEmpty } from './LiveBar'
 import { McpSheet } from './Mcp'
 import { ContextSheet, InfoSheet, UsageSheet, type Panel } from './Meters'
 import { pickerMenu, PickerButton } from './Pickers'
-import { PromptCard } from './Prompt'
+import { ParkedQuestions, PromptCard } from './Prompt'
 import { sessions, sessionView } from '../store'
 import { Banner, Button, Composer, Confetti, confirm, Empty, Face, IconButton, Menu, MenuItem, MenuSeparator, Page, Ring, Spinner, type Tone } from '../ui'
 
@@ -362,6 +362,9 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
                     {(prompt) => <PromptCard handle={opened()} prompt={prompt()} />}
                   </Each>
                 )}
+              </If>
+              <If when={handle() && !view()?.prompt && view()?.questions?.length}>
+                <ParkedQuestions handle={handle()!} packs={view()?.questions ?? []} />
               </If>
               <LiveBar live={view()?.live} presence={view()?.presence} hostId={props.hostId} />
               <Composer

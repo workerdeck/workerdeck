@@ -21,6 +21,7 @@ import { shellProposalInput, shellRequestLines } from '../packages/ui/src/lib/sh
 import { faceStateOf, faceSvg, type FaceSvgOptions } from '../packages/ui/src/lib/face-svg.ts'
 import { groupSlot, originSlot, sessionTarget, type DragRow, type DragTarget, type SessionDragContext } from '../packages/ui/src/lib/row-drag.ts'
 import { placeMember } from '../packages/ui/src/lib/team-drop.ts'
+import { packAnswer } from '../packages/ui/src/lib/parked-questions.ts'
 import { answerFor, EMPTY_SELECTION, toggleLabel, toggleOther, type Selection } from '../packages/ui/src/lib/question-answers.ts'
 import { agentStatus } from '../packages/ui/src/lib/agent-status.ts'
 import { liveCardStatus } from '../packages/ui/src/lib/live-card-status.ts'
@@ -347,6 +348,7 @@ const FNS: Record<string, Fn> = {
   permissionPromptModel,
   shellRequestLines,
   shellProposalInput: (proposed: string, command: string, stdin: string) => shellProposalInput(proposed, command, stdin) ?? null,
+  packAnswer,
   selectionScript,
   faceTree,
   faceStateOf,

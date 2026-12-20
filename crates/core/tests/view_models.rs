@@ -361,6 +361,11 @@ fn prompt_fn(fn_name: &str, a: &Args) -> Value {
         "shellProposalInput" => {
             out(prompt::shell_proposal_input(a.raw(0).as_str().unwrap(), a.raw(1).as_str().unwrap(), a.raw(2).as_str().unwrap()))
         }
+        "packAnswer" => out(prompt::pack_answer(
+            a.raw(0)["updatedAt"].as_i64().unwrap(),
+            a.raw(0)["items"].as_array().unwrap().len(),
+            &a.get::<Vec<_>>(1),
+        )),
         "parseUserQuestions" => out(prompt::parse_user_questions(a.raw(0))),
         "selectionScript" => {
             let multi = a.raw(0).as_bool().unwrap();

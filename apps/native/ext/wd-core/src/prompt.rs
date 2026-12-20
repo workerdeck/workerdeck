@@ -29,6 +29,39 @@ pub struct Question {
     pub multi_select: bool,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct ParkedQuestion {
+    pub id: String,
+    pub updated_at: f64,
+    pub context: Option<String>,
+    pub items: Vec<Question>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct ParkedAnswer {
+    pub choices: Vec<String>,
+    pub text: String,
+    pub skipped: bool,
+}
+
+impl From<core::ParkedQuestion> for ParkedQuestion {
+    fn from(pack: core::ParkedQuestion) -> Self {
+        Self {
+            id: pack.id,
+            updated_at: pack.updated_at as f64,
+            context: pack.context,
+            items: pack.items.into_iter().map(|q| Question {
+                question: q.question,
+                header: q.header,
+                multi_select: q.multi_select,
+                options: q.options.into_iter().map(|o| QuestionOption {
+                    label: o.label, description: o.description, preview: o.preview,
+                }).collect(),
+            }).collect(),
+        }
+    }
+}
+
 /// A shell_propose card: the command starts editable, a secret field shows when `secret`.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct Proposal {

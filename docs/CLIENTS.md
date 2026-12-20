@@ -1011,8 +1011,17 @@ Rules:
   are `Session.approve`/`deny`/`answer`/`runProposal`/`dismissQuestion`; the core's selection rules are synchronous
   `Answers.toggle`/`toggleOther`/`text`, so a tap never waits on the engine thread. `src/pages/Prompt.tsx` draws it in
   the transcript's terminal style through `src/ui/Term.tsx` (numbered rows that take taps where the terminal takes
-  keys), keyed by request id so a new prompt resets its fields. The card is a `Scroll` with the height cap on the
-  `Scroll` itself: a cap on a wrapper lets the `Scroll` grow to its content and never scroll.
+  keys), keyed by request id so a new prompt resets its fields. An approval stays docked: a `Scroll` with the height
+  cap on the `Scroll` itself (a cap on a wrapper lets the `Scroll` grow to its content and never scroll).
+- Questions open in a bottom `Sheet` (`src/ui/Sheet.tsx`) with Back / Next / Submit in its footer, so the actions
+  never scroll away. A blocking AskUserQuestion opens it once per request id; closing the sheet keeps the answers
+  and leaves a reopen button, Cancel or "Chat about this" denies, Submit sends and closes. Parked questions ride
+  `SessionView.questions` (the `questions` event replaces the whole open set) and open only from the amber `? N`
+  pill (N counts packs) above the composer, never while a prompt is blocking. Their footer adds Skip, and Submit
+  needs every item answered or skipped. The sheet is keyed by pack id and `updatedAt`, so an edit resets its fields
+  and a withdrawal falls through to the next open pack. Answers go over REST (`Session.answerQuestion`), not the
+  socket command, because only REST carries the 409 for a stale `updatedAt` or a closed pack; it reads as "The
+  question was edited. Review it again before answering." or "The question is no longer open."
 - The model, effort and mode ride `SessionView.pickers` (`ext/wd-core/src/pickers.rs`: the core's pickers, modes by
   wire name, plus the chrome's labels), refreshed with the chrome; `Session.setMode`/`setModel`/`setEffort` act.
   `src/pages/Pickers.tsx` is the header's options: a native menu on iOS (`pickerMenu` under `ios.headerRightItems`), an

@@ -146,6 +146,7 @@ pub struct SessionView {
     pub replay: Option<f64>,
     /// Items in the transcript.
     pub items: u32,
+    pub questions: Vec<crate::prompt::ParkedQuestion>,
     /// The approval or question the agent waits on.
     pub prompt: Option<crate::prompt::Prompt>,
     pub pickers: crate::pickers::Pickers,
@@ -902,6 +903,7 @@ impl Worker {
             crate::pictures::version(&view.host_id, self.core.picture_version());
         }
         if changed.prompt || changed.chrome {
+            view.questions = self.core.questions().into_iter().map(Into::into).collect();
             view.prompt = self.core.prompt().map(|p| crate::prompt::prompt(p, self.core.prompt_plan_rows(), self.core.prompt_asked_at()));
         }
         if changed.progress || changed.transcript {
@@ -1152,6 +1154,18 @@ impl Session {
     /// Denies the pending approval, with a reason for the agent; `interrupt` also stops the turn.
     pub fn deny(handle: u32, request_id: String, message: Option<String>, interrupt: bool) {
         act(handle, move |core| core.deny(request_id, message, Some(interrupt)));
+    }
+
+    pub async fn answer_question(handle: u32, id: String, updated_at: f64, selections: Vec<crate::prompt::ParkedAnswer>) -> Result<(), String> {
+        let (record, view) = session_of(handle)?;
+        let generation = i64::from(view.conversation.ok_or("The session is not attached")?);
+        let pack = view.questions.iter().find(|q| q.id == id && q.updated_at == updated_at).ok_or("The question changed. Review it again.")?;
+        let items: Vec<_> = selections.into_iter().map(|s| wd_native::vm::prompt::ParkedAnswer {
+            choices: s.choices, text: Some(s.text), skipped: s.skipped,
+        }).collect();
+        let body = wd_native::vm::prompt::pack_answer(updated_at as i64, pack.items.len(), &items).ok_or("Answer or skip each question.")?;
+        let request = wd_native::rest::calls::answer_question(&view.session_id, &id, body, generation);
+        crate::sessions::call(&record, request).await.map(|_| ())
     }
 
     /// Answers a question prompt: `selections[i]` answers question `i`.

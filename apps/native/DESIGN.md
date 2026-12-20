@@ -173,11 +173,10 @@ the `inset` prop tells it how much the dock and the keyboard cover.
 
 ## Motion inventory: prompt card (step (d), prompts)
 
-The approval or question the agent waits on docks between the transcript and the composer (`src/pages/Prompt.tsx`), a
-`Scroll` capped at 60% of the screen, in the transcript's terminal style (the web's `TerminalPermissionPrompt` and
-`TerminalQuestionPrompt`): numbered rows take taps where the terminal takes keys. Approvals: what the agent wants
-(command, plan, description), then the choices; Deny opens a reason row. Questions: a tab per question and a Submit tab,
-then a review. Samples in the Gallery.
+Approvals dock between the transcript and the composer in a scroll capped at 60% of the screen. Numbered rows take
+taps where the terminal takes keys. Deny opens a reason row. Questions open in a large bottom sheet with a terminal
+body and a fixed footer for Back, Next and Submit. The Review tab shows all answers. The amber pill counts parked
+packs. Each parked item accepts choices, a note or an explicit Skip. Samples in the Gallery.
 
 | Change | Motion | Reduced motion |
 |---|---|---|

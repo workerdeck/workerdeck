@@ -229,6 +229,7 @@ pub struct TranscriptState {
     pub rate_limits_updated_at: Option<f64>,
     pub subscription_type: Option<String>,
     pub items: Vec<Item>,
+    pub questions: Vec<crate::vm::prompt::ParkedQuestion>,
     pub pending_approvals: Vec<Arc<Value>>,
     pub total_cost_usd: f64,
     pub cost_usd: Option<f64>,
@@ -587,6 +588,7 @@ pub fn apply_event(state: &mut TranscriptState, event: Event) {
         }
         Body::Skills(skills) => state.skills = Some(skills),
         Body::Checklist(items) => state.checklist = (!items.is_empty()).then_some(items),
+        Body::Questions(open) => state.questions = open,
         Body::GoalChanged { goal, notice } => {
             let goal = goal.map(|goal| *goal);
             if let Some(notice) = notice {

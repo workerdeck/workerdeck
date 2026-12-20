@@ -4,12 +4,13 @@ import {
   Session as Core,
   type AgentCreate,
   type AgentUpdate,
+  type ParkedQuestion,
   type Prompt,
   type PromptCard as Card,
   type Question,
   type Selection,
 } from 'wd-core'
-import { term, TermBlank, TermChip, TermInput, TermRow, TermRule, TermText } from '../ui'
+import { Button, Sheet, term, TermBlank, TermChip, TermInput, TermRow, TermRule, TermText } from '../ui'
 import { ticker } from './LiveBar'
 
 const EMPTY: Selection = { labels: [], other: '', otherActive: false }
@@ -240,155 +241,326 @@ function Decision(props: { handle: number; prompt: Prompt }) {
   )
 }
 
-// A question prompt, as the web's `TerminalQuestionPrompt`: a tab per question and a Submit tab, numbered options
-// (`[✓]` for a multi-select), Other with a typed answer, then a review of every answer before they go.
-function Questions(props: { handle: number; prompt: Prompt }) {
-  const answers = signal<Selection[]>(props.prompt.questions.map(() => EMPTY))
+interface QuestionsProps {
+  handle: number
+  prompt?: Prompt
+  packs?: ParkedQuestion[]
+  select?: (id: string) => void
+  failure?: string
+  report?: (message: string) => void
+  pack?: ParkedQuestion
+  questions: Question[]
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}
+
+function Questions(props: QuestionsProps) {
+  const answers = signal<Selection[]>(props.questions.map(() => EMPTY))
+  const skipped = signal<boolean[]>(props.questions.map(() => false))
   const step = signal(0)
-  const count = () => props.prompt.questions.length
-  const id = () => props.prompt.requestId
+  const saving = signal(false)
+  const error = signal('')
+  const count = () => props.questions.length
   const text = (index: number) => Answers.text(answers()[index] ?? EMPTY)
-  const answered = (index: number) => text(index) !== ''
-  const update = (next: Selection) => answers.set(answers().map((s, i) => (i === step() ? next : s)))
+  const answered = (index: number) => skipped()[index] || text(index) !== ''
+  const complete = () => props.questions.every((_, i) => answered(i))
+  const update = (next: Selection, skip = false) => {
+    answers.set(answers().map((s, i) => (i === step() ? next : s)))
+    skipped.set(skipped().map((s, i) => (i === step() ? skip : s)))
+  }
   const advance = () => step.set(Math.min(count(), step() + 1))
-  const submit = () => Core.answer(props.handle, id(), answers())
-  const dismiss = () => Core.dismissQuestion(props.handle, id())
+  const submit = async () => {
+    if (saving()) {
+      return
+    }
+    saving.set(true)
+    error.set('')
+    props.report?.('')
+    try {
+      if (props.pack) {
+        await Core.answerQuestion(
+          props.handle,
+          props.pack.id,
+          props.pack.updatedAt,
+          answers().map((s, i) => ({ choices: s.labels, text: s.other, skipped: !!skipped()[i] })),
+        )
+      } else if (props.prompt) {
+        Core.answer(props.handle, props.prompt.requestId, answers())
+        props.onOpenChange(false)
+      }
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : String(reason)
+      if (props.report) {
+        props.report(message)
+      } else {
+        error.set(message)
+      }
+    } finally {
+      saving.set(false)
+    }
+  }
+  const dismiss = () => {
+    if (props.prompt) {
+      Core.dismissQuestion(props.handle, props.prompt.requestId)
+    }
+  }
   const label = (question: Question, index: number) =>
-    `${answered(index) ? '▣' : '▢'} ${question.header || `Question ${index + 1}`}`
+    `${skipped()[index] ? '↷' : answered(index) ? '▣' : '▢'} ${question.header || `Question ${index + 1}`}`
   return (
-    <View>
-      <Scroll horizontal>
-        <View class="flex-row items-center">
-          <TermText tone="faint">{'← '}</TermText>
-          <Each of={props.prompt.questions} key="index">
-            {(question, index) => (
-              <TermChip label={label(question(), index())} current={step() === index()} onPress={() => step.set(index())} />
-            )}
-          </Each>
-          <TermChip label="✓ Submit" current={step() === count()} onPress={() => step.set(count())} testID="prompt-review" />
-          <TermText tone="faint">{' →'}</TermText>
+    <Sheet
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      title={props.prompt?.heading ?? 'Parked questions'}
+      detents={['large']}
+      footer={
+        <>
+          <Button
+            label="Back"
+            variant="ghost"
+            disabled={step() === 0 || saving()}
+            onPress={() => step.set(step() - 1)}
+            testID="prompt-back"
+          />
+          <If when={!!props.pack && step() < count()}>
+            <Button
+              label="Skip"
+              onPress={() => {
+                update(EMPTY, true)
+                advance()
+              }}
+              testID="prompt-skip"
+            />
+          </If>
+          <If
+            when={step() < count()}
+            else={
+              <Button
+                variant="primary"
+                label={complete() || props.pack ? 'Submit' : 'Submit anyway'}
+                disabled={!!props.pack && !complete()}
+                loading={saving()}
+                onPress={() => void submit()}
+                testID="prompt-submit"
+              />
+            }
+          >
+            <Button variant="primary" label="Next" disabled={!!props.pack && !answered(step())} onPress={advance} testID="prompt-next" />
+          </If>
+        </>
+      }
+    >
+      <If when={props.failure || error()}>
+        <TermText tone="red" class="px-4">
+          {props.failure || error()}
+        </TermText>
+      </If>
+      <Scroll class="flex-1" keyboardShouldPersistTaps="handled" testID="prompt">
+        <View class="px-4 py-2">
+          <If when={(props.packs?.length ?? 0) > 1}>
+            <Scroll horizontal>
+              <View class="flex-row">
+                <Each of={props.packs ?? []} key={(p) => p.id}>
+                  {(p) => <TermChip label={p().id} current={p().id === props.pack?.id} onPress={() => props.select?.(p().id)} />}
+                </Each>
+              </View>
+            </Scroll>
+          </If>
+          <If when={props.pack?.context}>{(context) => <TermText tone="dim">{context()}</TermText>}</If>
+          <Scroll horizontal>
+            <View class="flex-row items-center">
+              <TermText tone="faint">{'← '}</TermText>
+              <Each of={props.questions} key="index">
+                {(question, index) => (
+                  <TermChip label={label(question(), index())} current={step() === index()} onPress={() => step.set(index())} />
+                )}
+              </Each>
+              <TermChip label="✓ Review" current={step() === count()} onPress={() => step.set(count())} testID="prompt-review" />
+              <TermText tone="faint">{' →'}</TermText>
+            </View>
+          </Scroll>
+          <TermBlank />
+          <If
+            when={props.questions[step()]}
+            else={
+              <View>
+                <TermText tone="bright" bold>
+                  Review your answers
+                </TermText>
+                <TermBlank />
+                <Each of={props.questions} key="index">
+                  {(question, index) => (
+                    <View>
+                      <View class="flex-row">
+                        <TermText tone="dim" class="w-[14px]">
+                          ●
+                        </TermText>
+                        <TermText class="flex-1">{question().question}</TermText>
+                      </View>
+                      <View class="flex-row ps-[14px]">
+                        <TermText tone="green" class="w-[14px]">
+                          →
+                        </TermText>
+                        <TermText tone={answered(index()) ? 'green' : 'faint'} class="flex-1">
+                          {skipped()[index()] ? 'Skipped' : text(index()) || 'not answered'}
+                        </TermText>
+                      </View>
+                    </View>
+                  )}
+                </Each>
+                <TermBlank />
+                <TermText>
+                  {complete() ? 'Ready to submit your answers?' : 'Some questions are unanswered.'}
+                </TermText>
+                <If when={props.prompt}>
+                  <TermRow index={0} label="Cancel" tone="red" onPress={dismiss} />
+                </If>
+              </View>
+            }
+          >
+            {(question) => {
+              const selection = () => answers()[step()] ?? EMPTY
+              const multiple = () => question().multiSelect
+              const options = () => question().options.length
+              return (
+                <View>
+                  <TermText tone="bright" bold>
+                    {question().question}
+                  </TermText>
+                  <TermBlank />
+                  <Each of={question().options} key="index">
+                    {(option, row) => {
+                      const picked = () => selection().labels.includes(option().label)
+                      return (
+                        <View>
+                          <TermRow
+                            index={row()}
+                            label={option().label}
+                            description={option().description}
+                            chosen={!multiple() && picked()}
+                            marker={multiple() ? (picked() ? '[✓] ' : '[ ] ') : undefined}
+                            markerTone={picked() ? 'green' : 'faint'}
+                            onPress={() => {
+                              const current = selection()
+                              const name = option().label
+                              if (props.pack) {
+                                const labels = picked()
+                                  ? current.labels.filter((l) => l !== name)
+                                  : multiple()
+                                    ? [...current.labels, name]
+                                    : [name]
+                                update({ ...current, labels })
+                                return
+                              }
+                              update(Answers.toggle(current, name, multiple()))
+                              if (!multiple()) {
+                                advance()
+                              }
+                            }}
+                          />
+                          <If when={picked() && option().preview}>
+                            {(preview) => (
+                              <View class="my-0.5 ms-[36px] rounded-(--radius-sm) border border-term-faint px-1.5 py-1.5">
+                                <TermText tone="dim">{preview()}</TermText>
+                              </View>
+                            )}
+                          </If>
+                        </View>
+                      )
+                    }}
+                  </Each>
+                  <If
+                    when={!props.pack}
+                    else={
+                      <TermInput
+                        value={selection().other}
+                        onChange={(other) => update({ ...selection(), other, otherActive: true })}
+                        placeholder="Type an answer or add a note"
+                        testID="prompt-note"
+                      />
+                    }
+                  >
+                    <TermRow
+                      index={options()}
+                      label="Other…"
+                      marker={selection().otherActive ? '[✓] ' : '[ ] '}
+                      markerTone={selection().otherActive ? 'green' : 'faint'}
+                      onPress={() => update(Answers.toggleOther(selection(), multiple()))}
+                    />
+                    <If when={selection().otherActive}>
+                      <TermInput
+                        value={selection().other}
+                        onChange={(other) => update({ ...selection(), other })}
+                        placeholder="Type your own answer"
+                        onSubmit={advance}
+                      />
+                    </If>
+                    <TermRow index={options() + 1} label="Chat about this" onPress={dismiss} />
+                  </If>
+                </View>
+              )
+            }}
+          </If>
         </View>
       </Scroll>
-      <TermBlank />
-      <If
-        when={props.prompt.questions[step()]}
-        else={
-          <View>
-            <TermText tone="bright" bold>
-              Review your answers
-            </TermText>
-            <TermBlank />
-            <Each of={props.prompt.questions} key="index">
-              {(question, index) => (
-                <View>
-                  <View class="flex-row">
-                    <TermText tone="dim" class="w-[14px]">
-                      ●
-                    </TermText>
-                    <TermText class="flex-1">{question().question}</TermText>
-                  </View>
-                  <View class="flex-row ps-[14px]">
-                    <TermText tone="green" class="w-[14px]">
-                      →
-                    </TermText>
-                    <TermText tone={answered(index()) ? 'green' : 'faint'} class="flex-1">
-                      {text(index()) || 'not answered'}
-                    </TermText>
-                  </View>
-                </View>
-              )}
-            </Each>
-            <TermBlank />
-            <TermText>{props.prompt.questions.every((_, i) => answered(i)) ? 'Ready to submit your answers?' : 'Some questions are unanswered.'}</TermText>
-            <TermRow
-              index={0}
-              label={props.prompt.questions.every((_, i) => answered(i)) ? 'Submit answers' : 'Submit anyway'}
-              onPress={submit}
-              testID="prompt-submit"
-            />
-            <TermRow index={1} label="Cancel" tone="red" onPress={dismiss} />
-          </View>
-        }
-      >
-        {(question) => {
-          const selection = () => answers()[step()] ?? EMPTY
-          const multiple = () => question().multiSelect
-          const options = () => question().options.length
-          return (
-            <View>
-              <TermText tone="bright" bold>
-                {question().question}
-              </TermText>
-              <TermBlank />
-              <Each of={question().options} key="index">
-                {(option, row) => {
-                  const picked = () => selection().labels.includes(option().label)
-                  return (
-                    <View>
-                      <TermRow
-                        index={row()}
-                        label={option().label}
-                        description={option().description}
-                        chosen={!multiple() && picked()}
-                        marker={multiple() ? (picked() ? '[✓] ' : '[ ] ') : undefined}
-                        markerTone={picked() ? 'green' : 'faint'}
-                        onPress={() => {
-                          update(Answers.toggle(selection(), option().label, multiple()))
-                          if (!multiple()) {
-                            advance()
-                          }
-                        }}
-                      />
-                      <If when={picked() && option().preview}>
-                        {(preview) => (
-                          <View class="my-0.5 ms-[36px] rounded-(--radius-sm) border border-term-faint px-1.5 py-1.5">
-                            <TermText tone="dim">{preview()}</TermText>
-                          </View>
-                        )}
-                      </If>
-                    </View>
-                  )
-                }}
-              </Each>
-              <TermRow
-                index={options()}
-                label="Other…"
-                marker={selection().otherActive ? '[✓] ' : '[ ] '}
-                markerTone={selection().otherActive ? 'green' : 'faint'}
-                onPress={() => update(Answers.toggleOther(selection(), multiple()))}
-              />
-              <If when={selection().otherActive}>
-                <TermInput
-                  value={selection().other}
-                  onChange={(other) => update({ ...selection(), other })}
-                  placeholder="Type your own answer"
-                  onSubmit={advance}
-                />
-              </If>
-              <If when={multiple()}>
-                <TermRow index={options() + 1} label="Next" onPress={advance} testID="prompt-next" />
-              </If>
-              <TermRow index={options() + (multiple() ? 2 : 1)} label="Chat about this" onPress={dismiss} />
-            </View>
-          )
-        }}
-      </If>
+    </Sheet>
+  )
+}
+
+export function ParkedQuestions(props: { handle: number; packs: ParkedQuestion[] }) {
+  const open = signal(false)
+  const selected = signal('')
+  const failure = signal('')
+  const current = () => props.packs.find((pack) => pack.id === selected()) ?? props.packs[0]
+  return (
+    <View class="flex-row flex-wrap gap-2 px-3">
+      <Button
+        class="rounded-full bg-term-yellow/20"
+        label={`? ${props.packs.length}`}
+        size="sm"
+        onPress={() => open.set(true)}
+        testID="parked-open"
+      />
+      <Each of={current() ? [current()!] : []} key={(pack) => `${pack.id}:${pack.updatedAt}`}>
+        {(pack) => (
+          <Questions
+            handle={props.handle}
+            pack={pack()}
+            questions={pack().items}
+            open={open()}
+            onOpenChange={open.set}
+            packs={props.packs}
+            failure={failure()}
+            report={failure.set}
+            select={(id) => {
+              failure.set('')
+              selected.set(id)
+            }}
+          />
+        )}
+      </Each>
     </View>
   )
 }
 
-// The approval or question the agent waits on, docked between the transcript and the composer in the transcript's
-// own terminal style.
 export function PromptCard(props: { handle: number; prompt: Prompt }) {
+  const open = signal(true)
   return (
-    <Scroll class="max-h-[60%] shrink-0 bg-background" keyboardShouldPersistTaps="handled" testID="prompt">
-      <View class="border-y border-term-yellow bg-term-yellow/10 px-3 py-2">
-        <Header prompt={props.prompt} />
-        <TermBlank />
-        <If when={props.prompt.kind === 'question'} else={<Decision handle={props.handle} prompt={props.prompt} />}>
-          <Questions handle={props.handle} prompt={props.prompt} />
-        </If>
+    <If
+      when={props.prompt.kind === 'question'}
+      else={
+        <Scroll class="max-h-[60%] shrink-0 bg-background" keyboardShouldPersistTaps="handled" testID="prompt">
+          <View class="border-y border-term-yellow bg-term-yellow/10 px-3 py-2">
+            <Header prompt={props.prompt} />
+            <TermBlank />
+            <Decision handle={props.handle} prompt={props.prompt} />
+          </View>
+        </Scroll>
+      }
+    >
+      <View class="px-3">
+        <Button label={props.prompt.heading} onPress={() => open.set(true)} testID="prompt-open" />
+        <Questions handle={props.handle} prompt={props.prompt} questions={props.prompt.questions} open={open()} onOpenChange={open.set} />
       </View>
-    </Scroll>
+    </If>
   )
 }

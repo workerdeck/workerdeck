@@ -1,7 +1,7 @@
 import { signal, View } from 'nsh'
 import type { Pickers, Prompt } from 'wd-core'
 import { Button } from '../ui'
-import { PromptCard } from './Prompt'
+import { ParkedQuestions, PromptCard } from './Prompt'
 
 const BASE: Prompt = {
   requestId: '',
@@ -166,6 +166,10 @@ export function PromptSamples() {
           )}
         </Each>
       </View>
+      <ParkedQuestions
+        handle={0}
+        packs={[{ id: 'q1', updatedAt: 1234, context: 'Plan the release', items: SAMPLES.question!.questions }]}
+      />
       <View class="overflow-hidden rounded-(--radius-lg) border border-border">
         <Each of={[SAMPLES[kind()]!]} key={(p) => p.requestId}>
           {(prompt) => <PromptCard handle={0} prompt={prompt()} />}

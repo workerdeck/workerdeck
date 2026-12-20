@@ -393,6 +393,10 @@ impl Session {
         }
     }
 
+    pub fn questions(&self) -> Vec<wd_native::vm::prompt::ParkedQuestion> {
+        self.live().state().questions.clone()
+    }
+
     // A long-press menu for a host that builds it in Rust (`LiveSession::row_actions`).
     pub fn row_actions(&self, row: u32, key: &str) -> Option<wd_native::vm::reactions::RowActions> {
         self.live().row_actions(row as usize, key)

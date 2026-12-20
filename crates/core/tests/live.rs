@@ -1515,3 +1515,35 @@ fn a_set_from_before_a_reconnect_neither_lands_nor_blocks_the_same_set_after_it(
     assert_eq!(hearts(&host), 0, "the old socket's answer is not taken");
     assert!(host.live.toggle_reaction(0, "heart"), "the old set no longer blocks the same one");
 }
+
+#[test]
+fn questions_replace_the_queue_and_blocking_answers_advance() {
+    use wd_native::vm::prompt::Selection;
+    let mut host = Host::new();
+    host.open();
+    host.attach(0, 0, 1., 1.);
+    host.take();
+    let item = json!({"header":"Pick","question":"Which?", "options":[{"label":"A"},{"label":"B"}]});
+    for seq in 1..=2 {
+        host.frame(event_frame(seq, json!({"type":"questions","open":[{"id":"q1","updatedAt":seq,"items":[item]}]})), 2.);
+        assert!(host.changed().prompt);
+        assert_eq!(host.live.state().questions[0].updated_at, seq);
+    }
+    host.frame(event_frame(3, json!({"type":"questions","open":[]})), 3.);
+    assert!(host.changed().prompt);
+    assert!(host.live.state().questions.is_empty());
+    host.frame(
+        event_frame(
+            4,
+            json!({"type":"permission_requested","request":{"id":"r","toolName":"AskUserQuestion","input":{"questions":[item]}}}),
+        ),
+        4.,
+    );
+    host.live.answer("r".into(), &[Selection { labels: vec!["A".into()], ..Default::default() }]);
+    host.drain();
+    let frame = host.sent.last().unwrap();
+    assert_eq!(frame["type"], "permission_decision");
+    assert_eq!(frame["updatedInput"]["answers"]["Which?"], "A");
+    host.frame(event_frame(5, json!({"type":"permission_resolved","requestId":"r","behavior":"allow"})), 5.);
+    assert!(host.live.prompt().is_none());
+}

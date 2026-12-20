@@ -1280,6 +1280,20 @@ const PROMPT: VmCase[] = [
   },
   {
     module: 'prompt',
+    name: 'parked-answers',
+    fn: 'packAnswer',
+    calls: [
+      [
+        { updatedAt: T0, items: [{}, {}, {}] },
+        [{ choices: ['a', 'b'], text: ' note ' }, { choices: [], text: ' typed ' }, { choices: ['ignore'], skipped: true }],
+      ],
+      [{ updatedAt: T0, items: [{}] }, [{ choices: ['a'], text: '  ' }]],
+      [{ updatedAt: T0, items: [{}] }, [{ choices: [], text: '  ' }]],
+      [{ updatedAt: T0, items: [{}] }, []],
+    ],
+  },
+  {
+    module: 'prompt',
     name: 'selections',
     fn: 'selectionScript',
     calls: [

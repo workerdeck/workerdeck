@@ -275,6 +275,42 @@ test('a question: one step each, a multi-select, then the review submits every a
   ])
 })
 
+test('parked answers carry the displayed version, notes and explicit skips, with a readable conflict', async () => {
+  let sent: unknown
+  const app = await open('./App.tsx', {
+    modules: {
+      'wd-core': {
+        'Session.answerQuestion': async (...args: unknown[]) => {
+          sent = args
+          throw new Error('The question was edited. Review it again before answering.')
+        },
+      },
+    },
+  })
+  await app.press('id:more >> nth=1')
+  await app.press('Gallery')
+  await app.press('id:parked-open')
+  await app.waitFor('Plan the release')
+  await app.press('Prompts first')
+  await app.type('id:prompt-note', 'please')
+  await app.press('id:prompt-next')
+  await app.press('id:prompt-back')
+  await app.press('id:prompt-next')
+  await app.press('id:prompt-skip')
+  await app.waitFor('Skipped')
+  await app.press('id:prompt-submit')
+  await app.waitFor('The question was edited. Review it again before answering.')
+  expect(sent).toEqual([
+    0,
+    'q1',
+    1234,
+    [
+      { choices: ['Prompts first'], text: 'please', skipped: false },
+      { choices: [], text: '', skipped: true },
+    ],
+  ])
+})
+
 test('the model and mode sheet: a pick reaches the session and closes it, a greyed mode takes no press', async () => {
   const calls: string[] = []
   const app = await open('./App.tsx', {

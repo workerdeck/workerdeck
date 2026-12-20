@@ -80,12 +80,22 @@ pub struct QuestionOption {
     pub preview: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParkedQuestion {
+    pub id: String,
+    pub updated_at: i64,
+    pub context: Option<String>,
+    pub items: Vec<UserQuestion>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UserQuestion {
     pub question: String,
     pub header: String,
     pub options: Vec<QuestionOption>,
+    #[serde(default)]
     pub multi_select: bool,
 }
 
@@ -353,6 +363,36 @@ pub fn parse_user_questions(input: &Value) -> Vec<UserQuestion> {
             })
         })
         .collect()
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ParkedAnswer {
+    pub choices: Vec<String>,
+    pub text: Option<String>,
+    #[serde(default)]
+    pub skipped: bool,
+}
+
+pub fn pack_answer(updated_at: i64, count: usize, items: &[ParkedAnswer]) -> Option<Value> {
+    if items.len() != count {
+        return None;
+    }
+    let items: Vec<_> = items
+        .iter()
+        .map(|item| {
+            let text = item.text.as_deref().unwrap_or_default().trim();
+            if item.skipped {
+                Some(serde_json::json!({"choices": [], "skipped": true}))
+            } else if !text.is_empty() {
+                Some(serde_json::json!({"choices": item.choices, "text": text}))
+            } else if !item.choices.is_empty() {
+                Some(serde_json::json!({"choices": item.choices}))
+            } else {
+                None
+            }
+        })
+        .collect::<Option<_>>()?;
+    Some(serde_json::json!({"updatedAt": updated_at, "items": items}))
 }
 
 pub fn answer_for(selection: &Selection) -> String {

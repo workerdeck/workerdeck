@@ -1,0 +1,109 @@
+{
+  "input": {
+    "fn": "packAnswer",
+    "calls": [
+      [
+        {
+          "updatedAt": 1760000000000,
+          "items": [
+            {},
+            {},
+            {}
+          ]
+        },
+        [
+          {
+            "choices": [
+              "a",
+              "b"
+            ],
+            "text": " note "
+          },
+          {
+            "choices": [],
+            "text": " typed "
+          },
+          {
+            "choices": [
+              "ignore"
+            ],
+            "skipped": true
+          }
+        ]
+      ],
+      [
+        {
+          "updatedAt": 1760000000000,
+          "items": [
+            {}
+          ]
+        },
+        [
+          {
+            "choices": [
+              "a"
+            ],
+            "text": "  "
+          }
+        ]
+      ],
+      [
+        {
+          "updatedAt": 1760000000000,
+          "items": [
+            {}
+          ]
+        },
+        [
+          {
+            "choices": [],
+            "text": "  "
+          }
+        ]
+      ],
+      [
+        {
+          "updatedAt": 1760000000000,
+          "items": [
+            {}
+          ]
+        },
+        []
+      ]
+    ]
+  },
+  "output": [
+    {
+      "updatedAt": 1760000000000,
+      "items": [
+        {
+          "choices": [
+            "a",
+            "b"
+          ],
+          "text": "note"
+        },
+        {
+          "choices": [],
+          "text": "typed"
+        },
+        {
+          "choices": [],
+          "skipped": true
+        }
+      ]
+    },
+    {
+      "updatedAt": 1760000000000,
+      "items": [
+        {
+          "choices": [
+            "a"
+          ]
+        }
+      ]
+    },
+    null,
+    null
+  ]
+}

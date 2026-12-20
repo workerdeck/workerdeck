@@ -176,6 +176,7 @@ pub struct LiveSession {
     wake: Option<f64>,
     changed: Changed,
     published_chrome: SessionChrome,
+    published_questions: Vec<crate::vm::prompt::ParkedQuestion>,
     published_prompt: Option<Prompt>,
     published_asked_at: Option<f64>,
     published_pickers: (ModelPicker, ModePicker),
@@ -238,6 +239,7 @@ impl LiveSession {
             wake: None,
             changed: Changed::default(),
             published_chrome: SessionChrome::default(),
+            published_questions: Vec::new(),
             published_prompt: None,
             published_asked_at: None,
             published_pickers: Default::default(),
@@ -1424,6 +1426,10 @@ impl LiveSession {
         if pickers != self.published_pickers {
             self.published_pickers = pickers;
             self.changed.chrome = true;
+        }
+        if self.state.questions != self.published_questions {
+            self.published_questions.clone_from(&self.state.questions);
+            self.changed.prompt = true;
         }
         let prompt = self.prompt();
         if prompt != self.published_prompt {
