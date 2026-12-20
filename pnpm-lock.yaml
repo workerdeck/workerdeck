@@ -3352,27 +3352,6 @@ packages:
       '@trpc/server': 11.37.2
       typescript: '>=5.7.2'
 
-  '@trpc/server@11.36.8':
-    resolution: {integrity: sha512-oX/hSySrSHEZUmywu4o5Y79v2SKvJ/jOQtTsAfoc2Pg1hAwpLG1FzLHGytfo9mmgaOjjLOv4J9s00HVuTI2vAg==}
-    peerDependencies:
-      '@types/aws-lambda': '*'
-      '@types/express': '*'
-      '@types/ws': '*'
-      fastify: '*'
-      next: '*'
-      typescript: '>=5.7.2'
-    peerDependenciesMeta:
-      '@types/aws-lambda':
-        optional: true
-      '@types/express':
-        optional: true
-      '@types/ws':
-        optional: true
-      fastify:
-        optional: true
-      next:
-        optional: true
-
   '@trpc/server@11.37.2':
     resolution: {integrity: sha512-JiDQhI5lFWBf2x0uBEVFrKCLaaBGMSCBgM92SCOWH11SHcfw57Uh8GUpV9veYQ7r7y17lrIxOachtxE3kPZt5A==}
     peerDependencies:
@@ -7537,7 +7516,7 @@ snapshots:
     dependencies:
       '@silkweave/auth': 7.4.0(zod@4.6.7)
       '@silkweave/core': 7.4.0(zod@4.6.7)
-      '@trpc/server': 11.36.8(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@6.0.3)
+      '@trpc/server': 11.37.2(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@6.0.3)
       change-case: 5.4.4
       cors: 2.8.6
       zod: 4.6.7
@@ -7860,13 +7839,6 @@ snapshots:
     dependencies:
       '@trpc/server': 11.37.2(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@6.0.3)
       typescript: 6.0.3
-
-  '@trpc/server@11.36.8(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@6.0.3)':
-    dependencies:
-      typescript: 6.0.3
-    optionalDependencies:
-      '@types/express': 5.0.6
-      '@types/ws': 8.18.2
 
   '@trpc/server@11.37.2(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@6.0.3)':
     dependencies:
