@@ -1,3 +1,4 @@
+import { parse } from 'jsonc-parser'
 import * as vscode from 'vscode'
 import type { FileEntryKind, FileOpenMode, FilesCommand, FilesToHost, HostToFiles, UploadedFile, WireFileEntry } from './bridge-protocol.ts'
 import { FileDecorations, within } from './file-decorations.ts'
@@ -45,6 +46,7 @@ export class FilesViewProvider extends WebviewViewHost<FilesToHost, HostToFiles>
   #selection: vscode.Uri[] = []
   #clipboard: { uris: vscode.Uri[]; cut: boolean } | undefined
   #languages: LanguageIndex | undefined
+  #folderExclude: Promise<Record<string, ExcludeValue>> | undefined
 
   constructor(extensionUri: vscode.Uri, store: HostStore, fsp: WorkerdeckFileSystem) {
     super(extensionUri)
@@ -52,7 +54,12 @@ export class FilesViewProvider extends WebviewViewHost<FilesToHost, HostToFiles>
     this.#disposables.push(
       this.#decorations,
       this.#decorations.onDidChange(() => this.#pushDecorations()),
-      fsp.onDidChangeFile(() => this.refresh()),
+      fsp.onDidChangeFile((events) => {
+        if (events.some(({ uri }) => this.#isFolderSettings(uri))) {
+          this.#folderExclude = undefined
+        }
+        this.refresh()
+      }),
       vscode.window.onDidChangeActiveTextEditor(() => this.#revealActive()),
       vscode.window.tabGroups.onDidChangeTabs(() => this.#revealActive()),
       vscode.extensions.onDidChange(() => {
@@ -123,14 +130,16 @@ export class FilesViewProvider extends WebviewViewHost<FilesToHost, HostToFiles>
       return
     }
     this.#root = resolved && { ...resolved, host: scope.host }
+    this.#folderExclude = undefined
     this.#selection = []
     void vscode.commands.executeCommand('setContext', 'workerdeck.filesEditing', false)
     this.#watcher?.dispose()
     this.#watcher = undefined
     if (this.#root?.local) {
       const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(this.#root.uri, '**/*'))
-      watcher.onDidCreate(() => this.refresh())
-      watcher.onDidDelete(() => this.refresh())
+      watcher.onDidCreate((uri) => this.#changed(uri))
+      watcher.onDidDelete((uri) => this.#changed(uri))
+      watcher.onDidChange((uri) => this.#isFolderSettings(uri) && this.#changed(uri))
       this.#watcher = watcher
     }
     void vscode.commands.executeCommand('setContext', 'workerdeck.filesLocal', this.#root?.local === true)
@@ -316,7 +325,7 @@ export class FilesViewProvider extends WebviewViewHost<FilesToHost, HostToFiles>
       return
     }
     const languages = (this.#languages ??= languageIndex())
-    const excluded = this.#excluded(dir, raw)
+    const excluded = await this.#excluded(dir, raw)
     const entries: WireFileEntry[] = raw
       .filter(([name]) => !excluded(name))
       .map(([name, type]) => {
@@ -330,12 +339,31 @@ export class FilesViewProvider extends WebviewViewHost<FilesToHost, HostToFiles>
   }
 
   // Patterns are relative to the workspace folder, as in the Explorer, or to the view's root outside any.
-  #excluded(dir: vscode.Uri, raw: readonly [string, vscode.FileType][]): (name: string) => boolean {
-    const rules = excludeRules(vscode.workspace.getConfiguration('files', dir).get<Record<string, ExcludeValue>>('exclude') ?? {})
-    const base = (vscode.workspace.getWorkspaceFolder(dir)?.uri.path ?? this.#root?.uri.path ?? dir.path).replace(/\/$/, '')
+  async #excluded(dir: vscode.Uri, raw: readonly [string, vscode.FileType][]): Promise<(name: string) => boolean> {
+    const folder = vscode.workspace.getWorkspaceFolder(dir)
+    const configured = vscode.workspace.getConfiguration('files', dir).get<Record<string, ExcludeValue>>('exclude') ?? {}
+    const rules = excludeRules(folder ? configured : { ...configured, ...(await this.#rootExclude()) })
+    const base = (folder?.uri.path ?? this.#root?.uri.path ?? dir.path).replace(/\/$/, '')
     const prefix = dir.path === base ? '' : `${dir.path.slice(base.length + 1)}/`
     const siblings = new Set(raw.map(([name]) => name))
     return (name) => rules.length > 0 && isExcluded(rules, prefix + name, name, siblings)
+  }
+
+  // VS Code reads a folder's own settings only when the window has it open; the view's root usually is not.
+  #rootExclude(): Promise<Record<string, ExcludeValue>> {
+    const root = this.#root?.uri
+    return root ? (this.#folderExclude ??= folderExclude(root)) : Promise.resolve({})
+  }
+
+  #isFolderSettings(uri: vscode.Uri): boolean {
+    return this.#root !== undefined && uri.toString() === vscode.Uri.joinPath(this.#root.uri, '.vscode', 'settings.json').toString()
+  }
+
+  #changed(uri: vscode.Uri): void {
+    if (this.#isFolderSettings(uri)) {
+      this.#folderExclude = undefined
+    }
+    this.refresh()
   }
 
   async #open(targets: vscode.Uri[], mode: FileOpenMode): Promise<void> {
@@ -670,4 +698,15 @@ async function guarded(run: () => Promise<void>): Promise<void> {
 function stickyItems(): number {
   const tree = vscode.workspace.getConfiguration('workbench.tree')
   return tree.get<boolean>('enableStickyScroll') === false ? 0 : (tree.get<number>('stickyScrollMaxItemCount') ?? 7)
+}
+
+async function folderExclude(root: vscode.Uri): Promise<Record<string, ExcludeValue>> {
+  let settings: unknown
+  try {
+    settings = parse(new TextDecoder().decode(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(root, '.vscode', 'settings.json'))))
+  } catch {
+    return {}
+  }
+  const exclude = settings && typeof settings === 'object' ? (settings as Record<string, unknown>)['files.exclude'] : undefined
+  return exclude && typeof exclude === 'object' ? (exclude as Record<string, ExcludeValue>) : {}
 }
