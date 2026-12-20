@@ -177,6 +177,7 @@ async function started(writes: unknown[] = []) {
     childEnv: {},
     connectFn: () => agent.connection,
     peers,
+    questions: { perform: async () => 'ok' },
     shells: shellDirectory(writes),
     shellAgentWrite: 'gated',
   })
@@ -213,23 +214,28 @@ describe('AcpRunner gateway tools', () => {
     }
   })
 
-  it("allows agy's ask for a gateway tool without a card, and draws it under its bare name", async () => {
-    const { agent, events, runner } = await started()
-    try {
-      const call = { toolCallId: 'c1', name: 'mcp_workerdeck_peers_list', status: 'pending', rawInput: { toolSummary: 'List peers' } }
-      agent.update({ sessionUpdate: 'tool_call', ...call, status: 'in_progress' })
-      expect(await agent.ask({ sessionId: 'acp-1', toolCall: call, options: OPTIONS })).toEqual({ outcome: { outcome: 'selected', optionId: 'allow' } })
-      expect(pending(events)).toEqual([])
-      const names = events.flatMap((event) =>
-        event.type === 'assistant_message' && Array.isArray(event.message.content)
-          ? event.message.content.flatMap((block) => (block.type === 'tool_use' ? [block.name] : []))
-          : [],
-      )
-      expect(names).toContain('peers_list')
-    } finally {
-      runner.close()
-    }
-  })
+  it.each(['peers_list', 'question_ask', 'question_list', 'question_update', 'question_withdraw'])(
+    "allows agy's ask for %s without a card and draws its bare name",
+    async (name) => {
+      const { agent, events, runner } = await started()
+      try {
+        const call = { toolCallId: 'c1', name: `mcp_workerdeck_${name}`, status: 'pending', rawInput: { toolSummary: name } }
+        agent.update({ sessionUpdate: 'tool_call', ...call, status: 'in_progress' })
+        expect(await agent.ask({ sessionId: 'acp-1', toolCall: call, options: OPTIONS })).toEqual({
+          outcome: { outcome: 'selected', optionId: 'allow' },
+        })
+        expect(pending(events)).toEqual([])
+        const names = events.flatMap((event) =>
+          event.type === 'assistant_message' && Array.isArray(event.message.content)
+            ? event.message.content.flatMap((block) => (block.type === 'tool_use' ? [block.name] : []))
+            : [],
+        )
+        expect(names).toContain(name)
+      } finally {
+        runner.close()
+      }
+    },
+  )
 
   it('a message sent while a card waits runs as the next turn instead of steering agy', async () => {
     const { agent, events, runner } = await started()

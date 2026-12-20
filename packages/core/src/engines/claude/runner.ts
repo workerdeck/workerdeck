@@ -64,6 +64,7 @@ import { SleepingEngineRunner, type SessionReportFacts } from '../../lib/engine-
 import { QUESTIONS_DISABLED_MESSAGE, approvalResolution, type CloseReason, type RunnerCoreHooks } from '../../lib/runner-core.ts'
 import { hostTitle } from '../../lib/title.ts'
 import { resolveInstructions } from '../../lib/instructions.ts'
+import { QUESTION_TOOLS } from '../../lib/question-tool.ts'
 import { PEER_MCP_SERVER, withPeerContext } from '../../lib/peers.ts'
 import { liveContextFromReading, withDeadline, type LiveContext } from '../../lib/session-report.ts'
 import { assertEffort, effortDefaultFor } from '../../lib/effort.ts'
@@ -909,7 +910,7 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
       pathToClaudeCodeExecutable: c.pathToClaudeCodeExecutable,
       ...(c.permissionMode === 'bypassPermissions' || c.allowDangerouslySkipPermissions ? { allowDangerouslySkipPermissions: true } : {}),
       ...c.extraOptions,
-      ...this.#proposeHooks(c.extraOptions?.hooks),
+      ...this.#gatewayHooks(c.extraOptions?.hooks),
       ...(this.#instructions === undefined
         ? {}
         : { systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const, append: this.#instructions } }),
@@ -926,20 +927,25 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
   // The proposal raises its own card inside the tool, so the engine's permission step would only be a second gate that
   // auto mode's classifier could close on a command the human was about to run. A PreToolUse allow, not a bare
   // allowedTools entry: the SDK warns on every query that a bare entry shadows canUseTool.
-  #proposeHooks(hooks: Options['hooks']): Pick<Options, 'hooks'> {
+  #gatewayHooks(hooks: Options['hooks']): Pick<Options, 'hooks'> {
     const sources = this.toolSources
-    const carded = [
+    const preapproved = [
+      ...(sources.questions ? QUESTION_TOOLS.names : []),
       ...(sources.propose ? [SHELL_PROPOSE_TOOL] : []),
       ...(sources.agents?.lead ? [AGENT_CREATE_TOOL, AGENT_UPDATE_TOOL] : []),
     ]
-    if (carded.length === 0) {
+    if (preapproved.length === 0) {
       return hooks ? { hooks } : {}
     }
     const allow: HookCallbackMatcher = {
-      matcher: `^mcp__${PEER_MCP_SERVER}__(${carded.join('|')})$`,
+      matcher: `^mcp__${PEER_MCP_SERVER}__(${preapproved.join('|')})$`,
       hooks: [
         async () => ({
-          hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: 'the tool raises its own card' },
+          hookSpecificOutput: {
+            hookEventName: 'PreToolUse',
+            permissionDecision: 'allow',
+            permissionDecisionReason: 'WorkerDeck handles this tool’s permissions',
+          },
         }),
       ],
     }
@@ -1388,7 +1394,9 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
       delete request.expiresAt
       return Promise.resolve(this.#resolveQuestionByPolicy(request, questionBehavior))
     }
-    if (this.#allowsShellToolByPolicy(toolName)) {
+    const prefix = `mcp__${PEER_MCP_SERVER}__`
+    const question = this.config.questions && QUESTION_TOOLS.is(toolName.startsWith(prefix) ? toolName.slice(prefix.length) : toolName)
+    if (question || this.#allowsShellToolByPolicy(toolName)) {
       delete request.expiresAt
       return Promise.resolve(this.#allowByPolicy(request))
     }

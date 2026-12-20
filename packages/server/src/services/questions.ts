@@ -31,8 +31,12 @@ export class QuestionService implements QuestionDirectory {
   async reconcile(): Promise<void> {
     const ctx = this.#ctx()
     for (const { id, runtime } of await ctx.records.list()) {
-      if (runtime?.info.openQuestions) {
-        await this.#setCount(id, this.#store.get(id).open.length)
+      if (!runtime) {
+        continue
+      }
+      const count = this.#store.get(id).open.length
+      if (runtime.info.openQuestions !== (count || undefined)) {
+        await this.#setCount(id, count)
       }
     }
   }

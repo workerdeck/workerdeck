@@ -179,6 +179,20 @@ describe('question service', () => {
     source.close()
   })
 
+  it('recovers the first open question after a crash before the count was persisted', async () => {
+    const { id, server, tools, questionDir } = await gateway()
+    await server.parking.flush(id)
+    const store = createFileSessionRecordStore({ dir: await fixture.stateDir() })
+    await store.save((await server.records.get(id))!)
+    expect((await store.get(id))?.runtime?.info.openQuestions).toBeUndefined()
+    await tools.perform(id, ask)
+    const fresh = createWorkerServer({ allowUnauthenticated: true, sessions: { store, questionDir } })
+    fixture.servers.push(fresh)
+    await listenOn(fresh)
+    expect((await fresh.parking.get(id))?.info.openQuestions).toBe(1)
+    expect(fresh.registry.get(id)).toBeUndefined()
+  })
+
   it('clears the stored count and stale provider cards when the question store was memory only', async () => {
     const { id, server, tools, latest } = await gateway()
     await tools.perform(id, ask)

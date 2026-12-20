@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import type { Runner } from '@workerdeck/core'
+import { QUESTION_TOOLS, type Runner } from '@workerdeck/core'
 import type { AgentResponse, ParkedQuestion, SessionEvent } from '@workerdeck/protocol'
 import { createWorkerServer } from '@workerdeck/server'
 import { generationHeaders } from './lib/generation.ts'
@@ -30,6 +30,12 @@ async function post(base: string, path: string, body: unknown): Promise<Response
 async function settled({ runner, events }: Agent, turns: number): Promise<void> {
   const deadline = Date.now() + 180_000
   for (;;) {
+    for (const event of events) {
+      if (event.type === 'permission_requested' && !event.byPolicy) {
+        const name = event.request.toolName
+        assert(!QUESTION_TOOLS.is(name.replace(/^mcp__workerdeck__/, '')), `${name} raised an approval card`)
+      }
+    }
     const results = events.filter((event) => event.type === 'turn_result')
     const status = runner.info().status
     const error = events.find((event) => event.type === 'session_error')
@@ -107,7 +113,7 @@ async function run(engine: Engine): Promise<void> {
     const base = `http://127.0.0.1:${port}/v1`
     const create = async (name: string, lead?: string): Promise<Agent> => {
       const cwd = mkdtempSync(join(root, name))
-      const config = { cwd, profile: engine, model: models[engine], permissionMode: 'bypassPermissions' }
+      const config = { cwd, profile: engine, model: models[engine], permissionMode: 'acceptEdits' }
       const response = await post(base, '/agents', { name, lead, config })
       const { agent } = (await response.json()) as AgentResponse
       const runner = server.registry.get(agent.id)
@@ -132,14 +138,16 @@ async function run(engine: Engine): Promise<void> {
     note('Asker parks two decisions with a file write between them')
     asker.runner.sendMessage(
       'Automated test. In order, no parallel calls. Call question_ask with {"items":[{"header":"Color","question":"Which color?","options":[{"label":"Red"},{"label":"Blue"}]}]}. ' +
-        'Immediately write only the returned question id to marker.txt in cwd. Then call question_ask separately with {"items":[{"header":"Size","question":"Which size?","options":[]}]}. End this turn with OK. ' +
+        'Immediately write only the returned question id to marker.txt in cwd. Then call question_ask separately with {"items":[{"header":"Size","question":"Which size?","options":[]}]}. Call question_list once to confirm both. End this turn with OK. ' +
         'When the Color answer message arrives later, write only the selected label to answer.txt in cwd. Leave Size open. On withdrawal reply OK only.',
     )
     await settled(asker, 1)
     const [color, size] = queue(asker, 2)
     assert.equal(color.items[0].header, 'Color')
     assert.equal(size.items[0].header, 'Size')
-    ok('questions event and openQuestions show both decisions')
+    const listing = resultText(asker.events, 'question_list')
+    assert(listing.includes(color.id) && listing.includes(size.id), 'question_list did not return both decisions')
+    ok('question_list, questions event and openQuestions show both decisions')
     assert.match(resultText(asker.events, 'question_ask'), /Parked as q1/)
     assert.equal(markerBeforeAsk, false, 'expected no marker when Color opened')
     assert.equal(readFileSync(marker, 'utf8').trim(), color.id)
@@ -176,6 +184,7 @@ async function run(engine: Engine): Promise<void> {
     queue(asker, 0)
     await settled(asker, 3)
     assert(received(asker, `${size.id} withdrawn by Reviewer: ${reason}`, reviewer.runner.id), 'missing peer withdrawal notice')
+    ok('all four question tools ran without an approval card')
     ok('teammate cleared the queue and the asker received the reason from Reviewer')
   } finally {
     await server.close()
