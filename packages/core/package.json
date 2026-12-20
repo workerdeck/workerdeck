@@ -31,7 +31,7 @@
     "ai": "^7.1.15"
   },
   "peerDependencies": {
-    "@openai/codex": ">=0.149.0 <0.178.0"
+    "@openai/codex": ">=0.149.0 <0.180.0"
   },
   "peerDependenciesMeta": {
     "@openai/codex": {
@@ -40,7 +40,7 @@
   },
   "devDependencies": {
     "@jitl/quickjs-ng-wasmfile-release-asyncify": "^0.31.0",
-    "@openai/codex": "~0.177.3",
+    "@openai/codex": "~0.179.0",
     "@types/node": "^26.6.12",
     "rimraf": "^6.1.5",
     "tsdown": "^0.23.11",
