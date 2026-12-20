@@ -7,16 +7,18 @@ import { Box, Choices, PromptInput, Rule, TabStrip, type Choice } from './prompt
 import { Blank, Ink, Row } from './row.tsx'
 
 export interface TerminalQuestionPromptProps {
+  tabEscapes?: boolean
   request: PermissionRequest
   onAnswer: (requestId: string, updatedInput: Record<string, unknown>) => void
   onDismiss: (requestId: string, message?: string) => void
   className?: string
 }
 
-export function TerminalQuestionPrompt({ request, onAnswer, onDismiss, className }: TerminalQuestionPromptProps) {
+export function TerminalQuestionPrompt({ request, onAnswer, onDismiss, tabEscapes, className }: TerminalQuestionPromptProps) {
   const questions = parseUserQuestions(request.input)
   return (
     <QuestionForm
+      tabEscapes={tabEscapes}
       questions={questions}
       onSubmit={(selections) => onAnswer(request.id, { ...request.input, answers: answersFor(questions, selections) })}
       onDismiss={() => onDismiss(request.id, 'Question dismissed by user')}

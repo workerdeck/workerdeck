@@ -179,6 +179,7 @@ const INTERACTIVE = [
   '[role="checkbox"]',
   '[role="radio"]',
   '[role="tab"]',
+  '[role="separator"]',
 ].join(',')
 
 export type SessionSurfacePanel = 'info' | 'context' | 'usage' | 'mcp' | 'files' | 'skills' | 'tasks'

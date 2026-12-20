@@ -84,6 +84,7 @@ export function ApprovalPrompts({
           }
           return isQuestion(request) ? (
             <TerminalQuestionPrompt
+              tabEscapes={width !== undefined}
               className={requests.length === 1 ? 'min-h-0 flex-auto' : 'max-h-full shrink-0'}
               key={request.id}
               request={request}

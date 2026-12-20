@@ -170,5 +170,19 @@ export const KeyboardSubmission: Story = {
 export const LongPack: Story = { args: { questions: [longPack], width: 670 } }
 export const WideSplit: Story = { args: { questions: [longPack, single], width: 1050 } }
 export const NarrowStacked: Story = { args: { questions: [longPack], width: 360 } }
-export const AskWide: Story = { args: { questions: [], ask: true, width: 1050 } }
-export const AskNarrow: Story = { args: { questions: [], ask: true, width: 360 } }
+function checkShiftTab(canvas: HTMLElement, split: boolean) {
+  const choice = canvas.querySelector('[data-slot="question-prompt"] [role="group"] button')
+  const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })
+  if (!choice || choice.dispatchEvent(event) !== split) {
+    throw new Error('Shift+Tab should leave the first question only in the split layout')
+  }
+}
+
+export const AskWide: Story = {
+  args: { questions: [], ask: true, width: 1050 },
+  play: ({ canvasElement }) => checkShiftTab(canvasElement, true),
+}
+export const AskNarrow: Story = {
+  args: { questions: [], ask: true, width: 360 },
+  play: ({ canvasElement }) => checkShiftTab(canvasElement, false),
+}
