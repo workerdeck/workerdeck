@@ -41,6 +41,7 @@
     "smoke:cut": "node --env-file-if-exists=.env --conditions=@workerdeck/source --import @swc-node/register/esm-register smoke/cut.ts",
     "smoke:context-reset": "node --env-file-if-exists=.env --conditions=@workerdeck/source --import @swc-node/register/esm-register smoke/context-reset.ts",
     "smoke:lead-agents": "node --env-file-if-exists=.env --conditions=@workerdeck/source --import @swc-node/register/esm-register smoke/lead-agents.ts",
+    "smoke:questions": "node --env-file-if-exists=.env --conditions=@workerdeck/source --import @swc-node/register/esm-register smoke/questions.ts",
     "smoke:teams": "node --env-file-if-exists=.env --conditions=@workerdeck/source --import @swc-node/register/esm-register smoke/teams.ts",
     "smoke:background": "node --env-file-if-exists=.env --conditions=@workerdeck/source --import @swc-node/register/esm-register smoke/background.ts",
     "smoke:account": "node --conditions=@workerdeck/source --import @swc-node/register/esm-register smoke/account.ts",
