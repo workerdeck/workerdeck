@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useQuestionSplit } from '../src/components/agent/use-question-split.tsx'
+import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ParkedQuestion, PermissionRequest, QuestionAnswer } from '@workerdeck/protocol'
@@ -43,19 +44,49 @@ const pack: ParkedQuestion = {
   ],
 }
 
+const longPack: ParkedQuestion = {
+  ...pack,
+  items: [
+    {
+      ...pack.items[0]!,
+      options: pack.items[0]!.options.map((option) => ({
+        ...option,
+        description: 'Include release highlights, the migration timeline, and links to the upgrade guide. '.repeat(4),
+      })),
+    },
+    pack.items[1]!,
+  ],
+}
+const askRequest: PermissionRequest = { id: 'ask', toolUseId: 'ask', toolName: 'AskUserQuestion', input: { questions: longPack.items } }
 const approval: PermissionRequest = { id: 'p1', toolUseId: 't1', toolName: 'Bash', input: { command: 'pnpm test' } }
 
-type DemoProps = { questions: ParkedQuestion[]; minimized?: boolean; blocking?: boolean }
+type DemoProps = { width?: number; ask?: boolean; questions: ParkedQuestion[]; minimized?: boolean; blocking?: boolean }
 
-function Demo({ questions, minimized, blocking }: DemoProps) {
+function Demo({ width, ask, questions, minimized, blocking }: DemoProps) {
   const [open, setOpen] = useState(questions)
   const [collapsed, setCollapsed] = useState(minimized)
-  const [pending, setPending] = useState(blocking)
+  const [pending, setPending] = useState(blocking || ask)
   const [answer, setAnswer] = useState<QuestionAnswer>()
+  const panel = useRef<HTMLDivElement>(null)
+  const split = useQuestionSplit(panel, !!width && (pending ? !!ask : !!open.length && !collapsed))
   const resolve = () => setPending(false)
   return (
-    <div data-slot="session-panel" className="mx-auto max-w-2xl bg-bg p-3 text-fg">
+    <div
+      ref={panel}
+      data-slot="session-panel"
+      style={{ width, paddingRight: split.width }}
+      className={width ? 'relative mx-auto flex h-[540px] flex-col overflow-hidden bg-bg text-fg' : 'mx-auto max-w-2xl bg-bg p-3 text-fg'}
+    >
+      {width ? (
+        <div className="flex-1 overflow-auto p-3 font-mono">
+          {Array.from({ length: 40 }, (_, i) => (
+            <p key={i}>Checked release candidate {i + 1}.</p>
+          ))}
+        </div>
+      ) : null}
+      {split.divider}
       <ParkedQuestions
+        width={split.width}
         open={open}
         blocking={pending}
         minimized={collapsed}
@@ -66,7 +97,10 @@ function Demo({ questions, minimized, blocking }: DemoProps) {
           setOpen(open.filter((question) => question.id !== id))
         }}
       />
-      {pending ? <ApprovalPrompts requests={[approval]} onApprove={resolve} onDeny={resolve} /> : null}
+      {pending ? (
+        <ApprovalPrompts width={split.width} requests={[ask ? askRequest : approval]} onApprove={resolve} onDeny={resolve} />
+      ) : null}
+      {width ? <input className="m-2 border p-2" placeholder="Send a message" /> : null}
       <StatusBar
         state={{ ...initialTranscriptState, questions: open, status: pending ? 'awaiting_approval' : 'running' }}
         placement="bottom"
@@ -121,7 +155,7 @@ export const KeyboardSubmission: Story = {
     if (canvasElement.querySelector('[data-slot="parked-questions"]')) {
       throw new Error('Escape did not minimize the card')
     }
-    flushSync(() => button('? 1 question').click())
+    flushSync(() => button('? 1 question pack').click())
     flushSync(() => button('Next').click())
     flushSync(() => button('Skip').click())
     flushSync(() => button('Submit answers').click())
@@ -132,3 +166,9 @@ export const KeyboardSubmission: Story = {
     }
   },
 }
+
+export const LongPack: Story = { args: { questions: [longPack], width: 670 } }
+export const WideSplit: Story = { args: { questions: [longPack, single], width: 1050 } }
+export const NarrowStacked: Story = { args: { questions: [longPack], width: 360 } }
+export const AskWide: Story = { args: { questions: [], ask: true, width: 1050 } }
+export const AskNarrow: Story = { args: { questions: [], ask: true, width: 360 } }

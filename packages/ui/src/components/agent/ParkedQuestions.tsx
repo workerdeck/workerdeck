@@ -2,12 +2,13 @@ import { useState } from 'react'
 import type { ParkedQuestion, QuestionAnswer, QuestionAnswerItem } from '@workerdeck/protocol'
 import { answered, chooseOption, packAnswer } from '../../lib/parked-questions.ts'
 import { TerminalMarkdown } from '../terminal/markdown.tsx'
-import { Blank, Choices, Hint, Rule } from '../terminal/prompt.tsx'
+import { Choices, Rule } from '../terminal/prompt.tsx'
 import { Ink, Row } from '../terminal/row.tsx'
 import { TerminalSurface, type TerminalSurfaceProps } from '../terminal/surface.tsx'
 
 interface ParkedQuestionsProps extends Pick<TerminalSurfaceProps, 'fontSize' | 'lineHeight' | 'affordances'> {
   open: ParkedQuestion[]
+  width?: number
   minimized?: boolean
   blocking?: boolean
   onReopen: () => void
@@ -24,7 +25,7 @@ export function ParkedQuestions({ open, minimized, blocking, onReopen, ...props 
     open.findIndex((pack) => pack.id === selected),
   )
   const hidden = blocking || minimized
-  const label = `${open.length} ${open.length === 1 ? 'question' : 'questions'}`
+  const label = `${open.length} ${open.length === 1 ? 'question pack' : 'question packs'}`
   const action = blocking ? 'Open parked questions after approval' : 'Open parked questions'
   return (
     <>
@@ -63,7 +64,7 @@ interface PackProps extends Omit<ParkedQuestionsProps, 'minimized' | 'blocking' 
   select: (id: string) => void
 }
 
-function Pack({ pack, open, index, select, hidden, sending, disabled, onAnswer, onMinimize, ...surface }: PackProps) {
+function Pack({ pack, open, index, select, hidden, width, sending, disabled, onAnswer, onMinimize, ...surface }: PackProps) {
   const [page, setPage] = useState(0)
   const [cursor, setCursor] = useState(0)
   const [items, setItems] = useState<QuestionAnswerItem[]>(() => pack.items.map(() => ({ choices: [] })))
@@ -82,7 +83,6 @@ function Pack({ pack, open, index, select, hidden, sending, disabled, onAnswer, 
   const many = items.length > 1
   const next = many && !answer
   const inactive = next ? !answered(current) : sending === pack.id || disabled || !answer
-  const digits = Math.min(9, question.options.length)
   return (
     <TerminalSurface
       {...surface}
@@ -90,7 +90,8 @@ function Pack({ pack, open, index, select, hidden, sending, disabled, onAnswer, 
       role="region"
       aria-label="Parked questions"
       bleed="1ch"
-      className="term-transcript max-h-[55%] overflow-y-auto"
+      style={width ? { width, paddingTop: 0 } : undefined}
+      className={width ? 'term-transcript absolute inset-y-0 right-0 flex flex-col' : 'term-transcript flex max-h-[55%] min-h-0 flex-col'}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
           event.preventDefault()
@@ -99,105 +100,108 @@ function Pack({ pack, open, index, select, hidden, sending, disabled, onAnswer, 
         }
       }}
     >
-      <Rule />
-      <div className="flex flex-wrap items-center gap-x-[1ch] pl-[var(--term-cell)]">
-        <Ink tone="blue" bold>
-          Parked {pack.id}
-          {many ? `, ${page + 1} of ${items.length}` : ''}
-        </Ink>
-        {pack.updatedBy ? <Ink tone="dim">edited by {pack.updatedBy.name}</Ink> : null}
-        <span className="ml-auto flex items-center">
-          {open.length > 1 ? (
-            <>
-              <button type="button" className="term-tab hover:underline" aria-label="Previous pack" onClick={() => move(-1)}>
-                ←
-              </button>
-              <Ink tone="dim">
-                {index + 1}/{open.length}
-              </Ink>
-              <button type="button" className="term-tab hover:underline" aria-label="Next pack" onClick={() => move(1)}>
-                →
-              </button>
-            </>
-          ) : null}
-          <button type="button" className="term-tab hover:underline" onClick={onMinimize}>
-            Minimize
-          </button>
-        </span>
-      </div>
-      {pack.context ? <TerminalMarkdown className="pl-[var(--term-cell)]">{pack.context}</TerminalMarkdown> : null}
-      <div className="my-[var(--term-line)] flex flex-wrap pl-[var(--term-cell)]">
-        {pack.items.map(({ header }, i) => (
-          <button
-            key={i}
-            type="button"
-            className={i === page ? 'term-tab term-tab-active' : 'term-tab hover:underline'}
-            aria-pressed={page === i}
-            onClick={() => go(i)}
-          >
-            {items[i]?.skipped ? '↷' : answered(items[i]!) ? '▣' : '▢'} {header}
-          </button>
-        ))}
-      </div>
-      <Row bold tone="bright">
-        {question.question}
-      </Row>
-      <Choices
-        key={page}
-        autoFocus="idle"
-        label={question.question}
-        options={question.options.map(({ label, description }, i) => ({
-          key: label,
-          label: i === 0 ? `${label} (recommended)` : label,
-          description,
-          checked: current.choices.includes(label),
-          marker: question.multiSelect ? 'check' : 'radio',
-        }))}
-        focused={cursor}
-        onFocus={setCursor}
-        onChoose={(i) => update(chooseOption(current, question.options[i]!.label, question.multiSelect))}
-      />
-      <Row glyph="›" glyphTone="dim">
-        <textarea
-          className="term-input"
-          rows={1}
-          aria-label={`Answer or note for ${question.header}`}
-          placeholder="Type an answer or add a note"
-          value={current.text ?? ''}
-          onChange={(event) => update({ choices: current.choices, text: event.target.value })}
+      <div className="mx-[-1ch] flex-auto overflow-y-auto px-[1ch]">
+        <Rule />
+        <div className="flex flex-wrap items-center gap-x-[1ch] pl-[var(--term-cell)]">
+          <Ink tone="blue" bold>
+            Parked {pack.id}
+            {many ? `, ${page + 1} of ${items.length}` : ''}
+          </Ink>
+          {pack.updatedBy ? <Ink tone="dim">edited by {pack.updatedBy.name}</Ink> : null}
+          <span className="ml-auto flex items-center">
+            {open.length > 1 ? (
+              <>
+                <button type="button" className="term-tab hover:underline" aria-label="Previous pack" onClick={() => move(-1)}>
+                  ←
+                </button>
+                <Ink tone="dim">
+                  {index + 1}/{open.length}
+                </Ink>
+                <button type="button" className="term-tab hover:underline" aria-label="Next pack" onClick={() => move(1)}>
+                  →
+                </button>
+              </>
+            ) : null}
+            <button type="button" className="term-tab hover:underline" onClick={onMinimize}>
+              Minimize
+            </button>
+          </span>
+        </div>
+        {pack.context ? <TerminalMarkdown className="pl-[var(--term-cell)]">{pack.context}</TerminalMarkdown> : null}
+        <div className="my-[var(--term-line)] flex flex-wrap pl-[var(--term-cell)]">
+          {pack.items.map(({ header }, i) => (
+            <button
+              key={i}
+              type="button"
+              className={i === page ? 'term-tab term-tab-active' : 'term-tab hover:underline'}
+              aria-pressed={page === i}
+              onClick={() => go(i)}
+            >
+              {items[i]?.skipped ? '↷' : answered(items[i]!) ? '▣' : '▢'} {header}
+            </button>
+          ))}
+        </div>
+        <Row bold tone="bright">
+          {question.question}
+        </Row>
+        <Choices
+          key={page}
+          autoFocus="idle"
+          label={question.question}
+          options={question.options.map(({ label, description }, i) => ({
+            key: label,
+            label: i === 0 ? `${label} (recommended)` : label,
+            description,
+            checked: current.choices.includes(label),
+            marker: question.multiSelect ? 'check' : 'radio',
+          }))}
+          focused={cursor}
+          onFocus={setCursor}
+          onChoose={(i) => update(chooseOption(current, question.options[i]!.label, question.multiSelect))}
         />
-      </Row>
-      <div className="mt-[var(--term-line)] flex flex-wrap items-center gap-x-[1ch]">
-        <button
-          type="button"
-          className="term-tab hover:underline"
-          onClick={() => {
-            update(current.skipped ? { choices: [] } : { choices: [], skipped: true })
-            if (!current.skipped && page + 1 < items.length) {
-              go(page + 1)
-            }
-          }}
-        >
-          {current.skipped ? 'Undo skip' : 'Skip'}
-        </button>
-        <span className="ml-auto" />
-        <button
-          type="button"
-          className={inactive ? 'term-tab' : 'term-tab term-tab-active'}
-          disabled={inactive}
-          onClick={() => {
-            if (answer) {
-              onAnswer(pack.id, answer)
-            } else {
-              go(items.findIndex((item) => !answered(item)))
-            }
-          }}
-        >
-          <Ink tone={inactive ? 'faint' : undefined}>{next ? 'Next →' : many ? 'Submit answers' : 'Submit answer'}</Ink>
-        </button>
+        <Row glyph="›" glyphTone="dim">
+          <textarea
+            className="term-input"
+            rows={1}
+            aria-label={`Answer or note for ${question.header}`}
+            placeholder="Type an answer or add a note"
+            value={current.text ?? ''}
+            onChange={(event) => update({ choices: current.choices, text: event.target.value })}
+          />
+        </Row>
       </div>
-      <Blank />
-      <Hint>{digits ? `Enter to select · ↑/↓ to navigate · ${digits === 1 ? '1' : `1-${digits}`} to choose · ` : ''}Esc to minimize</Hint>
+      <div className="shrink-0">
+        <Rule dashed />
+        <div className="flex flex-wrap items-center gap-x-[1ch]">
+          <button
+            type="button"
+            className="term-tab hover:underline"
+            onClick={() => {
+              update(current.skipped ? { choices: [] } : { choices: [], skipped: true })
+              if (!current.skipped && page + 1 < items.length) {
+                go(page + 1)
+              }
+            }}
+          >
+            {current.skipped ? 'Undo skip' : 'Skip'}
+          </button>
+          <span className="ml-auto" />
+          <button
+            type="button"
+            className={inactive ? 'term-tab' : 'term-tab term-tab-active'}
+            disabled={inactive}
+            onClick={() => {
+              if (answer) {
+                onAnswer(pack.id, answer)
+              } else {
+                go(items.findIndex((item) => !answered(item)))
+              }
+            }}
+          >
+            <Ink tone={inactive ? 'faint' : undefined}>{next ? 'Next →' : many ? 'Submit answers' : 'Submit answer'}</Ink>
+          </button>
+        </div>
+      </div>
     </TerminalSurface>
   )
 }

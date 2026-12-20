@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import type { PermissionRequest, UserQuestion } from '@workerdeck/protocol'
 import { parseUserQuestions } from '@workerdeck/protocol'
+import { cn } from '../../lib/utils.ts'
 import { answerFor, answersFor, useQuestionAnswers, type Selection } from '../../lib/question-answers.ts'
-import { Box, Choices, Hint, PromptInput, Rule, TabStrip, type Choice } from './prompt.tsx'
+import { Box, Choices, PromptInput, Rule, TabStrip, type Choice } from './prompt.tsx'
 import { Blank, Ink, Row } from './row.tsx'
 
 export interface TerminalQuestionPromptProps {
@@ -44,14 +45,13 @@ export function QuestionForm({ questions, onSubmit, onDismiss, tabEscapes = fals
   const selection = selectionFor(tab)
 
   const submit = () => onSubmit(selections)
-  const cancelHint = onDismiss ? ' · Esc to cancel' : ''
 
   const move = (delta: number) => setTab((current) => Math.min(questions.length, Math.max(0, current + delta)))
 
   return (
     <div
       data-slot="question-prompt"
-      className={className}
+      className={cn('flex flex-col', className)}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && onDismiss) {
           event.preventDefault()
@@ -67,51 +67,58 @@ export function QuestionForm({ questions, onSubmit, onDismiss, tabEscapes = fals
         }
       }}
     >
-      <Rule />
-      <TabStrip
-        tabs={[
-          ...questions.map((question, index) => ({
-            key: `q${index}`,
-            label: question.header || `Question ${index + 1}`,
-            glyph: answered(index) ? '▣' : '▢',
-          })),
-          { key: 'submit', label: 'Submit', glyph: '✓' },
-        ]}
-        active={tab}
-        onSelect={setTab}
-      />
-      <Blank />
-      {review ? (
-        <ReviewStep
-          questions={questions}
-          answers={questions.map((_, index) => answerFor(selectionFor(index)))}
-          complete={complete}
-          cursor={reviewCursor}
-          onCursor={setReviewCursor}
-          onSubmit={submit}
-          onCancel={onDismiss}
+      <div key={tab} className="mx-[-1ch] flex-auto overflow-y-auto px-[1ch]">
+        <Rule />
+        <TabStrip
+          tabs={[
+            ...questions.map((question, index) => ({
+              key: `q${index}`,
+              label: question.header || `Question ${index + 1}`,
+              glyph: answered(index) ? '▣' : '▢',
+            })),
+            { key: 'submit', label: 'Submit', glyph: '✓' },
+          ]}
+          active={tab}
+          onSelect={setTab}
         />
-      ) : (
-        <QuestionStep
-          // Keyed by question and load-bearing: without it React reuses the step across a Tab and the option list never re-arms its focus.
-          key={tab}
-          question={questions[tab]!}
-          selection={selection}
-          cursor={cursors[tab] ?? 0}
-          onCursor={(next) => setCursors((prev) => prev.map((c, i) => (i === tab ? next : c)))}
-          onToggle={(label) => toggle(tab, label)}
-          onOther={(patch) => update(tab, patch)}
-          onToggleOther={() => toggleOther(tab)}
-          onAdvance={() => move(1)}
-          onDismiss={onDismiss}
-        />
-      )}
-      <Blank />
-      <Hint>
-        {!review && selection.otherActive
-          ? `Enter to submit · Shift+Enter for a new line · Tab to switch questions${cancelHint}`
-          : `Enter to select · ↑/↓ to navigate · Tab to switch questions${cancelHint}`}
-      </Hint>
+        <Blank />
+        {review ? (
+          <ReviewStep questions={questions} answers={questions.map((_, index) => answerFor(selectionFor(index)))} complete={complete} />
+        ) : (
+          <QuestionStep
+            question={questions[tab]!}
+            selection={selection}
+            cursor={cursors[tab] ?? 0}
+            onCursor={(next) => setCursors((prev) => prev.map((c, i) => (i === tab ? next : c)))}
+            onToggle={(label) => toggle(tab, label)}
+            onOther={(patch) => update(tab, patch)}
+            onToggleOther={() => toggleOther(tab)}
+            onAdvance={() => move(1)}
+            onDismiss={onDismiss}
+          />
+        )}
+      </div>
+      <div className="shrink-0">
+        <Rule dashed />
+        {review ? (
+          <Choices
+            label="Submit answers"
+            options={[
+              { key: 'submit', label: complete ? 'Submit answers' : 'Submit anyway' },
+              ...(onDismiss ? [{ key: 'cancel', label: 'Cancel', danger: true }] : []),
+            ]}
+            focused={reviewCursor}
+            onFocus={setReviewCursor}
+            onChoose={(index) => (index === 0 ? submit() : onDismiss?.())}
+          />
+        ) : (
+          <div className="flex justify-end">
+            <button type="button" className="term-tab term-tab-active" onClick={() => move(1)}>
+              Next →
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   )
 }
@@ -176,7 +183,7 @@ function QuestionStep({
         />
       ) : undefined,
     },
-    ...(multiSelect ? [{ key: '__next', label: 'Submit' }] : []),
+    ...(multiSelect ? [{ key: '__next', label: 'Next' }] : []),
     ...(onDismiss ? [{ key: '__chat', label: 'Chat about this' }] : []),
   ]
 
@@ -215,23 +222,7 @@ function QuestionStep({
   )
 }
 
-function ReviewStep({
-  questions,
-  answers,
-  complete,
-  cursor,
-  onCursor,
-  onSubmit,
-  onCancel,
-}: {
-  questions: UserQuestion[]
-  answers: string[]
-  complete: boolean
-  cursor: number
-  onCursor: (index: number) => void
-  onSubmit: () => void
-  onCancel?: () => void
-}) {
+function ReviewStep({ questions, answers, complete }: { questions: UserQuestion[]; answers: string[]; complete: boolean }) {
   return (
     <>
       <Row bold tone="bright">
@@ -250,16 +241,6 @@ function ReviewStep({
       ))}
       <Blank />
       <Row>{complete ? 'Ready to submit your answers?' : 'Some questions are unanswered.'}</Row>
-      <Choices
-        label="Submit answers"
-        options={[
-          { key: 'submit', label: complete ? 'Submit answers' : 'Submit anyway' },
-          ...(onCancel ? [{ key: 'cancel', label: 'Cancel', danger: true }] : []),
-        ]}
-        focused={cursor}
-        onFocus={onCursor}
-        onChoose={(index) => (index === 0 ? onSubmit() : onCancel?.())}
-      />
     </>
   )
 }

@@ -21,6 +21,7 @@ export interface ApprovalPromptProps {
 
 type ApprovalPromptsProps = {
   requests: readonly PermissionRequest[]
+  width?: number
   fontSize?: number
   lineHeight?: number
   affordances?: TerminalAffordances | boolean
@@ -31,11 +32,41 @@ type ApprovalPromptsProps = {
   onDeny: ApprovalPromptProps['onDeny']
 }
 
-export function ApprovalPrompts({ requests, fontSize, lineHeight, affordances, hostPrompts, card, onApprove, onDeny }: ApprovalPromptsProps) {
+export function hasQuestion(requests: readonly PermissionRequest[], hostPrompts?: ApprovalPromptsProps['hostPrompts']) {
+  return !hostPrompts?.AskUserQuestion && requests.some(isQuestion)
+}
+
+function isQuestion(request: PermissionRequest) {
+  return request.toolName === 'AskUserQuestion' && parseUserQuestions(request.input).length > 0
+}
+
+export function ApprovalPrompts({
+  requests,
+  width,
+  fontSize,
+  lineHeight,
+  affordances,
+  hostPrompts,
+  card,
+  onApprove,
+  onDeny,
+}: ApprovalPromptsProps) {
   const dismissQuestion = (id: string) => onDeny(id, 'Question dismissed by user')
+  const question = hasQuestion(requests, hostPrompts)
   return (
-    <div className="pb-2" data-approval-card={card ? '' : undefined}>
-      <TerminalSurface fontSize={fontSize} lineHeight={lineHeight} affordances={affordances} bleed="1ch" className="term-transcript">
+    <div
+      style={{ width }}
+      className={width ? 'absolute inset-y-0 right-0 flex flex-col' : question ? 'flex max-h-[55%] min-h-0 flex-col' : 'pb-2'}
+      data-approval-card={card ? '' : undefined}
+    >
+      <TerminalSurface
+        fontSize={fontSize}
+        lineHeight={lineHeight}
+        affordances={affordances}
+        bleed="1ch"
+        style={width ? { paddingTop: 0 } : undefined}
+        className={question ? 'term-transcript flex min-h-0 flex-auto flex-col overflow-y-auto' : 'term-transcript'}
+      >
         {requests.map((request) => {
           // A host's entry overrides the built-in entries rather than racing them.
           const HostPrompt = hostPrompts?.[request.toolName]
@@ -51,9 +82,14 @@ export function ApprovalPrompts({ requests, fontSize, lineHeight, affordances, h
           if (agentUpdateProposalOf(request)) {
             return <TerminalAgentUpdatePrompt key={request.id} request={request} onApprove={onApprove} onDeny={onDeny} />
           }
-          const isQuestion = request.toolName === 'AskUserQuestion' && parseUserQuestions(request.input).length > 0
-          return isQuestion ? (
-            <TerminalQuestionPrompt key={request.id} request={request} onAnswer={onApprove} onDismiss={dismissQuestion} />
+          return isQuestion(request) ? (
+            <TerminalQuestionPrompt
+              className={requests.length === 1 ? 'min-h-0 flex-auto' : 'max-h-full shrink-0'}
+              key={request.id}
+              request={request}
+              onAnswer={onApprove}
+              onDismiss={dismissQuestion}
+            />
           ) : (
             <TerminalPermissionPrompt
               key={request.id}

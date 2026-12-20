@@ -78,7 +78,8 @@ import type { FileLinkOpener } from '../terminal/file-link.tsx'
 import { backgroundableSince, SEND_NOW_AFTER_MS } from '../terminal/live-tool.ts'
 import { useTicker } from '../terminal/items.tsx'
 import { PastBanner } from './PastBanner.tsx'
-import { ApprovalPrompts, type ApprovalPromptProps } from './ApprovalPrompts.tsx'
+import { useQuestionSplit } from './use-question-split.tsx'
+import { ApprovalPrompts, hasQuestion, type ApprovalPromptProps } from './ApprovalPrompts.tsx'
 import { SessionPanelProviders } from './session-panel-providers.tsx'
 import { useCatchUp, type CatchUpMark } from './use-catch-up.ts'
 import { useHostImage } from './use-host-image.ts'
@@ -391,6 +392,11 @@ export function SessionPanel({
   const questions = !readOnly && state.session?.id === sessionId ? state.questions : undefined
   const [minimized, setMinimized] = useState(false)
   const blocking = !readOnly && state.capabilities.interactiveApprovals && state.pendingApprovals.length > 0
+  const panelRef = useRef<HTMLDivElement>(null)
+  const split = useQuestionSplit(
+    panelRef,
+    blocking ? hasQuestion(state.pendingApprovals, approvalPrompts) : !!questions?.length && !minimized,
+  )
   useEffect(() => {
     if (!questions) {
       setMinimized(false)
@@ -685,7 +691,6 @@ export function SessionPanel({
 
   const fileLinks = useMemo(() => (onOpenFile ? { cwd: state.cwd, open: onOpenFile } : undefined), [onOpenFile, state.cwd])
 
-  const panelRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!onLinkClick) {
       return
@@ -743,7 +748,12 @@ export function SessionPanel({
         data-experience={experience ? '' : undefined}
         onClick={handleClick}
         className={cn('relative flex h-full min-h-0 flex-col overflow-hidden bg-bg', className)}
-        style={fontSize !== undefined ? ({ '--wd-font-size': `${Math.round(fontSize)}px` } as React.CSSProperties) : undefined}
+        style={
+          {
+            paddingRight: split.width,
+            '--wd-font-size': fontSize !== undefined ? `${Math.round(fontSize)}px` : undefined,
+          } as React.CSSProperties
+        }
       >
         <ImageViewerProvider>
           {headerTakesActions ? header({ actions: menu }) : header}
@@ -824,8 +834,10 @@ export function SessionPanel({
           {catchUp && newCount > 0 && !replaying && subagentId === undefined && framedShellId === undefined ? (
             <CatchUpBanner count={newCount} since={catchUp.since} onJump={() => jumpToRecap.current?.()} onDismiss={dismissCatchUp} />
           ) : null}
+          {split.divider}
           {questions ? (
             <ParkedQuestions
+              width={split.width}
               key={sessionId}
               open={questions}
               blocking={blocking}
@@ -844,6 +856,7 @@ export function SessionPanel({
           ) : null}
           {blocking ? (
             <ApprovalPrompts
+              width={split.width}
               requests={state.pendingApprovals}
               {...cell}
               affordances={affordances}
