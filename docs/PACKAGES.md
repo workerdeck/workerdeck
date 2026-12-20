@@ -5,6 +5,10 @@ the package map and the dependency rule live there.
 
 ## `packages/protocol`
 
+**Parked questions.** `questions.ts` defines `ParkedQuestion` and `QuestionAnswer`. The `questions` event replaces
+the open set. Both `logCoalesceKey` and `replayCoalesceKey` keep the latest set, including an empty one.
+`answer_question` carries the pack id and answer. `sameTeam` requires a defined shared team key.
+
 **Human pictures.** `Person.picture?` is a short content hash. `PresenceFrame.pictureVersion?` invalidates
 picture lookups even for absent people. Both are optional at protocol 1. `personPictureType` checks the raster
 signature on both sides of an upload. The byte limit is `PERSON_PICTURE_MAX` (512 KiB).
@@ -446,7 +450,7 @@ dropped on normalize, never migrated, because its meaning is the inverse.
 
 **Team Auto.** Every team is in Auto unless its key is in `expandedTeams`; there is no setting and no
 fully collapsed state. `teamView(lead, config, selected)` returns `{ expanded, shown, tray }`: in Auto a Member is
-shown when `attentionOf` gives it a reason (approval, failed, blocked), it runs a turn, it is the selected row
+shown when `attentionOf` gives it a reason (approval, failed, question, blocked), it runs a turn, it is the selected row
 (`selected` is a `sessionKey`) or it is pinned (`pinnedMembers`, `toggleMemberPinned`); unread and idle Members go to
 `tray`. Auto or expanded, Members that need a person draw first, and return to their place once they no longer do.
 A pin outlives a move between teams (it names the session) and loses to a filter that hides the row. Expanded, or under any search or facet filter, every
@@ -549,6 +553,12 @@ A notice-less `goal_changed` is a state tick and coalesces (`replayCoalesceKey`,
 command: Stop stays `interrupt`. Rules in `docs/GOTCHAS.md` § Session goals.
 
 ## `packages/core`
+
+**Parked questions.** `lib/question-tool.ts` defines `question_ask`, `question_list`, `question_update` and
+`question_withdraw`. `session-tools.ts` exposes them through both dispatch paths when the gateway supplies
+a directory. Claude pre-allows them, Codex and ACP gate only shell writes here, and the provider runs them
+as authoritative tools. `EngineRunner.setQuestions` emits the open set, reports its size on `SessionInfo`
+and gives `session_info` the ids. See `docs/GOTCHAS.md` § Parked questions.
 
 **ACP engines**: `engines/acp/` is a generic Agent Client Protocol client (`connection.ts` spawns the
 agent, `updates.ts` maps `session/update` to session events, `runner.ts` is `AcpRunner`); an
@@ -830,6 +840,11 @@ projects the stored `session` block through protocol's `pickCreateSessionRequest
 `buildRunnerConfig` sees it: the HTTP door stores a projected block, but a durable adapter can
 hold one written before it did, and the record is the second place a smuggled key can live.
 ## `packages/server`
+
+**Parked questions.** `services/questions.ts` owns access, delivery and dormant counts. `question-store.ts`
+keeps one queue per session in `sessions.questionDir` (memory only when omitted). Socket `answer_question`
+and `POST /v1/sessions/:id/questions/:qid/answer` share validation and delivery. Keep the generation check
+and the pack's `updatedAt` check inside the lock. See `docs/GOTCHAS.md` § Parked questions.
 
 **HTTP compression** (`lib/compression.ts`): `json()` brotli-encodes (quality 4, gzip 6 without `br`) every body of
 1 KiB or more whose request accepts it, synchronously, and appends `accept-encoding` to `Vary` (the CORS path sets
@@ -1291,6 +1306,8 @@ clear it. Invariants in
 
 ## `packages/client`
 
+Use `WorkerDeckClient.answerQuestion(sessionId, id, answer)` over REST or `SessionHandle.answerQuestion(id, answer)` over the socket.
+
 `setPersonPicture(data)` and `clearPersonPicture()` use the current identity. `personPictures({ authors, keys })`
 resolves only the requested author keys and opaque person keys. Pass a returned reference to
 `readPersonPicture(ref)` for an authenticated Blob. A stale revision returns 404.
@@ -1400,6 +1417,8 @@ whose `order` failed. A **504 is a `no`**: it is the mover's gateway saying the 
 which it has already withdrawn (`leave`, best effort), so the gateway's one sentence is the whole message.
 `teamMoveMessage` is the sentence both hosts show.
 ## `packages/react`
+
+`useClaudeSession` exposes `answerQuestion`. The transcript reducer replaces `state.questions` on each open set and clears it at zero.
 
 **Attach timing** (`lib/attach-timing.ts`): `useClaudeSession` measures an attach (open, attached, reveal ms, frames
 and decoded characters from `SessionHandle.received`) only while a `subscribeAttachTiming` listener exists, so it
@@ -1605,6 +1624,13 @@ Rules you cannot infer from the types:
 - **Pass Claude Code sub-agent files together in one array.** Claude Code writes sub-agent runs into separate `.jsonl` files (`isSidechain: true` with an `agentId`). Pass the main session file and any sub-agent files together in one array (`fromClaudeCode([mainJsonl, subagentA, subagentB])`) in any order: the adapter resolves each sub-agent's `agentId` against the spawning `Agent`/`Task` tool's `toolUseResult.agentId` (or explicit `parent_tool_use_id` / unambiguous `parentUuid` chains) to stamp `parentId`. When parallel `Agent`/`Task` calls share one assistant record and a sidechain has no `agentId` or explicit parent tool id, `parentId` stays `undefined` rather than guessing.
 
 ## `packages/ui`
+
+**Parked questions.** `SessionPanel` keeps `ParkedQuestions` mounted behind a blocking prompt or while minimized.
+Key each pack by id and `updatedAt` so a draft survives switching packs but an edit resets it. `packAnswer`
+requires an answer or skip per item and stamps the version shown. `StatusBar` reopens the dock. With an
+external status bar, use `vitals.openQuestions` and the panel's `openQuestions()` control. The mounted
+`KeyboardSubmission` play test in `ParkedQuestions.stories.tsx` runs only in Storybook. `pnpm test` exercises
+the pure helpers in `test/parked-questions.test.ts`.
 
 styled layer (Tailwind v4 + `@base-ui/react` + cva): `src/components/ui`
 primitives, `src/components/agent` components, `src/components/worktree` (`WorktreeChip` for a linked
@@ -2168,7 +2194,7 @@ session title as its topic. Members are the one-row `variant="member"` under the
 line (`TeamBlock` in `SessionBrowser`). In Auto (see `teamView` in protocol) the tree shows only the
 Members `shown`; the rest stay folded behind one caret on the lead's line (`teamTray`: no member avatars, no
 count, and no attention count, since a Member that needs a person is always shown), with `teamSummaryText` as its
-tooltip. Every card draws one icon per `attentionOf` reason (shield, hand, circled X), and tints as needing you by
+tooltip. Every card draws one icon per `attentionOf` reason (shield, circled X, question mark with count, hand), and tints as needing you by
 its own `listState` only. The caret expands the team and collapses it back to Auto. A member row draws a pin button
 (`pinned`, `onTogglePin`) on hover, kept while pinned (filled), and dropped while the row draws a reason icon.
 The selected Member comes from `isActive`, so hosts pass nothing new. `onTeamMove` makes cards draggable onto each other (`lib/team-drop.ts`, pure): the

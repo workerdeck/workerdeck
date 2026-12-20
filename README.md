@@ -193,6 +193,9 @@ stay in step, because there is one ordered, seq-numbered stream and everything r
   needs an API key". It stays until the agent changes it, clears when the conversation resets, and
   you can set or clear it yourself from the card menu. An `AGENTS.md` line telling agents when to
   use it is all the setup there is.
+- **Parked questions.** An agent can ask for a decision with `question_ask` and keep working.
+  Answer the card in the dashboard or VS Code when you're ready. Your answer arrives as a message,
+  even if the agent has since started a new conversation. Teammates can edit or withdraw open questions.
 - **Goals that outlast a turn.** Give a Claude or Codex session a condition ("all tests in
   `packages/core` pass") from the card menu, REST or the agent's own `goal_set`, and it keeps
   working turn after turn until the goal is met, fails, or (Codex) hits its token budget. The

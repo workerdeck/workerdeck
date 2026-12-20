@@ -94,6 +94,9 @@ or
 
 ## AskUserQuestion and questionBehavior
 
+For decisions that can wait, agents can [park a question](/workerdeck/docs/guides/agents-and-teams/#parked-questions)
+and continue the turn. Parked questions need no approval and are independent of `questionBehavior`.
+
 The model's `AskUserQuestion` tool rides the same `canUseTool` path as any permission request.
 Answers go back as an allow with `updatedInput.answers`: question text mapped to the chosen
 option label(s), multi-select labels comma-joined - the shape the CLI's own UI uses. By the

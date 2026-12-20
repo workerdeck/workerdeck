@@ -69,6 +69,7 @@ ws.onmessage = ({ data }) => {
 | `context_usage` | Context-window snapshot (`ContextUsage`), polled after each turn. |
 | `rate_limit` | Subscription rate-limit window update (`RateLimitInfo`). Only show reported windows. When `utilization` is absent, keep the status and any reset time and omit the percentage and bar. |
 | `plan_info` | Which claude.ai plan those windows belong to (`subscriptionType`: 'pro', 'max', …). Emitted from the same poll as `rate_limit`, once per change, and never for an API-key session. |
+| `questions` | Replace the session's open cards with `open: ParkedQuestion[]`. An empty array clears them. `SessionInfo.openQuestions` gives the card count when positive. |
 | `engine_sleep` | `asleep: boolean` - the engine process was stopped (`true`) or started again for a message (`false`), while the session stayed live. Mirrors `SessionInfo.engineAsleep`. Coalesced to the latest on replay; not transcript activity. Offered where `EngineCapabilities.engineSleep` is true. |
 | `assistant_message` / `user_message` | An `ApiMessage` (plain Anthropic content blocks) plus `parentToolUseId`, `replay` (resumed-history backfill), and for user messages `synthetic` (tool results), `attachments`, and `origin` (absent for the human; `{ kind: 'peer', sessionId, name?, engine?, hostId? }` when another session sent it through `peers_send`). The last is deliberately a list of **references** (`MessageAttachment`: id, name, media type, size) and never the bytes: this log is replayed to every attaching client and captured into parking snapshots, so an inlined photo would be paid for on every attach, forever. Fetch `GET /v1/sessions/:id/attachments/:id` to render one. |
 | `stream_delta` | Raw Anthropic streaming event; emitted only with `includePartialMessages`. |
@@ -88,7 +89,7 @@ ws.onmessage = ({ data }) => {
 `SessionCommand` variants: `user_message` (`text`, plus optional `attachmentIds` naming files
 uploaded ahead of it), `permission_decision` (`requestId`,
 `behavior: 'allow' | 'deny'`, allow-only `updatedInput`, deny-only `message`/`interrupt`),
-`interrupt`, `set_permission_mode`, `set_model` (omit `model` for the default),
+`answer_question` (`id`, `answer: QuestionAnswer`), `interrupt`, `set_permission_mode`, `set_model` (omit `model` for the default),
 `set_effort` (omit `effort` for the model's default; a level the model does not offer is a
 `protocol_error`; claude and codex only, from the next request on),
 `clear_context`, `sleep` (stop the engine process, keep the session; refused with a
@@ -168,6 +169,21 @@ history socket is read-only.
   `agent: null`). `config` (`SessionSettingsPatch`:
   `cwd`, `profile`, `model`, `reasoningEffort`, `permissionMode`, `agentContextReset`) sets what the
   **next** conversation starts from, never the running one; the response then carries `settings`.
+
+## Answering parked questions
+
+Send `answer_question` on the session socket or `POST /v1/sessions/:id/questions/:qid/answer` with
+the current [conversation generation](#conversations). The REST body is the socket command's
+`answer` object. For example, to choose CSV and skip the second item, copy the card's `updatedAt`
+and send both items in order.
+
+```json
+{ "updatedAt": 1797720000000, "items": [{ "choices": ["CSV"] }, { "choices": [], "skipped": true }] }
+```
+
+Add `text` to a selection for a note, or send `text` with `choices: []` for a free-text answer. A stale `updatedAt` or an already
+resolved card returns HTTP 409. Review the latest open set before trying again. The asker receives
+the answer as a human `user_message`.
 
 ## Conversations
 

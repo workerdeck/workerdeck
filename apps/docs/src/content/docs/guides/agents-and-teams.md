@@ -61,16 +61,15 @@ conversation you were looking at, and is refused (409) if the session has moved 
 A team is a lead and the agents that name it as their lead, **one level deep**: a lead cannot join
 another team, and nobody can join a member. Drag a card onto another agent to join its team, drop
 it between members to place it, and drag a member out to leave; the card menus offer the same
-moves. In the list, a team draws a member under its lead only while that member needs you: an
-approval waits, it failed, or it said it is blocked on you (`set_status` with `waitingOn: "human"`;
-your next message to it clears that).
-Each such card carries a chip (*Approval*, *Failed*, *Blocked*), and the lead shows how many members
-need you. The rest sit as avatars on the lead's own line ("2 need you · 3 working · 1 idle"); the
-member you open stays drawn, and expanding the team shows everyone. The *Needs attention* filter and
-group use the same rule, for lone agents too.
+moves. The list shows members that need you under their lead. Each card shows the first reason
+that applies, checking *Approval*, *Failed*, *Question* and *Blocked* in order. A parked question can
+need your attention while the agent keeps working. *Blocked* means the agent set `waitingOn: "human"`
+with `set_status`. Your next message clears that flag. The *Needs attention* filter and group use the
+same rule for lone agents too. The list also keeps running, selected and pinned members visible.
+Expand the team to see everyone.
 
 The lead's own panel lists the same members in a strip above its transcript: name, reason and what
-it is about (how many approvals wait, the failure, or the status the member is blocked on). Click a
+it is about (pending approvals, a failure, open questions or a blocking status). Click a
 name to open that member. A member whose new conversation failed to start gets a *Retry* button.
 A row leaves the strip as soon as its reason clears.
 
@@ -135,6 +134,26 @@ clear it from the card menu or with `PATCH /v1/sessions/:id` `{ "statusLabel": {
 It stays until changed and clears when the conversation resets. Every agent is told to keep it
 current (set it when starting a task, when blocked or waiting, and when done); add your own rules
 in `AGENTS.md` if you want more.
+
+## Parked questions
+
+An agent can ask which export format you prefer and keep writing tests while you decide. It calls
+`question_ask` to park the decision on its own session. If it cannot continue without an answer,
+it can use a blocking question instead.
+
+In the dashboard or VS Code, open the agent to see its card. Choose an option, type your own answer
+or add a note. A card can group up to four questions. Use **Next** or the tabs to review them,
+answer or **Skip** each one, then submit the whole card. The arrows switch between open cards.
+
+**Minimize** or press **Esc** to come back later. Click the question count (for example, **? 2**)
+in the status bar to reopen the cards. The number counts cards, so four questions together count
+as one. An approval takes priority and temporarily hides the parked card.
+
+Your answer wakes a dormant agent and arrives as a message with the original question.
+Open cards survive a context reset or a new conversation. The agent and its teammates can use
+`question_list` to review decisions, `question_update` to edit an open card or `question_withdraw`
+to close it with a reason. If a teammate edits a card, review the updated questions before submitting.
+If a teammate withdraws it, the agent receives the reason.
 
 ## Goals
 

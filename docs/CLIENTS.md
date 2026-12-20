@@ -135,6 +135,11 @@ and mode are bar items too, opening **QuickPicks** - a `StatusBarItem` has one c
 no dropdown, so command → QuickPick is the only shape VS Code offers (and the one its own
 language-mode item uses); the panel's `onControls` setters are what they drive.
 
+**Parked questions.** With `workerdeck.statusBar.questions` enabled (the default), the focused session's
+`vitals.openQuestions` shows as `? 2` for two open packs. Hide the item at zero and refresh it on count changes
+even when the session status stays the same. Clicking it runs `workerdeck.openQuestions` and sends
+`wd-open-questions` to the focused surface to reopen the shared panel's card.
+
 The panel's `onOpenPanel` requests all land somewhere native - none are dropped. The four
 section kinds focus their views; **`skills`** opens a QuickPick (also
 `workerdeck.useSkill`) over `vitals.composerCommands` - the same merged list the composer's `/`

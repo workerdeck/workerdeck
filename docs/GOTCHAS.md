@@ -1433,11 +1433,38 @@ emoji that no client draws any more).
   with its text and emoji but no `waitingOn` (`services/answer-waiting.ts`), so an answered agent stops reading as
   blocked before it calls `set_status` again. Peer, lead, reset and cut prompts never clear it.
 
+## Parked questions (`question_*` tools, `questions` event, `SessionInfo.openQuestions`)
+
+- **One queue per session.** Each `question_ask` parks one pack of one to four items on the caller's queue
+  and returns its id immediately. A context reset or conversation cut keeps the queue and its id sequence.
+  The event log can disappear at either boundary, so the gateway seeds the runner from `QuestionStore`.
+  The CLI sets `sessions.questionDir` to `<stateDir>/questions`. Embedded servers without that option keep
+  questions in memory only. On startup `reconcile()` compares every stored runtime with the queue. A crash
+  can leave the first count missing after a successful save, or a stale positive count after the last answer.
+- **Replace the entire open set** on each `questions` event, including `open: []`. The log and replay coalesce
+  these events. `SessionInfo.openQuestions` counts packs and disappears at zero. Only `question_list` includes
+  the last 20 resolved packs. A running agent can need attention. The precedence is `approval`, `failed`,
+  `question`, then `blocked`.
+- **Access follows team membership.** List, update and withdraw default to self. For another agent require
+  `sameTeam` (a shared, defined lead id, including the lead itself) and enforce scope. `teamReaches` would
+  admit unrelated top-level agents. A teammate edit advances `updatedAt` even within one millisecond.
+- **Answer the version displayed.** Send the pack's `updatedAt` and one answer or explicit skip per item in
+  order. A supplied stale timestamp or an already resolved id gets HTTP 409. The conversation generation
+  guard still applies. An answer wakes a dormant asker, delivers a self-contained human `user_message` and
+  clears `waitingOn`. A teammate withdrawal queues the reason as a peer message for the asker. It goes to
+  a live runner immediately or waits for the next wake, including a silent provider restore. Editing and
+  withdrawing never wake the asker. Self-withdrawal sends no notice.
+- **Keep the turn moving.** All four tools run without an approval card. Claude's `PreToolUse` hook matches
+  only the registered `mcp__workerdeck__` tools so `dontAsk` cannot deny them before `canUseTool`. The callback
+  also allows their bare and WorkerDeck-prefixed names by policy when the directory is installed. Never strip
+  arbitrary MCP server names. Blocking `AskUserQuestion` still follows `questionBehavior`.
+
 ## Session failure (`SessionInfo.failure`, `attentionOf`)
 
 `attentionOf(info)` (protocol, ported to Rust with goldens) names what a person must act on, **at most one reason**
-in precedence order: `approval`, then `failed` (`info.failure` set), then `blocked` (`statusLabel.waitingOn ===
-'human'`). An agent asking on a card usually also set the flag, and two chips for one question read as two tasks
+in precedence order. It checks `approval`, `failed` (`info.failure` set), `question` (open packs), then
+`blocked` (`statusLabel.waitingOn === 'human'`). An agent asking on a card may also set the flag. Two chips for one
+question read as two tasks
 (Tobias, 2026-11-20). `reasons` stays an array for the wire shape. Unread is never attention.
 
 - **Lists read it through `listState`, never `sessionState`.** The state filter, the state sort, `teamState`, team
