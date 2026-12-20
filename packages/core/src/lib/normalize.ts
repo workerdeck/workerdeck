@@ -1,4 +1,4 @@
-import type { McpServerStatus, SDKMessage, SDKResultMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { McpServerStatus, SDKMessage, SDKRateLimitInfo, SDKResultMessage } from '@anthropic-ai/claude-agent-sdk'
 import { type ByModel, canonicalModel, emptyTokenUsage, sanitizeToolTitle } from '@workerdeck/protocol'
 import type {
   ApiMessage,
@@ -95,6 +95,47 @@ export type UsageRateLimits = {
 }
 
 type UsageWindow = { utilization: number | null; resets_at?: string | null } | null | undefined
+
+// The turn's rate_limit_event reports a fraction (0.93); the protocol and the `/usage` poll speak percent (93).
+function pushedPercent(fraction: number | undefined): number | undefined {
+  return fraction !== undefined && Number.isFinite(fraction) ? Math.round(fraction * 1000) / 10 : undefined
+}
+
+// The push names the per-model weekly bucket only as overage-included; Fable is the one model in it (2026-12-18), and
+// the `/usage` poll, which a setup-token profile cannot reach, keys the same window `seven_day_fable`.
+const PUSHED_WINDOW_KEYS: Record<string, string> = { seven_day_overage_included: 'seven_day_fable' }
+
+type PushedWindow = { utilization?: number; resetsAt?: number; status?: RateLimitInfo['status'] }
+
+export function rateLimitEventsFromPush(info: SDKRateLimitInfo): SessionEventBody[] {
+  const primary: SessionEventBody = {
+    type: 'rate_limit',
+    info: {
+      status: info.status,
+      rateLimitType: info.rateLimitType && (PUSHED_WINDOW_KEYS[info.rateLimitType] ?? info.rateLimitType),
+      utilization: pushedPercent(info.utilization),
+      resetsAt: info.resetsAt,
+      isUsingOverage: info.isUsingOverage,
+    },
+  }
+  const unified = (info as { unifiedWindows?: Record<string, PushedWindow | null> }).unifiedWindows ?? {}
+  const others = Object.entries(unified).flatMap(([type, window]): SessionEventBody[] =>
+    !window || type === info.rateLimitType || !window.status
+      ? []
+      : [
+          {
+            type: 'rate_limit',
+            info: {
+              status: window.status,
+              rateLimitType: PUSHED_WINDOW_KEYS[type] ?? type,
+              utilization: pushedPercent(window.utilization),
+              resetsAt: window.resetsAt,
+            },
+          },
+        ],
+  )
+  return [primary, ...others]
+}
 
 export function rateLimitEventsFromUsage(usage: UsageRateLimits): SessionEventBody[] {
   if (!usage.rate_limits_available || !usage.rate_limits) {
@@ -312,16 +353,7 @@ export function normalizeSdkMessage(msg: SDKMessage): SessionEventBody | null {
       return { type: 'conversation_reset', sdkSessionId: msg.new_conversation_id }
     }
     case 'rate_limit_event': {
-      return {
-        type: 'rate_limit',
-        info: {
-          status: msg.rate_limit_info.status,
-          rateLimitType: msg.rate_limit_info.rateLimitType,
-          utilization: Number.isFinite(msg.rate_limit_info.utilization) ? msg.rate_limit_info.utilization : undefined,
-          resetsAt: msg.rate_limit_info.resetsAt,
-          isUsingOverage: msg.rate_limit_info.isUsingOverage,
-        },
-      }
+      return rateLimitEventsFromPush(msg.rate_limit_info)[0] ?? null
     }
     case 'system': {
       if (msg.subtype === 'init' || msg.subtype === 'session_state_changed') {

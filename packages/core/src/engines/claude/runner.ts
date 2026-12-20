@@ -48,6 +48,7 @@ import {
   mcpStatusInfo,
   modelOptionsFromSdk,
   normalizeSdkMessage,
+  rateLimitEventsFromPush,
   rateLimitEventsFromUsage,
   toApiMessage,
 } from '../../lib/normalize.ts'
@@ -1082,6 +1083,12 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
     }
     if (msg.type === 'assistant' && msg.parent_tool_use_id === null) {
       this.#estimateContext(msg.message.usage)
+    }
+    if (msg.type === 'rate_limit_event') {
+      for (const body of rateLimitEventsFromPush(msg.rate_limit_info)) {
+        this.core.emit(body)
+      }
+      return
     }
     const sdkBody = normalizeSdkMessage(msg)
     const normalized = sdkBody && this.#addressed.stamp(msg.type === 'assistant' ? apiMessageId(msg.message) : undefined, sdkBody)

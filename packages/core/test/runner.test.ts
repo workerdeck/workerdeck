@@ -465,7 +465,7 @@ describe('SessionRunner', () => {
       rate_limit_info: {
         status: 'allowed',
         rateLimitType: 'five_hour',
-        utilization: 30,
+        utilization: 0.3,
         resetsAt: 1_800_000_000,
         isUsingOverage: false,
         overageStatus: 'allowed',
@@ -487,6 +487,33 @@ describe('SessionRunner', () => {
     })
     expect((rateLimit as { info: Record<string, unknown> }).info.overageStatus).toBeUndefined()
     expect(events.some((e) => e.type === 'sdk_event')).toBe(false)
+  })
+
+  it('reports every pushed window as a percent, naming the overage-included bucket Fable', async () => {
+    const { harness, runner, events } = makeRunner()
+    void runner.start()
+    harness.emit(initMessage)
+    harness.emit({
+      type: 'rate_limit_event',
+      rate_limit_info: {
+        status: 'allowed_warning',
+        resetsAt: 1_797_739_200,
+        rateLimitType: 'seven_day',
+        utilization: 0.93,
+        isUsingOverage: false,
+        unifiedWindows: {
+          seven_day: { utilization: 0.93, resetsAt: 1_797_739_200, status: 'allowed_warning' },
+          seven_day_overage_included: { utilization: 0.76, resetsAt: 1_797_739_200, status: 'allowed_warning' },
+        },
+      },
+      uuid: 'uuid-rl-fable',
+      session_id: 'sdk-session-1',
+    } as unknown as SDKMessage)
+    await tick()
+    expect(events.filter((e) => e.type === 'rate_limit').map((e) => e.info)).toEqual([
+      { status: 'allowed_warning', rateLimitType: 'seven_day', utilization: 93, resetsAt: 1_797_739_200, isUsingOverage: false },
+      { status: 'allowed_warning', rateLimitType: 'seven_day_fable', utilization: 76, resetsAt: 1_797_739_200 },
+    ])
   })
 
   it('keeps a weekly push without utilization when the profile cannot poll usage', async () => {
