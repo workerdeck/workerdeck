@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ParkedQuestion, PermissionRequest, QuestionAnswer } from '@workerdeck/protocol'
 import { initialTranscriptState } from '@workerdeck/react'
@@ -85,3 +86,48 @@ export const EditedByTeammate: Story = {
   args: { questions: [{ ...single, updatedBy: { sessionId: 's2', name: 'Astra-Review' }, updatedAt: 2 }] },
 }
 export const BlockingApproval: Story = { args: { questions: [single, pack], blocking: true } }
+
+export const KeyboardSubmission: Story = {
+  args: { questions: [{ ...single, items: [...single.items, pack.items[2]!] }] },
+  play: ({ canvasElement }) => {
+    const button = (label: string) => {
+      const match = Array.from(canvasElement.querySelectorAll('button')).find((element) => element.textContent.includes(label))
+      if (!match) {
+        throw new Error(`Missing button: ${label}`)
+      }
+      return match
+    }
+    const press = (key: string) => {
+      const target = canvasElement.ownerDocument.activeElement
+      if (!target || !canvasElement.contains(target)) {
+        throw new Error(`No focused control for ${key}`)
+      }
+      flushSync(() => target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })))
+    }
+    const first = button('SQLite')
+    const second = button('Postgres')
+    first.focus()
+    press('ArrowDown')
+    if (!second.matches(':focus')) {
+      throw new Error('ArrowDown did not focus Postgres')
+    }
+    press('ArrowUp')
+    if (!first.matches(':focus')) {
+      throw new Error('ArrowUp did not focus SQLite')
+    }
+    press('2')
+    press('Escape')
+    if (canvasElement.querySelector('[data-slot="parked-questions"]')) {
+      throw new Error('Escape did not minimize the card')
+    }
+    flushSync(() => button('? 1').click())
+    flushSync(() => button('Next').click())
+    flushSync(() => button('Skip').click())
+    flushSync(() => button('Submit answers').click())
+    const expected = { updatedAt: single.updatedAt, items: [{ choices: ['Postgres'] }, { choices: [], skipped: true }] }
+    const actual = canvasElement.querySelector('pre')?.textContent
+    if (actual !== JSON.stringify(expected, null, 2)) {
+      throw new Error(`Unexpected submitted answer: ${actual}`)
+    }
+  },
+}
