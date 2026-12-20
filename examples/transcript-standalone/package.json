@@ -15,7 +15,7 @@
     "@vitejs/plugin-react-swc": "^4.3.3",
     "@workerdeck/transcript": "workspace:*",
     "@workerdeck/ui": "workspace:*",
-    "ai": "^7.1.2",
+    "ai": "^7.1.15",
     "lucide-react": "^1.89.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
