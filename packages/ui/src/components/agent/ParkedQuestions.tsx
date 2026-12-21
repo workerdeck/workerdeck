@@ -25,18 +25,18 @@ export function ParkedQuestions({ open, minimized, blocking, onReopen, ...props 
     open.findIndex((pack) => pack.id === selected),
   )
   const hidden = blocking || minimized
-  const label = `${open.length} ${open.length === 1 ? 'question pack' : 'question packs'}`
+  const label = `${open.length} ${open.length === 1 ? 'question' : 'questions'}`
   const action = blocking ? 'Open parked questions after approval' : 'Open parked questions'
   return (
     <>
       {hidden && open.length > 0 ? (
-        <div className="flex shrink-0 justify-end px-3 py-1">
+        <div data-terminal className="flex shrink-0 justify-end px-3 py-1">
           <button
             type="button"
             title={action}
             aria-label={`${action} (${label})`}
             onClick={onReopen}
-            className="rounded-full border border-warning/40 bg-warning/15 px-3 py-1 text-label font-semibold text-warning tabular-nums hover:bg-warning/25 focus-visible:outline-2 focus-visible:outline-warning"
+            className="bg-(--term-yellow) px-[1ch] text-bg hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--term-yellow)"
           >
             ? {label}
           </button>

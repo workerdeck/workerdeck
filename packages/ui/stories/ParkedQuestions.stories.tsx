@@ -155,7 +155,7 @@ export const KeyboardSubmission: Story = {
     if (canvasElement.querySelector('[data-slot="parked-questions"]')) {
       throw new Error('Escape did not minimize the card')
     }
-    flushSync(() => button('? 1 question pack').click())
+    flushSync(() => button('? 1 question').click())
     flushSync(() => button('Next').click())
     flushSync(() => button('Skip').click())
     flushSync(() => button('Submit answers').click())

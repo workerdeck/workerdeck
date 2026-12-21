@@ -148,14 +148,14 @@ The buttons stay pinned under the card while long questions scroll. In a wide pa
 in a column beside the transcript; drag its edge (or focus it and use the arrow keys) to resize it.
 In the iOS and Android app, cards open in a bottom sheet; swipe it down to come back later.
 
-**Minimize** or press **Esc** to come back later. Click the amber pill above the message box (for
-example, **? 2 question packs**) to reopen the cards; in VS Code the window status bar shows the same count. The number counts cards, so four questions together count
+**Minimize** or press **Esc** to come back later. Click the amber button above the message box (for
+example, **? 2 questions**) to reopen the cards; in VS Code the window status bar shows the same count. The number counts cards, so four questions together count
 as one. An approval takes priority and temporarily hides the parked card.
 
 Your answer wakes a dormant agent and arrives as a message with the original question.
 Open cards survive a context reset or a new conversation. The agent and its teammates can use
 `question_list` to review decisions, `question_update` to edit an open card or `question_withdraw`
-to close it with a reason. If a teammate edits a card, review the updated questions before submitting.
+to close it with a reason (an answered card is already closed, so withdrawing it is a no-op). If a teammate edits a card, review the updated questions before submitting.
 If a teammate withdraws it, the agent receives the reason.
 
 ## Goals
