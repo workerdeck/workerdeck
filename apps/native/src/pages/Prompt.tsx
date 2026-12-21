@@ -1,4 +1,4 @@
-import { Scroll, signal, Text, View } from 'nsh'
+import { platform, Scroll, signal, Text, View } from 'nsh'
 import {
   Answers,
   Session as Core,
@@ -503,20 +503,43 @@ function Questions(props: QuestionsProps) {
   )
 }
 
-export function ParkedQuestions(props: { handle: number; packs: ParkedQuestion[]; blocked?: boolean; answer?: typeof Core.answerQuestion }) {
+function QuestionButton(props: { count: number; onPress: () => void; testID: string }) {
+  return (
+    <TermChip
+      question
+      label={`? ${props.count} ${props.count === 1 ? 'question' : 'questions'}`}
+      onPress={props.onPress}
+      testID={props.testID}
+    />
+  )
+}
+
+export function ParkedQuestions(props: {
+  handle: number
+  packs: ParkedQuestion[]
+  blocked?: boolean
+  answer?: typeof Core.answerQuestion
+}) {
   const open = signal(false)
   const selected = signal('')
   const current = () => props.packs.find((pack) => pack.id === selected()) ?? props.packs[0]
   return (
-    <View class="flex-row flex-wrap gap-2 px-3">
+    <View class={platform.os === 'ios' ? '' : 'flex-row flex-wrap gap-2 px-3'}>
       <If when={!props.blocked}>
-        <Button
-          class="rounded-full bg-term-yellow/20"
-          label={`? ${props.packs.length}`}
-          size="sm"
-          onPress={() => open.set(true)}
-          testID="parked-open"
-        />
+        <If
+          when={platform.os === 'ios'}
+          else={
+            <Button
+              class="rounded-full bg-term-yellow/20"
+              label={`? ${props.packs.length}`}
+              size="sm"
+              onPress={() => open.set(true)}
+              testID="parked-open"
+            />
+          }
+        >
+          <QuestionButton count={props.packs.length} onPress={() => open.set(true)} testID="parked-open" />
+        </If>
       </If>
       <Each of={props.packs} key={(pack) => pack.id}>
         {(pack) => {
@@ -549,7 +572,7 @@ export function ParkedQuestions(props: { handle: number; packs: ParkedQuestion[]
   )
 }
 
-export function PromptCard(props: { handle: number; prompt: Prompt }) {
+export function PromptCard(props: { handle: number; prompt: Prompt; questionCount?: number }) {
   const open = signal(true)
   return (
     <If
@@ -564,8 +587,10 @@ export function PromptCard(props: { handle: number; prompt: Prompt }) {
         </Scroll>
       }
     >
-      <View class="px-3">
-        <Button label={props.prompt.heading} onPress={() => open.set(true)} testID="prompt-open" />
+      <View class={platform.os === 'ios' ? '' : 'px-3'}>
+        <If when={platform.os === 'ios'} else={<Button label={props.prompt.heading} onPress={() => open.set(true)} testID="prompt-open" />}>
+          <QuestionButton count={props.questionCount || 1} onPress={() => open.set(true)} testID="prompt-open" />
+        </If>
         <Questions handle={props.handle} prompt={props.prompt} questions={props.prompt.questions} open={open()} onOpenChange={open.set} />
       </View>
     </If>

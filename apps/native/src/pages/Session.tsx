@@ -1,4 +1,4 @@
-import { cleanup, colorScheme, effect, lifecycle, nativeComponent, signal, Text, View, windowSize, type HeaderItem, type JSX } from 'nsh'
+import { cleanup, colorScheme, effect, lifecycle, nativeComponent, platform as appPlatform, signal, Text, View, windowSize, type HeaderItem, type JSX } from 'nsh'
 import { platform } from 'os'
 import { Session as Core, Sessions, type Meter, type SessionCard, type SessionView } from 'wd-core'
 import { nav } from '../nav'
@@ -108,6 +108,32 @@ const SHEETS = [
   { panel: 'info', label: 'Session info', symbol: 'info.circle', icon: 'info' },
   { panel: 'mcp', label: 'MCP servers', symbol: 'server.rack', icon: 'server' },
 ] as const
+
+interface PromptBarProps {
+  handle: number | null
+  view: Pick<SessionView, 'prompt' | 'questions' | 'live' | 'presence'> | null
+  hostId: string
+}
+
+export function PromptBar(props: PromptBarProps) {
+  const inline = () =>
+    appPlatform.os === 'ios' && (props.view?.prompt ? props.view.prompt.kind === 'question' : !!props.view?.questions?.length)
+  return (
+    <View class={inline() ? 'flex-row-reverse items-center bg-background pe-2' : ''}>
+      <If when={props.handle}>
+        {(opened) => (
+          <Each of={props.view?.prompt ? [props.view!.prompt!] : []} key={(p) => p.requestId}>
+            {(prompt) => <PromptCard handle={opened()} prompt={prompt()} questionCount={props.view?.live?.questionCount} />}
+          </Each>
+        )}
+      </If>
+      <If when={props.handle && props.view?.questions?.length}>
+        <ParkedQuestions blocked={!!props.view?.prompt} handle={props.handle!} packs={props.view?.questions ?? []} />
+      </If>
+      <LiveBar inline={inline()} live={props.view?.live} presence={props.view?.presence} hostId={props.hostId} />
+    </View>
+  )
+}
 
 // One session: the native transcript renderer over the Rust session worker, and a composer under it.
 export function Session(props: { hostId: string; sessionId: string; title: string }) {
@@ -356,17 +382,7 @@ export function Session(props: { hostId: string; sessionId: string; title: strin
           <View style={{ marginBottom: 'env(keyboard-inset-height)' }}>
             <Confetti fresh={view()?.freshAllows} />
             <View class={view()?.prompt ? 'bg-background' : ''} onLayout={(e) => dock.set(e.bounds.size.height)}>
-              <If when={handle()}>
-                {(opened) => (
-                  <Each of={view()?.prompt ? [view()!.prompt!] : []} key={(p) => p.requestId}>
-                    {(prompt) => <PromptCard handle={opened()} prompt={prompt()} />}
-                  </Each>
-                )}
-              </If>
-              <If when={handle() && view()?.questions?.length}>
-                <ParkedQuestions blocked={!!view()?.prompt} handle={handle()!} packs={view()?.questions ?? []} />
-              </If>
-              <LiveBar live={view()?.live} presence={view()?.presence} hostId={props.hostId} />
+              <PromptBar handle={handle()} view={view()} hostId={props.hostId} />
               <Composer
                 value={draft()}
                 onChange={draft.set}

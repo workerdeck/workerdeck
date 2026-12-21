@@ -1,4 +1,4 @@
-import { Text, View, type JSX } from 'nsh'
+import { platform, Text, View, type JSX } from 'nsh'
 import { Button as BaseButton, Input } from 'nsh/base'
 import { focusRing, wash } from './motion'
 
@@ -112,13 +112,16 @@ export function TermInput(props: {
 export function TermChip(props: {
   label: string
   current?: boolean
+  question?: boolean
   primary?: boolean
   dim?: boolean
   disabled?: boolean
   onPress: () => void
   testID?: string
 }) {
-  const inverse = () => props.current || props.primary
+  const compact = platform.os === 'ios'
+  const inverse = () => props.current || props.primary || props.question
+  const fill = () => (props.question ? 'bg-term-yellow' : inverse() ? 'bg-term-blue' : '')
   return (
     <BaseButton
       onPress={props.onPress}
@@ -126,9 +129,11 @@ export function TermChip(props: {
       selected={props.current}
       accessibilityLabel={props.label}
       testID={props.testID}
-      class={`min-h-11 min-w-11 items-center justify-center px-[7px] disabled:opacity-40 ${inverse() ? 'bg-term-blue' : ''} ${wash} ${focusRing}`}
+      class={`min-h-11 min-w-11 items-center justify-center disabled:opacity-40 ${compact ? '' : fill()} ${wash} ${focusRing}`}
     >
-      <Text class={`${term} ${inverse() ? 'text-background' : props.dim ? 'text-term-dim' : 'text-term-fg'}`}>{props.label}</Text>
+      <View class={`min-w-11 items-center px-[7px] ${compact ? `py-[2px] ${fill()}` : ''}`}>
+        <Text class={`${term} ${inverse() ? 'text-background' : props.dim ? 'text-term-dim' : 'text-term-fg'}`}>{props.label}</Text>
+      </View>
     </BaseButton>
   )
 }

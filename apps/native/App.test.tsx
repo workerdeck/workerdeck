@@ -267,6 +267,8 @@ test('a question fits its content, grows for Other and keeps the draft on a down
   await app.type('id:prompt-text', 'Keep this answer')
   await app.drag('id:prompt-header', { x: 0, y: 200 })
   await app.waitFor('id:prompt-header', { state: 'gone' })
+  expect(app.shows('label:? 1 question')).toBe(true)
+  expect(app.layout('id:prompt-open')!.height).toBe(44)
   await app.press('id:prompt-open')
   await app.press('id:prompt-review')
   await app.waitFor('Keep this answer')
@@ -295,8 +297,31 @@ test('a question: one step each, a multi-select, then the review submits every a
   ])
 })
 
+test('the session opens a blocking question first and offers parked questions when it clears', async () => {
+  const app = await open('./test/PromptBar.tsx', { platform: 'ios' })
+  await app.waitFor('Blocking question')
+  await app.press('id:prompt-minimize')
+  await app.waitFor('id:prompt-header', { state: 'gone' })
+  expect(app.shows('label:? 2 questions')).toBe(true)
+  expect(app.shows('id:parked-open')).toBe(false)
+  const bar = app.layout('id:live-bar')!
+  const button = app.layout('id:prompt-open')!
+  expect(Math.abs(bar.y + bar.height / 2 - button.y - button.height / 2)).toBeLessThan(1)
+  await app.press('id:prompt-open')
+  await app.waitFor('Blocking question')
+  await app.press('id:prompt-minimize')
+  await app.waitFor('id:prompt-header', { state: 'gone' })
+  await app.press('id:clear-blocking')
+  await app.waitFor('id:parked-open')
+  expect(app.shows('id:prompt-open')).toBe(false)
+  expect(app.shows('label:? 1 question')).toBe(true)
+  await app.press('id:parked-open')
+  await app.waitFor('Parked question')
+})
+
 test('a parked question scrolls on a short screen without moving the footer', async () => {
-  const app = await open('./test/Parked.tsx', { height: 320, width: 375 })
+  const app = await open('./test/Parked.tsx', { platform: 'ios', height: 320, width: 375 })
+  expect(app.shows('label:? 2 questions')).toBe(true)
   await app.press('id:parked-open')
   await app.waitFor('Parked q1, 1 of 1')
   const footer = () => app.layout('id:prompt-skip')!

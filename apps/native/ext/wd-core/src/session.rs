@@ -107,6 +107,7 @@ enum Ui {
 
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct LiveStatus {
+    pub question_count: u32,
     pub state: String,
     pub text: String,
     pub since: Option<f64>,
@@ -848,6 +849,7 @@ impl Worker {
             view.connection = connection_name(self.core.connection()).into();
             view.error = self.core.take_protocol_error().or(view.error);
             view.live = chrome.live.map(|live| LiveStatus {
+                question_count: live.question_count,
                 state: live.state,
                 text: live.text,
                 since: live.since,
