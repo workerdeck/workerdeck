@@ -1698,7 +1698,9 @@
                 "width": 12,
                 "height": 7,
                 "rx": 3.5,
-                "fill": "oklch(0.3 0.005 250)"
+                "fill": "#fff",
+                "stroke": "#1a1c22",
+                "stroke-width": 0.6
               },
               "children": []
             },
@@ -1711,7 +1713,7 @@
                 "width": 1.8,
                 "height": 1.8,
                 "rx": 0.9,
-                "fill": "oklch(0.93 0.007 250)"
+                "fill": "#1a1c22"
               },
               "children": []
             },
@@ -1724,7 +1726,7 @@
                 "width": 1.8,
                 "height": 1.8,
                 "rx": 0.9,
-                "fill": "oklch(0.93 0.007 250)"
+                "fill": "#1a1c22"
               },
               "children": []
             },
@@ -1737,7 +1739,7 @@
                 "width": 1.8,
                 "height": 1.8,
                 "rx": 0.9,
-                "fill": "oklch(0.93 0.007 250)"
+                "fill": "#1a1c22"
               },
               "children": []
             }
@@ -2050,7 +2052,9 @@
                 "width": 12,
                 "height": 7,
                 "rx": 3.5,
-                "fill": "oklch(0.25 0.004 250)"
+                "fill": "#fff",
+                "stroke": "#1a1c22",
+                "stroke-width": 0.6
               },
               "children": []
             },
@@ -2063,7 +2067,7 @@
                 "width": 1.8,
                 "height": 1.8,
                 "rx": 0.9,
-                "fill": "oklch(0.82 0.009 250)"
+                "fill": "#1a1c22"
               },
               "children": []
             },
@@ -2076,7 +2080,7 @@
                 "width": 1.8,
                 "height": 1.8,
                 "rx": 0.9,
-                "fill": "oklch(0.82 0.009 250)"
+                "fill": "#1a1c22"
               },
               "children": []
             },
@@ -2089,7 +2093,7 @@
                 "width": 1.8,
                 "height": 1.8,
                 "rx": 0.9,
-                "fill": "oklch(0.82 0.009 250)"
+                "fill": "#1a1c22"
               },
               "children": []
             }
@@ -5506,7 +5510,9 @@
                 "width": 12,
                 "height": 7,
                 "rx": 3.5,
-                "fill": "oklch(0.3 0.005 250)"
+                "fill": "#fff",
+                "stroke": "#1a1c22",
+                "stroke-width": 0.6
               },
               "children": []
             },
@@ -5519,7 +5525,7 @@
                 "width": 1.8,
                 "height": 1.8,
                 "rx": 0.9,
-                "fill": "oklch(0.93 0.007 250)"
+                "fill": "#1a1c22"
               },
               "children": []
             },
@@ -5532,7 +5538,7 @@
                 "width": 1.8,
                 "height": 1.8,
                 "rx": 0.9,
-                "fill": "oklch(0.93 0.007 250)"
+                "fill": "#1a1c22"
               },
               "children": []
             },
@@ -5545,7 +5551,7 @@
                 "width": 1.8,
                 "height": 1.8,
                 "rx": 0.9,
-                "fill": "oklch(0.93 0.007 250)"
+                "fill": "#1a1c22"
               },
               "children": []
             }

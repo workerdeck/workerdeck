@@ -704,9 +704,9 @@ pub fn face_tree(o: &FaceOptions) -> FaceNode {
             FaceState::Working => vec![el(
                 "g",
                 Vec::new(),
-                std::iter::once(rect(with(rr(20.0, -3.0, 12.0, 7.0, 3.5), vec![a("fill", color(Some("steel"), "screen"))])))
+                std::iter::once(rect(with(rr(20.0, -3.0, 12.0, 7.0, 3.5), vec![a("fill", "#fff"), a("stroke", overlay("ink")), a("stroke-width", 0.6)])))
                     .chain([22.2, 25.1, 28.0].into_iter().map(|x: f64| {
-                        rect(with(vec![a("class", "dot")], with(rr(x, -0.3, 1.8, 1.8, 0.9), vec![a("fill", color(Some("steel"), "soft"))])))
+                        rect(with(vec![a("class", "dot")], with(rr(x, -0.3, 1.8, 1.8, 0.9), vec![a("fill", overlay("ink"))])))
                     }))
                     .collect(),
             )],

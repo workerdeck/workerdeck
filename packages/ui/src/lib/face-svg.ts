@@ -321,8 +321,8 @@ function faceParts(options: FaceSvgOptions): FaceParts {
       }
       case 'working': {
         return {
-          pill: `<rect x="20" y="-3" width="12" height="7" rx="3.5" fill="${color('steel', 'screen')}"/>`,
-          dot: `y="-.3" width="1.8" height="1.8" rx=".9" fill="${color('steel', 'soft')}"`,
+          pill: `<rect x="20" y="-3" width="12" height="7" rx="3.5" fill="#fff" stroke="${overlay('ink')}" stroke-width=".6"/>`,
+          dot: `y="-.3" width="1.8" height="1.8" rx=".9" fill="${overlay('ink')}"`,
         }
       }
       default: {
