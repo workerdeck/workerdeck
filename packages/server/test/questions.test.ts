@@ -113,7 +113,8 @@ describe('question service', () => {
     expect(runner.label?.waitingOn).toBeUndefined()
     expect(runner.info().openQuestions).toBeUndefined()
     runner.settle()
-    await expect(tools.perform(member, { kind: 'withdraw', target: id, id: 'q1', reason: 'late' })).rejects.toThrow(/no longer open/)
+    expect(await tools.perform(member, { kind: 'withdraw', target: id, id: 'q1', reason: 'late' })).toBe('q1 is already answered; nothing to withdraw.')
+    await expect(tools.perform(member, { kind: 'withdraw', target: id, id: 'q9', reason: 'late' })).rejects.toThrow(/no longer open/)
   })
 
   it('allows siblings to edit and withdraw but excludes outsiders and sends only teammate notices', async () => {

@@ -280,6 +280,10 @@ export class QuestionService implements QuestionDirectory {
       await this.#publish(id, { ...queue, next: queue.next + 1, open: [...queue.open, question] })
       return `Parked as ${question.id}. Keep working; the answer arrives as a message.`
     }
+    const closed = request.kind === 'withdraw' ? queue.resolved.find((entry) => entry.id === request.id) : undefined
+    if (closed) {
+      return `${closed.id} is already ${closed.state}; nothing to withdraw.`
+    }
     const question = openQuestion(queue, request.id)
     const teammate = by.sessionId !== id
     if (request.kind === 'update') {

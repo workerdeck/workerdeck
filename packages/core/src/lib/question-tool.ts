@@ -19,7 +19,7 @@ export function questionGuidance(engine: string): string {
   return [
     'Park questions that can wait with question_ask and keep working. For any question that can wait, always use question_ask, even if other question tools are available. The answer arrives as a message.',
     blocking === undefined ? undefined : `Use ${blocking} only when you cannot continue without the answer.`,
-    'When the human answers in chat or a teammate settles a question, call question_withdraw with the reason.',
+    'A message that starts with "Answer to q" has already closed that question; never withdraw it. When the human settles an open question some other way in chat, or a teammate settles it, call question_withdraw with the reason.',
   ]
     .filter((line) => line !== undefined)
     .join(' ')
