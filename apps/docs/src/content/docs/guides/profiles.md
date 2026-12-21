@@ -16,7 +16,7 @@ createWorkerServer({
     return user && { allowedProfiles: user.profiles } // e.g. ['ada']
   },
   profiles: [
-    { name: 'ada', configDir: '/home/ada/.claude', defaults: { model: 'claude-opus-5-5' } },
+    { name: 'ada', configDir: '/home/ada/.claude', defaults: { model: 'claude-opus-5-6' } },
     { name: 'sam', configDir: '/home/sam/.claude' },
   ],
 })
@@ -90,7 +90,7 @@ switching on the engine name:
   (falling back to `provider.model` alone). `defaultModel` is the profile's `defaults.model`, else
   the engine catalog's default, always an exact id.
 - **Models are always exact ids.** A short name (`opus`, `sonnet`) is resolved to the id it stands
-  for (`claude-opus-5-5`) when a session, agent or profile is saved, and a session that names no
+  for (`claude-opus-5-6`) when a session, agent or profile is saved, and a session that names no
   model gets its profile's default. So a model never moves to a new release behind your back, and
   every session names the model it runs. Saving a profile with no `defaults.model` stores the
   catalog default.

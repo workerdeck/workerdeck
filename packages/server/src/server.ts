@@ -168,7 +168,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
   // Every session the gateway hands out names its conversation; a history entry's info already carries its own.
   const withConversation = (info: SessionInfo): SessionInfo =>
     info.conversation === undefined ? { ...info, conversation: records.conversationOf(info.id) ?? 1 } : info
-  // The catalog's name for the session's model: `claude-opus-5-5` and its `[1m]` variant both read "Opus 5.5".
+  // The catalog's name for the session's model: `claude-opus-5-6` and its `[1m]` variant both read "Opus 5.6".
   const withModelName = (info: SessionInfo): SessionInfo => {
     const adapter = adapterFor(info.engine)
     const id = modelFor(adapter, info.profile === undefined ? undefined : profiles.get(info.profile), info.model)

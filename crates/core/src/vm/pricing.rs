@@ -2,7 +2,7 @@ use crate::rest::{ByModel, CostBasis, Entries, TokenUsage};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const PRICING_AS_OF: &str = "2026-11-19";
+pub const PRICING_AS_OF: &str = "2026-12-22";
 pub const PRICING_SOURCES: &str = "platform.claude.com and developers.openai.com list prices, bundled";
 pub const UNPRICED_WARN_SHARE: f64 = 0.005;
 pub const PRICING_STALE_DAYS: i64 = 90;
@@ -73,12 +73,14 @@ pub fn default_pricing() -> PricingTable {
         ("claude-mythos-5-2", anthropic(8.0, 40.0, Some(0.2))),
         ("claude-mythos-5-1", anthropic(10.0, 50.0, Some(0.25))),
         ("claude-mythos-5", anthropic(10.0, 50.0, None)),
+        ("claude-opus-5-6", anthropic(4.0, 20.0, Some(0.2))),
         ("claude-opus-5-5", anthropic(4.0, 20.0, Some(0.2))),
         ("claude-opus-5", anthropic(5.0, 25.0, None)),
         ("claude-opus-4-8", anthropic(5.0, 25.0, None)),
         ("claude-opus-4-7", anthropic(5.0, 25.0, None)),
         ("claude-opus-4-6", anthropic(5.0, 25.0, None)),
         ("claude-opus-4-5", anthropic(5.0, 25.0, None)),
+        ("claude-sonnet-5-6", anthropic(2.0, 10.0, Some(0.1))),
         ("claude-sonnet-5-5", anthropic(2.0, 10.0, Some(0.1))),
         ("claude-sonnet-5", anthropic(2.0, 10.0, None)),
         ("claude-sonnet-4-6", anthropic(3.0, 15.0, None)),

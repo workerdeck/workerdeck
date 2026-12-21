@@ -30,7 +30,7 @@ export type CostBreakdown = {
   unpricedShare: number
 }
 
-export const PRICING_AS_OF = '2026-11-19'
+export const PRICING_AS_OF = '2026-12-22'
 
 export const PRICING_SOURCES = 'platform.claude.com and developers.openai.com list prices, bundled'
 
@@ -65,12 +65,14 @@ export const DEFAULT_PRICING: Record<string, ModelRate> = {
   'claude-mythos-5-2': anthropicRate(8, 40, 0.2),
   'claude-mythos-5-1': anthropicRate(10, 50, 0.25),
   'claude-mythos-5': anthropicRate(10, 50),
+  'claude-opus-5-6': anthropicRate(4, 20, 0.2),
   'claude-opus-5-5': anthropicRate(4, 20, 0.2),
   'claude-opus-5': anthropicRate(5, 25),
   'claude-opus-4-8': anthropicRate(5, 25),
   'claude-opus-4-7': anthropicRate(5, 25),
   'claude-opus-4-6': anthropicRate(5, 25),
   'claude-opus-4-5': anthropicRate(5, 25),
+  'claude-sonnet-5-6': anthropicRate(2, 10, 0.1),
   'claude-sonnet-5-5': anthropicRate(2, 10, 0.1),
   'claude-sonnet-5': anthropicRate(2, 10),
   'claude-sonnet-4-6': anthropicRate(3, 15),

@@ -87,18 +87,21 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
 - **Every stored model is an exact id, never a short name and never none** (`server/src/lib/models.ts`
   `modelFor`, on `exactModel` in `protocol/src/model-menu.ts`). The gateway resolves at every write: a
   session's create config, `set_model`, an agent's config (`AgentService` `modelOf`), a saved profile's
-  `defaults.model`. `opus` becomes `claude-opus-5-5`, `opus[1m]` keeps its variant, an id no catalog row
+  `defaults.model`. `opus` becomes `claude-opus-5-6`, `opus[1m]` keeps its variant, an id no catalog row
   knows passes through (a provider's own name), and none falls back to the profile's `defaults.model`,
   `provider.model`, then the catalog's `defaultModel`. Why: an alias moves to the next release by itself,
   and an unset model left the engine's own config to choose, so two agents asked for "the same" model
   could run different ones and no card could name either. Nothing converts old records on load; stores
   written before this were migrated once by hand (2026-10-29).
 - Model availability is mostly a function of the pinned SDK version. Since 0.3.284
-  `supportedModels()` also lists the older versions (back to Opus 4.6 and Sonnet 4.6), so
+  `supportedModels()` also lists the older versions (back to Opus 4.6; Sonnet 4.6 left in 0.3.354), so
   `core/src/engines/claude/catalog.ts` is its shaped output, whole, with no hand-kept rows; the
   catalog test replays the raw extraction to hold that. Taking a new SDK release is the only way a
   new model reaches us (0.3.293 brought Haiku 5.5 as `haiku`, Haiku 4.5 moved to its dated id,
-  and Fable 5.1 to the alias `fable`; 0.3.321 moved `fable` to Fable 5.2). An absent `supportsEffort` with no levels means no effort (0.3.284 reports
+  and Fable 5.1 to the alias `fable`; 0.3.321 moved `fable` to Fable 5.2; 0.3.354 moved `opus` and `sonnet` to 5.6 and the
+  CLI's own default to Sonnet 5.6). The alias targets are server-side flags the CLI caches: a
+  first `supportedModels()` on a machine that has not fetched them yet still answers the previous
+  release (0.3.354 said Opus 5.5 once, then 5.6), so extract twice and keep the second answer. An absent `supportsEffort` with no levels means no effort (0.3.284 reports
   Haiku that way), not the engine default. `pnpm-workspace.yaml` sets `minimumReleaseAge: 0` (confirmed) since pnpm's exclude
   list can't express codex's platform binaries.
 - **Two model-list truths coexist; keep both.** The live `capabilities` event is the in-session
@@ -826,7 +829,7 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
   event alone breaks codex (which never sends one); the catalog on `ProfileInfo.models` is the
   fallback that fixes it.
 - **A catalog row's `value` is an alias; a session reports a resolved id.** Rows read `opus`,
-  `sonnet`, `haiku`; a running session reports `claude-opus-5-5`. Match through
+  `sonnet`, `haiku`; a running session reports `claude-opus-5-6`. Match through
   `ModelOption.resolvedModel` (authoritative when present, including when it disagrees: two rows of
   one family can differ only there, e.g. `claude-fable-5-1` beside `claude-fable-5`), falling back
   to the family token for a server too old to send it. The match rule is written once per client

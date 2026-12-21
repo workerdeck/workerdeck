@@ -51,7 +51,7 @@
     "format:check": "oxfmt --check"
   },
   "devDependencies": {
-    "@ai-sdk/anthropic": "^4.0.125",
+    "@ai-sdk/anthropic": "^4.0.127",
     "@ai-sdk/moonshotai": "^3.0.108",
     "@ai-sdk/openai": "^4.0.141",
     "@jitl/quickjs-ng-wasmfile-release-asyncify": "^0.31.0",

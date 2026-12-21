@@ -573,7 +573,7 @@ describe('createWorkerServer', () => {
       await eventually(() => {
         expect(harness.captured.options?.env?.CLAUDE_CONFIG_DIR).toBe(tobyDir)
       })
-      expect(harness.captured.options?.model).toBe('claude-opus-5-5')
+      expect(harness.captured.options?.model).toBe('claude-opus-5-6')
       expect(harness.captured.options?.permissionMode).toBe('acceptEdits')
 
       await fetch(`${base}/sessions`, {
@@ -582,7 +582,7 @@ describe('createWorkerServer', () => {
         body: JSON.stringify({ cwd: '/tmp/project', prompt: 'hi', profile: 'toby', model: 'sonnet' }),
       })
       await eventually(() => {
-        expect(harness.captured.options?.model).toBe('claude-sonnet-5-5')
+        expect(harness.captured.options?.model).toBe('claude-sonnet-5-6')
       })
 
       await fetch(`${base}/sessions`, {
@@ -796,7 +796,7 @@ describe('createWorkerServer', () => {
       expect(before.profiles[0]!.models?.length).toBeGreaterThan(0)
       expect(before.profiles[0]!.models?.some((m) => m.value === 'default')).toBe(false)
       expect(before.profiles[0]!.capabilities?.interactiveApprovals).toBe(true)
-      expect(before.profiles[0]!.defaultModel).toBe('claude-opus-5-5')
+      expect(before.profiles[0]!.defaultModel).toBe('claude-sonnet-5-6')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

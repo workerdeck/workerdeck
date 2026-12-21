@@ -8,7 +8,7 @@ import { fakeHarness, tick } from './helpers/claude-harness.ts'
 import { collect, ofType, scriptTurn, scriptedPeer } from './helpers/codex-peer.ts'
 import { eventually } from './helpers/wait.ts'
 
-const RESOLVED: Record<string, string> = { opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-4-5' }
+const RESOLVED: Record<string, string> = { opus: 'claude-opus-5-6', sonnet: 'claude-sonnet-5-6', haiku: 'claude-haiku-4-5' }
 
 function init(model: string): SDKMessage {
   return {

@@ -93,20 +93,20 @@ describe('model catalogs', () => {
     }
   })
 
-  // The raw `supportedModels()` extraction the claude catalog was generated from (2026-12-14,
-  // SDK 0.3.337, account-gated Mythos rows left out), replayed through the live shaping rules.
+  // The raw `supportedModels()` extraction the claude catalog was generated from (2026-12-22,
+  // SDK 0.3.354, account-gated Mythos rows left out), replayed through the live shaping rules.
   const RAW_CLAUDE: SdkModelInfo[] = [
     {
       value: 'default',
-      resolvedModel: 'claude-opus-5-5',
+      resolvedModel: 'claude-sonnet-5-6',
       displayName: 'Default (recommended)',
-      description: 'Opus 5.5 · Best for everyday, complex tasks',
+      description: 'Sonnet 5.6 · Most efficient for simpler tasks',
       supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
     },
     {
       value: 'opus',
-      resolvedModel: 'claude-opus-5-5',
-      displayName: 'Opus 5.5',
+      resolvedModel: 'claude-opus-5-6',
+      displayName: 'Opus 5.6',
       description: 'For complex work and everyday tasks',
       supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
     },
@@ -119,8 +119,8 @@ describe('model catalogs', () => {
     },
     {
       value: 'sonnet',
-      resolvedModel: 'claude-sonnet-5-5',
-      displayName: 'Sonnet 5.5',
+      resolvedModel: 'claude-sonnet-5-6',
+      displayName: 'Sonnet 5.6',
       description: 'Most efficient for simpler tasks',
       supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
     },
@@ -132,10 +132,24 @@ describe('model catalogs', () => {
       supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
     },
     {
+      value: 'claude-opus-5-5',
+      resolvedModel: 'claude-opus-5-5',
+      displayName: 'Opus 5.5',
+      description: 'For complex work and everyday tasks',
+      supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
+    },
+    {
+      value: 'claude-sonnet-5-5',
+      resolvedModel: 'claude-sonnet-5-5',
+      displayName: 'Sonnet 5.5',
+      description: 'Most efficient for simpler tasks',
+      supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
+    },
+    {
       value: 'claude-fable-5-1',
       resolvedModel: 'claude-fable-5-1',
       displayName: 'Fable 5.1',
-      description: 'Most capable for your hardest and longest-running tasks',
+      description: 'For your toughest challenges',
       supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
     },
     {
@@ -148,49 +162,42 @@ describe('model catalogs', () => {
       value: 'claude-sonnet-5',
       resolvedModel: 'claude-sonnet-5',
       displayName: 'Sonnet 5',
-      description: 'Efficient for routine tasks',
+      description: 'Most efficient for simpler tasks',
       supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
     },
     {
       value: 'claude-opus-5',
       resolvedModel: 'claude-opus-5',
       displayName: 'Opus 5',
-      description: 'Best for everyday, complex tasks',
+      description: 'For complex work and everyday tasks',
       supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
     },
     {
       value: 'claude-fable-5',
       resolvedModel: 'claude-fable-5',
       displayName: 'Fable 5',
-      description: 'Most capable for your hardest and longest-running tasks',
+      description: 'For your toughest challenges',
       supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
     },
     {
       value: 'claude-opus-4-8',
       resolvedModel: 'claude-opus-4-8',
       displayName: 'Opus 4.8',
-      description: 'Best for everyday, complex tasks',
+      description: 'For complex work and everyday tasks',
       supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
     },
     {
       value: 'claude-opus-4-7',
       resolvedModel: 'claude-opus-4-7',
       displayName: 'Opus 4.7',
-      description: 'Best for everyday, complex tasks',
+      description: 'For complex work and everyday tasks',
       supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
     },
     {
       value: 'claude-opus-4-6',
       resolvedModel: 'claude-opus-4-6',
       displayName: 'Opus 4.6',
-      description: 'Best for everyday, complex tasks',
-      supportedEffortLevels: ['low', 'medium', 'high', 'max'],
-    },
-    {
-      value: 'claude-sonnet-4-6',
-      resolvedModel: 'claude-sonnet-4-6',
-      displayName: 'Sonnet 4.6',
-      description: 'Efficient for routine tasks',
+      description: 'For complex work and everyday tasks',
       supportedEffortLevels: ['low', 'medium', 'high', 'max'],
     },
   ]
@@ -202,7 +209,7 @@ describe('model catalogs', () => {
 
   it('claude catalog marks exactly one primary row per family', () => {
     const primaries = CLAUDE_CATALOG.models.filter((m) => m.primary)
-    expect(primaries.map((m) => m.displayName)).toEqual(['Fable 5.2', 'Opus 5.5', 'Sonnet 5.5', 'Haiku 5.5'])
+    expect(primaries.map((m) => m.displayName)).toEqual(['Fable 5.2', 'Opus 5.6', 'Sonnet 5.6', 'Haiku 5.5'])
   })
 
   it('codex catalog drops the internal auto-review row and keeps efforts open', () => {

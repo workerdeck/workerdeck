@@ -7,6 +7,11 @@ gateway and protocol it talks to.
 
 ## [Unreleased]
 
+### Changed
+
+- Opus 5.6 and Sonnet 5.6 are the `opus` and `sonnet` models (agent SDK 0.3.354), and Sonnet 5.6 is the default
+  for a new session that names no model. Opus 5.5 and Sonnet 5.5 stay in the full list; Sonnet 4.6 left it.
+
 ## [5.5.0] - 2026-12-18
 
 ### Changed
