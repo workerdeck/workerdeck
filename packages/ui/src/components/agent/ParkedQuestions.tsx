@@ -11,6 +11,7 @@ interface ParkedQuestionsProps extends Pick<TerminalSurfaceProps, 'fontSize' | '
   width?: number
   minimized?: boolean
   blocking?: boolean
+  buttonElsewhere?: boolean
   onReopen: () => void
   disabled?: boolean
   sending?: string
@@ -18,28 +19,34 @@ interface ParkedQuestionsProps extends Pick<TerminalSurfaceProps, 'fontSize' | '
   onAnswer: (id: string, answer: QuestionAnswer) => void
 }
 
-export function ParkedQuestions({ open, minimized, blocking, onReopen, ...props }: ParkedQuestionsProps) {
+export function ParkedQuestionsButton({ count, blocking, onReopen }: { count: number; blocking?: boolean; onReopen: () => void }) {
+  const label = `${count} ${count === 1 ? 'question' : 'questions'}`
+  const action = blocking ? 'Open parked questions after approval' : 'Open parked questions'
+  return (
+    <button
+      type="button"
+      title={action}
+      aria-label={`${action} (${label})`}
+      onClick={onReopen}
+      className="shrink-0 bg-(--term-yellow) px-[1ch] whitespace-nowrap text-bg hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--term-yellow)"
+    >
+      ? {label}
+    </button>
+  )
+}
+
+export function ParkedQuestions({ open, minimized, blocking, buttonElsewhere, onReopen, ...props }: ParkedQuestionsProps) {
   const [selected, setSelected] = useState<string>()
   const index = Math.max(
     0,
     open.findIndex((pack) => pack.id === selected),
   )
   const hidden = blocking || minimized
-  const label = `${open.length} ${open.length === 1 ? 'question' : 'questions'}`
-  const action = blocking ? 'Open parked questions after approval' : 'Open parked questions'
   return (
     <>
-      {hidden && open.length > 0 ? (
+      {hidden && !buttonElsewhere && open.length > 0 ? (
         <div data-terminal className="flex shrink-0 justify-end px-3 py-1">
-          <button
-            type="button"
-            title={action}
-            aria-label={`${action} (${label})`}
-            onClick={onReopen}
-            className="bg-(--term-yellow) px-[1ch] text-bg hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--term-yellow)"
-          >
-            ? {label}
-          </button>
+          <ParkedQuestionsButton count={open.length} blocking={blocking} onReopen={onReopen} />
         </div>
       ) : null}
       {open.map((pack, position) => (
@@ -57,7 +64,7 @@ export function ParkedQuestions({ open, minimized, blocking, onReopen, ...props 
   )
 }
 
-interface PackProps extends Omit<ParkedQuestionsProps, 'minimized' | 'blocking' | 'onReopen'> {
+interface PackProps extends Omit<ParkedQuestionsProps, 'minimized' | 'blocking' | 'buttonElsewhere' | 'onReopen'> {
   hidden?: boolean
   pack: ParkedQuestion
   index: number

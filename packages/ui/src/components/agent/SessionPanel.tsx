@@ -84,7 +84,7 @@ import { SessionPanelProviders } from './session-panel-providers.tsx'
 import { useCatchUp, type CatchUpMark } from './use-catch-up.ts'
 import { useHostImage } from './use-host-image.ts'
 import { SessionInfoDialog } from './SessionInfoDialog.tsx'
-import { ParkedQuestions } from './ParkedQuestions.tsx'
+import { ParkedQuestions, ParkedQuestionsButton } from './ParkedQuestions.tsx'
 import { StatusBar } from './StatusBar.tsx'
 import { Transcript } from './Transcript.tsx'
 import { SpeakerProvider } from '../terminal/peer-names.tsx'
@@ -393,6 +393,11 @@ export function SessionPanel({
   const questions = !readOnly && state.session?.id === sessionId ? state.questions : undefined
   const [minimized, setMinimized] = useState(false)
   const blocking = !readOnly && state.capabilities.interactiveApprovals && state.pendingApprovals.length > 0
+  const composing = !readOnly && subagentId === undefined && framedShellId === undefined
+  const questionsButton =
+    questions?.length && (blocking || minimized) ? (
+      <ParkedQuestionsButton count={questions.length} blocking={blocking} onReopen={() => setMinimized(false)} />
+    ) : null
   const panelRef = useRef<HTMLDivElement>(null)
   const split = useQuestionSplit(
     panelRef,
@@ -843,6 +848,7 @@ export function SessionPanel({
               open={questions}
               blocking={blocking}
               minimized={minimized}
+              buttonElsewhere={experience && composing}
               onReopen={() => setMinimized(false)}
               sending={sendingAnswer}
               disabled={connection !== 'live' || replaying}
@@ -867,7 +873,7 @@ export function SessionPanel({
               onDeny={deny}
             />
           ) : null}
-          {readOnly || subagentId !== undefined || framedShellId !== undefined ? null : (
+          {composing ? (
             <>
               {experience ? (
                 <TerminalSurface {...cell} affordances={false}>
@@ -875,7 +881,12 @@ export function SessionPanel({
                     status={liveStatus}
                     cast={cast}
                     right={
-                      company ? <LivePresence viewers={presence.viewers} typing={presence.typing} selfKey={presence.selfKey} /> : undefined
+                      company || questionsButton ? (
+                        <>
+                          {company ? <LivePresence viewers={presence.viewers} typing={presence.typing} selfKey={presence.selfKey} /> : null}
+                          {questionsButton}
+                        </>
+                      ) : undefined
                     }
                   />
                 </TerminalSurface>
@@ -902,7 +913,7 @@ export function SessionPanel({
                 affordances={affordances}
               />
             </>
-          )}
+          ) : null}
           {statusPlacement === 'bottom' ? statusBar : null}
 
           {!external ? (

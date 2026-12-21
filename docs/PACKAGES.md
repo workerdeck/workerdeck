@@ -1629,7 +1629,8 @@ Rules you cannot infer from the types:
 Key each pack by id and `updatedAt` so a draft survives switching packs but an edit resets it. `packAnswer`
 requires an answer or skip per item and stamps the version shown. A right-aligned square amber button (`? N questions`, N counts packs) above
 the composer reopens the minimized card. During a blocking prompt it requests reopening once the prompt clears.
-The button occupies its own row outside the transcript scroller so the last line stays visible. With an
+The button sits at the right end of the live bar, beside the working indicator. Where no live bar is drawn (`experience`
+off, a sub-agent or shell frame) it keeps a row of its own outside the transcript scroller, so the last line stays visible. With an
 external status bar, use `vitals.openQuestions` and the panel's `openQuestions()` control. The mounted
 `KeyboardSubmission` play test in `ParkedQuestions.stories.tsx` runs only in Storybook. `pnpm test` exercises
 the pure helpers in `test/parked-questions.test.ts`.
