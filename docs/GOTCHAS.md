@@ -1461,6 +1461,9 @@ emoji that no client draws any more).
   a live runner immediately or waits for the next wake, including a silent provider restore. Neither editing
   nor withdrawing rebuilds a dormant runner, but a withdrawal notice to a live runner can wake its sleeping
   engine. Self-withdrawal sends no notice.
+- **An answer looks like the human answering in chat.** It arrives as a plain user message, so guidance that said
+  "withdraw when the human answers in chat" made agents withdraw every answered question. The guidance names the
+  `Answer to q` prefix as already closed, and withdrawing a resolved id returns a note, not a 409.
 - **Keep the turn moving.** All four tools run without an approval card. Claude's `PreToolUse` hook matches
   only the registered `mcp__workerdeck__` tools so `dontAsk` cannot deny them before `canUseTool`. The callback
   also allows their bare and WorkerDeck-prefixed names by policy when the directory is installed. Never strip

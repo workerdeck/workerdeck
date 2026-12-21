@@ -135,7 +135,7 @@ and mode are bar items too, opening **QuickPicks** - a `StatusBarItem` has one c
 no dropdown, so command → QuickPick is the only shape VS Code offers (and the one its own
 language-mode item uses); the panel's `onControls` setters are what they drive.
 
-**Parked questions.** The shared panel shows an amber pill above the composer when the card is minimized
+**Parked questions.** The shared panel shows a square amber `? N questions` terminal button above the composer when the card is minimized
 or behind an approval. The window status bar provides a second way to reopen it. With `workerdeck.statusBar.questions` enabled (the default), the focused session's
 `vitals.openQuestions` shows as `? 2` for two open packs. Hide the item at zero and refresh it on count changes
 even when the session status stays the same. Clicking it runs `workerdeck.openQuestions` and sends
@@ -1018,8 +1018,8 @@ Rules:
   away ("Chat about this" or Skip on the left, Back / Next / Submit on the right). A blocking AskUserQuestion opens it
   once per request id; a swipe down or "minimize" keeps the answers and leaves a reopen button (`closeOnSwipe`, off
   by default in nsh), "Chat about this" denies, Submit sends and closes. Parked questions ride
-  `SessionView.questions` (the `questions` event replaces the whole open set) and open only from the amber `? N`
-  pill (N counts packs) above the composer, never while a prompt is blocking. Their footer adds Skip, and Submit
+  `SessionView.questions` (the `questions` event replaces the whole open set) and open only from the amber
+  `? N question(s)` terminal button above the composer, never while a prompt is blocking. Their footer adds Skip, and Submit
   needs every item answered or skipped. The sheet is keyed by pack id and `updatedAt`, so an edit resets its fields
   and a withdrawal falls through to the next open pack. Answers go over REST (`Session.answerQuestion`), not the
   socket command, because only REST carries the 409 for a stale `updatedAt` or a closed pack; it reads as "The
@@ -1027,7 +1027,8 @@ Rules:
 - On iOS one amber `? N question(s)` terminal button sits on the live line above the composer (also while idle).
   N is `question_count`, the sum of blocking AskUserQuestion requests and parked packs; the blocking sheet opens first, parked packs
   once unblocked. The line reads "Asking a question" when every pending request is an AskUserQuestion. Question tabs and
-  footer buttons keep 44 pt targets around a 21 pt fill. Android keeps its separate pill. Question layout branches read nsh
+  footer buttons keep 44 pt targets around a 21 pt fill. Android draws the same parked button above the composer, counting packs, and a
+  separate button for a blocking question. Question layout branches read nsh
   `platform.os` (follows the test platform), not the `os` module (the native host, macOS in headless tests).
 - The model, effort and mode ride `SessionView.pickers` (`ext/wd-core/src/pickers.rs`: the core's pickers, modes by
   wire name, plus the chrome's labels), refreshed with the chrome; `Session.setMode`/`setModel`/`setEffort` act.

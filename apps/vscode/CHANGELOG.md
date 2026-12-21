@@ -7,10 +7,29 @@ gateway and protocol it talks to.
 
 ## [Unreleased]
 
+## [5.6.0] - 2026-12-22
+
+### Added
+
+- Agents can park questions and keep working. The cards wait above the message box, survive a context reset, and
+  your answer reaches the agent as a message, even when it was asleep. Minimize a card and reopen it from the
+  **? N questions** button or the window status bar (`workerdeck.statusBar.questions`).
+- An agent that waits only on your answer shows **Asking a question** instead of asking for approval.
+
 ### Changed
 
+- Question cards keep their buttons in view while the body scrolls, and move into a resizable right-hand column when
+  the panel is at least 900 px wide.
+- The bubble on a working agent's avatar is white with dark dots, so it is easier to spot.
 - Opus 5.6 and Sonnet 5.6 are the `opus` and `sonnet` models (agent SDK 0.3.354), and Sonnet 5.6 is the default
   for a new session that names no model. Opus 5.5 and Sonnet 5.5 stay in the full list; Sonnet 4.6 left it.
+- Codex is 0.179.0.
+
+### Fixed
+
+- The Files panel honours `files.exclude` from its root folder's `.vscode/settings.json` when the window does not
+  have that folder open.
+- Usage limits pushed during a turn show the right percentage, and setup-token profiles show the weekly Fable window.
 
 ## [5.5.0] - 2026-12-18
 
