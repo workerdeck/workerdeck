@@ -308,10 +308,15 @@ export function useLiveActivity(handle: SessionHandle | undefined, session: Sess
 
 export function useLiveStatus(state: TranscriptState, info: SessionInfo | undefined, handle: SessionHandle | undefined): AgentStatus {
   const activity = useLiveActivity(handle, state.session)
-  const pending = state.pendingApprovals.length
+  const pendingPermissionCount = state.pendingApprovals.length
+  const pendingQuestionCount = state.pendingApprovals.filter((request) => request.toolName === 'AskUserQuestion').length
+  const openQuestions = state.questions?.length ?? 0
   return useMemo(
-    () => (info ? agentStatus(info, { status: state.status, pendingPermissionCount: pending, activity }) : { state: 'idle', text: '' }),
-    [info, state.status, pending, activity],
+    () =>
+      info
+        ? agentStatus(info, { status: state.status, pendingPermissionCount, pendingQuestionCount, openQuestions, activity })
+        : { state: 'idle', text: '' },
+    [info, state.status, pendingPermissionCount, pendingQuestionCount, openQuestions, activity],
   )
 }
 

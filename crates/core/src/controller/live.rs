@@ -428,8 +428,16 @@ impl LiveSession {
                 serde_json::from_value(Value::String(chrome.status.clone())).unwrap_or(info.status)
             };
             if !chrome.historical {
-                chrome.live =
-                    Some(crate::vm::agent_status::agent_status(status, self.state.pending_approvals.len() as u32, self.activity.as_ref()));
+                let pending = &self.state.pending_approvals;
+                let asking =
+                    pending.iter().filter(|request| request.get("toolName").and_then(Value::as_str) == Some("AskUserQuestion")).count();
+                chrome.live = Some(crate::vm::agent_status::agent_status(
+                    status,
+                    pending.len() as u32,
+                    asking as u32,
+                    self.state.questions.len() as u32,
+                    self.activity.as_ref(),
+                ));
             }
             let live = SessionInfo {
                 status,

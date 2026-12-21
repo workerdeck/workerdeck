@@ -989,6 +989,7 @@ export type SessionInfo = {
   epoch?: number
   conversation?: number
   pendingPermissionCount: number
+  pendingQuestionCount?: number
   subagents?: SubagentInfo[]
   openQuestions?: number
   checklist?: ChecklistItem[]

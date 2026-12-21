@@ -1586,6 +1586,9 @@ const statusCalls = [
   info('c', { status: 'running', activity }),
   info('d', { status: 'awaiting_approval', activity }),
   info('e', { pendingPermissionCount: 2 }),
+  info('ask', { status: 'awaiting_approval', pendingPermissionCount: 2, pendingQuestionCount: 2, openQuestions: 1, activity }),
+  info('mixed', { pendingPermissionCount: 2, pendingQuestionCount: 1 }),
+  info('parked', { status: 'running', openQuestions: 2 }),
   info('f', { status: 'idle', activity, statusLabel: { text: 'Waiting on CI', setAt: T0 } }),
   info('g', { status: 'running', activity: { text: '', since: 0 } }),
 ].map((session) => [session])

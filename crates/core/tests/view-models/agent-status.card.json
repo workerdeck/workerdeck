@@ -72,6 +72,44 @@
       ],
       [
         {
+          "id": "ask",
+          "status": "awaiting_approval",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 2,
+          "pendingQuestionCount": 2,
+          "openQuestions": 1,
+          "activity": {
+            "text": "Editing x.ts…",
+            "since": 1760000000000
+          }
+        }
+      ],
+      [
+        {
+          "id": "mixed",
+          "status": "idle",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 2,
+          "pendingQuestionCount": 1
+        }
+      ],
+      [
+        {
+          "id": "parked",
+          "status": "running",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 0,
+          "openQuestions": 2
+        }
+      ],
+      [
+        {
           "id": "f",
           "status": "idle",
           "cwd": "/work/alpha",
@@ -130,6 +168,24 @@
       "text": "Waiting for approval",
       "source": "state",
       "state": "attention"
+    },
+    {
+      "text": "Asking a question",
+      "source": "state",
+      "state": "attention",
+      "questionCount": 3
+    },
+    {
+      "text": "Waiting for approval",
+      "source": "state",
+      "state": "attention",
+      "questionCount": 1
+    },
+    {
+      "text": "Working…",
+      "source": "state",
+      "state": "working",
+      "questionCount": 2
     },
     {
       "text": "Waiting on CI",

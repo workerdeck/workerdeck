@@ -18,6 +18,8 @@ pub enum AgentState {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct AgentStatus {
+    #[serde(rename = "questionCount", skip_serializing_if = "is_zero")]
+    pub question_count: u32,
     pub state: AgentState,
     pub text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -26,34 +28,48 @@ pub struct AgentStatus {
 
 #[derive(Debug, Serialize)]
 pub struct LiveCardStatus {
+    #[serde(rename = "questionCount", skip_serializing_if = "is_zero")]
+    pub question_count: u32,
     pub state: AgentState,
     pub text: String,
     pub source: &'static str,
 }
 
-pub fn agent_status(status: SessionStatus, pending: u32, activity: Option<&SessionActivity>) -> AgentStatus {
+fn is_zero(count: &u32) -> bool {
+    *count == 0
+}
+
+pub fn agent_status(status: SessionStatus, pending: u32, asking: u32, parked: u32, activity: Option<&SessionActivity>) -> AgentStatus {
+    let question_count = asking.saturating_add(parked);
     let since = activity.map(|a| a.since);
     if pending > 0 || status == SessionStatus::AwaitingApproval {
-        return AgentStatus { state: AgentState::Attention, text: "Waiting for approval".into(), since };
+        let text = if pending > 0 && asking == pending { "Asking a question" } else { "Waiting for approval" };
+        return AgentStatus { state: AgentState::Attention, text: text.into(), since, question_count };
     }
     if matches!(status, SessionStatus::Starting | SessionStatus::Running) {
         let fallback = if status == SessionStatus::Starting { "Starting" } else { "Working" };
         let text = activity.map(|a| a.text.as_str()).filter(|t| !t.is_empty()).unwrap_or(fallback);
-        return AgentStatus { state: AgentState::Working, text: text.into(), since };
+        return AgentStatus { state: AgentState::Working, text: text.into(), since, question_count };
     }
-    AgentStatus { state: AgentState::Idle, text: String::new(), since: None }
+    AgentStatus { state: AgentState::Idle, text: String::new(), since: None, question_count }
 }
 
 pub fn live_card_status(info: &SessionInfo) -> Option<LiveCardStatus> {
-    let AgentStatus { state, mut text, .. } = agent_status(info.status, info.pending_permission_count, info.activity.as_ref());
+    let AgentStatus { state, mut text, question_count, .. } = agent_status(
+        info.status,
+        info.pending_permission_count,
+        info.pending_question_count.unwrap_or_default(),
+        info.open_questions.unwrap_or_default(),
+        info.activity.as_ref(),
+    );
     if state == AgentState::Idle {
         let label = &info.status_label.as_ref()?.text;
-        return (!label.is_empty()).then(|| LiveCardStatus { state, text: label.clone(), source: "label" });
+        return (!label.is_empty()).then(|| LiveCardStatus { state, text: label.clone(), source: "label", question_count });
     }
     if state == AgentState::Working && !text.ends_with('…') {
         text.push('…');
     }
-    Some(LiveCardStatus { state, text, source: "state" })
+    Some(LiveCardStatus { state, text, source: "state", question_count })
 }
 
 fn clamp(text: &str) -> String {

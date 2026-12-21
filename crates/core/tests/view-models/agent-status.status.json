@@ -72,6 +72,44 @@
       ],
       [
         {
+          "id": "ask",
+          "status": "awaiting_approval",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 2,
+          "pendingQuestionCount": 2,
+          "openQuestions": 1,
+          "activity": {
+            "text": "Editing x.ts…",
+            "since": 1760000000000
+          }
+        }
+      ],
+      [
+        {
+          "id": "mixed",
+          "status": "idle",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 2,
+          "pendingQuestionCount": 1
+        }
+      ],
+      [
+        {
+          "id": "parked",
+          "status": "running",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 0,
+          "openQuestions": 2
+        }
+      ],
+      [
+        {
           "id": "f",
           "status": "idle",
           "cwd": "/work/alpha",
@@ -148,6 +186,22 @@
     {
       "state": "attention",
       "text": "Waiting for approval"
+    },
+    {
+      "state": "attention",
+      "text": "Asking a question",
+      "questionCount": 3,
+      "since": 1760000000000
+    },
+    {
+      "state": "attention",
+      "text": "Waiting for approval",
+      "questionCount": 1
+    },
+    {
+      "state": "working",
+      "text": "Working",
+      "questionCount": 2
     },
     {
       "state": "idle",

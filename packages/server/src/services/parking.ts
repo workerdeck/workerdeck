@@ -244,7 +244,7 @@ export class SessionParkManager {
     const home = config.engineHome
     return {
       id: sessionId,
-      info: { ...this.#stamped(info), status: 'closed', pendingPermissionCount: 0 },
+      info: { ...this.#stamped(info), status: 'closed', pendingPermissionCount: 0, pendingQuestionCount: undefined },
       config: { ...config, meta: info.meta, statusLabel: info.statusLabel },
       ...(info.sdkSessionId ? { engineSessionId: info.sdkSessionId } : {}),
       ...(info.profile ? { profile: info.profile } : {}),
@@ -479,7 +479,7 @@ function idleRecordBase(
   const { engineAsleep: _engineAsleep, failure: _failure, activity: _activity, ...info } = runner.info()
   return {
     id: runner.id,
-    info: { ...info, status: 'idle' },
+    info: { ...info, status: 'idle', pendingPermissionCount: 0, pendingQuestionCount: undefined },
     profile: info.profile,
     config: {
       ...config,

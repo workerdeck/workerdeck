@@ -226,6 +226,7 @@ pub struct ReplayProgress {
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct LiveStatus {
+    pub question_count: u32,
     pub state: String,
     pub text: String,
     pub since: Option<f64>,
@@ -779,6 +780,7 @@ impl Session {
                 AgentState::Attention => ("attention", face::FaceState::Attention),
             };
             LiveStatus {
+                question_count: status.question_count,
                 state: state.into(),
                 text: status.text,
                 since: status.since,

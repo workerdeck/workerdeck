@@ -35,6 +35,17 @@ describe('agentStatus', () => {
     expect(agentStatus(info({ status: 'awaiting_approval' }))).toEqual({ state: 'attention', text: WAITING_FOR_APPROVAL })
   })
 
+  it('counts pending and parked questions while real approvals win', () => {
+    const polled = info({ pendingPermissionCount: 2, pendingQuestionCount: 2, openQuestions: 1 })
+    expect(agentStatus(polled)).toEqual({ state: 'attention', text: 'Asking a question', questionCount: 3 })
+    expect(agentStatus(polled, { pendingPermissionCount: 2, pendingQuestionCount: 1 })).toEqual({
+      state: 'attention',
+      text: WAITING_FOR_APPROVAL,
+      questionCount: 2,
+    })
+    expect(agentStatus(polled, { pendingPermissionCount: 0, openQuestions: 0 })).toEqual({ state: 'idle', text: '' })
+  })
+
   it('lets live readings win over the polled info', () => {
     const polled = info({ status: 'idle', activity: { text: 'Old', since: 1 } })
     expect(agentStatus(polled, { status: 'running', activity: { text: 'Editing b.ts', since: 9 } })).toEqual({

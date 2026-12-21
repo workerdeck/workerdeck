@@ -638,6 +638,8 @@ pub struct SessionInfo {
     pub conversation: Option<i64>,
     pub pending_permission_count: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_question_count: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub open_questions: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subagents: Option<Vec<SubagentInfo>>,

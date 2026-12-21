@@ -310,6 +310,8 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
 
   protected baseInfo(engineTitle?: string) {
     const log = this.core.log
+    const pendingQuestionCount =
+      this.core.pendingCount && this.core.pendingApprovals.filter((request) => request.toolName === 'AskUserQuestion').length
     return {
       id: this.id,
       status: this.core.status,
@@ -324,6 +326,7 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
       contextUsage: log.contextUsage,
       checklist: log.checklist,
       pendingPermissionCount: this.core.pendingCount,
+      ...(pendingQuestionCount ? { pendingQuestionCount } : {}),
       meta: this.config.meta,
       scope: this.config.scope,
       agentContextReset: this.config.contextReset ? (true as const) : undefined,

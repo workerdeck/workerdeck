@@ -331,6 +331,7 @@ describe('SessionRunner', () => {
     await tick()
     expect(runner.pendingApprovals).toHaveLength(1)
 
+    expect(runner.info()).toMatchObject({ pendingPermissionCount: 1, pendingQuestionCount: 1 })
     const answers = { 'Which library should we use?': 'Valibot' }
     runner.resolvePermission(runner.pendingApprovals[0]!.id, {
       behavior: 'allow',
@@ -341,6 +342,7 @@ describe('SessionRunner', () => {
       updatedInput: { ...questionInput, answers },
       toolUseID: 'q-3',
     })
+    expect(runner.info().pendingQuestionCount).toBeUndefined()
   })
 
   it('setModel switches the model and emits model_changed', async () => {

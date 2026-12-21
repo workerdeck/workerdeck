@@ -1528,6 +1528,7 @@ fn questions_replace_the_queue_and_blocking_answers_advance() {
         host.frame(event_frame(seq, json!({"type":"questions","open":[{"id":"q1","updatedAt":seq,"items":[item]}]})), 2.);
         assert!(host.changed().prompt);
         assert_eq!(host.live.state().questions[0].updated_at, seq);
+        assert_eq!(host.live.chrome().live.unwrap().question_count, 1);
     }
     host.frame(event_frame(3, json!({"type":"questions","open":[]})), 3.);
     assert!(host.changed().prompt);
@@ -1539,11 +1540,15 @@ fn questions_replace_the_queue_and_blocking_answers_advance() {
         ),
         4.,
     );
+    let live = host.live.chrome().live.unwrap();
+    assert_eq!(live.text, "Asking a question");
+    assert_eq!(live.question_count, 1);
     host.live.answer("r".into(), &[Selection { labels: vec!["A".into()], ..Default::default() }]);
     host.drain();
     let frame = host.sent.last().unwrap();
     assert_eq!(frame["type"], "permission_decision");
     assert_eq!(frame["updatedInput"]["answers"]["Which?"], "A");
     host.frame(event_frame(5, json!({"type":"permission_resolved","requestId":"r","behavior":"allow"})), 5.);
+    assert_eq!(host.live.chrome().live.unwrap().question_count, 0);
     assert!(host.live.prompt().is_none());
 }

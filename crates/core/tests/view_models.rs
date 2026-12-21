@@ -571,6 +571,12 @@ fn run(module: &str, fn_name: &str, args: &[Value]) -> Value {
             out(wd_native::vm::agent_status::agent_status(
                 live.get("status").map(|v| serde_json::from_value(v.clone()).unwrap()).unwrap_or(info.status),
                 live["pendingPermissionCount"].as_u64().map_or(info.pending_permission_count, |n| n as u32),
+                if live.get("pendingPermissionCount").is_some() {
+                    live["pendingQuestionCount"].as_u64().unwrap_or_default() as u32
+                } else {
+                    info.pending_question_count.unwrap_or_default()
+                },
+                live["openQuestions"].as_u64().map_or(info.open_questions.unwrap_or_default(), |n| n as u32),
                 activity.as_ref(),
             ))
         }

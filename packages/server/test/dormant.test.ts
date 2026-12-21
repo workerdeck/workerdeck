@@ -80,7 +80,8 @@ class ResumableRunner implements Runner {
       createdAt: this.createdAt,
       epoch: this.config.epoch,
       lastSeq: this.#seq,
-      pendingPermissionCount: 0,
+      pendingPermissionCount: this.#status === 'awaiting_approval' ? 1 : 0,
+      ...(this.#status === 'awaiting_approval' ? { pendingQuestionCount: 1, openQuestions: 2 } : {}),
       meta: this.#meta,
       title: typeof this.#meta?.title === 'string' ? this.#meta.title : this.config.prompt || this.config.fallbackTitle || undefined,
       ...(this.#failure ? { failure: this.#failure } : {}),
@@ -132,6 +133,10 @@ class ResumableRunner implements Runner {
   }
   completeTurn(): void {
     this.#emit({ type: 'turn_result', subtype: 'success', isError: false, numTurns: 1, durationMs: 1, totalCostUsd: 0 } as never)
+  }
+  askQuestion(): void {
+    this.#status = 'awaiting_approval'
+    this.#emit({ type: 'status_changed', status: this.#status })
   }
   die(message?: string): void {
     if (message) {
@@ -273,6 +278,17 @@ async function attachOnce(gateway: Gateway, id: string): Promise<SessionInfo> {
 }
 
 describe('sessions that survive a restart', () => {
+  it('lists only parked questions after losing a runner waiting for an answer', async () => {
+    const gateway = await startGateway(fileRuntimeStore(await stateDir()))
+    const session = await create(gateway.base)
+    gateway.built[0]!.askQuestion()
+    expect(gateway.server.registry.evict(session.id)).toBe(true)
+
+    const [row] = await list(gateway.base)
+    expect(row).toMatchObject({ id: session.id, status: 'idle', engineAsleep: true, pendingPermissionCount: 0, openQuestions: 2 })
+    expect(row?.pendingQuestionCount).toBeUndefined()
+  })
+
   it('remembers a live session once the engine names it, without double-listing it', async () => {
     const store = await stateDir().then((dir) => fileRuntimeStore(dir))
     const gateway = await startGateway(store)

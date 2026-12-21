@@ -201,6 +201,7 @@ pub struct ListRow {
     // An agent's own status label or goal draws a step brighter; the fallbacks sit one shade dimmer.
     pub card_status_is_label: bool,
     pub live_detail: String,
+    pub question_count: u32,
     pub detail_tone: String,
     pub worktree: Option<String>,
     pub temporary: bool,
@@ -774,6 +775,7 @@ fn list_row(row: &SessionRow, depth: u8, look: &RowLook, team: Option<&vm::TeamV
         card_status_is_label: matches!(card_status.source, vm::CardStatusSource::Label | vm::CardStatusSource::Goal),
         card_status: card_status.text,
         live_detail: live.map(|l| l.text).unwrap_or_default(),
+        question_count: info.pending_question_count.unwrap_or_default().saturating_add(info.open_questions.unwrap_or_default()),
         detail_tone: detail_tone.into(),
         worktree,
         temporary,
