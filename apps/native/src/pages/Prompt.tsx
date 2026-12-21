@@ -526,20 +526,7 @@ export function ParkedQuestions(props: {
   return (
     <View class={platform.os === 'ios' ? '' : 'flex-row flex-wrap gap-2 px-3'}>
       <If when={!props.blocked}>
-        <If
-          when={platform.os === 'ios'}
-          else={
-            <Button
-              class="rounded-full bg-term-yellow/20"
-              label={`? ${props.packs.length}`}
-              size="sm"
-              onPress={() => open.set(true)}
-              testID="parked-open"
-            />
-          }
-        >
-          <QuestionButton count={props.packs.length} onPress={() => open.set(true)} testID="parked-open" />
-        </If>
+        <QuestionButton count={props.packs.length} onPress={() => open.set(true)} testID="parked-open" />
       </If>
       <Each of={props.packs} key={(pack) => pack.id}>
         {(pack) => {
