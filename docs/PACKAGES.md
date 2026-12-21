@@ -1633,6 +1633,11 @@ The pill occupies its own row outside the transcript scroller so the last line s
 external status bar, use `vitals.openQuestions` and the panel's `openQuestions()` control. The mounted
 `KeyboardSubmission` play test in `ParkedQuestions.stories.tsx` runs only in Storybook. `pnpm test` exercises
 the pure helpers in `test/parked-questions.test.ts`.
+Both question cards (parked and the blocking AskUserQuestion) scroll their body above a fixed button-only footer
+(no key hint line). At a panel width of 900px or more, `use-question-split.tsx` moves the card into a right-hand
+column beside the transcript, sized by the shared `Splitter` (420 default, 320 min, 800 cap; width in localStorage).
+A split AskUserQuestion lets Tab escape so the separator is reachable, and `focusComposerOnClick` ignores
+`[role="separator"]`. Several blocking prompts still share one scroller (open follow-up).
 
 styled layer (Tailwind v4 + `@base-ui/react` + cva): `src/components/ui`
 primitives, `src/components/agent` components, `src/components/worktree` (`WorktreeChip` for a linked

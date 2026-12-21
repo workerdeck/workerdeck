@@ -144,9 +144,12 @@ it can use a blocking question instead.
 In the dashboard or VS Code, open the agent to see its card. Choose an option, type your own answer
 or add a note. A card can group up to four questions. Use **Next** or the tabs to review them,
 answer or **Skip** each one, then submit the whole card. The arrows switch between open cards.
+The buttons stay pinned under the card while long questions scroll. In a wide panel the card opens
+in a column beside the transcript; drag its edge (or focus it and use the arrow keys) to resize it.
+In the iOS and Android app, cards open in a bottom sheet; swipe it down to come back later.
 
 **Minimize** or press **Esc** to come back later. Click the amber pill above the message box (for
-example, **? 2 questions**) to reopen the cards; in VS Code the window status bar shows the same count. The number counts cards, so four questions together count
+example, **? 2 question packs**) to reopen the cards; in VS Code the window status bar shows the same count. The number counts cards, so four questions together count
 as one. An approval takes priority and temporarily hides the parked card.
 
 Your answer wakes a dormant agent and arrives as a message with the original question.
