@@ -701,15 +701,20 @@ pub fn face_tree(o: &FaceOptions) -> FaceNode {
             FaceState::Starting => {
                 vec![path(vec![a("class", "spark"), d("M28 -1.5l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1z"), a("fill", overlay("spark"))])]
             }
-            FaceState::Working => vec![el(
-                "g",
-                Vec::new(),
-                std::iter::once(rect(with(rr(20.0, -3.0, 12.0, 7.0, 3.5), vec![a("fill", "#fff"), a("stroke", overlay("ink")), a("stroke-width", 0.6)])))
+            FaceState::Working => {
+                vec![el(
+                    "g",
+                    Vec::new(),
+                    std::iter::once(rect(with(
+                        rr(20.0, -3.0, 12.0, 7.0, 3.5),
+                        vec![a("fill", "#fff"), a("stroke", overlay("ink")), a("stroke-width", 0.6)],
+                    )))
                     .chain([22.2, 25.1, 28.0].into_iter().map(|x: f64| {
                         rect(with(vec![a("class", "dot")], with(rr(x, -0.3, 1.8, 1.8, 0.9), vec![a("fill", overlay("ink"))])))
                     }))
                     .collect(),
-            )],
+                )]
+            }
             _ => Vec::new(),
         }
     };
