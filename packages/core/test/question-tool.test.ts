@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { MockLanguageModelV3 } from 'ai/test'
 import { CodexRunner, createEngineSession, SessionRunner } from '../src/index.ts'
 import { EventLog } from '../src/lib/event-log.ts'
-import { questionDirectoryHandle, type QuestionDirectory } from '../src/lib/question-tool.ts'
+import { questionDirectoryHandle, questionGuidance, type QuestionDirectory } from '../src/lib/question-tool.ts'
 import { runSessionTool, sessionToolSpecs, sessionTools } from '../src/lib/session-tools.ts'
 import { fakeHarness } from './helpers/claude-harness.ts'
 import { collect, ofType, scriptTurn, scriptedPeer } from './helpers/codex-peer.ts'
@@ -135,5 +135,16 @@ describe('question tools', () => {
     runner.setQuestions([])
     expect(runner.info().openQuestions).toBeUndefined()
     runner.close()
+  })
+})
+
+describe('questionGuidance', () => {
+  it('names the blocking question tool each engine actually has', () => {
+    expect(questionGuidance('claude')).toContain('Use AskUserQuestion only when')
+    expect(questionGuidance('codex')).toContain('Use request_user_input only when')
+    expect(questionGuidance('codex')).not.toContain('AskUserQuestion')
+    expect(questionGuidance('gemini')).not.toMatch(/AskUserQuestion|request_user_input/)
+    expect(questionGuidance('gemini')).toContain('question_ask')
+    expect(questionGuidance('provider')).not.toMatch(/AskUserQuestion|request_user_input/)
   })
 })

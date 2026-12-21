@@ -12,7 +12,7 @@ import {
   type ProfileEngine,
   type ProfileInfo,
 } from '@workerdeck/protocol'
-import { QUESTION_GUIDANCE, SET_STATUS_GUIDANCE, composeInstructions } from '@workerdeck/core'
+import { SET_STATUS_GUIDANCE, composeInstructions, questionGuidance } from '@workerdeck/core'
 import type {
   AgentToolDirectory,
   AvatarDirectory,
@@ -394,7 +394,7 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
     const identity = agentName ? agentIdentity(agentName) : undefined
     const guidance = guided ? SET_STATUS_GUIDANCE : undefined
     if (guidance || identity) {
-      config.instructions = composeInstructions(config.instructions, identity, guidance, config.questions ? QUESTION_GUIDANCE : undefined)
+      config.instructions = composeInstructions(config.instructions, identity, guidance, config.questions ? questionGuidance(engineOf(profile)) : undefined)
     }
     const instructionScope = options?.instructionScope ?? deps.agentInstructionScope?.(id ?? restore?.id)
     if (instructionScope === 'cwd') {

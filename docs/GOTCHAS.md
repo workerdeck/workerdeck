@@ -1445,6 +1445,9 @@ emoji that no client draws any more).
   these events. `SessionInfo.openQuestions` counts packs and disappears at zero. Only `question_list` includes
   the last 20 resolved packs. A running agent can need attention. The precedence is `approval`, `failed`,
   `question`, then `blocked`.
+- **The guidance names each engine's own blocking tool** (`questionGuidance(engine)`): `AskUserQuestion` on Claude,
+  `request_user_input` on Codex, none on Gemini and provider. A Codex agent told to reserve `AskUserQuestion` (a name it
+  does not have) kept raising its own blocking ask instead of `question_ask`.
 - **Access follows team membership.** List, update and withdraw default to self. For another agent require
   `sameTeam` (a shared, defined lead id, including the lead itself) and enforce scope. `teamReaches` would
   admit unrelated top-level agents. A teammate edit advances `updatedAt` even within one millisecond.

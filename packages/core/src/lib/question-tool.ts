@@ -12,10 +12,20 @@ export interface QuestionDirectory {
   perform(from: string, request: QuestionRequest): Promise<string>
 }
 
-export const QUESTION_GUIDANCE =
-  'Park questions that can wait with question_ask and keep working. The answer arrives as a message. ' +
-  'Use AskUserQuestion only when you cannot continue. When the human answers in chat or a teammate settles a question, ' +
-  'call question_withdraw with the reason.'
+const BLOCKING_QUESTION_TOOL: Record<string, string> = { claude: 'AskUserQuestion', codex: 'request_user_input' }
+
+export function questionGuidance(engine: string): string {
+  const blocking = BLOCKING_QUESTION_TOOL[engine]
+  return [
+    'Park questions that can wait with question_ask and keep working. For any question that can wait, always use question_ask, even if other question tools are available. The answer arrives as a message.',
+    blocking === undefined ? undefined : `Use ${blocking} only when you cannot continue without the answer.`,
+    'When the human answers in chat or a teammate settles a question, call question_withdraw with the reason.',
+  ]
+    .filter((line) => line !== undefined)
+    .join(' ')
+}
+
+export const QUESTION_GUIDANCE = questionGuidance('claude')
 
 const required = z.string().trim().min(1)
 const target = required.optional().describe('Teammate session id or name. Omit for your own queue.')
