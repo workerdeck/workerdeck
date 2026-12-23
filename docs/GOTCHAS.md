@@ -1438,6 +1438,8 @@ emoji that no client draws any more).
 
 ## Parked questions (`question_*` tools, `questions` event, `SessionInfo.openQuestions`)
 
+- **The recommendation is the agent's label.** The tool description asks for a trailing "(Recommended)", as
+  `AskUserQuestion` does, and `Choices` in `packages/ui` tints it. Never add the suffix from an option's position.
 - **One queue per session.** Each `question_ask` parks one pack of one to four items on the caller's queue
   and returns its id immediately. A context reset or conversation cut keeps the queue and its id sequence.
   The event log can disappear at either boundary, so the gateway seeds the runner from `QuestionStore`.

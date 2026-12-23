@@ -7,6 +7,11 @@ gateway and protocol it talks to.
 
 ## [Unreleased]
 
+### Fixed
+
+- A parked question's first option is no longer always marked as recommended, and a marked one no longer says it twice.
+  The agent decides, and its "(recommended)" is shown in blue, in approval and question prompts too.
+
 ## [5.6.0] - 2026-12-22
 
 ### Added
