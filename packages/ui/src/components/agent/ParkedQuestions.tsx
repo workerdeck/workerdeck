@@ -155,9 +155,9 @@ function Pack({ pack, open, index, select, hidden, width, sending, disabled, onA
           key={page}
           autoFocus="idle"
           label={question.question}
-          options={question.options.map(({ label, description }, i) => ({
+          options={question.options.map(({ label, description }) => ({
             key: label,
-            label: i === 0 ? `${label} (recommended)` : label,
+            label,
             description,
             checked: current.choices.includes(label),
             marker: question.multiSelect ? 'check' : 'radio',

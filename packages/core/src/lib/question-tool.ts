@@ -45,7 +45,8 @@ const items = z
 
 export const QUESTION_TOOL_SHAPES = {
   question_ask: {
-    description: 'Park one to four questions for the human without stopping work. Put recommended options first. Use [] for free text.',
+    description:
+      'Park one to four questions for the human without stopping work. If you recommend an option, put it first and end its label with "(Recommended)". Use [] for free text.',
     shape: { items, context },
   },
   question_list: {

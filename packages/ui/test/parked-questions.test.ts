@@ -54,7 +54,12 @@ describe('parked questions', () => {
     expect(renderToStaticMarkup(createElement(ParkedQuestions, { ...props, minimized: true, open: [] }))).toBe('')
     const card = renderToStaticMarkup(createElement(ParkedQuestions, props))
     expect(card).toContain('edited by Scout')
-    expect(card).toContain('SQLite (recommended)')
+    expect(card).toContain('SQLite')
+    expect(card).not.toContain('(recommended)')
+    const marked = { ...pack, items: [{ ...pack.items[0]!, options: [{ label: 'SQLite (Recommended)' }, { label: 'Postgres' }] }] }
+    const markedCard = renderToStaticMarkup(createElement(ParkedQuestions, { ...props, open: [marked] }))
+    expect(markedCard).toMatch(/SQLite <span[^>]*data-tone="blue"[^>]*>\(recommended\)</)
+    expect(markedCard.match(/\(recommended\)/gi)).toHaveLength(1)
     expect(card).not.toContain('Esc to minimize')
     expect(card).toContain('data-tone="faint">Next')
     const state = { ...initialTranscriptState, questions: [pack] }

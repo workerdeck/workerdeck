@@ -52,6 +52,19 @@ export interface ChoicesProps {
   label: string
 }
 
+const RECOMMENDED = /\s*\(recommended\)\s*$/i
+
+function ChoiceLabel({ label }: { label: string }) {
+  const name = label.replace(RECOMMENDED, '')
+  return name === label || !name ? (
+    label
+  ) : (
+    <>
+      {name} <Ink tone="blue">(recommended)</Ink>
+    </>
+  )
+}
+
 function isEditable(element: EventTarget | null): element is HTMLElement {
   return element instanceof HTMLElement && (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA' || element.isContentEditable)
 }
@@ -136,7 +149,9 @@ export function Choices({ options, focused, onFocus, onChoose, active = true, au
                 {option.checked !== undefined ? (
                   <Ink tone={option.checked ? 'green' : 'faint'}>{MARKERS[option.marker ?? 'check'][option.checked ? 1 : 0]} </Ink>
                 ) : null}
-                <Ink bold={isFocused || option.selected}>{option.label}</Ink>
+                <Ink bold={isFocused || option.selected}>
+                  <ChoiceLabel label={option.label} />
+                </Ink>
               </Row>
             </button>
             {option.description ? (
