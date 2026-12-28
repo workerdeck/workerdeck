@@ -35,6 +35,7 @@ import {
   expandedStepsOf,
   placeGroup,
   orderGroups,
+  sortGroupsByName,
   resetGroupOrder,
   visibleShells,
   splitArchived,
@@ -687,6 +688,12 @@ describe('project group order', () => {
     expect(keys(orderGroups(ranked, down))).toEqual(['b', 'c', 'a', 'earlier'])
     const up = placeGroup(down, orderGroups(ranked, down), 'a', 'b')
     expect(up.groupOrder).toEqual(['a', 'b', 'c'])
+  })
+
+  it('sorts by project name across gateways, ignoring case, with Earlier last', () => {
+    const at = (gateway: string, project: string) => ({ ...g(`${gateway}:${project}`), gateway, project, label: `${gateway} ${project}` })
+    const groups = [at('air', 'Zed'), at('air', 'beta'), g('earlier', true), at('mini', 'Alpha'), at('mini', 'Beta')]
+    expect(keys(sortGroupsByName(groups))).toEqual(['mini:Alpha', 'air:beta', 'mini:Beta', 'air:Zed', 'earlier'])
   })
 
   it('slots a group the stored order never named after its ranked predecessor', () => {

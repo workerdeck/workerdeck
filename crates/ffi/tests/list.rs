@@ -1079,7 +1079,11 @@ fn archived_projects_draw_apart_and_never_move() {
     let archived = list.archived_groups(0.0);
     let labels: Vec<_> = archived.iter().map(|g| g.label.clone().unwrap_or_default()).collect();
     assert_eq!(archived.len(), 2, "{labels:?}");
+    assert_eq!(labels, ["Gone", "Old"], "by name");
     assert!(archived.iter().all(|g| g.archived && !g.reorderable));
+    assert!(archived.iter().all(|g| g.collapsed), "folded until opened");
+    list.toggle_group(archived[1].key.clone());
+    assert_eq!(list.archived_groups(0.0).iter().map(|g| g.collapsed).collect::<Vec<_>>(), [true, false]);
     let ids: Vec<_> = archived.iter().flat_map(|g| g.rows.iter().map(|r| r.session_id.as_str())).collect();
     assert_eq!(ids, ["old1"]);
     assert_eq!(archived.iter().find(|g| !g.rows.is_empty()).unwrap().cwd.as_deref(), Some("/work/old"));

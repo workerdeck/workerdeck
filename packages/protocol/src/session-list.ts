@@ -780,6 +780,15 @@ export function orderGroups(groups: readonly SessionGroup[], config: ViewConfig)
   return [...out, ...groups.filter((group) => group.earlier)]
 }
 
+// The archived projects are browsed by name: across gateways, whatever order the operator gave the active list.
+export function sortGroupsByName(groups: readonly SessionGroup[]): SessionGroup[] {
+  const nameOf = (group: SessionGroup) => group.project ?? group.label ?? ''
+  const byName = (a: SessionGroup, b: SessionGroup) =>
+    nameOf(a).localeCompare(nameOf(b), undefined, { sensitivity: 'base' }) ||
+    (a.gateway ?? '').localeCompare(b.gateway ?? '', undefined, { sensitivity: 'base' })
+  return [...groups.filter((group) => !group.earlier).sort(byName), ...groups.filter((group) => group.earlier)]
+}
+
 // `drawn` is the list as `orderGroups` returned it. Dropping on a group further down lands after it, further up
 // before it, so every slot is reachable. Keys of groups a filter hides keep their place at the end.
 // Puts `key` before `before` (or last) in the drawn order; keys of groups a filter hides keep their place at the end.

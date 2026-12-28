@@ -245,6 +245,7 @@ export function SidebarApp({ bridge }: { bridge: Bridge }) {
             }
             onArchiveGroup={(ref, archived) => bridge.post({ kind: 'wd-archive-project', hostId: ref.hostId, root: ref.root, archived })}
             projects={projects}
+            archived={ARCHIVED}
             onRemoveGroup={(ref) => bridge.post({ kind: 'wd-remove-project', hostId: ref.hostId, root: ref.root })}
             worktreeSource={ARCHIVED ? undefined : worktreeClients}
             onSelectWorktree={(hostId, worktree, folder) => bridge.post({ kind: 'wd-worktree-scope', hostId, worktree, folder })}

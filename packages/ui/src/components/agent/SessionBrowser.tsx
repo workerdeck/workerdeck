@@ -22,6 +22,7 @@ import {
   foldedRows,
   isGroupCollapsed,
   orderGroups,
+  sortGroupsByName,
   isWorktreesOpen,
   toggleStepsExpanded,
   placeGroup,
@@ -103,6 +104,8 @@ export interface SessionBrowserProps {
   onArchiveGroup?: (ref: ProjectRef, archived: boolean) => void
   // The registered projects (one archive side only, as `rows`): each one no row draws gets an empty heading.
   projects?: readonly HostProject[]
+  // The archived side: projects by name, folded until opened, never dragged.
+  archived?: boolean
   // Draws a remove button on an empty project heading.
   onRemoveGroup?: (ref: ProjectRef) => void
   // Draws a branch on a project heading that holds a git worktree: rolls its worktrees out under the heading.
@@ -155,6 +158,7 @@ export function SessionBrowser({
   onCreateInGroup,
   onArchiveGroup,
   projects,
+  archived = false,
   onRemoveGroup,
   worktreeSource,
   onSelectWorktree,
@@ -186,10 +190,10 @@ export function SessionBrowser({
   const visible = useMemo(() => filterRows(rows, config, scope), [rows, config, scope])
   const shownProjects = useMemo(() => filterProjects(projects ?? [], config, scope), [projects, config, scope])
   const entries = useMemo(() => new Map((projects ?? []).map((p) => [projectKey(hostProjectRef(p)), p.entry])), [projects])
-  const groups = useMemo(
-    () => orderGroups(groupRows(visible, config, { gatewayCount: gateways, all: rows, projects: shownProjects }), config),
-    [visible, config, gateways, rows, shownProjects],
-  )
+  const groups = useMemo(() => {
+    const ranked = groupRows(visible, config, { gatewayCount: gateways, all: rows, projects: shownProjects })
+    return archived ? sortGroupsByName(ranked) : orderGroups(ranked, config)
+  }, [visible, config, gateways, rows, shownProjects, archived])
   const subset = subsetSummary(config, scope, localRows(visible).length, localRows(rows).length)
   const views = useMemo(() => {
     const out = new Map<string, TeamView>()
@@ -306,10 +310,10 @@ export function SessionBrowser({
   })
   const groupDrag = drag.active?.kind === 'group'
   const sessionDrag = drag.active?.kind === 'session' ? drag.active : undefined
-  const folded = (group: SessionGroup) => groupDrag || (!group.earlier && isGroupCollapsed(config, group))
+  const folded = (group: SessionGroup) => groupDrag || (!group.earlier && isGroupCollapsed(config, group) !== archived)
   const drawnRows = (group: SessionGroup, hidden: boolean) => (!hidden ? group.rows : groupDrag ? [] : foldedRows(group))
   const headingDrag = (group: SessionGroup): HTMLAttributes<HTMLElement> => {
-    if (sessionDrag) {
+    if (sessionDrag || archived) {
       return {}
     }
     return {
@@ -368,6 +372,7 @@ export function SessionBrowser({
         onRemoveGroup={onRemoveGroup}
         projectIcons={projectIcons}
         dragProps={headingDrag(group)}
+        draggable={!archived}
         collapsed={folded(group)}
       />
     )

@@ -876,6 +876,15 @@ pub fn toggle_group_collapsed(config: &ViewConfig, group_key: &str) -> ViewConfi
     ViewConfig { collapsed_groups: Some(toggled(config.collapsed_groups.as_ref(), group_key)), ..config.clone() }
 }
 
+// The archived projects are browsed by name: across gateways, whatever order the operator gave the active list.
+pub fn sort_groups_by_name(groups: &[SessionGroup]) -> Vec<SessionGroup> {
+    let name = |g: &SessionGroup| g.project.clone().or_else(|| g.label.clone()).unwrap_or_default();
+    let gateway = |g: &SessionGroup| g.gateway.clone().unwrap_or_default();
+    let (earlier, mut named): (Vec<SessionGroup>, Vec<SessionGroup>) = groups.iter().cloned().partition(|g| g.earlier == Some(true));
+    named.sort_by(|a, b| locale_compare_base(&name(a), &name(b)).then_with(|| locale_compare_base(&gateway(a), &gateway(b))));
+    named.into_iter().chain(earlier).collect()
+}
+
 // A group the stored order does not name lands after its nearest ranked predecessor; the Earlier fold stays last.
 pub fn order_groups(groups: &[SessionGroup], config: &ViewConfig) -> Vec<SessionGroup> {
     let Some(stored) = config.group_order.as_ref().filter(|keys| !keys.is_empty()) else {

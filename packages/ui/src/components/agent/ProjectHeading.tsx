@@ -35,6 +35,7 @@ export function ProjectHeading({
   onRemoveGroup,
   projectIcons,
   dragProps,
+  draggable,
   collapsed,
 }: {
   group: SessionGroup
@@ -47,6 +48,7 @@ export function ProjectHeading({
   onRemoveGroup?: (ref: ProjectRef) => void
   projectIcons?: Record<string, string>
   dragProps: HTMLAttributes<HTMLElement>
+  draggable: boolean
   collapsed: boolean
 }) {
   const ref = group.ref
@@ -99,7 +101,7 @@ export function ProjectHeading({
         </>
       }
       dragProps={dragProps}
-      draggable
+      draggable={draggable}
       collapsed={collapsed}
       onToggleCollapsed={() => onConfigChange(toggleGroupCollapsed(config, group))}
     />

@@ -643,7 +643,8 @@ impl State {
             all: Some(rows.clone()),
             projects: Some(filter_projects(&projects, &self.config)),
         };
-        vm::order_groups(&group_rows(&filtered, &self.config, &options), &self.config)
+        let groups = group_rows(&filtered, &self.config, &options);
+        if archived { vm::sort_groups_by_name(&groups) } else { vm::order_groups(&groups, &self.config) }
     }
 
     fn row(&self, host_id: &str, session_id: &str) -> Option<SessionRow> {
@@ -922,7 +923,9 @@ impl State {
                 // shares a fold (or a cell) with its other half; an archived Earlier folds as a project does.
                 let key = if archived { format!("{ARCHIVED_KEY}{}", group.key) } else { group.key.clone() };
                 let plain_earlier = earlier && !archived;
-                let collapsed = if plain_earlier { config.earlier_open != Some(true) } else { vm::is_group_collapsed(&config, &key) };
+                // Archived headings start folded, so a held key means opened there.
+                let collapsed =
+                    if plain_earlier { config.earlier_open != Some(true) } else { vm::is_group_collapsed(&config, &key) != archived };
                 let fold = if collapsed && !plain_earlier { vm::group_fold_summary(&group.rows) } else { None };
                 let look = RowLook { show_gateway: earlier && multi_gateway, selected: selected.as_deref(), config: &config };
                 let mut out = Vec::new();
