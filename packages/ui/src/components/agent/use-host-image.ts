@@ -4,14 +4,6 @@ import type { ProducedFileRef } from '@workerdeck/react'
 
 type HostImageStore = { cache: Map<string, Promise<string | undefined>>; urls: Set<string>; live: boolean }
 
-const IMAGE_MEDIA_TYPES: Record<string, string> = {
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-  webp: 'image/webp',
-}
-
 // A definitive "no image" stays cached; a failed request does not, so a later render can ask again.
 export function useHostImage(
   client: WorkerDeckClient,
@@ -32,14 +24,17 @@ export function useHostImage(
   }, [store])
   return useCallback(
     (path: string) => {
+      if (!sessionId) {
+        return Promise.resolve(undefined)
+      }
       const produced = producedFiles?.[path]
-      const key = produced ? `produced:${produced.fileId}` : `fs:${path}`
+      const key = produced ? `produced:${produced.fileId}` : `host:${path}`
       const hit = store.cache.get(key)
       if (hit) {
         return hit
       }
-      const request = produced && sessionId ? readProduced(client, sessionId, produced.fileId, store) : readHostImage(client, path)
-      const pending = request.catch(() => {
+      const request = produced ? client.readProducedFile(sessionId, produced.fileId) : client.readHostImage(sessionId, path)
+      const pending = objectUrl(request, store).catch(() => {
         if (store.cache.get(key) === pending) {
           store.cache.delete(key)
         }
@@ -52,13 +47,8 @@ export function useHostImage(
   )
 }
 
-async function readProduced(
-  client: WorkerDeckClient,
-  sessionId: string,
-  fileId: string,
-  store: HostImageStore,
-): Promise<string | undefined> {
-  const blob = await client.readProducedFile(sessionId, fileId)
+async function objectUrl(request: Promise<Blob>, store: HostImageStore): Promise<string | undefined> {
+  const blob = await request
   if (blob.size === 0) {
     return undefined
   }
@@ -69,13 +59,4 @@ async function readProduced(
   }
   store.urls.add(url)
   return url
-}
-
-async function readHostImage(client: WorkerDeckClient, path: string): Promise<string | undefined> {
-  const file = await client.readHostFile(path)
-  if (file.encoding !== 'base64') {
-    return undefined
-  }
-  const mediaType = IMAGE_MEDIA_TYPES[path.slice(path.lastIndexOf('.') + 1).toLowerCase()]
-  return mediaType ? `data:${mediaType};base64,${file.content}` : undefined
 }

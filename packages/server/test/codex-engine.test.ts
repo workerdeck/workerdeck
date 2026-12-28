@@ -208,6 +208,14 @@ describe('codex engine over the gateway', () => {
       fileId = body.files[0]!.fileId
     })
 
+    const hostImage = `${base}/sessions/${session.id}/host-image?path=`
+    const shot = join(scratchDir, 'shot.png')
+    writeFileSync(shot, Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+    const shown = await fetch(hostImage + encodeURIComponent(shot))
+    expect([shown.status, shown.headers.get('content-type')]).toEqual([200, 'image/png'])
+    expect((await fetch(hostImage + encodeURIComponent(savedPath))).status).toBe(404)
+    expect((await fetch(`${hostImage}shot.png`)).status).toBe(400)
+
     const file = await fetch(`${base}/sessions/${session.id}/produced/${fileId}`)
     expect(file.status).toBe(200)
     expect(file.headers.get('content-type')).toBe('image/png')

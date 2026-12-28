@@ -364,6 +364,10 @@ pub fn produced_file(session_id: &str, file_id: &str) -> HttpCall {
     HttpCall::get(format!("{}/produced/{}", session(session_id), encode_component(file_id)))
 }
 
+pub fn host_image(session_id: &str, path: &str) -> HttpCall {
+    HttpCall::get(format!("{}/host-image{}", session(session_id), query(&[("path", Some(path.to_owned()))])))
+}
+
 // A 404 is the uniform "no icon"; cache the bytes by the icon's hash, never by session.
 pub fn project_icon(session_id: &str) -> HttpCall {
     HttpCall::get(format!("{}/project/icon", session(session_id)))

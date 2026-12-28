@@ -323,6 +323,13 @@ export class WorkerDeckClient {
     return await this.#blob(this.producedFileUrl(sessionId, fileId), 'produced file request failed')
   }
 
+  async readHostImage(sessionId: string, path: string): Promise<Blob> {
+    return await this.#blob(
+      `${this.#options.baseUrl}${this.#sess(sessionId, '/host-image')}${query({ path })}`,
+      'host image request failed',
+    )
+  }
+
   projectIconUrl(sessionId: string): string {
     return `${this.#options.baseUrl}${this.#sess(sessionId, '/project/icon')}`
   }

@@ -27,6 +27,7 @@ import { handleAttachments } from './attachments.ts'
 import { handleReactions } from './reactions.ts'
 import { handleConversations } from './conversations.ts'
 import { handleMcp } from './mcp.ts'
+import { handleHostImage } from './host-image.ts'
 import { handleProducedFiles } from './produced-files.ts'
 import { handleProjectIcon } from './project-icon.ts'
 import { registeredProjects } from './projects.ts'
@@ -61,6 +62,7 @@ const ITEM_HANDLERS: ItemHandlers = {
     handleMcp(ctx, req, res, requireLive(runner, 'wake it before asking about MCP'), route.mcpServer),
   files: handleFiles,
   produced: ({ ctx, req, res, route }) => handleProducedFiles(ctx, req, res, route.id, route.producedFileId),
+  'host-image': ({ ctx, req, res, route, auth }) => handleHostImage(ctx, req, res, route.id, ctx.auth.isOperator(auth)),
   shells: ({ ctx, req, res, route, runner, auth }) => handleShells(ctx, req, res, route, runner ?? null, ctx.auth.isOperator(auth)),
   'stop-task': handleStopTask,
   'background-task': handleBackgroundTask,

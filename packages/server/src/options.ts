@@ -131,6 +131,8 @@ export type WorkerServerOptions = {
     // Where a dormant Claude session's parsed history is kept between wakes, keyed by its transcript's size and mtime.
     historyCacheDir?: string
     questionDir?: string
+    // Copies of the host images agents showed in their messages, so a picture outlives its file.
+    imageDir?: string
   }
   parking?: {
     persistLive?: boolean

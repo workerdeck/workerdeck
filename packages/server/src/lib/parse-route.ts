@@ -8,6 +8,7 @@ export type SessionItemRoute =
   | { kind: 'permission'; id: string; permissionId: string }
   | { kind: 'attachments'; id: string; attachmentId?: string }
   | { kind: 'produced'; id: string; producedFileId?: string }
+  | { kind: 'host-image'; id: string }
   | { kind: 'shells'; id: string; shellId?: string; shellAction?: ShellRouteAction }
   | { kind: 'stop-task'; id: string; stopTaskId: string }
   | { kind: 'background-task'; id: string; backgroundTaskId?: string }
@@ -63,6 +64,9 @@ function itemRoute(rawId: string, parts: string[]): SessionItemRoute | null {
   }
   if (length <= 3 && section === 'produced') {
     return { kind: 'produced', id: decode(rawId), producedFileId: optional(third) }
+  }
+  if (length === 2 && section === 'host-image') {
+    return { kind: 'host-image', id: decode(rawId) }
   }
   if (section === 'shells' && length <= 4) {
     if (fourth !== undefined && !SHELL_ACTIONS.has(fourth)) {

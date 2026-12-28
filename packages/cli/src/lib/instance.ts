@@ -325,6 +325,7 @@ export function stateDirDefaults(config: ResolvedConfig): StateDirDefaults {
     },
   })
   sessions.questionDir ??= join(stateDir, 'questions')
+  sessions.imageDir ??= join(stateDir, 'images')
   sessions.historyCacheDir ??= join(stateDir, 'history-cache')
   if (shell.artifactDir === undefined) {
     shell.artifactDir = join(stateDir, 'shells')

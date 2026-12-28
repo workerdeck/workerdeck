@@ -64,6 +64,7 @@ Routes (default `basePath: '/v1'`):
 | `GET /v1/worktrees/remove?project=<root>&path=<worktree>` | Removal preflight (`WorktreeRemovePreflight`): refusals, ignored paths to be deleted, unmerged count (operator) |
 | `POST /v1/worktrees/remove` | `git worktree remove`, never `--force` (`WorktreeRemoveRequest`); 409 with the preflight when it refuses (operator) |
 | `GET /v1/sessions/:id/files`, `…/files/<path>` | List and download a session's scratch-filesystem deliverables |
+| `GET /v1/sessions/:id/host-image?path=` | An image an agent showed by its host path: from the `/fs` roots or a temp dir, else the copy kept when it was shown (operator) |
 | `GET /v1/fs/roots`, `/fs/list?path=`, `/fs/read?path=` | Browse and read the **host's** real tree (the `allowedCwdRoots` trees, unless `hostFiles.roots` narrows them; 404 when neither is set) |
 | `GET /v1/fs/find?path=&q=` | Recursive fuzzy file search under one directory - what backs `@file` completion |
 | `PUT /v1/fs/write` | Save a host file - needs `hostFiles.write`, and always carries the hash it replaces |

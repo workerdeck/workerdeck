@@ -27,7 +27,7 @@ use wd_native::{
     rest::GoalCapabilities as CoreGoalCaps,
     rest::calls::{GENERATION_HEADER, HttpCall, clear_goal, pause_goal, session_request_path, set_goal},
     vm::goal::{GOAL_HOLDS_ENGINE_HINT, goal_dialog_input},
-    vm::gateway::{host_image_base64, normalize_base_url, result_image_path, socket_url},
+    vm::gateway::{normalize_base_url, result_image_path, socket_url},
 };
 use wdffi::{Changed, ConnectionState, Effect, Metrics, Session as Core, SessionUsageView, Severity};
 
@@ -101,7 +101,7 @@ pub(crate) struct ImageAsk {
 
 enum Ui {
     View(SessionView),
-    Image { request: ImageRequest, url: String, auth: String, fs_read: Option<String> },
+    Image { request: ImageRequest, url: String, auth: String },
     Request { handle: u32, id: u64, method: String, url: String, auth: String, generation: Option<i64>, body: Option<String> },
 }
 
@@ -783,16 +783,15 @@ impl Worker {
         }
     }
 
-    // A tool result's picture by its seq; a codex picture by its host path, as its produced file or through `/fs/read`.
+    // A tool result's picture by its seq; a codex picture by its host path, as its produced file or its host image.
     fn image(&self, ask: ImageAsk) {
-        let (path, fs_read) = if ask.host_path.is_empty() {
-            (result_image_path(&self.session_id, ask.seq, &ask.tool_use_id, ask.part), None)
+        let path = if ask.host_path.is_empty() {
+            result_image_path(&self.session_id, ask.seq, &ask.tool_use_id, ask.part)
         } else {
-            let fetch = self.core.host_image_path(self.session_id.clone(), ask.host_path.clone());
-            (fetch.path, fetch.fs_read.then_some(ask.host_path))
+            self.core.host_image_path(self.session_id.clone(), ask.host_path)
         };
         let url = format!("{}{}", self.api, path);
-        let _ = self.ui.unbounded_send(Ui::Image { request: ask.request, url, auth: self.auth.clone(), fs_read });
+        let _ = self.ui.unbounded_send(Ui::Image { request: ask.request, url, auth: self.auth.clone() });
     }
 
     fn open(&mut self, after_seq: i64) {
@@ -1005,21 +1004,14 @@ async fn request(handle: u32, id: u64, method: String, url: String, auth: String
     command(handle, Cmd::Responded(id, status, body));
 }
 
-async fn fetch_image(request: ImageRequest, url: String, auth: String, fs_read: Option<String>) {
-    use base64::Engine;
+async fn fetch_image(request: ImageRequest, url: String, auth: String) {
     let mut ask = HttpRequest::new("GET", url);
     if !auth.is_empty() {
         ask = ask.header("authorization", format!("Bearer {auth}"));
     }
-    let body = match fetch(ask).await {
+    let bytes = match fetch(ask).await {
         Ok(response) if response.ok() => Some(response.body),
         _ => None,
-    };
-    let bytes = match (body, fs_read) {
-        (Some(body), Some(path)) => host_image_base64(&String::from_utf8_lossy(&body), &path)
-            .and_then(|encoded| base64::engine::general_purpose::STANDARD.decode(encoded).ok()),
-        (body, None) => body,
-        (None, Some(_)) => None,
     };
     image_done(request, bytes.as_deref());
 }
@@ -1031,8 +1023,8 @@ async fn serve(mut rx: UiReceiver<Ui>) {
             Ui::Request { handle, id, method, url, auth, generation, body } => {
                 spawn(request(handle, id, method, url, auth, generation, body));
             }
-            Ui::Image { request, url, auth, fs_read } => {
-                spawn(fetch_image(request, url, auth, fs_read));
+            Ui::Image { request, url, auth } => {
+                spawn(fetch_image(request, url, auth));
             }
         }
     }

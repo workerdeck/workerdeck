@@ -53,6 +53,7 @@ import { Presence } from './services/presence.ts'
 import { AttachedClients } from './services/attached-clients.ts'
 import { PromptAcks } from './services/prompt-acks.ts'
 import { createHostFileRoots } from './services/host-files.ts'
+import { HostImages } from './services/host-images.ts'
 import { SessionNotifier } from './services/notifications.ts'
 import { SessionParkManager } from './services/parking.ts'
 import { ProducedFileStore } from './services/produced-files.ts'
@@ -280,6 +281,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
         reactions.watch(runner),
         notifier.watch(runner),
         producedFiles.watch(runner),
+        hostImages.watch(runner),
         freshTurns.watch(runner),
         profileUsage.watch(runner),
         profileModels.watch(runner),
@@ -448,6 +450,11 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
 
   const hostFileRootPaths = options.hostFiles?.roots ?? options.allowedCwdRoots
   const hostFiles = hostFileRootPaths?.length ? createHostFileRoots(hostFileRootPaths, linkedWorktreeRoot) : null
+  const hostImages = new HostImages({
+    roots: hostFiles,
+    dir: options.sessions?.imageDir,
+    onError: (error) => diagnose(error, 'host-images'),
+  })
 
   const history =
     options.historyReader ?? createHistoryReader({ profile: (name) => profiles.get(name), sessionEnvFor: factory.sessionEnvFor })
@@ -486,6 +493,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     queue,
     attachmentStore,
     producedFiles,
+    hostImages,
     hostFiles,
     hostFilesWritable: options.hostFiles?.write === true,
     maxHostFileBytes: options.hostFiles?.maxFileBytes ?? 1024 * 1024,

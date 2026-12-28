@@ -1,6 +1,5 @@
 // Pairing rules for a native app: what a typed gateway address means, what to call it, and what an answer says
 // about the address and key it was reached with.
-use crate::planner::image_media_type;
 use crate::rest::{calls, encode_component};
 use crate::transcript::ProducedFile;
 
@@ -77,30 +76,13 @@ pub fn result_image_path(session_id: &str, seq: i64, tool_use_id: &str, part_ind
     calls::tool_result_image(session_id, seq, tool_use_id, part_index).path
 }
 
-// The web's `useHostImage`: a picture codex names by its host path is served as the produced file the session
-// announced for it, which needs no host-file root; any other path goes through `/fs/read` and its roots.
-// A produced file answers raw bytes; `/fs/read` answers JSON for `host_image_base64`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HostImageFetch {
-    pub path: String,
-    pub fs_read: bool,
-}
-
-pub fn host_image_path(session_id: &str, path: &str, produced: Option<&ProducedFile>) -> HostImageFetch {
+// The web's `useHostImage`: the produced file the session announced for this path, else its host image. Both answer
+// raw bytes.
+pub fn host_image_path(session_id: &str, path: &str, produced: Option<&ProducedFile>) -> String {
     match produced {
-        Some(file) => HostImageFetch { path: calls::produced_file(session_id, &file.file_id).path, fs_read: false },
-        None => HostImageFetch { path: calls::read_host_file(path).path, fs_read: true },
+        Some(file) => calls::produced_file(session_id, &file.file_id).path,
+        None => calls::host_image(session_id, path).path,
     }
-}
-
-// What `/fs/read` answered, as base64 image bytes: only a binary read of a path named like a picture counts.
-pub fn host_image_base64(body: &str, path: &str) -> Option<String> {
-    image_media_type(path)?;
-    let file: serde_json::Value = serde_json::from_str(body).ok()?;
-    if file.get("encoding")?.as_str()? != "base64" {
-        return None;
-    }
-    file.get("content")?.as_str().map(str::to_owned)
 }
 
 fn host_of(url: &str) -> &str {
@@ -223,20 +205,10 @@ mod tests {
     }
 
     #[test]
-    fn a_host_picture_prefers_its_produced_file_and_reads_the_host_otherwise() {
+    fn a_host_picture_prefers_its_produced_file_and_asks_for_the_host_image_otherwise() {
         let file = ProducedFile { file_id: "f 1".into(), media_type: Some("image/png".into()), bytes: None };
-        let fetch = |path: &str, fs_read| HostImageFetch { path: path.to_owned(), fs_read };
-        assert_eq!(host_image_path("s 1", "/tmp/a b.png", Some(&file)), fetch("/sessions/s%201/produced/f%201", false));
-        assert_eq!(host_image_path("s 1", "/tmp/a b.png", None), fetch("/fs/read?path=%2Ftmp%2Fa%20b.png", true));
-    }
-
-    #[test]
-    fn only_a_binary_read_of_a_picture_name_is_a_host_picture() {
-        let body = r#"{"path":"/tmp/a.png","content":"iVBO","encoding":"base64","bytes":3}"#;
-        assert_eq!(host_image_base64(body, "/tmp/a.PNG").as_deref(), Some("iVBO"));
-        assert_eq!(host_image_base64(body, "/tmp/a.txt"), None);
-        assert_eq!(host_image_base64(&body.replace("base64", "utf8"), "/tmp/a.png"), None);
-        assert_eq!(host_image_base64("<html>", "/tmp/a.png"), None);
+        assert_eq!(host_image_path("s 1", "/tmp/a b.png", Some(&file)), "/sessions/s%201/produced/f%201");
+        assert_eq!(host_image_path("s 1", "/tmp/a b.png", None), "/sessions/s%201/host-image?path=%2Ftmp%2Fa%20b.png");
     }
 
     #[test]
