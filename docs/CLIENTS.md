@@ -630,7 +630,8 @@ reports so and returns to the folder step), then `POST /v1/projects`. A folder i
 that project and says so. The heading comes from the snapshot's `projects` (`listSessionsAndProjects`, one poll with
 the sessions; `buildProjects` in `view-config.ts`), drawn by `SessionBrowser` through `filterProjects` and
 `groupRows`' `projects` option; an empty heading's remove button posts `wd-remove-project` (`DELETE /v1/projects`),
-and the Archived Projects badge counts archived empty projects too. A project heading's `+` posts `wd-new-agent`
+and the Archived Projects badge counts archived empty projects too. That view passes `SessionBrowser` `archived`:
+projects sort by name across gateways (`sortGroupsByName`), start folded and never drag. A project heading's `+` posts `wd-new-agent`
 with its folder and runs New Agent (`createAgent`: adapter, model, a required name) without the folder step. `apps/native` has the same New project (folder and name, `createProjectCall`) and
 still parks the worktree UI.
 There is no New Session and no Resume. Team verbs live in the
@@ -1056,8 +1057,7 @@ Rules:
   when toggling. The core's `row_menu` addresses the row's head item, never the touched line, and Copy takes the
   row's source (an answer's markdown, a call's command), never its drawn lines. Select Text opens the planned lines in a selectable dialog because the transcript draws on a Canvas.
 - Transcript pictures load per box as rows mount: Swift calls `wd_transcript_image(handle, request, …)`, the worker
-  resolves the tool-result or host path, nsh `fetch` brings the bytes with the gateway's key (a `/fs/read` answer is
-  decoded through `host_image_base64`), and `wd_transcript_image_done` hands them to a shared `NSCache` on main. The
+  resolves the tool-result or host path, nsh `fetch` brings the bytes with the gateway's key, and `wd_transcript_image_done` hands them to a shared `NSCache` on main. The
   sticky prompt's line, for a row outside the held window, is read on its own (`wd_transcript_pin` -> the sink's
   `pinned`).
 - The list's view config and read marks live in nsh app storage (`sessions.config`, `sessions.marks`): loaded into
@@ -1143,7 +1143,7 @@ Rules:
 - Project archive (VS Code's Archived Projects, on a phone): `SessionList.groups` leaves archived projects out
   (`SessionInfo.project_archived`, `ProjectEntry.archived`, split by the core's `split_archived` and
   `split_archived_projects`, as protocol's `splitArchived`), and `archived_groups` draws them the same way, never
-  reorderable; `SessionsView.archived` carries them, so drags and the group order never see them. A project heading's
+  reorderable, sorted by name (`sort_groups_by_name`) and folded until opened; `SessionsView.archived` carries them, so drags and the group order never see them. A project heading's
   long press (`src/pages/HeadingMenu.tsx`, the system context menu) offers Archive project, or Unarchive project under
   Archived: `Sessions.archiveProject` sends `PUT /projects/archive` and polls. The list ends in a folded **Archived**
   section (count and chevron, open for as long as the app runs) with the archived headings and their cards: no grips, no

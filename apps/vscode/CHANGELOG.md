@@ -7,8 +7,14 @@ gateway and protocol it talks to.
 
 ## [Unreleased]
 
+### Changed
+
+- **Archived Projects** starts with every project collapsed and sorts them by name, across gateways.
+
 ### Fixed
 
+- Images an agent shows from a temp folder, or over 1 MB, no longer read "image unavailable", and one shown from now on
+  stays visible after its file is deleted. Needs a gateway of the same version.
 - A parked question's first option is no longer always marked as recommended, and a marked one no longer says it twice.
   The agent decides, and its "(recommended)" is shown in blue, in approval and question prompts too.
 

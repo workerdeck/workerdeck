@@ -852,6 +852,9 @@ and the pack's `updatedAt` check inside the lock. See `docs/GOTCHAS.md` § Parke
 identity. The CLI's dashboard reuses the helpers: assets compress once at quality 9, cached in memory per path, mtime
 and size; the 4 MB editor bundle goes out at 0.86 MB. Session sockets compress separately (permessage-deflate).
 
+**Host images** (`services/host-images.ts`) keep a copy of each image an agent shows under `sessions.imageDir`
+(nothing kept if omitted); `docs/GOTCHAS.md` § Host images.
+
 **Profile pictures** (`services/person-pictures.ts`) live under `people.pictureDir` (memory only if omitted).
 The CLI sets it to `pictures/` in the state directory. Each atomic file is named by the SHA-256 of `authorKey`
 and holds the image plus a URL digest for automatic imports. The public person key is a per-process HMAC.

@@ -158,6 +158,7 @@ and pending methods explicitly. See [Protocol](/workerdeck/docs/reference/protoc
 | `GET /v1/worktrees?project=<root>` | The project's git worktrees (`WorktreeInventory`): status, homes, shells (operator) |
 | `GET /v1/worktrees/remove?project=<root>&path=<worktree>` | Removal preflight (`WorktreeRemovePreflight`): refusals, ignored paths to be deleted, unmerged count (operator) |
 | `POST /v1/worktrees/remove` | `git worktree remove`, never `--force` (`WorktreeRemoveRequest`); 409 with the preflight when it refuses (operator) |
+| `GET /v1/sessions/:id/host-image?path=…` | An image an agent showed by its host path (png, jpeg, gif, webp, up to 20 MB): read from the `/fs` roots or a temp dir, else the copy kept in `sessions.imageDir` when it was shown. 404 when host file access is off (operator). |
 | `GET /v1/fs/roots` | The host directories this server exposes, plus `canWrite` (`ListHostRootsResponse`). 404 unless `hostFiles.roots` is configured - as does every route below. |
 | `GET /v1/fs/list?path=…` | One host directory, not recursive (`ListHostDirResponse`). Entries are classified with `lstat` semantics, so a symlink lists as a symlink and is never followed while rendering. |
 | `GET /v1/fs/find?path=…&q=…&limit=…` | Recursive fuzzy file search under one directory (`FindHostFilesResponse`) - what an `@file` picker needs. Subsequence matching, filename hits ranked above path hits, shallowest first; empty `q` returns the shallowest files. Skips `hostFiles.ignore` directories and anything behind a symlink, and truncates rather than erroring. |

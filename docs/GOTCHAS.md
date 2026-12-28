@@ -583,13 +583,8 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
 - **A generated image is a host path, never bytes.** `imageGeneration.savedPath` is absolute on the
   host, by default under `$CODEX_HOME/generated_images/`, or in the workspace when the model was
   told the asset belongs to the project. The runner puts it in the tool card's input (a field, not
-  prose), and a client renders it by reading back through `/fs/read` - only when the path is under
-  an allowed root and within `hostFiles.maxFileBytes` (1 MiB default, a full-size generated PNG
-  exceeds it); otherwise the card names the path. An operator who wants previews must declare
-  `hostFiles.roots` (restating the cwd roots plus `$CODEX_HOME/generated_images`) and raise
-  `maxFileBytes`; `examples/dev-server.config.mjs` does this. Grant the drawer, never `~/.codex`
-  (same directory holds `auth.json`). The item's `result` is an undocumented free-form string,
-  length-capped before it reaches the event log; base64 never goes on the wire.
+  prose), and a client renders it as its produced file. The item's `result` is an undocumented
+  free-form string, length-capped before it reaches the event log; base64 never goes on the wire.
 - **A sub-agent is a separate thread on the same connection; `threadId` is the only signal.** We
   never send `multiAgentMode`, but an operator's config can enable it (default posture
   `explicitRequestOnly`). A spawned agent announces itself as a `subAgentActivity` item on the root
@@ -3141,7 +3136,7 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
   1-2 MB and `/fs/read`'s 1 MiB default refused the common case.
 - **Only files the engine *wrote*. Never files the agent *read*.** Codex's `imageGeneration`
   reports a `savedPath` its own tool created, a produced file. `imageView` reports a path the model
-  chose to look at, an agent claim about an arbitrary location; that stays on `/fs/read`. For a new
+  chose to look at, an agent claim about an arbitrary location; that goes through § Host images. For a new
   `file_produced` emission the question is "did the engine write this," not "is this a file we'd
   like to show."
 - **`fileId` is derived from the path (sha256, truncated), never minted.** Codex reports the same
@@ -3158,6 +3153,21 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
 - Serving is `nosniff` + `content-disposition: attachment`, like `/files` and `/attachments`:
   model-authored bytes must never render as a document on the gateway's origin. An `<img src>` is
   unaffected, disposition does not apply to subresources.
+
+## Host images (`/v1/sessions/:id/host-image?path=`)
+
+- **Images only, by their bytes, and operator only.** `services/host-images.ts` serves a host image an agent
+  names in its prose or through codex's `imageView`: png, jpeg, gif or webp by magic number (never by extension),
+  up to 20 MB. The readable dirs are the `/fs` roots **plus the temp dirs** (`/tmp`, `os.tmpdir()`), where agents
+  draw previews. That widening is for this route alone: `/fs/*` still refuses the temp dirs. The realpath containment is
+  the same, so a link in `/tmp` cannot lead out. With `/fs` off, this route is off too.
+- **A shown image is copied when it is mentioned.** Agents clean up their previews, and a transcript outlives them:
+  most dead images were files deleted later. `watch` copies each markdown image of an `assistant_message` into
+  `sessions.imageDir` (CLI: `<stateDir>/images`; without it nothing is kept), up to 128 MB per session, oldest out
+  first, dropped with the session. The live file wins while it exists. A replayed mention only fills a missing copy,
+  because the file may have been rewritten since.
+- **A path arrives in two spellings.** Markdown renderers percent-encode a source, so the given and the decoded
+  path are both tried.
 
 ## Skills (the `skills` event, `skillsList`)
 
@@ -3488,8 +3498,8 @@ Six filters sit on the replay/live path, and compose. Keep them distinct:
   `./x.png` to `/x.png`, so `shieldLocalImages` (`markdown-image.tsx`) runs first and rewrites every
   non-web `src` onto the reserved `https://local-image.invalid/` host; `MarkdownImage` decodes it,
   resolves it against the session cwd with `parseFileLink`, and loads it through the same host-image
-  loader codex's generated images use. So it reaches only what `hostFiles` serves: a path outside the
-  roots draws `image unavailable`, never a fetch against the page origin. `data:` images stay dropped
+  loader codex's generated images use. So it reaches only what § Host images serves: any other path
+  draws `image unavailable`, never a fetch against the page origin. `data:` images stay dropped
   by sanitize, as before. Both markdown renderers must pass `MARKDOWN_REHYPE_PLUGINS`: one that keeps
   Streamdown's defaults silently loses every local image.
 - **A markdown link to a host file is shielded the same way.** Harden replaces a link it rejects

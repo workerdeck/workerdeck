@@ -44,7 +44,7 @@ An image line opens a box `lines` tall (the following lines are blank); fetch it
 viewer, `placeholder` (`image · 12 KB`) fills the box until the bytes land, `image_unavailable()` after a failure.
 A non-empty `hostPath` is a codex picture named by its path on the host (`CodexImageGeneration`,
 `CodexImageView`): fetch `Session.host_image_path(sessionId, hostPath)` instead, a produced file when the
-session announced one and `/fs/read` otherwise; `host_image_base64(body, hostPath)` reads the latter's answer.
+session announced one and `/sessions/:id/host-image` otherwise. Both answer raw bytes.
 
 `prompt_plan_lines` is the same shape with one row at 0: a plan prompt's markdown, planned at the session's metrics.
 
