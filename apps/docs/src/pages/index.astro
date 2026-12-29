@@ -29,7 +29,7 @@ const surfaces = [
   },
   {
     title: 'iOS & Android',
-    tag: 'build & side-load',
+    tag: 'build from source',
     body: 'A native mobile remote for the gateways you run. One list across all of them, the full transcript, and approve or deny on the spot.',
     href: `${repo}/tree/master/apps/native`,
     cta: 'apps/native',
@@ -50,15 +50,15 @@ const features = [
   },
   {
     title: 'Human-in-the-loop permissions',
-    body: 'Tool calls surface as approve/deny cards; the tool blocks until a client decides, with deny-on-timeout. Safe to point at a real checkout.',
+    body: 'Tool calls surface as approve/deny cards; the tool blocks until a client decides, or until a deadline you set. Safe to point at a real checkout.',
   },
   {
     title: 'Typed wire protocol',
     body: 'One ordered stream of seq-numbered events plus a small command set. Versioned from day one - the protocol is the product boundary.',
   },
   {
-    title: 'Three engines, one protocol',
-    body: 'Claude Code, OpenAI Codex, or any provider the AI SDK supports. Clients render from each engine’s capability record, so an affordance an engine lacks is hidden rather than a control that does nothing.',
+    title: 'Four engines, one protocol',
+    body: 'Claude Code, OpenAI Codex, Google Gemini, or any provider the AI SDK supports. Clients render from each engine’s capability record, so an affordance an engine lacks is hidden rather than a control that does nothing.',
   },
   {
     title: 'Embeddable panel components',

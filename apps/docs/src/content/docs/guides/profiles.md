@@ -30,7 +30,10 @@ Codex - the local codex binary driven over its `app-server` JSON-RPC surface - t
 structural sibling: a local agent binary with sessions, sandboxing and resume, resolving its own
 credentials from the operator's environment (`codex login` in your own terminal, or **Sign in**
 on a managed profile, which runs `codex login --device-auth` for you; the optional
-`codexHome` pins a CODEX_HOME the way `configDir` pins a config dir). `engine: 'provider'` runs
+`codexHome` pins a CODEX_HOME the way `configDir` pins a config dir). `engine: 'gemini'` runs
+Google Gemini through the official Antigravity CLI, `agy`, with its own `geminiHome` or a
+`gcpProject` ([how it signs in](/workerdeck/docs/guides/auth/#sign-a-gemini-profile-in)).
+`engine: 'provider'` runs
 the model-agnostic engine - no config directory, no CLI process; the server builds it through
 the `createEngineRunner` hook, which is where the operator resolves the model and its credentials.
 

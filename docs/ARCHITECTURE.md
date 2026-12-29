@@ -59,7 +59,7 @@ boundary: anything a client needs must be expressible as protocol events and com
 - **`packages/core`** - the engines. `SessionRunner` (Claude) wraps the Agent SDK's `query()`
   with: a push-based async input queue (`sendMessage` feeds the SDK's streaming-input iterable),
   promotion of `canUseTool` callbacks into pending approvals that block the tool until resolved
-  (deny-on-timeout), normalization of every SDKMessage into typed protocol events, and a
+  (waits for a decision; denied on a deadline only if one is set), normalization of every SDKMessage into typed protocol events, and a
   seq-numbered event log enabling attach/replay. No transport. Both engines implement the
   engine-independent `Runner` interface (`src/runner-interface.ts`) that server and queue type
   against. `AiSdkRunner` is the model-agnostic engine over the AI SDK's `ToolLoopAgent`: its
@@ -292,8 +292,8 @@ boundary: anything a client needs must be expressible as protocol events and com
    after `n`, then streams live. The client reconnects automatically and resumes from its last
    seen seq.
 4. `canUseTool` promotes a tool call into a pending approval event; the tool blocks until a
-   client resolves it via `POST /v1/sessions/:id/permissions/:requestId` (deny-on-timeout, 5
-   minutes by default). Allowing must echo the tool input as `updatedInput` - the SDK requires
+   client resolves it via `POST /v1/sessions/:id/permissions/:requestId` (no deadline
+   unless `approvalTimeoutMs` is set, then denied). Allowing must echo the tool input as `updatedInput` - the SDK requires
    it. Closing a session denies whatever is still pending (`resolvedBy: 'policy'`) before
    `session_closed`, in every engine. `AskUserQuestion` rides the same path; `questionBehavior` policy-resolves it for
    unattended runs.

@@ -1,6 +1,6 @@
 ---
 title: Permissions
-description: Pending approvals, deny-on-timeout, permission modes, tool allowlists, and AskUserQuestion policies.
+description: Pending approvals, optional deadlines, permission modes, tool allowlists, and AskUserQuestion policies.
 order: 3
 ---
 

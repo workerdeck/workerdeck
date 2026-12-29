@@ -49,7 +49,7 @@ const unsubscribe = runner.subscribe((event) => {
       console.log(event.message)
       break
     case 'permission_requested':
-      // Blocks the tool until resolved; denied on timeout (default 5 minutes).
+      // Blocks the tool until resolved; waits without limit unless a timeout is set.
       runner.resolvePermission(event.request.id, { behavior: 'allow' })
       break
   }

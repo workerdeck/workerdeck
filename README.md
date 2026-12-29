@@ -83,7 +83,7 @@ full flag surface, embedding, permissions, profiles, the job queue, and the prot
 
 ## What this is
 
-A coding agent (Claude Code, OpenAI Codex, or any model provider) is a terminal program: it runs
+A coding agent (Claude Code, OpenAI Codex, Google Gemini, or any model provider) is a terminal program: it runs
 where you started it, and it is yours only while that terminal is open. WorkerDeck puts a session
 server, a typed wire protocol and an approve/deny UI around one, so the same session is reachable
 from a browser, your phone, your editor, or an app you build yourself.
@@ -137,8 +137,8 @@ stay in step, because there is one ordered, seq-numbered stream and everything r
   VS Code show Git's worktree inventory and offer guarded removal that keeps branches.
   See [Worktrees](docs/WORKTREES.md) for setup, sharing and removal rules.
 - **Human-in-the-loop permissions.** A tool call not covered by the session's permission mode
-  becomes a pending approval, and the tool blocks until someone decides - deny-on-timeout by
-  default. This is what makes it safe to point at a real checkout.
+  becomes a pending approval, and the tool blocks until someone decides, for as long as
+  that takes unless you set a deadline (`--approval-timeout`). This is what makes it safe to point at a real checkout.
 - **Attach, replay, resume.** One ordered stream of seq-numbered events. Clients reconnect and
   replay from their last seen seq; a closed session resumes from the engine's own on-disk store
   with the prior transcript backfilled.
@@ -262,6 +262,9 @@ A **profile** is what a session runs as, and it picks the engine.
   question: outbound access is off by default in `workspace-write`, so a `git push` fails rather
   than asking. WorkerDeck honours - and never overwrites - your
   `[sandbox_workspace_write]` settings.
+- **Google Gemini** - the official Antigravity CLI, `agy`, driven over the Agent Client Protocol with
+  interactive approvals and resume. A profile uses a Gemini API key, a Google Cloud project
+  or the CLI's own cached login. Auto mode needs the Google Cloud project.
 - **Any provider** the [AI SDK](https://ai-sdk.dev) supports, through a host hook - no CLI
   process. This engine trades ambient authority for a sandbox: no shell, no host filesystem,
   capability-scoped tools, and untrusted code confined to a QuickJS guest that can run in the
@@ -269,7 +272,7 @@ A **profile** is what a session runs as, and it picks the engine.
 
 Every profile answers with its engine's capability record, a model catalog shipped with the
 release (a real picker from the first request, no warm-up session), and whether its credentials
-currently probe as usable. All three implement one `Runner` interface and speak the same
+currently probe as usable. All four implement one `Runner` interface and speak the same
 protocol, so the client, the React layer, the panel and the queue are unchanged either way.
 Profiles also scope *who may run as what*, because each person under their own profile is each
 person using their own account. See
@@ -316,7 +319,8 @@ long-lived token it prints for that profile only (a 0600 file, never in an API r
 That token cannot fetch plan percentages or per-model limits. Usage still shows any status and
 reset time Claude reports.
 **Sign in** on a codex profile with its own `codexHome` runs `codex login --device-auth` and shows
-its link and one-time code; codex keeps that login itself, and WorkerDeck never reads it.
+its link and one-time code; codex keeps that login itself, and WorkerDeck never reads it. A Gemini
+profile can run on an API key you save for it (a 0600 file, never in an API response or a log).
 
 Our good-faith reading, not legal advice: **an API key (or Bedrock/Vertex) is the supported path**
 for anything that is a service - unattended runs, multi-user deployments, anything you expose to
@@ -360,10 +364,10 @@ pooling or rate-limit circumvention. The OAuth itself stays 100% provider-owned 
 - **The VS Code extension has a Files view.** It shows the open session's folder in the
   Explorer, drawn like the Explorer (icons, git colours, inline rename, drag and drop), whether the
   folder is local or behind a remote gateway's `/v1/fs` routes.
-- **VS Code is on the Marketplace; iOS is not in a store.** Install the extension from the
+- **VS Code is on the Marketplace; the phone apps are not in the public stores yet.** Install the extension from the
   [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=silkweave.workerdeck-vscode) or with
-  `code --install-extension silkweave.workerdeck-vscode`. The iOS app is still built and
-  side-loaded from this repo.
+  `code --install-extension silkweave.workerdeck-vscode`. The iOS and Android app
+  is built from [`apps/native`](apps/native).
 
 ## Contributing
 
@@ -386,13 +390,11 @@ Dev never builds: apps and tests resolve packages straight to TS source via the
 
 ## Status
 
-**4.3.0**. Three engines, the protocol, server, client, headless React layer, styled UI,
-dashboard, VS Code extension, job queue and sandbox are all in and
-tested, with [`apps/embedded`](apps/embedded) as the reference embedding. 4.0.0 made an agent a
-session with a name: one record per session id, conversations under it, past conversations read
-from the engine's own store, and a generation token on every mutation. 4.1.0 drew agents as
-animated robot faces on every client and gave every session an exact model id; 4.2.0 redesigned the
-sessions list, and 4.3.0 added MCP self-heal (`mcp_reconnect`, `mcp_reload`) and Agent Search. `PROTOCOL_VERSION` guards breaking
-changes and is at **2**, so every breaking wire change costs a bump and a mismatch banner.
+In daily use and released often: the npm badge above shows the current version, and
+[`docs/RELEASING.md`](docs/RELEASING.md) lists what each release added. Four engines, the protocol,
+server, client, headless React layer, styled UI, dashboard, VS Code extension, native iOS and
+Android app, job queue and sandbox are in, with [`apps/embedded`](apps/embedded) as the reference
+embedding. `PROTOCOL_VERSION` guards breaking wire changes: each one costs a bump and shows a
+mismatch banner on clients that are behind. It was reset to **1** in 5.0.
 
 MIT © Tobias Strebitzer

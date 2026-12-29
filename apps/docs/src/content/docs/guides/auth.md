@@ -112,6 +112,21 @@ the code. `requireApiKey` refuses it too. Whether OpenAI's terms allow headless 
 subscription is unresolved; the posture is the Claude one: one person's own account on their own
 profile, never shared.
 
+## Sign a Gemini profile in
+
+A Gemini profile runs the official Antigravity CLI, `agy`, in one of three ways:
+
+- **A Gemini API key.** Save it from the dashboard or VS Code, or with
+  `PUT /profiles/:name/gemini-key`. It is stored as a 0600 file in the profile's `geminiHome`, passed
+  to that profile's `agy` process as `GEMINI_API_KEY`, and never returned in a response or written
+  to a log. A `GEMINI_API_KEY` from the gateway's own environment is dropped, so a profile only
+  bills its own key.
+- **A Google Cloud project.** Set `gcpProject` (and optionally `gcpLocation`, default `global`).
+  `agy` reads the gateway user's gcloud Application Default Credentials itself and bills Vertex AI
+  on that project. This is the only sign-in that offers Auto mode.
+- **`agy`'s own cached login**, when neither of the above is set. WorkerDeck never runs that
+  sign-in and never reads where `agy` keeps it.
+
 ## Gateway auth is a separate thing entirely
 
 Everything above is about *Anthropic* credentials. Guarding the gateway itself - deciding who may

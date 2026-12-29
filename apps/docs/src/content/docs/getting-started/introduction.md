@@ -40,7 +40,7 @@ For a Claude session, passing `settingSources: ['user', 'project']` at create ti
 up the target repo's skills and `CLAUDE.md` or `AGENTS.md` - a prompt can then be plain text or a skill
 invocation like `/verify-content 42`.
 
-## Three engines, one protocol
+## Four engines, one protocol
 
 A [profile](/workerdeck/docs/guides/profiles/) decides what a session runs as, including which
 **engine** it runs on:
@@ -57,6 +57,10 @@ A [profile](/workerdeck/docs/guides/profiles/) decides what a session runs as, i
   rather than as commands - codex has no slash commands, and a skill is something the model
   chooses from its description) and **generated images**, which the runner announces as produced
   files so the gateway can serve them without any host-filesystem grant.
+- **`gemini`** - Google Gemini through the official Antigravity CLI, `agy`, driven over the Agent
+  Client Protocol. It works on a real checkout with interactive approvals and resume, like the two
+  above, and [signs in](/workerdeck/docs/guides/auth/#sign-a-gemini-profile-in) with a Gemini API
+  key, a Google Cloud project or the CLI's own cached login.
 - **`provider`** - a model-agnostic engine over the [AI SDK](https://ai-sdk.dev), for any provider
   it supports, assembled by your own server hook. No CLI process and no config directory, and no
   ambient authority either: tools are capability-scoped, the filesystem is an in-memory scratch
@@ -68,7 +72,7 @@ reasoning efforts) that clients render around, and ships a **model catalog** wit
 so `GET /profiles` answers a create form from the first request - including whether the
 profile's credentials currently probe as usable. All engines implement one `Runner` interface
 and speak the same protocol, so the client, the React layer, the panel and the job queue are
-unchanged either way. One worker can serve all three.
+unchanged either way. One worker can serve all four.
 
 ## Beyond the live session
 

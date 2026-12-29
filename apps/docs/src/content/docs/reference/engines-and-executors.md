@@ -10,17 +10,17 @@ choice at all.
 
 ## Which engine?
 
-| | `claude` | `codex` | `provider` |
-|---|---|---|---|
-| Runs | the Claude Code CLI, via the Agent SDK | the `@openai/codex` binary | any AI SDK model, in-process |
-| Host filesystem | yes - a real `cwd` | yes - a real `cwd` | **none**; an in-memory scratch VFS |
-| Interactive approvals | yes | yes (escalation after a sandbox refusal) | **no** |
-| Survives a restart | dormancy: rebuilt lazily on first attach | dormancy | `parking.persistLive`: full state snapshot |
-| Credentials | the operator's `claude login` / API key | the operator's `codex login` | your provider key, resolved by your hook |
-| Extra process | a CLI subprocess per session | one child per session | none |
-| Best for | working on a real repo, close to real Claude Code | the same, on OpenAI's stack | an agent **inside your product** |
+| | `claude` | `codex` | `gemini` | `provider` |
+|---|---|---|---|---|
+| Runs | the Claude Code CLI, via the Agent SDK | the `@openai/codex` binary | the Antigravity CLI, `agy` | any AI SDK model, in-process |
+| Host filesystem | yes - a real `cwd` | yes - a real `cwd` | yes - a real `cwd` | **none**; an in-memory scratch VFS |
+| Interactive approvals | yes | yes (escalation after a sandbox refusal) | yes | **no** |
+| Survives a restart | dormancy: rebuilt lazily on first attach | dormancy | dormancy | `parking.persistLive`: full state snapshot |
+| Credentials | the operator's `claude login` / API key | the operator's `codex login` | a Gemini API key, a Google Cloud project, or agy's cached login | your provider key, resolved by your hook |
+| Extra process | a CLI subprocess per session | one child per session | one child per session | none |
+| Best for | working on a real repo, close to real Claude Code | the same, on OpenAI's stack | the same, on Google's models | an agent **inside your product** |
 
-The dividing line is the filesystem. `claude` and `codex` are for an agent that works on a
+The dividing line is the filesystem. `claude`, `codex` and `gemini` are for an agent that works on a
 checkout, with the operator's own credentials and the operator's own tooling - that is what makes
 them "close to real". The provider engine has no shell and no host paths at all: its authority is
 exactly the tools you grant it, which is what makes it the one you can put in front of end users.
@@ -31,7 +31,7 @@ therefore **not** the sandbox boundary for it. The capability wiring is.
 
 Whatever you render, read the capability record rather than the engine name -
 `TranscriptState.capabilities` is always populated, and it is what makes one component correct for
-all three.
+all four.
 
 ### Codex only: project trust gates `.codex/config.toml`
 
