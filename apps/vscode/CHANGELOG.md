@@ -9,6 +9,11 @@ gateway and protocol it talks to.
 
 ### Changed
 
+- **New avatars:** every agent is a paper-folded animal in its own colour, and the symbol on its face shows what it is
+  doing. Robots are replaced on the first gateway start. *Change avatar* picks the animal and the colour; it needs a gateway
+  of the same version.
+- **Context use fills the agent's row** from the left, from 20%. It turns amber at 30% and coral at 50%.
+- WorkerDeck has a new logo, a folded fox, in the activity bar and on the Marketplace.
 - **Archived Projects** starts with every project collapsed and sorts them by name, across gateways.
 
 ### Fixed
