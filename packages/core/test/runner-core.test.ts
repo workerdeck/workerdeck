@@ -49,7 +49,7 @@ describe('RunnerCore.startRun', () => {
       const last = events.at(-1)!
       expect(last).toMatchObject({ type: 'status_changed', status: 'running', fresh: true })
       expect(core.status).toBe('running')
-      expect(core.log.activity).toEqual({ text: 'Thinking', since: last.ts })
+      expect(core.log.activity).toEqual({ text: 'Thinking', kind: 'thinking', since: last.ts })
     }
   })
 

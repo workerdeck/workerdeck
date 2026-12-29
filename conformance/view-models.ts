@@ -1611,6 +1611,8 @@ const events = [
   assistant([tool, { type: 'thinking' }]),
   assistant([tool]),
   assistant('answer'),
+  ...['thinking_delta', 'text_delta'].map(type => ({ type: 'stream_delta', uuid: 'delta', parentToolUseId: null, event: { type: 'content_block_delta', delta: { type } } })),
+  ...['CodexCommand', 'write_file', 'web_fetch', 'mcp__workerdeck__shell_run', 'Agent'].map(name => assistant([{ ...tool, name }])),
   { type: 'engine_sleep', asleep: true },
   running,
   { type: 'conversation_reset' },

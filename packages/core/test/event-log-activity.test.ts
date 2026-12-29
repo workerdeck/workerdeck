@@ -7,7 +7,10 @@ function tools(blocks: { name: string; input?: unknown }[], parentToolUseId: str
     type: 'assistant_message',
     uuid: 'u',
     parentToolUseId,
-    message: { role: 'assistant', content: blocks.map((block, i) => ({ type: 'tool_use', id: `t${i}`, name: block.name, input: block.input ?? {} })) },
+    message: {
+      role: 'assistant',
+      content: blocks.map((block, i) => ({ type: 'tool_use', id: `t${i}`, name: block.name, input: block.input ?? {} })),
+    },
   } as SessionEventBody
 }
 
@@ -55,13 +58,13 @@ describe('EventLog.activity', () => {
     expect(log.activity).toBeUndefined()
     log.append({ type: 'status_changed', status: 'running' })
     const since = log.activity!.since
-    expect(log.activity).toEqual({ text: 'Thinking', since })
+    expect(log.activity).toEqual({ text: 'Thinking', kind: 'thinking', since })
     log.append(tools([{ name: 'Read', input: { file_path: '/a/b.ts' } }]))
-    expect(log.activity).toEqual({ text: 'Reading b.ts', since })
+    expect(log.activity).toEqual({ text: 'Reading b.ts', kind: 'reading', since })
     log.append(tools([{ name: 'Bash', input: { description: 'Sub work' } }], 'parent'))
     expect(log.activity?.text).toBe('Reading b.ts')
     log.append({ type: 'status_changed', status: 'awaiting_approval' })
-    expect(log.activity).toEqual({ text: 'Reading b.ts', since })
+    expect(log.activity).toEqual({ text: 'Reading b.ts', kind: 'reading', since })
     log.append({ type: 'status_changed', status: 'idle' })
     expect(log.activity).toBeUndefined()
   })
@@ -77,16 +80,58 @@ describe('EventLog.activity', () => {
     expect(log.activity).not.toBe(first)
   })
 
-  it('reads string prose as thinking', () => {
+  it.each([
+    ['Claude', 'Read Grep Glob WebFetch WebSearch', 'Write Edit MultiEdit NotebookEdit', 'Bash'],
+    ['Codex', 'CodexWebSearch CodexImageView', 'CodexFileChange', 'CodexCommand'],
+    ['Gemini', 'acp_read acp_search acp_fetch view_file', 'write_file acp_edit', 'run_command acp_execute'],
+    ['AI SDK', 'fs_read fs_list web_fetch web_search', 'fs_write', 'shell_run'],
+  ])('classifies %s tools by wire name', (_, reading, writing, command) => {
+    const log = new EventLog()
+    log.append({ type: 'status_changed', status: 'running' })
+    for (const [kind, names] of Object.entries({ reading, writing, command, working: 'Agent constructor mcp__other__Read' })) {
+      for (const name of names.split(' ')) {
+        log.append(tools([{ name }]))
+        expect(log.activity?.kind, name).toBe(kind)
+      }
+    }
+  })
+
+  it('changes kind once per transition while streaming the same label', () => {
+    const log = new EventLog()
+    log.append({ type: 'status_changed', status: 'running' })
+    const initial = log.activity!
+    const delta = (type: string, parentToolUseId: string | null = null) =>
+      log.append({ type: 'stream_delta', uuid: 'd', parentToolUseId, event: { type: 'content_block_delta', delta: { type } } })
+    delta('text_delta', 'sub')
+    expect(log.activity).toBe(initial)
+    delta('text_delta')
+    const writing = log.activity!
+    expect(writing).toEqual({ ...initial, kind: 'writing' })
+    delta('text_delta')
+    delta('input_json_delta')
+    expect(log.activity).toBe(writing)
+    delta('thinking_delta')
+    expect(log.activity).toEqual(initial)
+  })
+
+  it('reads string prose as writing', () => {
     const log = new EventLog()
     log.append({ type: 'status_changed', status: 'running' })
     log.append(tools([{ name: 'Read', input: { file_path: '/a/b.ts' } }]))
-    log.append({ type: 'assistant_message', uuid: 'p', parentToolUseId: null, message: { role: 'assistant', content: 'Here is the plan.' } } as SessionEventBody)
-    expect(log.activity?.text).toBe('Thinking')
+    log.append({
+      type: 'assistant_message',
+      uuid: 'p',
+      parentToolUseId: null,
+      message: { role: 'assistant', content: 'Here is the plan.' },
+    } as SessionEventBody)
+    expect(log.activity?.kind).toBe('writing')
   })
 
   it('clears on a sleep and a close', () => {
-    for (const end of [{ type: 'engine_sleep', asleep: true }, { type: 'session_closed', reason: 'client' }] as SessionEventBody[]) {
+    for (const end of [
+      { type: 'engine_sleep', asleep: true },
+      { type: 'session_closed', reason: 'client' },
+    ] as SessionEventBody[]) {
       const log = new EventLog()
       log.append({ type: 'status_changed', status: 'running' })
       log.append(end)
