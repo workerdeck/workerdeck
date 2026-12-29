@@ -20,6 +20,7 @@
  * looks like a terminal wherever it is embedded. First, because `@import` is
  * only valid ahead of rules. */
 @import './terminal.css';
+@import './fold.css';
 
 :root,
 [data-theme='light'] {

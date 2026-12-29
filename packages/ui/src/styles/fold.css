@@ -1,0 +1,264 @@
+.wd-fold[data-mode='writing'] .fold-track {
+  animation: wd-fold-write 1.5s steps(6) infinite var(--d);
+}
+.wd-fold[data-mode='starting'] .fold-lids {
+  transform-origin: 50% 59.375%;
+  animation: wd-fold-openEyes 2.2s ease-in-out infinite var(--d);
+}
+.wd-fold[data-mode='starting'] .fold-track > .fold-stroke .fold-beat {
+  animation: wd-fold-rise 2.2s ease-in-out infinite var(--d);
+}
+.wd-fold[data-mode='starting'] .fold-tip {
+  animation: wd-fold-perk 2.2s ease-in-out infinite var(--d);
+}
+.wd-fold[data-mode='starting'] .fold-ear {
+  transform: rotate(6deg);
+}
+.wd-fold[data-mode='starting'] .fold-pose {
+  transform: translateY(-2%);
+}
+.wd-fold[data-mode='attention'] .fold-track {
+  animation: wd-fold-call 2s steps(4) infinite var(--d);
+}
+.wd-fold[data-mode='asleep'] .fold-track {
+  animation: wd-fold-rest 5s steps(30) infinite var(--d);
+}
+@keyframes wd-fold-pulse {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.72);
+  }
+}
+@keyframes wd-fold-write {
+  0%,
+  100% {
+    transform: translate(-3%, 1.25%);
+  }
+  25% {
+    transform: translate(-1%, -1.25%);
+  }
+  50% {
+    transform: translate(1%, 1.25%);
+  }
+  75% {
+    transform: translate(3%, -1.25%);
+  }
+}
+@keyframes wd-fold-openEyes {
+  0%,
+  17%,
+  100% {
+    transform: scaleY(0.43);
+  }
+  38% {
+    transform: scaleY(1.18);
+  }
+  50%,
+  84% {
+    transform: none;
+  }
+}
+@keyframes wd-fold-rise {
+  0%,
+  18%,
+  100% {
+    transform: translateY(2%);
+  }
+  40% {
+    transform: translateY(-3%);
+  }
+  56%,
+  75% {
+    transform: translateY(-2%);
+  }
+}
+@keyframes wd-fold-perk {
+  0%,
+  15%,
+  100% {
+    transform: rotate(-7deg);
+  }
+  39% {
+    transform: rotate(5deg);
+  }
+  54%,
+  76% {
+    transform: none;
+  }
+}
+@keyframes wd-fold-call {
+  12% {
+    transform: translateY(-3%);
+  }
+  24% {
+    transform: none;
+  }
+}
+@keyframes wd-fold-rest {
+  50% {
+    opacity: 0.55;
+    transform: translateY(2%);
+  }
+}
+.wd-fold .fold-halo {
+  outline: 2px solid var(--face-bubble);
+  outline-offset: 0;
+  border-radius: 34%;
+  opacity: 0;
+  transform: scale(0.8);
+  transition:
+    opacity 0.25s,
+    transform 0.3s;
+}
+.wd-fold[data-large] .fold-halo {
+  outline-width: 5px;
+}
+.wd-fold[data-mode='attention'] .fold-halo {
+  opacity: 1;
+  transform: scale(1.04);
+}
+.wd-fold .fold-track {
+  transform-origin: 50% 56.25%;
+}
+.wd-fold .fold-stroke,
+.wd-fold .fold-stroke i {
+  transition:
+    transform 0.36s cubic-bezier(0.22, 1.18, 0.28, 1),
+    opacity 0.22s;
+}
+.wd-fold .fold-stroke {
+  transform-origin: 50% 56.25%;
+}
+.wd-fold .fold-stroke i {
+  position: absolute;
+  display: block;
+  background: var(--fold-light);
+  width: 12.5%;
+  height: 12.5%;
+  left: 43.75%;
+  top: 50%;
+  border-radius: 0;
+}
+.wd-fold[data-mode='thinking'] .fold-beat {
+  animation: wd-fold-pulse 1.5s steps(9) infinite calc(var(--d) + var(--i) * 0.18s);
+  transform-origin: 50% 56.25%;
+}
+.wd-fold[data-mode='command'] .fold-track > .fold-stroke:last-child .fold-beat {
+  animation: wd-fold-pulse 1s steps(6) infinite var(--d);
+}
+.wd-fold[data-mode='idle'] .fold-lids {
+  transform-origin: 50% 56.25%;
+  animation: wd-fold-wink 6s infinite var(--d);
+}
+@keyframes wd-fold-wink {
+  0%,
+  92%,
+  98%,
+  100% {
+    transform: none;
+  }
+  95% {
+    transform: scaleY(0.15);
+  }
+}
+.wd-fold[data-mode='reading'] .fold-track {
+  animation: wd-fold-look 2.7s steps(16) infinite var(--d);
+}
+@keyframes wd-fold-look {
+  0%,
+  100% {
+    transform: translateX(-5%);
+  }
+  50% {
+    transform: translateX(5%);
+  }
+}
+.wd-fold .fold-pose,
+.wd-fold .fold-ear {
+  transition: transform 0.55s cubic-bezier(0.2, 1.35, 0.34, 1);
+  transform-origin: 50% 70%;
+}
+.wd-fold .fold-ear,
+.wd-fold .fold-tip {
+  transform-origin: 25% 40%;
+}
+.wd-fold .fold-right {
+  transform: scaleX(-1);
+}
+.wd-fold[data-mode='thinking'] .fold-pose {
+  transform: rotate(-7deg) translateY(-2%);
+}
+.wd-fold[data-mode='reading'] .fold-pose {
+  transform: rotate(3deg) translateY(2%);
+}
+.wd-fold[data-mode='writing'] .fold-pose {
+  transform: rotate(6deg) translateY(3%);
+}
+.wd-fold[data-mode='attention'] .fold-pose {
+  transform: translateY(-3%) scale(0.95);
+}
+.wd-fold[data-mode='attention'] .fold-ear {
+  transform: rotate(11deg);
+}
+.wd-fold[data-mode='asleep'] .fold-pose {
+  transform: translateY(5%) rotate(-6deg) scale(0.95);
+}
+.wd-fold[data-mode='asleep'] .fold-ear {
+  transform: rotate(-16deg);
+}
+.wd-fold[data-mode='failed'] .fold-ear {
+  transform: rotate(-22deg);
+}
+.wd-fold[data-mode='thinking'] .fold-left .fold-ear {
+  transform: rotate(-13deg);
+}
+.wd-fold[data-mode='idle'] .fold-left .fold-tip {
+  animation: wd-fold-flick 11s infinite var(--d);
+}
+.wd-fold[data-large]:not([data-mode='failed'], [data-mode='closed']) .fold-breath,
+.wd-fold[data-mode='asleep'] .fold-breath {
+  transform-origin: 50% 90%;
+  animation: wd-fold-soft 4.8s steps(29) infinite var(--d);
+}
+.wd-fold[data-large][data-mode='idle'] .fold-glance {
+  animation: wd-fold-curious 9s infinite var(--d);
+  transform-origin: 50% 73%;
+}
+.wd-fold[data-large][data-mode='idle'] .fold-right .fold-tip {
+  animation: wd-fold-flick 7s infinite calc(var(--d) - 2s);
+}
+@keyframes wd-fold-soft {
+  50% {
+    transform: translateY(-1.4%) scale(1.008, 1.018);
+  }
+}
+@keyframes wd-fold-flick {
+  0%,
+  62%,
+  69%,
+  100% {
+    transform: none;
+  }
+  64% {
+    transform: rotate(-14deg);
+  }
+  66% {
+    transform: rotate(5deg);
+  }
+}
+@keyframes wd-fold-curious {
+  0%,
+  22%,
+  50%,
+  100% {
+    transform: none;
+  }
+  29%,
+  42% {
+    transform: rotate(6deg) translateY(-1%);
+  }
+}
+[data-face-paused] .wd-fold *,
+.wd-fold[data-paused] * {
+  transition: none !important;
+}
