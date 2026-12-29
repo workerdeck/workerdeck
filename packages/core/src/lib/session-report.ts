@@ -35,7 +35,7 @@ export type SessionRateLimitReport = {
 
 export type SessionReport = {
   openQuestions?: string[]
-  session: { id: string; title?: string; profile?: string; cwd?: string; status: string; createdAt: string }
+  session: { id: string; engineSessionId?: string; title?: string; profile?: string; cwd?: string; status: string; createdAt: string }
   engine: ProfileEngine
   vendor: string | null
   model: string | null
@@ -70,7 +70,7 @@ export const SESSION_INFO_TOOL = 'session_info'
 const SESSION_INFO_TOOL_SHAPES = {
   [SESSION_INFO_TOOL]: {
     description:
-      'Report facts about your own session: engine, vendor, model and reasoning effort, context window usage (tokens used, window size, percent, ' +
+      'Report facts about your own session: its id and engine-native id, engine, vendor, model and reasoning effort, context window usage (tokens used, window size, percent, ' +
       'remaining), turn count, cost so far and the account-level rate-limit windows. Use it to pace your work: when the context ' +
       'is filling up, finish the current step, summarise, or suggest compaction or a fresh session before quality degrades; when a ' +
       'rate-limit window is close to its limit, prefer cheaper approaches.',
@@ -105,6 +105,7 @@ export function buildSessionReport(input: SessionReportInput): SessionReport {
   return {
     session: {
       id: info.id,
+      ...(info.sdkSessionId ? { engineSessionId: info.sdkSessionId } : {}),
       ...(info.title ? { title: info.title } : {}),
       ...(info.profile ? { profile: info.profile } : {}),
       ...(info.cwd ? { cwd: info.cwd } : {}),

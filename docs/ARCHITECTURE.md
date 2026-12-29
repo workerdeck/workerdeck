@@ -473,6 +473,11 @@ dormant one is woken through `parking.ensureLive`. The model sees the text insid
 transcript keeps the bare text with the origin, and clients caption the row. There is no
 request/response: a reply is another `peers_send` later, and the tool result says so.
 
+Rows from the same gateway, `peers_peek` and `session_info` carry `engineSessionId`, the id the engine
+stores the current transcript under (`SessionInfo.sdkSessionId`: Codex thread id, Claude session id).
+It changes on every reset while the WorkerDeck id stays, and it is absent until the engine has
+one (a Codex conversation's first turn). Mesh rows never carry it: that transcript is on another machine.
+
 Both directions draw on their own kind of row, in the terminal theme's one non-ANSI tone, `peer`
 (cyan): `↦ Alpha: ...` for a message that arrived, `↤ Alpha: ...` for one this session sent.
 Neither collapses. Inbound is a `user` item, so it was always a top-level row, but it now also

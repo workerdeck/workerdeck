@@ -75,7 +75,9 @@ export const PEER_TOOL_SHAPES = {
   peers_list: {
     description:
       'List the other agent sessions you may talk to: id, engine, project, cwd, model, context usage, status and title. ' +
-      'Call this before peers_send or peers_peek to find the session id.',
+      'Call this before peers_send or peers_peek to find the session id. `engineSessionId` is the id the engine stores the current ' +
+      'transcript under (Codex thread id, Claude session id): it changes on a reset, is missing until the conversation has one, and ' +
+      'is never an address for the peer tools.',
     shape: {},
   },
   peers_peek: {
@@ -484,6 +486,12 @@ export function peerSummary(info: SessionInfo): PeerSessionSummary {
     ...(info.fresh ? { fresh: true as const } : {}),
     ...teamFields(info),
   }
+}
+
+// Same-gateway rows only: the id names a transcript on this machine, so mesh rows are built from `peerSummary`.
+export function localPeerSummary(info: SessionInfo): PeerSessionSummary {
+  const { id, ...rest } = peerSummary(info)
+  return { id, ...(info.sdkSessionId ? { engineSessionId: info.sdkSessionId } : {}), ...rest }
 }
 
 function teamFields(info: SessionInfo): Pick<PeerSessionSummary, 'agent' | 'role' | 'team'> {

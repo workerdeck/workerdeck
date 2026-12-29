@@ -62,6 +62,13 @@ describe('buildSessionReport', () => {
     })
   })
 
+  it('names the engine-native id only once the conversation has one', () => {
+    const report = (overrides: Partial<SessionInfo>) =>
+      buildSessionReport({ info: info(overrides), vendor: undefined, context: undefined, events: [], rateLimitsSupported: true, now: NOW })
+    expect(report({}).session).not.toHaveProperty('engineSessionId')
+    expect(report({ sdkSessionId: 'thread-1' }).session).toMatchObject({ id: 's1', engineSessionId: 'thread-1' })
+  })
+
   it('keeps used tokens and says why when the window is unknown', () => {
     const report = buildSessionReport({
       info: info({ engine: 'provider', costUsd: undefined }),

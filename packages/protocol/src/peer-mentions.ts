@@ -21,6 +21,7 @@ export type PeerMentionToken = { start: number; end: number; body: string }
 // session on a paired gateway; `allow` says what its exposure permits.
 export type PeerSessionSummary = {
   id: string
+  engineSessionId?: string
   gateway?: string
   engine?: ProfileEngine
   status: SessionStatus

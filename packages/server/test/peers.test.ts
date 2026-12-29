@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { runPeerTool, runSupervisorTool, type PermissionDecision } from '@workerdeck/core'
+import { peerSummary, runPeerTool, runSupervisorTool, type PermissionDecision } from '@workerdeck/core'
 import { peerDeliveredTo, type AgentRef, type PeerSessionSummary, type SessionInfo } from '@workerdeck/protocol'
 import { ProjectInfoService } from '../src/services/project-info.ts'
 import { SessionRegistry } from '../src/services/registry.ts'
@@ -30,6 +30,19 @@ describe('peer service: visibility', () => {
     expect((await service.list('a')).map((row) => row.id)).toEqual(['b'])
     expect((await service.list('d')).map((row) => row.id).sort()).toEqual(['a', 'b', 'c'])
     expect((await service.list('a'))[0]).toMatchObject({ id: 'b', title: 'Fix auth', engine: 'claude', status: 'idle' })
+  })
+
+  it("names a peer's current engine id, and leaves the field out while there is none", async () => {
+    const { service, add } = rig()
+    add(new PeerRunner('a'))
+    const b = add(new PeerRunner('b'))
+    expect((await service.list('a'))[0]).not.toHaveProperty('engineSessionId')
+    b.sdkSessionId = 'thread-1'
+    expect((await service.list('a'))[0]).toMatchObject({ id: 'b', engineSessionId: 'thread-1' })
+    b.sdkSessionId = 'thread-2'
+    expect((await service.list('a'))[0]).toMatchObject({ id: 'b', engineSessionId: 'thread-2' })
+    expect(await service.peek('a', 'b')).toMatchObject({ id: 'b', engineSessionId: 'thread-2' })
+    expect(peerSummary(b.info())).not.toHaveProperty('engineSessionId')
   })
 
   it('peek and send answer "no such session" for a peer outside the sender\'s scope', async () => {

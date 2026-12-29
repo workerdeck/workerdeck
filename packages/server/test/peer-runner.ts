@@ -10,6 +10,7 @@ export class PeerRunner implements Runner {
   status: SessionStatus = 'idle'
   scope: Record<string, string> | undefined
   title: string | undefined
+  sdkSessionId: string | undefined
   events: SessionEvent[] = []
   #listeners = new Set<(event: SessionEvent) => void>()
   #seq = 0
@@ -25,6 +26,7 @@ export class PeerRunner implements Runner {
   info(): SessionInfo {
     return {
       id: this.id,
+      sdkSessionId: this.sdkSessionId,
       status: this.status,
       cwd: `/work/${this.id}`,
       engine: 'claude',

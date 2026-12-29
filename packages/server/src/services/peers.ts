@@ -3,6 +3,7 @@ import {
   PEER_MESSAGE_MAX_CHARS,
   PEER_RECENT_DEFAULT,
   PEER_RECENT_MAX,
+  localPeerSummary,
   peerSummary,
   recentLines,
   type PeerDenyResult,
@@ -214,7 +215,7 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     if (supervisedCount > 0) {
       audit(me, `listed ${supervisedCount} supervised sessions`)
     }
-    const local = reachable.sort((a, b) => (b.lastActivityAt ?? b.createdAt) - (a.lastActivityAt ?? a.createdAt)).map(peerSummary)
+    const local = reachable.sort((a, b) => (b.lastActivityAt ?? b.createdAt) - (a.lastActivityAt ?? a.createdAt)).map(localPeerSummary)
     const own = deps.mesh?.()?.identity.gatewayId ?? ''
     const remote = (await remoteRows(me)).flatMap(({ gatewayId, name, row }): PeerSessionSummary[] => {
       if (!remoteReach(me, gatewayId, row, 'peek', own)) {
@@ -379,7 +380,7 @@ export function createPeerService(deps: PeerServiceDeps): PeerService {
     }
     const pending = runner?.pendingApprovals ?? []
     return {
-      ...peerSummary(info),
+      ...localPeerSummary(info),
       live: runner !== undefined,
       checklist: info.checklist,
       pendingApprovals: pending.map((request) => request.title ?? request.toolName),
