@@ -3,7 +3,7 @@ import type { SessionRow, SessionState } from '@workerdeck/protocol'
 import { EngineIcon, vendorColor, vendorMarkClass } from './EngineIcon.tsx'
 import { SessionStatusIcon } from './SessionStatusIcon.tsx'
 import { FoldAvatar } from './FoldAvatar.tsx'
-import { faceProjectOf, faceStateOf } from '../../lib/face-svg.ts'
+import { contextPercent, faceProjectOf, faceStateOf } from '../../lib/face-svg.ts'
 import { cn } from '../../lib/utils.ts'
 
 export interface AgentAvatarProps {
@@ -23,10 +23,10 @@ export function AgentAvatar({ row, size = 32, state, context = false, badge = tr
   if (!agent) {
     return <EngineTile row={row} size={size} state={state} badge={badge} context={context} title={title} className={className} />
   }
-  const usage = context ? info.contextUsage : undefined
+  const usage = context ? contextPercent(info.contextUsage?.percentage) : undefined
   const face = resolveAgentFace(agent.face, agent.id)
   const pose = faceStateOf(row, state)
-  const reading = usage ? `Context ${usage.percentage.toFixed(0)}%` : undefined
+  const reading = usage !== undefined ? `Context ${usage}%` : undefined
   return (
     <span
       data-slot="agent-avatar"
@@ -60,7 +60,7 @@ function EngineTile({
   const shown = state ?? row.state
   const engine = info.engine ?? 'claude'
   const badgeSize = size >= 28 ? 14 : 11
-  const usage = context ? info.contextUsage : undefined
+  const usage = context ? contextPercent(info.contextUsage?.percentage) : undefined
   const vendor = vendorColor(engine, info.model)
   const tint = (share: number) => `color-mix(in oklab, ${vendor ?? 'var(--fg-4)'} ${share}%, var(--bg))`
   return (
@@ -68,7 +68,7 @@ function EngineTile({
       data-slot="agent-avatar"
       className={cn('relative inline-flex shrink-0', className)}
       style={{ width: size, height: size }}
-      title={title ?? (usage ? `Context ${usage.percentage.toFixed(0)}%` : undefined)}
+      title={title ?? (usage !== undefined ? `Context ${usage}%` : undefined)}
     >
       <span className="relative flex size-full items-center justify-center overflow-hidden rounded-[4px]" style={{ background: tint(24) }}>
         <EngineIcon engine={engine} model={info.model} className={cn('relative size-1/2', vendorMarkClass(engine, info.model))} />

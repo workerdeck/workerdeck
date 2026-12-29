@@ -62,6 +62,7 @@
      `--row-hover` on purpose: a card that answered the pointer and a card
      holding the open agent are different claims, and a list that painted them
      the same colour would be lying about one of them. */
+  --context-warning: #773800;
   --context-neutral: #a3a8b0;
   --context-amber: #d18a00;
   --context-coral: #e0553d;
@@ -189,6 +190,7 @@
   /* See the light block for the whole argument. These two are VS Code's own
      `list.hoverBackground` / `list.activeSelectionBackground`, which is what the
      design was drawn against. */
+  --context-warning: #ffe3ad;
   --context-neutral: #767b84;
   --context-amber: #f0ad2e;
   --context-coral: #ff7a61;
@@ -739,6 +741,17 @@
   --sw-steel-screen: oklch(0.25 0.004 250);
   --sw-steel-ink: oklch(0.23 0.005 250);
   --face-bubble: #f5a623;
+}
+.wd-context-text {
+  --fg-name: var(--fg-1);
+  --fg-2: var(--fg-1);
+  --fg-3: var(--fg-1);
+  --fg-4: var(--fg-1);
+  --warning: var(--context-warning);
+}
+.wd-context-text .text-accent,
+.wd-context-text [data-slot='model-badge'] > span {
+  color: var(--fg-1);
 }
 .wd-context-strip {
   display: block;

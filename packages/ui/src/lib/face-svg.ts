@@ -16,6 +16,10 @@ export const CONTEXT_VISIBLE = 0.2
 export const CONTEXT_CAUTION = 0.3
 export const CONTEXT_CRITICAL = 0.5
 
+export function contextPercent(value: number | null | undefined): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.floor(Math.min(100, Math.max(0, value))) : undefined
+}
+
 export function contextWarning(context: number | undefined): 'amber' | 'coral' | undefined {
   if (context === undefined || context < CONTEXT_CAUTION) {
     return undefined

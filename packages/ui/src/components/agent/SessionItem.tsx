@@ -14,7 +14,7 @@ import {
   sessionLabel,
 } from '@workerdeck/protocol'
 import type { FoldableStepKind, RemoteGateway, SessionInfo, SessionRow, SessionTask } from '@workerdeck/protocol'
-import { contextFill } from '../../lib/face-svg.ts'
+import { contextFill, contextPercent } from '../../lib/face-svg.ts'
 import { cardViewers, type CardViewers } from '../../lib/viewers.ts'
 import { ViewerFaces } from './PersonFace.tsx'
 import { AgentAvatar } from './AgentAvatar.tsx'
@@ -107,7 +107,7 @@ export function SessionItem({
   const project = showProject ? projectLabel(row) : projectSubpath(row)
   const model = info.modelName ?? friendlyModel(info.model)
   const status = statusLine(info.statusLabel)
-  const usage = info.contextUsage?.percentage
+  const usage = contextPercent(info.contextUsage?.percentage)
   const fill = contextFill(usage === undefined ? undefined : usage / 100)
   // Only its own reason to need a person: a member that needs one is always listed under its lead, so the lead stays plain.
   const needsYou = listState(row) === 'attention'
@@ -235,14 +235,25 @@ export function SessionItem({
       )}
     >
       <div className="relative isolate flex h-7 items-center gap-2">
-        {usage !== undefined && <span className="sr-only">Context {usage.toFixed(0)}%</span>}
+        {usage !== undefined && <span className="sr-only">Context {usage}%</span>}
         {fill && usage !== undefined && (
-          <span aria-hidden className="pointer-events-none absolute -inset-1 -z-10 overflow-hidden rounded-[6px]">
-            <span className="wd-context-strip" data-fill={fill} style={{ transform: `translateX(${Math.min(100, usage) - 100}%)` }} />
+          <span
+            aria-hidden
+            className={cn(
+              'pointer-events-none absolute -inset-x-1 -top-1 -z-10 overflow-hidden rounded-[6px]',
+              shown.length ? 'bottom-0' : '-bottom-1',
+            )}
+          >
+            <span className="wd-context-strip" data-fill={fill} style={{ transform: `translateX(${usage - 100}%)` }} />
           </span>
         )}
         <AgentAvatar row={row} size={28} context className={cn(quietAvatar)} />
-        <div className={cn('flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden', (info.engineAsleep || unavailable) && 'opacity-60')}>
+        <div
+          className={cn(
+            'flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden',
+            fill ? 'wd-context-text' : (info.engineAsleep || unavailable) && 'opacity-60',
+          )}
+        >
           {nameLabel}
           {model ? <ModelBadge engine={engine} model={info.model} name={model} className="text-label" /> : null}
           <WorktreeChip worktree={info.worktree} className={watchers.faces.length > 0 ? 'shrink' : undefined} />
