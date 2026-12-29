@@ -262,3 +262,14 @@
 .wd-fold[data-paused] * {
   transition: none !important;
 }
+
+[data-face-paused] .wd-fold .fold-settle,
+.wd-fold[data-paused] .fold-settle,
+[data-reduce-motion] .wd-fold .fold-settle {
+  transform: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wd-fold .fold-settle {
+    transform: none !important;
+  }
+}

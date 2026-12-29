@@ -115,8 +115,8 @@ same session into the held state. Title follows the session title on every model
 icon is a data-URI circle in the row's `SessionState` colour. An agent's tab is titled by the agent
 name instead (a member's reads `Juno · Atlas team`, the same title the panel's held state uses), and
 its icon is the agent's face, drawn by `AgentFaceIcons` (`agent-faces.ts`) and written as a light
-and a dark SVG under the extension's global storage, because `iconPath` takes files; without a
-face it keeps the circle (`docs/GOTCHAS.md` §VS Code surfaces). The sidebar's `open` map
+and a dark SVG under the extension's global storage. Convert local `vscode-userdata` paths
+to file URIs for `iconPath`. A missing face uses the agent id fallback. Plain sessions keep the circle (`docs/GOTCHAS.md` §VS Code surfaces). The sidebar's `open` map
 (`SidebarState.open`, `host:session` → `'editor'`) draws the "in editor" glyph in the card's
 `actions` slot.
 

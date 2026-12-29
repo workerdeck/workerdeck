@@ -2047,21 +2047,17 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
   The tool is stamped only
   on an agent's session (`BuildOptions.agent` on create, `agents.get(id)` on every rebuild), so a
   session named by PATCH gets it at its next wake, not at once.
-- **The face carries the status, not a badge.** `faceStateOf` maps the row (a folded lead passes its
-  team's state) to idle, asleep, starting, working, attention, failed or closed; CSS keyframes on
-  `.wd-face.st-<state>` animate transform and opacity only, offset per agent by `--d` from the id
-  hash, and stop under `prefers-reduced-motion`.
-- **An animated face is HTML layers, never one SVG.** Chromium (VS Code's Electron included) never
-  composites a transform animation inside SVG at a device scale above 1: on Retina every moving
-  part restyled, painted and committed the page 60 times a second (13 cards cost a webview renderer
-  about 40% CPU). `faceHtml` lifts each transform-animated part into its own `span` over static SVG
-  art; opacity animations stay in SVG, which composites. Sizes scale the geometry through `--k`
-  (`calc(var(--k, 1) * Npx)` in the keyframes, origins and offsets), never `zoom` (zoom is what
-  blocks compositing) nor a `transform` on the root (a render pass per face per frame). Verify with
-  a CDP trace: steady state is about 0 `ProxyMain::BeginMainFrame` and no `DrawRenderPass` per frame.
-  The same rule binds every icon: never put `animate-spin` (or any transform animation) on an `<svg>`,
-  even the root of a lucide icon; spin a wrapping `span` (`Spinner` does). The markup is set as `innerHTML` and React only
-  rewrites it when the string changes, so a poll that changes nothing never restarts an animation.
+- **The face carries the status.** `faceStateOf` maps the row (a folded lead passes its team's
+  state) to idle, asleep, starting, working, attention, failed or closed. Only working uses
+  `activity.kind`. Missing and unknown kinds draw Thinking. `FoldAvatar` keeps the same three
+  strokes across states so the symbol morphs. A short transform on the HTML wrapper eases
+  the change in track position. Unchanged primitive props skip rendering on a poll.
+- **An animated face uses HTML layers.** Chromium (including Electron) repaints transform
+  animations on or inside SVG at a device scale above 1. Animate the wrapping span instead,
+  including for lucide icons (`Spinner`). Fold uses static SVG polygons, HTML strokes and
+  percentage offsets. Avoid zoom and root transforms. Compare `ProxyMain::BeginMainFrame`,
+  commits and `DrawRenderPass` in a Retina trace. The shared clock commits about 12 times
+  per second. A list of working Fold faces should add no render passes.
 - **Looping UI motion runs at about 12 fps, on one shared clock.** Even a fully composited
   animation makes the GPU process draw a frame on every vsync, 120 per second on a ProMotion Mac: one
   moving face cost about 10% GPU, a visible list about 60% in VS Code. `motion-clock.ts` owns it: a

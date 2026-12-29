@@ -166,13 +166,12 @@ export function foldDrawing({ animal, swatch, state = 'idle' }: FoldOptions, the
   const color = isFaceSwatch(swatch) ? swatch : 'mint'
   const base = theme ? faceOklch(color, 'base', theme) : `var(--sw-${color}-base)`
   const light = `color-mix(in srgb,${base},white 68%)`
-  const mode = state === 'working' ? 'thinking' : state
+  const mode = state === 'working' || (state !== 'closed' && !Object.hasOwn(glyphs, state)) ? 'thinking' : state
   return { shape, base, light, mode, glyph: glyphs[mode === 'closed' ? 'idle' : mode] }
 }
 
-export function foldSvg(options: FoldOptions & { theme?: FaceTheme }): string {
-  const { shape, base, light, mode, glyph } = foldDrawing(options, options.theme)
-  const size = Number(options.size)
+export function foldSvg({ animal, swatch, size, theme }: Omit<FoldOptions, 'state'> & { theme: FaceTheme }): string {
+  const { shape, base, light, glyph } = foldDrawing({ animal, swatch, size }, theme)
   const ear = `<polygon points="${shape.ear}"/><polygon points="${shape.shade}" fill="#101923" opacity=".32"/>`
   const antlers = shape.antlers ? `<path d="${shape.antlers}" stroke="${base}" stroke-width="2" fill="none"/>` : ''
   const strokes = glyph
@@ -182,7 +181,7 @@ export function foldSvg(options: FoldOptions & { theme?: FaceTheme }): string {
     )
     .join('')
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="${size}" height="${size}" fill="${base}" opacity="${mode === 'closed' ? 0.55 : 1}">` +
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="${Number(size)}" height="${Number(size)}" fill="${base}">` +
     `${ear}<g transform="translate(32 0) scale(-1 1)">${ear}</g>${antlers}<polygon points="${shape.head}"/><polygon points="${shape.chin}" fill="${light}"/>` +
     `<g fill="${light}" transform="translate(16 ${shape.y}) scale(${shape.scale})">${strokes}</g></svg>`
   )
