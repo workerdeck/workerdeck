@@ -37,6 +37,7 @@ Cut the chin out of the opaque head using evenodd and paint it at 42%.
   Use WorkerDeck in prose and lowercase only for literal identifiers.
 - In `icon-loading.svg`, both ear shadows fade from 32% to 18% and back over
   2.1 seconds, then hold for 0.9 seconds. Reduced motion shows the standard mark.
+  The animation reads best at 32 px and up.
 - Reserve `claude-code.svg` for identifying Anthropic's service.
 
 ## Regenerating icon.png
