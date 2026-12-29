@@ -28,7 +28,7 @@ if [ ! -d "$HOME/.android/avd/$avd.avd" ]; then
   ini="$HOME/.android/avd/$avd.avd/config.ini"
   sed -i '' -E '/^(hw\.ramSize|hw\.lcd\.(width|height|density)|disk\.dataPartition\.size) *=/d' "$ini"
   cat >>"$ini" <<'INI'
-hw.ramSize=2048M
+hw.ramSize=1024M
 hw.lcd.width=720
 hw.lcd.height=1600
 hw.lcd.density=280
@@ -39,7 +39,7 @@ fi
 if ! "$adb" devices | grep -q '^emulator-'; then
   window=-no-window
   if [ -n "${WD_WINDOW:-}" ]; then window=; fi
-  nice -n 10 "$sdk/emulator/emulator" -avd "$avd" $window -cores 2 -gpu host -feature -Vulkan -no-audio -no-boot-anim -no-snapshot \
+  nice -n 10 "$sdk/emulator/emulator" -avd "$avd" $window -cores 2 -memory 1024 -lowram -gpu host -feature -Vulkan -no-audio -no-boot-anim -no-snapshot \
     >/tmp/wd-emulator.log 2>&1 &
   started=$!
   "$adb" wait-for-device

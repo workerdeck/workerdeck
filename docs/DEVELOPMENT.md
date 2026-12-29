@@ -105,7 +105,7 @@ Agents build Rust one at a time, in one shared checkout (Tobias, 2026-12-14; ada
   test threads are capped at 6. Locks live in `/tmp/workerdeck-locks`, outside `target/` (Codex sandboxes cannot write `~/.cache`).
 - **One Android emulator:** the AVD `light` (plain AOSP, headless), started and stopped by
   `apps/native/scripts/android-emulator.sh <member>`. Never create another AVD, not even a temporary one; an emulator
-  takes about 3.5 GB of memory, so end the script as soon as the check is done.
+  takes about 2.3 GB of memory, so end the script as soon as the check is done.
 - **One tree, folders per agent.** Native work happens in one checkout; each member owns its folders, stages explicit
   paths only (never `git add -A` or `commit -a`) and never commits another member's hunks. Worktrees only for a change
   that cannot keep HEAD building in small commits.
