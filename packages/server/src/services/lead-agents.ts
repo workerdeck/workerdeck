@@ -3,7 +3,7 @@ import type { AgentCreateInput, AgentDoneInput, AgentRemoveInput, AgentToolDirec
 import {
   AGENT_SETTING_KEYS,
   LEAD_MEMBERS_MAX,
-  agentFaceError,
+  avatarChoiceError,
   agentHandoffText,
   errorMessage,
   modelMatches,
@@ -145,8 +145,8 @@ export class LeadAgentService implements AgentToolDirectory {
     if (input.keep === true && target.temporary !== true) {
       throw new Error(`${target.name} is not a temporary member; there is nothing to keep`)
     }
-    if (input.avatar?.parts) {
-      const error = agentFaceError(input.avatar.parts, true)
+    if (input.avatar) {
+      const error = avatarChoiceError(input.avatar)
       if (error) {
         throw new Error(error)
       }
@@ -183,7 +183,7 @@ export class LeadAgentService implements AgentToolDirectory {
       ...(proposal.keep ? { temporary: false as const } : {}),
       ...(proposal.changes.length > 0 ? { config } : {}),
     }
-    const faceError = proposal.avatar?.parts ? agentFaceError(proposal.avatar.parts, true) : null
+    const faceError = proposal.avatar ? avatarChoiceError(proposal.avatar) : null
     if (faceError) {
       throw new Error(faceError)
     }

@@ -19,7 +19,7 @@ enum IdentityColor {
   }
 }
 
-// A speaker's tile: an initial on the identity's wash, as wide as an agent's robot (26 of 32, 3 from the bottom).
+// A speaker's tile: an initial on the identity's wash, as wide as an agent's animal (26 of 32, 3 from the bottom).
 enum SpeakerFace {
   static let size: CGFloat = 20
   static let mini: CGFloat = 14
@@ -107,9 +107,9 @@ enum PersonPicture {
   }
 }
 
-// An agent's robot for a face key, from the core's drawing ops (`cast::face_ops`), still. Parsed once per handle, key,
+// An agent's animal for a face key, from the core's drawing ops (`cast::face_ops`), still. Parsed once per handle, key,
 // size, appearance and cast generation; nil (a person, an unknown peer) leaves the initial tile to the caller.
-enum RobotFace {
+enum FoldFace {
   private struct Paint {
     var fill: CGColor?
     var stroke: CGColor?
@@ -150,6 +150,10 @@ enum RobotFace {
     context.saveGState()
     context.translateBy(x: box.minX, y: box.minY)
     context.scaleBy(x: box.width / 32, y: box.height / 32)
+    if drawing.opacity < 1 {
+      context.setAlpha(drawing.opacity)
+      context.beginTransparencyLayer(auxiliaryInfo: nil)
+    }
     for op in drawing.ops {
       switch op {
       case .push(let transform, let clip):
@@ -162,7 +166,7 @@ enum RobotFace {
       case .pop:
         context.restoreGState()
       case .shape(let path, let paint):
-        context.setAlpha(drawing.opacity * paint.opacity)
+        context.setAlpha(paint.opacity)
         if let fill = paint.fill {
           context.addPath(path)
           context.setFillColor(fill)
@@ -178,6 +182,7 @@ enum RobotFace {
         }
       }
     }
+    if drawing.opacity < 1 { context.endTransparencyLayer() }
     context.restoreGState()
     return true
   }

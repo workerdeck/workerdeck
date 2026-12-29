@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import { sessionState, type SessionInfo, type SessionRow } from '@workerdeck/protocol'
-import { faceProjectOf, faceSvg } from '@workerdeck/ui/format'
+import { resolveAgentFace, sessionState, type SessionInfo, type SessionRow } from '@workerdeck/protocol'
+import { faceProjectOf, foldSvg } from '@workerdeck/ui/format'
 import * as vscode from 'vscode'
 
 export type FaceIcon = { light: vscode.Uri; dark: vscode.Uri }
@@ -15,20 +15,27 @@ export class AgentFaceIcons implements vscode.Disposable {
   readonly onDidChange = this.#onDidChange.event
 
   constructor(storageUri: vscode.Uri) {
-    this.#dir = vscode.Uri.joinPath(storageUri, 'agent-faces')
+    this.#dir = vscode.Uri.joinPath(
+      storageUri.scheme === 'vscode-userdata' ? vscode.Uri.file(storageUri.fsPath) : storageUri,
+      'agent-faces',
+    )
   }
 
   iconFor(info: SessionInfo | undefined): FaceIcon | undefined {
-    const face = info?.agent?.face
-    if (!info || !face) {
+    if (!info?.agent) {
       return undefined
     }
-    const project = faceProjectOf(info)
-    const key = createHash('sha1').update(JSON.stringify([face, project])).digest('hex').slice(0, 16)
+    const face = resolveAgentFace(info.agent.face, info.agent.id)
+    const animal = face.animal
+    const swatch = face.color ?? faceProjectOf(info)
+    const key = createHash('sha1')
+      .update(JSON.stringify(['fold', animal, swatch]))
+      .digest('hex')
+      .slice(0, 16)
     const held = this.#icons.get(key)
     if (!held && !this.#writing.has(key)) {
       this.#writing.add(key)
-      void this.#write(key, (theme) => faceSvg({ face, project, size: 32, id: `f${key}`, theme }))
+      void this.#write(key, (theme) => foldSvg({ animal, swatch, size: 32, theme }))
     }
     return held
   }
@@ -37,7 +44,7 @@ export class AgentFaceIcons implements vscode.Disposable {
     try {
       await vscode.workspace.fs.createDirectory(this.#dir)
       const icon = { light: vscode.Uri.joinPath(this.#dir, `${key}-light.svg`), dark: vscode.Uri.joinPath(this.#dir, `${key}-dark.svg`) }
-      const svg = (theme: 'light' | 'dark') => new TextEncoder().encode(draw(theme).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '))
+      const svg = (theme: 'light' | 'dark') => new TextEncoder().encode(draw(theme))
       await vscode.workspace.fs.writeFile(icon.light, svg('light'))
       await vscode.workspace.fs.writeFile(icon.dark, svg('dark'))
       this.#icons.set(key, icon)

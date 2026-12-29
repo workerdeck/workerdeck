@@ -383,7 +383,9 @@ hand and two clients must not disagree about what a tool is called; the full rul
 `Bash` is deliberately absent from the table, is in `docs/GOTCHAS.md` § Tool titles.
 
 `toolActivity`/`foldActivity` (`activity.ts`) are what an agent is doing right now, in one line: the
-gateway folds them in core's `EventLog` into `SessionInfo.activity` (`{ text, since }`). `since` is
+gateway folds them in core's `EventLog` into `SessionInfo.activity` (`{ text, since, kind? }`).
+The kind tracks top-level tool names, text and thinking deltas, and completed messages. A change
+from thinking to writing can keep the same text. Missing kinds default to `working`. `since` is
 when the run started, not the current tool, so a timer does not restart per call; every run the engine
 starts itself (a codex goal continuation, which can follow the last turn with no idle between) is
 announced by a `status_changed` with `fresh: true` (`RunnerCore.startRun`), whatever the status read
@@ -2091,8 +2093,8 @@ beat together because every spinner reads the same frame off one shared ticker r
 counting its own, the way iOS derives it from the wall clock, so a row mounted mid-turn is never
 half a cycle behind the row above it. It rests on `⠿` under `prefers-reduced-motion`, and that
 one is a **choice, not a freebie**: braille has no frame that reads as complete, so the rest
-state has to be named. The marker is no longer the brand mark's pulse and no longer shares a
-clock with `icon-loading.svg`. The ambiguous-width caveat still binds and is why this is
+state has to be named. The spinner runs independently of the ear shading in
+`icon-loading.svg`. The ambiguous-width caveat still binds and is why this is
 webview-only: the gutter cell centres the glyph in a fixed box, a real terminal must use the
 ASCII set. In-progress *text* carries a moving gradient on top of the glyph - the `Working…` row
 and each running tool or agent row's title - drawn as a single `background-clip: text` element
@@ -2199,9 +2201,8 @@ the card for the same reason the card does - the extension's list draws it too -
 re-exports it only so the package's public surface does not shift under a host importing it from
 there. `expanded`/`editing` are uncontrolled by default and `renameOn` chooses the trigger:
 `doubleClick` is the editor feel (the extension's), `external` hands it to a host affordance.
-**Agent cards.** A row with `info.agent` draws as the agent card (`AgentAvatar`: 32 px, status on
-the corner, busy strip played by CSS `steps()`, desaturated asleep), named by the agent, with the
-session title as its topic. Members are the one-row `variant="member"` under the lead on a tree
+**Agent cards.** A row with `info.agent` shows its name and a 28 px animal with a status
+symbol. Members are the one-row `variant="member"` under the lead on a tree
 line (`TeamBlock` in `SessionBrowser`). In Auto (see `teamView` in protocol) the tree shows only the
 Members `shown`; the rest stay folded behind one caret on the lead's line (`teamTray`: no member avatars, no
 count, and no attention count, since a Member that needs a person is always shown), with `teamSummaryText` as its
@@ -2239,25 +2240,22 @@ listed under it) (the warning hue at the
 selection's weight; the VS Code webview mixes the theme's warning colour into the sidebar), so the
 card that asks for an action is the loudest one. A group heading draws no count and no hover icons: its fold chevron sits last on the line in the team caret's
 style and column (20 px, `-mr-0.5`); a project heading keeps its hover actions (`+`, worktrees). A folded group shows no summary text, only a warning
-`CircleAlert` before the chevron when a member needs a person (`groupFoldSummary`'s text is its tooltip). A folded group (and the closed Earlier fold) still draws the units that need a person, a team by its lead (protocol `foldedRows`, the Team Auto rule list-wide); each goes back into the fold once handled. Rust has `folded_rows`; the native apps do not draw it yet. `AgentAvatar` draws the agent's face (`AgentRef.face`) as composited
-HTML layers over inline SVG art through `faceHtml` (`lib/face-svg.ts`, pure; `faceSvg` draws the same
-face as one SVG, exported from `./format` for hosts that need a file), posed and animated by the row's state (`faceStateOf`); on the agent card it also fills the
-backdrop to context use, which replaces the context ring there. The agent card is 48 px (4 px
-padding, a 40 px face, radius 8 around a radius 4 face): line one is the name and the `ModelBadge`
-(vendor mark, letter, superscript version from protocol's `modelBadge(modelName)`, in the model text's
-own font and size; it took the LEAD chip's place), line two the status. A member is one 28 px row (a
-20 px face indented 20 px so its name lines up under the lead's, then name, badge, status, the status truncating
-first). A face greys out (grayscale, half opacity) while its card is idle or ended, unread-free, not asking for
+`CircleAlert` before the chevron when a member needs a person (`groupFoldSummary`'s text is its tooltip). A folded group (and the closed Earlier fold) still draws the units that need a person, a team by its lead (protocol `foldedRows`, the Team Auto rule list-wide); each goes back into the fold once handled. Rust has `folded_rows`; the native apps do not draw it yet. `AgentAvatar` draws the agent's animal with
+`FoldAvatar`. It shares vertices, symbol placement and colour with the idle tab icon
+(`foldSvg` in `lib/fold.ts`, exported from `./format`). Standalone files require a theme.
+All session cards, including members and plain sessions, show the context strip from 20%
+on the first line only. The percentage stays in the avatar tooltip and the accessible row name.
+A face greys out (grayscale, half opacity) while its card is idle or ended, unread-free, not asking for
 anything and not selected; a lead reads its team's state. Agent cards draw no activity time,
 and `SessionBrowser`'s default row actions take no width until hovered. Rows sit 4 px apart, and agent names sit on
 `--fg-name` until selected. A team showing members is one nested card (`--row-nest`; only the selected row
 takes the selection colour, and the nested card keeps `--row-nest` whichever row is selected; the lead's
 `^ N` chip returns it to Auto). Plain
 rows always draw as tiles, so the column holds. An agent card renames the
-agent (`onRenameAgent`), never the session title. `AvatarDialog` is the one face editor (eight
-rolls to start from, then kind, swatch and tone per slot, previews in every state, saved with
-`changeAgentAvatar({ face })`, errors inline because a VS Code view has no toaster) for every
-client. The composer's `#` rows take `peerRows` (`SessionPanel` / `SessionWorkspace`), keyed by
+agent (`onRenameAgent`), never the session title. `AvatarDialog` shows the live animal and colour picker with
+a local reroll. Save sends only changed fields through `changeAgentAvatar` and reports errors inline.
+Without changes it closes locally, since an empty request would reroll the avatar.
+The composer's `#` rows take `peerRows` (`SessionPanel` / `SessionWorkspace`), keyed by
 session id, since `PeerSessionSummary` carries the agent's name but no face; once any row has one
 the plain rows keep the icon in a tile-width box.
 
@@ -3042,16 +3040,11 @@ snapshots in `docs/NATIVE-CORE-SNAPSHOTS.md`; little-endian, no version byte):
   (0 default, `0x01000000|index`, `0x02rrggbb`), `u8 attrs` (1 bold, 2 dim, 4 italic,
   8 underline, 16 inverse, 32 strike), `u32+bytes text`.
 
-- **Agent faces (`vm::face`).** Ports `resolveAgentFace`, `projectSwatch`, `faceStateOf` and `face-svg.ts`'s geometry as
-  an SVG-shaped tree (`face_tree`), pinned to TS by `face.*` goldens: the generator parses `faceSvg`'s markup back into
-  the same tree, paths as absolute M/L/Q/Z, so geometry is compared rather than spelling. `face_drawing` lowers the tree
-  to push/pop groups and leaf rects/paths in the 32-unit box: colours OKLCH to Display P3 with the state's CSS filters
-  baked in (closed `grayscale` plus a 0.55 layer opacity, failed `saturate(.3)` on the body), inherited stroke/fill
-  resolved, and each `theme.css` animation as a `FaceMotion` (kind, duration, delay, iterations, reverse, the
-  `fill-box` pivot from the node's `getBBox`). `motion_samples` bakes every keyframe set with its easing into evenly
-  spaced `[tx, ty, sx, sy, rot, opacity]` samples (fetched once via `face_motion_tables`); clients only look up and
-  lerp. A change to `face-svg.ts` or the face keyframes in `theme.css` must land here too; only the former is golden-checked.
-  FFI: `ListRow.face` / `TrayMember.face` (`FaceSpec`, set for agents only), `face_drawing(spec, size, dark, show_context)`.
+- **Agent faces (`vm::face`).** The `face.*` goldens cover `resolveAgentFace`, the UTF-16 FNV-1a
+  animal fallback for missing or unfamiliar animals, `projectSwatch`, `agentHue` and `faceStateOf`.
+  `FaceSpec` carries the Fold animal, colour, activity kind, phase and state. The list poll refreshes
+  the animal and colour for an open session while the live connection supplies its pose.
+  `face_drawing` uses the generated `fold.json` geometry and `face_motion_tables` supplies the animation samples.
 
 - **Conversations (`vm::conversations`), protocol 2.** A screen points at a `SessionAddress { id, conversation }`:
   the stable session id, and a past conversation's n or none for the current one (`address_of` reads a bookmark's or
@@ -3076,4 +3069,4 @@ the packages must not take, plus `dev-server.config.mjs`, which is what `pnpm de
 goes through the real CLI, so there is no second server entry point to keep in sync (config
 files here stay literal - no env indirection, they are meant to be edited). `docs/assets` -
 brand assets (rules in `BRAND.md`); the mark is inlined in `BrandMark.tsx`, `Header.astro` and
-both favicons - keep geometry identical.
+both favicons. Use the small cut for the dashboard rail and favicons.

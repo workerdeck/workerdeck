@@ -298,14 +298,26 @@ describe('lead-created agents', () => {
     const directory = tools(runner(lead))
     await directory.create(lead, await directory.plan(lead, { name: 'Spike', prompt: 'p', temporary: true }))
     const temp = (await members(base, lead))[0]!
-    const before = (await call(base, `/agents/${temp.id}`)).body.agent.face
-    const proposal = await directory.planUpdate(lead, { agent: 'spike', name: 'Spark', avatar: { seed: 'bolt' }, keep: true })
-    expect(proposal).toEqual({ id: temp.id, agent: 'Spike', self: false, changes: [], name: 'Spark', avatar: { seed: 'bolt' }, keep: true })
+    const proposal = await directory.planUpdate(lead, {
+      agent: 'spike',
+      name: 'Spark',
+      avatar: { animal: 'hare', color: 'rose' },
+      keep: true,
+    })
+    expect(proposal).toEqual({
+      id: temp.id,
+      agent: 'Spike',
+      self: false,
+      changes: [],
+      name: 'Spark',
+      avatar: { animal: 'hare', color: 'rose' },
+      keep: true,
+    })
     expect(await directory.update(lead, proposal)).toContain('renamed Spike to Spark')
     const after = (await call(base, `/agents/${temp.id}`)).body.agent
     expect(after).toMatchObject({ name: 'Spark', lead })
     expect(after.temporary).toBeUndefined()
-    expect(after.face).not.toEqual(before)
+    expect(after.face).toEqual({ v: 2, animal: 'hare', color: 'rose' })
 
     const self = await directory.planUpdate(lead, { name: 'Nova Prime' })
     expect(self).toMatchObject({ id: lead, self: true, changes: [] })
@@ -471,7 +483,7 @@ describe('lead-created agents', () => {
     const renamed = await directory.planUpdate(lead, { agent: finn, keep: true })
     expect((await call(base, `/agents/${finn}`, 'PATCH', { name: 'Fenn' })).status).toBe(200)
     await expect(directory.update(lead, renamed)).rejects.toThrow('it is now named Fenn')
-    const badFace = { ...(await directory.planUpdate(lead, { agent: finn, name: 'Fyn' })), avatar: { parts: { eyes: { kind: 'laser' } } } }
+    const badFace = { ...(await directory.planUpdate(lead, { agent: finn, name: 'Fyn' })), avatar: { animal: 'laser' } }
     await expect(directory.update(lead, badFace as never)).rejects.toThrow()
     expect((await call(base, `/agents/${finn}`)).body.agent.name).toBe('Fenn')
     const kept = await directory.planUpdate(lead, { agent: finn, keep: true })

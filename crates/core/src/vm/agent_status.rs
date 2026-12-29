@@ -1,5 +1,5 @@
 use crate::protocol::{Body, ContentBlock, Event};
-use crate::rest::{SessionActivity, SessionInfo, SessionStatus};
+use crate::rest::{ActivityKind, SessionActivity, SessionInfo, SessionStatus};
 use crate::vm::{
     session_chrome::is_busy,
     text::{collapse_whitespace, js_trim},
@@ -79,6 +79,39 @@ fn clamp(text: &str) -> String {
     if flat.chars().count() > 80 { flat.chars().take(79).chain(['…']).collect() } else { flat.into() }
 }
 
+fn tool_kind(name: &str) -> ActivityKind {
+    match name.strip_prefix("mcp__workerdeck__").unwrap_or(name) {
+        "Read" | "Grep" | "Glob" | "WebFetch" | "WebSearch" | "ToolSearch" | "CodexWebSearch" | "CodexImageView" | "fs_read"
+        | "fs_list" | "web_search" | "web_fetch" | "download" | "read_file" | "view_file" | "list_dir" | "grep_search" | "find_by_name"
+        | "search_web" | "read_url_content" | "acp_read" | "acp_search" | "acp_fetch" => ActivityKind::Reading,
+        "Edit"
+        | "MultiEdit"
+        | "Write"
+        | "NotebookEdit"
+        | "CodexFileChange"
+        | "fs_write"
+        | "write_file"
+        | "write_to_file"
+        | "replace_file_content"
+        | "multi_replace_file_content"
+        | "acp_edit" => ActivityKind::Writing,
+        "Bash"
+        | "PowerShell"
+        | "CodexCommand"
+        | "run_command"
+        | "acp_execute"
+        | "shell_list"
+        | "shell_read"
+        | "eval_script"
+        | "shell_run"
+        | "shell_write"
+        | "shell_kill"
+        | "shell_request_write"
+        | "shell_propose" => ActivityKind::Command,
+        _ => ActivityKind::Working,
+    }
+}
+
 pub fn tool_activity(name: &str, input: &Value) -> String {
     let verb = match name {
         "Read" => "Reading",
@@ -117,19 +150,37 @@ pub fn fold_activity(previous: &mut Option<SessionActivity>, event: &Event) {
             if !is_busy(*status) {
                 *previous = None;
             } else if *fresh || previous.is_none() {
-                *previous = Some(SessionActivity { text: "Thinking".into(), since: event.ts });
+                *previous = Some(SessionActivity { kind: Some(ActivityKind::Thinking), text: "Thinking".into(), since: event.ts });
             }
         }
         Body::ConversationReset { .. } | Body::SessionClosed(_) | Body::EngineSleep(_) => *previous = None,
+        Body::StreamDelta(delta) if delta.parent_tool_use_id.is_none() && delta.event_type == "content_block_delta" => {
+            if let Some(activity) = previous {
+                let kind = match delta.delta_type.as_deref() {
+                    Some("text_delta") => ActivityKind::Writing,
+                    Some("thinking_delta") => ActivityKind::Thinking,
+                    _ => return,
+                };
+                "Thinking".clone_into(&mut activity.text);
+                activity.kind = Some(kind);
+            }
+        }
         Body::AssistantMessage(message) if message.parent_tool_use_id.is_none() => {
             let Some(activity) = previous else {
                 return;
             };
             for block in message.content.iter().rev() {
                 match block {
-                    ContentBlock::ToolUse { name, input, .. } => activity.text = tool_activity(name, input),
+                    ContentBlock::ToolUse { name, input, .. } => {
+                        activity.text = tool_activity(name, input);
+                        activity.kind = Some(tool_kind(name));
+                    }
                     ContentBlock::Text(text) if message.string_content && js_trim(text).is_empty() => return,
-                    ContentBlock::Text(_) | ContentBlock::Thinking { .. } => activity.text = "Thinking".into(),
+                    ContentBlock::Text(_) | ContentBlock::Thinking { .. } => {
+                        activity.text = "Thinking".into();
+                        activity.kind =
+                            Some(if matches!(block, ContentBlock::Text(_)) { ActivityKind::Writing } else { ActivityKind::Thinking });
+                    }
                     _ => continue,
                 }
                 break;

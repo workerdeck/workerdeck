@@ -41,6 +41,10 @@
       "elevated": "#ffffffcc",
       "shine": "#dcdcdc",
       "shell-accent": "#8b3a8b",
+      "context-warning": "#773800",
+      "context-neutral": "#a3a8b0",
+      "context-amber": "#d18a00",
+      "context-coral": "#e0553d",
       "row-hover": "#e8e8e8",
       "row-active": "rgb(0 0 0 / 0.08)",
       "row-selected": "#cfe4f7",
@@ -92,7 +96,9 @@
       "term-band-bg": "rgb(0 0 0 / 0.04)",
       "term-user-bg": "rgb(0 0 0 / 0.05)",
       "term-row-hover": "rgb(0 0 0 / 0.04)",
-      "term-open-wash": "rgb(215 186 125 / 0.25)"
+      "term-open-wash": "rgb(215 186 125 / 0.25)",
+      "context-detail": "#454545",
+      "context-danger": "#782427"
     },
     "dark": {
       "background": "#000000",
@@ -125,6 +131,10 @@
       "elevated": "#0a0a0acc",
       "shine": "#303030",
       "shell-accent": "#c586c0",
+      "context-warning": "#ffe3ad",
+      "context-neutral": "#767b84",
+      "context-amber": "#f0ad2e",
+      "context-coral": "#ff7a61",
       "row-hover": "#2a2d2e",
       "row-active": "rgb(255 255 255 / 0.1)",
       "row-selected": "#04395e",
@@ -176,7 +186,9 @@
       "term-band-bg": "rgb(255 255 255 / 0.04)",
       "term-user-bg": "rgb(255 255 255 / 0.05)",
       "term-row-hover": "rgb(255 255 255 / 0.05)",
-      "term-open-wash": "rgb(215 186 125 / 0.1)"
+      "term-open-wash": "rgb(215 186 125 / 0.1)",
+      "context-detail": "#c2c2c2",
+      "context-danger": "#f6a7aa"
     }
   }
 }

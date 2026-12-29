@@ -152,6 +152,7 @@ export class SessionRecords {
   #ops = new Map<string, Promise<void>>()
   #conversations = new Map<string, number>()
   #fresh = new Map<string, number>()
+  #folders = new Map<string, string>()
 
   constructor(store: SessionRecordStore) {
     this.#store = store
@@ -177,6 +178,10 @@ export class SessionRecords {
   // The committed conversation, as far as this process has read or written it; undefined for an id it has not seen.
   conversationOf(id: string): number | undefined {
     return this.#conversations.get(id)
+  }
+
+  runningCwd(id: string): string | undefined {
+    return this.#folders.get(id)
   }
 
   freshOf(id: string): boolean {
@@ -309,19 +314,20 @@ export class SessionRecords {
         await this.#store.delete(id)
       }
       this.#conversations.delete(id)
+      this.#folders.delete(id)
       this.#fresh.delete(id)
       return null
     }
     await this.#store.save(next)
     this.#conversations.set(id, next.conversation)
-    this.#noteFresh(id, next)
+    this.#noteCurrent(id, next)
     return next
   }
 
   #known(id: string, record: SessionRecord | null): SessionRecord | null {
     if (record) {
       this.#conversations.set(id, record.conversation)
-      this.#noteFresh(id, record)
+      this.#noteCurrent(id, record)
     }
     return record
   }
@@ -330,11 +336,16 @@ export class SessionRecords {
   #observe(record: SessionRecord): void {
     if ((this.#conversations.get(record.id) ?? 0) < record.conversation) {
       this.#conversations.set(record.id, record.conversation)
-      this.#noteFresh(record.id, record)
+      this.#noteCurrent(record.id, record)
     }
   }
 
-  #noteFresh(id: string, record: SessionRecord): void {
+  #noteCurrent(id: string, record: SessionRecord): void {
+    if (record.runtime || record.running) {
+      this.#folders.set(id, record.runtime?.info.cwd ?? record.running?.cwd ?? '')
+    } else {
+      this.#folders.delete(id)
+    }
     if (record.fresh) {
       this.#fresh.set(id, record.fresh.n)
     } else {

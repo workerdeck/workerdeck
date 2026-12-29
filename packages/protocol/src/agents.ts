@@ -1,4 +1,4 @@
-import type { AgentFace, AgentFacePatch } from './faces.ts'
+import type { AgentFace, AvatarChoice } from './faces.ts'
 import type { PermissionMode, SessionInfo } from './index.ts'
 import type { RemoteLead, RemoteMember } from './mesh.ts'
 
@@ -237,7 +237,7 @@ export type AgentUpdateProposal = {
   self: boolean
   changes: AgentSettingChange[]
   name?: string
-  avatar?: { seed?: string; parts?: AgentFacePatch }
+  avatar?: AvatarChoice
   keep?: true
 }
 

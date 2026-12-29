@@ -1375,52 +1375,26 @@ const CONVERSATIONS: VmCase[] = [
   },
 ]
 
-const FACE_STEEL = {
-  v: 1,
-  backdrop: { color: 'project/base' },
-  tile: { shape: 'boxy', color: 'steel' },
-  antenna: { kind: 'diamond', color: 'teal' },
-  visor: { kind: 'none' },
-  eyes: { kind: 'segments', color: 'teal' },
-  mouth: { kind: 'vent', color: 'project' },
-}
-const FACE_NATIVE = {
-  v: 1,
-  tile: { shape: 'soft' },
-  antenna: { kind: 'ball', color: 'amber' },
-  visor: { kind: 'band' },
-  eyes: { kind: 'bar', color: 'amber' },
-  mouth: { kind: 'grill', color: 'amber' },
-}
-const FACE_ODD = {
-  v: 1,
-  backdrop: { color: 'rose/glow' },
-  tile: { shape: 'squircle', color: 'mint/deep' },
-  antenna: { kind: 'twin', color: 'coral/soft' },
-  visor: { kind: 'inset', color: 'indigo' },
-  eyes: { kind: 'split' },
-  mouth: { kind: 'speaker', color: 'olive' },
-}
-const FACE_SLIT = {
-  v: 1,
-  tile: { shape: 'soft' },
-  antenna: { kind: 'triangle', color: 'project' },
-  eyes: { kind: 'slit', color: 'violet/screen' },
-  mouth: { kind: 'none' },
-}
-const FACE_SQUARE = { v: 1, antenna: { kind: 'square', color: 'green' }, eyes: { kind: 'bar' }, mouth: { kind: 'grill' } }
-const FACE_NEWER = { v: 1, tile: { shape: 'blob' }, antenna: { kind: 'dish' }, eyes: { kind: 'heart', color: 'nope' }, mouth: 'x' }
-
-function faceCall(face: unknown, state: string, size: number, over: Record<string, unknown> = {}): unknown[] {
-  return [{ face, project: 'blue', state, size, id: 'f', phase: 'mac:agent-1', theme: 'dark', ...over }]
-}
+const FACE_CASES = [undefined, {v:2,animal:'fox',color:'steel'}, {v:2,animal:'hound',color:'rose'}, {v:2,animal:'bat'}, {v:2,animal:'unknown',color:'amber'}, {v:1}, 'junk']
 
 const FACES: VmCase[] = [
   {
     module: 'face',
+    name: 'context-fill',
+    fn: 'contextFill',
+    calls: [[], [-1], [0], [0.19999], [0.2], [0.29999], [0.3], [0.49999], [0.5], [1], [1.5]],
+  },
+  {
+    module: 'face',
+    name: 'context-percent',
+    fn: 'contextPercent',
+    calls: [[], [null], [-1], [0], [19.99], [20], [29.99], [30], [49.99], [50], [100], [150]],
+  },
+  {
+    module: 'face',
     name: 'resolve',
     fn: 'resolveAgentFace',
-    calls: [[undefined], [FACE_STEEL], [FACE_ODD], [FACE_SLIT], [FACE_NEWER], [{ v: 1 }], ['junk']],
+    calls: FACE_CASES.map((face, i) => [face, 'agent🦀' + i]),
   },
   {
     module: 'face',
@@ -1442,26 +1416,6 @@ const FACES: VmCase[] = [
       [row('mac', info('a', { status: 'running', pendingPermissionCount: 1 }))],
       [row('mac', info('a', { status: 'idle' })), 'attention'],
       [row('mac', info('a', { status: 'starting' })), 'working'],
-    ],
-  },
-  {
-    module: 'face',
-    name: 'tree',
-    fn: 'faceTree',
-    calls: [
-      faceCall(undefined, 'idle', 32),
-      faceCall(FACE_NATIVE, 'idle', 40, { context: 0.22 }),
-      faceCall(FACE_NATIVE, 'working', 40, { context: 0.55, theme: 'light' }),
-      faceCall(FACE_STEEL, 'working', 32),
-      faceCall(FACE_STEEL, 'attention', 40, { project: 'copper', context: 0.4 }),
-      faceCall(FACE_ODD, 'asleep', 40, { theme: 'light', context: 1.3 }),
-      faceCall(FACE_ODD, 'starting', 32, { project: 'olive' }),
-      faceCall(FACE_SLIT, 'failed', 40, { context: -0.2 }),
-      faceCall(FACE_SLIT, 'closed', 32, { theme: 'light' }),
-      faceCall(FACE_SQUARE, 'attention', 20),
-      faceCall(FACE_SQUARE, 'working', 16, { phase: undefined }),
-      faceCall(FACE_NEWER, 'idle', 44, { project: 'teal' }),
-      faceCall(FACE_NATIVE, 'working', 24, { project: 'rose', theme: 'light', phase: 'box:x' }),
     ],
   },
 ]
@@ -1611,6 +1565,8 @@ const events = [
   assistant([tool, { type: 'thinking' }]),
   assistant([tool]),
   assistant('answer'),
+  ...['thinking_delta', 'text_delta'].map(type => ({ type: 'stream_delta', uuid: 'delta', parentToolUseId: null, event: { type: 'content_block_delta', delta: { type } } })),
+  ...['CodexCommand', 'write_file', 'web_fetch', 'mcp__workerdeck__shell_run', 'Agent'].map(name => assistant([{ ...tool, name }])),
   { type: 'engine_sleep', asleep: true },
   running,
   { type: 'conversation_reset' },
@@ -1726,9 +1682,7 @@ export const VM_CORPUS: VmCase[] = [
       agent: { name: 'B', id: 'b', temporary: true },
     })])],
   },
-  { module: 'face', name: 'agent-hue', fn: 'agentHue', calls: [undefined, FACE_STEEL, FACE_NATIVE, FACE_ODD,
-    { tile: { color: 'steel/deep' }, backdrop: { color: 'amber/base' } }, { tile: { color: 'rose' } }
-  ].map(face => [{ ...info('a'), agent: { name: 'A', id: 'a', face } }]) },
+  { module: 'face', name: 'agent-hue', fn: 'agentHue', calls: FACE_CASES.map(face => [{ ...info('a'), agent: { name: 'A', id: 'a', face } }]) },
   { module: 'face', name: 'name-hue', fn: 'nameHue', calls: [['A'], ['Ada'], ['🦀']] },
   { module: 'authors', name: 'person-hue', fn: 'personHue', calls: [[], [{ name: 'Ada' }], [{ name: '🦀', login: '' }],
     [{ name: 'A', login: 'TEST' }], [{ name: 'B', login: 'test' }]] },

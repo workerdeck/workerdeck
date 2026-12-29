@@ -1422,8 +1422,6 @@ button.term-link {
 [data-experience] .term-lane > .xp-face {
   margin-top: calc((var(--term-line) - var(--xp-face)) / 2);
 }
-/* A person's tile is a square as wide as the robot's (`face-svg.ts`: 26 of 32, 3 from the bottom, corner 6), so faces
-   of both kinds line up. */
 [data-experience] .xp-initial {
   display: flex;
   align-items: flex-end;
@@ -1485,7 +1483,10 @@ button.term-link {
 [data-experience] .term-lane-row .term-row[data-indent]:not(.term-body .term-row, .term-diff .term-row, [style*='--term-cell']) {
   grid-template-columns: var(--term-cell) minmax(0, 1fr);
 }
-[data-experience] .term-lane-row .term-row[data-indent]:not(.term-body .term-row, .term-diff .term-row, [style*='--term-cell']) > .term-gutter {
+[data-experience]
+  .term-lane-row
+  .term-row[data-indent]:not(.term-body .term-row, .term-diff .term-row, [style*='--term-cell'])
+  > .term-gutter {
   width: auto;
   margin-left: 0;
   text-align: start;

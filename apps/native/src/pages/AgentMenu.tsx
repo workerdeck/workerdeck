@@ -45,7 +45,7 @@ function Peek(props: { card: SessionCard }) {
   return (
     <View class="w-[300px] gap-3 rounded-2xl bg-card p-4">
       <View class="flex-row items-center gap-3">
-        <If when={props.card.face}>{(face) => <Face face={face()} size={56} context />}</If>
+        <If when={props.card.face}>{(face) => <Face face={face()} size={56} />}</If>
         <View class="min-w-0 flex-1 gap-1">
           <Text class="line-clamp-1 text-lg font-semibold text-foreground">{props.card.title}</Text>
           <If when={props.card.modelLetter}>

@@ -1,12 +1,12 @@
 use crate::rest::SessionStatus;
 use crate::vm::session_list::{SessionRow, SessionState};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::Value;
 use std::collections::HashMap;
 
 pub const FACE_SWATCHES: [&str; 12] =
     ["blue", "indigo", "violet", "rose", "coral", "copper", "amber", "olive", "green", "mint", "teal", "steel"];
-pub const FACE_TONES: [&str; 7] = ["wash", "base", "deep", "soft", "glow", "screen", "ink"];
+pub const CONTEXT_VISIBLE: f64 = 0.2;
 pub const CONTEXT_CAUTION: f64 = 0.3;
 pub const CONTEXT_CRITICAL: f64 = 0.5;
 
@@ -19,39 +19,19 @@ pub fn context_warning(context: Option<f64>) -> Option<&'static str> {
     }
 }
 
+pub fn context_percent(value: Option<f64>) -> Option<f64> {
+    value.filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 100.0).floor())
+}
+
+pub fn context_fill(context: Option<f64>) -> Option<&'static str> {
+    context.filter(|v| *v >= CONTEXT_VISIBLE).map(|v| context_warning(Some(v)).unwrap_or("neutral"))
+}
+
 const PROJECT_SWATCHES: [&str; 8] = ["blue", "violet", "green", "copper", "rose", "teal", "olive", "indigo"];
-const TILE_KINDS: [&str; 3] = ["soft", "squircle", "boxy"];
-const ANTENNA_KINDS: [&str; 6] = ["none", "ball", "triangle", "square", "diamond", "twin"];
-const VISOR_KINDS: [&str; 3] = ["none", "band", "inset"];
-const EYES_KINDS: [&str; 4] = ["bar", "split", "segments", "slit"];
-const MOUTH_KINDS: [&str; 4] = ["none", "grill", "vent", "speaker"];
+pub const FACE_ANIMALS: [&str; 13] =
+    ["fox", "hare", "bear", "cat", "hound", "mouse", "elephant", "owl", "koala", "bat", "deer", "lynx", "ram"];
 const BLINK_SAMPLES: usize = 1000;
 const MOTION_SAMPLES: usize = 240;
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct FaceLayer {
-    pub kind: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub color: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct FaceTile {
-    pub shape: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub color: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ResolvedFace {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub backdrop: Option<String>,
-    pub tile: FaceTile,
-    pub antenna: FaceLayer,
-    pub visor: FaceLayer,
-    pub eyes: FaceLayer,
-    pub mouth: FaceLayer,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -110,14 +90,8 @@ pub fn person_hue(author: Option<&crate::rest::MessageAuthor>) -> u16 {
 }
 
 pub fn agent_hue(info: &crate::rest::SessionInfo) -> u16 {
-    let face = resolve_agent_face(info.agent.as_ref().and_then(|a| a.face.as_ref()));
-    let resolve = |color: Option<String>| {
-        let swatch = color.as_deref().unwrap_or_default().split('/').next().unwrap_or_default();
-        if is_swatch(swatch) { swatch.to_owned() } else { face_project_of(info).to_owned() }
-    };
-    let head = resolve(face.tile.color);
-    let swatch = if head == "steel" { resolve(face.backdrop) } else { head };
-    hue(&swatch) as u16
+    let color = info.agent.as_ref().and_then(|a| resolve_agent_face(a.face.as_ref(), &a.id).color);
+    hue(color.as_deref().unwrap_or_else(|| face_project_of(info))) as u16
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -165,33 +139,19 @@ fn is_swatch(name: &str) -> bool {
     FACE_SWATCHES.contains(&name)
 }
 
-fn is_tone(name: &str) -> bool {
-    FACE_TONES.contains(&name)
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AgentFace {
+    pub v: u8,
+    pub animal: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
 }
 
-fn known(kinds: &[&str], kind: Option<&Value>, fallback: &str) -> String {
-    kind.and_then(Value::as_str).filter(|k| kinds.contains(k)).unwrap_or(fallback).to_owned()
-}
-
-fn color_of(slot: Option<&Value>) -> Option<String> {
-    slot.and_then(|s| s.get("color")).and_then(Value::as_str).map(str::to_owned)
-}
-
-pub fn resolve_agent_face(face: Option<&Value>) -> ResolvedFace {
-    let f = face.filter(|v| v.is_object());
-    let slot = |name: &str| f.and_then(|f| f.get(name));
-    let layer = |name: &str, kinds: &[&str], fallback: &str| {
-        let held = slot(name).filter(|v| v.is_object());
-        FaceLayer { kind: known(kinds, held.and_then(|h| h.get("kind")), fallback), color: color_of(held) }
-    };
-    ResolvedFace {
-        backdrop: color_of(slot("backdrop")),
-        tile: FaceTile { shape: known(&TILE_KINDS, slot("tile").and_then(|t| t.get("shape")), "soft"), color: color_of(slot("tile")) },
-        antenna: layer("antenna", &ANTENNA_KINDS, "none"),
-        visor: layer("visor", &VISOR_KINDS, "none"),
-        eyes: layer("eyes", &EYES_KINDS, "bar"),
-        mouth: layer("mouth", &MOUTH_KINDS, "none"),
-    }
+pub fn resolve_agent_face(face: Option<&Value>, agent_id: &str) -> AgentFace {
+    let field = |name: &str| face.and_then(|value| value.get(name)).and_then(Value::as_str);
+    let animal =
+        field("animal").filter(|a| FACE_ANIMALS.contains(a)).unwrap_or_else(|| FACE_ANIMALS[fnv1a(agent_id) as usize % FACE_ANIMALS.len()]);
+    AgentFace { v: 2, animal: animal.into(), color: field("color").filter(|c| is_swatch(c)).map(str::to_owned) }
 }
 
 pub fn face_state_of(row: &SessionRow, state: Option<SessionState>) -> FaceState {
@@ -207,7 +167,7 @@ pub fn face_state_of(row: &SessionRow, state: Option<SessionState>) -> FaceState
     }
 }
 
-fn hue(swatch: &str) -> f64 {
+pub(crate) fn hue(swatch: &str) -> f64 {
     match swatch {
         "indigo" => 278.0,
         "violet" => 302.0,
@@ -242,44 +202,8 @@ fn tone_values(theme: FaceTheme, tone: &str) -> (f64, f64) {
     }
 }
 
-fn overlay_color(theme: FaceTheme, name: &str) -> &'static str {
-    match (theme, name) {
-        (FaceTheme::Dark, "bubble") => "#f5a623",
-        (FaceTheme::Dark, "danger") => "#f14c4c",
-        (FaceTheme::Dark, "zz") => "#aab3c4",
-        (FaceTheme::Dark, "spark") => "#ffd66b",
-        (FaceTheme::Light, "bubble") => "#f0a020",
-        (FaceTheme::Light, "danger") => "#d93036",
-        (FaceTheme::Light, "zz") => "#7d8799",
-        (FaceTheme::Light, "spark") => "#e0a91c",
-        _ => "#1a1c22",
-    }
-}
-
 fn fixed(value: f64, digits: usize) -> f64 {
     format!("{value:.digits$}").parse().unwrap_or(value)
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum Paint {
-    None,
-    Oklch(f64, f64, f64),
-    Hex(String),
-}
-
-impl Paint {
-    fn tone(swatch: &str, tone: &str, theme: FaceTheme) -> Paint {
-        let (l, c) = tone_values(theme, tone);
-        Paint::Oklch(l, fixed(if swatch == "steel" { c * 0.18 } else { c }, 3), hue(swatch))
-    }
-
-    fn to_json(&self) -> Value {
-        match self {
-            Paint::None => json!("none"),
-            Paint::Oklch(l, c, h) => json!(format!("oklch({l} {c:.3} {h})")),
-            Paint::Hex(hex) => json!(hex),
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -288,17 +212,6 @@ pub enum Seg {
     L(f64, f64),
     Q(f64, f64, f64, f64),
     Z,
-}
-
-impl Seg {
-    fn to_json(self) -> Value {
-        match self {
-            Seg::M(x, y) => json!(["M", x, y]),
-            Seg::L(x, y) => json!(["L", x, y]),
-            Seg::Q(cx, cy, x, y) => json!(["Q", cx, cy, x, y]),
-            Seg::Z => json!(["Z"]),
-        }
-    }
 }
 
 fn path_numbers(body: &str) -> Vec<f64> {
@@ -389,421 +302,6 @@ pub fn absolute_path(d: &str) -> Vec<Seg> {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum Attr {
-    Num(f64),
-    Str(String),
-    Paint(Paint),
-    Path(Vec<Seg>),
-    Style(Vec<(&'static str, f64)>),
-}
-
-impl From<f64> for Attr {
-    fn from(value: f64) -> Self {
-        Attr::Num(value)
-    }
-}
-
-impl From<&str> for Attr {
-    fn from(value: &str) -> Self {
-        Attr::Str(value.to_owned())
-    }
-}
-
-impl From<String> for Attr {
-    fn from(value: String) -> Self {
-        Attr::Str(value)
-    }
-}
-
-impl From<Paint> for Attr {
-    fn from(value: Paint) -> Self {
-        Attr::Paint(value)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct FaceNode {
-    pub tag: &'static str,
-    pub attrs: Vec<(&'static str, Attr)>,
-    pub children: Vec<FaceNode>,
-}
-
-impl FaceNode {
-    fn attr(&self, name: &str) -> Option<&Attr> {
-        self.attrs.iter().find(|(k, _)| *k == name).map(|(_, v)| v)
-    }
-
-    fn num(&self, name: &str) -> f64 {
-        match self.attr(name) {
-            Some(Attr::Num(n)) => *n,
-            _ => 0.0,
-        }
-    }
-
-    fn str(&self, name: &str) -> Option<&str> {
-        match self.attr(name) {
-            Some(Attr::Str(s)) => Some(s),
-            _ => None,
-        }
-    }
-
-    pub fn to_json(&self) -> Value {
-        let attrs: Map<String, Value> = self
-            .attrs
-            .iter()
-            .map(|(k, v)| {
-                let value = match v {
-                    Attr::Num(n) => json!(n),
-                    Attr::Str(s) => json!(s),
-                    Attr::Paint(p) => p.to_json(),
-                    Attr::Path(segs) => Value::Array(segs.iter().map(|s| s.to_json()).collect()),
-                    Attr::Style(decls) => Value::Object(decls.iter().map(|(k, v)| ((*k).to_owned(), json!(v))).collect()),
-                };
-                ((*k).to_owned(), value)
-            })
-            .collect();
-        json!({ "tag": self.tag, "attrs": attrs, "children": self.children.iter().map(FaceNode::to_json).collect::<Vec<_>>() })
-    }
-}
-
-fn el(tag: &'static str, attrs: Vec<(&'static str, Attr)>, children: Vec<FaceNode>) -> FaceNode {
-    FaceNode { tag, attrs, children }
-}
-
-fn rect(attrs: Vec<(&'static str, Attr)>) -> FaceNode {
-    el("rect", attrs, Vec::new())
-}
-
-fn path(attrs: Vec<(&'static str, Attr)>) -> FaceNode {
-    el("path", attrs, Vec::new())
-}
-
-fn a(name: &'static str, value: impl Into<Attr>) -> (&'static str, Attr) {
-    (name, value.into())
-}
-
-fn d(value: &str) -> (&'static str, Attr) {
-    ("d", Attr::Path(absolute_path(value)))
-}
-
-fn rr(x: f64, y: f64, w: f64, h: f64, rx: f64) -> Vec<(&'static str, Attr)> {
-    vec![a("x", x), a("y", y), a("width", w), a("height", h), a("rx", rx)]
-}
-
-fn with(mut attrs: Vec<(&'static str, Attr)>, more: Vec<(&'static str, Attr)>) -> Vec<(&'static str, Attr)> {
-    attrs.extend(more);
-    attrs
-}
-
-pub struct FaceOptions<'a> {
-    pub face: &'a ResolvedFace,
-    pub project: &'a str,
-    pub state: FaceState,
-    pub size: f64,
-    pub id: &'a str,
-    pub context: Option<f64>,
-    pub phase: Option<&'a str>,
-    pub theme: FaceTheme,
-}
-
-pub fn face_radius_px(size: f64) -> f64 {
-    if size == 40.0 || size == 32.0 { 4.0 } else { size * 0.1 }
-}
-
-fn wave_top(amp: f64) -> String {
-    format!("M-8 0 q2 {} 4 0 t4 0{}", -amp, " t4 0".repeat(12))
-}
-
-fn phase_delay(phase: Option<&str>) -> f64 {
-    phase.map_or(0.0, |p| -((fnv1a(p) % 7000) as f64) / 1000.0)
-}
-
-pub fn face_tree(o: &FaceOptions) -> FaceNode {
-    let face = o.face;
-    let theme = o.theme;
-    let state = o.state;
-    let color = |r: Option<&str>, tone: &str| -> Paint {
-        let mut parts = r.unwrap_or("project").split('/');
-        let name = parts.next().unwrap_or_default();
-        let own = parts.next().unwrap_or_default();
-        Paint::tone(if is_swatch(name) { name } else { o.project }, if is_tone(own) { own } else { tone }, theme)
-    };
-    let swatch_tone = |r: Option<&str>, tone: &str| color(Some(r.unwrap_or("project").split('/').next().unwrap_or_default()), tone);
-    let overlay = |name: &str| Paint::Hex(overlay_color(theme, name).to_owned());
-    let rx = fixed((face_radius_px(o.size) * 32.0) / o.size, 2);
-    let small = o.size < 24.0;
-    let pose = match state {
-        FaceState::Asleep | FaceState::Closed => "closed",
-        FaceState::Failed => "x",
-        _ => "open",
-    };
-    let tile_color = face.tile.color.as_deref();
-    let radius = match face.tile.shape.as_str() {
-        "squircle" => 9.0,
-        "boxy" => 3.5,
-        _ => 6.0,
-    };
-    let tile = |more: Vec<(&'static str, Attr)>| rect(with(rr(3.0, 5.0, 26.0, 24.0, radius), more));
-    let id = |suffix: &str| format!("{}-{suffix}", o.id);
-    let url = |suffix: &str| format!("url(#{}-{suffix})", o.id);
-
-    let antenna = || -> Vec<FaceNode> {
-        let r = face.antenna.color.as_deref();
-        let deep = swatch_tone(r, "deep");
-        let glow = swatch_tone(r, "glow");
-        let stem = || rect(with(rr(15.2, 1.5, 1.6, 5.0, 0.8), vec![a("fill", deep.clone())]));
-        let led =
-            |x: f64, y: f64, s: f64, rx: f64| rect(with(vec![a("class", "led")], with(rr(x, y, s, s, rx), vec![a("fill", glow.clone())])));
-        match face.antenna.kind.as_str() {
-            "ball" => vec![stem(), led(13.5, -1.0, 5.0, 2.5)],
-            "square" => vec![stem(), led(13.7, -0.8, 4.6, 1.1)],
-            "diamond" => vec![stem(), el("g", vec![a("transform", "rotate(45 16 1.5)")], vec![led(13.9, -0.6, 4.2, 1.0)])],
-            "triangle" => vec![
-                stem(),
-                path(vec![
-                    a("class", "led"),
-                    d("M16 -1.2L19 3.4H13Z"),
-                    a("fill", glow.clone()),
-                    a("stroke", glow.clone()),
-                    a("stroke-width", 1.4),
-                    a("stroke-linejoin", "round"),
-                ]),
-            ],
-            "twin" => [10.5, 21.5]
-                .into_iter()
-                .flat_map(|x: f64| {
-                    [rect(with(rr(x - 0.7, 1.8, 1.4, 4.5, 0.7), vec![a("fill", deep.clone())])), led(x - 2.0, -0.6, 4.0, 2.0)]
-                })
-                .collect(),
-            _ => Vec::new(),
-        }
-    };
-
-    let visor = || -> Vec<FaceNode> {
-        let fill = color(face.visor.color.as_deref(), "screen");
-        match face.visor.kind.as_str() {
-            "band" => vec![rect(vec![a("x", 0.0), a("y", 11.5), a("width", 32.0), a("height", 10.0), a("fill", fill)])],
-            "inset" => vec![rect(with(rr(6.0, 11.0, 20.0, 11.0, 4.5), vec![a("fill", fill)]))],
-            _ => Vec::new(),
-        }
-    };
-
-    let eyes = || -> Vec<FaceNode> {
-        let fill = color(face.eyes.color.as_deref(), "glow");
-        if pose == "closed" {
-            return vec![rect(with(rr(9.0, 16.0, 14.0, 1.4, 0.7), vec![a("fill", fill), a("opacity", 0.5)]))];
-        }
-        if pose == "x" {
-            return [11.0, 21.0]
-                .into_iter()
-                .map(|x: f64| {
-                    path(vec![
-                        d(&format!("M{} 14.8l3.4 3.4M{} 14.8l-3.4 3.4", x - 1.7, x + 1.7)),
-                        a("stroke", overlay("danger")),
-                        a("stroke-width", 1.6),
-                        a("stroke-linecap", "round"),
-                    ])
-                })
-                .collect();
-        }
-        let painted = |shape: Vec<[f64; 5]>| -> Vec<FaceNode> {
-            let shapes = || shape.iter().map(|&[x, y, w, h, r]| rr(x, y, w, h, r));
-            let mut out: Vec<FaceNode> = shapes().map(|attrs| rect(with(attrs, vec![a("fill", fill.clone())]))).collect();
-            if state == FaceState::Working {
-                out.push(el("clipPath", vec![a("id", id("v"))], shapes().map(rect).collect()));
-                out.push(el(
-                    "g",
-                    vec![a("clip-path", url("v"))],
-                    vec![rect(vec![
-                        a("class", "glint"),
-                        a("x", 14.0),
-                        a("y", 13.0),
-                        a("width", 3.0),
-                        a("height", 7.0),
-                        a("fill", Paint::Hex("#ffffff".into())),
-                        a("opacity", 0.6),
-                    ])],
-                ));
-            }
-            out
-        };
-        match face.eyes.kind.as_str() {
-            "split" => painted(vec![[8.0, 14.3, 6.6, 4.4, 2.2], [17.4, 14.3, 6.6, 4.4, 2.2]]),
-            "slit" => painted(vec![[7.0, 15.4, 18.0, 2.2, 1.1]]),
-            "segments" => (0..4)
-                .map(|i| {
-                    let i = i as f64;
-                    rect(with(
-                        vec![a("class", "seg"), ("style", Attr::Style(vec![("--i", i)]))],
-                        with(rr(8.1 + i * 4.2, 14.3, 3.2, 4.4, 1.3), vec![a("fill", fill.clone())]),
-                    ))
-                })
-                .collect(),
-            _ => painted(vec![[8.0, 14.3, 16.0, 4.4, 2.2]]),
-        }
-    };
-
-    let mouth = || -> Vec<FaceNode> {
-        let r = face.mouth.color.as_deref();
-        let fill = color(r, "glow");
-        let screen = swatch_tone(r, "screen");
-        let slots = |body: [f64; 5], xs: &[f64], slot: [f64; 4], dx: f64| -> Vec<FaceNode> {
-            let [x, y, w, h, rx] = body;
-            std::iter::once(rect(with(rr(x, y, w, h, rx), vec![a("fill", screen.clone())])))
-                .chain(xs.iter().map(|&x| {
-                    let [y, w, h, rx] = slot;
-                    rect(with(rr(x - dx, y, w, h, rx), vec![a("fill", fill.clone()), a("opacity", 0.85)]))
-                }))
-                .collect()
-        };
-        match face.mouth.kind.as_str() {
-            "grill" => slots([11.5, 22.6, 9.0, 3.4, 1.2], &[13.4, 15.55, 17.7], [23.3, 0.9, 2.0, 0.45], 0.0),
-            "vent" => slots([10.5, 22.8, 11.0, 3.0, 1.5], &[12.3, 14.2, 16.1, 18.0, 19.9], [23.6, 0.6, 1.4, 0.3], 0.3),
-            "speaker" => [11.5, 14.5, 17.5, 20.5]
-                .into_iter()
-                .map(|x: f64| rect(with(rr(x - 0.9, 23.2, 1.8, 1.8, 0.9), vec![a("fill", screen.clone())])))
-                .collect(),
-            _ => Vec::new(),
-        }
-    };
-
-    let status_overlay = || -> Vec<FaceNode> {
-        match state {
-            FaceState::Asleep => vec![el(
-                "g",
-                vec![
-                    a("fill", Paint::None),
-                    a("stroke", overlay("zz")),
-                    a("stroke-width", 1.3),
-                    a("stroke-linecap", "round"),
-                    a("stroke-linejoin", "round"),
-                ],
-                vec![
-                    path(vec![a("class", "z1"), d("M24 2.2h3.2l-3.2 3.4h3.2")]),
-                    path(vec![a("class", "z2"), d("M28.4 -2.4h2.6l-2.6 2.8h2.6")]),
-                ],
-            )],
-            FaceState::Attention => vec![el(
-                "g",
-                vec![a("class", "bubble")],
-                vec![
-                    rect(with(rr(20.5, -3.5, 12.5, 10.0, 5.0), vec![a("fill", overlay("bubble"))])),
-                    path(vec![d("M22.6 5.4l-1.6 3.1 4.1-2.4z"), a("fill", overlay("bubble"))]),
-                    rect(with(rr(26.0, -1.6, 1.6, 4.2, 0.8), vec![a("fill", overlay("ink"))])),
-                    rect(with(rr(26.0, 3.3, 1.6, 1.6, 0.8), vec![a("fill", overlay("ink"))])),
-                ],
-            )],
-            FaceState::Failed => vec![
-                rect(with(rr(23.5, 23.5, 9.5, 9.5, 4.75), vec![a("fill", overlay("danger"))])),
-                rect(with(rr(27.55, 25.4, 1.4, 3.6, 0.7), vec![a("fill", Paint::Hex("#fff".into()))])),
-                rect(with(rr(27.55, 29.7, 1.4, 1.4, 0.7), vec![a("fill", Paint::Hex("#fff".into()))])),
-            ],
-            FaceState::Starting => {
-                vec![path(vec![a("class", "spark"), d("M28 -1.5l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1z"), a("fill", overlay("spark"))])]
-            }
-            FaceState::Working => {
-                vec![el(
-                    "g",
-                    Vec::new(),
-                    std::iter::once(rect(with(
-                        rr(20.0, -3.0, 12.0, 7.0, 3.5),
-                        vec![a("fill", "#fff"), a("stroke", overlay("ink")), a("stroke-width", 0.6)],
-                    )))
-                    .chain([22.2, 25.1, 28.0].into_iter().map(|x: f64| {
-                        rect(with(vec![a("class", "dot")], with(rr(x, -0.3, 1.8, 1.8, 0.9), vec![a("fill", overlay("ink"))])))
-                    }))
-                    .collect(),
-                )]
-            }
-            _ => Vec::new(),
-        }
-    };
-
-    let liquid = || -> Vec<FaceNode> {
-        let Some(context) = o.context else {
-            return Vec::new();
-        };
-        let level = context.clamp(0.0, 1.0);
-        let warn = context_warning(Some(level));
-        let fill = if let Some(tone) = warn { color(Some(tone), "base") } else { swatch_tone(face.backdrop.as_deref(), "deep") };
-        let wave = |amp: f64, cls: &str, opacity: f64, paint: Paint| {
-            path(vec![a("class", format!("wave {cls}")), d(&format!("{}V40H-8Z", wave_top(amp))), a("fill", paint), a("opacity", opacity)])
-        };
-        let back =
-            if let Some(tone) = warn { wave(1.1, "back", 0.7, color(Some(tone), "glow")) } else { wave(1.1, "back", 0.45, fill.clone()) };
-        let mut tide = vec![back, wave(0.8, "front", if warn.is_some() { 1.0 } else { 0.9 }, fill)];
-        if let Some(tone) = warn {
-            tide.push(path(vec![
-                a("class", "wave crest"),
-                d(&wave_top(0.8)),
-                a("fill", Paint::None),
-                a("stroke", color(Some(tone), "glow")),
-                a("stroke-width", 1.1),
-            ]));
-        }
-        vec![
-            el("clipPath", vec![a("id", id("f"))], vec![rect(rr(0.0, 0.0, 32.0, 32.0, rx))]),
-            el(
-                "g",
-                vec![a("clip-path", url("f"))],
-                vec![el("g", vec![a("class", "tide"), ("style", Attr::Style(vec![("translateY", fixed(32.0 * (1.0 - level), 2))]))], tide)],
-            ),
-        ]
-    };
-
-    let warn = context_warning(o.context).is_some();
-    let mut children = vec![el("defs", Vec::new(), vec![el("clipPath", vec![a("id", id("t"))], vec![tile(Vec::new())])])];
-    if state == FaceState::Attention && !small {
-        children.push(rect(with(
-            vec![a("class", "ring")],
-            with(
-                rr(-1.4, -1.4, 34.8, 34.8, fixed(rx + 1.4, 2)),
-                vec![a("fill", Paint::None), a("stroke", overlay("bubble")), a("stroke-width", 1.2)],
-            ),
-        )));
-    }
-    children.push(rect(with(rr(0.0, 0.0, 32.0, 32.0, rx), vec![a("fill", color(face.backdrop.as_deref(), "wash"))])));
-    children.extend(liquid());
-    let mut body = antenna();
-    body.push(tile(vec![a("fill", color(tile_color, "base"))]));
-    body.push(el(
-        "g",
-        vec![a("clip-path", url("t"))],
-        std::iter::once(rect(vec![
-            a("x", 0.0),
-            a("y", 25.5),
-            a("width", 32.0),
-            a("height", 9.0),
-            a("fill", color(tile_color, "deep")),
-            a("opacity", 0.35),
-        ]))
-        .chain(visor())
-        .collect(),
-    ));
-    body.push(rect(with(rr(6.5, 7.4, 4.2, 1.5, 0.75), vec![a("fill", color(tile_color, "soft")), a("opacity", 0.55)])));
-    body.push(el("g", vec![a("class", "eyes")], eyes()));
-    body.extend(mouth());
-    children.push(el("g", vec![a("transform", "translate(3.2 4.6) scale(.8)")], vec![el("g", vec![a("class", "body")], body)]));
-    if !small {
-        children.extend(status_overlay());
-    }
-    el(
-        "svg",
-        vec![
-            a("class", format!("wd-face st-{}{}", state.name(), if warn { " warn" } else { "" })),
-            ("style", Attr::Style(vec![("--d", phase_delay(o.phase))])),
-            a("width", o.size),
-            a("height", o.size),
-            a("viewBox", "0 0 32 32"),
-            a("aria-hidden", "true"),
-        ],
-        children,
-    )
-}
-
-// What a native canvas draws: the tree flattened to push/pop groups and leaf shapes in the 32-unit view box, colours
-// resolved to Display P3 with the state's CSS filters (closed grayscale, failed desaturated body) already applied.
-#[derive(Debug, Clone, PartialEq)]
 pub struct FaceDrawing {
     pub opacity: f64,
     pub ops: Vec<FaceOp>,
@@ -862,46 +360,35 @@ pub struct FacePath {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+
 pub enum MotionKind {
     Blink,
-    Bob,
-    Scan,
-    Led,
-    Glint,
-    Seg,
-    Dot,
-    Breathe,
-    Zz,
-    Wake,
-    Twinkle,
-    Pop,
-    Ring,
-    Shake,
-    Wave,
-    Crest,
+    Flick,
+    Pulse,
+    Cursor,
+    Look,
+    Write,
+    Call,
+    Rest,
+    Soft,
+    Open,
+    Rise,
+    Perk,
 }
-
-pub const MOTION_KINDS: [MotionKind; 16] = [
+pub const MOTION_KINDS: [MotionKind; 12] = [
     MotionKind::Blink,
-    MotionKind::Bob,
-    MotionKind::Scan,
-    MotionKind::Led,
-    MotionKind::Glint,
-    MotionKind::Seg,
-    MotionKind::Dot,
-    MotionKind::Breathe,
-    MotionKind::Zz,
-    MotionKind::Wake,
-    MotionKind::Twinkle,
-    MotionKind::Pop,
-    MotionKind::Ring,
-    MotionKind::Shake,
-    MotionKind::Wave,
-    MotionKind::Crest,
+    MotionKind::Flick,
+    MotionKind::Pulse,
+    MotionKind::Cursor,
+    MotionKind::Look,
+    MotionKind::Write,
+    MotionKind::Call,
+    MotionKind::Rest,
+    MotionKind::Soft,
+    MotionKind::Open,
+    MotionKind::Rise,
+    MotionKind::Perk,
 ];
-
-// One CSS animation on one element. Time is seconds since the state began; a positive delay holds the base pose,
-// `iterations` 0 loops forever, and the transform pivots on (origin_x, origin_y) like `transform-box: fill-box`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FaceMotion {
     pub kind: MotionKind,
@@ -912,16 +399,6 @@ pub struct FaceMotion {
     pub origin_x: f64,
     pub origin_y: f64,
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-struct Inherit {
-    fill: Option<Option<u32>>,
-    stroke: Option<u32>,
-    stroke_width: Option<f64>,
-    round_cap: bool,
-    round_join: bool,
-}
-
 const IDENTITY: [f64; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
 
 fn mul(m: [f64; 6], n: [f64; 6]) -> [f64; 6] {
@@ -933,77 +410,6 @@ fn mul(m: [f64; 6], n: [f64; 6]) -> [f64; 6] {
         m[0] * n[4] + m[2] * n[5] + m[4],
         m[1] * n[4] + m[3] * n[5] + m[5],
     ]
-}
-
-fn apply(m: [f64; 6], (x, y): (f64, f64)) -> (f64, f64) {
-    (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5])
-}
-
-fn parse_transform(value: &str) -> [f64; 6] {
-    value.split(')').filter(|part| part.contains('(')).fold(IDENTITY, |m, part| {
-        let (name, args) = part.split_once('(').unwrap_or_default();
-        let n = path_numbers(args);
-        let at = |i: usize, or: f64| n.get(i).copied().unwrap_or(or);
-        let step = match name.trim() {
-            "translate" => [1.0, 0.0, 0.0, 1.0, at(0, 0.0), at(1, 0.0)],
-            "scale" => [at(0, 1.0), 0.0, 0.0, at(1, at(0, 1.0)), 0.0, 0.0],
-            "rotate" => {
-                let (s, c) = at(0, 0.0).to_radians().sin_cos();
-                let (cx, cy) = (at(1, 0.0), at(2, 0.0));
-                [c, s, -s, c, cx - c * cx + s * cy, cy - s * cx - c * cy]
-            }
-            _ => IDENTITY,
-        };
-        mul(m, step)
-    })
-}
-
-type Bounds = Option<(f64, f64, f64, f64)>;
-
-fn union(a: Bounds, b: Bounds) -> Bounds {
-    match (a, b) {
-        (Some(a), Some(b)) => Some((a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))),
-        (a, None) => a,
-        (None, b) => b,
-    }
-}
-
-fn points_bounds(m: [f64; 6], points: impl IntoIterator<Item = (f64, f64)>) -> Bounds {
-    points.into_iter().map(|p| apply(m, p)).fold(None, |b, (x, y)| union(b, Some((x, y, x, y))))
-}
-
-fn node_transform(node: &FaceNode) -> [f64; 6] {
-    let mut m = node.str("transform").map_or(IDENTITY, parse_transform);
-    if let Some(Attr::Style(decls)) = node.attr("style")
-        && let Some((_, ty)) = decls.iter().find(|(k, _)| *k == "translateY")
-    {
-        m = mul(m, [1.0, 0.0, 0.0, 1.0, 0.0, *ty]);
-    }
-    m
-}
-
-// The SVG `getBBox` of a node in its parent's space: geometry only, clips and strokes ignored.
-fn bounds(node: &FaceNode, m: [f64; 6]) -> Bounds {
-    let m = mul(m, node_transform(node));
-    match node.tag {
-        "rect" => {
-            let (x, y, w, h) = (node.num("x"), node.num("y"), node.num("width"), node.num("height"));
-            points_bounds(m, [(x, y), (x + w, y), (x, y + h), (x + w, y + h)])
-        }
-        "path" => match node.attr("d") {
-            Some(Attr::Path(segs)) => points_bounds(
-                m,
-                segs.iter().flat_map(|s| match *s {
-                    Seg::M(x, y) | Seg::L(x, y) => vec![(x, y)],
-                    Seg::Q(cx, cy, x, y) => vec![(cx, cy), (x, y)],
-                    Seg::Z => Vec::new(),
-                }),
-            ),
-            _ => None,
-        },
-        "clipPath" | "defs" => None,
-        _ => node.children.iter().fold(None, |b, child| union(b, bounds(child, m))),
-    }
 }
 
 fn srgb_decode(v: f64) -> f64 {
@@ -1038,15 +444,6 @@ fn hex_srgb(hex: &str) -> [f64; 3] {
     [(value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff].map(|c| c as f64 / 255.0)
 }
 
-// The CSS `saturate()` matrix; `grayscale(1)` is `saturate(0)`.
-fn saturate([r, g, b]: [f64; 3], s: f64) -> [f64; 3] {
-    [
-        (0.213 + 0.787 * s) * r + (0.715 - 0.715 * s) * g + (0.072 - 0.072 * s) * b,
-        (0.213 - 0.213 * s) * r + (0.715 + 0.285 * s) * g + (0.072 - 0.072 * s) * b,
-        (0.213 - 0.213 * s) * r + (0.715 - 0.715 * s) * g + (0.072 + 0.928 * s) * b,
-    ]
-}
-
 fn display_p3(srgb: [f64; 3]) -> u32 {
     let [r, g, b] = srgb.map(srgb_decode);
     let p3 = [
@@ -1058,182 +455,168 @@ fn display_p3(srgb: [f64; 3]) -> u32 {
     0xff00_0000 | (r << 16) | (g << 8) | b
 }
 
-struct Lower<'a> {
+#[derive(Deserialize)]
+struct Shape {
+    ear: String,
+    shade: String,
+    head: String,
+    chin: String,
+    antlers: Option<String>,
+    y: f64,
+    scale: f64,
+}
+
+#[derive(Deserialize)]
+struct Geometry {
+    shapes: HashMap<String, Shape>,
+    glyphs: HashMap<String, Vec<[f64; 5]>>,
+}
+
+static FOLD: std::sync::LazyLock<Geometry> = std::sync::LazyLock::new(|| serde_json::from_str(include_str!("fold.json")).unwrap());
+
+fn transform(x: f64, y: f64, angle: f64, scale: f64) -> [f64; 6] {
+    let (sin, cos) = angle.to_radians().sin_cos();
+    [cos * scale, sin * scale, -sin * scale, cos * scale, x, y]
+}
+
+fn pivot(x: f64, y: f64, angle: f64, scale: f64) -> [f64; 6] {
+    mul(transform(x, y, angle, scale), transform(-x, -y, 0.0, 1.0))
+}
+
+fn group(transform: [f64; 6], motion: Option<FaceMotion>) -> FaceOp {
+    FaceOp::Push(FaceGroup { transform, clip: vec![], motions: motion.into_iter().collect() })
+}
+
+fn polygon(points: &str, color: u32, opacity: f64) -> FaceOp {
+    FaceOp::Path(FacePath { segs: absolute_path(&format!("M{points}Z")), fill: Some(color), stroke: None, opacity })
+}
+
+pub fn face_drawing(
+    animal: &str,
+    color: &str,
     state: FaceState,
-    delay: f64,
-    clips: HashMap<String, Vec<FaceClip>>,
-    ops: &'a mut Vec<FaceOp>,
-}
-
-impl Lower<'_> {
-    fn paint(&self, paint: &Paint, saturation: f64) -> Option<u32> {
-        let srgb = match paint {
-            Paint::None => return None,
-            Paint::Oklch(l, c, h) => oklch_srgb(*l, *c, *h),
-            Paint::Hex(hex) => hex_srgb(hex),
+    kind: Option<&str>,
+    phase: &str,
+    size: f64,
+    theme: FaceTheme,
+) -> FaceDrawing {
+    use MotionKind::*;
+    let mode = if state == FaceState::Working {
+        kind.filter(|k| matches!(*k, "reading" | "writing" | "command")).unwrap_or("thinking")
+    } else {
+        state.name()
+    };
+    let shape = FOLD.shapes.get(animal).unwrap_or(&FOLD.shapes["fox"]);
+    let (l, c) = tone_values(theme, "base");
+    let rgb = oklch_srgb(l, if color == "steel" { fixed(c * 0.18, 3) } else { c }, hue(color));
+    let base = display_p3(rgb);
+    let light = display_p3(rgb.map(|v| v * 0.32 + 0.68));
+    let delay = if phase.is_empty() { 0.0 } else { -f64::from(fnv1a(phase) % 7000) / 1000.0 };
+    let motion =
+        |kind, duration, origin_x, origin_y| FaceMotion { kind, duration, origin_x, origin_y, delay, iterations: 0, reverse: false };
+    let mut ops = vec![];
+    if mode == "attention" {
+        let width = 64.0 / size.max(1.0);
+        let inset = -0.64 - width / 2.0;
+        let stroke = FaceStroke {
+            color: display_p3(hex_srgb(if theme == FaceTheme::Dark { "#f5a623" } else { "#f0a020" })),
+            width,
+            round_cap: false,
+            round_join: false,
         };
-        Some(display_p3(if saturation < 1.0 { saturate(srgb, saturation) } else { srgb }))
+        ops.push(FaceOp::Rect(FaceRect {
+            x: inset,
+            y: inset,
+            width: 32.0 - 2.0 * inset,
+            height: 32.0 - 2.0 * inset,
+            radius: 11.32 + width / 2.0,
+            fill: None,
+            stroke: Some(stroke),
+            opacity: 1.0,
+        }));
     }
-
-    fn motions(&self, node: &FaceNode, index: usize) -> Vec<FaceMotion> {
-        let classes: Vec<&str> = node.str("class").map(|c| c.split(' ').collect()).unwrap_or_default();
-        let state = self.state;
-        let d = self.delay;
-        let origin = |bottom: bool| {
-            let (x0, y0, x1, y1) = bounds(node, IDENTITY).unwrap_or_default();
-            ((x0 + x1) / 2.0, if bottom { y1 } else { (y0 + y1) / 2.0 })
+    let shift = |y| transform(0.0, y, 0.0, 1.0);
+    let pose = match mode {
+        "thinking" => mul(pivot(16.0, 22.4, -7.0, 1.0), shift(-0.64)),
+        "reading" => mul(pivot(16.0, 22.4, 3.0, 1.0), shift(0.64)),
+        "writing" => mul(pivot(16.0, 22.4, 6.0, 1.0), shift(0.96)),
+        "attention" => mul(shift(-0.96), pivot(16.0, 22.4, 0.0, 0.95)),
+        "asleep" => mul(shift(1.6), pivot(16.0, 22.4, -6.0, 0.95)),
+        "starting" => shift(-0.64),
+        _ => IDENTITY,
+    };
+    ops.push(group(pose, (mode == "asleep").then(|| motion(Soft, 4.8, 16.0, 28.8))));
+    for left in [true, false] {
+        let mirror = if left { IDENTITY } else { [-1.0, 0.0, 0.0, 1.0, 32.0, 0.0] };
+        let angle = match mode {
+            "starting" => 6.0,
+            "attention" => 11.0,
+            "asleep" => -16.0,
+            "failed" => -22.0,
+            "thinking" if left => -13.0,
+            _ => 0.0,
         };
-        let motion = |kind, duration, delay, bottom| {
-            let (origin_x, origin_y) = origin(bottom);
-            FaceMotion { kind, duration, delay, iterations: 0, reverse: false, origin_x, origin_y }
+        let tip = match mode {
+            "starting" => Some(motion(Perk, 2.2, 8.0, 12.8)),
+            "idle" if left => Some(motion(Flick, 11.0, 8.0, 12.8)),
+            _ => None,
         };
-        let working = state == FaceState::Working;
-        let mut out = Vec::new();
-        for class in classes {
-            match (class, state) {
-                ("eyes", FaceState::Idle) => out.push(motion(MotionKind::Blink, 7.0, d, false)),
-                ("eyes", FaceState::Working) => out.push(motion(MotionKind::Scan, 2.6, d, false)),
-                ("eyes", FaceState::Starting) => out.push(motion(MotionKind::Wake, 1.8, 0.0, false)),
-                ("body", FaceState::Working) => out.push(motion(MotionKind::Bob, 1.3, d, true)),
-                ("body", FaceState::Asleep) => out.push(motion(MotionKind::Breathe, 4.5, d, true)),
-                ("body", FaceState::Failed) => out.push(FaceMotion { iterations: 1, ..motion(MotionKind::Shake, 0.45, 0.0, true) }),
-                ("led", FaceState::Working) => out.push(motion(MotionKind::Led, 0.9, 0.0, false)),
-                ("glint", FaceState::Working) => out.push(motion(MotionKind::Glint, 1.6, 0.0, false)),
-                ("seg", FaceState::Working) => out.push(motion(MotionKind::Seg, 1.2, index as f64 * 0.15, false)),
-                ("dot", FaceState::Working) => out.push(motion(MotionKind::Dot, 1.2, (index as f64 - 1.0) * 0.15, false)),
-                ("bubble", FaceState::Attention) => out.push(motion(MotionKind::Pop, 2.2, 0.0, false)),
-                ("ring", FaceState::Attention) => out.push(motion(MotionKind::Ring, 1.6, 0.0, false)),
-                ("z1", FaceState::Asleep) => out.push(motion(MotionKind::Zz, 3.6, 0.0, false)),
-                ("z2", FaceState::Asleep) => out.push(motion(MotionKind::Zz, 3.6, 1.8, false)),
-                ("spark", FaceState::Starting) => out.push(motion(MotionKind::Twinkle, 1.8, 0.0, false)),
-                ("back", FaceState::Asleep | FaceState::Closed | FaceState::Failed) => {}
-                ("back", _) => {
-                    out.push(FaceMotion { reverse: true, ..motion(MotionKind::Wave, if working { 3.1 } else { 7.0 }, d, false) })
-                }
-                ("front", FaceState::Asleep | FaceState::Closed | FaceState::Failed) => {}
-                ("front", _) => out.push(motion(MotionKind::Wave, if working { 2.2 } else { 5.0 }, d, false)),
-                ("crest", FaceState::Asleep | FaceState::Closed | FaceState::Failed) => {}
-                ("crest", _) => {
-                    out.push(motion(MotionKind::Wave, if working { 2.2 } else { 5.0 }, d, false));
-                    out.push(motion(MotionKind::Crest, 1.8, 0.0, false));
-                }
-                _ => {}
-            }
-        }
-        out
+        ops.push(group(mul(mirror, pivot(8.0, 12.8, angle, 1.0)), tip));
+        ops.push(polygon(&shape.ear, base, 1.0));
+        ops.push(polygon(&shape.shade, display_p3(hex_srgb("#101923")), 0.32));
+        ops.push(FaceOp::Pop);
     }
-
-    fn stroke(&self, node: &FaceNode, inherit: &Inherit, saturation: f64) -> Option<FaceStroke> {
-        let color = match node.attr("stroke") {
-            Some(Attr::Paint(p)) => self.paint(p, saturation),
-            _ => inherit.stroke,
-        }?;
-        Some(FaceStroke {
-            color,
-            width: if node.attr("stroke-width").is_some() { node.num("stroke-width") } else { inherit.stroke_width.unwrap_or(1.0) },
-            round_cap: node.str("stroke-linecap").map_or(inherit.round_cap, |v| v == "round"),
-            round_join: node.str("stroke-linejoin").map_or(inherit.round_join, |v| v == "round"),
-        })
+    if let Some(d) = &shape.antlers {
+        ops.push(FaceOp::Path(FacePath {
+            segs: absolute_path(d),
+            fill: None,
+            stroke: Some(FaceStroke { color: base, width: 2.0, round_cap: false, round_join: false }),
+            opacity: 1.0,
+        }));
     }
-
-    fn walk(&mut self, node: &FaceNode, index: usize, inherit: Inherit, saturation: f64) {
-        if matches!(node.tag, "clipPath" | "defs") {
-            return;
-        }
-        let classes = node.str("class").unwrap_or_default();
-        let saturation = if self.state == FaceState::Failed && classes.split(' ').any(|c| c == "body") { 0.3 } else { saturation };
-        let mut transform = node_transform(node);
-        if self.state == FaceState::Attention && classes == "eyes" {
-            let (_, y0, _, y1) = bounds(node, IDENTITY).unwrap_or_default();
-            let cy = (y0 + y1) / 2.0;
-            transform = mul(transform, [1.0, 0.0, 0.0, 1.35, 0.0, cy - 1.35 * cy]);
-        }
-        let clip = node
-            .str("clip-path")
-            .and_then(|url| url.strip_prefix("url(#")?.strip_suffix(')').map(str::to_owned))
-            .and_then(|id| self.clips.get(&id).cloned())
-            .unwrap_or_default();
-        let motions = self.motions(node, index);
-        let grouped = transform != IDENTITY || !clip.is_empty() || !motions.is_empty();
-        if grouped {
-            self.ops.push(FaceOp::Push(FaceGroup { transform, clip, motions }));
-        }
-        let fill = match node.attr("fill") {
-            Some(Attr::Paint(p)) => Some(self.paint(p, saturation)),
-            _ => inherit.fill,
+    ops.push(polygon(&shape.head, base, 1.0));
+    ops.push(polygon(&shape.chin, light, 1.0));
+    let track = match mode {
+        "reading" => Some(motion(Look, 2.7, 0.0, 0.0)),
+        "writing" => Some(motion(Write, 1.5, 0.0, 0.0)),
+        "attention" => Some(motion(Call, 2.0, 0.0, 0.0)),
+        "asleep" => Some(motion(Rest, 5.0, 0.0, 0.0)),
+        _ => None,
+    };
+    ops.push(group(transform(16.0, shape.y, 0.0, shape.scale), track));
+    let lids = match mode {
+        "idle" => Some(motion(Blink, 6.0, 0.0, 0.0)),
+        "starting" => Some(motion(Open, 2.2, 0.0, 1.0)),
+        _ => None,
+    };
+    for (i, &[x, y, length, width, angle]) in FOLD.glyphs[mode].iter().enumerate() {
+        let beat = match mode {
+            "thinking" => Some(FaceMotion { delay: delay + i as f64 * 0.18, ..motion(Pulse, 1.5, 0.0, 0.0) }),
+            "command" if i == 2 => Some(motion(Cursor, 1.0, 0.0, -2.0)),
+            "starting" if i == 2 => Some(motion(Rise, 2.2, 0.0, 0.0)),
+            _ => None,
         };
-        let opacity = if node.attr("opacity").is_some() { node.num("opacity") } else { 1.0 };
-        match node.tag {
-            "rect" => {
-                let stroke = self.stroke(node, &inherit, saturation);
-                self.ops.push(FaceOp::Rect(FaceRect {
-                    x: node.num("x"),
-                    y: node.num("y"),
-                    width: node.num("width"),
-                    height: node.num("height"),
-                    radius: node.num("rx"),
-                    fill: fill.unwrap_or(None),
-                    stroke,
-                    opacity,
-                }));
-            }
-            "path" => {
-                let stroke = self.stroke(node, &inherit, saturation);
-                let segs = match node.attr("d") {
-                    Some(Attr::Path(segs)) => segs.clone(),
-                    _ => Vec::new(),
-                };
-                self.ops.push(FaceOp::Path(FacePath { segs, fill: fill.unwrap_or(None), stroke, opacity }));
-            }
-            _ => {
-                let inherit = Inherit {
-                    fill,
-                    stroke: match node.attr("stroke") {
-                        Some(Attr::Paint(p)) => self.paint(p, saturation),
-                        _ => inherit.stroke,
-                    },
-                    stroke_width: if node.attr("stroke-width").is_some() { Some(node.num("stroke-width")) } else { inherit.stroke_width },
-                    round_cap: node.str("stroke-linecap").map_or(inherit.round_cap, |v| v == "round"),
-                    round_join: node.str("stroke-linejoin").map_or(inherit.round_join, |v| v == "round"),
-                };
-                for (i, child) in node.children.iter().enumerate() {
-                    self.walk(child, i, inherit, saturation);
-                }
-            }
+        if i < 2 && lids.is_some() {
+            ops.push(group(IDENTITY, lids));
         }
-        if grouped {
-            self.ops.push(FaceOp::Pop);
+        ops.push(group(transform(x, y, angle, 1.0), beat));
+        ops.push(FaceOp::Rect(FaceRect {
+            x: -width / 2.0,
+            y: -length / 2.0,
+            width,
+            height: length,
+            radius: 0.0,
+            fill: Some(light),
+            stroke: None,
+            opacity: 1.0,
+        }));
+        ops.push(FaceOp::Pop);
+        if i < 2 && lids.is_some() {
+            ops.push(FaceOp::Pop);
         }
     }
-}
-
-fn collect_clips(node: &FaceNode, out: &mut HashMap<String, Vec<FaceClip>>) {
-    if node.tag == "clipPath"
-        && let Some(id) = node.str("id")
-    {
-        let rects = node
-            .children
-            .iter()
-            .map(|r| FaceClip { x: r.num("x"), y: r.num("y"), width: r.num("width"), height: r.num("height"), radius: r.num("rx") })
-            .collect();
-        out.insert(id.to_owned(), rects);
-    }
-    for child in &node.children {
-        collect_clips(child, out);
-    }
-}
-
-pub fn face_drawing(o: &FaceOptions) -> FaceDrawing {
-    let tree = face_tree(o);
-    let mut clips = HashMap::new();
-    collect_clips(&tree, &mut clips);
-    let mut ops = Vec::new();
-    let closed = o.state == FaceState::Closed;
-    let mut lower = Lower { state: o.state, delay: phase_delay(o.phase), clips, ops: &mut ops };
-    for (i, child) in tree.children.iter().enumerate() {
-        lower.walk(child, i, Inherit { fill: None, ..Inherit::default() }, if closed { 0.0 } else { 1.0 });
-    }
-    FaceDrawing { opacity: if closed { 0.55 } else { 1.0 }, ops }
+    ops.extend([FaceOp::Pop, FaceOp::Pop]);
+    FaceDrawing { opacity: if mode == "closed" { 0.55 } else { 1.0 }, ops }
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -1265,14 +648,12 @@ fn sc(sx: f64, sy: f64) -> Option<Xf> {
 
 #[derive(Debug, Clone, Copy)]
 enum Ease {
-    Linear,
     Bezier(f64, f64, f64, f64),
-    StepsJumpNone(u32),
+    Steps(u32),
 }
 
 const EASE: Ease = Ease::Bezier(0.25, 0.1, 0.25, 1.0);
 const EASE_IN_OUT: Ease = Ease::Bezier(0.42, 0.0, 0.58, 1.0);
-const EASE_OUT: Ease = Ease::Bezier(0.0, 0.0, 0.58, 1.0);
 
 fn bezier(p1: f64, p2: f64, t: f64) -> f64 {
     3.0 * (1.0 - t).powi(2) * t * p1 + 3.0 * (1.0 - t) * t * t * p2 + t.powi(3)
@@ -1280,8 +661,7 @@ fn bezier(p1: f64, p2: f64, t: f64) -> f64 {
 
 fn ease(e: Ease, p: f64) -> f64 {
     match e {
-        Ease::Linear => p,
-        Ease::StepsJumpNone(n) => ((p * n as f64).floor() / (n as f64 - 1.0)).min(1.0),
+        Ease::Steps(n) => ((p * n as f64).floor() / n as f64).min(1.0),
         Ease::Bezier(x1, y1, x2, y2) => {
             let (mut lo, mut hi) = (0.0, 1.0);
             for _ in 0..40 {
@@ -1305,52 +685,37 @@ struct Keyframes {
 }
 
 fn keyframes(kind: MotionKind) -> Keyframes {
+    use MotionKind::*;
+    let rotate = |rot| Some(Xf { rot, ..NO_XF });
+    let move_by = |tx, ty| Some(Xf { tx, ty, ..NO_XF });
     let (ease, keys): (Ease, Vec<Key>) = match kind {
-        MotionKind::Blink => (EASE, vec![(&[0.0, 0.95, 1.0], sy(1.0), None), (&[0.965], sy(0.1), None)]),
-        MotionKind::Bob => (EASE_IN_OUT, vec![(&[0.0, 1.0], ty(0.0), None), (&[0.5], ty(-0.9), None)]),
-        MotionKind::Scan => (
-            EASE_IN_OUT,
-            vec![(&[0.0, 0.12], tx(0.0), None), (&[0.3, 0.45], tx(-1.6), None), (&[0.65, 0.8], tx(1.6), None), (&[1.0], tx(0.0), None)],
+        Blink => (EASE, vec![(&[0.0, 0.92, 0.98, 1.0], sy(1.0), None), (&[0.95], sy(0.15), None)]),
+        Flick => (EASE, vec![(&[0.0, 0.62, 0.69, 1.0], rotate(0.0), None), (&[0.64], rotate(-14.0), None), (&[0.66], rotate(5.0), None)]),
+        Pulse | Cursor => (
+            Ease::Steps(if kind == Pulse { 9 } else { 6 }),
+            vec![(&[0.0, 1.0], sc(1.0, 1.0), Some(1.0)), (&[0.5], sc(0.72, 0.72), Some(0.35))],
         ),
-        MotionKind::Led => (Ease::StepsJumpNone(2), vec![(&[0.0], None, Some(1.0)), (&[1.0], None, Some(0.3))]),
-        MotionKind::Glint => (EASE_IN_OUT, vec![(&[0.0], tx(-14.0), None), (&[0.6, 1.0], tx(14.0), None)]),
-        MotionKind::Seg => (EASE_IN_OUT, vec![(&[0.0, 1.0], None, Some(0.35)), (&[0.4], None, Some(1.0))]),
-        MotionKind::Dot => (EASE_IN_OUT, vec![(&[0.0, 0.6, 1.0], ty(0.0), Some(0.55)), (&[0.3], ty(-1.2), Some(1.0))]),
-        MotionKind::Breathe => (EASE_IN_OUT, vec![(&[0.0, 1.0], sc(1.0, 1.0), None), (&[0.5], sc(1.015, 0.965), None)]),
-        MotionKind::Zz => (
-            EASE_IN_OUT,
+        Look => (Ease::Steps(16), vec![(&[0.0, 1.0], tx(-1.6), None), (&[0.5], tx(1.6), None)]),
+        Write => (
+            Ease::Steps(6),
             vec![
-                (&[0.0], Some(Xf { ty: 2.0, sx: 0.6, sy: 0.6, ..NO_XF }), Some(0.0)),
-                (&[0.25], None, Some(1.0)),
-                (&[1.0], Some(Xf { tx: 3.0, ty: -5.0, sx: 1.1, sy: 1.1, rot: 0.0 }), Some(0.0)),
+                (&[0.0, 1.0], move_by(-0.96, 0.4), None),
+                (&[0.25], move_by(-0.32, -0.4), None),
+                (&[0.5], move_by(0.32, 0.4), None),
+                (&[0.75], move_by(0.96, -0.4), None),
             ],
         ),
-        MotionKind::Wake => (EASE_OUT, vec![(&[0.0, 0.4], sy(0.1), None), (&[0.55, 1.0], sy(1.0), None)]),
-        MotionKind::Twinkle => {
-            (EASE_IN_OUT, vec![(&[0.0, 1.0], sc(0.4, 0.4), Some(0.0)), (&[0.5], Some(Xf { rot: 90.0, ..NO_XF }), Some(1.0))])
+        Call => (Ease::Steps(4), vec![(&[0.0, 0.24, 1.0], ty(0.0), None), (&[0.12], ty(-0.96), None)]),
+        Rest => (Ease::Steps(30), vec![(&[0.0, 1.0], ty(0.0), Some(1.0)), (&[0.5], ty(0.64), Some(0.55))]),
+        Soft => (
+            Ease::Steps(29),
+            vec![(&[0.0, 1.0], sc(1.0, 1.0), None), (&[0.5], Some(Xf { ty: -0.448, sx: 1.008, sy: 1.018, ..NO_XF }), None)],
+        ),
+        Open => (EASE_IN_OUT, vec![(&[0.0, 0.17, 1.0], sy(0.43), None), (&[0.38], sy(1.18), None), (&[0.5, 0.84], sy(1.0), None)]),
+        Rise => (EASE_IN_OUT, vec![(&[0.0, 0.18, 1.0], ty(0.64), None), (&[0.4], ty(-0.96), None), (&[0.56, 0.75], ty(-0.64), None)]),
+        Perk => {
+            (EASE_IN_OUT, vec![(&[0.0, 0.15, 1.0], rotate(-7.0), None), (&[0.39], rotate(5.0), None), (&[0.54, 0.76], rotate(0.0), None)])
         }
-        MotionKind::Pop => (
-            Ease::Bezier(0.3, 1.6, 0.5, 1.0),
-            vec![
-                (&[0.0], sc(0.85, 0.85), None),
-                (&[0.08], sc(1.12, 1.12), None),
-                (&[0.16, 0.55, 0.66, 1.0], Some(NO_XF), None),
-                (&[0.6], ty(-1.4), None),
-            ],
-        ),
-        MotionKind::Ring => (EASE_IN_OUT, vec![(&[0.0, 1.0], None, Some(0.25)), (&[0.5], None, Some(1.0))]),
-        MotionKind::Shake => (
-            EASE_IN_OUT,
-            vec![
-                (&[0.0, 1.0], tx(0.0), None),
-                (&[0.2], tx(-1.2), None),
-                (&[0.4], tx(1.2), None),
-                (&[0.6], tx(-0.8), None),
-                (&[0.8], tx(0.8), None),
-            ],
-        ),
-        MotionKind::Wave => (Ease::Linear, vec![(&[0.0], tx(0.0), None), (&[1.0], tx(-8.0), None)]),
-        MotionKind::Crest => (EASE_IN_OUT, vec![(&[0.0, 1.0], None, Some(0.55)), (&[0.5], None, Some(1.0))]),
     };
     Keyframes { ease, keys }
 }
@@ -1406,11 +771,6 @@ pub fn motion_samples(kind: MotionKind) -> Vec<[f64; 6]> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn opts(face: &ResolvedFace, state: FaceState) -> FaceOptions<'_> {
-        FaceOptions { face, project: "blue", state, size: 40.0, id: "f", context: Some(0.6), phase: Some("a"), theme: FaceTheme::Dark }
-    }
-
     #[test]
     fn a_project_tile_is_two_hex_colours_of_its_swatch() {
         let (wash, glyph) = project_tile("/work/app", FaceTheme::Dark);
@@ -1429,46 +789,37 @@ mod tests {
     }
 
     #[test]
-    fn closed_greys_every_colour_and_fades_the_whole_face() {
-        let face = resolve_agent_face(None);
-        let drawing = face_drawing(&opts(&face, FaceState::Closed));
-        assert_eq!(drawing.opacity, 0.55);
-        for op in &drawing.ops {
-            if let FaceOp::Rect(FaceRect { fill: Some(c), .. }) = op {
-                let [r, g, b] = [(c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff];
-                assert!(r.abs_diff(g) <= 2 && g.abs_diff(b) <= 2, "{c:08x}");
+    fn all_animals_draw_the_generated_glyphs_in_balanced_groups() {
+        for animal in FACE_ANIMALS {
+            let shape = &FOLD.shapes[animal];
+            for (mode, glyph) in &FOLD.glyphs {
+                let state = serde_json::from_value(Value::String(mode.clone())).unwrap_or(FaceState::Working);
+                let drawing = face_drawing(animal, "mint", state, Some(mode), "a", 28.0, FaceTheme::Dark);
+                let mut stack = Vec::new();
+                let mut paths = Vec::new();
+                let mut strokes = Vec::new();
+                for op in drawing.ops {
+                    match op {
+                        FaceOp::Push(g) => stack.push(g.transform),
+                        FaceOp::Pop => {
+                            stack.pop().unwrap();
+                        }
+                        FaceOp::Path(path) => paths.push(path),
+                        FaceOp::Rect(r) if r.fill.is_some() => {
+                            let t = stack.last().unwrap();
+                            assert_eq!(r.fill, paths.last().unwrap().fill);
+                            strokes.push([t[4], t[5], r.height, r.width, t[1].atan2(t[0]).to_degrees().round()]);
+                        }
+                        FaceOp::Rect(_) => assert_eq!(mode, "attention"),
+                    }
+                }
+                assert!(stack.is_empty());
+                assert_eq!(paths.len(), 6 + usize::from(shape.antlers.is_some()));
+                assert_eq!(paths[0].segs, paths[2].segs);
+                assert_ne!(paths[0].fill, paths.last().unwrap().fill);
+                assert_eq!(&strokes, glyph);
+                assert_eq!(drawing.opacity, if mode == "closed" { 0.55 } else { 1.0 });
             }
         }
-        assert!(drawing.ops.iter().all(|op| !matches!(op, FaceOp::Push(g) if !g.motions.is_empty())));
-    }
-
-    #[test]
-    fn working_animates_the_body_from_its_feet_and_the_waves_faster() {
-        let face = resolve_agent_face(Some(&json!({"v":1,"antenna":{"kind":"ball"},"eyes":{"kind":"segments"}})));
-        let drawing = face_drawing(&opts(&face, FaceState::Working));
-        let motions: Vec<FaceMotion> =
-            drawing.ops.iter().filter_map(|op| if let FaceOp::Push(g) = op { Some(g.motions.clone()) } else { None }).flatten().collect();
-        let bob = motions.iter().find(|m| m.kind == MotionKind::Bob).expect("bob");
-        assert_eq!((bob.origin_x, bob.origin_y), (16.0, 34.5));
-        assert_eq!(
-            motions.iter().filter(|m| m.kind == MotionKind::Seg).map(|m| m.delay).collect::<Vec<_>>(),
-            [0.0, 0.15, 0.3, 0.44999999999999996]
-        );
-        assert!(motions.iter().any(|m| m.kind == MotionKind::Wave && m.duration == 2.2));
-        assert!(motions.iter().any(|m| m.kind == MotionKind::Wave && m.reverse && m.duration == 3.1));
-        assert_eq!(motions.iter().filter(|m| m.kind == MotionKind::Dot).map(|m| m.delay).collect::<Vec<_>>(), [0.0, 0.15, 0.3]);
-    }
-
-    #[test]
-    fn motion_tables_hit_their_keyframes() {
-        let blink = motion_samples(MotionKind::Blink);
-        assert_eq!(blink.len(), BLINK_SAMPLES + 1);
-        assert!((blink[965][3] - 0.1).abs() < 1e-6 && blink[0][3] == 1.0);
-        let led = motion_samples(MotionKind::Led);
-        assert!(led[10][5] == 1.0 && (led[200][5] - 0.3).abs() < 1e-9);
-        let zz = motion_samples(MotionKind::Zz);
-        assert_eq!((zz[60][5], zz[0][1], zz[240][0]), (1.0, 2.0, 3.0));
-        let pop = motion_samples(MotionKind::Pop);
-        assert!(pop.iter().any(|s| s[2] > 1.12), "the pop overshoots");
     }
 }

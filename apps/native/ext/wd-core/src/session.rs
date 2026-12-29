@@ -81,6 +81,7 @@ enum Cmd {
     Image(ImageAsk),
     Attach(u64, Box<dyn Sink>),
     Detach(u64),
+    Identity,
     // A list poll changed the cast: the lane's agents when they moved, and always a repaint of the faces.
     Faces(Option<Vec<wdffi::CastAgent>>),
     Close,
@@ -474,6 +475,10 @@ fn act(handle: u32, f: impl FnOnce(&Core) -> Vec<Effect> + Send + 'static) {
     command(handle, Cmd::Act(Box::new(f)));
 }
 
+pub(crate) fn refresh_identity(handle: u32) {
+    command(handle, Cmd::Identity);
+}
+
 pub(crate) fn recast(handle: u32, lane: Option<Vec<wdffi::CastAgent>>) {
     command(handle, Cmd::Faces(lane));
 }
@@ -720,6 +725,7 @@ impl Worker {
                 self.push();
             }
             Cmd::Detach(id) => self.sinks.retain(|binding| binding.id != id),
+            Cmd::Identity => self.deliver(self.core.set_speaker_identity(crate::cast::identity(self.handle))),
             Cmd::Faces(lane) => {
                 if let Some(agents) = lane {
                     let effects = self.core.set_speaker_lane(Some(agents));
@@ -823,7 +829,7 @@ impl Worker {
 
     fn changed(&mut self, changed: Changed) {
         // The own face goes first: a push with the same lines would not redraw the heading that shows it.
-        let own_face = changed.chrome && crate::cast::set_own(self.handle, self.core.self_face());
+        let own_face = changed.chrome && crate::cast::set_own(self.handle, self.core.self_face().map(|face| crate::cast::live_face(self.handle, face)));
         if changed.transcript {
             self.push();
         } else if changed.prompt {
@@ -853,7 +859,7 @@ impl Worker {
                 text: live.text,
                 since: live.since,
                 hue: live.hue.into(),
-                face: live.face.map(Into::into),
+                face: live.face.map(|face| crate::cast::live_face(self.handle, face).into()),
                 name: chrome.agent_name.clone(),
             });
             view.status = chrome.status_label;
@@ -1091,12 +1097,14 @@ impl Session {
         registry().lock().unwrap_or_else(|p| p.into_inner()).insert(handle, tx);
         crate::pictures::start();
         let lane = crate::cast::register(handle, &host_id, crate::cast::peers_of(&host_id, &worker.session_id));
+        crate::cast::set_identity(handle, crate::cast::identity_of(&host_id, &worker.session_id));
         let now_ms = nsh_core::time::unix_ms() as f64;
         runtime().spawn(async move {
             let core = Arc::clone(&worker.core);
             let mut effects = core.set_wall_clock(now_ms);
             effects.extend(core.set_navigation(true, true));
             effects.extend(core.set_hide_thinking(false));
+            effects.extend(core.set_speaker_identity(crate::cast::identity(handle)));
             effects.extend(core.set_speaker_lane(Some(lane)));
             effects.extend(core.take_effects());
             worker.deliver(effects);

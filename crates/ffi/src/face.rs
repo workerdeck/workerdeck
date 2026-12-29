@@ -1,4 +1,4 @@
-use wd_native::vm::face::{self as vm, FaceOptions, FaceTheme, MOTION_KINDS, MotionKind, ResolvedFace};
+use wd_native::vm::face::{self as vm, FaceTheme, MOTION_KINDS, MotionKind};
 use wd_native::vm::session_list::SessionRow;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -41,88 +41,75 @@ impl From<FaceState> for vm::FaceState {
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct FaceSlot {
-    pub kind: String,
-    pub color: Option<String>,
-}
-
-// An agent's face as a row carries it: the resolved recipe and everything the pose needs. Opaque to the app, which
-// hands it back to `face_drawing` with the size and theme it draws at.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct FaceSpec {
-    pub backdrop: Option<String>,
-    pub tile: FaceSlot,
-    pub antenna: FaceSlot,
-    pub visor: FaceSlot,
-    pub eyes: FaceSlot,
-    pub mouth: FaceSlot,
-    pub project: String,
+    pub animal: String,
+    pub color: String,
+    pub kind: Option<String>,
     pub phase: String,
     pub state: FaceState,
-    pub context: Option<f64>,
 }
 
 pub fn face_spec(row: &SessionRow) -> Option<FaceSpec> {
-    session_face(&row.info, vm::face_state_of(row, None).into())
+    session_face(&row.info, vm::face_state_of(row, None).into(), row.info.activity.as_ref().and_then(|a| a.kind.as_ref()))
 }
 
-pub(crate) fn session_face(info: &wd_native::rest::SessionInfo, state: FaceState) -> Option<FaceSpec> {
+pub(crate) fn session_face(
+    info: &wd_native::rest::SessionInfo,
+    state: FaceState,
+    activity: Option<&wd_native::rest::ActivityKind>,
+) -> Option<FaceSpec> {
+    use wd_native::rest::ActivityKind;
     let agent = info.agent.as_ref()?;
-    let face = vm::resolve_agent_face(agent.face.as_ref());
-    let slot = |layer: vm::FaceLayer| FaceSlot { kind: layer.kind, color: layer.color };
+    let face = vm::resolve_agent_face(agent.face.as_ref(), &agent.id);
+    let kind = activity.map(|k| {
+        match k {
+            ActivityKind::Reading => "reading",
+            ActivityKind::Writing => "writing",
+            ActivityKind::Command => "command",
+            ActivityKind::Thinking => "thinking",
+            ActivityKind::Working => "working",
+        }
+        .to_owned()
+    });
     Some(FaceSpec {
-        backdrop: face.backdrop,
-        tile: FaceSlot { kind: face.tile.shape, color: face.tile.color },
-        antenna: slot(face.antenna),
-        visor: slot(face.visor),
-        eyes: slot(face.eyes),
-        mouth: slot(face.mouth),
-        project: vm::face_project_of(info).to_owned(),
+        animal: face.animal,
+        color: face.color.unwrap_or_else(|| vm::face_project_of(info).into()),
+        kind,
         phase: agent.id.clone(),
         state,
-        context: info.context_usage.as_ref().map(|c| c.percentage / 100.0),
     })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum FaceMotionKind {
     Blink,
-    Bob,
-    Scan,
-    Led,
-    Glint,
-    Seg,
-    Dot,
-    Breathe,
-    Zz,
-    Wake,
-    Twinkle,
-    Pop,
-    Ring,
-    Shake,
-    Wave,
-    Crest,
+    Flick,
+    Pulse,
+    Cursor,
+    Look,
+    Write,
+    Call,
+    Rest,
+    Soft,
+    Open,
+    Rise,
+    Perk,
 }
-
 impl From<MotionKind> for FaceMotionKind {
     fn from(kind: MotionKind) -> Self {
         match kind {
-            MotionKind::Blink => FaceMotionKind::Blink,
-            MotionKind::Bob => FaceMotionKind::Bob,
-            MotionKind::Scan => FaceMotionKind::Scan,
-            MotionKind::Led => FaceMotionKind::Led,
-            MotionKind::Glint => FaceMotionKind::Glint,
-            MotionKind::Seg => FaceMotionKind::Seg,
-            MotionKind::Dot => FaceMotionKind::Dot,
-            MotionKind::Breathe => FaceMotionKind::Breathe,
-            MotionKind::Zz => FaceMotionKind::Zz,
-            MotionKind::Wake => FaceMotionKind::Wake,
-            MotionKind::Twinkle => FaceMotionKind::Twinkle,
-            MotionKind::Pop => FaceMotionKind::Pop,
-            MotionKind::Ring => FaceMotionKind::Ring,
-            MotionKind::Shake => FaceMotionKind::Shake,
-            MotionKind::Wave => FaceMotionKind::Wave,
-            MotionKind::Crest => FaceMotionKind::Crest,
+            MotionKind::Blink => Self::Blink,
+            MotionKind::Flick => Self::Flick,
+            MotionKind::Pulse => Self::Pulse,
+            MotionKind::Cursor => Self::Cursor,
+            MotionKind::Look => Self::Look,
+            MotionKind::Write => Self::Write,
+            MotionKind::Call => Self::Call,
+            MotionKind::Rest => Self::Rest,
+            MotionKind::Soft => Self::Soft,
+            MotionKind::Open => Self::Open,
+            MotionKind::Rise => Self::Rise,
+            MotionKind::Perk => Self::Perk,
         }
     }
 }
@@ -270,28 +257,17 @@ fn op(op: vm::FaceOp) -> FaceOp {
     }
 }
 
-// `show_context` fills the backdrop to the session's context use; the agent card shows it, smaller faces do not.
 #[uniffi::export]
-pub fn face_drawing(spec: FaceSpec, size: f64, dark: bool, show_context: bool) -> FaceDrawing {
-    let slot = |s: FaceSlot| vm::FaceLayer { kind: s.kind, color: s.color };
-    let face = ResolvedFace {
-        backdrop: spec.backdrop,
-        tile: vm::FaceTile { shape: spec.tile.kind, color: spec.tile.color },
-        antenna: slot(spec.antenna),
-        visor: slot(spec.visor),
-        eyes: slot(spec.eyes),
-        mouth: slot(spec.mouth),
-    };
-    let drawing = vm::face_drawing(&FaceOptions {
-        face: &face,
-        project: &spec.project,
-        state: spec.state.into(),
+pub fn face_drawing(spec: FaceSpec, size: f64, dark: bool) -> FaceDrawing {
+    let drawing = vm::face_drawing(
+        &spec.animal,
+        &spec.color,
+        spec.state.into(),
+        spec.kind.as_deref(),
+        &spec.phase,
         size,
-        id: "f",
-        context: spec.context.filter(|_| show_context),
-        phase: Some(&spec.phase),
-        theme: if dark { FaceTheme::Dark } else { FaceTheme::Light },
-    });
+        if dark { FaceTheme::Dark } else { FaceTheme::Light },
+    );
     FaceDrawing { opacity: drawing.opacity, ops: drawing.ops.into_iter().map(op).collect() }
 }
 

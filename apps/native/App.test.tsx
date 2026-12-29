@@ -36,6 +36,68 @@ test('no gateway: the empty state adds one, and its agents show', async () => {
   expect(app.shows('No gateways')).toBe(false)
 })
 
+test('context fills span whole rows for named and plain sessions from twenty percent', async () => {
+  const usage = (percentage: number) => ({ totalTokens: percentage, maxTokens: 100, percentage })
+  const sessions = [
+    { ...lead, contextUsage: usage(20) },
+    { ...lead, id: 's2', agent: undefined, title: 'Plain', contextUsage: usage(30) },
+    { ...lead, id: 's3', agent: undefined, title: 'Full', engineAsleep: true, contextUsage: usage(105) },
+    { ...lead, id: 'member', agent: { id: 'M', name: 'Member', lead: 'L' }, contextUsage: usage(49.99) },
+    { ...lead, id: 's4', agent: undefined, title: 'Low', contextUsage: usage(19.99) },
+  ]
+  const app = await open('./App.tsx', {
+    network: {
+      'GET http://localhost:9999/v1/sessions': { body: { sessions } },
+      'GET http://localhost:9999/v1/meta': { body: {} },
+    },
+  })
+  await withGateway(app)
+  await app.waitFor('Low')
+  expect(app.count('id:context-neutral')).toBe(1)
+  expect(app.count('id:context-amber')).toBe(1)
+  expect(app.count('id:context-coral')).toBe(1)
+  const row = app.layout('label:Full, 100% context, Asleep')!
+  const full = app.layout('id:context-coral')!
+  expect([full.x, full.y, full.width, full.height]).toEqual([row.x, row.y, row.width, row.height])
+  const leadFill = app.layout('id:context-neutral')!
+  expect(leadFill.x).toBe(row.x)
+  expect(Math.abs(leadFill.width - row.width / 5) < 1).toBe(true)
+  await app.press('label:Show the whole team')
+  await app.waitFor('Member')
+  expect(app.count('id:context-amber')).toBe(2)
+  const memberRow = app.layout('label:Member, 49% context, Idle')!
+  const fills = [app.layout('id:context-amber >> nth=0')!, app.layout('id:context-amber >> nth=1')!]
+  const member = fills.find((fill) => fill.y === memberRow.y)!
+  expect([member.x, member.height]).toEqual([memberRow.x, memberRow.height])
+  expect(Math.abs(member.width - row.width * 0.49) < 1).toBe(true)
+})
+
+test('a sleeping plain row redraws its amber fill as context grows', async () => {
+  let percentage = 31
+  const app = await open('./App.tsx', {
+    network: {
+      'GET http://localhost:9999/v1/sessions': () => ({
+        body: {
+          sessions: [
+            lead,
+            { ...lead, id: 'labelled', agent: undefined, title: 'Notes', engineAsleep: true, statusLabel: { text: 'Drafting', setAt: 1000 } },
+            { ...lead, id: 'nap', agent: undefined, title: 'Draft', engineAsleep: true, contextUsage: { percentage, totalTokens: percentage, maxTokens: 100 } },
+          ],
+        },
+      }),
+      'GET http://localhost:9999/v1/meta': { body: {} },
+    },
+  })
+  await withGateway(app)
+  await app.waitFor('text:Asleep')
+  expect(app.shows('label:Notes, Asleep · Drafting')).toBe(true)
+  const width = () => app.layout('id:context-amber')!.width
+  const before = width()
+  percentage = 49
+  await app.waitUntil(() => width() > before, { timeout: 8000 })
+  expect(Math.abs(width() - (before * 49) / 31) < 2).toBe(true)
+})
+
 test('a card opens its session: the composer, and the connection while the socket is down', async () => {
   const app = await open('./App.tsx', {
     network: {
@@ -735,6 +797,7 @@ test('a project dropped at the end lands there with the Archived section open: t
   await app.press('role:button[Save]')
   await app.waitFor('Shop-Lead')
   await app.press('id:archived-section')
+  await app.press('text:Z0')
   await app.waitFor('Old-0')
   const order = () => ['App', 'Shop'].sort((a, b) => app.layout(`id:grip-${a}`)!.y - app.layout(`id:grip-${b}`)!.y)
   const [upper, lower] = order()
@@ -1230,6 +1293,7 @@ test('a project heading archives its project, the Archived section folds it away
   expect(app.shows('Old-Hand')).toBe(false)
   expect(app.shows('WD-Lead')).toBe(true)
   await app.press('id:archived-section')
+  await app.press('text:Old')
   await app.waitFor('Old-Hand')
   await app.rightClick('text:Old')
   await app.press('Unarchive project')

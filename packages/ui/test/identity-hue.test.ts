@@ -16,15 +16,11 @@ describe('personHue', () => {
 })
 
 describe('agentHue', () => {
-  it('follows the head colour, the project when the face names none', () => {
-    expect(agentHue(info({ v: 1, tile: { color: 'teal' } }))).toBe(FACE_HUES.teal)
-    const plain = info({ v: 1 })
+  it('uses the agent colour including steel, with a project fallback', () => {
+    for (const color of ['teal', 'steel'] as const) {
+      expect(agentHue(info({ v: 2, animal: 'bat', color }))).toBe(FACE_HUES[color])
+    }
+    const plain = info({ v: 2, animal: 'fox' })
     expect(agentHue(plain)).toBe(FACE_HUES[faceProjectOf(plain)])
-  })
-
-  it('reads the backdrop under a steel head', () => {
-    expect(agentHue(info({ v: 1, tile: { color: 'steel' }, backdrop: { color: 'violet/base' } }))).toBe(FACE_HUES.violet)
-    const steel = info({ v: 1, tile: { color: 'steel' } })
-    expect(agentHue(steel)).toBe(FACE_HUES[faceProjectOf(steel)])
   })
 })

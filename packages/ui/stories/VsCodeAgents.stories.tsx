@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { ChevronDown, ChevronRight, Ellipsis, ListFilter, Plus, Search, Blocks, Files, GitBranch, TextSearch } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { DEFAULT_VIEW_CONFIG, rollFace } from '@workerdeck/protocol'
+import { DEFAULT_VIEW_CONFIG, resolveAgentFace } from '@workerdeck/protocol'
 import type { FaceSwatch, SessionRow, ViewConfig } from '@workerdeck/protocol'
 import { SessionBrowser } from '../src/components/agent/SessionBrowser.tsx'
 import { MenuItem, MenuSeparator } from '../src/components/ui/Menu.tsx'
@@ -33,7 +33,13 @@ type Seed = {
 }
 
 function seedRow({ id, name, title, swatch, lead, leads, order, project, extra, unseen }: Seed): SessionRow {
-  const agent = { id, name, face: rollFace(id, swatch), ...(leads ? { leads } : {}), ...(lead ? { lead, team: lead, order } : {}) }
+  const agent = {
+    id,
+    name,
+    face: resolveAgentFace({ color: swatch }, id),
+    ...(leads ? { leads } : {}),
+    ...(lead ? { lead, team: lead, order } : {}),
+  }
   const root = `/work/${project.toLowerCase()}`
   return makeRow({ id, title, status: 'idle', agent, cwd: root, project: { name: project, root }, ...extra } as never, unseen)
 }
@@ -392,13 +398,7 @@ function ArchivedPane({
       {open ? (
         <div className="max-h-[220px] min-h-[60px] shrink-0 overflow-y-auto py-1 text-body-sm">
           {rows.length ? (
-            <Browser
-              rows={rows}
-              config={config}
-              onConfigChange={setConfig}
-              rowMenu={menu}
-              onArchiveGroup={(ref) => toggle(ref.root)}
-            />
+            <Browser rows={rows} config={config} onConfigChange={setConfig} rowMenu={menu} onArchiveGroup={(ref) => toggle(ref.root)} />
           ) : (
             <div className="px-5 py-3 text-label text-fg-4">Archive a project from its heading to put it aside.</div>
           )}

@@ -16,8 +16,7 @@ import { Faces, type Face as FaceRecipe, type FaceMove, type FacePicture, type F
 
 export type { FaceRecipe }
 
-// The overlays (bubble, ring, chip) reach past the 32-unit box; the canvas keeps this margin around it, as iOS does.
-const MARGIN = 4
+const MARGIN = 6
 
 let tracks: Map<string, MotionTrack> | null = null
 
@@ -128,10 +127,8 @@ function draw(cx: CanvasRenderingContext2D, picture: FacePicture, poses: Map<num
 
 // An agent's face: the core's drawing on a Canvas, its motions running as native keyframe animations (no JS per
 // frame). `quiet` mutes a face with nothing for the reader, so the ones that want attention stand out.
-export function Face(props: { face: FaceRecipe; size: number; context?: boolean; quiet?: boolean; class?: string }) {
-  const picture = computed(() => Faces.drawing(props.face, props.size, colorScheme() === 'dark', props.context ?? false))
-  // The motion clock survives redraws (a poll, the context fill, the appearance): only a new set of motions (a state
-  // change) restarts it, as the Swift renderer keeps its start time.
+export function Face(props: { face: FaceRecipe; size: number; quiet?: boolean; class?: string }) {
+  const picture = computed(() => Faces.drawing(props.face, props.size, colorScheme() === 'dark'))
   const motionKey = computed(() =>
     reduceMotion()
       ? ''

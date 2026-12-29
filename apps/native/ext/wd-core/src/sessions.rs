@@ -159,6 +159,7 @@ pub struct SessionCard {
     pub pinned: bool,
     /// Context used, 0 to 100.
     pub context_percent: Option<f64>,
+    pub context_fill: Option<String>,
     pub cost: Option<String>,
     /// Unix ms.
     pub last_activity_at: f64,
@@ -294,7 +295,17 @@ fn mark_name(mark: Mark) -> &'static str {
 
 fn card(row: ListRow) -> SessionCard {
     let agent = row.agent.is_some();
-    let detail = if agent { row.live_detail } else { row.status_text.clone().or(row.status.clone()).unwrap_or_else(|| row.state_label.clone()) };
+    let sleeping = !agent && row.asleep && row.state == RowState::Idle;
+    let state_label = if sleeping { "Asleep".into() } else { row.state_label };
+    let detail = if agent {
+        row.live_detail
+    } else {
+        match row.status_text.or(row.status) {
+            Some(label) if sleeping => format!("{state_label} · {label}"),
+            Some(label) => label,
+            None => state_label.clone(),
+        }
+    };
     SessionCard {
         key: row.key,
         host_id: row.host_id,
@@ -311,7 +322,7 @@ fn card(row: ListRow) -> SessionCard {
         lead_gateway: row.lead_gateway,
         actionable: row.actionable,
         state: state_name(row.state).into(),
-        state_label: row.state_label,
+        state_label,
         engine: row.engine,
         mark: row.mark.map(|m| mark_name(m).into()),
         mark_tinted: row.mark_tinted,
@@ -337,6 +348,7 @@ fn card(row: ListRow) -> SessionCard {
         tray_overflow: row.tray_overflow,
         pinned: row.pinned,
         context_percent: row.context_percent,
+        context_fill: row.context_fill,
         cost: row.cost_text,
         last_activity_at: row.last_activity_at,
         agent_id: row.agent_id,

@@ -18,12 +18,7 @@ import {
   type AgentRef,
   type Exposure,
 } from '@workerdeck/protocol'
-import {
-  runTeamMove,
-  teamMoveMessage,
-  type TeamMoveOutcome,
-  type WorkerDeckClient,
-} from '@workerdeck/client'
+import { runTeamMove, teamMoveMessage, type TeamMoveOutcome, type WorkerDeckClient } from '@workerdeck/client'
 import {
   Button,
   Dialog,
@@ -46,7 +41,8 @@ import {
   cn,
   toast,
   AvatarDialog,
-  faceProjectOf,
+  avatarAgentFor,
+  type AvatarTarget,
   conversationRecovery,
   startNewConversation,
   uncertainPromptOf,
@@ -101,7 +97,11 @@ export function SessionsSidebar() {
   const [renaming, setRenaming] = useState<SessionRow>()
   const [labeling, setLabeling] = useState<SessionRow>()
   const [goalFor, setGoalFor] = useState<SessionRow>()
-  const [avatarFor, setAvatarFor] = useState<SessionRow>()
+  const [avatarFor, setAvatarFor] = useState<AvatarTarget>()
+  const avatarAgent = avatarAgentFor(allRows, avatarFor)
+  if (avatarFor && !avatarAgent) {
+    setAvatarFor(undefined)
+  }
   const [deleting, setDeleting] = useState<DeleteAgentTarget>()
   const [exposing, setExposing] = useState<{ row: SessionRow; agent: AgentRef }>()
   const [conversationsOf, setConversationsOf] = useState<ConversationsTarget>()
@@ -318,7 +318,7 @@ export function SessionsSidebar() {
         break
       }
       case 'avatar': {
-        setAvatarFor(row)
+        setAvatarFor({ hostId: row.hostId, sessionId: row.info.id })
         break
       }
       case 'expose': {
@@ -557,7 +557,11 @@ export function SessionsSidebar() {
             )}
             emptyState={
               showArchived ? (
-                <Empty icon={<Archive />} title="No archived projects" description={<>Archive a project from its heading to put it aside here.</>} />
+                <Empty
+                  icon={<Archive />}
+                  title="No archived projects"
+                  description={<>Archive a project from its heading to put it aside here.</>}
+                />
               ) : (
                 <Empty icon={<Layers />} title="No projects yet" description={<>Start a project from the button above.</>} />
               )
@@ -594,7 +598,7 @@ export function SessionsSidebar() {
 
       <AvatarDialog
         client={avatarFor ? clientFor(avatarFor.hostId) : undefined}
-        agent={avatarFor?.info.agent && { ...avatarFor.info.agent, project: faceProjectOf(avatarFor.info) }}
+        agent={avatarAgent}
         onClose={() => setAvatarFor(undefined)}
         onChanged={() => void refresh()}
       />

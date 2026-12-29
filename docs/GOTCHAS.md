@@ -314,6 +314,7 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
 
 ## Codex engine (`codex app-server` / the `@openai/codex` binary)
 
+- `fileChange`, `webSearch` and `imageView` change activity kind only on completion because that is when the adapter emits their tool calls.
 - **One `codex app-server` JSON-RPC child per session**, spawned lazily and held across turns; the
   conversation is a *thread* the binary persists in `CODEX_HOME`. Mid-turn mutability is off
   (`setModel`/`setPermissionMode` throw mid-turn); between turns everything is a `turn/start`
@@ -2030,38 +2031,35 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
   plain sessions on 5 min and agents on `never` leaves agents awake. CLI `--agent-sleep-after`
   (`never` maps to 0), VS Code `workerdeck.host.agentSleepAfterMinutes` (default 15, passed only
   when it differs, as `never` for 0).
-- **An avatar is a face: a recipe, never an image.** `AgentInfo.face` / `AgentRef.face`
-  (`AgentFace`, `packages/protocol/src/faces.ts`) names a kind and a colour for a fixed set of
-  slots (backdrop, tile, antenna, visor, eyes, mouth); clients draw it from one part builder in
-  `packages/ui/src/lib/face-svg.ts`: `faceHtml` for anything animated, `faceSvg` for files. The gateway draws nothing and serves no image route; it rolls,
-  validates (`agentFaceError`, size capped at `AGENT_FACE_MAX_BYTES`) and stores. Unknown kinds draw
-  as their slot's first kind, so an older client survives a newer kit.
-- **Colours are swatches, never hex.** A colour is `<swatch>[/<tone>]`; `project` stands for the
-  session's project swatch (`projectSwatch(info.project?.root ?? info.cwd)`, the `PROJECT_ACCENTS`
-  order), so a face follows its project and an absent colour means the project. Tones are per-theme
-  OKLCH custom properties (`--sw-<swatch>-<tone>` in `theme.css`), which `faceThemeDeclarations`
-  must agree with: VS Code's tab icons are written with the literal values.
-- **A roll is deterministic per seed and project** (`rollFace(seed, projectSwatch)`): a new agent
-  rolls from its id, `POST /agents/:id/avatar { seed? }` rerolls (random without one) and stores the
-  seed, `{ face }` replaces the face whole. `change_avatar` takes the same seed, or per-part
-  `{ kind?, color? }` args merged over the current face (`mergeAgentFace`). The tool is stamped only
+- **An avatar is a stored animal and colour.** `AgentInfo.face` and `AgentRef.face` carry
+  `{ v: 2, animal, color? }`. An absent colour uses the project swatch. Clients call
+  `resolveAgentFace(face, agentId)` so missing or unfamiliar animals use the same id hash everywhere.
+  The gateway serves no image route.
+- **Automatic assignments use the agent id or a seed.** `AgentService` probes forward from the
+  hashed animal and colour independently, skipping those taken in the same project until each
+  list fills. Creation checks again inside the serialized write. On load, valid faces stay put.
+  Missing or invalid ones, including customized robots, are replaced in id order and saved together.
+  Newer record schemas remain read-only.
+- **Explicit choices may repeat.** `POST /agents/:id/avatar` accepts `{ seed? }` to reroll
+  (random by default) or `{ face }` to replace. Send `animal`, `color` or both
+  without a seed or face to update only those fields.
+  `change_avatar` and `agent_update.avatar` take
+  `animal?` and `color?`. Unspecified fields stay as they were unless a seed is supplied or
+  both are omitted, in which case both are rolled before applying explicit choices.
+  The tool is stamped only
   on an agent's session (`BuildOptions.agent` on create, `agents.get(id)` on every rebuild), so a
   session named by PATCH gets it at its next wake, not at once.
-- **The face carries the status, not a badge.** `faceStateOf` maps the row (a folded lead passes its
-  team's state) to idle, asleep, starting, working, attention, failed or closed; CSS keyframes on
-  `.wd-face.st-<state>` animate transform and opacity only, offset per agent by `--d` from the id
-  hash, and stop under `prefers-reduced-motion`.
-- **An animated face is HTML layers, never one SVG.** Chromium (VS Code's Electron included) never
-  composites a transform animation inside SVG at a device scale above 1: on Retina every moving
-  part restyled, painted and committed the page 60 times a second (13 cards cost a webview renderer
-  about 40% CPU). `faceHtml` lifts each transform-animated part into its own `span` over static SVG
-  art; opacity animations stay in SVG, which composites. Sizes scale the geometry through `--k`
-  (`calc(var(--k, 1) * Npx)` in the keyframes, origins and offsets), never `zoom` (zoom is what
-  blocks compositing) nor a `transform` on the root (a render pass per face per frame). Verify with
-  a CDP trace: steady state is about 0 `ProxyMain::BeginMainFrame` and no `DrawRenderPass` per frame.
-  The same rule binds every icon: never put `animate-spin` (or any transform animation) on an `<svg>`,
-  even the root of a lucide icon; spin a wrapping `span` (`Spinner` does). The markup is set as `innerHTML` and React only
-  rewrites it when the string changes, so a poll that changes nothing never restarts an animation.
+- **The face carries the status.** `faceStateOf` maps the row (a folded lead passes its team's
+  state) to idle, asleep, starting, working, attention, failed or closed. Only working uses
+  `activity.kind`. Missing and unknown kinds draw Thinking. `FoldAvatar` keeps the same three
+  strokes across states so the symbol morphs. A short transform on the HTML wrapper eases
+  the change in track position. Unchanged primitive props skip rendering on a poll.
+- **An animated face uses HTML layers.** Chromium (including Electron) repaints transform
+  animations on or inside SVG at a device scale above 1. Animate the wrapping span instead,
+  including for lucide icons (`Spinner`). Fold uses static SVG polygons, HTML strokes and
+  percentage offsets. Avoid zoom and root transforms. Compare `ProxyMain::BeginMainFrame`,
+  commits and `DrawRenderPass` in a Retina trace. The shared clock commits about 12 times
+  per second. A list of working Fold faces should add no render passes.
 - **Looping UI motion runs at about 12 fps, on one shared clock.** Even a fully composited
   animation makes the GPU process draw a frame on every vsync, 120 per second on a ProMotion Mac: one
   moving face cost about 10% GPU, a visible list about 60% in VS Code. `motion-clock.ts` owns it: a
@@ -2074,7 +2072,11 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
   exit animations stay on the compositor. `term-shimmer` matters most: `background-position` never
   composites, so free-running it repaints the transcript every vsync. `[data-face-paused]` and
   `.wd-face[data-paused]` stay frozen.
-  Every agent row, team members included, fills the backdrop to context use: amber from `CONTEXT_CAUTION` (30%), coral from `CONTEXT_CRITICAL` (50%), one `contextWarning` rule in TS and Rust.
+- **Context use belongs to the first line of each session row.** `contextFill` takes a fraction.
+  Below `CONTEXT_VISIBLE` (20%) there is no strip. It starts neutral and follows
+  `contextWarning` at `CONTEXT_CAUTION` (30%, amber) and `CONTEXT_CRITICAL` (50%, coral).
+  The strip translates under a clip, leaving expanded steps and standalone faces clear.
+  The avatar tooltip and the accessible row name include the percentage even below 20%.
 
 ## Lead-created agents (`agent_create`, `agent_update`, `agent_remove`, `profiles_list`, `agent_done`, `services/lead-agents.ts`)
 
@@ -3739,10 +3741,8 @@ Six filters sit on the replay/live path, and compose. Keep them distinct:
   which is exactly `.term-gutter` (one `--term-cell` wide). Anything writing to a real terminal
   must use the ASCII set instead. That held for the old `⋄ ◇ ◈ ◆` and holds identically for the
   braille block the marker now uses: the frames are `⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏` at 90ms, and the rest
-  frame under `prefers-reduced-motion` is `⠿`, all six dots. **The rest frame is now a choice
-  rather than a freebie.** The old set rested on `◆` because the last frame *was* the brand mark;
-  braille has no frame that reads as complete, so `⠿` is named explicitly and nothing about the
-  marker is tied to `icon-loading.svg` any more. Every spinner on screen shares one frame: iOS
+  frame under `prefers-reduced-motion` is `⠿`, all six dots. The spinner runs independently
+  of the ear shading in `icon-loading.svg`. Every spinner on screen shares one frame: iOS
   derives it from the wall clock, and the web now does the same through a single shared ticker,
   so rows mounted turns apart still beat together.
 - **`@fontsource/jetbrains-mono` has no braille, so the spinner always falls through the stack.**

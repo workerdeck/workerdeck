@@ -366,7 +366,7 @@ extension TerminalRowCell {
           let side = min(SpeakerFace.mini, box.height)
           let x = geometry.bodyX(line) + CGFloat(before - 2) * geometry.metrics.cell + (2 * geometry.metrics.cell - side) / 2
           let mini = CGRect(x: x, y: box.midY - side / 2, width: side, height: side)
-          if !RobotFace.draw(handle: handle, key: key, in: mini, context: context) {
+          if !FoldFace.draw(handle: handle, key: key, in: mini, context: context) {
             SpeakerFace.drawPerson(handle: handle, key: key, initial: SpeakerFace.initial(of: name), hue: hue, in: mini, context: context)
           }
         }
@@ -381,7 +381,7 @@ extension TerminalRowCell {
           let side = SpeakerFace.size
           let hue = line.inks.lazy.compactMap { $0.ink.hue }.first ?? line.hue ?? 128
           let face = CGRect(x: slot.midX - side / 2, y: slot.midY - side / 2, width: side, height: side)
-          if !RobotFace.draw(handle: handle, key: line.face, in: face, context: context) {
+          if !FoldFace.draw(handle: handle, key: line.face, in: face, context: context) {
             SpeakerFace.drawPerson(handle: handle, key: line.face, initial: SpeakerFace.initial(of: line.text), hue: hue, in: face, context: context)
           }
           continue

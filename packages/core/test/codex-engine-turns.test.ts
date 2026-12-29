@@ -102,7 +102,7 @@ describe('CodexRunner: turns the engine starts by itself', () => {
     await tick()
     const fresh = ofType(events, 'status_changed').filter((e) => e.fresh)
     expect(fresh).toHaveLength(2)
-    expect(runner.info().activity).toEqual({ text: 'Thinking', since: fresh[1]!.ts })
+    expect(runner.info().activity).toEqual({ text: 'Thinking', kind: 'thinking', since: fresh[1]!.ts })
     turns.complete('goal-2')
     await eventually(() => expect(runner.status).toBe('idle'))
     expect(runner.info().activity).toBeUndefined()

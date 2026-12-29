@@ -1,4 +1,4 @@
-import type { AgentFace } from '@workerdeck/protocol'
+import { FACE_ANIMALS, FACE_SWATCHES, type AgentFace } from '@workerdeck/protocol'
 import { describe, expect, it } from 'vitest'
 import { createMemoryAgentStore, type AgentStore, type StoredAgent } from '../src/services/agent-store.ts'
 import { AgentService, isAgentRefusal } from '../src/services/agents.ts'
@@ -7,6 +7,7 @@ import { deferred, drained, until } from './helpers.ts'
 async function service(store: AgentStore = createMemoryAgentStore()): Promise<AgentService> {
   const agents = new AgentService({ store })
   await agents.hydrate()
+  await agents.migrateFaces()
   return agents
 }
 
@@ -45,7 +46,7 @@ describe('agent mutation transitions', () => {
     const face = deferred<AgentFace>()
     const avatar = face.promise.then((rolled) => agents.patch(member.id, (current) => ({ ...current, avatarSeed: 'otter', face: rolled })))
     await agents.update(member.id, { lead: lead.id })
-    face.resolve({ v: 1 })
+    face.resolve({ v: 2, animal: 'fox' })
     expect(await avatar).toMatchObject({ lead: lead.id, avatarSeed: 'otter' })
   })
 
@@ -152,6 +153,53 @@ describe('agent mutation transitions', () => {
 })
 
 describe('stored records', () => {
+  it('persists migration in id order, skips existing faces and keeps projects separate', async () => {
+    const legacy = (id: string, cwd = '/a'): StoredAgent => ({
+      id,
+      name: id,
+      createdAt: 1,
+      updatedAt: 2,
+      avatarSeed: 'same',
+      config: { cwd },
+    })
+    const existing = { ...legacy('z'), face: { v: 2, animal: 'fox', color: 'blue' } as const }
+    const rows = [existing, legacy('c', '/b'), { ...legacy('b'), face: { v: 1 } as unknown as AgentFace }, legacy('a')]
+    const store = createMemoryAgentStore(rows)
+    const first = await service(store)
+    const reverse = await service(createMemoryAgentStore([...rows].sort((a, b) => a.id.localeCompare(b.id))))
+    const reloaded = await service(store)
+    for (const { id } of rows) {
+      expect(first.get(id)?.face).toMatchObject({ v: 2 })
+      expect(reverse.get(id)).toEqual(first.get(id))
+      expect(reloaded.get(id)).toEqual(first.get(id))
+    }
+    expect((await store.list()).find((row) => row.id === 'a')).toEqual(first.get('a'))
+    expect(first.get('z')).toEqual(existing)
+    expect(first.get('a')?.face?.animal).not.toBe(first.get('b')?.face?.animal)
+    expect(first.get('a')?.face?.color).not.toBe(first.get('b')?.face?.color)
+    const alone = await service(createMemoryAgentStore([legacy('c', '/b')]))
+    expect(first.get('c')?.face).toEqual(alone.get('c')?.face)
+  })
+
+  it('migrates retired faces while leaving newer schemas untouched', async () => {
+    const agent = { id: 'a', name: 'A', createdAt: 1, updatedAt: 1, avatarSeed: 'a', config: {} }
+    const newer = { ...agent, id: 'b', name: 'B', schema: 999 }
+    const store = createMemoryAgentStore([{ ...agent, retiredAt: 3 }, newer])
+    const agents = await service(store)
+    expect(agents.tombstone('a')?.face).toMatchObject({ v: 2 })
+    expect(await store.list()).toEqual([agents.tombstone('a'), newer])
+  })
+
+  it('uses all animals and colors before repeating during concurrent creates', async () => {
+    const agents = await service()
+    const rows = await Promise.all(
+      Array.from({ length: FACE_ANIMALS.length + 1 }, (_, i) => stored(agents, 'Agent ' + i, { avatarSeed: 'same' })),
+    )
+    expect(new Set(rows.slice(0, FACE_ANIMALS.length).map((row) => row.face!.animal)).size).toBe(FACE_ANIMALS.length)
+    expect(new Set(rows.slice(0, FACE_SWATCHES.length).map((row) => row.face!.color)).size).toBe(FACE_SWATCHES.length)
+    expect(rows.at(-1)?.face).toEqual(rows[0]?.face)
+  })
+
   it('loads a record that still carries fields of the removed relay teams', async () => {
     const legacy = { id: 'L', name: 'Legacy', createdAt: 1, updatedAt: 1, avatarSeed: 'L', config: {}, remoteMembers: [], pendingJoin: { op: 'o' } }
     const agents = await service(createMemoryAgentStore([legacy as StoredAgent]))

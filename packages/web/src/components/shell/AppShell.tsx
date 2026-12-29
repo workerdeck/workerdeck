@@ -101,8 +101,8 @@ export function AppShell({ children }: { children?: ReactNode }) {
     <div className="flex h-dvh bg-sidebar">
       <aside className={cn('flex shrink-0 flex-col gap-1 p-3 transition-[width] duration-150', collapsed ? 'w-14 items-center' : 'w-52')}>
         <div className={cn('flex items-center py-2', collapsed ? 'justify-center' : 'gap-2 px-2')}>
-          <BrandMark className="size-4 shrink-0 text-fg-1" />
-          {!collapsed && <span className="text-body-sm font-semibold tracking-tight text-fg-1">workerdeck</span>}
+          <BrandMark small className="size-4 shrink-0" />
+          {!collapsed && <span className="text-body-sm font-semibold tracking-tight text-fg-1">WorkerDeck</span>}
         </div>
         <nav className={cn('mt-1 flex flex-1 flex-col gap-0.5', collapsed && 'items-center')}>
           {NAV.map((item) => (

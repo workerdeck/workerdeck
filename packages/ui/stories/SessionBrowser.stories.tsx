@@ -1,4 +1,4 @@
-import { rollFace } from '@workerdeck/protocol'
+import { resolveAgentFace } from '@workerdeck/protocol'
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { DEFAULT_VIEW_CONFIG, meshSessionRows } from '@workerdeck/protocol'
@@ -105,7 +105,7 @@ export const ByGatewayAndProject: Story = {
 }
 
 function agent(id: string, name: string, team: { lead?: string; team?: string; leads?: true; order?: number } = {}) {
-  return { id, name, face: rollFace(id, 'blue'), ...team }
+  return { id, name, face: resolveAgentFace({ color: 'blue' }, id), ...team }
 }
 
 const TEAM_ROWS = [
@@ -271,7 +271,14 @@ function DraggableTeams() {
 
 export const TeamsDrag: Story = { render: () => <DraggableTeams /> }
 
-function meshRow(gatewayId: string, gateway: string, online: boolean, id: string, over: Partial<MeshRow['session']>, team: MeshRow['agent']): MeshRow {
+function meshRow(
+  gatewayId: string,
+  gateway: string,
+  online: boolean,
+  id: string,
+  over: Partial<MeshRow['session']>,
+  team: MeshRow['agent'],
+): MeshRow {
   return {
     gatewayId,
     gateway,
@@ -282,10 +289,24 @@ function meshRow(gatewayId: string, gateway: string, online: boolean, id: string
 }
 
 const MESH: MeshRow[] = [
-  meshRow('desk', 'Desk', true, 'm1', { status: 'running', engine: 'codex', model: 'gpt-6-sol' }, {
-    ...agent('desk:vera', 'Vera', { lead: 'atlas', team: 'Atlas', order: 4 }),
-  }),
-  meshRow('studio', 'Studio', false, 'm2', { status: 'running' }, { ...agent('studio:ines', 'Ines', { lead: 'atlas', team: 'Atlas', order: 5 }) }),
+  meshRow(
+    'desk',
+    'Desk',
+    true,
+    'm1',
+    { status: 'running', engine: 'codex', model: 'gpt-6-sol' },
+    {
+      ...agent('desk:vera', 'Vera', { lead: 'atlas', team: 'Atlas', order: 4 }),
+    },
+  ),
+  meshRow(
+    'studio',
+    'Studio',
+    false,
+    'm2',
+    { status: 'running' },
+    { ...agent('studio:ines', 'Ines', { lead: 'atlas', team: 'Atlas', order: 5 }) },
+  ),
   meshRow('desk', 'Desk', true, 'm3', { status: 'idle', title: 'Release train' }, { ...agent('desk:quill', 'Quill', { leads: true }) }),
   meshRow('desk', 'Desk', true, 'm4', { status: 'idle' }, { ...agent('desk:solo', 'Solo') }),
 ]

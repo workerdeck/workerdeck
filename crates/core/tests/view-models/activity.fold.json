@@ -186,45 +186,166 @@
             "ts": 1760000000012
           },
           {
-            "type": "engine_sleep",
-            "asleep": true,
+            "type": "stream_delta",
+            "uuid": "delta",
+            "parentToolUseId": null,
+            "event": {
+              "type": "content_block_delta",
+              "delta": {
+                "type": "thinking_delta"
+              }
+            },
             "seq": 14,
             "ts": 1760000000013
           },
           {
-            "type": "status_changed",
-            "status": "running",
+            "type": "stream_delta",
+            "uuid": "delta",
+            "parentToolUseId": null,
+            "event": {
+              "type": "content_block_delta",
+              "delta": {
+                "type": "text_delta"
+              }
+            },
             "seq": 15,
             "ts": 1760000000014
           },
           {
-            "type": "conversation_reset",
+            "type": "assistant_message",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "t",
+                  "name": "CodexCommand",
+                  "input": {
+                    "file_path": "/x/y.ts"
+                  }
+                }
+              ]
+            },
+            "uuid": "a",
             "seq": 16,
             "ts": 1760000000015
           },
           {
-            "type": "status_changed",
-            "status": "running",
+            "type": "assistant_message",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "t",
+                  "name": "write_file",
+                  "input": {
+                    "file_path": "/x/y.ts"
+                  }
+                }
+              ]
+            },
+            "uuid": "a",
             "seq": 17,
             "ts": 1760000000016
           },
           {
-            "type": "session_closed",
-            "reason": "done",
+            "type": "assistant_message",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "t",
+                  "name": "web_fetch",
+                  "input": {
+                    "file_path": "/x/y.ts"
+                  }
+                }
+              ]
+            },
+            "uuid": "a",
             "seq": 18,
             "ts": 1760000000017
           },
           {
-            "type": "status_changed",
-            "status": "running",
+            "type": "assistant_message",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "t",
+                  "name": "mcp__workerdeck__shell_run",
+                  "input": {
+                    "file_path": "/x/y.ts"
+                  }
+                }
+              ]
+            },
+            "uuid": "a",
             "seq": 19,
             "ts": 1760000000018
           },
           {
-            "type": "status_changed",
-            "status": "idle",
+            "type": "assistant_message",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "t",
+                  "name": "Agent",
+                  "input": {
+                    "file_path": "/x/y.ts"
+                  }
+                }
+              ]
+            },
+            "uuid": "a",
             "seq": 20,
             "ts": 1760000000019
+          },
+          {
+            "type": "engine_sleep",
+            "asleep": true,
+            "seq": 21,
+            "ts": 1760000000020
+          },
+          {
+            "type": "status_changed",
+            "status": "running",
+            "seq": 22,
+            "ts": 1760000000021
+          },
+          {
+            "type": "conversation_reset",
+            "seq": 23,
+            "ts": 1760000000022
+          },
+          {
+            "type": "status_changed",
+            "status": "running",
+            "seq": 24,
+            "ts": 1760000000023
+          },
+          {
+            "type": "session_closed",
+            "reason": "done",
+            "seq": 25,
+            "ts": 1760000000024
+          },
+          {
+            "type": "status_changed",
+            "status": "running",
+            "seq": 26,
+            "ts": 1760000000025
+          },
+          {
+            "type": "status_changed",
+            "status": "idle",
+            "seq": 27,
+            "ts": 1760000000026
           }
         ]
       ]
@@ -235,66 +356,116 @@
       null,
       {
         "text": "Thinking",
+        "kind": "thinking",
         "since": 1760000000001
       },
       {
         "text": "Reading y.ts",
+        "kind": "reading",
         "since": 1760000000001
       },
       {
         "text": "Reading y.ts",
+        "kind": "reading",
         "since": 1760000000001
       },
       {
         "text": "Thinking",
+        "kind": "writing",
         "since": 1760000000001
       },
       {
         "text": "Thinking",
+        "kind": "writing",
         "since": 1760000000001
       },
       {
         "text": "Reading y.ts",
+        "kind": "reading",
         "since": 1760000000001
       },
       {
         "text": "Reading y.ts",
+        "kind": "reading",
         "since": 1760000000001
       },
       {
         "text": "Reading y.ts",
+        "kind": "reading",
         "since": 1760000000001
       },
       {
         "text": "Thinking",
+        "kind": "thinking",
         "since": 1760000000009
       },
       {
         "text": "Thinking",
+        "kind": "thinking",
         "since": 1760000000009
       },
       {
         "text": "Reading y.ts",
+        "kind": "reading",
         "since": 1760000000009
       },
       {
         "text": "Thinking",
+        "kind": "writing",
+        "since": 1760000000009
+      },
+      {
+        "text": "Thinking",
+        "kind": "thinking",
+        "since": 1760000000009
+      },
+      {
+        "text": "Thinking",
+        "kind": "writing",
+        "since": 1760000000009
+      },
+      {
+        "text": "Running a command",
+        "kind": "command",
+        "since": 1760000000009
+      },
+      {
+        "text": "write_file",
+        "kind": "writing",
+        "since": 1760000000009
+      },
+      {
+        "text": "Fetching a web page",
+        "kind": "reading",
+        "since": 1760000000009
+      },
+      {
+        "text": "shell_run",
+        "kind": "command",
+        "since": 1760000000009
+      },
+      {
+        "text": "Running a sub-agent",
+        "kind": "working",
         "since": 1760000000009
       },
       null,
       {
         "text": "Thinking",
-        "since": 1760000000014
+        "kind": "thinking",
+        "since": 1760000000021
       },
       null,
       {
         "text": "Thinking",
-        "since": 1760000000016
+        "kind": "thinking",
+        "since": 1760000000023
       },
       null,
       {
         "text": "Thinking",
-        "since": 1760000000018
+        "kind": "thinking",
+        "since": 1760000000025
       },
       null
     ]

@@ -597,7 +597,20 @@ pub struct MessageAuthor {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ActivityKind {
+    Thinking,
+    Reading,
+    Writing,
+    Command,
+    #[serde(other)]
+    Working,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionActivity {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ActivityKind>,
     pub text: String,
     pub since: f64,
 }

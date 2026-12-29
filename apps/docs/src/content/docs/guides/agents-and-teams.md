@@ -206,12 +206,18 @@ turns it off), the VS Code setting `workerdeck.host.agentSleepAfterMinutes`, or 
 
 ## Avatars
 
-Every agent wears a small robot: a head, an antenna, a visor, eyes and a mouth on a rounded
-backdrop, each part a kind and a colour. A new agent gets a random one in its project's colour. The
-robot also shows what the agent is doing: it blinks when idle, scans and types while working, holds
-up a `!` when it needs you, and dozes when its engine sleeps. On the agent's card the backdrop fills
-with its context use: amber from 30% as a first caution, coral from 50% when it is time to wrap up.
+Every agent is a paper-folded animal: one of 13, from fox to ram, in one of 12 colours. The gateway
+picks both for a new agent and avoids an animal or colour that another agent in the same project
+already has, as long as some are left.
 
-*Change avatar* in a card's menu opens an editor: start from a few random robots, then pick each
-part's kind and colour. An agent can change its own with the `change_avatar` tool, either rerolling
-or naming the parts it wants (`eyes: { kind: "slit", color: "teal" }`).
+The symbol on its face shows what the agent is doing: thinking, reading, writing or running a
+command. It shows an exclamation mark with an amber outline when it needs you, and it sleeps when
+its engine does.
+
+*Change avatar* in a card's menu lets you pick the animal and the colour, or reroll both. An agent
+can change its own with the `change_avatar` tool, for example `{ animal: "owl", color: "teal" }`.
+
+## Context use
+
+From 20% context use, a soft strip fills the agent's row from the left. It turns amber at 30% as a
+first caution and coral at 50%, when it is time to wrap up. The exact percentage is in the tooltip.

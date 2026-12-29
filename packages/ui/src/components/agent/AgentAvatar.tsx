@@ -1,9 +1,9 @@
-import { useId } from 'react'
+import { resolveAgentFace } from '@workerdeck/protocol'
 import type { SessionRow, SessionState } from '@workerdeck/protocol'
 import { EngineIcon, vendorColor, vendorMarkClass } from './EngineIcon.tsx'
 import { SessionStatusIcon } from './SessionStatusIcon.tsx'
-import { useMotionClock } from './motion-clock.ts'
-import { contextWarning, faceHtml, faceProjectOf, faceStateOf } from '../../lib/face-svg.ts'
+import { FoldAvatar } from './FoldAvatar.tsx'
+import { contextPercent, faceProjectOf, faceStateOf } from '../../lib/face-svg.ts'
 import { cn } from '../../lib/utils.ts'
 
 export interface AgentAvatarProps {
@@ -11,50 +11,37 @@ export interface AgentAvatarProps {
   size?: number
   // The state the face draws; a folded lead passes its team's most urgent one.
   state?: SessionState
-  // Fills the backdrop to the session's context use: amber from 30%, coral from 50%.
   context?: boolean
   badge?: boolean
   title?: string
   className?: string
 }
 
-export function AgentAvatar({
-  row,
-  size = 32,
-  state,
-  context = false,
-  badge = true,
-  title,
-  className,
-}: AgentAvatarProps) {
+export function AgentAvatar({ row, size = 32, state, context = false, badge = true, title, className }: AgentAvatarProps) {
   const { info } = row
-  const id = `wdf${useId().replace(/[^a-zA-Z0-9]/g, '')}`
-  useMotionClock()
   const agent = info.agent
   if (!agent) {
-    return (
-      <EngineTile row={row} size={size} state={state} badge={badge} context={context} title={title} className={className} />
-    )
+    return <EngineTile row={row} size={size} state={state} badge={badge} context={context} title={title} className={className} />
   }
-  const usage = context ? info.contextUsage : undefined
-  const markup = faceHtml({
-    face: agent.face,
-    project: faceProjectOf(info),
-    state: faceStateOf(row, state),
-    size,
-    id,
-    phase: agent.id,
-    ...(usage ? { context: usage.percentage / 100 } : {}),
-  })
-  const reading = usage ? `Context ${usage.percentage.toFixed(0)}%` : undefined
+  const usage = context ? contextPercent(info.contextUsage?.percentage) : undefined
+  const face = resolveAgentFace(agent.face, agent.id)
+  const pose = faceStateOf(row, state)
+  const reading = usage !== undefined ? `Context ${usage}%` : undefined
   return (
     <span
       data-slot="agent-avatar"
       className={cn('relative inline-flex shrink-0', className)}
       style={{ width: size, height: size }}
       title={title ?? [agent.name, reading].filter(Boolean).join(' · ')}
-      dangerouslySetInnerHTML={{ __html: markup }}
-    />
+    >
+      <FoldAvatar
+        animal={face.animal}
+        swatch={face.color ?? faceProjectOf(info)}
+        phase={agent.id}
+        size={size}
+        state={pose === 'working' ? (info.activity?.kind ?? 'working') : pose}
+      />
+    </span>
   )
 }
 
@@ -73,9 +60,7 @@ function EngineTile({
   const shown = state ?? row.state
   const engine = info.engine ?? 'claude'
   const badgeSize = size >= 28 ? 14 : 11
-  const usage = context ? info.contextUsage : undefined
-  const level = usage ? Math.min(100, Math.max(0, usage.percentage)) : 0
-  const warn = contextWarning(usage === undefined ? undefined : usage.percentage / 100)
+  const usage = context ? contextPercent(info.contextUsage?.percentage) : undefined
   const vendor = vendorColor(engine, info.model)
   const tint = (share: number) => `color-mix(in oklab, ${vendor ?? 'var(--fg-4)'} ${share}%, var(--bg))`
   return (
@@ -83,19 +68,9 @@ function EngineTile({
       data-slot="agent-avatar"
       className={cn('relative inline-flex shrink-0', className)}
       style={{ width: size, height: size }}
-      title={title}
+      title={title ?? (usage !== undefined ? `Context ${usage}%` : undefined)}
     >
       <span className="relative flex size-full items-center justify-center overflow-hidden rounded-[4px]" style={{ background: tint(24) }}>
-        {level > 0 ? (
-          <span
-            aria-hidden
-            className="absolute inset-x-0 bottom-0"
-            style={{
-              height: `${level}%`,
-              background: warn ? `color-mix(in oklab, var(--sw-${warn}-base) 45%, transparent)` : tint(48),
-            }}
-          />
-        ) : null}
         <EngineIcon engine={engine} model={info.model} className={cn('relative size-1/2', vendorMarkClass(engine, info.model))} />
       </span>
       {badge && (shown !== 'idle' || info.engineAsleep) ? (

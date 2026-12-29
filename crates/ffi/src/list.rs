@@ -234,6 +234,7 @@ pub struct ListRow {
     pub team_summary: Option<String>,
     pub last_activity_at: f64,
     pub context_percent: Option<f64>,
+    pub context_fill: Option<String>,
     pub lead: bool,
     pub member: bool,
     // A Member the operator pinned: drawn while its team is in Auto.
@@ -744,6 +745,7 @@ fn list_row(row: &SessionRow, depth: u8, look: &RowLook, team: Option<&vm::TeamV
         .as_ref()
         .map(|_| wd_native::vm::presence::card_viewers(info, wd_native::vm::presence::CARD_FACES))
         .unwrap_or(wd_native::vm::presence::CardViewers { faces: Vec::new(), more: 0 });
+    let context_percent = wd_native::vm::face::context_percent(info.context_usage.as_ref().map(|c| c.percentage));
     let tray = team.map_or(&[][..], |t| &t.tray[..]);
     let drawn = if tray.len() > TRAY_MAX { TRAY_MAX - 1 } else { tray.len() };
     ListRow {
@@ -815,7 +817,8 @@ fn list_row(row: &SessionRow, depth: u8, look: &RowLook, team: Option<&vm::TeamV
         team_attention: if row.members.is_some() { vm::team_summary(row).attention as u32 } else { 0 },
         team_summary: if row.members.is_some() { vm::team_summary_text(row) } else { None },
         last_activity_at: info.last_activity_at.unwrap_or(info.created_at),
-        context_percent: info.context_usage.as_ref().map(|c| c.percentage),
+        context_percent,
+        context_fill: wd_native::vm::face::context_fill(context_percent.map(|p| p / 100.0)).map(str::to_owned),
         lead: info.agent.as_ref().is_some_and(|a| a.leads == Some(true)),
         member: info.agent.as_ref().is_some_and(|a| a.lead.is_some()),
         pinned: vm::is_member_pinned(look.config, row),
@@ -1502,6 +1505,10 @@ impl SessionList {
                 })
             })
             .collect()
+    }
+
+    pub fn cast_identity(&self, host_id: String, session_id: String) -> Option<FaceSpec> {
+        crate::face::session_face(self.state().find(&host_id, &session_id)?, crate::FaceState::Idle, None)
     }
 
     // The other agents on a session's gateway, for its speaker lane: who its transcript can name, their hue and face.

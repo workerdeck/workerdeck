@@ -1,4 +1,4 @@
-import { effect, keyboardFrame, List, safeArea, signal, Text, View, type HeaderItem, type JSX, type ListRef, type ViewRef } from 'nsh'
+import { Canvas, effect, keyboardFrame, List, safeArea, signal, Text, token, View, type HeaderItem, type JSX, type ListRef, type ViewRef } from 'nsh'
 import { Button as BaseButton } from 'nsh/base'
 import { platform } from 'os'
 import { Sessions as Core, type ArchivedSection, type SessionCard, type SessionGroup } from 'wd-core'
@@ -131,7 +131,7 @@ function Trailing(props: { card: SessionCard }) {
         <Counts card={props.card} />
       </If>
       <If when={props.card.fresh}>
-        <Icon name="sparkle" size="xs" tone="fg-4" />
+        <Icon name="sparkle" size="xs" tone={props.card.contextFill ? 'foreground' : 'fg-4'} />
       </If>
     </>
   )
@@ -155,7 +155,7 @@ function Counts(props: { card: SessionCard }) {
         <Each of={props.card.reasons} key={(r) => r.label}>
           {(reason) => (
             <View class={`h-5 items-center justify-center rounded-full px-2 ${reason().danger ? 'bg-danger-bg' : 'bg-warning-bg'}`}>
-              <Text class={`text-[11px] font-semibold ${reason().danger ? 'text-danger' : 'text-warning'}`}>{reason().label}</Text>
+              <Text class={`text-[11px] font-semibold ${reason().danger ? (props.card.contextFill ? 'text-context-danger' : 'text-danger') : props.card.contextFill ? 'text-context-warning' : 'text-warning'}`}>{reason().label}</Text>
             </View>
           )}
         </Each>
@@ -177,7 +177,7 @@ function Tray(props: { card: SessionCard }) {
         </Each>
       </View>
       <If when={props.card.trayOverflow > 0}>
-        <Text class="text-xs font-medium text-fg-3">+{props.card.trayOverflow}</Text>
+        <Text class={`text-xs font-medium ${props.card.contextFill ? 'text-context-detail' : 'text-fg-3'}`}>+{props.card.trayOverflow}</Text>
       </If>
     </View>
   )
@@ -189,27 +189,33 @@ const TONES: Record<string, string> = { attention: 'text-warning', working: 'tex
 function Chips(props: { card: SessionCard }) {
   return (
     <>
-      <If when={props.card.worktree}>{(name) => <Chip label={name()} icon="git-branch" testID="chip-worktree" />}</If>
+      <If when={props.card.worktree}>{(name) => <Chip strong={!!props.card.contextFill} label={name()} icon="git-branch" testID="chip-worktree" />}</If>
       <If when={props.card.temporary}>
-        <Chip label="temp" outlined faint testID="chip-temp" />
+        <Chip strong={!!props.card.contextFill} label="temp" outlined faint testID="chip-temp" />
       </If>
       <If when={props.card.remoteGateway}>
-        {(gateway) => <Chip label={gateway()} icon={props.card.remoteStatus ? 'unplug' : 'waypoints'} outlined testID="chip-gateway" />}
+        {(gateway) => <Chip strong={!!props.card.contextFill} label={gateway()} icon={props.card.remoteStatus ? 'unplug' : 'waypoints'} outlined testID="chip-gateway" />}
       </If>
       <If when={props.card.leadGateway}>
-        <Chip label="Lead unavailable" icon="unplug" outlined faint testID="chip-away-lead" />
+        <Chip strong={!!props.card.contextFill} label="Lead unavailable" icon="unplug" outlined faint testID="chip-away-lead" />
       </If>
     </>
   )
 }
 
 function Detail(props: { card: SessionCard }) {
+  const tone = () => {
+    if (props.card.contextFill) {
+      return props.card.detailTone === 'attention' ? 'text-context-warning' : 'text-context-detail'
+    }
+    return TONES[props.card.detailTone] ?? 'text-fg-4'
+  }
   return (
     <If
       when={props.card.remoteStatus}
-      else={<Text class={`line-clamp-1 text-sm ${TONES[props.card.detailTone] ?? 'text-fg-4'}`}>{props.card.detail}</Text>}
+      else={<Text class={`line-clamp-1 text-sm ${tone()}`}>{props.card.detail}</Text>}
     >
-      {(status) => <Text class="line-clamp-1 text-sm text-fg-4">{status()}</Text>}
+      {(status) => <Text class={`line-clamp-1 text-sm ${props.card.contextFill ? 'text-context-detail' : 'text-fg-4'}`}>{status()}</Text>}
     </If>
   )
 }
@@ -269,6 +275,7 @@ function Card(props: {
   note?: string | null
 }) {
   const member = () => props.card.depth > 0
+  const corners = () => `${props.first ? 'rounded-t-2xl' : ''} ${props.last ? 'rounded-b-2xl' : ''}`
   const around = signal<ViewRef>()
   if (!props.lifted) {
     cardCell({ ref: around, key: () => props.card.key })
@@ -278,11 +285,12 @@ function Card(props: {
     [
       props.card.title,
       props.card.modelLabel,
+      props.card.contextPercent == null ? '' : `${props.card.contextPercent}% context`,
       props.card.worktree ? `worktree ${props.card.worktree}` : '',
       props.card.temporary ? 'temporary' : '',
       remoteLabel(props.card),
-      props.card.remoteStatus ?? props.card.stateLabel,
-      props.card.detail,
+      props.card.remoteStatus ?? (props.card.detail.startsWith(`${props.card.stateLabel} · `) ? null : props.card.stateLabel),
+      props.card.detail === props.card.stateLabel ? null : props.card.detail,
     ]
       .filter(Boolean)
       .join(', ')
@@ -295,23 +303,49 @@ function Card(props: {
             disabled={!props.card.actionable}
             accessibilityLabel={label()}
             testID={`card-${props.card.key}`}
-            class={`flex-row items-center gap-3 bg-card pe-4 active:bg-row-hover ${wash} ${props.first ? 'rounded-t-2xl' : ''} ${
-              props.last ? 'rounded-b-2xl' : ''
-            } ${member() ? 'min-h-[52px] ps-10' : 'min-h-16 ps-3.5'} ${props.card.needsYou ? 'bg-warning-bg' : ''} ${props.lifted ? 'shadow-lg' : ''}`}
+            class={`flex-row items-center gap-3 bg-card pe-4 active:bg-row-hover ${props.card.contextFill ? props.lifted ? 'outline-2 outline-primary' : 'active:outline-2 active:outline-primary' : ''} ${wash} ${corners()} ${member() ? 'min-h-[52px] ps-10' : 'min-h-16 ps-3.5'} ${props.card.needsYou ? 'bg-warning-bg' : ''} ${props.lifted ? 'shadow-lg' : ''}`}
           >
-            <View class={`items-center justify-center ${member() ? 'size-7' : 'size-10'}`}>
+            <If when={props.card.contextFill}>
+              {(tone) => (
+                <View
+                  class={`absolute inset-0 overflow-hidden ${corners()}`}
+                  style={{ pointerEvents: 'none' }}
+                >
+                  <Canvas
+                    accessibilityElementsHidden
+                    testID={`context-${tone()}`}
+                    class="h-full"
+                    style={{ width: `${props.card.contextPercent ?? 0}%` }}
+                    draw={(cx, { width: edge, height }) => {
+                      cx.fillStyle = token(tone() === 'amber' ? 'context-amber' : tone() === 'coral' ? 'context-coral' : 'context-neutral')
+                      cx.globalAlpha = 0.2
+                      const tip = props.card.contextPercent === 100 ? 0 : Math.min(edge, height / 4)
+                      cx.beginPath()
+                      cx.moveTo(0, 0)
+                      cx.lineTo(edge - tip, 0)
+                      cx.lineTo(edge, height / 2)
+                      cx.lineTo(edge - tip, height)
+                      cx.lineTo(0, height)
+                      cx.closePath()
+                      cx.fill()
+                    }}
+                  />
+                </View>
+              )}
+            </If>
+            <View class={`z-10 items-center justify-center ${member() ? 'size-7' : 'size-10'}`}>
               <If
                 when={props.card.face}
-                else={<View class="size-2.5 rounded-full bg-fg-4" />}
+                else={<View class={`size-2.5 rounded-full ${props.card.contextFill ? 'bg-fg-2' : 'bg-fg-4'}`} />}
               >
-                {(face) => <Face face={face()} size={member() ? 28 : 40} context={!member()} quiet={quiet(props.card)} />}
+                {(face) => <Face face={face()} size={member() ? 28 : 40} quiet={quiet(props.card)} />}
               </If>
             </View>
-            <View class={`min-w-0 flex-1 gap-0.5 py-2.5 ${props.card.asleep || props.card.remoteStatus ? 'opacity-60' : ''}`}>
+            <View class={`min-w-0 flex-1 gap-0.5 py-2.5 ${!props.card.contextFill && (props.card.asleep || props.card.remoteStatus) ? 'opacity-60' : ''}`}>
               <View class="flex-row items-center gap-2">
                 <Text
                   class={`line-clamp-1 shrink font-semibold ${member() ? 'text-[15px]' : 'text-base'} ${
-                    props.card.agent ? 'text-fg-name' : 'text-foreground'
+                    props.card.agent && !props.card.contextFill ? 'text-fg-name' : 'text-foreground'
                   }`}
                 >
                   {props.card.title}
@@ -323,16 +357,17 @@ function Card(props: {
                       letter={letter()}
                       version={props.card.modelVersion}
                       label={props.card.modelLabel}
+                      strong={!!props.card.contextFill}
                       tinted={props.card.markTinted}
                     />
                   )}
                 </If>
                 <Chips card={props.card} />
                 <If when={!props.card.remoteStatus}>
-                  <ViewerFaces viewers={props.card.viewers} more={props.card.viewersMore} hostId={props.card.hostId} />
+                  <ViewerFaces strong={!!props.card.contextFill} viewers={props.card.viewers} more={props.card.viewersMore} hostId={props.card.hostId} />
                 </If>
                 <If when={props.card.pinned}>
-                  <Icon name="pin" size="sm" tone="fg-4" />
+                  <Icon name="pin" size="sm" tone={props.card.contextFill ? 'foreground' : 'fg-4'} />
                 </If>
                 <View class="flex-1" />
                 <Trailing card={props.card} />
@@ -342,7 +377,7 @@ function Card(props: {
                 else={
                   <If when={props.note} else={<Detail card={props.card} />}>
                     {(note) => (
-                      <Text class="line-clamp-1 text-sm text-warning" testID="card-lifted-note">
+                      <Text class={`line-clamp-1 text-sm ${props.card.contextFill ? 'text-context-warning' : 'text-warning'}`} testID="card-lifted-note">
                         {note()}
                       </Text>
                     )}
@@ -351,7 +386,7 @@ function Card(props: {
               >
                 <View class="flex-row items-center gap-2">
                   <Tray card={props.card} />
-                  <Text class="line-clamp-1 flex-1 text-sm text-fg-3">{props.card.teamSummary ?? ''}</Text>
+                  <Text class={`line-clamp-1 flex-1 text-sm ${props.card.contextFill ? 'text-context-detail' : 'text-fg-3'}`}>{props.card.teamSummary ?? ''}</Text>
                 </View>
               </If>
             </View>
@@ -362,7 +397,7 @@ function Card(props: {
                 hitSlop={8}
                 class="size-7 items-center justify-center"
               >
-                <Icon name={props.card.teamExpanded ? 'chevron-down' : 'chevron-right'} size="sm" tone="fg-4" />
+                <Icon name={props.card.teamExpanded ? 'chevron-down' : 'chevron-right'} size="sm" tone={props.card.contextFill ? 'foreground' : 'fg-4'} />
               </BaseButton>
             </If>
           </BaseButton>

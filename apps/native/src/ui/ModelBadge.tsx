@@ -34,9 +34,9 @@ export function EngineMark(props: { mark: string; size: number; tone: Tone }) {
 
 // The model after an agent's name: the vendor mark, the model's letter and its version raised, in the vendor's colour
 // where its guidelines allow (`tinted`), else quiet.
-export function ModelBadge(props: { mark?: string | null; letter: string; version?: string | null; label?: string | null; tinted: boolean }) {
-  const tone = (): Tone => (props.tinted && props.mark ? (VENDOR[props.mark] ?? 'fg-3') : 'fg-3')
-  const ink = () => (props.tinted && props.mark === 'claude' ? 'text-vendor-claude' : 'text-fg-3')
+export function ModelBadge(props: { mark?: string | null; letter: string; version?: string | null; label?: string | null; strong?: boolean; tinted: boolean }) {
+  const tone = (): Tone => (props.strong ? 'foreground' : props.tinted && props.mark ? (VENDOR[props.mark] ?? 'fg-3') : 'fg-3')
+  const ink = () => (props.strong ? 'text-foreground' : props.tinted && props.mark === 'claude' ? 'text-vendor-claude' : 'text-fg-3')
   return (
     <View class="flex-row items-center gap-1" accessibilityLabel={props.label ?? props.letter} accessible>
       <If when={props.mark && MARKS[props.mark] ? props.mark : null}>{(mark) => <EngineMark mark={mark()} size={11} tone={tone()} />}</If>
