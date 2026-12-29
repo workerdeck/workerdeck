@@ -140,3 +140,26 @@ fn a_call_that_lands_after_its_request_still_gives_the_card_its_asked_time() {
     assert!(effects.iter().any(|effect| matches!(effect, Effect::Changed { changed } if changed.prompt)), "{effects:?}");
     assert_eq!(session.prompt_asked_at(), Some(1700.0));
 }
+
+#[test]
+fn same_label_activity_updates_the_live_face() {
+    let session = Session::new(0, true, "n".into(), Metrics { cell: 8.0, line: 16.0, width: 800.0, font_size: 13.0 }, None, None);
+    session.opened();
+    let attached = serde_json::json!({"type":"attached","protocolVersion":1,"replayingFrom":0,"session":{
+        "id":"s1","status":"running","cwd":"/r","createdAt":1,"lastSeq":0,"pendingPermissionCount":0,
+        "agent":{"id":"a","name":"A","face":{"v":2,"animal":"hare","color":"rose"}},
+        "activity":{"text":"Thinking","kind":"thinking","since":1}
+    }});
+    session.received(attached.to_string(), 0.0);
+    let before = session.self_face().unwrap();
+    assert_eq!(before.kind.as_deref(), Some("thinking"));
+    let delta = serde_json::json!({"type":"event","event":{"type":"stream_delta","seq":1,"ts":2,"uuid":"u","parentToolUseId":null,
+        "event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"hi"}}}});
+    let effects = session.received(delta.to_string(), 1.0);
+    assert!(effects.iter().any(|e| matches!(e,Effect::Changed{changed} if changed.chrome)));
+    let after = session.self_face().unwrap();
+    assert_eq!(after.kind.as_deref(), Some("writing"));
+    assert_eq!(after.animal, "hare");
+    assert_eq!(after.color, "rose");
+    assert_ne!(wdffi::face_drawing(before, 28.0, true), wdffi::face_drawing(after, 28.0, true));
+}

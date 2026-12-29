@@ -3,28 +3,16 @@
 // matter, so the Canvas runs them as native animations.
 
 use nsh_core::prelude::*;
-use wdffi::{FaceDrawing, FaceMotionKind, FaceOp, FaceSeg, FaceSlot, FaceSpec, FaceState, FaceStroke};
+use wdffi::{FaceDrawing, FaceMotionKind, FaceOp, FaceSeg, FaceSpec, FaceState, FaceStroke};
 
-#[derive(Debug, Clone, Default, PartialEq, JsObject)]
-pub struct FacePart {
-    pub kind: String,
-    pub color: Option<String>,
-}
-
-/// An agent's face recipe, as the list hands it to `Faces.drawing`.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct Face {
-    pub backdrop: Option<String>,
-    pub tile: FacePart,
-    pub antenna: FacePart,
-    pub visor: FacePart,
-    pub eyes: FacePart,
-    pub mouth: FacePart,
-    pub project: String,
+    pub animal: String,
+    pub color: String,
+    pub kind: Option<String>,
     pub phase: String,
     /// `idle`, `asleep`, `starting`, `working`, `attention`, `failed` or `closed`.
     pub state: String,
-    pub context: Option<f64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
@@ -122,36 +110,24 @@ fn kind_name(kind: FaceMotionKind) -> String {
 
 impl From<FaceSpec> for Face {
     fn from(spec: FaceSpec) -> Self {
-        let part = |slot: FaceSlot| FacePart { kind: slot.kind, color: slot.color };
         Face {
-            backdrop: spec.backdrop,
-            tile: part(spec.tile),
-            antenna: part(spec.antenna),
-            visor: part(spec.visor),
-            eyes: part(spec.eyes),
-            mouth: part(spec.mouth),
-            project: spec.project,
+            animal: spec.animal,
+            color: spec.color,
+            kind: spec.kind,
             phase: spec.phase,
             state: state_name(spec.state).into(),
-            context: spec.context,
         }
     }
 }
 
 impl From<Face> for FaceSpec {
     fn from(face: Face) -> Self {
-        let slot = |part: FacePart| FaceSlot { kind: part.kind, color: part.color };
         FaceSpec {
-            backdrop: face.backdrop,
-            tile: slot(face.tile),
-            antenna: slot(face.antenna),
-            visor: slot(face.visor),
-            eyes: slot(face.eyes),
-            mouth: slot(face.mouth),
-            project: face.project,
+            animal: face.animal,
+            color: face.color,
+            kind: face.kind,
             phase: face.phase,
             state: state_of(&face.state),
-            context: face.context,
         }
     }
 }
@@ -321,9 +297,8 @@ impl Faces {
         color(identity_color((hue % 360) as u16, theme, IdentityRole::FaceWash))
     }
 
-    /// The face at `size` points in the dark or light appearance; `context` fills the backdrop to the context used.
-    pub fn drawing(face: Face, size: f64, dark: bool, context: bool) -> FacePicture {
-        picture(wdffi::face_drawing(face.into(), size, dark, context))
+    pub fn drawing(face: Face, size: f64, dark: bool) -> FacePicture {
+        picture(wdffi::face_drawing(face.into(), size, dark))
     }
 
     /// The tile of the project at `root` (its folder) in the dark or light appearance.

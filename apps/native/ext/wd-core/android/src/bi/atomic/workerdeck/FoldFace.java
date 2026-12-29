@@ -9,7 +9,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import java.util.StringTokenizer;
 
-final class RobotFace {
+final class FoldFace {
     private static final ColorSpace P3 = ColorSpace.get(ColorSpace.Named.DISPLAY_P3);
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path shape = new Path();
@@ -17,8 +17,10 @@ final class RobotFace {
     private float opacity;
 
     Bitmap render(String drawing, int pixels) {
-        Bitmap bitmap = Bitmap.createBitmap(pixels, pixels, Bitmap.Config.ARGB_8888);
+        int margin = (int) Math.ceil(pixels * 6f / 32f);
+        Bitmap bitmap = Bitmap.createBitmap(pixels + 2 * margin, pixels + 2 * margin, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
+        canvas.translate(margin, margin);
         canvas.scale(pixels / 32f, pixels / 32f);
         for (String line : drawing.split("\n")) {
             String[] fields = line.split(" ", line.startsWith("path ") ? 8 : 0);

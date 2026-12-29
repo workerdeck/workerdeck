@@ -158,7 +158,7 @@ pub(crate) fn recast() {
 // where <paint> is `<fill|-> <stroke|-> <stroke width> <round cap 0|1> <round join 0|1> <opacity>`.
 #[cfg_attr(not(any(target_os = "ios", target_os = "android")), allow(dead_code))]
 pub(crate) fn face_ops(handle: u32, key: &str, size: f64, dark: bool) -> Option<String> {
-    let drawing = wdffi::face_drawing(face_spec(handle, key)?, size, dark, false);
+    let drawing = wdffi::face_drawing(face_spec(handle, key)?, size, dark);
     let mut out = format!("face {}\n", drawing.opacity);
     for op in drawing.ops {
         match op {
@@ -204,21 +204,15 @@ fn svg(segs: &[FaceSeg]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wdffi::{FaceSlot, FaceState};
+    use wdffi::FaceState;
 
-    fn robot() -> FaceSpec {
-        let slot = |kind: &str| FaceSlot { kind: kind.into(), color: None };
+    fn animal() -> FaceSpec {
         FaceSpec {
-            backdrop: None,
-            tile: slot("soft"),
-            antenna: slot("none"),
-            visor: slot("none"),
-            eyes: slot("bar"),
-            mouth: slot("none"),
-            project: "workerdeck".into(),
+            animal: "deer".into(),
+            color: "mint".into(),
+            kind: None,
             phase: String::new(),
             state: FaceState::Idle,
-            context: None,
         }
     }
 
@@ -229,9 +223,9 @@ mod tests {
     #[test]
     fn keys_resolve_to_the_own_face_and_listed_peers_and_a_change_bumps_the_generation() {
         let handle = 9001;
-        register(handle, "h", vec![peer("s2", "Astra-Builder", Some(robot()))]);
-        assert!(set_own(handle, Some(robot())));
-        assert!(!set_own(handle, Some(robot())), "the same face repaints nothing");
+        register(handle, "h", vec![peer("s2", "Astra-Builder", Some(animal()))]);
+        assert!(set_own(handle, Some(animal())));
+        assert!(!set_own(handle, Some(animal())), "the same face repaints nothing");
         let generation = generation(handle);
         assert!(face_spec(handle, "self").is_some());
         assert!(face_spec(handle, "session:s2").is_some());
@@ -253,7 +247,7 @@ mod tests {
         let handle = 9002;
         register(handle, "h", Vec::new());
         forget(handle);
-        assert!(!set_own(handle, Some(robot())));
+        assert!(!set_own(handle, Some(animal())));
         assert_eq!(set_peers(handle, vec![peer("s2", "Astra-Builder", None)]), Recast::default());
         assert!(face_spec(handle, "self").is_none());
         assert_eq!(generation(handle), 0);
@@ -263,10 +257,10 @@ mod tests {
     #[test]
     fn a_reorder_plans_nothing_and_a_face_only_change_repaints_without_planning() {
         let handle = 9003;
-        let (a, b) = (peer("s2", "Astra", Some(robot())), peer("s3", "Mythos", None));
+        let (a, b) = (peer("s2", "Astra", Some(animal())), peer("s3", "Mythos", None));
         register(handle, "h", vec![a.clone(), b.clone()]);
         assert_eq!(set_peers(handle, vec![b.clone(), a.clone()]), Recast::default());
-        let mut asleep = robot();
+        let mut asleep = animal();
         asleep.state = FaceState::Asleep;
         let recast = set_peers(handle, vec![peer("s2", "Astra", Some(asleep)), b.clone()]);
         assert_eq!(recast, Recast { lane: None, faces: true });

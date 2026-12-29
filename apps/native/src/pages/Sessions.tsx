@@ -304,7 +304,7 @@ function Card(props: {
                 when={props.card.face}
                 else={<View class="size-2.5 rounded-full bg-fg-4" />}
               >
-                {(face) => <Face face={face()} size={member() ? 28 : 40} context={!member()} quiet={quiet(props.card)} />}
+                {(face) => <Face face={face()} size={member() ? 28 : 40} quiet={quiet(props.card)} />}
               </If>
             </View>
             <View class={`min-w-0 flex-1 gap-0.5 py-2.5 ${props.card.asleep || props.card.remoteStatus ? 'opacity-60' : ''}`}>

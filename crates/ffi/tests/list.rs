@@ -1148,3 +1148,18 @@ fn a_registry_and_its_sessions_that_disagree_draw_one_heading_in_each_part_under
         assert_eq!(list.archived_section(0.0).projects, 1);
     }
 }
+
+#[test]
+fn the_same_activity_label_can_change_the_face_on_a_card() {
+    let list = SessionList::new(None, None);
+    for kind in ["thinking", "writing", "command", "reading"] {
+        let extra = format!(
+            r#","pendingPermissionCount":0,"agent":{{"id":"a","name":"A"}},"activity":{{"kind":"{kind}","text":"Same","since":1}}"#
+        );
+        list.set_host("h1".into(), "mac".into(), true, body(&[session("s1", "running", &extra)])).unwrap();
+        let row = list.groups(0.0).into_iter().flat_map(|g| g.rows).next().unwrap();
+        let face = row.face.unwrap();
+        assert_eq!(face.kind.as_deref(), Some(kind));
+        assert_eq!(face.state, wdffi::FaceState::Working);
+    }
+}

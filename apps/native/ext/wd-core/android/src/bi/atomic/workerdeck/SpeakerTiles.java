@@ -17,7 +17,7 @@ final class SpeakerTiles {
     private final BreakIterator characters = BreakIterator.getCharacterInstance(Locale.ROOT);
     private final float density;
     private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
-    private final RobotFace renderer = new RobotFace();
+    private final FoldFace renderer = new FoldFace();
     private final LruCache<String, Optional<Bitmap>> large = new LruCache<>(48);
     private final LruCache<String, Optional<Bitmap>> small = new LruCache<>(48);
     private SpeakerPictures<Bitmap> pictures;
@@ -44,7 +44,7 @@ final class SpeakerTiles {
             () -> TranscriptView.faceGeneration(handle), key -> TranscriptView.facePicture(handle, key), TranscriptImages::portrait, redraw);
     }
 
-    private Bitmap robot(String key, boolean mini) {
+    private Bitmap animal(String key, boolean mini) {
         LruCache<String, Optional<Bitmap>> cache = mini ? small : large;
         Optional<Bitmap> cached = cache.get(key);
         if (cached != null) { return cached.orElse(null); }
@@ -74,7 +74,7 @@ final class SpeakerTiles {
     }
 
     void draw(Canvas canvas, TerminalPalette colors, String key, String text, int start, int end, int hue, float x, float y, boolean mini, boolean read) {
-        Bitmap face = robot(key, mini);
+        Bitmap face = animal(key, mini);
         if (face != null) {
             bitmapPaint.setAlpha(read ? 115 : 255);
             canvas.drawBitmap(face, x - face.getWidth() / 2f, y - face.getHeight() / 2f, bitmapPaint);

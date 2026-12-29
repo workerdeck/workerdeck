@@ -39,7 +39,7 @@ pub use extras::{
     SkillSection, session_extras, session_extras_unknown, skill_sections,
 };
 pub use face::{
-    FaceClip, FaceDrawing, FaceGroup, FaceMotion, FaceMotionKind, FaceMotionTable, FaceOp, FacePath, FaceRect, FaceSeg, FaceSlot, FaceSpec,
+    FaceClip, FaceDrawing, FaceGroup, FaceMotion, FaceMotionKind, FaceMotionTable, FaceOp, FacePath, FaceRect, FaceSeg, FaceSpec,
     FaceState, FaceStroke, face_drawing, face_motion_tables,
 };
 pub use files::{
@@ -772,13 +772,22 @@ impl Session {
                 AgentState::Working => ("working", face::FaceState::Working),
                 AgentState::Attention => ("attention", face::FaceState::Attention),
             };
+            use wd_native::protocol::SessionStatus;
+            let pose = match (pose, session.state().status) {
+                (face::FaceState::Attention, _) => pose,
+                (_, Some(SessionStatus::Starting)) => face::FaceState::Starting,
+                (_, Some(SessionStatus::Closed)) => face::FaceState::Closed,
+                (_, Some(SessionStatus::Failed)) => face::FaceState::Failed,
+                (face::FaceState::Idle, _) if chrome.asleep => face::FaceState::Asleep,
+                _ => pose,
+            };
             LiveStatus {
                 question_count: status.question_count,
                 state: state.into(),
                 text: status.text,
                 since: status.since,
                 hue: wd_native::vm::face::agent_hue(info),
-                face: face::session_face(info, pose),
+                face: face::session_face(info, pose, chrome.activity_kind.as_ref()),
             }
         });
         SessionChrome { live, ..chrome.into() }
@@ -787,7 +796,7 @@ impl Session {
     // The session's own agent's face for the speaker lane's `self` key, in its live pose.
     pub fn self_face(&self) -> Option<FaceSpec> {
         let live = self.chrome().live.and_then(|live| live.face);
-        live.or_else(|| face::session_face(self.live().session_info()?, face::FaceState::Idle))
+        live.or_else(|| face::session_face(self.live().session_info()?, face::FaceState::Idle, None))
     }
 
     pub fn commands(&self) -> Vec<SlashCommand> {

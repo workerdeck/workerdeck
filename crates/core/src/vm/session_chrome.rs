@@ -8,6 +8,8 @@ use crate::vm::model_name::friendly_model;
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SessionChrome {
+    pub activity_kind: Option<crate::rest::ActivityKind>,
+    pub asleep: bool,
     pub live: Option<super::agent_status::AgentStatus>,
     pub status: String,
     pub status_label: String,
@@ -78,6 +80,8 @@ pub fn session_chrome(
     let permission_mode = state.permission_mode.clone().filter(|mode| !mode.is_empty());
     let model = friendly_model(model);
     SessionChrome {
+        activity_kind: None,
+        asleep: state.engine_asleep,
         live: None,
         status: state.status.map(|status| status.raw().to_owned()).unwrap_or_default(),
         status_label: state.status.map(|status| status_label(status).to_owned()).unwrap_or_default(),

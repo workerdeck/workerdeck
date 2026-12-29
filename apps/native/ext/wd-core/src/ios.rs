@@ -99,7 +99,7 @@ extern "C" fn wd_transcript_image(handle: u64, request: u64, tool_use_id: *const
     session::image(handle as u32, ask);
 }
 
-// A speaker lane face key's robot as drawing ops (`cast::face_ops`), null for none (a person, an unknown peer): the
+// A speaker lane face key's animal as drawing ops (`cast::face_ops`), null for none (a person, an unknown peer): the
 // caller frees it with `wd_speaker_face_free`.
 #[unsafe(no_mangle)]
 extern "C" fn wd_speaker_face(handle: u64, key: *const c_char, size: f64, dark: bool) -> *mut c_char {

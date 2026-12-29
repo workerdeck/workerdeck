@@ -18,6 +18,7 @@ import { goalBudgetChange } from '../packages/protocol/src/goal.ts'
 import { projectTranscript } from '../packages/react/src/lib/transcript-projection.ts'
 import { permissionPromptModel } from '../packages/ui/src/lib/permission-prompt.ts'
 import { shellProposalInput, shellRequestLines } from '../packages/ui/src/lib/shell-request.ts'
+import { foldDrawing, type FoldState } from '../packages/ui/src/lib/fold.ts'
 import { faceStateOf } from '../packages/ui/src/lib/face-svg.ts'
 import { groupSlot, originSlot, sessionTarget, type DragRow, type DragTarget, type SessionDragContext } from '../packages/ui/src/lib/row-drag.ts'
 import { placeMember } from '../packages/ui/src/lib/team-drop.ts'
@@ -279,6 +280,15 @@ function render(fn: string, calls: unknown[][]): string {
 
 const check = process.argv.includes('--check')
 const wanted = new Map(VM_CORPUS.map((entry) => [`${entry.module}.${entry.name}.json`, render(entry.fn, entry.calls)]))
+const states: FoldState[] = ['idle', 'starting', 'attention', 'asleep', 'failed', 'closed', ...protocol.ACTIVITY_KINDS]
+const shapes = Object.fromEntries(protocol.FACE_ANIMALS.map((animal) => [animal, foldDrawing({ animal, swatch: 'mint', size: 32 }).shape]))
+const glyphs = Object.fromEntries(
+  states.map((state) => {
+    const { glyph } = foldDrawing({ animal: 'fox', swatch: 'mint', size: 32, state })
+    return [state, glyph.map(([x, y, length, width, angle = 0]) => [x, y, length, width, angle])]
+  }),
+)
+wanted.set('../../src/vm/fold.json', JSON.stringify({ shapes, glyphs }, null, 2) + '\n')
 const existing = existsSync(OUT) ? readdirSync(OUT).filter((file) => file.endsWith('.json')) : []
 const stale = [...wanted]
   .filter(([file, body]) => !existsSync(join(OUT, file)) || readFileSync(join(OUT, file), 'utf8') !== body)

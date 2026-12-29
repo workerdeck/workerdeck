@@ -431,6 +431,7 @@ impl LiveSession {
                 let pending = &self.state.pending_approvals;
                 let asking =
                     pending.iter().filter(|request| request.get("toolName").and_then(Value::as_str) == Some("AskUserQuestion")).count();
+                chrome.activity_kind = self.activity.as_ref().and_then(|activity| activity.kind.clone());
                 chrome.live = Some(crate::vm::agent_status::agent_status(
                     status,
                     pending.len() as u32,
