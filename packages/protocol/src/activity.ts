@@ -1,7 +1,11 @@
 import type { SessionEvent } from './index.ts'
 import { BUILTIN_TOOL_TITLES } from './tool-titles.ts'
 
-export type SessionActivity = { text: string; since: number }
+export const ACTIVITY_KINDS = ['thinking', 'reading', 'writing', 'command', 'working'] as const
+export type ActivityKind = (typeof ACTIVITY_KINDS)[number]
+
+// `kind` is absent from a gateway older than the field; read it as `working`.
+export type SessionActivity = { text: string; since: number; kind?: ActivityKind }
 
 export const ACTIVITY_TEXT_MAX = 80
 

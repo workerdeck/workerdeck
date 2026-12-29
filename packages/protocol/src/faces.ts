@@ -8,6 +8,9 @@ export type FaceSwatch = (typeof FACE_SWATCHES)[number]
 export const FACE_TONES = ['wash', 'base', 'deep', 'soft', 'glow', 'screen', 'ink'] as const
 export type FaceTone = (typeof FACE_TONES)[number]
 
+export const FACE_ANIMALS = ['fox', 'hare', 'bear', 'cat', 'hound', 'mouse', 'elephant', 'owl', 'koala', 'bat', 'deer', 'lynx', 'ram'] as const
+export type FaceAnimal = (typeof FACE_ANIMALS)[number]
+
 export const FACE_KINDS = {
   tile: ['soft', 'squircle', 'boxy'],
   antenna: ['none', 'ball', 'triangle', 'square', 'diamond', 'twin'],
