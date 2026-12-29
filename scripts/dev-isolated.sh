@@ -23,6 +23,10 @@ while [ $# -gt 0 ]; do
   shift
 done
 
+case "$SLUG" in
+  ""|*/*|*$'\n'*) echo "invalid isolated instance name" >&2; exit 2 ;;
+esac
+
 if [ -z "$PORT" ]; then
   PORT=$((8800 + $(printf '%s' "$SLUG" | cksum | cut -d' ' -f1) % 100))
 fi
@@ -32,20 +36,42 @@ STATE="$DIR/state"
 USER_DATA="$DIR/vscode-user"
 EXTENSIONS="$DIR/vscode-extensions"
 
+instance_pids() {
+  ps -axww -o uid=,pid=,ucomm=,args= | WD_DIR="$DIR" awk -v uid="$(id -u)" -v main="$1" '
+    BEGIN { dir = ENVIRON["WD_DIR"] }
+    $1 == uid {
+      cmd = $0 " "
+      if ($3 ~ /^(Code|code|code-insiders|Electron)$/ && index(cmd, " --user-data-dir=" dir "/vscode-user ")) {
+        if (!main || index(cmd, " --extensions-dir=" dir "/vscode-extensions ")) print $2
+      } else if (!main && $3 ~ /^chrome_crashpad/ && index(cmd, " --database=" dir "/vscode-user/Crashpad ")) {
+        print $2
+      } else if (!main && $3 == "node" && index(cmd, " --state-dir " dir "/state ") && index(cmd, " --config " dir "/config.mjs ")) {
+        print $2
+      }
+    }'
+}
+
 stop_all() {
-  pkill -f -- "--user-data-dir=$USER_DATA" 2>/dev/null || true
-  local lock="$STATE/vscode-host.json"
-  if [ -f "$lock" ]; then
-    local pid group
-    pid=$(node -e 'const l=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(String(l.pid))' "$lock")
-    group=$(node -e 'const l=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(String(l.group))' "$lock")
-    if [ "$group" = "true" ]; then
-      kill -TERM "-$pid" 2>/dev/null || true
-    else
-      kill -TERM "$pid" 2>/dev/null || true
+  local pids pid attempt
+  pids=$(instance_pids 1)
+  for pid in $pids; do
+    kill -TERM "$pid" 2>/dev/null || true
+  done
+  for ((attempt=0; attempt<=50; attempt++)); do
+    pids=$(instance_pids 0)
+    if [ -z "$pids" ]; then
+      echo "isolated instance $SLUG stopped"
+      return
     fi
-  fi
-  echo "isolated instance $SLUG stopped"
+    if [ "$attempt" = 20 ]; then
+      for pid in $pids; do
+        kill -TERM "$pid" 2>/dev/null || true
+      done
+    fi
+    sleep 0.1
+  done
+  echo "isolated instance $SLUG still running (pids: $pids)" >&2
+  return 1
 }
 
 if [ "$STOP" = 1 ]; then
