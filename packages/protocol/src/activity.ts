@@ -74,6 +74,7 @@ const TOOL_KINDS = new Map<string, ActivityKind>([
   ['acp_execute', 'command'],
   ['shell_list', 'command'],
   ['shell_read', 'command'],
+  ['eval_script', 'command'],
   ['shell_run', 'command'],
   ['shell_write', 'command'],
   ['shell_kill', 'command'],

@@ -314,6 +314,7 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
 
 ## Codex engine (`codex app-server` / the `@openai/codex` binary)
 
+- `fileChange`, `webSearch` and `imageView` change activity kind only on completion because that is when the adapter emits their tool calls.
 - **One `codex app-server` JSON-RPC child per session**, spawned lazily and held across turns; the
   conversation is a *thread* the binary persists in `CODEX_HOME`. Mid-turn mutability is off
   (`setModel`/`setPermissionMode` throw mid-turn); between turns everything is a `turn/start`

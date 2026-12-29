@@ -84,7 +84,7 @@ describe('EventLog.activity', () => {
     ['Claude', 'Read Grep Glob WebFetch WebSearch', 'Write Edit MultiEdit NotebookEdit', 'Bash'],
     ['Codex', 'CodexWebSearch CodexImageView', 'CodexFileChange', 'CodexCommand'],
     ['Gemini', 'acp_read acp_search acp_fetch view_file', 'write_file acp_edit', 'run_command acp_execute'],
-    ['AI SDK', 'fs_read fs_list web_fetch web_search', 'fs_write', 'shell_run'],
+    ['AI SDK', 'fs_read fs_list web_fetch web_search', 'fs_write', 'shell_run eval_script'],
   ])('classifies %s tools by wire name', (_, reading, writing, command) => {
     const log = new EventLog()
     log.append({ type: 'status_changed', status: 'running' })

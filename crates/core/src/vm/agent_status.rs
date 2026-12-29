@@ -102,6 +102,7 @@ fn tool_kind(name: &str) -> ActivityKind {
         | "acp_execute"
         | "shell_list"
         | "shell_read"
+        | "eval_script"
         | "shell_run"
         | "shell_write"
         | "shell_kill"
