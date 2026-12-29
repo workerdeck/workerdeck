@@ -90,24 +90,46 @@ list, a cost and usage line you are willing to publish, and a diff whose content
 is a copy of the banner: Astro serves `public/` verbatim and the asset lives outside the app.
 Re-copy it whenever you re-shoot.
 
-## Regenerating the native app icon
+## Regenerating the native app icons
 
-One opaque 1024 tile, `apps/native/icon.png`, from which nsh builds every platform's
-icon. Alpha is forbidden (App Store validation rejects an app icon with an alpha
-channel), which is what the `-alpha remove` flag is for. Run from the repo root:
+Use the standard mint fold in all six platform SVGs. The dark gradient runs
+vertically from `#24252a` to `#09090b`, the light one from white to `#ececef`.
+The 512 px previews show the masks. Keep the shipped artwork square.
+
+### Apple
+
+Centre the fold at 43/60 of the tile width. Use the dark gradient in
+`app-icon-apple-master.svg` and a transparent ground in `app-icon-apple-layer.svg`.
+Only the previews have 23% rounded corners. In nsh 0.9.0 the iOS config accepts
+one image. It passes the opaque 1024 px master to actool as a universal icon.
+The separate layer is a design source. Dark and tinted variants do not ship.
+
+Run from the repo root with librsvg and ImageMagick.
 
 ```sh
-rsvg-convert -w 1024 -h 1024 docs/assets/app-icon-apple-master.svg -o /tmp/icon.png
-magick /tmp/icon.png -background black -alpha remove -alpha off PNG24:apps/native/icon.png
+rsvg-convert -w 1024 -h 1024 docs/assets/app-icon-apple-master.svg |
+  magick png:- -alpha off PNG24:apps/native/icon.png
 ```
 
-Never round the corners yourself - iOS masks the icon, and the pre-rounded
-512 preview tiles would come out double-masked. `app-icon-apple-layer.svg` is the
-transparent-ground layer iOS 18 uses for the Dark and Tinted appearances; the
-native app does not ship those variants yet.
+### Android
 
-Centre the standard mark at 43/60 of the Apple tile width. Only the 512 px
-previews have 23% rounded corners. Android uses 46 units of artwork on a
-108-unit canvas with a 72-unit circular preview mask. The diagonal fits
-the 66-unit safe circle. Use vertical gradients from white to `#ececef` in
-light previews and `#24252a` to `#09090b` in dark previews and the master.
+The circular previews show the middle 72 units of a 108-unit canvas.
+Centre the 46-unit fold within the 66-unit safe circle. Export at 4x,
+giving 184 px of artwork with 124 px clear on each side. Use the Apple
+master's gradient alone for the background and the VS Code alpha mask
+for the themed layer. Android supplies the tint.
+
+```sh
+for layer in foreground monochrome; do
+  source=docs/assets/icon.svg
+  if [ "$layer" = monochrome ]; then source=apps/vscode/media/sidebar.svg; fi
+  sed 's/currentColor/#ffffff/g' "$source" | rsvg-convert -w 184 -h 184 |
+    magick png:- -background none -gravity center -extent 432x432 "apps/native/icon-$layer.png"
+done
+sed '/<g transform/,$d' docs/assets/app-icon-apple-master.svg |
+  { cat; echo '</svg>'; } | rsvg-convert -w 432 -h 432 |
+  magick png:- -alpha off PNG24:apps/native/icon-background.png
+```
+
+Keep all three paths under `icon.android` in `apps/native/nsh.json`.
+A single shared PNG would switch Android back to a 192 px legacy icon.
