@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Boot the WorkerDeck_API36 emulator in a window (if none is running) and run the app on it with hot reload.
+# Boot the one Android emulator, headless, run the app on it with hot reload, and stop it on exit.
 #   apps/native/scripts/android-emulator.sh [member]   member names the build lock holder (default: $USER)
+#   WD_WINDOW=1 shows its window. The AVD `light` is plain AOSP without Google services; never create another one.
 set -eu
 here="$(cd "$(dirname "$0")/.." && pwd)"
 sdk="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
@@ -9,10 +10,38 @@ export ANDROID_HOME="$sdk"
 export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$HOME/Library/Android/android-ndk-r30}"
 export JAVA_HOME="${JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}"
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-6}" CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-1}"
-avd="${WD_AVD:-WorkerDeck_API36}"
+avd=light
+image='system-images;android-36;default;arm64-v8a'
+started= warm= app=
+
+cleanup() {
+  for pid in $warm $app; do kill "$pid" 2>/dev/null || true; done
+  if [ -n "$started" ]; then "$adb" -s "${serial:-emulator-5554}" emu kill >/dev/null 2>&1 || kill "$started" 2>/dev/null || true; fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+if [ ! -d "$HOME/.android/avd/$avd.avd" ]; then
+  tools="$sdk/cmdline-tools/latest/bin"
+  yes | "$tools/sdkmanager" "$image" >/dev/null || true
+  echo no | "$tools/avdmanager" create avd -n "$avd" -k "$image" >/dev/null
+  ini="$HOME/.android/avd/$avd.avd/config.ini"
+  sed -i '' -E '/^(hw\.ramSize|hw\.lcd\.(width|height|density)|disk\.dataPartition\.size) *=/d' "$ini"
+  cat >>"$ini" <<'INI'
+hw.ramSize=2048M
+hw.lcd.width=720
+hw.lcd.height=1600
+hw.lcd.density=280
+disk.dataPartition.size=4G
+INI
+fi
 
 if ! "$adb" devices | grep -q '^emulator-'; then
-  nice -n 10 "$sdk/emulator/emulator" -avd "$avd" -cores 4 -gpu host -no-snapshot-save >/tmp/wd-emulator.log 2>&1 &
+  window=-no-window
+  if [ -n "${WD_WINDOW:-}" ]; then window=; fi
+  nice -n 10 "$sdk/emulator/emulator" -avd "$avd" $window -cores 2 -gpu host -feature -Vulkan -no-audio -no-boot-anim -no-snapshot \
+    >/tmp/wd-emulator.log 2>&1 &
+  started=$!
   "$adb" wait-for-device
   until [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 1; done
 fi
@@ -34,5 +63,8 @@ until grep -q 'connected' "$log"; do
 done
 kill "$warm"
 wait "$warm" 2>/dev/null || true
+warm=
 rm -f "$log"
-exec nsh run --target android --device "$serial"
+nsh run --target android --device "$serial" &
+app=$!
+wait "$app"
