@@ -11,21 +11,29 @@ export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$HOME/Library/Android/android-ndk-r
 export JAVA_HOME="${JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}"
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-6}" CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-1}"
 avd=light
+port=5580
+serial="emulator-$port"
 image='system-images;android-36;default;arm64-v8a'
-started= warm= app=
+started='' warm='' app=''
 
+# Only what this run started: the emulator is stopped by its own process id, never by serial.
 cleanup() {
-  for pid in $warm $app; do kill "$pid" 2>/dev/null || true; done
-  if [ -n "$started" ]; then "$adb" -s "${serial:-emulator-5554}" emu kill >/dev/null 2>&1 || kill "$started" 2>/dev/null || true; fi
+  for pid in $warm $app $started; do kill "$pid" 2>/dev/null || true; done
+  if [ -n "$started" ]; then wait "$started" 2>/dev/null || true; fi
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
-if [ ! -d "$HOME/.android/avd/$avd.avd" ]; then
+if pgrep -qf 'qemu-system.* -avd '; then
+  echo "an Android emulator is already running; only one at a time, wait for its owner to stop it" >&2
+  exit 1
+fi
+
+if ! "$sdk/emulator/emulator" -list-avds | grep -qx "$avd"; then
   tools="$sdk/cmdline-tools/latest/bin"
-  yes | "$tools/sdkmanager" "$image" >/dev/null || true
-  echo no | "$tools/avdmanager" create avd -n "$avd" -k "$image" >/dev/null
-  ini="$HOME/.android/avd/$avd.avd/config.ini"
+  yes | "$tools/sdkmanager" "$image" >/dev/null
+  echo no | "$tools/avdmanager" create avd --force -n "$avd" -k "$image" >/dev/null
+  ini="${ANDROID_AVD_HOME:-$HOME/.android/avd}/$avd.avd/config.ini"
   sed -i '' -E '/^(hw\.ramSize|hw\.lcd\.(width|height|density)|disk\.dataPartition\.size) *=/d' "$ini"
   cat >>"$ini" <<'INI'
 hw.ramSize=1024M
@@ -36,16 +44,21 @@ disk.dataPartition.size=4G
 INI
 fi
 
-if ! "$adb" devices | grep -q '^emulator-'; then
-  window=-no-window
-  if [ -n "${WD_WINDOW:-}" ]; then window=; fi
-  nice -n 10 "$sdk/emulator/emulator" -avd "$avd" $window -cores 2 -memory 1024 -lowram -gpu host -feature -Vulkan -no-audio -no-boot-anim -no-snapshot \
-    >/tmp/wd-emulator.log 2>&1 &
-  started=$!
-  "$adb" wait-for-device
-  until [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 1; done
-fi
-serial="$("$adb" devices | awk '/^emulator-/ {print $1; exit}')"
+window=-no-window
+if [ -n "${WD_WINDOW:-}" ]; then window=''; fi
+nice -n 10 "$sdk/emulator/emulator" -avd "$avd" -port "$port" $window -cores 2 -memory 1024 -lowram -gpu host -feature -Vulkan \
+  -no-audio -no-boot-anim -no-snapshot >/tmp/wd-emulator.log 2>&1 &
+started=$!
+tries=0
+until [ "$("$adb" -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
+  tries=$((tries + 1))
+  if ! kill -0 "$started" 2>/dev/null || [ "$tries" -gt 120 ]; then
+    echo "the emulator did not start:" >&2
+    tail -5 /tmp/wd-emulator.log >&2
+    exit 1
+  fi
+  sleep 1
+done
 cd "$here"
 
 # nsh run builds inside its own long-lived process, so the lock covers a warm-up run that ends once the app connects;
@@ -54,7 +67,7 @@ log="$(mktemp -t wd-android-warmup)"
 ../../scripts/locked "${1:-$USER}" nsh run --target android --device "$serial" >"$log" 2>&1 &
 warm=$!
 echo "building under the lock (log: $log)"
-until grep -q 'connected' "$log"; do
+until grep -q ' connected, build' "$log"; do
   if ! kill -0 "$warm" 2>/dev/null; then
     cat "$log"
     exit 1
