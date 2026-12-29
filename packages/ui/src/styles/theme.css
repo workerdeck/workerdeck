@@ -753,6 +753,15 @@
 .wd-context-text [data-slot='model-badge'] > span {
   color: var(--fg-1);
 }
+.wd-context-text .text-danger {
+  color: color-mix(in srgb, var(--danger) 50%, var(--fg-1));
+}
+.wd-context-text .text-success {
+  color: color-mix(in srgb, var(--success) 50%, var(--fg-1));
+}
+.wd-context-text [class*='--wd-shell-accent'] {
+  color: color-mix(in srgb, var(--wd-shell-accent) 50%, var(--fg-1));
+}
 .wd-context-strip {
   display: block;
   height: 100%;
