@@ -69,6 +69,7 @@ test('a sleeping plain row redraws its amber strip as context grows', async () =
         body: {
           sessions: [
             lead,
+            { ...lead, id: 'labelled', agent: undefined, title: 'Notes', engineAsleep: true, statusLabel: { text: 'Drafting', setAt: 1000 } },
             { ...lead, id: 'nap', agent: undefined, title: 'Draft', engineAsleep: true, contextUsage: { percentage, totalTokens: percentage, maxTokens: 100 } },
           ],
         },
@@ -78,6 +79,7 @@ test('a sleeping plain row redraws its amber strip as context grows', async () =
   })
   await withGateway(app)
   await app.waitFor('text:Asleep')
+  expect(app.shows('label:Notes, Asleep · Drafting')).toBe(true)
   const width = () => app.layout('id:context-amber')!.width
   const before = width()
   percentage = 49

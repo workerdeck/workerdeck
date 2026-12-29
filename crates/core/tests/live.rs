@@ -133,6 +133,47 @@ fn event_frame(seq: i64, body: Value) -> Value {
 }
 
 #[test]
+fn a_polled_color_repaints_the_live_name_and_its_existing_speaker_heading() {
+    let mut host = Host::new();
+    host.open();
+    host.live.set_speaker_lane(Some(Vec::new()));
+    host.frame(
+        json!({"type":"attached","protocolVersion":1,"replayingFrom":0,"session":{
+            "id":"s1","status":"running","cwd":"/repo","createdAt":1,"lastSeq":0,"pendingPermissionCount":0,
+            "agent":{"id":"a","name":"Scout","face":{"v":2,"animal":"fox","color":"mint"}}
+        }}),
+        1.0,
+    );
+    host.frame(
+        event_frame(
+            1,
+            json!({"type":"assistant_message","uuid":"a1","parentToolUseId":null,
+                "message":{"role":"assistant","content":[{"type":"text","text":"Ready"}]}}),
+        ),
+        2.0,
+    );
+    let check = |live: &LiveSession, hue| {
+        assert_eq!(live.speaker_hue(live.session_info().unwrap()), hue);
+        let view = live.view();
+        assert!(
+            view.lines(0)
+                .iter()
+                .any(|line| line.text == "Scout" && line.tail.inks.iter().any(|run| run.ink == wd_native::planner::Ink::Hue(hue)))
+        );
+    };
+    check(&host.live, 174);
+    host.take();
+    host.live.set_speaker_color(Some(("a".into(), "rose".into())));
+    host.drain();
+    let changed = host.changed();
+    assert!(changed.chrome && changed.transcript);
+    check(&host.live, 355);
+    host.live.set_speaker_color(Some(("other".into(), "rose".into())));
+    host.drain();
+    check(&host.live, 174);
+}
+
+#[test]
 fn a_fresh_attach_holds_the_whole_replay_and_publishes_it_at_the_stated_seq() {
     let mut host = Host::new();
     host.open();

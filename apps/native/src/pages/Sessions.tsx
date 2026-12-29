@@ -288,7 +288,7 @@ function Card(props: {
       props.card.worktree ? `worktree ${props.card.worktree}` : '',
       props.card.temporary ? 'temporary' : '',
       remoteLabel(props.card),
-      props.card.remoteStatus ?? props.card.stateLabel,
+      props.card.remoteStatus ?? (props.card.detail.startsWith(`${props.card.stateLabel} · `) ? null : props.card.stateLabel),
       props.card.detail === props.card.stateLabel ? null : props.card.detail,
     ]
       .filter(Boolean)

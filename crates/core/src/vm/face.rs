@@ -167,7 +167,7 @@ pub fn face_state_of(row: &SessionRow, state: Option<SessionState>) -> FaceState
     }
 }
 
-fn hue(swatch: &str) -> f64 {
+pub(crate) fn hue(swatch: &str) -> f64 {
     match swatch {
         "indigo" => 278.0,
         "violet" => 302.0,

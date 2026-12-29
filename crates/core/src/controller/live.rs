@@ -167,6 +167,7 @@ pub struct LiveSession {
     frames: HashMap<String, TranscriptView>,
     hide_thinking: bool,
     speaker_lane: Option<Vec<CastAgent>>,
+    speaker_color: Option<(String, String)>,
     read_mark: Option<ReadMark>,
     navigation: Navigation,
     metrics: Metrics,
@@ -230,6 +231,7 @@ impl LiveSession {
             frames: HashMap::new(),
             hide_thinking: false,
             speaker_lane: None,
+            speaker_color: None,
             read_mark: None,
             navigation: Navigation::default(),
             metrics,
@@ -636,12 +638,27 @@ impl LiveSession {
         }
     }
 
+    pub fn set_speaker_color(&mut self, color: Option<(String, String)>) {
+        self.changed.chrome = true;
+        if self.speaker_color != color {
+            self.speaker_color = color;
+            self.dirty = true;
+        }
+    }
+
+    pub fn speaker_hue(&self, info: &SessionInfo) -> u16 {
+        match &self.speaker_color {
+            Some((phase, color)) if info.agent.as_ref().is_some_and(|agent| agent.id == *phase) => crate::vm::face::hue(color) as u16,
+            _ => agent_hue(info),
+        }
+    }
+
     fn cast(&self) -> Option<Cast> {
         let agents = self.speaker_lane.clone()?;
         let info = self.session_info()?;
         let you = self.attached.as_ref().and_then(|frame| author_of(frame.you.as_ref()));
         let self_name = info.agent.as_ref().map_or_else(|| "Agent".to_owned(), |agent| agent.name.clone());
-        Some(Cast { self_name, self_hue: agent_hue(info), you, agents, peer_names: peer_names_of(&self.state.items) })
+        Some(Cast { self_name, self_hue: self.speaker_hue(info), you, agents, peer_names: peer_names_of(&self.state.items) })
     }
 
     pub fn set_navigation(&mut self, navigation: Navigation) {

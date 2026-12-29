@@ -725,7 +725,7 @@ impl Worker {
                 self.push();
             }
             Cmd::Detach(id) => self.sinks.retain(|binding| binding.id != id),
-            Cmd::Identity => self.changed(Changed { chrome: true, ..Changed::default() }),
+            Cmd::Identity => self.deliver(self.core.set_speaker_identity(crate::cast::identity(self.handle))),
             Cmd::Faces(lane) => {
                 if let Some(agents) = lane {
                     let effects = self.core.set_speaker_lane(Some(agents));
@@ -1104,6 +1104,7 @@ impl Session {
             let mut effects = core.set_wall_clock(now_ms);
             effects.extend(core.set_navigation(true, true));
             effects.extend(core.set_hide_thinking(false));
+            effects.extend(core.set_speaker_identity(crate::cast::identity(handle)));
             effects.extend(core.set_speaker_lane(Some(lane)));
             effects.extend(core.take_effects());
             worker.deliver(effects);

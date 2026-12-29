@@ -147,6 +147,10 @@ pub(crate) fn set_identity(handle: u32, identity: Option<FaceSpec>) -> bool {
     })
 }
 
+pub(crate) fn identity(handle: u32) -> Option<FaceSpec> {
+    with(|table| table.get(&handle)?.identity.clone())
+}
+
 pub(crate) fn live_face(handle: u32, mut face: FaceSpec) -> FaceSpec {
     with(|table| {
         if let Some(identity) = table.get(&handle).and_then(|faces| faces.identity.as_ref()).filter(|id| id.phase == face.phase) {
@@ -186,6 +190,10 @@ pub(crate) fn recast() {
 pub(crate) fn face_ops(handle: u32, key: &str, size: f64, dark: bool) -> Option<String> {
     let drawing = wdffi::face_drawing(face_spec(handle, key)?, size, dark);
     let mut out = format!("face {}\n", drawing.opacity);
+    let inline = size <= 14.0;
+    if inline {
+        out.push_str("push 0.75 0 0 0.75 4 4\n");
+    }
     for op in drawing.ops {
         match op {
             FaceOp::Push { group } => {
@@ -204,6 +212,9 @@ pub(crate) fn face_ops(handle: u32, key: &str, size: f64, dark: bool) -> Option<
                 let _ = writeln!(out, "path {} {}", paint(path.fill, path.stroke, path.opacity), svg(&path.segs));
             }
         }
+    }
+    if inline {
+        out.push_str("pop\n");
     }
     Some(out)
 }
@@ -262,6 +273,9 @@ mod tests {
         assert!(face_picture(handle, "person:").is_none());
         let ops = face_ops(handle, "self", 20.0, true).unwrap();
         assert!(ops.starts_with("face ") && ops.lines().any(|l| l.starts_with("path ") || l.starts_with("rect ")), "{ops}");
+        let inline = face_ops(handle, "self", 14.0, true).unwrap();
+        let (_, body) = ops.split_once('\n').unwrap();
+        assert_eq!(inline, format!("face 1\npush 0.75 0 0 0.75 4 4\n{body}pop\n"));
         set_own(handle, None);
         assert_eq!(super::generation(handle), generation + 1);
         forget(handle);

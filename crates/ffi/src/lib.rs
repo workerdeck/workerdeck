@@ -487,6 +487,10 @@ impl Session {
         self.act(|live| live.set_hide_thinking(hide))
     }
 
+    pub fn set_speaker_identity(&self, identity: Option<FaceSpec>) -> Vec<Effect> {
+        self.act(|live| live.set_speaker_color(identity.map(|face| (face.phase, face.color))))
+    }
+
     // The speaker lane of the main transcript: `Some` turns it on with the peer agents it can name, `None` off.
     pub fn set_speaker_lane(&self, agents: Option<Vec<CastAgent>>) -> Vec<Effect> {
         let agents = agents.map(|agents| {
@@ -786,7 +790,7 @@ impl Session {
                 state: state.into(),
                 text: status.text,
                 since: status.since,
-                hue: wd_native::vm::face::agent_hue(info),
+                hue: session.speaker_hue(info),
                 face: face::session_face(info, pose, chrome.activity_kind.as_ref()),
             }
         });
