@@ -22,6 +22,7 @@ import {
   createWorkerServer,
   type WorkerServerOptions,
 } from '../src/index.ts'
+import { freshRecord } from '../src/services/session-records.ts'
 import { agentIdentity } from '../src/services/session-factory.ts'
 import { createMemoryAgentStore } from '../src/services/agent-store.ts'
 import { AgentService } from '../src/services/agents.ts'
@@ -409,6 +410,37 @@ describe('agents', () => {
     expect((await call<{ agents: AgentInfo[] }>(base, '/agents')).body.agents).toEqual([])
   })
 
+  it('assigns parked faces by running directory, keeping folderless agents together and separate from the gateway', async () => {
+    const dir = await stateDir()
+    const records = createFileSessionRecordStore({ dir: join(dir, 'sessions') })
+    const agents = createFileAgentStore(join(dir, 'agents.json'))
+    const rows = [
+      { id: 'a', cwd: '/tmp/one', requested: '/tmp/two' },
+      { id: 'b', cwd: '/tmp/one' },
+      { id: 'c', cwd: undefined },
+      { id: 'd', cwd: '' },
+      { id: 'e', cwd: process.cwd() },
+    ]
+    for (const { id, cwd, requested } of rows) {
+      await records.save({ ...freshRecord(id), running: { cwd }, requested: { cwd: requested ?? cwd } })
+      await agents.apply({
+        saves: [{ id, name: id, avatarSeed: 'seed', config: { cwd: requested ?? cwd }, createdAt: 1, updatedAt: 1 }],
+        deletes: [],
+      })
+    }
+    const { base } = await startGateway(dir)
+    const face = async (id: string) => (await call<AgentResponse>(base, `/agents/${id}`)).body.agent.face!
+    const first = await face('a')
+    const second = await face('b')
+    expect(second.animal).not.toBe(first.animal)
+    expect(second.color).not.toBe(first.color)
+    expect(await face('c')).toEqual(first)
+    expect(await face('d')).toEqual(second)
+    expect(await face('e')).toEqual(first)
+    const rerolled = await call<AgentResponse>(base, '/agents/b/avatar', 'POST', { seed: 'seed' })
+    expect(rerolled.body.agent.face).toEqual(second)
+  })
+
   it('rolls a face per seed, replaces or rerolls it, and refuses a malformed one', async () => {
     const { base } = await startGateway()
     const { agent } = (await call<AgentResponse>(base, '/agents', 'POST', { name: 'Atlas', config: { cwd: '/tmp/project' } })).body
@@ -421,6 +453,14 @@ describe('agents', () => {
     expect(agentFaceError(random.body.agent.face)).toBeUndefined()
     const face: AgentFace = { v: 2, animal: 'fox', color: 'steel' }
     expect((await call<AgentResponse>(base, `/agents/${agent.id}/avatar`, 'POST', { face })).body.agent.face).toEqual(face)
+    for (const invalid of [{ colour: 'blue' }, { animal: 'fox', face }, { seed: 42, face }, { seed: '' }, { seed: null }, null, []]) {
+      expect((await call(base, `/agents/${agent.id}/avatar`, 'POST', invalid)).status).toBe(400)
+    }
+    expect((await call<AgentResponse>(base, `/agents/${agent.id}`)).body.agent.face).toEqual(face)
+    const path = `/agents/${agent.id}/avatar`
+    expect((await call<AgentResponse>(base, path, 'POST', { animal: 'hare' })).body.agent.face).toEqual({ ...face, animal: 'hare' })
+    expect((await call<AgentResponse>(base, path, 'POST', { color: 'rose' })).body.agent.face).toEqual({ v: 2, animal: 'hare', color: 'rose' })
+    await call(base, path, 'POST', { face })
     const peer = (await call<AgentResponse>(base, '/agents', 'POST', { name: 'Pike', config: { cwd: '/tmp/project' } })).body.agent
     expect(peer.face?.animal).not.toBe(face.animal)
     expect(peer.face?.color).not.toBe(face.color)
@@ -441,6 +481,9 @@ describe('agents', () => {
       servers.workerdeck!.instance as Record<string, Record<string, { handler: (args: unknown, extra: unknown) => Promise<unknown> }>>
     )['_registeredTools']!
     expect(Object.keys(tools)).toContain('change_avatar')
+    const schema = (tools.change_avatar as unknown as { inputSchema: { safeParse(value: unknown): { success: boolean } } }).inputSchema
+    expect(schema.safeParse({ eyes: { kind: 'bar' } }).success).toBe(false)
+    expect(schema.safeParse({}).success).toBe(true)
     type Out = { content: { text: string }[]; isError?: boolean }
     const rolled = (await tools.change_avatar!.handler({ seed: 'heron' }, {})) as Out
     expect(rolled.isError).toBeFalsy()

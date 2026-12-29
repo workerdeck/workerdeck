@@ -69,6 +69,7 @@ import { PEER_MCP_SERVER, withPeerContext } from '../../lib/peers.ts'
 import { liveContextFromReading, withDeadline, type LiveContext } from '../../lib/session-report.ts'
 import { assertEffort, effortDefaultFor } from '../../lib/effort.ts'
 import { mcpNeedsReconnect, reconnectAll } from '../../lib/mcp-tool.ts'
+import { gatewayToolSchema } from '../../lib/gateway-tools.ts'
 import { sessionTools, type SessionToolSources } from '../../lib/session-tools.ts'
 import { agentResetFields } from '../../lib/context-reset.ts'
 import { SHELL_PROPOSE_TOOL, shellToolNeedsCard, shellToolOf, shellWriteToolOf } from '../../lib/shells.ts'
@@ -954,12 +955,14 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
 
   #mcpServersOption(): Options['mcpServers'] {
     const declared = this.config.mcpServers as Options['mcpServers']
-    const tools = sessionTools(this.toolSources, () => this.id).map((gatewayTool) =>
-      sdkTool(gatewayTool.name, gatewayTool.description, gatewayTool.shape, async (args, extra) => {
+    const tools = sessionTools(this.toolSources, () => this.id).map((gatewayTool) => {
+      // The SDK types only accept raw shapes, but MCP wraps those in a stripping object before calling the handler.
+      const input = gatewayTool.strict ? (gatewayToolSchema(gatewayTool) as unknown as typeof gatewayTool.shape) : gatewayTool.shape
+      return sdkTool(gatewayTool.name, gatewayTool.description, input, async (args, extra) => {
         const output = await gatewayTool.run(args, (extra as { signal?: AbortSignal } | undefined)?.signal)
         return { content: [{ type: 'text', text: output.text }], isError: output.isError }
-      }),
-    )
+      })
+    })
     return { ...declared, [PEER_MCP_SERVER]: createSdkMcpServer({ name: PEER_MCP_SERVER, tools }) }
   }
 

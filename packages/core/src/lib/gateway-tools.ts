@@ -1,7 +1,7 @@
 import { errorMessage } from '@workerdeck/protocol'
 import { z } from 'zod'
 
-export type GatewayToolShape = { readonly description: string; readonly shape: z.ZodRawShape }
+export type GatewayToolShape = { readonly description: string; readonly shape: z.ZodRawShape; readonly strict?: boolean }
 
 export type GatewayToolOutput = { text: string; isError: boolean }
 
@@ -18,6 +18,10 @@ export type GatewayToolFamily<S extends Record<string, GatewayToolShape>, D> = {
   run(directory: D, from: string, name: keyof S & string, args: unknown): Promise<GatewayToolOutput>
 }
 
+export function gatewayToolSchema(tool: GatewayToolShape) {
+  return tool.strict ? z.strictObject(tool.shape) : z.object(tool.shape)
+}
+
 export function defineToolFamily<S extends Record<string, GatewayToolShape>, D>(
   shapes: S,
   handlers: GatewayToolHandlers<S, D>,
@@ -29,11 +33,11 @@ export function defineToolFamily<S extends Record<string, GatewayToolShape>, D>(
     specs: (subset = names) => subset.map((name) => gatewayToolSpec(name, shapes[name]!)),
     run: async (directory, from, name, args) => {
       try {
-        const { shape } = shapes[name]!
-        if (Object.keys(shape).length === 0) {
+        const tool = shapes[name]!
+        if (Object.keys(tool.shape).length === 0) {
           return await handlers[name](directory, from, {} as never)
         }
-        const input = z.object(shape).safeParse(args ?? {})
+        const input = gatewayToolSchema(tool).safeParse(tool.strict && args === null ? null : (args ?? {}))
         if (!input.success) {
           return invalidArguments(
             name,
@@ -49,7 +53,7 @@ export function defineToolFamily<S extends Record<string, GatewayToolShape>, D>(
 }
 
 export function gatewayToolSpec<N extends string>(name: N, tool: GatewayToolShape): GatewayToolSpec<N> {
-  return { name, description: tool.description, inputSchema: z.toJSONSchema(z.object(tool.shape)) as Record<string, unknown> }
+  return { name, description: tool.description, inputSchema: z.toJSONSchema(gatewayToolSchema(tool)) as Record<string, unknown> }
 }
 
 export function invalidArguments(name: string, detail: string): GatewayToolOutput {

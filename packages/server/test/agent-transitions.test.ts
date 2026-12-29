@@ -7,6 +7,7 @@ import { deferred, drained, until } from './helpers.ts'
 async function service(store: AgentStore = createMemoryAgentStore()): Promise<AgentService> {
   const agents = new AgentService({ store })
   await agents.hydrate()
+  await agents.migrateFaces()
   return agents
 }
 

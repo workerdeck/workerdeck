@@ -10,6 +10,7 @@ import type { ShellDirectory } from '../../lib/shells.ts'
 import type { SessionReportSource } from '../../lib/session-report.ts'
 import type { StatusLabelSink } from '../../lib/status-label.ts'
 import type { AvatarDirectory } from '../../lib/avatar-tool.ts'
+import { gatewayToolSchema } from '../../lib/gateway-tools.ts'
 import { sessionTools } from '../../lib/session-tools.ts'
 
 export type ToolTrust = 'sandboxed' | 'authoritative'
@@ -138,7 +139,7 @@ export function createToolContext(options: ToolContextOptions): ToolContext {
       trust: 'authoritative',
       tool: tool({
         description: gatewayTool.description,
-        inputSchema: z.object(gatewayTool.shape),
+        inputSchema: gatewayToolSchema(gatewayTool),
         execute: async (args) => {
           const output = await gatewayTool.run(args)
           return output.isError ? { error: output.text } : { result: output.text }

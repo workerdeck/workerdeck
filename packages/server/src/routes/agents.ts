@@ -72,14 +72,18 @@ export async function handleAgents(
   }
   if (action === 'avatar') {
     requireMethod(req, 'POST')
-    const body = ((await readJsonBody(req, ctx.maxBodyBytes)) ?? {}) as { seed?: unknown; face?: unknown }
+    const body = await readJsonBody(req, ctx.maxBodyBytes)
+    if (!isRecord(body) || (('face' in body || 'seed' in body) && Object.keys(body).length !== 1)) {
+      fail(400, 'send a face or seed alone, or choose an animal or color')
+    }
     if (body.face !== undefined) {
       const error = agentFaceError(body.face)
       if (error) {
         fail(400, error)
       }
     }
-    const changed = await changeFace(ctx, agent, body.face === undefined ? { seed: readSeed(body.seed) } : { face: body.face as AgentFace })
+    const request = body.face !== undefined ? { face: body.face as AgentFace } : 'seed' in body ? { seed: readSeed(body.seed) } : body
+    const changed = await changeFace(ctx, agent, request)
     if (isAgentRefusal(changed)) {
       fail(changed.status, changed.error)
     }
@@ -128,7 +132,7 @@ async function createAgent(ctx: ServerContext, req: IncomingMessage, res: Server
 }
 
 function readSeed(seed: unknown): string | undefined {
-  if (seed === undefined || seed === null || seed === '') {
+  if (seed === undefined) {
     return undefined
   }
   if (typeof seed !== 'string' || seed.trim().length === 0 || seed.length > AVATAR_SEED_MAX) {

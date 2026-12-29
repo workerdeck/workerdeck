@@ -359,8 +359,8 @@ export class WorkerDeckClient {
     return await this.#call('DELETE', this.#agent(id), request)
   }
 
-  // A new face for the agent: `seed` rolls the same face every time, `face` sets one whole, neither rolls a random one.
-  async changeAgentAvatar(id: string, change: { seed?: string; face?: AgentFace } = {}): Promise<AgentResponse> {
+  // A seed picks an animal and colour, advancing each to the next free choice in the project. An explicit face may duplicate another.
+  async changeAgentAvatar(id: string, change: { seed: string } | { face: AgentFace } | Partial<Pick<AgentFace, 'animal' | 'color'>> = {}): Promise<AgentResponse> {
     return await this.#call('POST', this.#agent(id, '/avatar'), change)
   }
 

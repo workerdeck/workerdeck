@@ -11,6 +11,7 @@ export { AVATAR_SEED_MAX }
 
 const CHANGE_AVATAR_TOOL_SHAPES = {
   [CHANGE_AVATAR_TOOL]: {
+    strict: true,
     description:
       'Change your animal avatar beside your name. Choose an animal or color to change just that field. A seed or no arguments rerolls both. Only change it when the human asks or you have a reason to.',
     shape: {

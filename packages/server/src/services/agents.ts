@@ -128,6 +128,11 @@ export class AgentService {
       }
       agents.set(agent.id, agent)
     }
+    this.#agents = agents
+  }
+
+  async migrateFaces(): Promise<void> {
+    const agents = new Map(this.#agents)
     const saves: StoredAgent[] = []
     for (const id of [...agents.keys(), ...this.#tombstones.keys()].sort()) {
       const records = agents.has(id) ? agents : this.#tombstones

@@ -120,7 +120,7 @@ const AGENT_TOOL_SHAPES = {
       agent: agentRef.optional().describe('Name or id of yourself or one of your members; omitted means yourself'),
       name: z.string().trim().min(1).max(60).optional().describe('A new name, unique on this gateway'),
       avatar: z
-        .object(CHANGE_AVATAR_TOOL_SHAPE.shape)
+        .strictObject(CHANGE_AVATAR_TOOL_SHAPE.shape)
         .optional()
         .describe('Choose an animal or color as in change_avatar. An empty object or seed rerolls both.'),
       keep: z.literal(true).optional().describe('true: a temporary member becomes a permanent one'),

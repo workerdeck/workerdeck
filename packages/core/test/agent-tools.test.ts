@@ -10,6 +10,7 @@ import {
   type AgentToolDirectory,
   type AgentUpdateGate,
 } from '../src/lib/agent-tools.ts'
+import { runChangeAvatarTool } from '../src/lib/avatar-tool.ts'
 import { sessionToolSpecs } from '../src/lib/session-tools.ts'
 import { SessionRunner } from '../src/index.ts'
 import { fakeHarness } from './helpers/claude-harness.ts'
@@ -143,6 +144,15 @@ describe('agent tools', () => {
     )
     expect(declined).toEqual({ text: 'the person declined the change to Finn; nothing was changed: no', isError: false })
     expect(calls).toEqual(['planUpdate:lead:Finn:null', 'update:lead:m1', 'planUpdate:lead:Finn:null'])
+  })
+
+  it('rejects unknown avatar fields before either tool can reroll', async () => {
+    const calls: string[] = []
+    const avatar = { change: async () => String(calls.push('changed')) }
+    const context = { directory: directory(calls, carded), lead: lead(async () => ({ allowed: true })) }
+    expect((await runChangeAvatarTool(avatar, 'lead', { eyes: { kind: 'bar' } })).isError).toBe(true)
+    expect((await runAgentTool(context, 'lead', 'agent_update', { avatar: { colour: 'blue' } })).isError).toBe(true)
+    expect(calls).toEqual([])
   })
 
   it('agent_update with only a name, an avatar or keep needs no card', async () => {

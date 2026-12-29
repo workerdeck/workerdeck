@@ -157,8 +157,8 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
   const shells = options.shell?.enabled === true ? shellRegistryFor(options.shell, generation) : null
   const agents = new AgentService({
     projectOf: (agent, cwd) => {
-      const dir = cwd ?? registry.get(agent.id)?.info().cwd ?? agent.config.cwd ?? process.cwd()
-      return projects.rootFor(dir) ?? dir
+      const dir = cwd ?? registry.get(agent.id)?.info().cwd ?? records.runningCwd(agent.id) ?? agent.config.cwd ?? ''
+      return dir ? (projects.rootFor(dir) ?? dir) : ''
     },
     store: options.agentStore ?? createMemoryAgentStore(),
     sleepAfterMs: options.agentSleepAfterMs,
@@ -611,6 +611,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
       await profiles.seedStore()
       await agents.hydrate()
       await reconcileIdentity(ctx, (error) => diagnose(error, 'agent-index'), options.sessions?.store !== undefined)
+      await agents.migrateFaces()
       await cuts.recover((error) => diagnose(error, 'conversation-cut'))
       await shells?.hydrate()
       return new Promise((resolve, reject) => {
