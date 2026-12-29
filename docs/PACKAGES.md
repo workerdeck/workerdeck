@@ -2093,8 +2093,8 @@ beat together because every spinner reads the same frame off one shared ticker r
 counting its own, the way iOS derives it from the wall clock, so a row mounted mid-turn is never
 half a cycle behind the row above it. It rests on `⠿` under `prefers-reduced-motion`, and that
 one is a **choice, not a freebie**: braille has no frame that reads as complete, so the rest
-state has to be named. The marker is no longer the brand mark's pulse and no longer shares a
-clock with `icon-loading.svg`. The ambiguous-width caveat still binds and is why this is
+state has to be named. The spinner runs independently of the ear shading in
+`icon-loading.svg`. The ambiguous-width caveat still binds and is why this is
 webview-only: the gutter cell centres the glyph in a fixed box, a real terminal must use the
 ASCII set. In-progress *text* carries a moving gradient on top of the glyph - the `Working…` row
 and each running tool or agent row's title - drawn as a single `background-clip: text` element
@@ -3068,4 +3068,4 @@ the packages must not take, plus `dev-server.config.mjs`, which is what `pnpm de
 goes through the real CLI, so there is no second server entry point to keep in sync (config
 files here stay literal - no env indirection, they are meant to be edited). `docs/assets` -
 brand assets (rules in `BRAND.md`); the mark is inlined in `BrandMark.tsx`, `Header.astro` and
-both favicons - keep geometry identical.
+both favicons. Use the small cut for the dashboard rail and favicons.

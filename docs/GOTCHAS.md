@@ -3741,10 +3741,8 @@ Six filters sit on the replay/live path, and compose. Keep them distinct:
   which is exactly `.term-gutter` (one `--term-cell` wide). Anything writing to a real terminal
   must use the ASCII set instead. That held for the old `⋄ ◇ ◈ ◆` and holds identically for the
   braille block the marker now uses: the frames are `⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏` at 90ms, and the rest
-  frame under `prefers-reduced-motion` is `⠿`, all six dots. **The rest frame is now a choice
-  rather than a freebie.** The old set rested on `◆` because the last frame *was* the brand mark;
-  braille has no frame that reads as complete, so `⠿` is named explicitly and nothing about the
-  marker is tied to `icon-loading.svg` any more. Every spinner on screen shares one frame: iOS
+  frame under `prefers-reduced-motion` is `⠿`, all six dots. The spinner runs independently
+  of the ear shading in `icon-loading.svg`. Every spinner on screen shares one frame: iOS
   derives it from the wall clock, and the web now does the same through a single shared ticker,
   so rows mounted turns apart still beat together.
 - **`@fontsource/jetbrains-mono` has no braille, so the spinner always falls through the stack.**
