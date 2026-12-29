@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import { FoldAvatar } from '../src/components/agent/FoldAvatar.tsx'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { FACE_ANIMALS, rollFace, type FaceSwatch } from '@workerdeck/protocol'
+import { FACE_ANIMALS, type FaceSwatch } from '@workerdeck/protocol'
 import { AgentAvatar } from '../src/components/agent/AgentAvatar.tsx'
 import { makeRow } from './session-fixtures.ts'
 
@@ -25,7 +26,7 @@ const colors: FaceSwatch[] = [
 const names = ['Astra', 'Orbit', 'Clover', 'Ember', 'Pixel', 'Relay', 'Fern', 'Scout', 'Quill', 'Atlas', 'Nova', 'Echo', 'Slate']
 const work = ['thinking', 'reading', 'writing', 'command'] as const
 
-function List({ robot = false }: { robot?: boolean }) {
+function List() {
   return (
     <div>
       {FACE_ANIMALS.map((animal, i) => {
@@ -34,15 +35,16 @@ function List({ robot = false }: { robot?: boolean }) {
         const state = work[i % 4]!
         return (
           <div key={animal} className="flex h-10 items-center gap-3 text-fg-1">
-            {robot ? (
-              <AgentAvatar
-                size={28}
-                state="working"
-                row={makeRow({ id, status: 'running', agent: { id, name: id, face: rollFace(id, swatch) } })}
-              />
-            ) : (
-              <FoldAvatar animal={animal} swatch={swatch} phase={id} size={28} state={state} />
-            )}
+            <AgentAvatar
+              size={28}
+              state="working"
+              row={makeRow({
+                id,
+                status: 'running',
+                activity: { kind: state, text: state, since: 0 },
+                agent: { id, name: id, face: { v: 2, animal, color: swatch } },
+              })}
+            />
             <strong className="w-20">{id}</strong>
             {state}
           </div>
@@ -51,7 +53,6 @@ function List({ robot = false }: { robot?: boolean }) {
     </div>
   )
 }
-export const Robots: Story = { render: () => <List robot /> }
 const states = ['idle', ...work, 'attention', 'asleep', 'starting', 'failed', 'closed'] as const
 export const Working: Story = { render: () => <List /> }
 export const Matrix: Story = {
@@ -89,3 +90,22 @@ export const Matrix: Story = {
     </>
   ),
 }
+
+function Transitions() {
+  const [mode, setMode] = useState<(typeof states)[number]>('reading')
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex gap-3">
+        {states.map((state) => (
+          <button key={state} aria-pressed={mode === state} onClick={() => setMode(state)}>
+            {state}
+          </button>
+        ))}
+      </div>
+      {[28, 128].map((size) => (
+        <FoldAvatar key={size} size={size} animal="fox" swatch="mint" state={mode} />
+      ))}
+    </div>
+  )
+}
+export const Morph: Story = { render: () => <Transitions /> }

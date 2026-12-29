@@ -1,9 +1,9 @@
-import { useId } from 'react'
+import { resolveAgentFace } from '@workerdeck/protocol'
 import type { SessionRow, SessionState } from '@workerdeck/protocol'
 import { EngineIcon, vendorColor, vendorMarkClass } from './EngineIcon.tsx'
 import { SessionStatusIcon } from './SessionStatusIcon.tsx'
-import { useMotionClock } from './motion-clock.ts'
-import { contextWarning, faceHtml, faceProjectOf, faceStateOf } from '../../lib/face-svg.ts'
+import { FoldAvatar } from './FoldAvatar.tsx'
+import { contextWarning, faceProjectOf, faceStateOf } from '../../lib/face-svg.ts'
 import { cn } from '../../lib/utils.ts'
 
 export interface AgentAvatarProps {
@@ -11,41 +11,21 @@ export interface AgentAvatarProps {
   size?: number
   // The state the face draws; a folded lead passes its team's most urgent one.
   state?: SessionState
-  // Fills the backdrop to the session's context use: amber from 30%, coral from 50%.
   context?: boolean
   badge?: boolean
   title?: string
   className?: string
 }
 
-export function AgentAvatar({
-  row,
-  size = 32,
-  state,
-  context = false,
-  badge = true,
-  title,
-  className,
-}: AgentAvatarProps) {
+export function AgentAvatar({ row, size = 32, state, context = false, badge = true, title, className }: AgentAvatarProps) {
   const { info } = row
-  const id = `wdf${useId().replace(/[^a-zA-Z0-9]/g, '')}`
-  useMotionClock()
   const agent = info.agent
   if (!agent) {
-    return (
-      <EngineTile row={row} size={size} state={state} badge={badge} context={context} title={title} className={className} />
-    )
+    return <EngineTile row={row} size={size} state={state} badge={badge} context={context} title={title} className={className} />
   }
   const usage = context ? info.contextUsage : undefined
-  const markup = faceHtml({
-    face: agent.face,
-    project: faceProjectOf(info),
-    state: faceStateOf(row, state),
-    size,
-    id,
-    phase: agent.id,
-    ...(usage ? { context: usage.percentage / 100 } : {}),
-  })
+  const face = resolveAgentFace(agent.face, agent.id)
+  const pose = faceStateOf(row, state)
   const reading = usage ? `Context ${usage.percentage.toFixed(0)}%` : undefined
   return (
     <span
@@ -53,8 +33,15 @@ export function AgentAvatar({
       className={cn('relative inline-flex shrink-0', className)}
       style={{ width: size, height: size }}
       title={title ?? [agent.name, reading].filter(Boolean).join(' · ')}
-      dangerouslySetInnerHTML={{ __html: markup }}
-    />
+    >
+      <FoldAvatar
+        animal={face.animal}
+        swatch={face.color ?? faceProjectOf(info)}
+        phase={agent.id}
+        size={size}
+        state={pose === 'working' ? (info.activity?.kind ?? 'working') : pose}
+      />
+    </span>
   )
 }
 

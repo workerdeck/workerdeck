@@ -131,17 +131,8 @@ export { WorktreeList, type WorktreeListProps } from './components/worktree/Work
 export { WorktreeRollout, type WorktreeRolloutProps, type WorktreeSource } from './components/worktree/WorktreeRollout.tsx'
 export { SessionItem, type SelectModifiers, type SessionItemProps } from './components/agent/SessionItem.tsx'
 export { AgentAvatar, AgentHeading, type AgentAvatarProps, type AgentHeadingProps } from './components/agent/AgentAvatar.tsx'
-export { AvatarDialog, FaceView, type AvatarDialogProps, type FaceViewProps } from './components/agent/AvatarDialog.tsx'
-export {
-  CONTEXT_CAUTION,
-  CONTEXT_CRITICAL,
-  contextWarning,
-  faceProjectOf,
-  faceHtml,
-  faceStateOf,
-  faceSvg,
-  faceThemeDeclarations,
-} from './lib/face-svg.ts'
+export { AvatarDialog, type AvatarDialogProps } from './components/agent/AvatarDialog.tsx'
+export { CONTEXT_CAUTION, CONTEXT_CRITICAL, contextWarning, faceProjectOf, faceStateOf, faceThemeDeclarations } from './lib/face-svg.ts'
 export { AccountConnectDialog, type AccountConnectDialogProps } from './components/agent/AccountConnectDialog.tsx'
 export { SessionStatusIcon } from './components/agent/SessionStatusIcon.tsx'
 export { EngineIcon, engineMark, vendorMarkClass, vendorTextClass } from './components/agent/EngineIcon.tsx'
@@ -175,3 +166,5 @@ export {
   type ConversationRecovery,
   type DiscardConfirmText,
 } from './lib/conversations.ts'
+export { FoldAvatar, type FoldAvatarProps } from './components/agent/FoldAvatar.tsx'
+export { foldSvg, type FoldOptions, type FoldState } from './lib/fold.ts'

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { rollFace } from '@workerdeck/protocol'
+import { resolveAgentFace } from '@workerdeck/protocol'
 import { Composer } from '../src/components/agent/Composer.tsx'
 import { makeRow } from './session-fixtures.ts'
 
@@ -52,7 +52,10 @@ export const ShellMode: Story = {
 }
 
 const PEER_ROWS = Object.fromEntries(
-  (['s-juno', 's-atlas'] as const).map((id) => [id, makeRow({ id, agent: { id, name: id.slice(2), face: rollFace(id, 'violet') } })]),
+  (['s-juno', 's-atlas'] as const).map((id) => [
+    id,
+    makeRow({ id, agent: { id, name: id.slice(2), face: resolveAgentFace({ color: 'violet' }, id) } }),
+  ]),
 )
 
 const PEER = { status: 'idle', cwd: '/Users/me/src/workerdeck', project: 'WorkerDeck', engine: 'claude' } as const
