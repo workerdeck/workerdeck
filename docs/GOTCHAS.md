@@ -2041,7 +2041,9 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
   Missing or invalid ones, including customized robots, are replaced in id order and saved together.
   Newer record schemas remain read-only.
 - **Explicit choices may repeat.** `POST /agents/:id/avatar` accepts `{ seed? }` to reroll
-  (random by default) or `{ face }` to replace. `change_avatar` and `agent_update.avatar` take
+  (random by default) or `{ face }` to replace. Send `animal`, `color` or both
+  without a seed or face to update only those fields.
+  `change_avatar` and `agent_update.avatar` take
   `animal?` and `color?`. Unspecified fields stay as they were unless a seed is supplied or
   both are omitted, in which case both are rolled before applying explicit choices.
   The tool is stamped only

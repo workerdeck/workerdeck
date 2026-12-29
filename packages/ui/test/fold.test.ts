@@ -1,3 +1,4 @@
+import { faceThemeDeclarations } from '../src/lib/face-svg.ts'
 import { FACE_ANIMALS } from '@workerdeck/protocol'
 import { expect, it } from 'vitest'
 import { foldDrawing, foldSvg, type FoldState } from '../src/lib/fold.ts'
@@ -19,4 +20,9 @@ it('uses idle artwork for closed agents and standalone icons', () => {
       expect(svg).not.toContain('var(')
     }
   }
+})
+
+it('supplies the attention outline to embedded themes', () => {
+  expect(faceThemeDeclarations('light')).toContain('--face-bubble: #f0a020;')
+  expect(faceThemeDeclarations('dark')).toContain('--face-bubble: #f5a623;')
 })

@@ -107,9 +107,9 @@ export function SessionItem({
   const project = showProject ? projectLabel(row) : projectSubpath(row)
   const model = info.modelName ?? friendlyModel(info.model)
   const status = statusLine(info.statusLabel)
-  // Only its own reason to need a person: a member that needs one is always listed under its lead, so the lead stays plain.
   const usage = info.contextUsage?.percentage
   const fill = contextFill(usage === undefined ? undefined : usage / 100)
+  // Only its own reason to need a person: a member that needs one is always listed under its lead, so the lead stays plain.
   const needsYou = listState(row) === 'attention'
   const reasons = <ReasonChips info={info} />
   // Plain text in the reasons' slot, on a sub-agent only (a top-level agent is always relevant), and only once the turn

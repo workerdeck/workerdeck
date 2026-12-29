@@ -88,5 +88,6 @@ export function faceOklch(swatch: FaceSwatch, tone: FaceTone, theme: FaceTheme):
 
 export function faceThemeDeclarations(theme: FaceTheme): string {
   const tones = FACE_SWATCHES.flatMap((swatch) => FACE_TONES.map((tone) => `--sw-${swatch}-${tone}: ${faceOklch(swatch, tone, theme)};`))
+  tones.push(`--face-bubble: ${theme === 'light' ? '#f0a020' : '#f5a623'};`)
   return tones.join('\n')
 }

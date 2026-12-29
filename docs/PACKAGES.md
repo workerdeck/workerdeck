@@ -2201,9 +2201,8 @@ the card for the same reason the card does - the extension's list draws it too -
 re-exports it only so the package's public surface does not shift under a host importing it from
 there. `expanded`/`editing` are uncontrolled by default and `renameOn` chooses the trigger:
 `doubleClick` is the editor feel (the extension's), `external` hands it to a host affordance.
-**Agent cards.** A row with `info.agent` draws as the agent card (`AgentAvatar`: 32 px, status on
-the corner, busy strip played by CSS `steps()`, desaturated asleep), named by the agent, with the
-session title as its topic. Members are the one-row `variant="member"` under the lead on a tree
+**Agent cards.** A row with `info.agent` shows its name and a 28 px animal with a status
+symbol. Members are the one-row `variant="member"` under the lead on a tree
 line (`TeamBlock` in `SessionBrowser`). In Auto (see `teamView` in protocol) the tree shows only the
 Members `shown`; the rest stay folded behind one caret on the lead's line (`teamTray`: no member avatars, no
 count, and no attention count, since a Member that needs a person is always shown), with `teamSummaryText` as its
@@ -2244,12 +2243,9 @@ style and column (20 px, `-mr-0.5`); a project heading keeps its hover actions (
 `CircleAlert` before the chevron when a member needs a person (`groupFoldSummary`'s text is its tooltip). A folded group (and the closed Earlier fold) still draws the units that need a person, a team by its lead (protocol `foldedRows`, the Team Auto rule list-wide); each goes back into the fold once handled. Rust has `folded_rows`; the native apps do not draw it yet. `AgentAvatar` draws the agent's animal with
 `FoldAvatar`. It shares vertices, symbol placement and colour with the idle tab icon
 (`foldSvg` in `lib/fold.ts`, exported from `./format`). Standalone files require a theme.
-The agent card is 48 px (4 px
-padding, a 40 px face, radius 8 around a radius 4 face): line one is the name and the `ModelBadge`
-(vendor mark, letter, superscript version from protocol's `modelBadge(modelName)`, in the model text's
-own font and size; it took the LEAD chip's place), line two the status. A member is one 28 px row (a
-20 px face indented 20 px so its name lines up under the lead's, then name, badge, status, the status truncating
-first). A face greys out (grayscale, half opacity) while its card is idle or ended, unread-free, not asking for
+All session cards, including members and plain sessions, show the context strip from 20%
+on the first line only. The percentage stays in the avatar tooltip and the accessible row name.
+A face greys out (grayscale, half opacity) while its card is idle or ended, unread-free, not asking for
 anything and not selected; a lead reads its team's state. Agent cards draw no activity time,
 and `SessionBrowser`'s default row actions take no width until hovered. Rows sit 4 px apart, and agent names sit on
 `--fg-name` until selected. A team showing members is one nested card (`--row-nest`; only the selected row
@@ -2257,7 +2253,8 @@ takes the selection colour, and the nested card keeps `--row-nest` whichever row
 `^ N` chip returns it to Auto). Plain
 rows always draw as tiles, so the column holds. An agent card renames the
 agent (`onRenameAgent`), never the session title. `AvatarDialog` shows the live animal and colour picker with
-a local reroll. Save calls `changeAgentAvatar(id, { face })` and reports errors inline.
+a local reroll. Save sends only changed fields through `changeAgentAvatar` and reports errors inline.
+Without changes it closes locally, since an empty request would reroll the avatar.
 The composer's `#` rows take `peerRows` (`SessionPanel` / `SessionWorkspace`), keyed by
 session id, since `PeerSessionSummary` carries the agent's name but no face; once any row has one
 the plain rows keep the icon in a tile-width box.
