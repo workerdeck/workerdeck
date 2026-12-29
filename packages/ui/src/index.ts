@@ -131,6 +131,7 @@ export { WorktreeList, type WorktreeListProps } from './components/worktree/Work
 export { WorktreeRollout, type WorktreeRolloutProps, type WorktreeSource } from './components/worktree/WorktreeRollout.tsx'
 export { SessionItem, type SelectModifiers, type SessionItemProps } from './components/agent/SessionItem.tsx'
 export { AgentAvatar, AgentHeading, type AgentAvatarProps, type AgentHeadingProps } from './components/agent/AgentAvatar.tsx'
+export { avatarAgentFor, type AvatarTarget } from './lib/avatar-picker.ts'
 export { AvatarDialog, type AvatarDialogProps } from './components/agent/AvatarDialog.tsx'
 export {
   CONTEXT_VISIBLE,
