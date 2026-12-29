@@ -14,6 +14,7 @@ import {
   sessionLabel,
 } from '@workerdeck/protocol'
 import type { FoldableStepKind, RemoteGateway, SessionInfo, SessionRow, SessionTask } from '@workerdeck/protocol'
+import { contextFill } from '../../lib/face-svg.ts'
 import { cardViewers, type CardViewers } from '../../lib/viewers.ts'
 import { ViewerFaces } from './PersonFace.tsx'
 import { AgentAvatar } from './AgentAvatar.tsx'
@@ -53,7 +54,6 @@ export interface SessionItemProps {
   actions?: ReactNode
   // `member` is the one-row card a team draws under its lead.
   variant?: 'card' | 'member'
-  // A folded lead's members, drawn on its first line before the context ring.
   teamTray?: ReactNode
   // A member's pin keeps it drawn while its team is in Auto. The button shows on hover, stays when pinned, and gives way
   // to a reason chip.
@@ -108,6 +108,8 @@ export function SessionItem({
   const model = info.modelName ?? friendlyModel(info.model)
   const status = statusLine(info.statusLabel)
   // Only its own reason to need a person: a member that needs one is always listed under its lead, so the lead stays plain.
+  const usage = info.contextUsage?.percentage
+  const fill = contextFill(usage === undefined ? undefined : usage / 100)
   const needsYou = listState(row) === 'attention'
   const reasons = <ReasonChips info={info} />
   // Plain text in the reasons' slot, on a sub-agent only (a top-level agent is always relevant), and only once the turn
@@ -153,9 +155,11 @@ export function SessionItem({
   const lineTone =
     live?.state === 'attention'
       ? 'text-warning'
-      : line?.source === 'label' || line?.source === 'goal' || live?.state === 'working'
-        ? 'text-fg-3'
-        : 'text-fg-4'
+      : fill
+        ? 'text-fg-2'
+        : line?.source === 'label' || line?.source === 'goal' || live?.state === 'working'
+          ? 'text-fg-3'
+          : 'text-fg-4'
   const lineTitle = line?.source === 'goal' && goalHoldsEngine(info) ? `${line.text}\n${GOAL_HOLDS_ENGINE_HINT}` : line?.text
   const label = agent ? agent.name : sessionLabel(info)
   const editable = agent ? agent.name : (info.title ?? '')
@@ -223,13 +227,20 @@ export function SessionItem({
         remote ? 'cursor-default' : 'cursor-pointer',
         'rounded-[6px]',
         'transition-colors focus-visible:ring-2',
+        fill && active && !needsYou && 'ring-1 ring-accent ring-inset',
         needsYou
           ? cn('bg-row-attention focus-visible:ring-warning', active && 'ring-1 ring-warning ring-inset')
           : cn('focus-visible:ring-ring', holdsOpenStep ? 'bg-row-selected-weak' : active ? 'bg-row-selected' : 'hover:bg-row-hover'),
         className,
       )}
     >
-      <div className="flex h-7 items-center gap-2">
+      <div className="relative isolate flex h-7 items-center gap-2">
+        {usage !== undefined && <span className="sr-only">Context {usage.toFixed(0)}%</span>}
+        {fill && usage !== undefined && (
+          <span aria-hidden className="pointer-events-none absolute -inset-1 -z-10 overflow-hidden rounded-[6px]">
+            <span className="wd-context-strip" data-fill={fill} style={{ transform: `translateX(${Math.min(100, usage) - 100}%)` }} />
+          </span>
+        )}
         <AgentAvatar row={row} size={28} context className={cn(quietAvatar)} />
         <div className={cn('flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden', (info.engineAsleep || unavailable) && 'opacity-60')}>
           {nameLabel}
@@ -247,7 +258,7 @@ export function SessionItem({
               {line.text}
             </span>
           ) : agent ? null : (
-            <span className="min-w-0 shrink-[999] truncate text-label tracking-[-0.005em] text-fg-4">
+            <span className={cn('min-w-0 shrink-[999] truncate text-label tracking-[-0.005em]', fill ? 'text-fg-2' : 'text-fg-4')}>
               {[status, project, showGateway ? row.hostName : undefined, time].filter(Boolean).join(' · ')}
             </span>
           )}

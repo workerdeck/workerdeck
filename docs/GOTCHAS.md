@@ -2070,7 +2070,11 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
   exit animations stay on the compositor. `term-shimmer` matters most: `background-position` never
   composites, so free-running it repaints the transcript every vsync. `[data-face-paused]` and
   `.wd-face[data-paused]` stay frozen.
-  Every agent row, team members included, fills the backdrop to context use: amber from `CONTEXT_CAUTION` (30%), coral from `CONTEXT_CRITICAL` (50%), one `contextWarning` rule in TS and Rust.
+- **Context use belongs to the first line of each session row.** `contextFill` takes a fraction.
+  Below `CONTEXT_VISIBLE` (20%) there is no strip. It starts neutral and follows
+  `contextWarning` at `CONTEXT_CAUTION` (30%, amber) and `CONTEXT_CRITICAL` (50%, coral).
+  The strip translates under a clip, leaving expanded steps and standalone faces clear.
+  The avatar tooltip and the accessible row name include the percentage even below 20%.
 
 ## Lead-created agents (`agent_create`, `agent_update`, `agent_remove`, `profiles_list`, `agent_done`, `services/lead-agents.ts`)
 

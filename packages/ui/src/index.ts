@@ -132,7 +132,16 @@ export { WorktreeRollout, type WorktreeRolloutProps, type WorktreeSource } from 
 export { SessionItem, type SelectModifiers, type SessionItemProps } from './components/agent/SessionItem.tsx'
 export { AgentAvatar, AgentHeading, type AgentAvatarProps, type AgentHeadingProps } from './components/agent/AgentAvatar.tsx'
 export { AvatarDialog, type AvatarDialogProps } from './components/agent/AvatarDialog.tsx'
-export { CONTEXT_CAUTION, CONTEXT_CRITICAL, contextWarning, faceProjectOf, faceStateOf, faceThemeDeclarations } from './lib/face-svg.ts'
+export {
+  CONTEXT_VISIBLE,
+  CONTEXT_CAUTION,
+  CONTEXT_CRITICAL,
+  contextFill,
+  contextWarning,
+  faceProjectOf,
+  faceStateOf,
+  faceThemeDeclarations,
+} from './lib/face-svg.ts'
 export { AccountConnectDialog, type AccountConnectDialogProps } from './components/agent/AccountConnectDialog.tsx'
 export { SessionStatusIcon } from './components/agent/SessionStatusIcon.tsx'
 export { EngineIcon, engineMark, vendorMarkClass, vendorTextClass } from './components/agent/EngineIcon.tsx'

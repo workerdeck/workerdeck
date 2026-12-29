@@ -3,7 +3,7 @@ import type { SessionRow, SessionState } from '@workerdeck/protocol'
 import { EngineIcon, vendorColor, vendorMarkClass } from './EngineIcon.tsx'
 import { SessionStatusIcon } from './SessionStatusIcon.tsx'
 import { FoldAvatar } from './FoldAvatar.tsx'
-import { contextWarning, faceProjectOf, faceStateOf } from '../../lib/face-svg.ts'
+import { faceProjectOf, faceStateOf } from '../../lib/face-svg.ts'
 import { cn } from '../../lib/utils.ts'
 
 export interface AgentAvatarProps {
@@ -61,8 +61,6 @@ function EngineTile({
   const engine = info.engine ?? 'claude'
   const badgeSize = size >= 28 ? 14 : 11
   const usage = context ? info.contextUsage : undefined
-  const level = usage ? Math.min(100, Math.max(0, usage.percentage)) : 0
-  const warn = contextWarning(usage === undefined ? undefined : usage.percentage / 100)
   const vendor = vendorColor(engine, info.model)
   const tint = (share: number) => `color-mix(in oklab, ${vendor ?? 'var(--fg-4)'} ${share}%, var(--bg))`
   return (
@@ -70,19 +68,9 @@ function EngineTile({
       data-slot="agent-avatar"
       className={cn('relative inline-flex shrink-0', className)}
       style={{ width: size, height: size }}
-      title={title}
+      title={title ?? (usage ? `Context ${usage.percentage.toFixed(0)}%` : undefined)}
     >
       <span className="relative flex size-full items-center justify-center overflow-hidden rounded-[4px]" style={{ background: tint(24) }}>
-        {level > 0 ? (
-          <span
-            aria-hidden
-            className="absolute inset-x-0 bottom-0"
-            style={{
-              height: `${level}%`,
-              background: warn ? `color-mix(in oklab, var(--sw-${warn}-base) 45%, transparent)` : tint(48),
-            }}
-          />
-        ) : null}
         <EngineIcon engine={engine} model={info.model} className={cn('relative size-1/2', vendorMarkClass(engine, info.model))} />
       </span>
       {badge && (shown !== 'idle' || info.engineAsleep) ? (

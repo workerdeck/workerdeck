@@ -12,6 +12,7 @@ import {
 export type FaceState = 'idle' | 'asleep' | 'starting' | 'working' | 'attention' | 'failed' | 'closed'
 export type FaceTheme = 'dark' | 'light'
 
+export const CONTEXT_VISIBLE = 0.2
 export const CONTEXT_CAUTION = 0.3
 export const CONTEXT_CRITICAL = 0.5
 
@@ -20,6 +21,10 @@ export function contextWarning(context: number | undefined): 'amber' | 'coral' |
     return undefined
   }
   return context >= CONTEXT_CRITICAL ? 'coral' : 'amber'
+}
+
+export function contextFill(context: number | undefined): 'neutral' | 'amber' | 'coral' | undefined {
+  return context !== undefined && context >= CONTEXT_VISIBLE ? (contextWarning(context) ?? 'neutral') : undefined
 }
 
 export function faceProjectOf(info: SessionInfo): FaceSwatch {
