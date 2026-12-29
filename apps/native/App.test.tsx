@@ -36,12 +36,12 @@ test('no gateway: the empty state adds one, and its agents show', async () => {
   expect(app.shows('No gateways')).toBe(false)
 })
 
-test('context strips cover named and plain sessions from twenty percent', async () => {
+test('context fills span whole rows for named and plain sessions from twenty percent', async () => {
   const usage = (percentage: number) => ({ totalTokens: percentage, maxTokens: 100, percentage })
   const sessions = [
     { ...lead, contextUsage: usage(20) },
     { ...lead, id: 's2', agent: undefined, title: 'Plain', contextUsage: usage(30) },
-    { ...lead, id: 's3', agent: undefined, title: 'Full', contextUsage: usage(105) },
+    { ...lead, id: 's3', agent: undefined, title: 'Full', engineAsleep: true, contextUsage: usage(105) },
     { ...lead, id: 'member', agent: { id: 'M', name: 'Member', lead: 'L' }, contextUsage: usage(49.99) },
     { ...lead, id: 's4', agent: undefined, title: 'Low', contextUsage: usage(19.99) },
   ]
@@ -56,12 +56,23 @@ test('context strips cover named and plain sessions from twenty percent', async 
   expect(app.count('id:context-neutral')).toBe(1)
   expect(app.count('id:context-amber')).toBe(1)
   expect(app.count('id:context-coral')).toBe(1)
+  const row = app.layout('label:Full, 100% context, Asleep')!
+  const full = app.layout('id:context-coral')!
+  expect([full.x, full.y, full.width, full.height]).toEqual([row.x, row.y, row.width, row.height])
+  const leadFill = app.layout('id:context-neutral')!
+  expect(leadFill.x).toBe(row.x)
+  expect(Math.abs(leadFill.width - row.width / 5) < 1).toBe(true)
   await app.press('label:Show the whole team')
   await app.waitFor('Member')
   expect(app.count('id:context-amber')).toBe(2)
+  const memberRow = app.layout('label:Member, 49% context, Idle')!
+  const fills = [app.layout('id:context-amber >> nth=0')!, app.layout('id:context-amber >> nth=1')!]
+  const member = fills.find((fill) => fill.y === memberRow.y)!
+  expect([member.x, member.height]).toEqual([memberRow.x, memberRow.height])
+  expect(Math.abs(member.width - row.width * 0.49) < 1).toBe(true)
 })
 
-test('a sleeping plain row redraws its amber strip as context grows', async () => {
+test('a sleeping plain row redraws its amber fill as context grows', async () => {
   let percentage = 31
   const app = await open('./App.tsx', {
     network: {

@@ -81,6 +81,7 @@ function palette(scope) {
       out[name] = resolve(value, scope)
     }
   }
+  out['context-detail'] = scope === palettes.dark ? '#c2c2c2' : out['fg-2']
   out['context-danger'] = '#' + [1, 3, 5].map((i) => {
     const channel = (color) => Number.parseInt(color.slice(i, i + 2), 16)
     return Math.round((channel(out.danger) + channel(out['fg-1'])) / 2).toString(16).padStart(2, '0')

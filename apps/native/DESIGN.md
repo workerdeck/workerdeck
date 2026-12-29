@@ -90,9 +90,12 @@ Verified on the Android emulator (menu, submenu, sheet, both appearances) and th
 
 The list is iOS's inset-grouped list in the app's tokens: a heading per project (glyph tile, name, gateway chip when
 the list spans gateways, working count, fold chevron), its agents in one rounded `bg-card` container 8pt from the screen's edges (half the screen inset, so the cards run wide), hairlines inset
-to the text. A card: the agent's face (40pt, its context fill; 28pt for a team member, indented), name in `fg-name`,
+to the text. A card: the agent's face (40pt, 28pt for an indented team member), name in `fg-name`,
 model badge (vendor mark, letter, raised version; Claude's in its vendor colour), then its status line; trailing the
 reason chips or the unseen count. A lead with a tray shows its members' faces and team summary instead of a status.
+At 20% context usage a 20% opacity fill spans the full row height behind both lines, clipped to the group corners.
+Its arrow tip marks usage from the left edge, becoming a solid rectangle at 100%. Neutral turns amber at 30% and
+coral at 50%. Filled rows use `foreground` names and stronger detail text.
 On iOS the header is the system bar with a large title and glass bar items (gateways menu leading, filter menu
 trailing, native UIMenus); elsewhere the drawn `Menu`s. Search floats at the bottom as a glass capsule.
 

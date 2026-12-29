@@ -97,6 +97,7 @@
       "term-user-bg": "rgb(0 0 0 / 0.05)",
       "term-row-hover": "rgb(0 0 0 / 0.04)",
       "term-open-wash": "rgb(215 186 125 / 0.25)",
+      "context-detail": "#454545",
       "context-danger": "#782427"
     },
     "dark": {
@@ -186,6 +187,7 @@
       "term-user-bg": "rgb(255 255 255 / 0.05)",
       "term-row-hover": "rgb(255 255 255 / 0.05)",
       "term-open-wash": "rgb(215 186 125 / 0.1)",
+      "context-detail": "#c2c2c2",
       "context-danger": "#f6a7aa"
     }
   }
