@@ -9,8 +9,7 @@ import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import {
   AGENT_SLEEP_AFTER_MS_DEFAULT,
   agentFaceError,
-  projectSwatch,
-  rollFace,
+  resolveAgentFace,
   type AgentFace,
   type AgentInfo,
   type AgentResponse,
@@ -113,7 +112,7 @@ describe('agents', () => {
     const created = await call<AgentResponse>(base, '/agents', 'POST', { name: 'Atlas', config: { cwd: '/tmp/project' } })
     expect(created.status).toBe(201)
     const { agent, session } = created.body
-    expect(agent).toMatchObject({ name: 'Atlas', id: session!.id, face: { v: 1 } })
+    expect(agent).toMatchObject({ name: 'Atlas', id: session!.id, face: { v: 2 } })
     expect(agentFaceError(agent.face)).toBeUndefined()
     expect(agent).not.toHaveProperty('avatarSeed')
     expect(session!.agent).toEqual({ id: agent.id, name: 'Atlas', face: agent.face })
@@ -415,20 +414,25 @@ describe('agents', () => {
     const { agent } = (await call<AgentResponse>(base, '/agents', 'POST', { name: 'Atlas', config: { cwd: '/tmp/project' } })).body
     const chosen = await call<AgentResponse>(base, `/agents/${agent.id}/avatar`, 'POST', { seed: 'otter' })
     expect(chosen.status).toBe(200)
-    expect(chosen.body.agent.face).toEqual(rollFace('otter', projectSwatch('/tmp/project')))
+    expect(chosen.body.agent.face).toMatchObject(resolveAgentFace(undefined, 'otter'))
     const again = await call<AgentResponse>(base, `/agents/${agent.id}/avatar`, 'POST', { seed: 'otter' })
     expect(again.body.agent.face).toEqual(chosen.body.agent.face)
     const random = await call<AgentResponse>(base, `/agents/${agent.id}/avatar`, 'POST', {})
     expect(agentFaceError(random.body.agent.face)).toBeUndefined()
-    const face: AgentFace = { v: 1, tile: { shape: 'boxy', color: 'steel' }, eyes: { kind: 'slit', color: 'teal/glow' } }
+    const face: AgentFace = { v: 2, animal: 'fox', color: 'steel' }
     expect((await call<AgentResponse>(base, `/agents/${agent.id}/avatar`, 'POST', { face })).body.agent.face).toEqual(face)
+    const peer = (await call<AgentResponse>(base, '/agents', 'POST', { name: 'Pike', config: { cwd: '/tmp/project' } })).body.agent
+    expect(peer.face?.animal).not.toBe(face.animal)
+    expect(peer.face?.color).not.toBe(face.color)
+    expect((await call<AgentResponse>(base, `/agents/${peer.id}/avatar`, 'POST', { face })).body.agent.face).toEqual(face)
+    expect((await call(base, `/agents/${agent.id}/avatar`, 'POST', { face: { v: 2, animal: 'unknown' } })).status).toBe(400)
     expect((await call(base, `/agents/${agent.id}/avatar`, 'POST', { face: { v: 1, eyes: { kind: 'laser' } } })).status).toBe(400)
-    expect((await call(base, `/agents/${agent.id}/avatar`, 'POST', { face: { v: 1, tile: { color: 'plaid' } } })).status).toBe(400)
+    expect((await call(base, `/agents/${agent.id}/avatar`, 'POST', { face: { v: 2, animal: 'fox', color: 'plaid' } })).status).toBe(400)
     expect((await call(base, `/agents/${agent.id}/avatar`, 'POST', { seed: 'x'.repeat(65) })).status).toBe(400)
     expect((await fetch(`${base}/agents/${agent.id}/avatar.png`)).status).toBe(404)
   })
 
-  it('offers change_avatar to an agent session, which rerolls or merges the parts it names', async () => {
+  it('offers change_avatar to an agent session, which rerolls or chooses an animal or color', async () => {
     const { base, harness } = await startGateway()
     const { agent } = (await call<AgentResponse>(base, '/agents', 'POST', { name: 'Atlas', config: { cwd: '/tmp/project' } })).body
     await eventually(() => expect(harness.captured.options).toBeDefined())
@@ -442,11 +446,11 @@ describe('agents', () => {
     expect(rolled.isError).toBeFalsy()
     expect(rolled.content[0]!.text).toMatch(/avatar is rerolled/)
     const listed = async () => (await call<{ agents: AgentInfo[] }>(base, '/agents')).body.agents.find((a) => a.id === agent.id)!
-    const heron = rollFace('heron', projectSwatch('/tmp/project'))
-    expect((await listed()).face).toEqual(heron)
-    const merged = (await tools.change_avatar!.handler({ visor: { kind: 'band' }, eyes: { color: 'amber' } }, {})) as Out
+    const heron = (await listed()).face!
+    expect(heron).toMatchObject(resolveAgentFace(undefined, 'heron'))
+    const merged = (await tools.change_avatar!.handler({ color: 'amber' }, {})) as Out
     expect(merged.content[0]!.text).toMatch(/avatar is changed/)
-    expect((await listed()).face).toEqual({ ...heron, visor: { ...heron.visor, kind: 'band' }, eyes: { ...heron.eyes, color: 'amber' } })
+    expect((await listed()).face).toEqual({ ...heron, color: 'amber' })
   })
 
   it('is operator-only: anyone else gets the same 404 as a missing route', async () => {

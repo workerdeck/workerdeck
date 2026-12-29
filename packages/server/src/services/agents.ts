@@ -6,8 +6,12 @@ import {
   INSTRUCTION_SCOPES,
   isExposure,
   isInstructionScope,
+  FACE_ANIMALS,
+  FACE_SWATCHES,
+  agentFaceError,
+  fnv1a,
   projectSwatch,
-  rollFace,
+  type AgentFace,
   type AgentConfig,
   type AgentInfo,
   type InstructionScope,
@@ -19,6 +23,7 @@ import { AGENT_SCHEMA, type AgentStore, type StoredAgent } from './agent-store.t
 
 export type AgentServiceOptions = {
   store: AgentStore
+  projectOf?: (agent: StoredAgent, cwd?: string) => string
   sleepAfterMs?: number
   // The exact model an agent with this config runs; a config is stored with it, never a short name or none.
   modelOf?: (config: AgentConfig) => string | undefined
@@ -84,6 +89,7 @@ const CONFIG_KEYS: readonly (keyof AgentConfig)[] = [
 ]
 
 export class AgentService {
+  #projectOf: NonNullable<AgentServiceOptions['projectOf']>
   #store: AgentStore
   #sleepAfterMs: number
   #modelOf: (config: AgentConfig) => string | undefined
@@ -97,6 +103,7 @@ export class AgentService {
   #closed = false
 
   constructor(options: AgentServiceOptions) {
+    this.#projectOf = options.projectOf ?? ((agent, cwd) => cwd ?? agent.config.cwd ?? '')
     this.#store = options.store
     this.#sleepAfterMs = options.sleepAfterMs ?? AGENT_SLEEP_AFTER_MS_DEFAULT
     this.#modelOf = options.modelOf ?? ((config) => config.model)
@@ -121,7 +128,33 @@ export class AgentService {
       }
       agents.set(agent.id, agent)
     }
+    const saves: StoredAgent[] = []
+    for (const id of [...agents.keys(), ...this.#tombstones.keys()].sort()) {
+      const records = agents.has(id) ? agents : this.#tombstones
+      const agent = records.get(id)!
+      if (!this.#frozen.has(id) && agentFaceError(agent.face)) {
+        const updated = { ...agent, face: this.assignFace(agent, agent.avatarSeed ?? id, undefined, agents) }
+        records.set(id, updated)
+        saves.push(updated)
+      }
+    }
+    if (saves.length) {
+      await this.#apply(saves, [])
+    }
     this.#agents = agents
+  }
+
+  assignFace(agent: StoredAgent, seed: string, cwd?: string, agents = this.#agents): AgentFace {
+    const project = this.#projectOf(agent, cwd)
+    const animals = new Set<string>()
+    const colors = new Set<string>()
+    for (const peer of agents.values()) {
+      if (peer.id !== agent.id && peer.face && !agentFaceError(peer.face) && this.#projectOf(peer) === project) {
+        animals.add(peer.face.animal)
+        colors.add(peer.face.color ?? projectSwatch(project))
+      }
+    }
+    return { v: 2, animal: available(FACE_ANIMALS, seed, animals), color: available(FACE_SWATCHES, `color:${seed}`, colors) }
   }
 
   frozen(id: string): boolean {
@@ -222,7 +255,6 @@ export class AgentService {
       createdAt: at,
       updatedAt: at,
       avatarSeed: id,
-      face: rollFace(id, projectSwatch(config.cwd ?? id)),
       config,
     }
     if (input.lead !== undefined && input.lead !== null) {
@@ -247,7 +279,7 @@ export class AgentService {
     return agent
   }
 
-  create(agent: StoredAgent): Promise<StoredAgent | AgentRefusal> {
+  create(agent: StoredAgent, cwd?: string): Promise<StoredAgent | AgentRefusal> {
     return this.#transition(async () => {
       if (this.#agents.has(agent.id) || this.#retired.has(agent.id) || this.#tombstones.has(agent.id)) {
         return { status: 409, error: `agent ${agent.id} already exists` }
@@ -256,7 +288,7 @@ export class AgentService {
       if (taken) {
         return taken
       }
-      const next: StoredAgent = { ...agent }
+      const next: StoredAgent = { ...agent, face: this.assignFace(agent, agent.avatarSeed ?? agent.id, cwd) }
       if (next.lead !== undefined) {
         const refused = this.leadRefusal(next, next.lead)
         if (refused) {
@@ -587,4 +619,15 @@ function readConfig(value: unknown): AgentConfig | AgentRefusal {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function available<T extends string>(values: readonly T[], seed: string, used: Set<string>): T {
+  const start = fnv1a(seed) % values.length
+  for (let offset = 0; offset < values.length; offset++) {
+    const candidate = values[(start + offset) % values.length]!
+    if (!used.has(candidate)) {
+      return candidate
+    }
+  }
+  return values[start]!
 }

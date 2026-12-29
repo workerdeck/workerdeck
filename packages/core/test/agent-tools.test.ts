@@ -153,10 +153,10 @@ describe('agent tools', () => {
       { directory: directory(calls, direct), lead: lead(async () => ({ allowed: true }), never) },
       'lead',
       'agent_update',
-      { avatar: { seed: 'x', eyes: { kind: undefined } } },
+      { avatar: { seed: 'x', animal: 'fox' } },
     )
     expect(out).toEqual({ text: 'updated', isError: false })
-    expect(calls[0]).toBe('planUpdate:lead:self:{"seed":"x","parts":{"eyes":{}}}')
+    expect(calls[0]).toBe('planUpdate:lead:self:{"seed":"x","animal":"fox"}')
     expect(calls[1]).toBe('update:lead:lead')
     expect((await runAgentTool({ directory: directory(calls, direct) }, 'lead', 'agent_update', { avatar: {} })).isError).toBe(true)
   })

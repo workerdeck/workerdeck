@@ -28,29 +28,9 @@
             "name": "A",
             "id": "a",
             "face": {
-              "v": 1,
-              "backdrop": {
-                "color": "project/base"
-              },
-              "tile": {
-                "shape": "boxy",
-                "color": "steel"
-              },
-              "antenna": {
-                "kind": "diamond",
-                "color": "teal"
-              },
-              "visor": {
-                "kind": "none"
-              },
-              "eyes": {
-                "kind": "segments",
-                "color": "teal"
-              },
-              "mouth": {
-                "kind": "vent",
-                "color": "project"
-              }
+              "v": 2,
+              "animal": "fox",
+              "color": "steel"
             }
           }
         }
@@ -67,25 +47,9 @@
             "name": "A",
             "id": "a",
             "face": {
-              "v": 1,
-              "tile": {
-                "shape": "soft"
-              },
-              "antenna": {
-                "kind": "ball",
-                "color": "amber"
-              },
-              "visor": {
-                "kind": "band"
-              },
-              "eyes": {
-                "kind": "bar",
-                "color": "amber"
-              },
-              "mouth": {
-                "kind": "grill",
-                "color": "amber"
-              }
+              "v": 2,
+              "animal": "hound",
+              "color": "rose"
             }
           }
         }
@@ -102,29 +66,8 @@
             "name": "A",
             "id": "a",
             "face": {
-              "v": 1,
-              "backdrop": {
-                "color": "rose/glow"
-              },
-              "tile": {
-                "shape": "squircle",
-                "color": "mint/deep"
-              },
-              "antenna": {
-                "kind": "twin",
-                "color": "coral/soft"
-              },
-              "visor": {
-                "kind": "inset",
-                "color": "indigo"
-              },
-              "eyes": {
-                "kind": "split"
-              },
-              "mouth": {
-                "kind": "speaker",
-                "color": "olive"
-              }
+              "v": 2,
+              "animal": "bat"
             }
           }
         }
@@ -141,12 +84,9 @@
             "name": "A",
             "id": "a",
             "face": {
-              "tile": {
-                "color": "steel/deep"
-              },
-              "backdrop": {
-                "color": "amber/base"
-              }
+              "v": 2,
+              "animal": "unknown",
+              "color": "amber"
             }
           }
         }
@@ -163,10 +103,23 @@
             "name": "A",
             "id": "a",
             "face": {
-              "tile": {
-                "color": "rose"
-              }
+              "v": 1
             }
+          }
+        }
+      ],
+      [
+        {
+          "id": "a",
+          "status": "idle",
+          "cwd": "/work/alpha",
+          "createdAt": 1760000000000,
+          "lastSeq": 0,
+          "pendingPermissionCount": 0,
+          "agent": {
+            "name": "A",
+            "id": "a",
+            "face": "junk"
           }
         }
       ]
@@ -175,9 +128,10 @@
   "output": [
     250,
     250,
+    355,
     250,
-    174,
     82,
-    355
+    250,
+    250
   ]
 }

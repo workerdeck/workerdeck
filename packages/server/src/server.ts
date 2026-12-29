@@ -156,6 +156,10 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
   const generation = randomUUID()
   const shells = options.shell?.enabled === true ? shellRegistryFor(options.shell, generation) : null
   const agents = new AgentService({
+    projectOf: (agent, cwd) => {
+      const dir = cwd ?? registry.get(agent.id)?.info().cwd ?? agent.config.cwd ?? process.cwd()
+      return projects.rootFor(dir) ?? dir
+    },
     store: options.agentStore ?? createMemoryAgentStore(),
     sleepAfterMs: options.agentSleepAfterMs,
     modelOf: (config) => {
@@ -251,7 +255,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
       if (isAgentRefusal(changed)) {
         throw new Error(changed.error)
       }
-      return request.parts
+      return request.animal || request.color
         ? 'Your avatar is changed; the human sees it beside your name now.'
         : request.seed
           ? `Your avatar is rerolled (seed "${request.seed}"); the human sees it beside your name now.`

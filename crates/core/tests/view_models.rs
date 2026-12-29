@@ -12,7 +12,7 @@ use wd_native::transcript::{
     TranscriptState, apply_event, hydrate_shell_output, hydrate_shell_row, hydrate_tool_result, seed_from_session_info,
 };
 use wd_native::vm::conversations::{self, CurrentConversation, SessionAddress};
-use wd_native::vm::face::{self, FaceOptions, FaceState, FaceTheme};
+use wd_native::vm::face;
 use wd_native::vm::goal;
 use wd_native::vm::session_list::{self as sl, SessionRow, ViewConfig};
 use wd_native::vm::watermarks::{Watermark, Watermarks};
@@ -431,25 +431,9 @@ fn transcript_fn(fn_name: &str, a: &Args) -> Value {
 
 fn face_fn(fn_name: &str, a: &Args) -> Value {
     match fn_name {
-        "resolveAgentFace" => out(face::resolve_agent_face(Some(a.raw(0)))),
+        "resolveAgentFace" => out(face::resolve_agent_face(Some(a.raw(0)), &a.str(1).unwrap())),
         "projectSwatch" => out(face::project_swatch(&a.str(0).unwrap())),
         "faceStateOf" => out(face::face_state_of(&a.get::<SessionRow>(0), a.opt(1))),
-        "faceTree" => {
-            let o = a.raw(0);
-            let field = |key: &str| o.get(key).filter(|v| !v.is_null());
-            let resolved = face::resolve_agent_face(field("face"));
-            let tree = face::face_tree(&FaceOptions {
-                face: &resolved,
-                project: field("project").and_then(Value::as_str).unwrap(),
-                state: serde_json::from_value::<FaceState>(field("state").cloned().unwrap()).unwrap(),
-                size: field("size").and_then(Value::as_f64).unwrap(),
-                id: field("id").and_then(Value::as_str).unwrap(),
-                context: field("context").and_then(Value::as_f64),
-                phase: field("phase").and_then(Value::as_str),
-                theme: serde_json::from_value::<FaceTheme>(field("theme").cloned().unwrap()).unwrap(),
-            });
-            tree.to_json()
-        }
         _ => panic!("face.{fn_name} has no Rust binding"),
     }
 }

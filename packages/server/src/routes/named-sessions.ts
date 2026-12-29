@@ -2,12 +2,9 @@ import type { SessionRunnerConfig } from '@workerdeck/core'
 import {
   errorMessage,
   projectRoot,
-  projectSwatch,
-  rollFace,
   type AgentConfig,
   type AgentConversation,
   type AgentInfo,
-  type FaceSwatch,
   type SessionAgentRequest,
   type SessionInfo,
   type SessionSettings,
@@ -66,6 +63,7 @@ export async function createNamedSession(
   const config = ctx.factory.buildRunnerConfig(vetted.request, { operator: ctx.auth.isOperator(auth), person: auth.person })
   let agent: StoredAgent | undefined
   let stamped = draft
+  let cwd: string | undefined
   try {
     const runner = await ctx.factory.createRunner(config, {
       id: draft.id,
@@ -75,11 +73,12 @@ export async function createNamedSession(
       member: draft.lead !== undefined,
       temporary: draft.temporary === true,
       identity: async (built) => {
-        stamped = withAvatar(ctx, draft, built.info())
+        cwd = built.info().cwd
+        stamped = { ...draft, face: agents.assignFace(draft, draft.avatarSeed, cwd) }
         return { agent: stamped }
       },
       beforeStart: async () => {
-        agent = settled(await ctx.agents.create(stamped))
+        agent = settled(await ctx.agents.create(stamped, cwd))
       },
     })
     const root = runner.info().cwd ? ctx.projects.rootFor(runner.info().cwd) : undefined
@@ -523,21 +522,11 @@ export async function pastConversations(ctx: ServerContext, id: string, auth: Au
   return rows
 }
 
-function withAvatar(ctx: ServerContext, draft: StoredAgent, info: SessionInfo): StoredAgent {
-  return { ...draft, face: rollFace(draft.avatarSeed, faceProject(ctx, draft, info)) }
-}
-
 export function settled<T extends object>(outcome: T | AgentRefusal): T {
   if (isAgentRefusal(outcome)) {
     fail(outcome.status, outcome.error)
   }
   return outcome
-}
-
-// The swatch a roll keeps clear of: the session's project, read as clients read it (its root, else its cwd).
-export function faceProject(ctx: ServerContext, agent: StoredAgent, session: SessionInfo | undefined): FaceSwatch {
-  const cwd = session ? session.cwd : agent.config.cwd
-  return projectSwatch((cwd && ctx.projects.rootFor(cwd)) || cwd || agent.id)
 }
 
 function configOfRequest(request: Record<string, unknown>): AgentConfig {

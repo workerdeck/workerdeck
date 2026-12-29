@@ -12,7 +12,7 @@ import {
   type AgentUpdateProposal,
   type PermissionMode,
 } from '@workerdeck/protocol'
-import { CHANGE_AVATAR_TOOL_SHAPE, avatarRequestOf, type AvatarRequest } from './avatar-tool.ts'
+import { CHANGE_AVATAR_TOOL_SHAPE, type AvatarRequest } from './avatar-tool.ts'
 import { defineToolFamily, lateBoundDirectory, type GatewayToolOutput } from './gateway-tools.ts'
 
 export type AgentCreateInput = {
@@ -122,7 +122,7 @@ const AGENT_TOOL_SHAPES = {
       avatar: z
         .object(CHANGE_AVATAR_TOOL_SHAPE.shape)
         .optional()
-        .describe('A new avatar, as change_avatar takes it: {} rolls a new robot, `seed` rolls one, parts merge over the current face'),
+        .describe('Choose an animal or color as in change_avatar. An empty object or seed rerolls both.'),
       keep: z.literal(true).optional().describe('true: a temporary member becomes a permanent one'),
       cwd: z.string().trim().min(1).optional().describe('Absolute working directory'),
       profile: z.string().trim().min(1).optional().describe('Gateway profile (and so engine and account) to run on'),
@@ -169,7 +169,7 @@ const AGENT_TOOLS = defineToolFamily<typeof AGENT_TOOL_SHAPES, AgentToolContext>
     if (!lead) {
       return { text: AGENT_TEAM_TOOL_REFUSAL, isError: true }
     }
-    const proposal = await directory.planUpdate(from, { ...input, ...(avatar ? { avatar: avatarRequestOf(avatar) } : {}) })
+    const proposal = await directory.planUpdate(from, { ...input, ...(avatar ? { avatar } : {}) })
     if (proposal.changes.length > 0) {
       const verdict = await lead.update(proposal, signal)
       if (!verdict.allowed) {

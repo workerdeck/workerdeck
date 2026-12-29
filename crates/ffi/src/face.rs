@@ -68,7 +68,7 @@ pub fn face_spec(row: &SessionRow) -> Option<FaceSpec> {
 
 pub(crate) fn session_face(info: &wd_native::rest::SessionInfo, state: FaceState) -> Option<FaceSpec> {
     let agent = info.agent.as_ref()?;
-    let face = vm::resolve_agent_face(agent.face.as_ref());
+    let face = vm::placeholder_face(vm::resolve_agent_face(agent.face.as_ref(), &agent.id).color);
     let slot = |layer: vm::FaceLayer| FaceSlot { kind: layer.kind, color: layer.color };
     Some(FaceSpec {
         backdrop: face.backdrop,

@@ -3,10 +3,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { AVATAR_SEED_MAX } from '@workerdeck/core'
 import {
   agentFaceError,
-  mergeAgentFace,
-  rollFace,
+  avatarChoiceError,
   type AgentFace,
-  type AgentFacePatch,
+  type AvatarChoice,
   type AgentResponse,
   type CreateAgentRequest,
   type RetireAgentRequest,
@@ -27,7 +26,6 @@ import {
   pastConversations,
   requestFromConfig,
   retireAgent,
-  faceProject,
   updateAgent,
 } from './named-sessions.ts'
 import { conversationGuard, expectedGenerationOf } from './conversations.ts'
@@ -139,28 +137,28 @@ function readSeed(seed: unknown): string | undefined {
   return seed.trim()
 }
 
-// A seed (random unless given) rolls a new face, `parts` merge over the current one, `face` replaces it whole.
 export async function changeFace(
   ctx: ServerContext,
   agent: StoredAgent,
-  request: { seed?: string; parts?: AgentFacePatch; face?: AgentFace },
+  request: AvatarChoice | { face: AgentFace },
 ): Promise<StoredAgent | AgentRefusal> {
-  const session = await sessionInfoOf(ctx, agent.id)
-  if (request.parts) {
-    const error = agentFaceError(request.parts, true)
-    if (error) {
-      return { status: 400, error }
-    }
+  if ('face' in request) {
+    return ctx.agents.patch(agent.id, (current) => ({ ...current, face: request.face }))
   }
-  const seed = request.parts || request.face ? undefined : (request.seed ?? randomUUID())
+  const error = avatarChoiceError(request)
+  if (error) {
+    return { status: 400, error }
+  }
+  const session = await sessionInfoOf(ctx, agent.id)
   return ctx.agents.patch(agent.id, (current) => {
-    if (request.face) {
-      return { ...current, face: request.face }
+    const reroll = request.seed !== undefined || (!request.animal && !request.color)
+    const avatarSeed = reroll ? (request.seed ?? randomUUID()) : current.avatarSeed
+    const face = reroll || !current.face ? ctx.agents.assignFace(current, avatarSeed, session?.cwd) : current.face
+    return {
+      ...current,
+      avatarSeed,
+      face: { ...face, ...(request.animal ? { animal: request.animal } : {}), ...(request.color ? { color: request.color } : {}) },
     }
-    if (request.parts) {
-      return { ...current, face: mergeAgentFace(current.face ?? rollFace(current.avatarSeed, faceProject(ctx, current, session)), request.parts) }
-    }
-    return { ...current, avatarSeed: seed!, face: rollFace(seed!, faceProject(ctx, current, session)) }
   })
 }
 

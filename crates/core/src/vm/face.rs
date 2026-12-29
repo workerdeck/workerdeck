@@ -20,11 +20,8 @@ pub fn context_warning(context: Option<f64>) -> Option<&'static str> {
 }
 
 const PROJECT_SWATCHES: [&str; 8] = ["blue", "violet", "green", "copper", "rose", "teal", "olive", "indigo"];
-const TILE_KINDS: [&str; 3] = ["soft", "squircle", "boxy"];
-const ANTENNA_KINDS: [&str; 6] = ["none", "ball", "triangle", "square", "diamond", "twin"];
-const VISOR_KINDS: [&str; 3] = ["none", "band", "inset"];
-const EYES_KINDS: [&str; 4] = ["bar", "split", "segments", "slit"];
-const MOUTH_KINDS: [&str; 4] = ["none", "grill", "vent", "speaker"];
+pub const FACE_ANIMALS: [&str; 13] =
+    ["fox", "hare", "bear", "cat", "hound", "mouse", "elephant", "owl", "koala", "bat", "deer", "lynx", "ram"];
 const BLINK_SAMPLES: usize = 1000;
 const MOTION_SAMPLES: usize = 240;
 
@@ -110,14 +107,8 @@ pub fn person_hue(author: Option<&crate::rest::MessageAuthor>) -> u16 {
 }
 
 pub fn agent_hue(info: &crate::rest::SessionInfo) -> u16 {
-    let face = resolve_agent_face(info.agent.as_ref().and_then(|a| a.face.as_ref()));
-    let resolve = |color: Option<String>| {
-        let swatch = color.as_deref().unwrap_or_default().split('/').next().unwrap_or_default();
-        if is_swatch(swatch) { swatch.to_owned() } else { face_project_of(info).to_owned() }
-    };
-    let head = resolve(face.tile.color);
-    let swatch = if head == "steel" { resolve(face.backdrop) } else { head };
-    hue(&swatch) as u16
+    let color = info.agent.as_ref().and_then(|a| resolve_agent_face(a.face.as_ref(), &a.id).color);
+    hue(color.as_deref().unwrap_or_else(|| face_project_of(info))) as u16
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -169,28 +160,30 @@ fn is_tone(name: &str) -> bool {
     FACE_TONES.contains(&name)
 }
 
-fn known(kinds: &[&str], kind: Option<&Value>, fallback: &str) -> String {
-    kind.and_then(Value::as_str).filter(|k| kinds.contains(k)).unwrap_or(fallback).to_owned()
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AgentFace {
+    pub v: u8,
+    pub animal: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
 }
 
-fn color_of(slot: Option<&Value>) -> Option<String> {
-    slot.and_then(|s| s.get("color")).and_then(Value::as_str).map(str::to_owned)
+pub fn resolve_agent_face(face: Option<&Value>, agent_id: &str) -> AgentFace {
+    let field = |name: &str| face.and_then(|value| value.get(name)).and_then(Value::as_str);
+    let animal =
+        field("animal").filter(|a| FACE_ANIMALS.contains(a)).unwrap_or_else(|| FACE_ANIMALS[fnv1a(agent_id) as usize % FACE_ANIMALS.len()]);
+    AgentFace { v: 2, animal: animal.into(), color: field("color").filter(|c| is_swatch(c)).map(str::to_owned) }
 }
 
-pub fn resolve_agent_face(face: Option<&Value>) -> ResolvedFace {
-    let f = face.filter(|v| v.is_object());
-    let slot = |name: &str| f.and_then(|f| f.get(name));
-    let layer = |name: &str, kinds: &[&str], fallback: &str| {
-        let held = slot(name).filter(|v| v.is_object());
-        FaceLayer { kind: known(kinds, held.and_then(|h| h.get("kind")), fallback), color: color_of(held) }
-    };
+pub fn placeholder_face(color: Option<String>) -> ResolvedFace {
+    let layer = |kind: &str| FaceLayer { kind: kind.into(), color: None };
     ResolvedFace {
-        backdrop: color_of(slot("backdrop")),
-        tile: FaceTile { shape: known(&TILE_KINDS, slot("tile").and_then(|t| t.get("shape")), "soft"), color: color_of(slot("tile")) },
-        antenna: layer("antenna", &ANTENNA_KINDS, "none"),
-        visor: layer("visor", &VISOR_KINDS, "none"),
-        eyes: layer("eyes", &EYES_KINDS, "bar"),
-        mouth: layer("mouth", &MOUTH_KINDS, "none"),
+        backdrop: None,
+        tile: FaceTile { shape: "soft".into(), color },
+        antenna: layer("none"),
+        visor: layer("none"),
+        eyes: layer("bar"),
+        mouth: layer("none"),
     }
 }
 
@@ -1430,7 +1423,7 @@ mod tests {
 
     #[test]
     fn closed_greys_every_colour_and_fades_the_whole_face() {
-        let face = resolve_agent_face(None);
+        let face = placeholder_face(None);
         let drawing = face_drawing(&opts(&face, FaceState::Closed));
         assert_eq!(drawing.opacity, 0.55);
         for op in &drawing.ops {
@@ -1444,7 +1437,9 @@ mod tests {
 
     #[test]
     fn working_animates_the_body_from_its_feet_and_the_waves_faster() {
-        let face = resolve_agent_face(Some(&json!({"v":1,"antenna":{"kind":"ball"},"eyes":{"kind":"segments"}})));
+        let mut face = placeholder_face(None);
+        face.antenna.kind = "ball".into();
+        face.eyes.kind = "segments".into();
         let drawing = face_drawing(&opts(&face, FaceState::Working));
         let motions: Vec<FaceMotion> =
             drawing.ops.iter().filter_map(|op| if let FaceOp::Push(g) = op { Some(g.motions.clone()) } else { None }).flatten().collect();

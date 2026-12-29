@@ -18,7 +18,7 @@ import { goalBudgetChange } from '../packages/protocol/src/goal.ts'
 import { projectTranscript } from '../packages/react/src/lib/transcript-projection.ts'
 import { permissionPromptModel } from '../packages/ui/src/lib/permission-prompt.ts'
 import { shellProposalInput, shellRequestLines } from '../packages/ui/src/lib/shell-request.ts'
-import { faceStateOf, faceSvg, type FaceSvgOptions } from '../packages/ui/src/lib/face-svg.ts'
+import { faceStateOf } from '../packages/ui/src/lib/face-svg.ts'
 import { groupSlot, originSlot, sessionTarget, type DragRow, type DragTarget, type SessionDragContext } from '../packages/ui/src/lib/row-drag.ts'
 import { placeMember } from '../packages/ui/src/lib/team-drop.ts'
 import { packAnswer } from '../packages/ui/src/lib/parked-questions.ts'
@@ -113,98 +113,6 @@ function taskScript(info: Parameters<typeof protocol.sessionTasks>[0]) {
   return {
     summary,
   }
-}
-
-type FaceNode = { tag: string; attrs: Record<string, unknown>; children: FaceNode[] }
-
-const PATH_NUMBER = /-?(?:\d+\.?\d*|\.\d+)/g
-
-// A path's `d` as absolute M, L, Q and Z segments, so both sides compare geometry, not spelling.
-function absolutePath(d: string): unknown[][] {
-  const out: unknown[][] = []
-  let [x, y, sx, sy] = [0, 0, 0, 0]
-  let control: [number, number] | undefined
-  for (const [, op, body] of d.matchAll(/([MmLlHhVvQqTtZz])([^MmLlHhVvQqTtZz]*)/g)) {
-    const n = (body!.match(PATH_NUMBER) ?? []).map(Number)
-    const rel = op === op!.toLowerCase()
-    const upper = op!.toUpperCase()
-    if (upper === 'Z') {
-      out.push(['Z'])
-      ;[x, y] = [sx, sy]
-      control = undefined
-      continue
-    }
-    const step = { M: 2, L: 2, H: 1, V: 1, Q: 4, T: 2 }[upper]!
-    for (let i = 0; i < n.length; i += step) {
-      const a = n.slice(i, i + step)
-      if (upper === 'H') {
-        x = rel ? x + a[0]! : a[0]!
-        out.push(['L', x, y])
-        control = undefined
-      } else if (upper === 'V') {
-        y = rel ? y + a[0]! : a[0]!
-        out.push(['L', x, y])
-        control = undefined
-      } else if (upper === 'Q') {
-        const c: [number, number] = rel ? [x + a[0]!, y + a[1]!] : [a[0]!, a[1]!]
-        ;[x, y] = rel ? [x + a[2]!, y + a[3]!] : [a[2]!, a[3]!]
-        out.push(['Q', c[0], c[1], x, y])
-        control = c
-      } else if (upper === 'T') {
-        const c: [number, number] = control ? [2 * x - control[0], 2 * y - control[1]] : [x, y]
-        ;[x, y] = rel ? [x + a[0]!, y + a[1]!] : [a[0]!, a[1]!]
-        out.push(['Q', c[0], c[1], x, y])
-        control = c
-      } else {
-        ;[x, y] = rel ? [x + a[0]!, y + a[1]!] : [a[0]!, a[1]!]
-        const move = upper === 'M' && i === 0
-        out.push([move ? 'M' : 'L', x, y])
-        if (move) {
-          ;[sx, sy] = [x, y]
-        }
-        control = undefined
-      }
-    }
-  }
-  return out
-}
-
-function faceAttr(name: string, value: string): unknown {
-  if (name === 'd') {
-    return absolutePath(value)
-  }
-  if (name === 'style') {
-    return Object.fromEntries(
-      value.split(';').filter(Boolean).map((decl) => {
-        const [key, raw] = decl.split(':') as [string, string]
-        const shift = /^translateY\((.+)px\)$/.exec(raw)
-        return shift ? ['translateY', Number(shift[1])] : [key, Number(raw.replace(/s$/, ''))]
-      }),
-    )
-  }
-  return /^-?(?:\d+\.?\d*|\.\d+)$/.test(value) ? Number(value) : value
-}
-
-// The face's SVG read back as a tree; the Rust renderer builds the same tree before lowering it to draw ops.
-function faceTree(options: FaceSvgOptions): FaceNode {
-  const root: FaceNode = { tag: '', attrs: {}, children: [] }
-  const stack = [root]
-  for (const [, close, tag, attrs, selfClose] of faceSvg(options).matchAll(/<(\/?)([a-zA-Z]+)((?:\s+[a-zA-Z:-]+="[^"]*")*)\s*(\/?)>/g)) {
-    if (close) {
-      stack.pop()
-      continue
-    }
-    const node: FaceNode = {
-      tag: tag!,
-      attrs: Object.fromEntries([...attrs!.matchAll(/([a-zA-Z:-]+)="([^"]*)"/g)].map(([, k, v]) => [k!, faceAttr(k!, v!)])),
-      children: [],
-    }
-    stack.at(-1)!.children.push(node)
-    if (!selfClose) {
-      stack.push(node)
-    }
-  }
-  return root.children[0]!
 }
 
 // The drag context with `joinable` as a plain map, since a callback cannot be a golden's input.
@@ -350,7 +258,6 @@ const FNS: Record<string, Fn> = {
   shellProposalInput: (proposed: string, command: string, stdin: string) => shellProposalInput(proposed, command, stdin) ?? null,
   packAnswer,
   selectionScript,
-  faceTree,
   faceStateOf,
   expandedStepsScript,
   goalBudgetChangeOf: (field: string, shown: number | null) => {
