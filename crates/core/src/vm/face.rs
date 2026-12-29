@@ -592,7 +592,7 @@ pub fn face_drawing(
     for (i, &[x, y, length, width, angle]) in FOLD.glyphs[mode].iter().enumerate() {
         let beat = match mode {
             "thinking" => Some(FaceMotion { delay: delay + i as f64 * 0.18, ..motion(Pulse, 1.5, 0.0, 0.0) }),
-            "command" if i == 2 => Some(motion(Cursor, 1.0, 0.0, 0.0)),
+            "command" if i == 2 => Some(motion(Cursor, 1.0, 0.0, -2.0)),
             "starting" if i == 2 => Some(motion(Rise, 2.2, 0.0, 0.0)),
             _ => None,
         };

@@ -14,7 +14,6 @@ final class FoldFace {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path shape = new Path();
     private final Matrix matrix = new Matrix();
-    private float opacity;
 
     Bitmap render(String drawing, int pixels) {
         int margin = (int) Math.ceil(pixels * 6f / 32f);
@@ -25,7 +24,10 @@ final class FoldFace {
         for (String line : drawing.split("\n")) {
             String[] fields = line.split(" ", line.startsWith("path ") ? 8 : 0);
             switch (fields[0]) {
-                case "face": opacity = number(fields, 1); break;
+                case "face":
+                    float opacity = number(fields, 1);
+                    if (opacity < 1) { canvas.saveLayerAlpha(null, Math.round(255 * opacity)); }
+                    break;
                 case "push":
                     canvas.save();
                     matrix.setValues(new float[]{
@@ -52,6 +54,7 @@ final class FoldFace {
                     break;
             }
         }
+        canvas.restoreToCount(1);
         return bitmap;
     }
 
@@ -88,7 +91,7 @@ final class FoldFace {
     }
 
     private void draw(Canvas canvas, String[] fields, int start) {
-        float alpha = opacity * number(fields, start + 5);
+        float alpha = number(fields, start + 5);
         if (!fields[start].equals("-")) {
             paint.setColor(color(fields[start], alpha));
             paint.setStyle(Paint.Style.FILL);

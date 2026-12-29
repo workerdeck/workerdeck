@@ -150,6 +150,10 @@ enum FoldFace {
     context.saveGState()
     context.translateBy(x: box.minX, y: box.minY)
     context.scaleBy(x: box.width / 32, y: box.height / 32)
+    if drawing.opacity < 1 {
+      context.setAlpha(drawing.opacity)
+      context.beginTransparencyLayer(auxiliaryInfo: nil)
+    }
     for op in drawing.ops {
       switch op {
       case .push(let transform, let clip):
@@ -162,7 +166,7 @@ enum FoldFace {
       case .pop:
         context.restoreGState()
       case .shape(let path, let paint):
-        context.setAlpha(drawing.opacity * paint.opacity)
+        context.setAlpha(paint.opacity)
         if let fill = paint.fill {
           context.addPath(path)
           context.setFillColor(fill)
@@ -178,6 +182,7 @@ enum FoldFace {
         }
       }
     }
+    if drawing.opacity < 1 { context.endTransparencyLayer() }
     context.restoreGState()
     return true
   }

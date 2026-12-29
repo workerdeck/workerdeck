@@ -3042,8 +3042,9 @@ snapshots in `docs/NATIVE-CORE-SNAPSHOTS.md`; little-endian, no version byte):
 
 - **Agent faces (`vm::face`).** The `face.*` goldens cover `resolveAgentFace`, the UTF-16 FNV-1a
   animal fallback for missing or unfamiliar animals, `projectSwatch`, `agentHue` and `faceStateOf`.
-  Until the native drawing changes, the FFI maps the resolved colour to a plain robot in the
-  existing `FaceSpec`. `face_drawing` and `face_motion_tables` still drive that placeholder.
+  `FaceSpec` carries the Fold animal, colour, activity kind, phase and state. The list poll refreshes
+  the animal and colour for an open session while the live connection supplies its pose.
+  `face_drawing` uses the generated `fold.json` geometry and `face_motion_tables` supplies the animation samples.
 
 - **Conversations (`vm::conversations`), protocol 2.** A screen points at a `SessionAddress { id, conversation }`:
   the stable session id, and a past conversation's n or none for the current one (`address_of` reads a bookmark's or

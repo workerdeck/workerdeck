@@ -1507,6 +1507,10 @@ impl SessionList {
             .collect()
     }
 
+    pub fn cast_identity(&self, host_id: String, session_id: String) -> Option<FaceSpec> {
+        crate::face::session_face(self.state().find(&host_id, &session_id)?, crate::FaceState::Idle, None)
+    }
+
     // The other agents on a session's gateway, for its speaker lane: who its transcript can name, their hue and face.
     pub fn cast_peers(&self, host_id: String, session_id: String) -> Vec<CastPeer> {
         let state = self.state();

@@ -89,7 +89,7 @@ pub enum ConnectionState {
     Unreachable,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Changed {
     pub transcript: bool,
     pub chrome: bool,

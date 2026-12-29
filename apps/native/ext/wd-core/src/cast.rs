@@ -15,6 +15,7 @@ use crate::session::SessionView;
 #[derive(Default)]
 struct Faces {
     host_id: String,
+    identity: Option<FaceSpec>,
     own: Option<FaceSpec>,
     peers: Vec<CastPeer>,
     generation: u64,
@@ -134,6 +135,28 @@ pub(crate) fn agents(peers: &[CastPeer]) -> Vec<CastAgent> {
     peers.iter().map(|p| CastAgent { session_id: p.session_id.clone(), name: p.name.clone(), hue: p.hue }).collect()
 }
 
+pub(crate) fn identity_of(host_id: &str, session_id: &str) -> Option<FaceSpec> {
+    crate::sessions::list().cast_identity(host_id.to_owned(), session_id.to_owned())
+}
+
+pub(crate) fn set_identity(handle: u32, identity: Option<FaceSpec>) -> bool {
+    with(|table| {
+        let Some(faces) = table.get_mut(&handle).filter(|faces| faces.identity != identity) else { return false };
+        faces.identity = identity;
+        true
+    })
+}
+
+pub(crate) fn live_face(handle: u32, mut face: FaceSpec) -> FaceSpec {
+    with(|table| {
+        if let Some(identity) = table.get(&handle).and_then(|faces| faces.identity.as_ref()).filter(|id| id.phase == face.phase) {
+            face.animal.clone_from(&identity.animal);
+            face.color.clone_from(&identity.color);
+        }
+    });
+    face
+}
+
 pub(crate) fn peers_of(host_id: &str, session_id: &str) -> Vec<CastPeer> {
     crate::sessions::list().cast_peers(host_id.to_owned(), session_id.to_owned())
 }
@@ -142,6 +165,9 @@ pub(crate) fn peers_of(host_id: &str, session_id: &str) -> Vec<CastPeer> {
 pub(crate) fn recast() {
     for view in global::<Vec<SessionView>>().get() {
         let recast = set_peers(view.handle, peers_of(&view.host_id, &view.session_id));
+        if set_identity(view.handle, identity_of(&view.host_id, &view.session_id)) {
+            crate::session::refresh_identity(view.handle);
+        }
         if recast != Recast::default() {
             crate::session::recast(view.handle, recast.lane);
         }
@@ -240,6 +266,24 @@ mod tests {
         assert_eq!(super::generation(handle), generation + 1);
         forget(handle);
         assert_eq!(super::generation(handle), 0);
+    }
+
+    #[test]
+    fn a_poll_replaces_the_live_and_speaker_animal_without_changing_the_pose() {
+        let handle = 9010;
+        register(handle, "h", Vec::new());
+        let working = FaceSpec { animal: "fox".into(), state: FaceState::Working, kind: Some("command".into()), ..animal() };
+        set_own(handle, Some(working.clone()));
+        let before = generation(handle);
+        let hare = FaceSpec { animal: "hare".into(), ..animal() };
+        assert!(set_identity(handle, Some(hare.clone())));
+        assert!(!set_identity(handle, Some(hare)));
+        let live = live_face(handle, working.clone());
+        assert_eq!(live, FaceSpec { animal: "hare".into(), ..working });
+        assert!(set_own(handle, Some(live.clone())));
+        assert_eq!(face_spec(handle, "self"), Some(live));
+        assert_eq!(generation(handle), before + 1);
+        forget(handle);
     }
 
     #[test]
