@@ -61,6 +61,30 @@ test('context strips cover named and plain sessions from twenty percent', async 
   expect(app.count('id:context-amber')).toBe(2)
 })
 
+test('a sleeping plain row redraws its amber strip as context grows', async () => {
+  let percentage = 31
+  const app = await open('./App.tsx', {
+    network: {
+      'GET http://localhost:9999/v1/sessions': () => ({
+        body: {
+          sessions: [
+            lead,
+            { ...lead, id: 'nap', agent: undefined, title: 'Draft', engineAsleep: true, contextUsage: { percentage, totalTokens: percentage, maxTokens: 100 } },
+          ],
+        },
+      }),
+      'GET http://localhost:9999/v1/meta': { body: {} },
+    },
+  })
+  await withGateway(app)
+  await app.waitFor('text:Asleep')
+  const width = () => app.layout('id:context-amber')!.width
+  const before = width()
+  percentage = 49
+  await app.waitUntil(() => width() > before, { timeout: 8000 })
+  expect(Math.abs(width() - (before * 49) / 31) < 2).toBe(true)
+})
+
 test('a card opens its session: the composer, and the connection while the socket is down', async () => {
   const app = await open('./App.tsx', {
     network: {

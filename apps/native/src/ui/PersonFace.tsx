@@ -62,7 +62,7 @@ export function PersonFace(props: { person: Person; size: number; ring?: boolean
 }
 
 // Other people on an agent's card, as master's `ViewerFaces`: a few faces and how many more.
-export function ViewerFaces(props: { viewers: Person[]; more: number; size?: number; hostId?: string }) {
+export function ViewerFaces(props: { viewers: Person[]; more: number; strong?: boolean; size?: number; hostId?: string }) {
   const names = () => props.viewers.map((person) => person.name).join(', ')
   return (
     <If when={props.viewers.length > 0}>
@@ -76,7 +76,7 @@ export function ViewerFaces(props: { viewers: Person[]; more: number; size?: num
           {(person) => <PersonFace person={person()} size={props.size ?? 14} hostId={props.hostId} />}
         </Each>
         <If when={props.more > 0}>
-          <Text class="text-xs text-muted-foreground">{`+${props.more}`}</Text>
+          <Text class={`text-xs ${props.strong ? 'text-foreground' : 'text-muted-foreground'}`}>{`+${props.more}`}</Text>
         </If>
       </View>
     </If>

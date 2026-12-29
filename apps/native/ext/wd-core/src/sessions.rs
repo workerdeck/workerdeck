@@ -295,7 +295,17 @@ fn mark_name(mark: Mark) -> &'static str {
 
 fn card(row: ListRow) -> SessionCard {
     let agent = row.agent.is_some();
-    let detail = if agent { row.live_detail } else { row.status_text.clone().or(row.status.clone()).unwrap_or_else(|| row.state_label.clone()) };
+    let sleeping = !agent && row.asleep && row.state == RowState::Idle;
+    let state_label = if sleeping { "Asleep".into() } else { row.state_label };
+    let detail = if agent {
+        row.live_detail
+    } else {
+        match row.status_text.or(row.status) {
+            Some(label) if sleeping => format!("{state_label} · {label}"),
+            Some(label) => label,
+            None => state_label.clone(),
+        }
+    };
     SessionCard {
         key: row.key,
         host_id: row.host_id,
@@ -312,7 +322,7 @@ fn card(row: ListRow) -> SessionCard {
         lead_gateway: row.lead_gateway,
         actionable: row.actionable,
         state: state_name(row.state).into(),
-        state_label: row.state_label,
+        state_label,
         engine: row.engine,
         mark: row.mark.map(|m| mark_name(m).into()),
         mark_tinted: row.mark_tinted,

@@ -155,7 +155,7 @@ function Counts(props: { card: SessionCard }) {
         <Each of={props.card.reasons} key={(r) => r.label}>
           {(reason) => (
             <View class={`h-5 items-center justify-center rounded-full px-2 ${reason().danger ? 'bg-danger-bg' : 'bg-warning-bg'}`}>
-              <Text class={`text-[11px] font-semibold ${reason().danger ? 'text-danger' : props.card.contextFill ? 'text-context-warning' : 'text-warning'}`}>{reason().label}</Text>
+              <Text class={`text-[11px] font-semibold ${reason().danger ? (props.card.contextFill ? 'text-context-danger' : 'text-danger') : props.card.contextFill ? 'text-context-warning' : 'text-warning'}`}>{reason().label}</Text>
             </View>
           )}
         </Each>
@@ -204,12 +204,18 @@ function Chips(props: { card: SessionCard }) {
 }
 
 function Detail(props: { card: SessionCard }) {
+  const tone = () => {
+    if (props.card.contextFill && props.card.detailTone === 'attention') {
+      return 'text-context-warning'
+    }
+    return TONES[props.card.detailTone] ?? (props.card.contextFill ? 'text-fg-2' : 'text-fg-4')
+  }
   return (
     <If
       when={props.card.remoteStatus}
-      else={<Text class={`line-clamp-1 text-sm ${TONES[props.card.detailTone] ?? 'text-fg-4'}`}>{props.card.detail}</Text>}
+      else={<Text class={`line-clamp-1 text-sm ${tone()}`}>{props.card.detail}</Text>}
     >
-      {(status) => <Text class="line-clamp-1 text-sm text-fg-4">{status()}</Text>}
+      {(status) => <Text class={`line-clamp-1 text-sm ${props.card.contextFill ? 'text-fg-2' : 'text-fg-4'}`}>{status()}</Text>}
     </If>
   )
 }
@@ -283,7 +289,7 @@ function Card(props: {
       props.card.temporary ? 'temporary' : '',
       remoteLabel(props.card),
       props.card.remoteStatus ?? props.card.stateLabel,
-      props.card.detail,
+      props.card.detail === props.card.stateLabel ? null : props.card.detail,
     ]
       .filter(Boolean)
       .join(', ')
@@ -300,39 +306,45 @@ function Card(props: {
               props.last ? 'rounded-b-2xl' : ''
             } ${member() ? 'min-h-[52px] ps-10' : 'min-h-16 ps-3.5'} ${props.card.needsYou ? 'bg-warning-bg' : ''} ${props.lifted ? 'shadow-lg' : ''}`}
           >
-            <If when={props.card.contextFill}>
-              {(tone) => (
-                <Canvas
-                  accessibilityElementsHidden
-                  testID={`context-${tone()}`}
-                  class={`absolute end-2 overflow-hidden rounded-md ${member() ? 'start-9 top-2 h-6' : 'start-2 top-2 h-6'}`}
-                  style={{ pointerEvents: 'none' }}
-                  draw={(cx, { width, height }) => {
-                    const edge = (width * (props.card.contextPercent ?? 0)) / 100
-                    cx.fillStyle = token(tone() === 'amber' ? 'context-amber' : tone() === 'coral' ? 'context-coral' : 'context-neutral')
-                    cx.globalAlpha = 0.2
-                    cx.beginPath()
-                    cx.moveTo(0, 0)
-                    cx.lineTo(edge - 9, 0)
-                    cx.lineTo(edge, height / 2)
-                    cx.lineTo(edge - 9, height)
-                    cx.lineTo(0, height)
-                    cx.closePath()
-                    cx.fill()
-                  }}
-                />
-              )}
-            </If>
-            <View class={`items-center justify-center ${member() ? 'size-7' : 'size-10'}`}>
+            <View class={`z-10 items-center justify-center ${member() ? 'size-7' : 'size-10'}`}>
               <If
                 when={props.card.face}
-                else={<View class="size-2.5 rounded-full bg-fg-4" />}
+                else={<View class={`size-2.5 rounded-full ${props.card.contextFill ? 'bg-fg-2' : 'bg-fg-4'}`} />}
               >
                 {(face) => <Face face={face()} size={member() ? 28 : 40} quiet={quiet(props.card)} />}
               </If>
             </View>
             <View class={`min-w-0 flex-1 gap-0.5 py-2.5 ${!props.card.contextFill && (props.card.asleep || props.card.remoteStatus) ? 'opacity-60' : ''}`}>
               <View class="flex-row items-center gap-2">
+                <If when={props.card.contextFill}>
+                  {(tone) => (
+                    <View
+                      class={`absolute -top-0.5 -bottom-0.5 overflow-hidden rounded-md ${member() ? '-start-11' : '-start-[58px]'} ${
+                        props.card.lead && props.card.members > 0 ? '-end-12' : '-end-2'
+                      }`}
+                      style={{ pointerEvents: 'none' }}
+                    >
+                      <Canvas
+                        accessibilityElementsHidden
+                        testID={`context-${tone()}`}
+                        class="h-full"
+                        style={{ width: `${props.card.contextPercent ?? 0}%` }}
+                        draw={(cx, { width: edge, height }) => {
+                          cx.fillStyle = token(tone() === 'amber' ? 'context-amber' : tone() === 'coral' ? 'context-coral' : 'context-neutral')
+                          cx.globalAlpha = 0.2
+                          cx.beginPath()
+                          cx.moveTo(0, 0)
+                          cx.lineTo(edge - 9, 0)
+                          cx.lineTo(edge, height / 2)
+                          cx.lineTo(edge - 9, height)
+                          cx.lineTo(0, height)
+                          cx.closePath()
+                          cx.fill()
+                        }}
+                      />
+                    </View>
+                  )}
+                </If>
                 <Text
                   class={`line-clamp-1 shrink font-semibold ${member() ? 'text-[15px]' : 'text-base'} ${
                     props.card.agent && !props.card.contextFill ? 'text-fg-name' : 'text-foreground'
@@ -354,7 +366,7 @@ function Card(props: {
                 </If>
                 <Chips card={props.card} />
                 <If when={!props.card.remoteStatus}>
-                  <ViewerFaces viewers={props.card.viewers} more={props.card.viewersMore} hostId={props.card.hostId} />
+                  <ViewerFaces strong={!!props.card.contextFill} viewers={props.card.viewers} more={props.card.viewersMore} hostId={props.card.hostId} />
                 </If>
                 <If when={props.card.pinned}>
                   <Icon name="pin" size="sm" tone={props.card.contextFill ? 'foreground' : 'fg-4'} />
