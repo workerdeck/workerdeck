@@ -159,6 +159,7 @@ pub struct SessionCard {
     pub pinned: bool,
     /// Context used, 0 to 100.
     pub context_percent: Option<f64>,
+    pub context_fill: Option<String>,
     pub cost: Option<String>,
     /// Unix ms.
     pub last_activity_at: f64,
@@ -337,6 +338,7 @@ fn card(row: ListRow) -> SessionCard {
         tray_overflow: row.tray_overflow,
         pinned: row.pinned,
         context_percent: row.context_percent,
+        context_fill: row.context_fill,
         cost: row.cost_text,
         last_activity_at: row.last_activity_at,
         agent_id: row.agent_id,

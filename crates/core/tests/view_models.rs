@@ -433,6 +433,8 @@ fn face_fn(fn_name: &str, a: &Args) -> Value {
     match fn_name {
         "resolveAgentFace" => out(face::resolve_agent_face(Some(a.raw(0)), &a.str(1).unwrap())),
         "projectSwatch" => out(face::project_swatch(&a.str(0).unwrap())),
+        "contextFill" => out(face::context_fill(a.opt(0))),
+        "contextPercent" => out(face::context_percent(a.opt(0))),
         "faceStateOf" => out(face::face_state_of(&a.get::<SessionRow>(0), a.opt(1))),
         _ => panic!("face.{fn_name} has no Rust binding"),
     }

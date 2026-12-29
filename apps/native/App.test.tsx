@@ -36,6 +36,31 @@ test('no gateway: the empty state adds one, and its agents show', async () => {
   expect(app.shows('No gateways')).toBe(false)
 })
 
+test('context strips cover named and plain sessions from twenty percent', async () => {
+  const usage = (percentage: number) => ({ totalTokens: percentage, maxTokens: 100, percentage })
+  const sessions = [
+    { ...lead, contextUsage: usage(20) },
+    { ...lead, id: 's2', agent: undefined, title: 'Plain', contextUsage: usage(30) },
+    { ...lead, id: 's3', agent: undefined, title: 'Full', contextUsage: usage(105) },
+    { ...lead, id: 'member', agent: { id: 'M', name: 'Member', lead: 'L' }, contextUsage: usage(49.99) },
+    { ...lead, id: 's4', agent: undefined, title: 'Low', contextUsage: usage(19.99) },
+  ]
+  const app = await open('./App.tsx', {
+    network: {
+      'GET http://localhost:9999/v1/sessions': { body: { sessions } },
+      'GET http://localhost:9999/v1/meta': { body: {} },
+    },
+  })
+  await withGateway(app)
+  await app.waitFor('Low')
+  expect(app.count('id:context-neutral')).toBe(1)
+  expect(app.count('id:context-amber')).toBe(1)
+  expect(app.count('id:context-coral')).toBe(1)
+  await app.press('label:Show the whole team')
+  await app.waitFor('Member')
+  expect(app.count('id:context-amber')).toBe(2)
+})
+
 test('a card opens its session: the composer, and the connection while the socket is down', async () => {
   const app = await open('./App.tsx', {
     network: {

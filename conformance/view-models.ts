@@ -1380,6 +1380,18 @@ const FACE_CASES = [undefined, {v:2,animal:'fox',color:'steel'}, {v:2,animal:'ho
 const FACES: VmCase[] = [
   {
     module: 'face',
+    name: 'context-fill',
+    fn: 'contextFill',
+    calls: [[], [-1], [0], [0.19999], [0.2], [0.29999], [0.3], [0.49999], [0.5], [1], [1.5]],
+  },
+  {
+    module: 'face',
+    name: 'context-percent',
+    fn: 'contextPercent',
+    calls: [[], [null], [-1], [0], [19.99], [20], [29.99], [30], [49.99], [50], [100], [150]],
+  },
+  {
+    module: 'face',
     name: 'resolve',
     fn: 'resolveAgentFace',
     calls: FACE_CASES.map((face, i) => [face, 'agent🦀' + i]),

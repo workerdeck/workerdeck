@@ -68,7 +68,7 @@ const COLORS = {
   shine: 'shine',
   'shell-accent': 'wd-shell-accent',
 }
-const KEEP = /^(fg-|row-|badge|border-|vendor-|success|warning|danger|info|term-)/
+const KEEP = /^(fg-|context-|row-|badge|border-|vendor-|success|warning|danger|info|term-)/
 const NUMBERS = { 'term-font-size': 'term-font-size', 'term-line': 'term-line' }
 
 function palette(scope) {

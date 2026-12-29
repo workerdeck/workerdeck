@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 pub const FACE_SWATCHES: [&str; 12] =
     ["blue", "indigo", "violet", "rose", "coral", "copper", "amber", "olive", "green", "mint", "teal", "steel"];
+pub const CONTEXT_VISIBLE: f64 = 0.2;
 pub const CONTEXT_CAUTION: f64 = 0.3;
 pub const CONTEXT_CRITICAL: f64 = 0.5;
 
@@ -16,6 +17,14 @@ pub fn context_warning(context: Option<f64>) -> Option<&'static str> {
         Some(c) if c >= CONTEXT_CAUTION => Some("amber"),
         _ => None,
     }
+}
+
+pub fn context_percent(value: Option<f64>) -> Option<f64> {
+    value.filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 100.0).floor())
+}
+
+pub fn context_fill(context: Option<f64>) -> Option<&'static str> {
+    context.filter(|v| *v >= CONTEXT_VISIBLE).map(|v| context_warning(Some(v)).unwrap_or("neutral"))
 }
 
 const PROJECT_SWATCHES: [&str; 8] = ["blue", "violet", "green", "copper", "rose", "teal", "olive", "indigo"];
