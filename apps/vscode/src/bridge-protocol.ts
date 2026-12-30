@@ -3,6 +3,7 @@ import type {
   MeshPairInfo,
   MeshPairsResponse,
   MeshRow,
+  NearbyText,
   PermissionMode,
   ScopeRoot,
   ProjectEntry,
@@ -111,7 +112,7 @@ export type PanelToHost =
   | { kind: 'wd-focus-held' }
   | { kind: 'wd-go-to-current'; sessionId: string }
   | { kind: 'wd-open-session'; sessionId: string }
-  | { kind: 'wd-open-path'; path: string; line?: number }
+  | { kind: 'wd-open-path'; path: string; line?: number; near?: NearbyText }
   | { kind: 'wd-open-url'; url: string }
   | {
       kind: 'wd-vitals'

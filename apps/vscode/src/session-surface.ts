@@ -1,10 +1,10 @@
 import * as vscode from 'vscode'
 import type { CatchUpFrom, PermissionMode, SessionRow } from '@workerdeck/protocol'
-import { AGENT_CREATE_TOOL, AGENT_UPDATE_TOOL, resolvePosix } from '@workerdeck/protocol'
+import { AGENT_CREATE_TOOL, AGENT_UPDATE_TOOL } from '@workerdeck/protocol'
 import type { SessionVitals, SessionSurfacePanel } from '@workerdeck/ui'
 import type { GatewayHost, HostStore } from './hosts.ts'
 import { apiUrl } from './hosts.ts'
-import { isLocalHost } from './machine.ts'
+import { openTranscriptPath } from './transcript-paths.ts'
 import { clientFor } from './gateway.ts'
 import { WebviewTransportHost } from './webview-transports.ts'
 import { handleTranscriptMessage, isTranscriptMessage } from './transcript-files.ts'
@@ -44,6 +44,8 @@ export type SurfaceDelegate = {
   peerRows: (hostId: string) => Record<string, SessionRow>
   openSession: (surface: AnySurface, sessionId: string) => void
   presenceChanged: () => void
+  projectFolder: (session: SessionRef) => string | undefined
+  showFolder: (session: SessionRef, path: string) => Promise<void>
 }
 
 export function sameSession(a: SessionRef | undefined, hostId: string, sessionId: string, conversation?: number): boolean {
@@ -293,7 +295,14 @@ export abstract class SessionSurface<V extends WebviewSurface> extends WebviewHo
   protected override async onMessage(msg: PanelToHost): Promise<void> {
     switch (msg.kind) {
       case 'wd-open-path': {
-        return openTranscriptPath(this.#store, this.#session, msg.path, msg.line)
+        const session = this.#session
+        return (
+          session &&
+          openTranscriptPath(this.#store, session, msg, {
+            projectFolder: this.delegate.projectFolder(session),
+            showFolder: (path) => this.delegate.showFolder(session, path),
+          })
+        )
       }
       case 'wd-open-url': {
         return void vscode.env.openExternal(vscode.Uri.parse(msg.url))
@@ -429,39 +438,6 @@ type TappedEvent = {
   type?: string
   byPolicy?: boolean
   request?: { id?: string; toolName?: string; title?: string; input?: { name?: unknown; agent?: unknown } }
-}
-
-// A gateway on this very machine - loopback, or reached by a LAN/tailnet name that resolves back here -
-// owns the same files this window does, so its paths open as plain `file:` URIs: one editor per file,
-// shared with the explorer, and every native affordance (Reveal in Finder, the git gutter) intact. Only
-// a genuinely remote gateway goes through the `workerdeck:` provider.
-async function openTranscriptPath(
-  store: HostStore,
-  session: SessionRef | undefined,
-  clicked: string,
-  line: number | undefined,
-): Promise<void> {
-  if (!session) {
-    return
-  }
-  const path = resolvePosix(clicked, session.cwd)
-  if (!path) {
-    return
-  }
-  const uri = (await isLocalHost(store, session.host))
-    ? vscode.Uri.file(path)
-    : vscode.Uri.from({ scheme: 'workerdeck', authority: session.host.id.toLowerCase(), path })
-  try {
-    if (line) {
-      const doc = await vscode.workspace.openTextDocument(uri)
-      const selection = new vscode.Range(line - 1, 0, line - 1, 0)
-      await vscode.window.showTextDocument(doc, { preview: true, selection })
-    } else {
-      await vscode.commands.executeCommand('vscode.open', uri, { preview: true })
-    }
-  } catch {
-    void vscode.window.showWarningMessage(`WorkerDeck: could not open ${path}`)
-  }
 }
 
 function stringOr(value: unknown): string {

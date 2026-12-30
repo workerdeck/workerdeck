@@ -1,6 +1,7 @@
+import type { NearbyText } from '@workerdeck/protocol'
 import { createContext, useContext, type ReactNode } from 'react'
 
-export type FileLinkOpener = (path: string, line?: number) => void
+export type FileLinkOpener = (path: string, line?: number, near?: NearbyText) => void
 
 export type FileLinkHandle = {
   cwd?: string

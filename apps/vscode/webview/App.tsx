@@ -145,7 +145,7 @@ export function App({
     },
     [bridge],
   )
-  const openPath = useCallback((hit: PathHit) => bridge.post({ kind: 'wd-open-path', path: hit.path, line: hit.line }), [bridge])
+  const openPath = useCallback((hit: PathHit) => bridge.post({ kind: 'wd-open-path', ...hit }), [bridge])
   usePathLinks({ container: page, onOpen: openPath, enabled: shown !== undefined && client !== undefined })
 
   // Called unconditionally (hooks rule) - the empty key never accumulates entries because toggle
@@ -187,7 +187,7 @@ export function App({
         bookmarks={bookmarks}
         peerRows={peerRows}
         onToggleBookmark={toggleBookmark}
-        onOpenFile={(path, line) => bridge.post({ kind: 'wd-open-path', path, line })}
+        onOpenFile={(path, line, near) => bridge.post({ kind: 'wd-open-path', path, line, near })}
         onLinkClick={openUrl}
         openSubagent={openSubagent}
         reveal={reveal}

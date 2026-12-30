@@ -223,6 +223,13 @@ export function activate(context: vscode.ExtensionContext): void {
     },
     peerRows: (hostId) => peerRowsOf(hostId, model.sessionsOf(hostId)),
     presenceChanged: () => pushPresence(),
+    projectFolder: (session) => agentFolder(session.cwd, infoOf(session.host.id, session.sessionId))?.folder,
+    showFolder: async (session, folder) => {
+      syncFolderScope()
+      pickedScope = { host: session.host, folder }
+      syncFolderScope()
+      await vscode.commands.executeCommand(`${FilesViewProvider.viewId}.focus`)
+    },
   }
   const panel = new SessionPanelView(context.extensionUri, store, {
     ...surfaceDelegate,
@@ -317,7 +324,7 @@ export function activate(context: vscode.ExtensionContext): void {
     )
   }
   let agentScopeKey: string | undefined
-  let pickedScope: (FolderScope & { worktree: string }) | undefined
+  let pickedScope: (FolderScope & { worktree?: string }) | undefined
   const syncFolderScope = () => {
     const session = registry.focused.session
     const agent = session && agentFolder(session.cwd, infoOf(session.host.id, session.sessionId))
@@ -328,7 +335,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }
     if (pickedScope) {
       void files.setScope(pickedScope)
-      model.setFolderScope({ hostId: pickedScope.host.id, worktree: pickedScope.worktree })
+      model.setFolderScope(pickedScope.worktree ? { hostId: pickedScope.host.id, worktree: pickedScope.worktree } : undefined)
       return
     }
     void files.setScope(session && agent ? { host: session.host, folder: agent.folder, reveal: agent.reveal } : undefined)

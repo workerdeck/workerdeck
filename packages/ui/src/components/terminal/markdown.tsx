@@ -2,6 +2,7 @@ import { memo, type ReactNode } from 'react'
 import { Streamdown, type Components } from 'streamdown'
 import { cn } from '../../lib/utils.ts'
 import { parseFileLink } from '../../lib/file-link.ts'
+import { nearbyText } from '../../lib/nearby-text.ts'
 import { findUrls } from '../../lib/terminal-links.ts'
 import { CopyAction, WithActions } from './affordances.tsx'
 import { useFileLinks } from './file-link.tsx'
@@ -80,11 +81,12 @@ function Link({ href, children }: { href?: string; children: ReactNode }) {
       <button
         type="button"
         className="term-link"
+        data-link-target
         data-tone="blue"
         title={file.line === undefined ? file.path : `${file.path}:${file.line}`}
         onClick={(event) => {
           event.stopPropagation()
-          links?.open(file.path, file.line)
+          links?.open(file.path, file.line, nearbyText(event.currentTarget))
         }}
       >
         {children}
@@ -99,7 +101,7 @@ function Link({ href, children }: { href?: string; children: ReactNode }) {
     )
   }
   return (
-    <a className="term-link" data-tone="blue" href={href} target="_blank" rel="noreferrer">
+    <a className="term-link" data-link-target data-tone="blue" href={href} target="_blank" rel="noreferrer">
       {children}
     </a>
   )

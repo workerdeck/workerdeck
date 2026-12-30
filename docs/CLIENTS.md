@@ -160,13 +160,31 @@ through `usePathLinks` from `@workerdeck/ui` (the webview no longer carries its 
 matcher `packages/ui/src/lib/path-match.ts` is a named module because the rule earned one: a
 match must start at a **token boundary** (unanchored, `@_docs/BACKLOG.md` matched the *suffix*
 `/BACKLOG.md` and the host confidently opened at the filesystem root) and a *relative* path must
-end in a filename-with-extension, or the modifier underlines `and/or`; a bare filename counts
-only inside `<code>`. Resolution against the session
-cwd is host-side, in POSIX arithmetic - the cwd is the *gateway's*, so a Windows host joining
+end in a filename-with-extension, or the modifier underlines `and/or`; a bare filename and a
+relative folder count only inside `<code>`. Resolution is host-side (`src/transcript-paths.ts`), in
+POSIX arithmetic - the cwd is the *gateway's*, so a Windows host joining
 it with `\` builds a path neither side has seen. A click without a line number opens through
 the `vscode.open` command, not `openTextDocument`, because the latter throws on binary files
 and a `.jpg`/`.pdf` the agent linked would toast "could not open" while sitting on disk; only a
-`path:line` click goes through `openTextDocument`, for the selection. Remote gateways mount as a `workerdeck://`
+`path:line` click goes through `openTextDocument`, for the selection.
+
+**Finding the path.** Agents write paths that do not exist as written ("open `dist/README.md` in the app/ folder").
+`locatePath` (`packages/protocol/src/path-locate.ts`, shared with the dashboard) runs on the click only, never on
+hover, and stops at the first step that hits: the path against the session's cwd, then against the project folder;
+folder names within `NEARBY_CHARS` (300) before and after the click, nearest first; a file search under the project
+folder for paths ending in the clicked one. `~/` and percent encoding are expanded first. Several hits show a quick pick
+(the dashboard takes the first), none says so. The markdown link route (`onOpenFile`) hands over an already resolved
+path, so an absolute path under the cwd is tried relative to the other folders too. Any other absolute path is taken
+literally. The whole lookup has a 6 second budget. Nearby words are checked against one
+directory listing per base before anything is stat'ed, so a remote gateway sees a few requests, not one per word.
+A local search uses `findFiles` and covers `dist` and `target`; a remote one goes through `/fs/find`, which skips them.
+
+**What a hit opens.** On this machine a folder opens in Finder (a folder with an extension is only revealed, because
+opening `Foo.app` would launch it; links are resolved before that check) and an `.html` file without a line opens in the browser. On a remote gateway, or in a
+Remote SSH window, a folder becomes the Files view's scope until the next agent click and `.html` opens as text. The dashboard
+expands a folder in its file tree and never renders `.html`: agent-written HTML on the gateway's origin could use its credentials.
+
+Remote gateways mount as a `workerdeck://`
 FileSystemProvider over `/fs/*` (hash-guarded conditional writes, plus mkdir/delete/rename;
 a rename never overwrites, so `overwrite` surfaces as FileExists), which is also what makes
 `extensionKind: ["workspace","ui"]` the whole Remote SSH story.

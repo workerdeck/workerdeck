@@ -11,6 +11,10 @@ gateway and protocol it talks to.
 
 - **Auto-compact per agent:** `"autoCompact": "on"` or `"off"` in the agent's settings. The row shows a faint track that ends
   where the agent compacts by itself. Codex cannot turn it off, so `"off"` compacts as late as the model allows there.
+- **Cmd/Ctrl+click finds more paths:** a path that does not exist as written is looked up in the project folder, in folders
+  named nearby in the text, then by a file search. Several matches show a list. `~/` paths and folders work too.
+- Cmd/Ctrl+click on a folder opens it in Finder, and on an `.html` file opens it in the browser. On a remote gateway a folder
+  opens in the Files view and `.html` as text.
 
 ### Changed
 

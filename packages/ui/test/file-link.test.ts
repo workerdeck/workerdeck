@@ -22,6 +22,12 @@ describe('parseFileLink', () => {
     expect(parseFileLink('docs/AUTH.md#agent-identity', cwd)).toEqual({ path: '/Users/me/project/docs/AUTH.md' })
   })
 
+  it('reads a line range and leaves a home path to the opener', () => {
+    expect(parseFileLink('src/main.ts:42-50', cwd)).toEqual({ path: '/Users/me/project/src/main.ts', line: 42 })
+    expect(parseFileLink('app/', cwd)).toEqual({ path: '/Users/me/project/app/' })
+    expect(parseFileLink('~/notes.md', cwd)).toEqual({ path: '~/notes.md' })
+  })
+
   it('decodes a file URL', () => {
     expect(parseFileLink('file:///tmp/my%20notes.txt', undefined)).toEqual({ path: '/tmp/my notes.txt' })
   })

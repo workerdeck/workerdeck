@@ -1,5 +1,5 @@
 import { useEffect, type RefObject } from 'react'
-import { parseFileLink } from '../../lib/file-link.ts'
+import { nearbyText } from '../../lib/nearby-text.ts'
 import { matchPath, type PathHit } from '../../lib/path-match.ts'
 
 export type { PathHit } from '../../lib/path-match.ts'
@@ -8,20 +8,34 @@ const LINKISH = 'wd-path-link'
 
 const COVERAGE = 0.6
 
-function hitFor(element: HTMLElement | undefined): PathHit | undefined {
-  if (!element) {
+// A markdown link carries its own target and line, which its label may not.
+const OWN_TARGET = '[data-link-target]'
+
+function hitFor(element: HTMLElement | undefined, caret?: number): PathHit | undefined {
+  if (!element || element.closest(OWN_TARGET)) {
     return undefined
   }
   const inCode = element.closest('code') !== null
-  const text = element.textContent?.trim() ?? ''
-  const hit = matchPath(text, inCode)
+  const text = element.textContent ?? ''
+  const hit = matchPath(text, inCode, caret)
   if (!hit) {
     return undefined
   }
-  if (!inCode && hit.length < text.length * COVERAGE) {
+  if (!inCode && hit.length < text.trim().length * COVERAGE) {
     return undefined
   }
   return { path: hit.path, line: hit.line }
+}
+
+function offsetAt(element: HTMLElement, { clientX, clientY }: MouseEvent): number | undefined {
+  const caret = document.caretRangeFromPoint?.(clientX, clientY)
+  if (!caret || !element.contains(caret.startContainer)) {
+    return undefined
+  }
+  const before = document.createRange()
+  before.selectNodeContents(element)
+  before.setEnd(caret.startContainer, caret.startOffset)
+  return before.toString().length
 }
 
 export function usePathLinks({
@@ -57,14 +71,15 @@ export function usePathLinks({
       if (excluded(target)) {
         return
       }
-      const hit = hitFor(target)
-      if (!hit) {
+      const caret = target && offsetAt(target, event)
+      const hit = hitFor(target, caret)
+      if (!hit || !target) {
         return
       }
       event.preventDefault()
       event.stopPropagation()
       unmark()
-      onOpen(hit)
+      onOpen({ ...hit, near: nearbyText(target, hit.path, caret) })
     }
 
     const onMove = (event: MouseEvent) => {
@@ -103,8 +118,4 @@ export function usePathLinks({
       window.removeEventListener('blur', unmark)
     }
   }, [container, onOpen, enabled, ignore])
-}
-
-export function resolveAgainstCwd(path: string, cwd: string | undefined): string {
-  return parseFileLink(path, cwd)?.path ?? path
 }

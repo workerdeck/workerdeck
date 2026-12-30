@@ -6,7 +6,7 @@ export type FileLink = {
 }
 
 const SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:/
-const TRAILING_LINE = /^(.*?):(\d+)(?::\d+)?$/
+const TRAILING_LINE = /^(.*?):(\d+)(?:[:-]\d+)*$/
 const FRAGMENT_LINE = /^L(\d+)/
 
 // What an agent writes as a markdown link target when it means a file on the host: `./SPEC.md`,
@@ -47,8 +47,11 @@ export function parseFileLink(href: string | undefined, cwd: string | undefined)
     return undefined
   }
 
-  const path = resolvePosix(target, cwd)
-  return path ? { path, ...(line === undefined ? {} : { line }) } : undefined
+  // `~/` stays as written: only the opener knows the gateway's home folder.
+  const path = target.startsWith('~/') ? target : resolvePosix(target, cwd)
+  // The slash says "folder" to the opener, so it survives the normalizing.
+  const folder = path && target.endsWith('/') && !path.endsWith('/') ? '/' : ''
+  return path ? { path: path + folder, ...(line === undefined ? {} : { line }) } : undefined
 }
 
 function readLine(value: string | undefined): number | undefined {

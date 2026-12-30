@@ -2,15 +2,20 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
 import { createPortal } from 'react-dom'
 import type { WorkerDeckClient } from '@workerdeck/client'
 import { useHostFileRoots, useHostFileSearch, useHostFileTree, useOpenFiles, useSessionInfo, isDirty } from '@workerdeck/react'
+import { locatePath, projectFolderIn } from '@workerdeck/protocol'
 import { PanelLeftOpen } from 'lucide-react'
+import { hostPathLookup } from '../../lib/host-path-lookup.ts'
+import type { PathHit } from '../../lib/path-match.ts'
 import { cn } from '../../lib/utils.ts'
 import { Button } from '../ui/Button.tsx'
+import { toast } from '../ui/Sonner.tsx'
 import { Splitter } from '../ui/Splitter.tsx'
 import { EditorTabs } from './EditorTabs.tsx'
 import { FileTree } from './FileTree.tsx'
 import { FileViewer } from './FileViewer.tsx'
+import type { FileLinkOpener } from '../terminal/file-link.tsx'
 import { SessionPanel, type SessionPanelProps } from './SessionPanel.tsx'
-import { resolveAgainstCwd, usePathLinks } from './use-path-links.ts'
+import { usePathLinks } from './use-path-links.ts'
 
 export interface SessionWorkspaceProps {
   client: WorkerDeckClient
@@ -141,10 +146,33 @@ export function SessionWorkspace({
 
   const column = useRef<HTMLDivElement>(null)
   const columnHeight = useElementHeight(column)
-  const openPath = useCallback(({ path }: { path: string }) => files.open(resolveAgainstCwd(path, cwd)), [files.open, cwd])
+  const project = info?.project?.root
+  const worktree = info?.worktree
+  const projectFolder = project && worktree ? projectFolderIn(worktree.root, worktree.main, project) : project
+  const openPath = useCallback(
+    async ({ path, near }: PathHit) => {
+      const [found] = await locatePath({ path, near, bases: [cwd, projectFolder] }, hostPathLookup(client))
+      if (found?.kind === 'dir') {
+        if (found.path !== cwd && !found.path.startsWith(`${cwd?.replace(/\/$/, '')}/`)) {
+          toast(`${found.path} is outside this session's folder.`)
+          return
+        }
+        setRailCollapsed(false)
+        tree.reveal(`${found.path}/.`)
+        return
+      }
+      if (!found) {
+        toast(`No file or folder found for ${path}.`)
+        return
+      }
+      files.open(found.path)
+    },
+    [client, cwd, projectFolder, files.open, tree.reveal],
+  )
+  const openLink = useCallback<FileLinkOpener>((path, _line, near) => void openPath({ path, near }), [openPath])
   usePathLinks({
     container: column,
-    onOpen: openPath,
+    onOpen: (hit) => void openPath(hit),
     enabled: tree.available,
     ignore: '.monaco-editor, .xterm',
   })
@@ -242,7 +270,7 @@ export function SessionWorkspace({
             controlsSurface={controlsSurface}
             fontSize={fontSize}
             onLinkClick={onLinkClick}
-            onOpenFile={onOpenFile ?? files.open}
+            onOpenFile={onOpenFile ?? openLink}
             statusPlacement={statusPlacement}
             unseen={unseen}
             readOnly={readOnly}
