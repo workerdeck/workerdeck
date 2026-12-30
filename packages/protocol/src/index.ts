@@ -188,6 +188,8 @@ export type ContextUsage = {
   totalTokens: number
   maxTokens: number
   percentage: number
+  // Where the engine compacts by itself, in tokens; absent when auto-compact is off.
+  autoCompactAt?: number
   model?: string
 }
 
@@ -195,6 +197,7 @@ export type ContextReading = {
   totalTokens: number
   maxTokens: number
   percentage: number
+  autoCompactAt?: number
 }
 
 export type RateLimitInfo = {
@@ -1037,8 +1040,8 @@ export function contextReading(body: SessionEventBody): ContextReading | undefin
   if (body.type !== 'context_usage') {
     return undefined
   }
-  const { totalTokens, maxTokens, percentage } = body.usage
-  return { totalTokens, maxTokens, percentage }
+  const { totalTokens, maxTokens, percentage, autoCompactAt } = body.usage
+  return { totalTokens, maxTokens, percentage, ...(autoCompactAt === undefined ? {} : { autoCompactAt }) }
 }
 
 export function transcriptActivity(body: SessionEventBody): number {

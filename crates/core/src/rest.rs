@@ -335,6 +335,8 @@ pub struct ModelOption {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ContextReading {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_compact_at: Option<f64>,
     pub total_tokens: f64,
     pub max_tokens: f64,
     pub percentage: f64,
@@ -842,6 +844,8 @@ pub struct ProfileInfo {
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_compact: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

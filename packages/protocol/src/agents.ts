@@ -25,6 +25,14 @@ export function isInstructionScope(value: unknown): value is InstructionScope {
   return value === 'ancestors' || value === 'cwd'
 }
 
+// Absent leaves the engine and its profile alone. Codex cannot turn it off: there `off` compacts as late as the model allows.
+export const AUTO_COMPACT = ['on', 'off'] as const
+export type AutoCompact = (typeof AUTO_COMPACT)[number]
+
+export function isAutoCompact(value: unknown): value is AutoCompact {
+  return value === 'on' || value === 'off'
+}
+
 // How far an agent reaches across paired gateways: `peek` lets peers there list and read it, `full` also lets them
 // message it. Teammates reach each other whatever this says. Absent means `off`.
 export const EXPOSURES = ['off', 'peek', 'full'] as const
@@ -56,6 +64,7 @@ export type AgentConfig = {
   reasoningEffort?: string
   permissionMode?: PermissionMode
   instructionScope?: InstructionScope
+  autoCompact?: AutoCompact
   agentContextReset?: boolean
   sleepAfterMs?: number
 }

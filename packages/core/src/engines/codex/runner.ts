@@ -16,6 +16,7 @@ import {
   type SessionInfo,
   tokenUsageFromWire,
   errorMessage,
+  type AutoCompact,
 } from '@workerdeck/protocol'
 import { attachmentKind, normalizeMediaType, type AttachmentInput } from '../../lib/attachments.ts'
 import type { ClearContextOptions, EngineRunnerConfig, Runner, SendMessageOptions } from '../../runner-interface.ts'
@@ -41,6 +42,7 @@ import {
   type ShellWriteVerdict,
 } from './approvals.ts'
 import { CODEX_CATALOG } from './catalog.ts'
+import { codexCompactConfig, codexWindow, type CodexWindow } from './context-window.ts'
 import {
   GoalsUnsupportedError,
   goalNotice,
@@ -78,7 +80,7 @@ import { codexMcpServers, undeclaredFilterServers } from './mcp-config.ts'
 import {
   SHELL_WRITE_GATE_MODES,
   modePolicy,
-  readWorkspaceWrite,
+  readCodexConfig,
   threadSandbox,
   turnSandboxPolicy,
   type CodexWorkspaceWrite,
@@ -261,6 +263,10 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
   #activeTurn: ActiveTurn | undefined
   #connection: AppServerConnection | undefined
   #workspaceWrite: CodexWorkspaceWrite | undefined
+  #autoCompact: AutoCompact | undefined
+  #autoCompactLimit: number | undefined
+  // The setting the open thread was loaded with; #autoCompact is the one wanted.
+  #threadAutoCompact: AutoCompact | undefined
   #threadLoaded = false
   #threadMaterialized: boolean
   #numTurns = 0
@@ -323,6 +329,7 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
     this.#cwd = config.cwd
     this.#permissionMode = mode
     this.#model = config.model
+    this.#autoCompact = config.autoCompact
     this.#effortExplicit = config.reasoningEffort !== undefined
     this.#reasoningEffort = config.reasoningEffort ?? effortDefaultFor(config.effortDefaults, CODEX_CATALOG.models, config.model)
     this.#sdkSessionId = config.resume
@@ -1032,6 +1039,20 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
     this.#reportEffort()
   }
 
+  async setAutoCompact(value: AutoCompact | undefined): Promise<void> {
+    this.#autoCompact = value
+  }
+
+  // Codex reads a thread's config only when it loads the thread. An active goal waits: a resume would restart it. So does
+  // a goal change on its way: closing the child would reject one codex already stored.
+  #reopenStaleThread(): void {
+    const stale = this.#threadLoaded && (this.#autoCompact === 'off') !== (this.#threadAutoCompact === 'off')
+    const goalHolds = goalActive(this.goal) || this.#goalBusy > 0 || this.#goalsAccepted.size > 0
+    if (stale && !goalHolds && !this.#agents.list()?.some((agent) => agent.status === 'running')) {
+      this.stopEngine()
+    }
+  }
+
   #currentEffort(): string | undefined {
     return this.#reasoningEffort ?? this.#resolvedEffort
   }
@@ -1083,8 +1104,18 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
     const connection = this.config.connectFn({ env: this.#childEnv() })
     this.#connection = connection
     this.#threadLoaded = false
-    connection.onNotification((method, params) => this.#handleNotification(method, params))
-    connection.onRequest((method, params, id) => this.#answerServerRequest(method, params, id))
+    // A child closed on purpose may still have lines buffered; they are not the next child's.
+    connection.onNotification((method, params) => {
+      if (this.#connection === connection) {
+        this.#handleNotification(method, params)
+      }
+    })
+    connection.onRequest(async (method, params, id) => {
+      if (this.#connection !== connection) {
+        throw new Error('this codex app-server connection was closed')
+      }
+      return this.#answerServerRequest(method, params, id)
+    })
     connection.onClose((message) => {
       if (this.#connection === connection) {
         this.#connection = undefined
@@ -1113,7 +1144,9 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
       throw error
     }
     connection.notify('initialized')
-    this.#workspaceWrite = await readWorkspaceWrite(connection, this.#cwd)
+    const { workspaceWrite, autoCompactLimit } = await readCodexConfig(connection, this.#cwd)
+    this.#workspaceWrite = workspaceWrite
+    this.#autoCompactLimit = autoCompactLimit
     return connection
   }
 
@@ -1136,15 +1169,18 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
       options.dynamicTools = dynamic.map((spec) => ({ type: 'function', ...spec }))
     }
     const mcpServers = codexMcpServers(this.config, await this.#configuredMcpServers(connection))
+    const autoCompact = this.#autoCompact
     const threadConfig: Record<string, unknown> = {
       ...(mcpServers ? { mcp_servers: mcpServers } : {}),
       ...(this.config.instructionScope === 'cwd' ? { project_root_markers: [] } : {}),
+      ...codexCompactConfig(autoCompact),
     }
     if (Object.keys(threadConfig).length > 0) {
       options.config = threadConfig
     }
     const resuming = this.#resumableThreadId()
     const { result, lostThread } = await this.#resumeOrStart(connection, resuming, options)
+    this.#threadAutoCompact = autoCompact
     if (typeof result?.thread?.id === 'string') {
       this.#sdkSessionId = result.thread.id
     }
@@ -1155,7 +1191,8 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
     } else if (resuming !== undefined) {
       await this.#hydrateGoal(connection)
     }
-    if (typeof result?.model === 'string') {
+    // With a model of our own the answer only echoes it; the thread's default from the first open is what unsetting goes back to.
+    if (typeof result?.model === 'string' && (this.#model === undefined || this.#resolvedModel === undefined)) {
       this.#resolvedModel = result.model
     }
     if (typeof result?.reasoningEffort === 'string') {
@@ -1374,6 +1411,7 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
     if (!turn) {
       return
     }
+    this.#reopenStaleThread()
     this.core.setStatus('running')
     const startedAt = Date.now()
     const { active, outcome } = this.#newTurnState()
@@ -1804,24 +1842,30 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
     const active = this.#activeTurn
     const context: LiveContext | undefined =
       active?.contextTokens !== undefined && active.contextWindow
-        ? { totalTokens: active.contextTokens, maxTokens: active.contextWindow, measured: 'live' }
+        ? { totalTokens: active.contextTokens, ...this.#window(active.contextWindow), measured: 'live' }
         : liveContextFromReading(this.core.log.contextUsage)
     return { vendor: 'openai', context, rateLimits: true }
   }
 
+  #window(reported: number): CodexWindow {
+    const limit = this.#threadAutoCompact === 'off' ? undefined : this.#autoCompactLimit
+    return codexWindow(this.#model ?? this.#resolvedModel, reported, limit)
+  }
+
   #emitContextUsage(active: ActiveTurn): void {
     const totalTokens = active.contextTokens
-    const maxTokens = active.contextWindow
-    if (totalTokens === undefined || !maxTokens || maxTokens <= 0) {
+    const reported = active.contextWindow
+    if (totalTokens === undefined || !reported || reported <= 0) {
       return
     }
+    const window = this.#window(reported)
     this.core.emit({
       type: 'context_usage',
       usage: {
         categories: [],
         totalTokens,
-        maxTokens,
-        percentage: Math.min(100, (totalTokens / maxTokens) * 100),
+        ...window,
+        percentage: Math.min(100, (totalTokens / window.maxTokens) * 100),
         model: this.#model ?? this.#resolvedModel,
       },
     })

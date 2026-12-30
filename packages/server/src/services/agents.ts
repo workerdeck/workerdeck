@@ -5,6 +5,8 @@ import {
   EXPOSURES,
   INSTRUCTION_SCOPES,
   isExposure,
+  AUTO_COMPACT,
+  isAutoCompact,
   isInstructionScope,
   FACE_ANIMALS,
   FACE_SWATCHES,
@@ -14,6 +16,7 @@ import {
   type AgentFace,
   type AgentConfig,
   type AgentInfo,
+  type AutoCompact,
   type InstructionScope,
   type RetiredAgentInfo,
   type SessionInfo,
@@ -84,6 +87,7 @@ const CONFIG_KEYS: readonly (keyof AgentConfig)[] = [
   'reasoningEffort',
   'permissionMode',
   'instructionScope',
+  'autoCompact',
   'agentContextReset',
   'sleepAfterMs',
 ]
@@ -220,6 +224,10 @@ export class AgentService {
 
   instructionScopeFor(sessionId: string | undefined): InstructionScope | undefined {
     return sessionId === undefined ? undefined : this.#agents.get(sessionId)?.config.instructionScope
+  }
+
+  autoCompactFor(sessionId: string | undefined): AutoCompact | undefined {
+    return sessionId === undefined ? undefined : this.#agents.get(sessionId)?.config.autoCompact
   }
 
   sleepAfterFor(sessionId: string): number | undefined {
@@ -611,6 +619,9 @@ function readConfig(value: unknown): AgentConfig | AgentRefusal {
   }
   if (config.instructionScope !== undefined && !isInstructionScope(config.instructionScope)) {
     return { status: 400, error: `config.instructionScope must be one of ${INSTRUCTION_SCOPES.join(', ')}` }
+  }
+  if (config.autoCompact !== undefined && !isAutoCompact(config.autoCompact)) {
+    return { status: 400, error: `config.autoCompact must be one of ${AUTO_COMPACT.join(', ')}` }
   }
   if (config.agentContextReset !== undefined && typeof config.agentContextReset !== 'boolean') {
     return { status: 400, error: 'config.agentContextReset must be a boolean' }

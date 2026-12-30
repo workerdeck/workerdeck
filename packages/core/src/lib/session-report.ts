@@ -18,6 +18,8 @@ export type SessionContextReport = {
   maxTokens: number | null
   percent: number | null
   remainingTokens: number | null
+  // The engine compacts this conversation by itself at this many tokens.
+  autoCompactAt?: number
   measured: ContextMeasurement
   categories?: Array<{ name: string; tokens: number }>
   note?: string
@@ -51,6 +53,7 @@ export type SessionReport = {
 export type LiveContext = {
   totalTokens: number
   maxTokens?: number
+  autoCompactAt?: number
   categories?: readonly ContextUsageCategory[]
   measured: ContextMeasurement
 }
@@ -126,7 +129,7 @@ export function buildSessionReport(input: SessionReportInput): SessionReport {
 }
 
 export function liveContextFromReading(reading: ContextReading | undefined): LiveContext | undefined {
-  return reading ? { totalTokens: reading.totalTokens, maxTokens: reading.maxTokens, measured: 'last_turn' } : undefined
+  return reading ? { totalTokens: reading.totalTokens, maxTokens: reading.maxTokens, autoCompactAt: reading.autoCompactAt, measured: 'last_turn' } : undefined
 }
 
 export async function withDeadline<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
@@ -157,6 +160,9 @@ function contextReport(context: LiveContext | undefined, note: string | undefine
     percent: max === undefined ? null : Math.round(Math.min(100, (context.totalTokens / max) * 100) * 10) / 10,
     remainingTokens: max === undefined ? null : Math.max(0, max - context.totalTokens),
     measured: context.measured,
+  }
+  if (context.autoCompactAt !== undefined) {
+    report.autoCompactAt = context.autoCompactAt
   }
   if (context.categories?.length) {
     report.categories = context.categories.map((category) => ({ name: category.name, tokens: category.tokens }))

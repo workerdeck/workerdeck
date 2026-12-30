@@ -5,6 +5,7 @@ import {
   type AgentConfig,
   type AgentConversation,
   type AgentInfo,
+  type AutoCompact,
   type SessionAgentRequest,
   type SessionInfo,
   type SessionSettings,
@@ -69,6 +70,7 @@ export async function createNamedSession(
       id: draft.id,
       name: draft.name,
       instructionScope: draft.config.instructionScope,
+      autoCompact: draft.config.autoCompact,
       agent: true,
       member: draft.lead !== undefined,
       temporary: draft.temporary === true,
@@ -323,7 +325,19 @@ async function updateAgentLocked(
   } else if (leadBefore !== undefined && outcome.lead !== leadBefore) {
     announceLeave(ctx, id, leadBefore, current.leadOp)
   }
+  if (!isAgentRefusal(outcome) && outcome.config.autoCompact !== current.config.autoCompact) {
+    await applyAutoCompact(ctx, id, outcome.config.autoCompact)
+  }
   return outcome
+}
+
+// Saved either way: an engine that refuses it live reads it on its next start.
+async function applyAutoCompact(ctx: ServerContext, id: string, value: AutoCompact | undefined): Promise<void> {
+  try {
+    await ctx.registry.get(id)?.setAutoCompact?.(value)
+  } catch (error) {
+    console.warn(`[workerdeck] could not apply autoCompact to ${id}: ${errorMessage(error)}`)
+  }
 }
 
 // The engine settings `updateAgentLocked` would request for `patch`, vetted the same way, with nothing written.

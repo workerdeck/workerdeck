@@ -39,6 +39,9 @@ pub fn project(state: &TranscriptState) -> Value {
                 "maxTokens": usage.max_tokens,
                 "percentage": usage.percentage,
             });
+            if let Some(at) = usage.auto_compact_at {
+                value["autoCompactAt"] = json!(at);
+            }
             if let Some(model) = &usage.model {
                 value["model"] = json!(model);
             }

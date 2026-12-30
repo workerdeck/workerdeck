@@ -10,6 +10,6 @@
 {"type":"event","event":{"type":"stream_delta","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":" on"}},"parentToolUseId":null,"uuid":"a-4:d3","seq":10,"ts":1760000007080}}
 {"type":"event","event":{"type":"stream_delta","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":" **8080**."}},"parentToolUseId":null,"uuid":"a-4:d4","seq":11,"ts":1760000007240}}
 {"type":"event","event":{"type":"assistant_message","message":{"role":"assistant","content":[{"type":"text","text":"The server listens on **8080**."}]},"parentToolUseId":null,"uuid":"a-4","seq":12,"ts":1760000007400}}
-{"type":"event","event":{"type":"context_usage","usage":{"categories":[],"totalTokens":24000,"maxTokens":200000,"percentage":12},"seq":13,"ts":1760000007400}}
+{"type":"event","event":{"type":"context_usage","usage":{"categories":[],"totalTokens":24000,"maxTokens":200000,"percentage":12,"autoCompactAt":160000},"seq":13,"ts":1760000007400}}
 {"type":"event","event":{"type":"turn_result","subtype":"success","isError":false,"durationMs":4200,"numTurns":1,"totalCostUsd":0.03,"seq":14,"ts":1760000010400}}
 {"type":"event","event":{"type":"status_changed","status":"idle","seq":15,"ts":1760000010400}}

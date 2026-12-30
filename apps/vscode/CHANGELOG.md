@@ -7,12 +7,20 @@ gateway and protocol it talks to.
 
 ## [Unreleased]
 
+### Added
+
+- **Auto-compact per agent:** `"autoCompact": "on"` or `"off"` in the agent's settings. The row shows a faint track that ends
+  where the agent compacts by itself. Codex cannot turn it off, so `"off"` compacts as late as the model allows there.
+
 ### Changed
 
 - **New avatars:** every agent is a paper-folded animal in its own colour, and the symbol on its face shows what it is
   doing. Robots are replaced on the first gateway start. *Change avatar* picks the animal and the colour; it needs a gateway
   of the same version.
-- **Context use fills the agent's row** from the left, from 20%. It turns amber at 30% and coral at 50%.
+- **Context use fills the agent's row** from the left, from 20%. It turns amber at 30% and coral at 50%. An agent that compacts
+  by itself always shows it, and turns amber shortly before it compacts.
+- Codex agents measure their context against the model's full window (872k), not the 258k Codex works in by default.
+- A selected agent is shown by its background only, without an outline.
 - WorkerDeck has a new logo, a folded fox, in the activity bar and on the Marketplace.
 - **Archived Projects** starts with every project collapsed and sorts them by name, across gateways.
 

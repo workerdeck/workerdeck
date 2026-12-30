@@ -13,6 +13,7 @@ const SETTINGS_KEYS = [
   'reasoningEffort',
   'permissionMode',
   'instructionScope',
+  'autoCompact',
   'agentContextReset',
   'sleepAfterMs',
 ] as const satisfies readonly (keyof AgentConfig)[]

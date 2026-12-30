@@ -112,6 +112,7 @@ export function useRunForm(kind: DefaultsKind, target: RunTarget = {}) {
     profile,
     selectProfile,
     engine,
+    engineName: selected?.engine ?? 'claude',
     sessionFields,
     rememberCwd,
   }

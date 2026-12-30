@@ -244,6 +244,8 @@ impl SessionStatus {
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct ContextUsage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_compact_at: Option<f64>,
     pub total_tokens: i64,
     pub max_tokens: i64,
     pub percentage: f64,
@@ -597,6 +599,8 @@ struct RawDelta {
 
 #[derive(Deserialize)]
 struct RawUsage {
+    #[serde(rename = "autoCompactAt", default)]
+    auto_compact_at: LNum,
     #[serde(default)]
     categories: Option<Vec<RawCategory>>,
     #[serde(rename = "totalTokens", default)]
@@ -710,6 +714,7 @@ fn decode_body(ty: &str, raw: RawEvent) -> Option<Body> {
             let u: RawUsage = serde_json::from_str(raw.usage?.get()).ok()?;
             Some(Body::ContextUsage(ContextUsage {
                 categories: u.categories?.into_iter().map(|c| (c.name, c.tokens, c.color)).collect(),
+                auto_compact_at: u.auto_compact_at.0,
                 total_tokens: u.total_tokens.0?,
                 max_tokens: u.max_tokens.0?,
                 percentage: u.percentage.0?,

@@ -135,8 +135,8 @@ describe('CodexRunner: process contract, usage and rate limits', () => {
     expect(updates.map((e) => e.usage.totalTokens)).toEqual([USAGE_A.totalTokens, USAGE_B.totalTokens])
     const usage = updates.at(-1)
     expect(usage!.usage.totalTokens).toBe(USAGE_B.totalTokens)
-    expect(usage!.usage.maxTokens).toBe(1000)
-    expect(usage!.usage.percentage).toBeCloseTo(45)
+    expect(usage!.usage).toMatchObject({ maxTokens: 872_000, autoCompactAt: 947 })
+    expect(usage!.usage.percentage).toBeCloseTo((USAGE_B.totalTokens / 872_000) * 100)
     expect(usage!.usage.categories).toEqual([])
     const [result] = ofType(events, 'turn_result')
     expect(result!.usage).toMatchObject({

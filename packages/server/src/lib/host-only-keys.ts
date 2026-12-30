@@ -15,6 +15,7 @@ const HOST_ONLY_KEY_TABLE: Record<HostOnlyKey, 'durable' | 'transient'> = {
   extraOptions: 'transient',
   instructions: 'transient',
   instructionScope: 'transient',
+  autoCompact: 'transient',
   defaultApprovalTimeoutMs: 'durable',
   backfillHistory: 'durable',
   historyFn: 'transient',

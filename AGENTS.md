@@ -86,7 +86,7 @@ Detail for every one of these is in `docs/PACKAGES.md` / `docs/CLIENTS.md`.
 - **Context health.** The lead wraps up (`/dev:wrapup`, notes in `_docs/NEXT-SESSION.md`) before ~350k
   tokens and may then `context_reset` itself onto the notes. It checks every member's absolute
   `contextUsage.totalTokens` (`peers_list`) at each report and at least every half hour, and checkpoints members
-  at natural breaks: Claude 250k (hard cap 600k), Gemini 200k (500k), Codex 70% of its window.
+  at natural breaks: Claude 250k (hard cap 600k), Gemini 200k (500k), Codex 180k (220k).
   `docs/DEVELOPMENT.md` § Context health.
 - Docs conventions: `docs/` and `_docs/` are `UPPER-CASE-DASH.md`. `_docs/` is **gitignored**, so
   harvest anything worth keeping out of it before deleting.

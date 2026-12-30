@@ -2135,16 +2135,16 @@ models get their own bucket is the plan's business),
 and the lenient `[1m]`-stripping `currentModel`/`modelLabel` - typed structurally against
 `SessionVitals` rather than importing it, so the React-free entry stays React-free.
 
-`lib/context-note.ts` is **the one place the ~258k surprise is explained**, and it is engine-gated:
+`lib/context-note.ts` is **the one place Codex's smaller working window is explained**, and it is engine-gated:
 `contextNote(engine)` returns copy only for `'codex'`, and reads an absent engine as `'claude'` the
 way the rest of the tree does. Two surfaces render it and no more - `StatusBar`'s context `Tip` gets the short `summary` + `hint`,
-`ContextDialog` gets the full `detail` + `caveat` - because the goal is that an operator who wonders "why 258k?"
+`ContextDialog` gets the full `detail` + `caveat` - because the goal is that an operator who wonders why it compacts at 245k
 can find out, not that the sentence appears five times. The copy is
 the operator-facing spelling of `docs/GOTCHAS.md` §codex - the 272K price tier, the
 `model_context_window` override, the 872000/828400 clamp, the 2x/1.5x billing above 272K, and the
 openai/codex #16068 caveat that pins the phrasing to "raise it and watch for compaction failing".
-Keep the two in sync, and note the red line the copy states out loud: **WorkerDeck never writes
-that setting.**
+Keep the two in sync, and note the red line the copy states out loud: **WorkerDeck raises the window only for an agent
+set to `autoCompact: "off"`, and never writes `config.toml`.**
 
 `SessionItem` is **the session card, and the only drawing of it in the product**. The dashboard's
 `SessionBrowser` and the VS Code sidebar both render it; before it existed they rendered two
@@ -2238,7 +2238,10 @@ record's current conversation, sent from the second on). A card whose own state 
 `attention` fills with `--row-attention` (a lead never fills for its team: a member that needs a person is always
 listed under it) (the warning hue at the
 selection's weight; the VS Code webview mixes the theme's warning colour into the sidebar), so the
-card that asks for an action is the loudest one. A group heading draws no count and no hover icons: its fold chevron sits last on the line in the team caret's
+card that asks for an action is the loudest one. Selection is a fill only, never an outline: `--row-selected`, or the
+stronger `--row-attention-selected` on a card that needs a person. The context fill (`contextGauge`) starts at 20% of
+the window, amber at 30%, coral at 50%; with `autoCompactAt` it always shows, inside a faint track that ends at the
+compaction point, and turns amber at 80% of the way there, never coral. A group heading draws no count and no hover icons: its fold chevron sits last on the line in the team caret's
 style and column (20 px, `-mr-0.5`); a project heading keeps its hover actions (`+`, worktrees). A folded group shows no summary text, only a warning
 `CircleAlert` before the chevron when a member needs a person (`groupFoldSummary`'s text is its tooltip). A folded group (and the closed Earlier fold) still draws the units that need a person, a team by its lead (protocol `foldedRows`, the Team Auto rule list-wide); each goes back into the fold once handled. Rust has `folded_rows`; the native apps do not draw it yet. `AgentAvatar` draws the agent's animal with
 `FoldAvatar`. It shares vertices, symbol placement and colour with the idle tab icon

@@ -82,23 +82,28 @@ export function turnSandboxPolicy(mode: PermissionMode, workspaceWrite: CodexWor
   return { type: 'workspaceWrite', ...workspaceWrite }
 }
 
-export async function readWorkspaceWrite(connection: AppServerConnection, cwd: string): Promise<CodexWorkspaceWrite | undefined> {
+export type CodexConfigFacts = { workspaceWrite?: CodexWorkspaceWrite; autoCompactLimit?: number }
+
+export async function readCodexConfig(connection: AppServerConnection, cwd: string): Promise<CodexConfigFacts> {
   try {
     const result = (await connection.request('config/read', { cwd })) as {
-      config?: { sandbox_workspace_write?: Record<string, unknown> | null } | null
+      config?: { sandbox_workspace_write?: Record<string, unknown> | null; model_auto_compact_token_limit?: number | null } | null
     }
+    const limit = result?.config?.model_auto_compact_token_limit
+    const autoCompactLimit = typeof limit === 'number' && limit > 0 ? limit : undefined
     const block = result?.config?.sandbox_workspace_write
     if (!block) {
-      return undefined
+      return { autoCompactLimit }
     }
     const roots = block.writable_roots
-    return {
+    const workspaceWrite = {
       writableRoots: Array.isArray(roots) ? roots.filter((r): r is string => typeof r === 'string') : [],
       networkAccess: block.network_access === true,
       excludeTmpdirEnvVar: block.exclude_tmpdir_env_var === true,
       excludeSlashTmp: block.exclude_slash_tmp === true,
     }
+    return { workspaceWrite, autoCompactLimit }
   } catch {
-    return undefined
+    return {}
   }
 }

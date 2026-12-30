@@ -95,7 +95,9 @@ model badge (vendor mark, letter, raised version; Claude's in its vendor colour)
 reason chips or the unseen count. A lead with a tray shows its members' faces and team summary instead of a status.
 At 20% context usage a 20% opacity fill spans the full row height behind both lines, clipped to the group corners.
 Its arrow tip marks usage from the left edge, becoming a solid rectangle at 100%. Neutral turns amber at 30% and
-coral at 50%. Filled rows use `foreground` names and stronger detail text.
+coral at 50%. Rows at 20% and above use `foreground` names and stronger detail text.
+With `autoCompactAt` the fill shows at any usage, inside a 9% opacity track whose arrow tip marks the compaction point,
+and turns amber at 80% of the way there, never coral.
 On iOS the header is the system bar with a large title and glass bar items (gateways menu leading, filter menu
 trailing, native UIMenus); elsewhere the drawn `Menu`s. Search floats at the bottom as a glass capsule.
 

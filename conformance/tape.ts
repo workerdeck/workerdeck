@@ -167,9 +167,9 @@ export function turnEnd(options: TurnOptions = {}): Beat {
   ]
 }
 
-export function context(percentage: number, maxTokens = 200_000): Cue {
+export function context(percentage: number, maxTokens = 200_000, autoCompactAt?: number): Cue {
   const totalTokens = Math.round((maxTokens * percentage) / 100)
-  return event({ type: 'context_usage', usage: { categories: [], totalTokens, maxTokens, percentage } })
+  return event({ type: 'context_usage', usage: { categories: [], totalTokens, maxTokens, percentage, autoCompactAt } })
 }
 
 export function rateLimit(info: RateLimitInfo): Cue {

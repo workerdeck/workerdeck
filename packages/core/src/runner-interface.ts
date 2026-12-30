@@ -4,6 +4,7 @@ import type {
   ParkedQuestion,
   GoalInput,
   GoalSetter,
+  AutoCompact,
   InstructionScope,
   MessageAuthor,
   MessageOrigin,
@@ -40,6 +41,7 @@ export type EngineRunnerConfig = CreateSessionRequest & {
   env?: Record<string, string | undefined>
   instructions?: SessionInstructions
   instructionScope?: InstructionScope
+  autoCompact?: AutoCompact
   defaultApprovalTimeoutMs?: number | null
   peers?: PeerDirectory
   // Set by the gateway only on an agent's session where it draws avatars; its presence is what offers `change_avatar`.
@@ -180,6 +182,8 @@ export interface Runner {
   setPermissionMode(mode: PermissionMode): Promise<void>
   setModel(model?: string): Promise<void>
   setEffort?(effort?: string): Promise<void>
+  // Applies to the running conversation; undefined goes back to the engine's own setting.
+  setAutoCompact?(value: AutoCompact | undefined): Promise<void>
   // Messages the engine took in and has not consumed yet: a conversation cut waits until this is 0.
   pendingInput?(): number
   // False when the engine cannot tell consumed input from queued input; a cut then refuses rather than guess.

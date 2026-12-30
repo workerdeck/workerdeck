@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest'
-import { contextFill, contextPercent } from '../src/lib/face-svg.ts'
+import { contextFill, contextGauge, contextPercent } from '../src/lib/face-svg.ts'
 it.each([
   [undefined, undefined],
   [0, undefined],
@@ -28,4 +28,25 @@ it.each([
   const percent = contextPercent(value)
   expect(percent).toBe(expected)
   expect(contextFill(percent === undefined ? undefined : percent / 100)).toBe(tone)
+})
+
+it.each([
+  [10_000, 'neutral'],
+  [155_000, 'neutral'],
+  [195_000, 'neutral'],
+  [196_000, 'amber'],
+  [244_800, 'amber'],
+] as const)('colours %s tokens by the distance to auto-compact', (totalTokens, fill) => {
+  const usage = { totalTokens, maxTokens: 872_000, percentage: (totalTokens / 872_000) * 100, autoCompactAt: 244_800 }
+  const gauge = contextGauge(usage)
+  expect(gauge.fill).toBe(fill)
+  expect(gauge.marker).toBeCloseTo(28.07, 1)
+})
+
+it('draws no marker without an auto-compact point', () => {
+  expect(contextGauge({ totalTokens: 350_000, maxTokens: 1_000_000, percentage: 35 })).toEqual({
+    percent: 35,
+    fill: 'amber',
+    marker: undefined,
+  })
 })

@@ -73,6 +73,7 @@
   /* A card that is waiting on the person: an approval or a question, its own or a team member's. As loud as
      the selection, in the warning hue, because it is the one card that asks for an action. */
   --row-attention: #fbdcb8;
+  --row-attention-selected: color-mix(in srgb, var(--row-attention) 78%, var(--warning));
   /* A team's shared card behind its lead and members; agent names sit a step below full text until selected. */
   --row-nest: #ececec;
   --fg-name: #4a4a4a;
@@ -199,6 +200,7 @@
   --row-selected: #04395e;
   --row-selected-weak: #37373d;
   --row-attention: #5c3906;
+  --row-attention-selected: color-mix(in srgb, var(--row-attention) 78%, var(--warning));
   --row-nest: #232426;
   --fg-name: #b8b8b8;
 
@@ -335,6 +337,7 @@
   --color-row-nest: var(--row-nest);
   --color-fg-name: var(--fg-name);
   --color-row-attention: var(--row-attention);
+  --color-row-attention-selected: var(--row-attention-selected);
   --color-badge: var(--badge);
   --color-badge-fg: var(--badge-fg);
   /* Named code-bg (not code) so it can't shadow the --text-code font-size token:
@@ -769,6 +772,19 @@
   background: var(--context-neutral);
   opacity: 0.2;
   transition: transform 240ms ease-out;
+}
+.wd-context-track {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 0 100%);
+  background: var(--context-neutral);
+  opacity: 0.09;
+}
+.wd-context-track[data-fill='amber'] {
+  background: var(--context-amber);
+}
+[data-slot='session-item'][data-active] .wd-context-track {
+  opacity: 0.18;
 }
 .wd-context-strip[data-fill='amber'] {
   background: var(--context-amber);

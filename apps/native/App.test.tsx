@@ -72,6 +72,29 @@ test('context fills span whole rows for named and plain sessions from twenty per
   expect(Math.abs(member.width - row.width * 0.49) < 1).toBe(true)
 })
 
+test('auto-compact tracks start at the row edge and show usage below twenty percent', async () => {
+  const sessions = [
+    { ...lead, contextUsage: { totalTokens: 10, maxTokens: 100, percentage: 10, autoCompactAt: 75 } },
+    { ...lead, id: 'near', agent: undefined, title: 'Near', contextUsage: { totalTokens: 60, maxTokens: 100, percentage: 60, autoCompactAt: 75 } },
+  ]
+  const app = await open('./App.tsx', {
+    network: {
+      'GET http://localhost:9999/v1/sessions': { body: { sessions } },
+      'GET http://localhost:9999/v1/meta': { body: {} },
+    },
+  })
+  await withGateway(app)
+  await app.waitFor('Near')
+  expect(app.count('id:context-track')).toBe(2)
+  const row = app.layout('label:Near, 60% context, Idle')!
+  const tracks = [app.layout('id:context-track >> nth=0')!, app.layout('id:context-track >> nth=1')!]
+  const track = tracks.find((item) => item.y === row.y)!
+  expect([track.x, track.height]).toEqual([row.x, row.height])
+  expect(Math.abs(track.width - row.width * 0.75) < 1).toBe(true)
+  expect(Math.abs(app.layout('id:context-neutral')!.width - row.width * 0.1) < 1).toBe(true)
+  expect(Math.abs(app.layout('id:context-amber')!.width - row.width * 0.6) < 1).toBe(true)
+})
+
 test('a sleeping plain row redraws its amber fill as context grows', async () => {
   let percentage = 31
   const app = await open('./App.tsx', {

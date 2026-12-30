@@ -353,6 +353,7 @@
     },
     {
       "contextUsage": {
+        "autoCompactAt": 160000,
         "categories": [],
         "maxTokens": 200000,
         "percentage": 12,
@@ -422,6 +423,7 @@
     },
     {
       "contextUsage": {
+        "autoCompactAt": 160000,
         "categories": [],
         "maxTokens": 200000,
         "percentage": 12,
@@ -559,6 +561,7 @@
     },
     {
       "contextUsage": {
+        "autoCompactAt": 160000,
         "categories": [],
         "maxTokens": 200000,
         "percentage": 12,
@@ -722,6 +725,7 @@
     },
     {
       "contextUsage": {
+        "autoCompactAt": 160000,
         "categories": [],
         "maxTokens": 200000,
         "percentage": 12,

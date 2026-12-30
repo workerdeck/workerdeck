@@ -52,6 +52,12 @@ export function ContextPanel({ usage, engine }: ContextPanelProps) {
               style={{ width: `${Math.min(100, Math.max(2, usage.percentage))}%` }}
             />
           </div>
+          {usage.autoCompactAt === undefined ? null : (
+            <div className="mt-2 flex items-baseline justify-between gap-4">
+              <span className="text-label text-fg-3">Compacts by itself at</span>
+              <span className="font-mono text-body-sm text-fg-1">{formatTokens(usage.autoCompactAt)}</span>
+            </div>
+          )}
           {usage.categories.length > 0 ? (
             <div className="mt-5">
               <h3 className="text-label font-medium text-fg-3">Breakdown</h3>
@@ -87,7 +93,7 @@ export function ContextPanel({ usage, engine }: ContextPanelProps) {
       )}
       {note ? (
         <div className="mt-5 border-t border-border pt-4">
-          <h3 className="text-label font-medium text-fg-3">Why this window is 272K</h3>
+          <h3 className="text-label font-medium text-fg-3">How Codex uses this window</h3>
           <p className="mt-2 text-body-sm text-fg-2">{note.summary}</p>
           {note.detail.map((line) => (
             <p key={line} className="mt-2 text-body-sm text-fg-3">

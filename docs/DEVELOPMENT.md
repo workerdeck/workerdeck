@@ -138,7 +138,7 @@ warns if it finds one.
 
 ## Context health
 
-A long session fills its window and then forgets or degrades; auto-compact stays off, so the lead watches it.
+A long session fills its window and then forgets or degrades; auto-compact stays off on our Claude agents, so the lead watches it.
 The lead reads every member's `contextUsage.totalTokens` from `peers_list` (absolute tokens, not percentages)
 at each task report or hand-off and at least every half hour while the team works.
 
@@ -147,7 +147,7 @@ at each task report or hand-off and at least every half hour while the team work
 | Lead (Claude) | `/dev:wrapup` before ~350k | | |
 | Claude members (Opus, Mythos, Fable) | 250k | under 400k | 600k |
 | Gemini members (Neon) | 200k | under 300k | 500k |
-| Codex members (Astra) | 70% of the window (~180k of 258k) | | 85% |
+| Codex members (Astra) | 180k (it compacts by itself at ~245k, `autoCompactAt`) | | 220k |
 
 A checkpoint happens when a task is done, not mid-task: the member commits, writes or updates its handoff in
 `_docs/plans/<TOPIC>-HANDOFF.md` (done, remaining, decisions, API changes, how to bring back anything it had

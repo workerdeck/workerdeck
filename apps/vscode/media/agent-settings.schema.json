@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "WorkerDeck agent settings",
-  "description": "Saved to the gateway on save. A removed key goes back to its default. Changes apply when the agent next starts or wakes.",
+  "description": "Saved to the gateway on save. A removed key goes back to its default. Changes apply when the agent next starts or wakes, unless a setting says otherwise.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -25,6 +25,14 @@
         "Load instruction files only from the project folder and below. Your own `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md` still load. For team members in a monorepo sub-folder."
       ],
       "description": "Which instruction files the agent's sessions load."
+    },
+    "autoCompact": {
+      "enum": ["on", "off"],
+      "markdownEnumDescriptions": [
+        "Claude compacts the conversation by itself when it gets long. Codex always does, so this changes nothing there.",
+        "Claude never compacts by itself. Codex cannot turn it off: it compacts as late as the model allows instead (about 785k tokens), and requests above 272k tokens cost more."
+      ],
+      "description": "Whether the engine compacts a long conversation by itself. Absent means the profile's own setting. Applies to the running conversation."
     },
     "agentContextReset": {
       "type": "boolean",

@@ -5,6 +5,7 @@ import {
   supportsPermissionMode,
   type CreateSessionRequest,
   type EngineCapabilities,
+  type AutoCompact,
   type InstructionScope,
   type MessageAuthor,
   type PermissionMode,
@@ -69,6 +70,7 @@ export type SessionFactoryDeps = {
   agentName?: (sessionId: string | undefined) => string | undefined
   agentId?: (sessionId: string | undefined) => string | undefined
   agentInstructionScope?: (sessionId: string | undefined) => InstructionScope | undefined
+  agentAutoCompact?: (sessionId: string | undefined) => AutoCompact | undefined
   isAgent?: (sessionId: string | undefined) => boolean
   avatar?: { directory: AvatarDirectory }
   agentTools?: AgentToolDirectory
@@ -79,6 +81,7 @@ export type SessionFactoryDeps = {
 export type BuildOptions = {
   name?: string
   instructionScope?: InstructionScope
+  autoCompact?: AutoCompact
   agent?: boolean
   // A named create's place in a team, before its index row exists for `agentTeam` to read.
   member?: boolean
@@ -399,6 +402,10 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
     const instructionScope = options?.instructionScope ?? deps.agentInstructionScope?.(id ?? restore?.id)
     if (instructionScope === 'cwd') {
       config.instructionScope = instructionScope
+    }
+    const autoCompact = options?.autoCompact ?? deps.agentAutoCompact?.(id ?? restore?.id)
+    if (autoCompact !== undefined) {
+      config.autoCompact = autoCompact
     }
     const runner =
       profile && isProviderProfile(profile)

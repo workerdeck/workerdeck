@@ -1,4 +1,4 @@
-use crate::rest::SessionStatus;
+use crate::rest::{ContextReading, SessionStatus};
 use crate::vm::session_list::{SessionRow, SessionState};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -25,6 +25,28 @@ pub fn context_percent(value: Option<f64>) -> Option<f64> {
 
 pub fn context_fill(context: Option<f64>) -> Option<&'static str> {
     context.filter(|v| *v >= CONTEXT_VISIBLE).map(|v| context_warning(Some(v)).unwrap_or("neutral"))
+}
+
+#[derive(Debug, Serialize)]
+pub struct ContextGauge {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub percent: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fill: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub marker: Option<f64>,
+}
+
+pub fn context_gauge(usage: Option<&ContextReading>) -> ContextGauge {
+    let percent = context_percent(usage.map(|u| u.percentage));
+    if let Some(u) = usage
+        && percent.is_some()
+        && let Some(at) = u.auto_compact_at.filter(|at| *at > 0.0 && *at < u.max_tokens)
+    {
+        let fill = if u.total_tokens >= at * 0.8 { "amber" } else { "neutral" };
+        return ContextGauge { percent, fill: Some(fill), marker: Some(at / u.max_tokens * 100.0) };
+    }
+    ContextGauge { percent, fill: context_fill(percent.map(|p| p / 100.0)), marker: None }
 }
 
 const PROJECT_SWATCHES: [&str; 8] = ["blue", "violet", "green", "copper", "rose", "teal", "olive", "indigo"];

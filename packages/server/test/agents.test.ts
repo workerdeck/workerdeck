@@ -248,6 +248,25 @@ describe('agents', () => {
     expect(refused).toEqual({ status: 400, body: { error: 'config.instructionScope must be one of ancestors, cwd' } })
   })
 
+  it('hands auto-compact to the engine at start and to the running conversation on a PATCH', async () => {
+    const { base, server, harness } = await startGateway()
+    const { body } = await call<AgentResponse>(base, '/agents', 'POST', { name: 'Wren', config: { cwd: '/tmp/project', autoCompact: 'on' } })
+    harness.emit(initMessage)
+    await eventually(() => expect(harness.captured.options).toBeDefined())
+    expect(harness.captured.options?.settings).toMatchObject({ autoCompactEnabled: true })
+    const live = vi.fn(async () => {})
+    server.registry.get(body.agent.id)!.setAutoCompact = live
+    const path = `/agents/${body.agent.id}`
+    expect((await call<AgentResponse>(base, path, 'PATCH', { config: { autoCompact: 'off' } })).body.agent.config.autoCompact).toBe('off')
+    expect(live).toHaveBeenLastCalledWith('off')
+    await call<AgentResponse>(base, path, 'PATCH', { config: { sleepAfterMs: 0 } })
+    expect(live).toHaveBeenCalledTimes(1)
+    expect((await call<AgentResponse>(base, path, 'PATCH', { config: { autoCompact: null } })).body.agent.config.autoCompact).toBeUndefined()
+    expect(live).toHaveBeenLastCalledWith(undefined)
+    const refused = await call<{ error: string }>(base, path, 'PATCH', { config: { autoCompact: 'later' } })
+    expect(refused).toEqual({ status: 400, body: { error: 'config.autoCompact must be one of on, off' } })
+  })
+
   it('clears a config key patched to null and keeps the keys left out', async () => {
     const { base } = await startGateway()
     const { body } = await call<AgentResponse>(base, '/agents', 'POST', {

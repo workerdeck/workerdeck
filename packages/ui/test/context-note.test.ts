@@ -17,7 +17,9 @@ describe('contextNote', () => {
     const all = [note?.summary, note?.hint, ...(note?.detail ?? []), note?.caveat].join(' ')
     for (const fact of [
       '272K',
-      '~258k',
+      '~245k',
+      '~785k',
+      'autoCompact',
       'model_context_window',
       '~/.codex/config.toml',
       '872000',

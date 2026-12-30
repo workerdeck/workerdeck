@@ -1,0 +1,158 @@
+{
+  "input": {
+    "fn": "contextGauge",
+    "calls": [
+      [],
+      [
+        {
+          "totalTokens": 19,
+          "maxTokens": 100,
+          "percentage": 19
+        }
+      ],
+      [
+        {
+          "totalTokens": 50,
+          "maxTokens": 100,
+          "percentage": 50
+        }
+      ],
+      [
+        {
+          "totalTokens": 35,
+          "maxTokens": 100,
+          "percentage": 35,
+          "autoCompactAt": -1
+        }
+      ],
+      [
+        {
+          "totalTokens": 35,
+          "maxTokens": 100,
+          "percentage": 35,
+          "autoCompactAt": 0
+        }
+      ],
+      [
+        {
+          "totalTokens": 35,
+          "maxTokens": 100,
+          "percentage": 35,
+          "autoCompactAt": 100
+        }
+      ],
+      [
+        {
+          "totalTokens": 35,
+          "maxTokens": 100,
+          "percentage": 35,
+          "autoCompactAt": 101
+        }
+      ],
+      [
+        {
+          "totalTokens": 0,
+          "maxTokens": 872000,
+          "percentage": 0,
+          "autoCompactAt": 244800
+        }
+      ],
+      [
+        {
+          "totalTokens": 10000,
+          "maxTokens": 872000,
+          "percentage": 1.146788990825688,
+          "autoCompactAt": 244800
+        }
+      ],
+      [
+        {
+          "totalTokens": 195839,
+          "maxTokens": 872000,
+          "percentage": 22.45860091743119,
+          "autoCompactAt": 244800
+        }
+      ],
+      [
+        {
+          "totalTokens": 195840,
+          "maxTokens": 872000,
+          "percentage": 22.458715596330276,
+          "autoCompactAt": 244800
+        }
+      ],
+      [
+        {
+          "totalTokens": 244800,
+          "maxTokens": 872000,
+          "percentage": 28.073394495412845,
+          "autoCompactAt": 244800
+        }
+      ],
+      [
+        {
+          "totalTokens": 500000,
+          "maxTokens": 872000,
+          "percentage": 57.3394495412844,
+          "autoCompactAt": 244800
+        }
+      ]
+    ]
+  },
+  "output": [
+    {},
+    {
+      "percent": 19
+    },
+    {
+      "percent": 50,
+      "fill": "coral"
+    },
+    {
+      "percent": 35,
+      "fill": "amber"
+    },
+    {
+      "percent": 35,
+      "fill": "amber"
+    },
+    {
+      "percent": 35,
+      "fill": "amber"
+    },
+    {
+      "percent": 35,
+      "fill": "amber"
+    },
+    {
+      "percent": 0,
+      "fill": "neutral",
+      "marker": 28.073394495412845
+    },
+    {
+      "percent": 1,
+      "fill": "neutral",
+      "marker": 28.073394495412845
+    },
+    {
+      "percent": 22,
+      "fill": "neutral",
+      "marker": 28.073394495412845
+    },
+    {
+      "percent": 22,
+      "fill": "amber",
+      "marker": 28.073394495412845
+    },
+    {
+      "percent": 28,
+      "fill": "amber",
+      "marker": 28.073394495412845
+    },
+    {
+      "percent": 57,
+      "fill": "amber",
+      "marker": 28.073394495412845
+    }
+  ]
+}

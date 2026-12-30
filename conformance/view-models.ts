@@ -1380,6 +1380,20 @@ const FACE_CASES = [undefined, {v:2,animal:'fox',color:'steel'}, {v:2,animal:'ho
 const FACES: VmCase[] = [
   {
     module: 'face',
+    name: 'context-gauge',
+    fn: 'contextGauge',
+    calls: [
+      [],
+      [{ totalTokens: 19, maxTokens: 100, percentage: 19 }],
+      [{ totalTokens: 50, maxTokens: 100, percentage: 50 }],
+      ...[-1, 0, 100, 101].map((autoCompactAt) => [{ totalTokens: 35, maxTokens: 100, percentage: 35, autoCompactAt }]),
+      ...[0, 10_000, 195_839, 195_840, 244_800, 500_000].map((totalTokens) => [
+        { totalTokens, maxTokens: 872_000, percentage: (totalTokens / 872_000) * 100, autoCompactAt: 244_800 },
+      ]),
+    ],
+  },
+  {
+    module: 'face',
     name: 'context-fill',
     fn: 'contextFill',
     calls: [[], [-1], [0], [0.19999], [0.2], [0.29999], [0.3], [0.49999], [0.5], [1], [1.5]],

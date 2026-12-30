@@ -95,7 +95,7 @@ export const CORPUS: Case[] = [
       tool('toolu_read', 'Read', { file_path: `${CWD}/config.json` }),
       result('toolu_read', '{\n  "port": 8080\n}'),
       say('The server listens on **8080**.', { stream: true }),
-      context(12),
+      context(12, 200_000, 160_000),
       turnEnd({ durationMs: 4200, totalCostUsd: 0.03 }),
     ),
   },

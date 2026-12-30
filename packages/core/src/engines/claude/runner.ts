@@ -35,6 +35,7 @@ import {
   type SessionStatus,
   AGENT_CREATE_TOOL,
   AGENT_UPDATE_TOOL,
+  type AutoCompact,
 } from '@workerdeck/protocol'
 import { type AttachmentInput, attachmentContentBlocks } from '../../lib/attachments.ts'
 import { withoutGatewaySecrets } from '../../lib/child-env.ts'
@@ -95,6 +96,7 @@ import {
   type GoalStatus,
   type GoalStatusFn,
 } from './goals.ts'
+import { claudeWindow, learnModelWindows, measured, withAutoCompact, type ClaudeWindow } from './auto-compact.ts'
 import { SubagentTracker } from './subagents.ts'
 import { tailTaskOutput, taskOutputRoots } from './task-output.ts'
 
@@ -178,7 +180,8 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
   #defaultModel: string | undefined
   #subscriptionType: string | undefined
   #engineTitle: string | undefined
-  #contextWindow: { maxTokens: number; model?: string } | undefined
+  #contextWindow: ClaudeWindow | undefined
+  #autoCompact: AutoCompact | undefined
   #contextEstimate: number | undefined
   #contextEstimates = 0
   #lastRateLimitPoll = 0
@@ -200,6 +203,7 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
     }
     this.#cwd = config.cwd
     this.#permissionMode = config.permissionMode
+    this.#autoCompact = config.autoCompact
     this.#effortExplicit = config.reasoningEffort !== undefined
     this.#effortRequest = config.reasoningEffort ?? effortDefaultFor(config.effortDefaults, CLAUDE_CATALOG.models, config.model)
     // A fork mints its own id at the first turn; a plain resume continues the conversation it names.
@@ -723,6 +727,15 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
     await this.#requestEffort(effort ?? effortDefaultFor(this.config.effortDefaults, this.#catalog(), this.#model))
   }
 
+  async setAutoCompact(value: AutoCompact | undefined): Promise<void> {
+    this.#autoCompact = value
+    if (!this.#query) {
+      return
+    }
+    await this.#query.applyFlagSettings({ autoCompactEnabled: value === undefined ? null : value === 'on' })
+    await this.#fetchContextUsage()
+  }
+
   async #requestEffort(effort: string | undefined): Promise<void> {
     this.#effortRequest = effort
     const query = this.#query
@@ -916,7 +929,7 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
         ? {}
         : { systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const, append: this.#instructions } }),
     }
-    options.settings = withGoalSettings(options.settings)
+    options.settings = withAutoCompact(withGoalSettings(options.settings), this.#autoCompact)
     const home = { configDir: options.env?.CLAUDE_CONFIG_DIR }
     const excludes = c.instructionScope === 'cwd' ? ancestorInstructionExcludes(this.#cwd, home) : foreignHomeExcludes(home)
     if (excludes.length > 0) {
@@ -1131,6 +1144,9 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
         body.usageByModel = this.core.cost.byModel
         body.costUsd = this.core.cost.costUsd
         this.#numTurns = body.numTurns
+        if (msg.type === 'result') {
+          learnModelWindows(msg.modelUsage)
+        }
         if (this.core.pendingCount === 0) {
           this.core.setStatus('idle')
         } else {
@@ -1274,17 +1290,16 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
       if (this.core.closed) {
         return undefined
       }
-      this.#contextWindow = { maxTokens: raw.maxTokens, model: raw.model }
+      const window = claudeWindow(raw)
+      this.#contextWindow = window
       const usage: ContextUsage = {
         categories: raw.categories.map((c) => ({
           name: c.name,
           tokens: c.tokens,
           color: c.color,
         })),
-        totalTokens: raw.totalTokens,
-        maxTokens: raw.maxTokens,
-        percentage: raw.percentage,
-        model: raw.model,
+        ...measured(window, raw.totalTokens),
+        ...(window.maxTokens === raw.maxTokens ? { percentage: raw.percentage } : {}),
       }
       // An estimate taken while this read was in flight is newer than the reading it answers with.
       if (this.#contextEstimates === estimatesBefore) {
@@ -1313,10 +1328,7 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
       type: 'context_usage',
       usage: {
         categories: [],
-        totalTokens,
-        maxTokens: window.maxTokens,
-        percentage: Math.min(100, (totalTokens / window.maxTokens) * 100),
-        ...(window.model ? { model: window.model } : {}),
+        ...measured(window, totalTokens),
       },
     })
   }
@@ -1331,7 +1343,7 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
       ),
     ])
     const context: LiveContext | undefined = live
-      ? { totalTokens: live.totalTokens, maxTokens: live.maxTokens, categories: live.categories, measured: 'live' }
+      ? { totalTokens: live.totalTokens, maxTokens: live.maxTokens, autoCompactAt: live.autoCompactAt, categories: live.categories, measured: 'live' }
       : liveContextFromReading(this.core.log.contextUsage)
     return { vendor: 'anthropic', context, rateLimits: true }
   }

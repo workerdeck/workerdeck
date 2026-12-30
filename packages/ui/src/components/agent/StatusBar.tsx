@@ -66,6 +66,12 @@ function ContextMeter({ usage, engine }: { usage: ContextUsage; engine: ProfileE
               {formatTokens(usage.totalTokens)} / {formatTokens(usage.maxTokens)} ({usage.percentage.toFixed(0)}%)
             </span>
           </div>
+          {usage.autoCompactAt === undefined ? null : (
+            <div className="flex items-center justify-between gap-2">
+              <span>Compacts at</span>
+              <span className="font-mono text-fg-3">{formatTokens(usage.autoCompactAt)}</span>
+            </div>
+          )}
           {note ? (
             <div className="mt-0.5 flex flex-col gap-1 border-t border-border pt-1 text-fg-3">
               <span>{note.summary}</span>

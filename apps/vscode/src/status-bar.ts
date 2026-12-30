@@ -66,6 +66,9 @@ function contextTooltip(usage: ContextUsage): vscode.MarkdownString {
     md.appendMarkdown(`- ${category.name}: \`${formatTokens(category.tokens)}\`\n`)
   }
   md.appendMarkdown(`\n**Total** \`${formatTokens(usage.totalTokens)}\` / \`${formatTokens(usage.maxTokens)}\``)
+  if (usage.autoCompactAt !== undefined) {
+    md.appendMarkdown(`\n\n**Compacts at** \`${formatTokens(usage.autoCompactAt)}\``)
+  }
   return md
 }
 

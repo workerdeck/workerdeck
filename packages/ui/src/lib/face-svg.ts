@@ -2,6 +2,7 @@ import {
   FACE_SWATCHES,
   FACE_TONES,
   projectSwatch,
+  type ContextReading,
   type FaceSwatch,
   type FaceTone,
   type SessionInfo,
@@ -29,6 +30,23 @@ export function contextWarning(context: number | undefined): 'amber' | 'coral' |
 
 export function contextFill(context: number | undefined): 'neutral' | 'amber' | 'coral' | undefined {
   return context !== undefined && context >= CONTEXT_VISIBLE ? (contextWarning(context) ?? 'neutral') : undefined
+}
+
+export const COMPACT_NEAR = 0.8
+
+export type ContextGauge = {
+  percent: number | undefined
+  fill: 'neutral' | 'amber' | 'coral' | undefined
+  marker: number | undefined
+}
+
+export function contextGauge(usage: ContextReading | undefined): ContextGauge {
+  const percent = contextPercent(usage?.percentage)
+  const at = usage?.autoCompactAt
+  if (!usage || percent === undefined || at === undefined || at <= 0 || at >= usage.maxTokens) {
+    return { percent, fill: contextFill(percent === undefined ? undefined : percent / 100), marker: undefined }
+  }
+  return { percent, fill: usage.totalTokens >= at * COMPACT_NEAR ? 'amber' : 'neutral', marker: (at / usage.maxTokens) * 100 }
 }
 
 export function faceProjectOf(info: SessionInfo): FaceSwatch {

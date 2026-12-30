@@ -204,6 +204,21 @@ wakes it with its history. Set the gateway default with `--agent-sleep-after 30m
 turns it off), the VS Code setting `workerdeck.host.agentSleepAfterMinutes`, or per agent
 (`config.sleepAfterMs`).
 
+## Auto-compact
+
+A long conversation fills the model's window. Claude Code and Codex can then compact it: they replace
+the older part with a summary. `config.autoCompact` decides that per agent, in New agent on the
+dashboard, in the agent's settings file in VS Code, or with `PATCH /v1/agents/:id`:
+
+- **absent**: the profile's own setting. Claude Code's default is on.
+- **`"on"`**: the agent compacts by itself.
+- **`"off"`**: Claude never compacts by itself. Codex cannot turn it off, so it compacts as late as the
+  model allows, at about 785k tokens instead of 245k. OpenAI bills requests above 272k input tokens at a
+  higher rate.
+
+A change applies to the running conversation, on Codex from its next message. The agent's row in the list
+shows how full the window is, and a faint track that ends where the agent compacts.
+
 ## Avatars
 
 Every agent is a paper-folded animal: one of 13, from fox to ram, in one of 12 colours. The gateway

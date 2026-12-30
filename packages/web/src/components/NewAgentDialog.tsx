@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AGENT_SLEEP_AFTER_MS_DEFAULT, errorMessage, type SessionRow } from '@workerdeck/protocol'
+import { AGENT_SLEEP_AFTER_MS_DEFAULT, errorMessage, type AutoCompact, type SessionRow } from '@workerdeck/protocol'
 import {
   Button,
   Dialog,
@@ -26,6 +26,25 @@ import { client } from '@/lib/client.ts'
 import { clientFor } from '@/lib/hosts.ts'
 
 const NO_TEAM = 'none'
+const PROFILE_DEFAULT = 'default'
+
+function autoCompactItems(engine: string): { value: string; label: string }[] | undefined {
+  if (engine === 'claude') {
+    return [
+      { value: PROFILE_DEFAULT, label: 'Profile default' },
+      { value: 'on', label: 'On' },
+      { value: 'off', label: 'Off' },
+    ]
+  }
+  if (engine === 'codex') {
+    return [
+      { value: PROFILE_DEFAULT, label: 'Codex default' },
+      { value: 'off', label: 'As late as possible (costs more)' },
+    ]
+  }
+  return undefined
+}
+
 const SLEEP_MINUTES = AGENT_SLEEP_AFTER_MS_DEFAULT / 60_000
 
 export interface NewAgentDialogProps {
@@ -85,9 +104,12 @@ function NewAgentForm({
   const [contextReset, setContextReset] = useState(true)
   const [sleeps, setSleeps] = useState(true)
   const [cwdOnly, setCwdOnly] = useState(false)
+  const [compact, setCompact] = useState(PROFILE_DEFAULT)
   const [lead, setLead] = useState(NO_TEAM)
   const [creating, setCreating] = useState(false)
   const trimmed = name.trim()
+  const compactItems = autoCompactItems(form.engineName)
+  const compactValue = compactItems?.some((item) => item.value === compact) ? compact : PROFILE_DEFAULT
 
   const create = async () => {
     if (!trimmed) {
@@ -115,6 +137,7 @@ function NewAgentForm({
           reasoningEffort: fields.reasoningEffort,
           permissionMode: fields.permissionMode,
           instructionScope: cwdOnly ? 'cwd' : undefined,
+          autoCompact: compactValue === PROFILE_DEFAULT ? undefined : (compactValue as AutoCompact),
           agentContextReset: contextReset ? undefined : false,
           sleepAfterMs: sleeps ? undefined : 0,
         },
@@ -178,6 +201,23 @@ function NewAgentForm({
         <Toggle checked={cwdOnly} onChange={setCwdOnly}>
           Loads instruction files from its project folder only <span className="text-fg-4">(not the folders above)</span>
         </Toggle>
+        {compactItems ? (
+          <label className="flex items-center gap-2 text-body-sm text-fg-2">
+            <span>Auto-compact</span>
+            <Select items={compactItems} value={compactValue} onValueChange={(value) => setCompact(String(value))}>
+              <SelectTrigger className="min-w-36">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {compactItems.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    <SelectItemText>{item.label}</SelectItemText>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </label>
+        ) : null}
         {leads.length ? (
           <label className="flex items-center gap-2 text-body-sm text-fg-2">
             <span>Join a team</span>

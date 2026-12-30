@@ -19,7 +19,7 @@ import { projectTranscript } from '../packages/react/src/lib/transcript-projecti
 import { permissionPromptModel } from '../packages/ui/src/lib/permission-prompt.ts'
 import { shellProposalInput, shellRequestLines } from '../packages/ui/src/lib/shell-request.ts'
 import { foldDrawing, type FoldState } from '../packages/ui/src/lib/fold.ts'
-import { contextFill, contextPercent, faceStateOf } from '../packages/ui/src/lib/face-svg.ts'
+import { contextFill, contextGauge, contextPercent, faceStateOf } from '../packages/ui/src/lib/face-svg.ts'
 import { groupSlot, originSlot, sessionTarget, type DragRow, type DragTarget, type SessionDragContext } from '../packages/ui/src/lib/row-drag.ts'
 import { placeMember } from '../packages/ui/src/lib/team-drop.ts'
 import { packAnswer } from '../packages/ui/src/lib/parked-questions.ts'
@@ -260,6 +260,7 @@ const FNS: Record<string, Fn> = {
   packAnswer,
   selectionScript,
   contextFill,
+  contextGauge,
   contextPercent,
   faceStateOf,
   expandedStepsScript,

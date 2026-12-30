@@ -422,11 +422,12 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
   for `gpt-5.6-terra` is 258400 though its published API limit is 1,050,000 context; the compiled-in
   catalog says `context_window: 272000, max_context_window: 872000`. 272000 is OpenAI's 2x-billing
   boundary, not a capability ceiling; the 5% is a reserve.
-  - The meter reports the window codex actually budgeted for the thread (what decides
-    auto-compaction), not the model's ceiling.
+  - The meter's maximum is the model's `max_context_window` (`engines/codex/context-window.ts`), and the reported
+    window only places `autoCompactAt`: 90% of the configured window (`reported / 0.95 * 0.9`), or the operator's lower
+    `model_auto_compact_token_limit`. 18 real compactions landed at 243k to 245k (2026-12-30).
   - An operator who wants a bigger window sets `model_context_window` in their own
-    `~/.codex/config.toml` - a cost/quota decision, so WorkerDeck never writes it (same posture as
-    `network_access`). Caveat to carry with the advice: openai/codex #16068 (dup of #16033, reported
+    `~/.codex/config.toml` - a cost/quota decision, so WorkerDeck never writes that file and raises the window only in
+    the thread config of an agent set to `autoCompact: "off"`. Caveat to carry with the advice: openai/codex #16068 (dup of #16033, reported
     on 0.116/0.117, unverified on 0.149.0) says raising it breaks auto-compaction permanently after
     the first overflow, because `fill_to_context_window()` writes a near-zero delta and the check
     never fires again.
@@ -437,10 +438,9 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
     2026-09-02 compaction is drawn: `contextCompaction` maps to a `context_compacted` event and a
     boundary row (appears when compaction starts, settles when it lands), and the 272K tier is
     explained in-product from `packages/ui/src/lib/context-note.ts` (keep in sync with
-    `docs/PACKAGES.md` §`packages/ui`). The occupancy ring itself deliberately carries no compaction
-    mark - it answers "how full now," the transcript row answers "what happened."
-  - **Never hardcode a window in our catalog to "correct" this** - it would be wrong for any
-    operator who set the override.
+    `docs/PACKAGES.md` §`packages/ui`). The transcript row says what happened, the session card's track what is next.
+  - **Only `max_context_window` is hardcoded, never the configured window** - that one would be wrong for any
+    operator who set the override. Re-extract the table with `codex debug models --bundled` on every Codex bump.
   - Unverified: whether the reported window can move mid-thread. The occupancy rule (newest
     `last.totalTokens` against the newest window) would handle it if it did.
 - **Rate-limit windows are positional on the wire, named here by measured duration.**
@@ -932,6 +932,19 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
   every build (`agentInstructionScope`), so a wake or restart carries it and a PATCH lands on the
   next build. Verified live 2026-10-20: Claude CLI 0.3.293 and codex 0.162.1 app-server, root
   file dropped, cwd file kept.
+
+## Auto-compact (`AgentConfig.autoCompact`)
+
+- **`on`, `off` or absent; absent sends nothing**, so the profile's own setting stands. Host-only and transient like
+  `instructionScope`, but a PATCH also reaches the running conversation (`Runner.setAutoCompact`).
+- **Claude:** `settings.autoCompactEnabled` in the flag tier, live through `applyFlagSettings` (`null` drops our value).
+- **`getContextUsage().maxTokens` is the compaction window, not the model's.** With `autoCompactWindow: 200000` a 1M model
+  reports 200000 (probed 2026-12-30). The model's own window is only in a result's `modelUsage[model].contextWindow`;
+  `engines/claude/auto-compact.ts` keeps it per process, so the first reading of a new gateway can still be the smaller one.
+- **Codex has no off switch.** `off` sends `model_context_window` and `model_auto_compact_token_limit` at 872000 in the
+  thread config, which codex clamps to the model: it compacts at about 785k. A loaded thread ignores new config, so a
+  change reopens the thread before the next turn, unless a goal is active or a subagent runs.
+- `autoCompactAt` on `ContextUsage` and `ContextReading` is absent when it is off. `contextGauge` (ui) draws from it.
 
 ## Tool trust & the sandbox
 

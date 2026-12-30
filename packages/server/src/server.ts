@@ -403,6 +403,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     agentName: (sessionId) => (sessionId === undefined ? undefined : agents.get(sessionId)?.name),
     agentId: (sessionId) => (sessionId === undefined ? undefined : agents.get(sessionId)?.id),
     agentInstructionScope: (sessionId) => agents.instructionScopeFor(sessionId),
+    agentAutoCompact: (sessionId) => agents.autoCompactFor(sessionId),
     isAgent: (sessionId) => sessionId !== undefined && agents.get(sessionId) !== undefined,
     avatar: { directory: avatarDirectoryHandle(() => ownAvatarChanges) },
     agentTools: agentToolDirectoryHandle(() => ownLeadAgents),
