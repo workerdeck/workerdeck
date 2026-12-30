@@ -80,6 +80,15 @@ export function ProjectGroupHeader({
   )
 }
 
+// At rest the actions take no width, so the name gets it; they stay focusable, and always show where nothing can hover.
+const ACTIONS_AT_REST = '-mr-2 w-0 overflow-hidden opacity-0 transition-opacity'
+const ACTIONS_SHOWN = [
+  'group-hover/heading:mr-0 group-hover/heading:w-auto group-hover/heading:overflow-visible group-hover/heading:opacity-100',
+  'focus-within:mr-0 focus-within:w-auto focus-within:overflow-visible focus-within:opacity-100',
+  'has-[[aria-pressed=true]]:mr-0 has-[[aria-pressed=true]]:w-auto has-[[aria-pressed=true]]:overflow-visible has-[[aria-pressed=true]]:opacity-100',
+  '[@media(hover:none)]:mr-0 [@media(hover:none)]:w-auto [@media(hover:none)]:overflow-visible [@media(hover:none)]:opacity-100',
+]
+
 export function GroupHeading({
   label,
   badge,
@@ -105,13 +114,15 @@ export function GroupHeading({
     <div {...rest} className={cn('group/heading flex min-h-5 items-center gap-2 px-2 text-label font-medium text-fg-4', className)}>
       {leading}
       <span className={cn('min-w-0 truncate', caps ? 'uppercase tracking-wide' : 'text-fg-3')}>{label}</span>
-      {badge ? <span className="shrink-0 rounded-sm border border-border px-1 leading-4 font-normal text-fg-4">{badge}</span> : null}
+      {badge ? (
+        <span title={badge} className="min-w-10 shrink-[9999] truncate rounded-sm border border-border px-1 leading-4 font-normal text-fg-4">
+          {badge}
+        </span>
+      ) : null}
       {after}
       <span className="flex-1" />
       {actions ? (
-        <span className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover/heading:opacity-100 focus-within:opacity-100 has-[[aria-pressed=true]]:opacity-100">
-          {actions}
-        </span>
+        <span className={cn('flex shrink-0 items-center gap-0.5', ACTIONS_AT_REST, ACTIONS_SHOWN)}>{actions}</span>
       ) : null}
       {fold}
     </div>

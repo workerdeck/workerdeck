@@ -104,6 +104,28 @@ export const ByGatewayAndProject: Story = {
   render: () => <Browser rows={GATEWAY_ROWS} showControls={false} onCreateInGroup={() => {}} />,
 }
 
+const SHUTTLE = { name: 'Shuttle Browser', root: '/work/shuttle' }
+
+export const LongProjectHeadings: Story = {
+  render: () => (
+    <Browser
+      rows={[
+        { ...makeRow({ id: '1', title: 'Tab leases', cwd: '/work/shuttle', project: SHUTTLE } as never), hostName: 'MacBookToby' },
+        {
+          ...makeRow({ id: '2', title: 'Installer', cwd: '/srv/x', project: { name: 'Shuttle Browser Distribution Tools', root: '/srv/x' } } as never),
+          hostId: 'pi',
+          hostName: 'sw-toby-desktop',
+          local: false,
+        },
+      ]}
+      showControls={false}
+      onCreateInGroup={() => {}}
+      onArchiveGroup={() => {}}
+      worktreeSource={() => undefined}
+    />
+  ),
+}
+
 function agent(id: string, name: string, team: { lead?: string; team?: string; leads?: true; order?: number } = {}) {
   return { id, name, face: resolveAgentFace({ color: 'blue' }, id), ...team }
 }

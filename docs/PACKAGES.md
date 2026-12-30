@@ -2242,7 +2242,8 @@ card that asks for an action is the loudest one. Selection is a fill only, never
 stronger `--row-attention-selected` on a card that needs a person. The context fill (`contextGauge`) starts at 20% of
 the window, amber at 30%, coral at 50%; with `autoCompactAt` it always shows, inside a faint track that ends at the
 compaction point, and turns amber at 80% of the way there, never coral. A group heading draws no count and no hover icons: its fold chevron sits last on the line in the team caret's
-style and column (20 px, `-mr-0.5`); a project heading keeps its hover actions (`+`, worktrees). A folded group shows no summary text, only a warning
+style and column (20 px, `-mr-0.5`); a project heading keeps its hover actions (`+`, worktrees, archive), which take no
+width at rest; the gateway badge shrinks before the name does. A folded group shows no summary text, only a warning
 `CircleAlert` before the chevron when a member needs a person (`groupFoldSummary`'s text is its tooltip). A folded group (and the closed Earlier fold) still draws the units that need a person, a team by its lead (protocol `foldedRows`, the Team Auto rule list-wide); each goes back into the fold once handled. Rust has `folded_rows`; the native apps do not draw it yet. `AgentAvatar` draws the agent's animal with
 `FoldAvatar`. It shares vertices, symbol placement and colour with the idle tab icon
 (`foldSvg` in `lib/fold.ts`, exported from `./format`). Standalone files require a theme.
