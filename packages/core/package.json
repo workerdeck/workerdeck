@@ -42,8 +42,8 @@
     "@jitl/quickjs-ng-wasmfile-release-asyncify": "^0.31.0",
     "@openai/codex": "~0.179.0",
     "@types/node": "^26.6.12",
-    "rimraf": "^6.1.5",
-    "tsdown": "^0.23.11",
+    "rimraf": "^6.1.6",
+    "tsdown": "^0.23.13",
     "vitest": "^5.1.2",
     "zod": "^4.6.7"
   },
