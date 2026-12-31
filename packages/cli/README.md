@@ -63,7 +63,7 @@ Precedence is narrowest-wins: flags > env > config file > defaults.
 
 `authenticate`, `buildRunnerConfig` and `createEngineRunner` are functions, so they can't come from
 a flag. `workerdeck.config.mjs` default-exports the
-[`createWorkerServer` options](https://workerdeck.github.io/workerdeck/docs/reference/server/)
+[`createWorkerServer` options](https://www.workerdeck.io/docs/reference/server)
 (or a function, sync or async, returning them):
 
 ```js

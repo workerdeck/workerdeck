@@ -1,8 +1,10 @@
-name: Deploy docs
+name: Redirect old docs
 
+# The docs live at www.workerdeck.io (repo workerdeck/website). Pages only serves redirects to them.
 on:
   push:
     branches: [master]
+    paths: [scripts/docs-redirects.mjs, .github/workflows/docs.yml]
   workflow_dispatch:
 
 permissions:
@@ -16,27 +18,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @workerdeck/docs build
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: apps/docs/dist
-
   deploy:
-    needs: build
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node scripts/docs-redirects.mjs dist-docs-redirects
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist-docs-redirects
       - id: deployment
         uses: actions/deploy-pages@v5

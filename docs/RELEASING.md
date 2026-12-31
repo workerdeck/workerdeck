@@ -189,7 +189,7 @@ The wrapup checklist and the release ledger. Dispatched from `AGENTS.md`.
   on any catalog model the bundled table cannot price. `defaultModel` is the extraction's `default` row.
   Extract twice and keep the second answer (`docs/GOTCHAS.md`: alias targets are cached server flags). Restate `provenance` with the SDK version and
   the extraction date.
-- docs: root AGENTS.md + README.md + docs/ + apps/docs (keep site content in sync with README)
+- docs: root AGENTS.md + README.md + docs/, and `src/content/docs` in the `workerdeck/website` repo (`docs/PACKAGES.md` § Public docs)
 - worktrees: remove every worktree whose work is merged, with its branch. Each one carries its own
   `node_modules` and Rust `target/` (up to tens of GB), so a finished one left behind is the main
   source of disk growth. `docs/WORKTREES.md` § Clean up after merge.

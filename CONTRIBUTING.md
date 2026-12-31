@@ -35,7 +35,7 @@ Several things listen at once, and two of them used to collide silently. The reg
 | 8787 | dev gateway (+ dashboard) | `pnpm dev:server`, `pnpm example:server` |
 | 8788 | the embedded reference app (gateway **and** wiki, one origin); also the production build (`WD_PROD_PORT` moves it) | `apps/embedded`'s `pnpm dev`, `pnpm start:prod` |
 | 5191 | dashboard Vite (HMR, proxies `/v1` to 8787) | `pnpm dev:web` |
-| 5192 | docs site (Astro) | `apps/docs`'s `pnpm dev` |
+| 5192 | website and docs (Astro) | `pnpm dev` in the `workerdeck/website` repo |
 | 5193 | `packages/ui` measurement harness | `packages/ui`'s `pnpm dev` |
 | 5194 | embedded app Vite | `apps/embedded`'s `pnpm dev` |
 | 6006 | Storybook | `packages/ui`'s `pnpm storybook` |
@@ -104,7 +104,7 @@ lines and `docs/GOTCHAS.md` § Profile accounts.
 
 Policy enforcement lives in configuration (`requireApiKey`, the one-time subscription notice,
 `apiKeySource` on `SessionInfo`), never in tampering with the credential chain. Background:
-[Auth & Anthropic's terms](https://workerdeck.github.io/workerdeck/docs/guides/auth/).
+[Auth & Anthropic's terms](https://www.workerdeck.io/docs/guides/auth).
 
 ## Out of scope
 

@@ -88,4 +88,4 @@ It performs no Anthropic authentication of its own: the official SDK/CLI resolve
 the operator's environment. It never implements claude.ai OAuth, never reads, stores, or proxies
 tokens, and never touches `~/.claude` credentials. A report that WorkerDeck mishandles Anthropic
 credentials is very much in scope - see
-[Auth & Anthropic's terms](https://workerdeck.github.io/workerdeck/docs/guides/auth/).
+[Auth & Anthropic's terms](https://www.workerdeck.io/docs/guides/auth).

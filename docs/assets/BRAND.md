@@ -28,11 +28,11 @@ Cut the chin out of the opaque head using evenodd and paint it at 42%.
 
 ## Usage
 
-- Keep `packages/web/public/favicon.svg` and `apps/docs/public/favicon.svg` identical.
+- Keep `packages/web/public/favicon.svg` and the website's `public/favicon.svg` identical.
   Match them in the small size of `packages/web/src/components/shell/BrandMark.tsx`.
-- Pair the standard 24 px mark with WorkerDeck in `apps/docs/src/components/Header.astro`.
+- Pair the standard 24 px mark with WorkerDeck in the website header (`src/components/Fox.tsx` in `workerdeck/website`).
   Use Gabarito 750 at 22 px with -0.04em tracking and a 9 px gap.
-  The font and its SIL Open Font License live in `apps/docs/src/fonts`.
+  The font and its SIL Open Font License live in the website's `public/fonts`.
 - The banner badge uses the standard 30 px mark with uppercase monospace WORKERDECK.
   Use WorkerDeck in prose and lowercase only for literal identifiers.
 - In `icon-loading.svg`, both ear shadows fade from 32% to 18% and back over
@@ -53,7 +53,7 @@ rsvg-convert -w 256 -h 256 docs/assets/icon.svg -o apps/vscode/media/icon.png
 ## Regenerating banner.png
 
 Capture `banner.html` at 1600 by 520 and 2x device scale in Shuttle after fonts
-load. Save as `banner.png` and copy to `apps/docs/public/og.png`.
+load. Save as `banner.png`. The website has its own social image.
 
 ## Regenerating the README showcase cards
 
@@ -86,10 +86,6 @@ The recipe, in order, because each step is there for a reason:
 
 What has to be true of the frame before it ships: no other project's secrets in the session
 list, a cost and usage line you are willing to publish, and a diff whose content is boring.
-
-`apps/docs/public/screenshot-web.png` is **a copy of this file**, for the same reason `og.png`
-is a copy of the banner: Astro serves `public/` verbatim and the asset lives outside the app.
-Re-copy it whenever you re-shoot.
 
 ## Regenerating the native app icons
 

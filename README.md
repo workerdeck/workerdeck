@@ -8,7 +8,7 @@
   <a href="https://github.com/workerdeck/workerdeck/actions/workflows/ci.yml"><img src="https://github.com/workerdeck/workerdeck/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://www.npmjs.com/package/workerdeck"><img src="https://img.shields.io/npm/v/workerdeck?label=npm" alt="npm version" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-black.svg" alt="MIT license" /></a>
-  <a href="https://workerdeck.github.io/workerdeck/"><img src="https://img.shields.io/badge/docs-github%20pages-black.svg" alt="Documentation" /></a>
+  <a href="https://www.workerdeck.io/docs"><img src="https://img.shields.io/badge/docs-workerdeck.io-black.svg" alt="Documentation" /></a>
   <img src="https://img.shields.io/badge/node-%E2%89%A522-black.svg" alt="Node >= 22" />
 </p>
 
@@ -63,7 +63,7 @@ workerdeck mesh pair   # reads the other gateway's pairing link from stdin or a 
 workerdeck mesh list
 ```
 
-You can also pair from VS Code (**Pair Gateway...** in the host menu) or the dashboard (**Settings > Gateways**). Each pair uses its own secret valid only on `/v1/mesh`; files, shells and approvals are never shared. Only agents you expose (`peek` or `full`), or teammates in a cross-gateway team, take part. See [Paired gateways](https://workerdeck.github.io/workerdeck/docs/guides/paired-gateways/).
+You can also pair from VS Code (**Pair Gateway...** in the host menu) or the dashboard (**Settings > Gateways**). Each pair uses its own secret valid only on `/v1/mesh`; files, shells and approvals are never shared. Only agents you expose (`peek` or `full`), or teammates in a cross-gateway team, take part. See [Paired gateways](https://www.workerdeck.io/docs/guides/paired-gateways).
 
 To reach it any other way, bind it and give it a secret:
 
@@ -78,7 +78,7 @@ across restarts. Browser logins persist beside it, so a restart does not sign ev
 rotating the key invalidates them all. `--cwd-root` is what confines sessions to a directory tree
 (plus linked git worktrees of repositories inside it).
 
-**Docs: [workerdeck.github.io/workerdeck](https://workerdeck.github.io/workerdeck/)** covers the
+**Docs: [www.workerdeck.io/docs](https://www.workerdeck.io/docs)** covers the
 full flag surface, embedding, permissions, profiles, the job queue, and the protocol reference.
 
 ## What this is
@@ -115,9 +115,9 @@ stay in step, because there is one ordered, seq-numbered stream and everything r
       <br /><sub>The session rides the bottom panel, terminal-shaped; sessions in the Explorer, the session's own readings in the secondary sidebar, approvals as native notifications, remote projects as a virtual workspace.</sub>
     </td>
     <td align="center" valign="top" width="25%">
-      <a href="https://workerdeck.github.io/workerdeck/docs/guides/embed-in-your-app/"><img src="docs/assets/card-embedded.png" alt="Embedded App - someone else's product with the WorkerDeck session panel docked inside it" /></a>
-      <br /><b><a href="https://workerdeck.github.io/workerdeck/docs/guides/embed-in-your-app/">Embedded App</a></b>
-      <br /><sub>An agent inside your own product: gateway in your server, sessions owned by your users - the <a href="https://workerdeck.github.io/workerdeck/docs/guides/embed-in-your-app/">embedding guide</a> walks it end to end.</sub>
+      <a href="https://www.workerdeck.io/docs/guides/embed-in-your-app"><img src="docs/assets/card-embedded.png" alt="Embedded App - someone else's product with the WorkerDeck session panel docked inside it" /></a>
+      <br /><b><a href="https://www.workerdeck.io/docs/guides/embed-in-your-app">Embedded App</a></b>
+      <br /><sub>An agent inside your own product: gateway in your server, sessions owned by your users - the <a href="https://www.workerdeck.io/docs/guides/embed-in-your-app">embedding guide</a> walks it end to end.</sub>
     </td>
   </tr>
   <tr>
@@ -276,7 +276,7 @@ currently probe as usable. All four implement one `Runner` interface and speak t
 protocol, so the client, the React layer, the panel and the queue are unchanged either way.
 Profiles also scope *who may run as what*, because each person under their own profile is each
 person using their own account. See
-[Profiles](https://workerdeck.github.io/workerdeck/docs/guides/profiles/).
+[Profiles](https://www.workerdeck.io/docs/guides/profiles).
 
 ## Packages
 
@@ -296,13 +296,13 @@ Each package has its own README, with the code for using it.
 | [`@workerdeck/ui`](packages/ui) | Styled agent-control components: the session panel (transcript, tool-call cards, permission prompts, composer with attachments and `@file` / `/command` / `#session` completion), the sessions browser, and the workspace around them. Tailwind v4 + Base UI. |
 | [`@workerdeck/web`](packages/web) | The dashboard as prebuilt static files, for serving from your own host. Zero runtime deps. |
 
-The apps - [`apps/native`](apps/native) (iOS and Android), [`apps/vscode`](apps/vscode), the
-[docs site](apps/docs) and [`apps/embedded`](apps/embedded) - are not published to npm. The extension ships on the
+The apps - [`apps/native`](apps/native) (iOS and Android), [`apps/vscode`](apps/vscode)
+and [`apps/embedded`](apps/embedded) - are not published to npm. The extension ships on the
 [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=silkweave.workerdeck-vscode)
 instead, in lockstep with the packages above.
 
 **Putting an agent in front of your own users?** Start with
-[Embed WorkerDeck in your app](https://workerdeck.github.io/workerdeck/docs/guides/embed-in-your-app/),
+[Embed WorkerDeck in your app](https://www.workerdeck.io/docs/guides/embed-in-your-app),
 then read [`apps/embedded`](apps/embedded), which is the guide as a working app. It is a small wiki
 whose right-hand sidebar is a sandboxed agent, with the gateway inside the app's own server - one port, the app's cookie as the only
 credential, `scope` as the entire ownership model, and the app's data reaching the loop as a real
@@ -333,7 +333,7 @@ provenance. A connected account is that same case: one person's own subscription
 profile, never shared. Whether OpenAI's terms restrict headless ChatGPT-subscription codex use the same way
 is unresolved, and we take the same posture there. **The compliance and legal review of this
 project is settled**; your own deployment's use of credentials stays your responsibility.
-[Full discussion](https://workerdeck.github.io/workerdeck/docs/guides/auth/).
+[Full discussion](https://www.workerdeck.io/docs/guides/auth).
 
 **Red lines for contributors** (PRs crossing these are rejected): no hand-rolled provider OAuth
 or PKCE, no refresh-token custody, no hand-written CLI credential files, no extraction of tokens
@@ -356,7 +356,7 @@ pooling or rate-limit circumvention. The OAuth itself stays 100% provider-owned 
   before 4.0.0 starts on it.
 - **5.0 removes the relay.** `@workerdeck/relay`, `@workerdeck/relay-client` and `workerdeck relay` are
   gone, and a config that still carries `relay` refuses to start. Gateways pair directly instead; see
-  [Paired gateways](https://workerdeck.github.io/workerdeck/docs/guides/paired-gateways/).
+  [Paired gateways](https://www.workerdeck.io/docs/guides/paired-gateways).
 - **The VS Code extension can run the server for you.** Turn on `workerdeck.host.enabled` and it
   supervises a `workerdeck` process on your machine (an installed `workerdeck`) with
   start/stop/restart in the palette and the dashboard on the same port. One server per machine, not
