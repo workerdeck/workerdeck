@@ -772,7 +772,7 @@ every other client shows an ordinary tool row, because nothing of it is in the p
 - **A save names its version**, and one older than `stateSince` is dropped: a late save of a version that showed panel A must not land in
   panel B. Saves queue per widget, not per frame, since a frame scrolled away and back must read what the last one wrote.
 - **An open widget asks for its state every 2 s**, so a change made in another window, or on the board of a panel piece, shows up. The last
-  save wins as a whole; there is no merging.
+  save wins as a whole; there is no merging. One read at a time, and `edit` lets the page drop a state read before its own last change.
 - **The wheel belongs to the chat until the person clicks into a widget** taller than its row, and again once the widget loses focus. The page is
   `overflow: hidden` until then, so the browser hands the wheel on by itself and the bottom lock still notices it; "Click to scroll" shows meanwhile.
 - **Builds** (`widget-builds.ts`) are held while a frame uses them; an older version goes when its last frame closes.

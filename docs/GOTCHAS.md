@@ -2806,7 +2806,9 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
   (§ Conversation cut), and its quiet stop kills each running shell before n+1 starts, so a
   `$ npm run dev` never outlives the conversation that started it. `shell_run` with `persistent: true` does: shells are filed under the
   session id, which a cut keeps, so there is nothing to hand over. `session-factory` names those still running in the new conversation's
-  instructions (`keptShellsText`), and they do not block a lead's `peers_reset`. Closing the session or stopping the gateway ends them too. A `conversation_reset` the
+  instructions (`keptShellsText`), and they do not block a lead's `peers_reset`. Their `wakeOnExit` wakes the new conversation, even one
+  opened by a bare `/clear`. Closing the session ends them too (`endSession` itself, since a reset whose start failed leaves no runner whose
+  close would), and so does stopping the gateway. A `conversation_reset` the
   engine ran on its own still clears the transcript and makes the queue unsubscribe, so a shell's
   transcript row never redraws; the card rows (`sessionSteps`) are the handle that outlives it, in
   the web sidebar, the VS Code sidebar and the iOS session list.

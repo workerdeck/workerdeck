@@ -86,6 +86,13 @@ describe('widgets', () => {
     expect(await report({ errors: [], built: true })).toContain('compiled without errors')
     expect(await report({ errors: [], built: true }, { errors: [] })).toContain('drawn without errors')
     expect(await report({ errors: ['boom'] }, { errors: [], built: true })).toContain('boom')
+
+    const { id } = service.list('s')[0]!
+    const update = show({ ...one, id })
+    await vi.waitFor(() => expect(service.read('s', id)?.version).toBe(2))
+    await service.patch('s', id, { report: { version: 2, errors: [], built: true } })
+    await service.patch('s', id, { report: { version: 1, errors: ['late'] } })
+    expect((await update).text).toContain('compiled without errors')
   })
 
   it('copies a folder and assets, but no links and nothing outside the project', async () => {

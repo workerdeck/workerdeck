@@ -94,10 +94,11 @@ function bridge(state: string, version: number): string {
   const listeners = { state: new Set(), action: new Set() }
   const listen = (kind, run) => { listeners[kind].add(run); return () => listeners[kind].delete(run) }
   let state = JSON.parse(${state})
+  let edit = 0
   window.workerdeck = {
     ...window.workerdeckWidget,
     get state() { return state },
-    setState(next) { state = next; vscode.postMessage({ kind: 'wd-page-state', state: next }); listeners.state.forEach((run) => run(state)) },
+    setState(next) { state = next; vscode.postMessage({ kind: 'wd-page-state', state: next, edit: ++edit }); listeners.state.forEach((run) => run(state)) },
     onState(run) { run(state); return listen('state', run) },
     onAction(run) { return listen('action', run) },
   }
@@ -116,7 +117,7 @@ function bridge(state: string, version: number): string {
   window.addEventListener('unhandledrejection', (event) => fail(event.reason))
   window.addEventListener('securitypolicyviolation', (event) => fail('Blocked by the page policy: ' + event.blockedURI))
   window.addEventListener('message', ({ data }) => {
-    if (data.kind === 'wd-page-state') { state = data.state; listeners.state.forEach((run) => run(state)) }
+    if (data.kind === 'wd-page-state' && (data.edit === undefined || data.edit === edit)) { state = data.state; listeners.state.forEach((run) => run(state)) }
     if (data.kind === 'wd-page-action') listeners.action.forEach((run) => run(data.id))
   })
   window.addEventListener('DOMContentLoaded', () => vscode.postMessage({ kind: 'wd-page-ready' }))

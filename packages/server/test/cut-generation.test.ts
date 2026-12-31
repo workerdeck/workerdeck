@@ -542,6 +542,21 @@ describe('shells across a cut', () => {
     expect((await fetch(`${base}/sessions/${id}`, { method: 'DELETE', headers: generation(2) })).ok).toBe(true)
     await until(() => shells.get(id, kept)?.status !== 'running', 'the close to end the shell')
   })
+
+  it('ends a persistent shell with its session when the new conversation never started', async () => {
+    const dir = await fixture.stateDir()
+    const { server, base, built } = await gateway(dir, { options: { shell: { enabled: true } } })
+    const id = await create(base)
+    await settled(server, id)
+    const shells = server.shells!
+    const { shell } = await shells.spawn({ runner: built[0]! as never, command: 'sleep 7', owner: 'agent', persistent: true })
+    ;(server as unknown as { cuts: { faults: Set<string> } }).cuts.faults.add('start')
+    expect((await cut(base, id, 1)).status).toBe(502)
+    expect(server.registry.get(id)).toBeUndefined()
+    expect(shells.get(id, shell.id)?.status).toBe('running')
+    expect((await fetch(`${base}/sessions/${id}`, { method: 'DELETE', headers: generation(2) })).ok).toBe(true)
+    expect(shells.get(id, shell.id)).toMatchObject({ status: 'exited', endReason: 'killed' })
+  })
 })
 
 describe('every socket command names its conversation', () => {

@@ -21,6 +21,9 @@ import type { ShellRegistry, ShellSpawnInput, ShellSpawned } from './shell-types
 // draws the transcript row, exactly as a `$` from the composer does.
 export type ShellDirectoryDeps = { runnerFor?: (sessionId: string) => Runner | undefined }
 
+const RUNNER_WAIT_MS = 60_000
+const RUNNER_POLL_MS = 250
+
 export type LocalCommandRunner = Runner & Required<Pick<Runner, 'queueLocalCommand'>>
 
 type ShellSettleOptions = { view?: ShellView; tail?: number; waitFor?: string[]; timeoutMs?: number; since?: number; untilExit?: boolean }
@@ -88,9 +91,21 @@ export function createShellDirectory(registry: ShellRegistry, deps: ShellDirecto
       await registry.changed(from, shellId, timeoutMs - ms)
     }
   }
+  const runnerSoon = async (from: string): Promise<Runner | undefined> => {
+    const until = Date.now() + RUNNER_WAIT_MS
+    let runner = deps.runnerFor?.(from)
+    while (!runner && Date.now() < until) {
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, RUNNER_POLL_MS).unref()
+      })
+      runner = deps.runnerFor?.(from)
+    }
+    return runner
+  }
   // The runner is looked up again at exit: a wake from dormancy may have replaced the one that started it.
+  // A persistent shell may also end while a reset is between two conversations; its wake goes to the new one.
   const wakeOnExit = (from: string, source: LocalShellSource): void => {
-    const shellId = source.info().id
+    const { id: shellId, persistent } = source.info()
     let woken = false
     const wake = (): void => {
       if (woken || source.info().status === 'running') {
@@ -98,8 +113,8 @@ export function createShellDirectory(registry: ShellRegistry, deps: ShellDirecto
       }
       woken = true
       unsubscribe()
-      void settle(from, shellId, { view: 'lines' }).then((result) => {
-        const runner = deps.runnerFor?.(from)
+      void settle(from, shellId, { view: 'lines' }).then(async (result) => {
+        const runner = persistent ? await runnerSoon(from) : deps.runnerFor?.(from)
         if (!result || !runner) {
           return
         }

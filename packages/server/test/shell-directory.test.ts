@@ -368,7 +368,11 @@ withPty('createShellDirectory over a real PTY', () => {
     const registry = makeRegistry()
     const owner = agentRunner('s1')
     const directory = agentDirectory(registry, owner)
-    const result = await directory.propose('s1', { command: 'echo start; wc -c | tr -d " "; exit 3', stdin: 's3cret-value', timeoutMs: 5000 })
+    const result = await directory.propose('s1', {
+      command: 'echo start; wc -c | tr -d " "; exit 3',
+      stdin: 's3cret-value',
+      timeoutMs: 5000,
+    })
     expect(result.shell).toMatchObject({ owner: 'user', status: 'exited', exitCode: 3, command: 'echo start; wc -c | tr -d " "; exit 3' })
     expect(result.wait).toMatchObject({ outcome: 'finished' })
     expect(result.text).toContain('start')
@@ -449,6 +453,23 @@ withPty('createShellDirectory over a real PTY', () => {
     pty.children[1]!.exit(1)
     await vi.waitFor(() => expect(sent).toHaveLength(1))
     expect(sent[0]).toMatch(/\$ test, exited 1/)
+  })
+
+  it('carries the wake of a persistent shell over a reset, and drops that of any other', async () => {
+    const registry = makeScripted()
+    const sent: string[] = []
+    const owner = { ...agentRunner('s1'), sendMessage: (text: string) => void sent.push(text) }
+    let current: typeof owner | undefined = owner
+    const directory = createShellDirectory(registry, { runnerFor: () => current as never })
+    await directory.run('s1', { command: 'build', wakeOnExit: true, persistent: true })
+    await directory.run('s1', { command: 'test', wakeOnExit: true })
+    current = undefined
+    pty.children[0]!.exit(0)
+    pty.children[1]!.exit(1)
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    current = owner
+    await vi.waitFor(() => expect(sent).toHaveLength(1), 2000)
+    expect(sent[0]).toMatch(/\$ build, exited 0/)
   })
 
   it('runs a proposed command with no pager, and with empty stdin when it takes no input', async () => {

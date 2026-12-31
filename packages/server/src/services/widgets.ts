@@ -282,7 +282,7 @@ export class WidgetService implements WidgetDirectory {
 
   #report(key: string, report: WidgetReport): void {
     const last = this.#reports.get(key)
-    if (report.built && last && last.version >= report.version && !last.built) {
+    if (last && (report.version < last.version || (report.version === last.version && report.built && !last.built))) {
       return
     }
     const errors = report.errors.slice(0, MAX_ERRORS).map((error) => error.slice(0, MAX_ERROR_CHARS))
