@@ -12,6 +12,8 @@ import { AgentFaceIcons, peerRowsOf } from './agent-faces.ts'
 import { addGateway, editGateway, type GatewayFlowDeps } from './new-gateway.ts'
 import { HostStore } from './hosts.ts'
 import { setTranscriptDir } from './transcript-files.ts'
+import { CustomPanels } from './custom-panels.ts'
+import { panelCalls } from './panel-calls.ts'
 import { createAgent, createProject, type NewAgentDeps } from './new-agent.ts'
 import { showPastAgents } from './conversations.ts'
 import { SessionPanelView } from './panel.ts'
@@ -26,7 +28,7 @@ import { ProfilesViewProvider } from './profiles-view.ts'
 import { SectionViewProvider, type SectionKind } from './section-view.ts'
 import { HostStatusItem } from './host/status-item.ts'
 import { HostSupervisor } from './host/supervisor.ts'
-import { HOST_SECTION, needsRestart } from './host/settings.ts'
+import { HOST_SECTION, needsRestart, readHostSettings } from './host/settings.ts'
 import { SessionsModel } from './sessions-model.ts'
 import { SidebarProvider } from './sidebar.ts'
 import { SessionStatusBar, SubagentStatusItem, ThinkingStatusItem, UnreadStatusItem, badgeEnabled } from './status-bar.ts'
@@ -420,6 +422,18 @@ export function activate(context: vscode.ExtensionContext): void {
     reveal: (hostId, sessionId) => selectSession(hostId, sessionId),
   }
 
+  const calls = panelCalls({
+    refresh: () => model.refresh(),
+    openSession: (hostId, sessionId, target) => selectSession(hostId, sessionId, { target }),
+    compose: (text) => {
+      if (!registry.focused.session) {
+        return false
+      }
+      registry.focused.insertComposerText(text)
+      return true
+    },
+  })
+
   const syncContextKeys = () => {
     void vscode.commands.executeCommand('setContext', HAS_SESSION_KEY, registry.hasSession())
     void vscode.commands.executeCommand('setContext', PANEL_HAS_SESSION_KEY, panel.session !== undefined)
@@ -598,6 +612,14 @@ export function activate(context: vscode.ExtensionContext): void {
     ...Object.values(sections),
     vscode.window.registerWebviewViewProvider(SessionPanelView.viewId, panel, {
       webviewOptions: { retainContextWhenHidden: true },
+    }),
+    new CustomPanels(context, readHostSettings().stateDir, {
+      extensionUri: context.extensionUri,
+      store,
+      state: () => model.sidebarState(),
+      onDidChange: (run) => vscode.Disposable.from(model.onDidChange(() => run()), registry.onDidChangeFocus(() => run())),
+      setWatching: (key, watching) => model.setWatching(key, watching),
+      calls,
     }),
     vscode.window.registerWebviewPanelSerializer(SessionEditorTab.viewType, {
       deserializeWebviewPanel: async (webviewPanel, state: SurfaceState | undefined) => {

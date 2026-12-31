@@ -9,6 +9,9 @@ gateway and protocol it talks to.
 
 ### Added
 
+- **Custom panels:** ask any agent for a panel ("build me a Kanban board") and it becomes a real VS Code panel with its own
+  name, icon and buttons. Panels use React and WorkerDeck's own components, and can message and create agents. You are asked
+  once before a new panel is added. For agents on this machine's gateway.
 - **Auto-compact per agent:** `"autoCompact": "on"` or `"off"` in the agent's settings. The row shows a faint track that ends
   where the agent compacts by itself. Codex cannot turn it off, so `"off"` compacts as late as the model allows there.
 - **Cmd/Ctrl+click finds more paths:** a path that does not exist as written is looked up in the project folder, in folders

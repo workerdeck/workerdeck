@@ -102,11 +102,14 @@ cat >"$USER_DATA/User/settings.json" <<EOF
   "workerdeck.host.binaryPath": "$REPO/scripts/workerdeck-dev",
   "workerdeck.host.keepAwake": "off",
   "workerdeck.host.shell": true,
-  "security.workspace.trust.enabled": false
+  "security.workspace.trust.enabled": false,
+  "chat.disableAIFeatures": true,
+  "workbench.welcomePage.experimentalOnboarding": false,
+  "workbench.startupEditor": "none"
 }
 EOF
 
-env -u ELECTRON_RUN_AS_NODE code --new-window --user-data-dir="$USER_DATA" --extensions-dir="$EXTENSIONS" \
-  --extensionDevelopmentPath="$REPO/apps/vscode" ${WD_DEV_CODE_ARGS:-} "$REPO"
+env -u ELECTRON_RUN_AS_NODE code ${WD_DEV_CODE_ARGS:-} --new-window --user-data-dir="$USER_DATA" --extensions-dir="$EXTENSIONS" \
+  --extensionDevelopmentPath="$REPO/apps/vscode" "$REPO"
 
 echo "isolated instance $SLUG: gateway on http://127.0.0.1:$PORT, state $STATE (stop: pnpm dev:isolated stop --name $SLUG)"

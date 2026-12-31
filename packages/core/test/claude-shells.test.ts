@@ -73,6 +73,22 @@ function canUseTool(harness: ReturnType<typeof fakeHarness>, toolName: string, i
   })
 }
 
+it.each(['panel_save', 'panel_remove'])('leaves %s on the normal Claude permission path', async (name) => {
+  const harness = fakeHarness()
+  const runner = new SessionRunner({ cwd: '/tmp/p', queryFn: harness.queryFn, panels: { perform: async () => 'ok' } })
+  void runner.start()
+  try {
+    await eventually(() => expect(harness.captured.options).toBeDefined())
+    const toolName = 'mcp__workerdeck__' + name
+    const pending = canUseTool(harness, toolName, { name: 'board', scope: 'project' })
+    expect(runner.pendingApprovals[0]?.toolName).toBe(toolName)
+    runner.resolvePermission(runner.pendingApprovals[0]!.id, { behavior: 'deny', message: 'no' })
+    await expect(pending).resolves.toMatchObject({ behavior: 'deny' })
+  } finally {
+    runner.close()
+  }
+})
+
 describe('SessionRunner: shell tools', () => {
   it('rides the one workerdeck MCP server, alone or beside the peer tools', async () => {
     const alone = fakeHarness()

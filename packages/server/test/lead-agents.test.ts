@@ -50,6 +50,7 @@ class TeamEngine extends EngineRunner {
   override info(): SessionInfo {
     return {
       ...super.info(),
+      scope: this.config.scope,
       engine: this.engine,
       profile: this.config.profile,
       capabilities: { ...ENGINE_CAPABILITIES[this.engine], resume: true },
@@ -126,6 +127,20 @@ function tools(runner: EngineRunner): AgentToolDirectory {
 }
 
 describe('lead-created agents', () => {
+  it('carries a scoped lead’s scope into the member even when the host omits it for the child', async () => {
+    const scope = { tenant: 'alpha' }
+    const { server, runner, base } = await gateway(await fixture.stateDir(), undefined, {
+      buildRunnerConfig: (request) => ({ ...request, scope: request.prompt ? undefined : scope }),
+    })
+    const lead = await agent(base, 'Nova')
+    await settled(server, lead)
+    const directory = tools(runner(lead))
+    await directory.create(lead, await directory.plan(lead, { name: 'Finn', prompt: 'review' }))
+    const member = (await members(base, lead))[0]!
+    expect(runner(member.id).info().scope).toEqual(scope)
+    expect(runner(member.id).config.panels).toBeUndefined()
+  })
+
   it('offers agent_create to a lead only, resolves the card from the lead, and creates a member of its team', async () => {
     const { server, runner, base } = await gateway(await fixture.stateDir())
     const lead = await agent(base, 'Nova')

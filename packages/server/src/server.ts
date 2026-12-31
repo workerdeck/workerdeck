@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { Duplex } from 'node:stream'
 import { WebSocketServer } from 'ws'
 import {
+  panelDirectoryHandle,
   avatarDirectoryHandle,
   contextResetDirectoryHandle,
   questionDirectoryHandle,
@@ -45,6 +46,7 @@ import { createAuthService } from './services/auth.ts'
 import { AvailabilityTracker } from './services/availability.ts'
 import { EngineSleepTimers } from './services/engine-sleep.ts'
 import { ContextResetService } from './services/context-resets.ts'
+import { PanelService } from './services/panels.ts'
 import { QuestionService } from './services/questions.ts'
 import { GoalService } from './services/goals.ts'
 import { LeadAgentService } from './services/lead-agents.ts'
@@ -264,6 +266,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
   }
   let ownAvatarChanges: AvatarDirectory | undefined = avatarChanges
   const questions = new QuestionService(() => ctx, options.sessions?.questionDir, (error) => diagnose(error, 'questions'))
+  let ownPanels: PanelService | undefined = new PanelService((id) => registry.get(id)?.info(), options.sessions?.panelStateDir)
   let ownQuestions: QuestionService | undefined = questions
   const goals = new GoalService(() => ctx, {
     confirmWaitMs: options.goalConfirmWaitMs,
@@ -370,6 +373,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
       ? { directory: contextResetDirectoryHandle(() => ownContextResets), defaultEnabled: contextResets.defaultEnabled }
       : undefined,
     shells: shellDirectory ? shellDirectoryHandle(() => ownShells) : undefined,
+    panels: panelDirectoryHandle(() => ownPanels),
     questions: questionDirectoryHandle(() => ownQuestions),
     goals: goalDirectoryHandle(() => ownGoals),
     historyCache: options.sessions?.historyCacheDir
@@ -580,6 +584,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
       cuts.close()
       ownContextResets = undefined
       ownAvatarChanges = undefined
+      ownPanels = undefined
       ownQuestions = undefined
       ownGoals = undefined
       ownLeadAgents = undefined

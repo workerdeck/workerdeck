@@ -300,6 +300,22 @@ export type HostToSection =
   | { kind: 'wd-sidebar-state'; state: SidebarState }
   | { kind: 'wd-vitals'; vitals?: SessionVitals }
 
+// `call` runs one of the extension's own verbs for a custom panel page (`panel-view.ts`); `done` answers it.
+export type PanelPageToHost =
+  | TransportToHost
+  | { kind: 'wd-ready' }
+  | { kind: 'wd-page-ready' }
+  | { kind: 'wd-page-state'; state: unknown }
+  | { kind: 'wd-page-error'; message: string; version: number }
+  | { kind: 'wd-page-call'; id: number; name: string; args: unknown[] }
+
+export type HostToPanelPage =
+  | TransportToWebview
+  | { kind: 'wd-sidebar-state'; state: SidebarState }
+  | { kind: 'wd-page-state'; state: unknown }
+  | { kind: 'wd-page-action'; id: string }
+  | { kind: 'wd-page-done'; id: number; value?: unknown; error?: string }
+
 export type FileEntryKind = 'file' | 'folder'
 
 export type WireFileEntry = { name: string; uri: string; kind: FileEntryKind; lang?: string; link?: boolean }
@@ -354,5 +370,5 @@ export type HostToFiles =
 
 export type WireLanguages = { names: Record<string, string>; extensions: Record<string, string> }
 
-export type WebviewToHost = PanelToHost | SidebarToHost | SectionToHost | GatewaysToHost | ProfilesToHost | FilesToHost
-export type HostToWebview = HostToPanel | HostToSidebar | HostToSection | HostToGateways | HostToProfiles | HostToFiles
+export type WebviewToHost = PanelToHost | SidebarToHost | SectionToHost | GatewaysToHost | ProfilesToHost | FilesToHost | PanelPageToHost
+export type HostToWebview = HostToPanel | HostToSidebar | HostToSection | HostToGateways | HostToProfiles | HostToFiles | HostToPanelPage

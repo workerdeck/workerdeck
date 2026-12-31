@@ -86,17 +86,10 @@ export class LeadAgentService implements AgentToolDirectory {
 
   async create(from: string, proposal: AgentCreateProposal): Promise<string> {
     this.#leadOf(from)
-    const config = {
-      cwd: proposal.cwd,
-      profile: proposal.profile,
-      model: proposal.model,
-      reasoningEffort: proposal.reasoningEffort,
-      permissionMode: proposal.permissionMode,
-    }
     const created = await createNamedSession(
       this.#ctx,
       { name: proposal.name, config: {}, lead: from, temporary: proposal.temporary },
-      requestFromConfig(config, proposal.prompt),
+      this.#memberRequest(from, proposal),
       APPROVED,
     )
     const kind = proposal.temporary ? 'temporary member' : 'member'
@@ -386,21 +379,27 @@ export class LeadAgentService implements AgentToolDirectory {
     )
   }
 
+  #memberRequest(from: string, proposal: AgentCreateProposal): Record<string, unknown> {
+    const lead = this.#ctx.registry.get(from)
+    if (!lead) {
+      throw new Error('The lead session is no longer active.')
+    }
+    const config = {
+      cwd: proposal.cwd,
+      profile: proposal.profile,
+      model: proposal.model,
+      reasoningEffort: proposal.reasoningEffort,
+      permissionMode: proposal.permissionMode,
+    }
+    return { ...requestFromConfig(config, proposal.prompt), scope: lead.info().scope }
+  }
+
   #vet(from: string, proposal: AgentCreateProposal): void {
     const draft = this.#ctx.agents.draft({ name: proposal.name, config: {}, lead: from, temporary: proposal.temporary })
     if (isAgentRefusal(draft)) {
       throw new Error(draft.error)
     }
-    const request = requestFromConfig(
-      {
-        cwd: proposal.cwd,
-        profile: proposal.profile,
-        model: proposal.model,
-        reasoningEffort: proposal.reasoningEffort,
-        permissionMode: proposal.permissionMode,
-      },
-      proposal.prompt,
-    )
+    const request = this.#memberRequest(from, proposal)
     const vetted = vetCreateRequest(this.#ctx, request, APPROVED)
     if (!vetted.ok) {
       throw new Error(vetted.error)

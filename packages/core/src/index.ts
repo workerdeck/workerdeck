@@ -105,6 +105,8 @@ export {
   type AgentToolName,
 } from './lib/agent-tools.ts'
 export { MCP_RECONNECT_TOOL, MCP_RELOAD_TOOL, type McpControl } from './lib/mcp-tool.ts'
+export { panelDirectoryHandle } from './lib/panel-tool.ts'
+export type { PanelRequest, PanelDirectory } from './lib/panel-tool.ts'
 export { AVATAR_SEED_MAX, CHANGE_AVATAR_TOOL, avatarDirectoryHandle } from './lib/avatar-tool.ts'
 export type { AvatarDirectory, AvatarRequest } from './lib/avatar-tool.ts'
 export type { SessionContextReport, SessionRateLimitReport, SessionReport } from './lib/session-report.ts'
