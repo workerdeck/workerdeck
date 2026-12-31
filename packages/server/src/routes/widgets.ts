@@ -43,7 +43,7 @@ function widgetPatch(body: Record<string, unknown>): WidgetPatch {
   const { height, report, state } = body as {
     state?: { version?: unknown; value?: unknown }
     height?: unknown
-    report?: { version?: unknown; errors?: unknown }
+    report?: { version?: unknown; errors?: unknown; built?: unknown }
   }
   if (height !== undefined && !(typeof height === 'number' && height >= 0 && height <= WIDGET_MAX_HEIGHT)) {
     fail(400, 'invalid height')
@@ -58,6 +58,8 @@ function widgetPatch(body: Record<string, unknown>): WidgetPatch {
   return {
     ...(state === undefined ? {} : { state: { version: state.version as number, value: state.value } }),
     ...(height === undefined ? {} : { height: height as number }),
-    ...(report === undefined ? {} : { report: { version: report.version as number, errors: errors as string[] } }),
+    ...(report === undefined
+      ? {}
+      : { report: { version: report.version as number, errors: errors as string[], ...(report.built === true ? { built: true } : {}) } }),
   }
 }

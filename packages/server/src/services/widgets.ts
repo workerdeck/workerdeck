@@ -23,7 +23,7 @@ type WidgetSession = Pick<SessionInfo, 'cwd' | 'scope'>
 
 // `panel` is the real path of the custom panel this widget is a piece of; the state is then that panel's own.
 // `stateSince` is the version from which on the state has lived where it does now.
-type Stored = Omit<WidgetInfo, 'state' | 'shared'> & { panel?: string; createdAt: number; stateSince: number }
+type Stored = Omit<WidgetInfo, 'state'> & { panel?: string; createdAt: number; stateSince: number }
 
 export type WidgetServiceOptions = {
   dir: string
@@ -75,10 +75,12 @@ export class WidgetService implements WidgetDirectory {
         ? [`Version ${before.version} had failed with:`, ...before.errors]
         : []),
       report === undefined
-        ? 'No VS Code window has reported drawing it yet.'
-        : report.errors.length > 0
-          ? `It failed with:\n${report.errors.join('\n')}`
-          : 'It was drawn without errors.',
+        ? 'No VS Code window has answered yet. It is drawn once one shows this chat.'
+        : report.built
+          ? 'It compiled without errors and is drawn once its row is in view; nothing needs fixing.'
+          : report.errors.length > 0
+            ? `It failed with:\n${report.errors.join('\n')}`
+            : 'It was drawn without errors.',
     ].join('\n')
   }
 
@@ -93,8 +95,8 @@ export class WidgetService implements WidgetDirectory {
     if (!stored) {
       return undefined
     }
-    const { panel, createdAt: _createdAt, stateSince: _stateSince, ...widget } = stored
-    return { ...widget, ...(panel ? { shared: true } : {}), state: readState(this.#stateDir(session, stored)) }
+    const { panel: _panel, createdAt: _createdAt, stateSince: _stateSince, ...widget } = stored
+    return { ...widget, state: readState(this.#stateDir(session, stored)) }
   }
 
   files(session: string, { id, version }: Pick<WidgetInfo, 'id' | 'version'>): Record<string, string> {
@@ -279,14 +281,21 @@ export class WidgetService implements WidgetDirectory {
   }
 
   #report(key: string, report: WidgetReport): void {
+    const last = this.#reports.get(key)
+    if (report.built && last && last.version >= report.version && !last.built) {
+      return
+    }
     const errors = report.errors.slice(0, MAX_ERRORS).map((error) => error.slice(0, MAX_ERROR_CHARS))
-    this.#reports.set(key, { version: report.version, errors })
-    this.#waiting.get(`${key} ${report.version}`)?.()
+    this.#reports.set(key, { ...report, errors })
+    if (!report.built) {
+      this.#waiting.get(`${key} ${report.version}`)?.()
+    }
   }
 
   async #reported(key: string, version: number): Promise<WidgetReport | undefined> {
     const waited = `${key} ${version}`
-    if (this.#reports.get(key)?.version !== version) {
+    const known = this.#reports.get(key)
+    if (known?.version !== version || known.built) {
       await new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, this.#options.reportWaitMs ?? REPORT_WAIT_MS)
         this.#waiting.set(waited, () => {

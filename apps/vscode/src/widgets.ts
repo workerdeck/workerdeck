@@ -19,7 +19,7 @@ import { WidgetServer } from './widget-server.ts'
 type WidgetSession = { host: GatewayHost; sessionId: string }
 type Built = { at: string; dir: string; build: PanelBuild; files: string; out: string }
 
-const SHARED_POLL_MS = 2000
+const STATE_POLL_MS = 2000
 const HEIGHT_SETTLE_MS = 1000
 const MAX_ERRORS = 10
 const MAX_BUILDS = 24
@@ -87,9 +87,8 @@ export class Widgets implements vscode.Disposable {
     const held = await this.build(client, session, widget)
     held.release()
     const { errors } = held.value.build
-    if (errors.length > 0) {
-      await client.updateWidget(session.sessionId, widgetId, { report: { version: widget.version, errors: errors.slice(0, MAX_ERRORS) } })
-    }
+    const report = { version: widget.version, errors: errors.slice(0, MAX_ERRORS), ...(errors.length === 0 ? { built: true } : {}) }
+    await client.updateWidget(session.sessionId, widgetId, { report })
   }
 
   async page(built: Built, widget: WidgetInfo, session: WidgetSession, theme: PanelPageTheme): Promise<{ url: string; close: () => void }> {
@@ -328,9 +327,7 @@ class WidgetFrame {
     if (built.build.errors.length > 0) {
       this.#errors = built.build.errors.slice(0, MAX_ERRORS)
     }
-    if (widget.shared) {
-      this.#poll = setInterval(() => void this.#pull(client), SHARED_POLL_MS)
-    }
+    this.#poll = setInterval(() => void this.#pull(client), STATE_POLL_MS)
     this.#post({ kind: 'wd-widget-page', frame: this.#frame, url: page.url, height: widget.height })
   }
 
@@ -367,11 +364,12 @@ class WidgetFrame {
       })
   }
 
+  // Another window, another view of this chat or the board of a panel piece may have changed it.
   async #pull(client: WorkerDeckClient): Promise<void> {
     const saves = this.#saves
     await this.#widgets.saved(this.#session, this.#widgetId)
     const found = await client.readWidget(this.#session.sessionId, this.#widgetId, { files: false }).catch(() => undefined)
-    const text = found && JSON.stringify(found.widget.state ?? null)
+    const text = found && found.widget.version === this.#widget?.version ? JSON.stringify(found.widget.state ?? null) : undefined
     if (text !== undefined && saves === this.#saves && text !== this.#stateText) {
       this.#stateText = text
       this.#out({ kind: 'wd-page-state', state: found?.widget.state ?? null })

@@ -126,6 +126,8 @@ export type WidgetPageMessage =
   | PanelPageToHost
   | { kind: 'wd-frame-height'; height: number }
   | { kind: 'wd-frame-focus' }
+  // `active`: the wheel scrolls the widget and not the chat. `more`: there is content below what shows.
+  | { kind: 'wd-frame-scroll'; active: boolean; more: boolean }
   | { kind: 'wd-frame-key'; init: KeyboardEventInit & { keyCode: number } }
 
 export type WidgetFrameMessage =

@@ -32,16 +32,37 @@ function widgetFrame({ props, session, theme }: WidgetPage): string {
   dress(theme)
   window.acquireVsCodeApi = () => ({ postMessage: send, getState() {}, setState() {} })
   window.workerdeckWidget = JSON.parse(${inline(JSON.stringify({ props: props ?? {}, session }))})
+  let scrolls = false
+  let active = false
+  let told = ''
+  const scroller = () => document.scrollingElement ?? root
+  const tellScroll = () => {
+    const { scrollTop, clientHeight, scrollHeight } = scroller()
+    const more = scrolls && scrollTop + clientHeight < scrollHeight - 4
+    if (told !== active + ' ' + more) { told = active + ' ' + more; send({ kind: 'wd-frame-scroll', active, more }) }
+  }
+  // Hidden and not contained, so the wheel goes on to the chat until the person has clicked in here.
+  const fit = () => {
+    root.style.overflowY = scrolls && active ? 'auto' : 'hidden'
+    root.style.scrollbarGutter = scrolls ? 'stable' : ''
+    tellScroll()
+  }
+  const enter = () => { if (!active) { active = true; fit() } }
   let height = -1
   const measure = () => {
     const now = Math.ceil(root.getBoundingClientRect().height)
     if (now !== height) { height = now; send({ kind: 'wd-frame-height', height }) }
+    tellScroll()
   }
   window.addEventListener('message', ({ data }) => {
-    if (data.kind === 'wd-frame-theme') dress(theme = data.theme)
-    if (data.kind === 'wd-frame-fit') root.style.overflowY = data.scroll ? 'auto' : 'hidden'
+    if (data.kind === 'wd-frame-theme') { dress(theme = data.theme); fit() }
+    if (data.kind === 'wd-frame-fit') { scrolls = data.scroll; fit() }
   })
   window.addEventListener('focus', () => send({ kind: 'wd-frame-focus' }))
+  window.addEventListener('blur', () => { active = false; fit() })
+  window.addEventListener('pointerdown', enter, true)
+  window.addEventListener('keydown', enter, true)
+  window.addEventListener('scroll', tellScroll, { passive: true })
   window.addEventListener('keydown', (event) => {
     if (event.defaultPrevented || !(event.metaKey || event.ctrlKey || event.altKey || /^F\\d+$/.test(event.key))) return
     const { key, code, keyCode, location, repeat, metaKey, ctrlKey, altKey, shiftKey } = event
@@ -55,6 +76,7 @@ function widgetFrame({ props, session, theme }: WidgetPage): string {
   })
   window.addEventListener('DOMContentLoaded', () => {
     dress(theme)
+    fit()
     new ResizeObserver(measure).observe(root)
     // A frame outside the view is not laid out on its own, and an observer there stays silent.
     for (const wait of [0, 50, 250, 1000, 3000]) setTimeout(measure, wait)

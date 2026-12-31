@@ -37,7 +37,7 @@ An .html page has window.workerdeck: { props, state, setState(next), onState(run
 
 ## Size and life
 
-- The row grows with the content up to 80% of the view, then the widget scrolls inside. Give the page its natural height; do not use
+- The row grows with the content up to 80% of the view, then the widget scrolls inside once clicked. Give the page its natural height; do not use
   100vh or h-screen. A canvas or map needs a fixed height. The width is the chat's, often 400 to 900 px: use w-full and handle narrow.
 - The page has no padding and a transparent background. Leave out a heading: the row shows the title.
 - It is removed when scrolled out of view and loaded again when it comes back. Keep what must survive in useWidgetState.

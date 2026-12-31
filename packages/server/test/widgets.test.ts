@@ -71,6 +71,23 @@ describe('widgets', () => {
     expect((await show(one)).text).toContain('No VS Code window')
   })
 
+  it('tells a widget that only compiled from one that was drawn', async () => {
+    service = make({ reportWaitMs: 60 })
+    const report = async (...reports: { errors: string[]; built?: boolean }[]) => {
+      const known = new Set(service.list('s').map(({ id }) => id))
+      const pending = show(one)
+      await vi.waitFor(() => expect(service.list('s').length).toBeGreaterThan(known.size))
+      const { id } = service.list('s').find((widget) => !known.has(widget.id))!
+      for (const each of reports) {
+        await service.patch('s', id, { report: { version: 1, ...each } })
+      }
+      return (await pending).text
+    }
+    expect(await report({ errors: [], built: true })).toContain('compiled without errors')
+    expect(await report({ errors: [], built: true }, { errors: [] })).toContain('drawn without errors')
+    expect(await report({ errors: ['boom'] }, { errors: [], built: true })).toContain('boom')
+  })
+
   it('copies a folder and assets, but no links and nothing outside the project', async () => {
     const dir = join(cwd, 'draft')
     mkdirSync(join(dir, 'node_modules'), { recursive: true })
