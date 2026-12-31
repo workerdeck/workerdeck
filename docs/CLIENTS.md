@@ -767,6 +767,10 @@ every other client shows an ordinary tool row, because nothing of it is in the p
 - **The result waits for the drawing**, up to 3 s, to carry errors back. The row therefore cannot wait for the result: while a call runs,
   `WidgetStore` finds its widget in the gateway's list. A window that does not paint draws nothing, so running calls are also built off
   screen (`wd-widget-check`), which reports compile errors only.
+  The match is by title and time, and waits for the result where two could be meant: a wrong one would run another widget's page.
+- **A save names its version**, and one older than `stateSince` is dropped: a late save of a version that showed panel A must not land in
+  panel B. Saves queue per widget, not per frame, since a frame scrolled away and back must read what the last one wrote.
+- **Builds** (`widget-builds.ts`) are held while a frame uses them; an older version goes when its last frame closes.
 - **Height**: the page reports it, up to 80% of the view. The last one is stored and feeds the row estimate (`bodyPx`), so an unloaded
   widget keeps its place. A frame out of view is not laid out by Chromium, hence the timers beside its `ResizeObserver`.
 - **Unloading** (`widget-slots.ts`): within a screen of the view, four at most, none after a minute in a hidden window. A frame cannot be moved
