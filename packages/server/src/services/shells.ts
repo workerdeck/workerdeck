@@ -234,10 +234,11 @@ export function createShellRegistry(options: ShellRegistryOptions): ShellRegistr
     interactive,
     flush,
     keepAwake,
+    persistent,
   }: ShellSpawnInput): Promise<ShellSpawned> => {
     const { state, cwd, pty } = await admit(runner)
     const secret = stdin === undefined ? undefined : await writeStdinFile(stdin)
-    const info = newShellInfo(state, runner.id, command, cwd, owner, { proposed, keepAwake })
+    const info = newShellInfo(state, runner.id, command, cwd, owner, { proposed, keepAwake, persistent })
     const artifact = new LiveArtifact(artifactPaths(base, info.sessionId, info.id), limits, (error) =>
       report(error, { op: 'artifact', sessionId: info.sessionId, shellId: info.id }),
     )

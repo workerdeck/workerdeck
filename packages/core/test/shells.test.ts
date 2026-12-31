@@ -92,7 +92,13 @@ function directory(text = 'one\ntwo\nthree\n'): ShellDirectory & { calls: unknow
     },
     propose: async (from, options) => {
       calls.push(['propose', from, options])
-      return readResult('deployed\n', SHELL_READ_DEFAULT_LINES, { id: 'sh_p', ordinal: 5, command: options.command, status: 'exited', exitCode: 0 })
+      return readResult('deployed\n', SHELL_READ_DEFAULT_LINES, {
+        id: 'sh_p',
+        ordinal: 5,
+        command: options.command,
+        status: 'exited',
+        exitCode: 0,
+      })
     },
   }
 }
@@ -241,6 +247,7 @@ describe('runShellTool', () => {
     expect(await run({})).not.toHaveProperty('keepAwake')
     expect(await run({ wakeOnExit: true })).toMatchObject({ wakeOnExit: true, keepAwake: true })
     expect(await run({ wakeOnExit: true, keepAwake: false })).not.toHaveProperty('keepAwake')
+    expect(await run({ persistent: true })).toMatchObject({ persistent: true })
     const explicit = await run({ keepAwake: true })
     expect(explicit).toMatchObject({ keepAwake: true })
     expect(explicit).not.toHaveProperty('wakeOnExit')
@@ -432,7 +439,9 @@ describe('shell_propose', () => {
     const gate = async () => ({ allowed: true as const, command: 'make deploy ENV=prod' })
     const output = await runShellTool(shells, 'a', 'shell_propose', { ...proposal, timeoutMs: 5000 }, { gate })
     expect(output.isError).toBe(false)
-    expect(output.text).toMatch(/^the user edited the command before running it; it ran as: make deploy ENV=prod\n\[shell #5 sh_p: \$ make deploy ENV=prod, run by the user, exited 0/)
+    expect(output.text).toMatch(
+      /^the user edited the command before running it; it ran as: make deploy ENV=prod\n\[shell #5 sh_p: \$ make deploy ENV=prod, run by the user, exited 0/,
+    )
     expect(shells.calls).toEqual([['propose', 'a', { command: 'make deploy ENV=prod', stdin: undefined, timeoutMs: 5000 }]])
   })
 
@@ -471,13 +480,18 @@ describe('shell_propose', () => {
 
   it('reads an edited command and the hidden stdin off the decision, and nothing else', () => {
     expect(shellProposalVerdict(proposal, { behavior: 'allow' })).toEqual({ allowed: true, command: 'make deploy' })
-    expect(shellProposalVerdict(proposal, { behavior: 'allow', updatedInput: { command: '  ', stdin: '' } })).toEqual({ allowed: true, command: 'make deploy' })
+    expect(shellProposalVerdict(proposal, { behavior: 'allow', updatedInput: { command: '  ', stdin: '' } })).toEqual({
+      allowed: true,
+      command: 'make deploy',
+    })
     expect(shellProposalVerdict(proposal, { behavior: 'allow', updatedInput: { command: 'make ship', stdin: 'k', extra: 1 } })).toEqual({
       allowed: true,
       command: 'make ship',
       stdin: 'k',
     })
-    expect(shellProposalVerdict(proposal, { behavior: 'allow', updatedInput: { stdin: 'x'.repeat(SHELL_PROPOSE_STDIN_MAX + 1) } })).toMatchObject({
+    expect(
+      shellProposalVerdict(proposal, { behavior: 'allow', updatedInput: { stdin: 'x'.repeat(SHELL_PROPOSE_STDIN_MAX + 1) } }),
+    ).toMatchObject({
       allowed: false,
     })
     expect(shellProposalVerdict(proposal, { behavior: 'deny', message: 'no' })).toEqual({ allowed: false, message: 'no' })

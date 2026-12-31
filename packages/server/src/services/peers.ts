@@ -54,6 +54,7 @@ export type PeerServiceDeps = {
   // A session no peer may see or reach: a retired agent's whose close has not finished.
   hidden?: (sessionId: string) => boolean
   resets?: { requestMember(sessionId: string, request: MemberResetRequest): void }
+  // A running shell that a reset would end.
   liveShell?: (sessionId: string) => boolean
   onError?: (error: unknown, sessionId: string) => void
   options?: PeerServiceOptions

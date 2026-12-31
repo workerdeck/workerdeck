@@ -2802,9 +2802,11 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
   The `shells.test.ts` escapee cases use node's `detached: true` (a `setsid`) as the grandchild;
   they fail against the group kill alone, and the degrade case pins that the escapee really does
   survive it.
-- **A cut kills the session's running shells.** Every clear behind a gateway is a cut
+- **A cut kills the session's running shells, except `persistent` ones.** Every clear behind a gateway is a cut
   (§ Conversation cut), and its quiet stop kills each running shell before n+1 starts, so a
-  `$ npm run dev` never outlives the conversation that started it. A `conversation_reset` the
+  `$ npm run dev` never outlives the conversation that started it. `shell_run` with `persistent: true` does: shells are filed under the
+  session id, which a cut keeps, so there is nothing to hand over. `session-factory` names those still running in the new conversation's
+  instructions (`keptShellsText`), and they do not block a lead's `peers_reset`. Closing the session or stopping the gateway ends them too. A `conversation_reset` the
   engine ran on its own still clears the transcript and makes the queue unsubscribe, so a shell's
   transcript row never redraws; the card rows (`sessionSteps`) are the handle that outlives it, in
   the web sidebar, the VS Code sidebar and the iOS session list.

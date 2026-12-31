@@ -9,6 +9,8 @@ gateway and protocol it talks to.
 
 ### Added
 
+- **Shells that survive a reset:** an agent can start a shell as persistent, such as a dev server. It keeps running through `/clear`
+  and the agent's own resets, and the new conversation knows about it.
 - **Widgets in the chat:** an agent can draw an interactive page right in the conversation, such as a before/after slider, a chart, a
   form that answers it, or a card from one of your custom panels. Widgets run only while they are near the view.
 - **Custom panels:** ask any agent for a panel ("build me a Kanban board") and it becomes a real VS Code panel with its own

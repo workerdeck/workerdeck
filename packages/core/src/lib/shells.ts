@@ -33,6 +33,7 @@ export type ShellSummary = {
   agentWrite?: boolean
   proposed?: boolean
   keepAwake?: boolean
+  persistent?: boolean
 }
 
 export type ShellView = 'lines' | 'screen'
@@ -51,7 +52,14 @@ export type ShellReadResult = {
 
 export type ShellReadOptions = { tail?: number; view?: ShellView; waitFor?: string[]; timeoutMs?: number }
 
-export type ShellRunOptions = { command: string; waitFor?: string[]; timeoutMs?: number; wakeOnExit?: boolean; keepAwake?: boolean }
+export type ShellRunOptions = {
+  command: string
+  waitFor?: string[]
+  timeoutMs?: number
+  wakeOnExit?: boolean
+  keepAwake?: boolean
+  persistent?: boolean
+}
 
 export type ShellWriteOptions = { data?: string; keys?: string[]; waitFor?: string[]; timeoutMs?: number }
 
@@ -94,6 +102,8 @@ export interface ShellDirectory {
 
 // The one string every refusal returns, so the surface cannot be read as an existence oracle.
 export const SHELL_REFUSAL = 'shell commands are not available on this session'
+
+const KEPT_COMMAND_CHARS = 300
 
 export const SHELL_WRITE_REFUSAL = 'the agent may not start, type into or kill shells on this session (shell.agentWrite is read-only)'
 
@@ -251,6 +261,13 @@ export const SHELL_TOOL_SHAPES = {
           'Defaults to wakeOnExit. While it runs, a shell with keepAwake holds the machine awake (no idle sleep). Pass ' +
             'false for a dev server or a watcher, true for a build or a test run you wait on.',
         ),
+      persistent: z
+        .boolean()
+        .optional()
+        .describe(
+          'Default false: a context reset or /clear stops the shell. True: it keeps running and stays yours in the new ' +
+            'conversation, for a dev server you still need then. Stop it with shell_kill when it is no longer needed.',
+        ),
     },
   },
   shell_write: {
@@ -375,13 +392,14 @@ const SHELL_TOOLS = defineToolFamily<typeof SHELL_TOOL_SHAPES, ShellToolContext 
     }
     return { text: shellReadText(result), isError: false }
   },
-  shell_run: async ({ shells }, from, { command, waitFor, timeoutMs, wakeOnExit, keepAwake }) => {
+  shell_run: async ({ shells }, from, { command, waitFor, timeoutMs, wakeOnExit, keepAwake, persistent }) => {
     const result = await shells.run(from, {
       command,
       waitFor: needles(waitFor),
       timeoutMs,
       ...(wakeOnExit ? { wakeOnExit: true } : {}),
       ...((keepAwake ?? wakeOnExit) ? { keepAwake: true } : {}),
+      ...(persistent ? { persistent: true } : {}),
     })
     const wake = wakeOnExit && result.shell.status === 'running' ? `\n${SHELL_WAKE_PROMISE}` : ''
     return { text: `${shellReadText(result, 'started')}${wake}`, isError: false }
@@ -423,7 +441,10 @@ const SHELL_TOOLS = defineToolFamily<typeof SHELL_TOOL_SHAPES, ShellToolContext 
       return { text: SHELL_REFUSAL, isError: true }
     }
     const quiet = interactive === false && !secret
-    const verdict = await gate({ command, description, ...(secret ? { secret: true } : {}), ...(quiet ? { interactive: false } : {}) }, signal)
+    const verdict = await gate(
+      { command, description, ...(secret ? { secret: true } : {}), ...(quiet ? { interactive: false } : {}) },
+      signal,
+    )
     if (!verdict.allowed) {
       return { text: shellProposalDeclinedText(verdict.message), isError: false }
     }
@@ -523,7 +544,8 @@ export function shellProposalDeclinedText(message: string | undefined): string {
 
 // The command as run leads when the user edited it, so the agent never reasons about a command that did not run.
 export function shellProposedText(result: ShellReadResult, proposed: string, wait: ShellProposeWait = 'exit'): string {
-  const edited = result.shell.command === proposed ? '' : `the user edited the command before running it; it ran as: ${result.shell.command}\n`
+  const edited =
+    result.shell.command === proposed ? '' : `the user edited the command before running it; it ran as: ${result.shell.command}\n`
   const running = result.shell.status === 'running'
   const after = !running ? '' : wait === 'run' ? `\n${SHELL_RUN_PROMISE}` : `\n${SHELL_WAKE_PROMISE}`
   return `${edited}${shellReadText(result, 'run by the user')}${after}`
@@ -603,6 +625,7 @@ export function shellSummary(info: ShellInfo): ShellSummary {
     agentWrite: info.agentWrite,
     proposed: info.proposed,
     keepAwake: info.keepAwake,
+    persistent: info.persistent,
   }
 }
 
@@ -631,6 +654,18 @@ export async function runShellTool(
     return { text: SHELL_WRITE_REFUSAL, isError: true }
   }
   return SHELL_TOOLS.run({ shells, gate: options.gate, signal: options.signal }, from, name, args)
+}
+
+export function keptShellsText(shells: readonly Pick<ShellInfo, 'id' | 'ordinal' | 'command'>[]): string | undefined {
+  if (shells.length === 0) {
+    return undefined
+  }
+  const list = shells.map(({ id, ordinal, command }) => `- #${ordinal} ${id}: ${JSON.stringify(command.slice(0, KEPT_COMMAND_CHARS))}`)
+  return [
+    'These shells of yours were started before this conversation and were still running when it began. Do not start them a second time; ' +
+      'use shell_list, shell_read and shell_kill:',
+    ...list,
+  ].join('\n')
 }
 
 function noSuchShell(shellId: string): ShellToolOutput {

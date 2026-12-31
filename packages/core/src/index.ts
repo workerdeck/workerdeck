@@ -129,6 +129,7 @@ export {
   isShellWriteToolName,
   runShellTool,
   shellDirectoryHandle,
+  keptShellsText,
   shellKillText,
   shellOwnershipRefusal,
   shellReadText,

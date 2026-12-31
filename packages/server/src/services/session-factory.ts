@@ -13,7 +13,7 @@ import {
   type ProfileEngine,
   type ProfileInfo,
 } from '@workerdeck/protocol'
-import { SET_STATUS_GUIDANCE, composeInstructions, questionGuidance } from '@workerdeck/core'
+import { SET_STATUS_GUIDANCE, composeInstructions, keptShellsText, questionGuidance } from '@workerdeck/core'
 import type {
   AgentToolDirectory,
   PanelDirectory,
@@ -29,6 +29,7 @@ import type {
   SessionRunnerConfig,
   ShellDirectory,
 } from '@workerdeck/core'
+import type { ShellInfo } from '@workerdeck/protocol'
 import type { Refusal } from '../lib/http.ts'
 import { bypassDisabled, refusePermissionMode, type BypassOption } from '../lib/permissions.ts'
 import { modelFor } from '../lib/models.ts'
@@ -60,6 +61,7 @@ export type SessionFactoryDeps = {
   goals?: GoalDirectory
   historyCache?: ClaudeHistoryCache
   shells?: ShellDirectory
+  shellsOf?: (sessionId: string) => ShellInfo[]
   shellAgentWrite?: ShellAgentWriteOption
   pricing?: PricingTable
   registry: SessionRegistry
@@ -413,6 +415,11 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
         guidance,
         config.questions ? questionGuidance(engineOf(profile)) : undefined,
       )
+    }
+    const sessionId = id ?? restore?.id
+    if (config.shells && !ownPrompt && sessionId !== undefined) {
+      const kept = (deps.shellsOf?.(sessionId) ?? []).filter((shell) => shell.persistent && shell.status === 'running')
+      config.instructions = composeInstructions(config.instructions, keptShellsText(kept))
     }
     const instructionScope = options?.instructionScope ?? deps.agentInstructionScope?.(id ?? restore?.id)
     if (instructionScope === 'cwd') {

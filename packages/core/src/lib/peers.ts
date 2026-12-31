@@ -109,7 +109,7 @@ export const PEER_TOOL_SHAPES = {
     description:
       'Clear the context of one of your own team members (you must be its lead) and start it on a fresh conversation. The ' +
       'reset waits until its current turn ends. It is refused while the member waits on an approval or on the human, or has a ' +
-      'running shell. Your prompt, if any, arrives in the fresh conversation as a message from you, so make it self-contained.',
+      'running shell (one started as persistent does not count). Your prompt, if any, arrives in the fresh conversation as a message from you, so make it self-contained.',
     shape: {
       sessionId: z.string().describe('The member session id from peers_list'),
       prompt: z

@@ -136,6 +136,7 @@ export function createShellDirectory(registry: ShellRegistry, deps: ShellDirecto
         command: options.command,
         owner: 'agent',
         ...(options.keepAwake ? { keepAwake: true } : {}),
+        ...(options.persistent ? { persistent: true } : {}),
       })
       const result = await settle(from, shell.id, { waitFor: options.waitFor, timeoutMs: options.timeoutMs })
       if (!result) {
@@ -189,7 +190,11 @@ export function createShellDirectory(registry: ShellRegistry, deps: ShellDirecto
         interactive: options.interactive,
         ...(detached ? { flush: true } : {}),
       })
-      const result = await settle(from, shell.id, detached ? { view: 'lines' } : { untilExit: true, view: 'lines', timeoutMs: options.timeoutMs })
+      const result = await settle(
+        from,
+        shell.id,
+        detached ? { view: 'lines' } : { untilExit: true, view: 'lines', timeoutMs: options.timeoutMs },
+      )
       if (!result) {
         throw new Error(`shell ${shell.id} vanished as it started`)
       }
