@@ -92,6 +92,7 @@ import { DrawnMarksProvider, LiveThoughtsProvider } from '../terminal/row-mark.t
 import { TerminalSurface } from '../terminal/surface.tsx'
 import { LivePresence, useRowReactions } from './Presence.tsx'
 import { hasCompany } from './presence-view.ts'
+import type { WidgetHost } from '../../lib/widget-calls.ts'
 import { LiveBar, useAgentNameRenderer, useCast, useExperienceLane, useFreshApprovals, useLiveStatus } from './experience.tsx'
 import { useToolResultImages } from './tool-result-image.tsx'
 import { useAttachmentImages } from './attachment-image.tsx'
@@ -150,6 +151,8 @@ export interface SessionPanelProps {
   fontSize?: number
   // The multiplayer look: a speaker lane with faces and name lines, the approval card, the live bar above the composer.
   experience?: boolean
+  // Draws the widgets of `widget_show` calls in their rows.
+  widgets?: WidgetHost
   // Undefined leaves presence off; false receives others while hiding this viewer, true publishes viewing and typing.
   presenceFocused?: boolean
   className?: string
@@ -265,6 +268,7 @@ export function SessionPanel({
   onGoToCurrent,
   fontSize,
   experience = false,
+  widgets,
   presenceFocused,
   className,
 }: SessionPanelProps) {
@@ -809,6 +813,7 @@ export function SessionPanel({
                         lane={experience ? lane : undefined}
                         workingRow={!experience}
                         keepAuthors={experience}
+                        widgets={widgets}
                         state={state}
                         fileUrl={fileUrl}
                         attachmentUrl={attachmentUrl}

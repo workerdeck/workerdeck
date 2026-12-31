@@ -104,7 +104,37 @@ export type TranscriptRequest = TranscriptToHost extends infer M ? (M extends Tr
 
 export type TranscriptToWebview = { kind: 'wd-transcript-done'; id: number; value?: string; error?: string }
 
+// The look VS Code gives a webview page, which a frame inside one does not get.
+export type WidgetTheme = { style: string; bodyClass: string; theme: string }
+
+// `frame` numbers the frames of one session page, from 1 in every document.
+export type WidgetToHost =
+  | { kind: 'wd-widget-open'; frame: number; widgetId: string; theme: WidgetTheme }
+  | { kind: 'wd-widget-close'; frame: number }
+  // Builds a widget that may not be on screen, so that its agent still hears of a compile error.
+  | { kind: 'wd-widget-check'; widgetId: string }
+  | { kind: 'wd-widget-height'; frame: number; height: number }
+  | { kind: 'wd-widget-in'; frame: number; message: PanelPageToHost }
+
+export type WidgetToWebview =
+  | { kind: 'wd-widget-page'; frame: number; url: string; height?: number }
+  | { kind: 'wd-widget-failed'; frame: number; error: string }
+  | { kind: 'wd-widget-out'; frame: number; message: HostToPanelPage }
+
+// Between a widget's page and the session page around it; the rest of `PanelPageToHost` goes on to the extension.
+export type WidgetPageMessage =
+  | PanelPageToHost
+  | { kind: 'wd-frame-height'; height: number }
+  | { kind: 'wd-frame-focus' }
+  | { kind: 'wd-frame-key'; init: KeyboardEventInit & { keyCode: number } }
+
+export type WidgetFrameMessage =
+  | HostToPanelPage
+  | { kind: 'wd-frame-theme'; theme: WidgetTheme }
+  | { kind: 'wd-frame-fit'; scroll: boolean }
+
 export type PanelToHost =
+  | WidgetToHost
   | TransportToHost
   | TranscriptToHost
   | { kind: 'wd-ready' }
@@ -132,6 +162,7 @@ export type PanelToHost =
     }
 
 export type HostToPanel =
+  | WidgetToWebview
   | TransportToWebview
   | TranscriptToWebview
   | {

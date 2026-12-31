@@ -37,7 +37,11 @@ export class Bridge {
   constructor(replayKinds: readonly string[] = []) {
     this.#replayKinds = replayKinds
     this.#vscode = acquireVsCodeApi()
-    window.addEventListener('message', (e: MessageEvent<HostToWebview>) => this.#onMessage(e.data))
+    window.addEventListener('message', (e: MessageEvent<HostToWebview>) => {
+      if (!fromInside(e.source)) {
+        this.#onMessage(e.data)
+      }
+    })
     this.post({ kind: 'wd-ready' })
   }
 
@@ -272,4 +276,16 @@ function bytesFromB64(b64: string): Uint8Array<ArrayBuffer> {
     bytes[i] = binary.charCodeAt(i)
   }
   return bytes
+}
+
+// A frame of this page can post here too, and must not pass for the extension.
+function fromInside(source: MessageEventSource | null): boolean {
+  let at = source as Window | null
+  while (at && at !== window && at.parent !== at) {
+    if (at.parent === window) {
+      return true
+    }
+    at = at.parent
+  }
+  return false
 }

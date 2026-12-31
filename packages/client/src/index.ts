@@ -1,4 +1,7 @@
 import type {
+  WidgetPatch,
+  WidgetResponse,
+  WidgetsResponse,
   PictureLookup,
   PictureLookupResponse,
   PictureRef,
@@ -323,6 +326,20 @@ export class WorkerDeckClient {
     return await this.#blob(this.producedFileUrl(sessionId, fileId), 'produced file request failed')
   }
 
+  async listWidgets(sessionId: string): Promise<WidgetsResponse> {
+    return await this.#call('GET', this.#sess(sessionId, '/widgets'))
+  }
+
+  // `files: false` answers with the widget and its state only.
+  async readWidget(sessionId: string, widgetId: string, options: { files?: boolean } = {}): Promise<WidgetResponse> {
+    const query = options.files === false ? '?files=0' : ''
+    return await this.#call('GET', this.#sess(sessionId, `/widgets/${encodeURIComponent(widgetId)}${query}`))
+  }
+
+  async updateWidget(sessionId: string, widgetId: string, patch: WidgetPatch): Promise<void> {
+    await this.#call('PATCH', this.#sess(sessionId, `/widgets/${encodeURIComponent(widgetId)}`), patch)
+  }
+
   async readHostImage(sessionId: string, path: string): Promise<Blob> {
     return await this.#blob(
       `${this.#options.baseUrl}${this.#sess(sessionId, '/host-image')}${query({ path })}`,
@@ -360,7 +377,10 @@ export class WorkerDeckClient {
   }
 
   // A seed picks an animal and colour, advancing each to the next free choice in the project. An explicit face may duplicate another.
-  async changeAgentAvatar(id: string, change: { seed: string } | { face: AgentFace } | Partial<Pick<AgentFace, 'animal' | 'color'>> = {}): Promise<AgentResponse> {
+  async changeAgentAvatar(
+    id: string,
+    change: { seed: string } | { face: AgentFace } | Partial<Pick<AgentFace, 'animal' | 'color'>> = {},
+  ): Promise<AgentResponse> {
     return await this.#call('POST', this.#agent(id, '/avatar'), change)
   }
 

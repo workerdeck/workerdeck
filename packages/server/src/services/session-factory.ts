@@ -17,6 +17,7 @@ import { SET_STATUS_GUIDANCE, composeInstructions, questionGuidance } from '@wor
 import type {
   AgentToolDirectory,
   PanelDirectory,
+  WidgetDirectory,
   AvatarDirectory,
   ContextResetDirectory,
   QuestionDirectory,
@@ -74,6 +75,7 @@ export type SessionFactoryDeps = {
   agentAutoCompact?: (sessionId: string | undefined) => AutoCompact | undefined
   isAgent?: (sessionId: string | undefined) => boolean
   panels?: PanelDirectory
+  widgets?: WidgetDirectory
   avatar?: { directory: AvatarDirectory }
   agentTools?: AgentToolDirectory
   agentTeam?: (sessionId: string | undefined) => { member: boolean; temporary: boolean }
@@ -314,6 +316,7 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
     config.questions = deps.questions
     delete config.goals
     delete config.panels
+    delete config.widgets
     delete config.avatar
     delete config.shells
     delete config.shellAgentWrite
@@ -365,8 +368,9 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
       }
     }
     const agent = options?.agent === true || deps.isAgent?.(id ?? restore?.id) === true
-    if (deps.panels && agent && config.scope === undefined && capabilities.hostCwd === true) {
+    if (agent && config.scope === undefined && capabilities.hostCwd === true) {
       config.panels = deps.panels
+      config.widgets = deps.widgets
     }
     if (deps.avatar && agent) {
       config.avatar = deps.avatar.directory
@@ -403,7 +407,12 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
     const identity = agentName ? agentIdentity(agentName) : undefined
     const guidance = guided ? SET_STATUS_GUIDANCE : undefined
     if (guidance || identity) {
-      config.instructions = composeInstructions(config.instructions, identity, guidance, config.questions ? questionGuidance(engineOf(profile)) : undefined)
+      config.instructions = composeInstructions(
+        config.instructions,
+        identity,
+        guidance,
+        config.questions ? questionGuidance(engineOf(profile)) : undefined,
+      )
     }
     const instructionScope = options?.instructionScope ?? deps.agentInstructionScope?.(id ?? restore?.id)
     if (instructionScope === 'cwd') {

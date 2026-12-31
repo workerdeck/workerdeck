@@ -20,6 +20,7 @@ import type { ConversationCuts } from './services/conversation-cuts.ts'
 import type { HistoryReader } from './services/history-reader.ts'
 import type { HostFileRoots } from './services/host-files.ts'
 import type { HostImages } from './services/host-images.ts'
+import type { WidgetService } from './services/widgets.ts'
 import type { SessionParkManager } from './services/parking.ts'
 import type { ProducedFileStore } from './services/produced-files.ts'
 import type { ProfileService } from './services/profiles.ts'
@@ -69,6 +70,7 @@ export type ServerContext = {
   attachmentStore: AttachmentStore
   producedFiles: ProducedFileStore
   hostImages: HostImages
+  widgets: WidgetService | undefined
 
   hostFiles: HostFileRoots | null
   hostFilesWritable: boolean

@@ -208,6 +208,7 @@ export async function endSession(ctx: ServerContext, id: string): Promise<void> 
   ctx.attachmentStore.drop(id)
   ctx.producedFiles.drop(id)
   ctx.hostImages.drop(id)
+  ctx.widgets?.drop(id)
   ctx.questions.delete(id)
 }
 

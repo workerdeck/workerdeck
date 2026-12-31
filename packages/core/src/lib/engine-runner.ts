@@ -117,7 +117,7 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
   }
 
   setQuestions(open: ParkedQuestion[]): void {
-    this.#openQuestions = open.map(question => question.id)
+    this.#openQuestions = open.map((question) => question.id)
     this.core.emit({ type: 'questions', open })
   }
 
@@ -213,6 +213,7 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
       report: () => this.sessionReport(),
       status: (input) => this.setStatusLabel(input),
       panels: this.config.panels,
+      widgets: this.config.widgets,
       avatar: this.config.avatar,
       reset: this.config.contextReset,
       peers: this.config.peers,
@@ -464,5 +465,7 @@ export abstract class SleepingEngineRunner<C extends EngineRunnerConfig & { back
 
 function grantsBypass(input: Record<string, unknown>): boolean {
   const changes = Array.isArray(input.changes) ? (input.changes as { setting?: string; after?: string }[]) : []
-  return input.permissionMode === 'bypassPermissions' || changes.some((c) => c.setting === 'permissionMode' && c.after === 'bypassPermissions')
+  return (
+    input.permissionMode === 'bypassPermissions' || changes.some((c) => c.setting === 'permissionMode' && c.after === 'bypassPermissions')
+  )
 }

@@ -13,10 +13,12 @@ import { addGateway, editGateway, type GatewayFlowDeps } from './new-gateway.ts'
 import { HostStore } from './hosts.ts'
 import { setTranscriptDir } from './transcript-files.ts'
 import { CustomPanels } from './custom-panels.ts'
+import { Widgets } from './widgets.ts'
 import { panelCalls } from './panel-calls.ts'
 import { createAgent, createProject, type NewAgentDeps } from './new-agent.ts'
 import { showPastAgents } from './conversations.ts'
 import { SessionPanelView } from './panel.ts'
+import type { PanelDelegate } from './panel-view.ts'
 import { SessionEditorTab, sessionTitle } from './session-tab.ts'
 import { SurfaceRegistry } from './surfaces.ts'
 import type { AnySurface, SessionRef, SurfaceDelegate } from './session-surface.ts'
@@ -159,6 +161,7 @@ export function activate(context: vscode.ExtensionContext): void {
   // Surfaces, the registry and the sidebar reference each other only through these delegates; construction order breaks the cycle.
   let sidebar: SidebarProvider
   let registry: SurfaceRegistry
+  let widgets: Widgets
   const pushPresence = () => {
     // The surface delegate can ask before the registry exists.
     if (registry && transcriptExperience()) {
@@ -225,6 +228,7 @@ export function activate(context: vscode.ExtensionContext): void {
     },
     peerRows: (hostId) => peerRowsOf(hostId, model.sessionsOf(hostId)),
     presenceChanged: () => pushPresence(),
+    widgets: () => widgets,
     projectFolder: (session) => agentFolder(session.cwd, infoOf(session.host.id, session.sessionId))?.folder,
     showFolder: async (session, folder) => {
       syncFolderScope()
@@ -434,6 +438,20 @@ export function activate(context: vscode.ExtensionContext): void {
     },
   })
 
+  const panelDelegate: PanelDelegate = {
+    extensionUri: context.extensionUri,
+    store,
+    state: () => model.sidebarState(),
+    onDidChange: (run) =>
+      vscode.Disposable.from(
+        model.onDidChange(() => run()),
+        registry.onDidChangeFocus(() => run()),
+      ),
+    setWatching: (key, watching) => model.setWatching(key, watching),
+    calls,
+  }
+  widgets = new Widgets(panelDelegate)
+
   const syncContextKeys = () => {
     void vscode.commands.executeCommand('setContext', HAS_SESSION_KEY, registry.hasSession())
     void vscode.commands.executeCommand('setContext', PANEL_HAS_SESSION_KEY, panel.session !== undefined)
@@ -613,14 +631,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.window.registerWebviewViewProvider(SessionPanelView.viewId, panel, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
-    new CustomPanels(context, readHostSettings().stateDir, {
-      extensionUri: context.extensionUri,
-      store,
-      state: () => model.sidebarState(),
-      onDidChange: (run) => vscode.Disposable.from(model.onDidChange(() => run()), registry.onDidChangeFocus(() => run())),
-      setWatching: (key, watching) => model.setWatching(key, watching),
-      calls,
-    }),
+    widgets,
+    new CustomPanels(context, readHostSettings().stateDir, panelDelegate),
     vscode.window.registerWebviewPanelSerializer(SessionEditorTab.viewType, {
       deserializeWebviewPanel: async (webviewPanel, state: SurfaceState | undefined) => {
         const ref = state && sessionRef(state.hostId, state.sessionId, state.cwd, state.conversation)

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { recapLine, summarizeSince, type TranscriptState } from '@workerdeck/react'
 import { cn } from '../../lib/utils.ts'
 import { othersAuthors } from '../../lib/authors.ts'
@@ -14,6 +14,8 @@ import { TranscriptRows, type TranscriptLane } from './TranscriptRows.tsx'
 import { SessionNamesProvider, SkillNamesProvider } from './PromptTokenText.tsx'
 import { TerminalSurface } from '../terminal/surface.tsx'
 import { HostImageProvider } from './tool-result-image.tsx'
+import { HostRenderProvider, type HostRender } from '../terminal/host-render.tsx'
+import { widgetRows, type WidgetHost, type WidgetRows } from '../../lib/widget-calls.ts'
 
 function useRunStart(status: TranscriptState['status']): number | undefined {
   const running = status === 'running' || status === 'starting'
@@ -74,9 +76,28 @@ export interface TranscriptProps {
   workingRow?: boolean
   // A host that names every speaker keeps your own authorship on the rows too.
   keepAuthors?: boolean
+  widgets?: WidgetHost
 }
 
 const SETTLE_MAX_MS = 300
+
+// The same object while no widget call changed: it feeds a context every mounted row reads.
+function useWidgetRows(items: TranscriptState['items'], widgets: WidgetHost | undefined): WidgetRows | undefined {
+  const found = useMemo(() => (widgets ? widgetRows(items) : undefined), [items, widgets])
+  const key = found && JSON.stringify(found.calls)
+  const rows = useMemo(
+    () => found,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the key says what the rows hold
+    [key],
+  )
+  const onCalls = widgets?.onCalls
+  useEffect(() => {
+    if (rows && onCalls) {
+      onCalls(rows.calls)
+    }
+  }, [rows, onCalls])
+  return rows
+}
 
 // After the replay lands the rows still trade estimated heights for measured ones; the panel stays covered until the content height holds for two frames.
 function useSettledReveal(replaying: boolean): { hidden: boolean; holdRef: RefObject<HTMLDivElement | null> } {
@@ -141,15 +162,13 @@ export function Transcript({
   lane,
   workingRow = true,
   keepAuthors = false,
+  widgets,
 }: TranscriptProps) {
   const { hidden, holdRef } = useSettledReveal(replaying)
-  const items = useMemo(
-    () => {
-      const shown = frame ? subagentItems(state.items, frame.parentToolUseId) : state.items
-      return keepAuthors ? shown : othersAuthors(shown, you)
-    },
-    [state.items, frame, you, keepAuthors],
-  )
+  const items = useMemo(() => {
+    const shown = frame ? subagentItems(state.items, frame.parentToolUseId) : state.items
+    return keepAuthors ? shown : othersAuthors(shown, you)
+  }, [state.items, frame, you, keepAuthors])
   const frameTask = useMemo(
     () =>
       frame ? state.items.find((item): item is ToolCallItem => item.kind === 'tool_call' && item.id === frame.parentToolUseId) : undefined,
@@ -163,100 +182,138 @@ export function Transcript({
     () => (frame && frameTask && !items.some((item) => item.kind === 'user') ? taskBrief(frameTask) : undefined),
     [frame, frameTask, items],
   )
+  const widgetCalls = useWidgetRows(items, widgets)
+  const hostRender = useMemo<HostRender | undefined>(
+    () =>
+      widgets &&
+      widgetCalls && {
+        tool: (item) => {
+          const call = widgetCalls.drawn.get(item.id)
+          if (call) {
+            return { title: 'Widget', summary: call.title, body: () => widgets.render(call) }
+          }
+          const update = widgetCalls.calls.find((other) => other.callId === item.id)
+          return update && { title: 'Widget', summary: update.title, note: 'updated', body: (open) => (open ? undefined : null) }
+        },
+      },
+    [widgets, widgetCalls],
+  )
+  const bodyPx = useCallback(
+    (itemId: string) => {
+      const call = widgetCalls?.drawn.get(itemId)
+      return call && widgets?.height(call)
+    },
+    [widgets, widgetCalls],
+  )
   const rows = useMemo<TranscriptRow[]>(() => {
-    const fold = (from: number, to: number) => terminalBlocks(items.slice(from, to), from, hideThinking ? isHiddenThinking : undefined)
+    const fold = (from: number, to: number) =>
+      terminalBlocks(
+        items.slice(from, to),
+        from,
+        hideThinking ? isHiddenThinking : undefined,
+        widgetCalls && ((call) => widgetCalls.drawn.has(call.id)),
+      )
     const lead: TranscriptRow[] = brief ? [{ key: 'brief' as const, text: brief }] : []
     if (boundary === undefined || !recap) {
       return [...lead, ...fold(0, items.length)]
     }
     return [...fold(0, boundary), { key: 'recap' as const, line: recap }, ...fold(boundary, items.length)]
-  }, [items, boundary, recap, brief, hideThinking])
+  }, [items, boundary, recap, brief, hideThinking, widgetCalls])
   const skillNames = useMemo(() => state.skills?.map((skill) => skill.name), [state.skills])
   return (
-    <HostImageProvider value={hostImage}>
-      <SkillNamesProvider names={skillNames}>
-        <SessionNamesProvider names={sessionNames}>
-          <Conversation className={cn(hidden && 'invisible', className)}>
-            <ConversationContent className="gap-0 p-0">
-              <TerminalSurface
-                fontSize={fontSize}
-                lineHeight={lineHeight}
-                affordances={affordances}
-                bleed="1ch"
-                className="term-transcript"
-              >
-                {frame ? (
-                  frameTask === undefined && !replaying ? (
-                    <div className="term-row text-fg-4">This sub-agent's work is not in this transcript.</div>
-                  ) : null
-                ) : (items.length === 0 || resetNotice !== undefined) && state.status !== 'starting' ? (
-                  emptyState !== undefined ? (
-                    emptyState
-                  ) : (
-                    <SessionEmptyState
-                      cwd={state.cwd}
-                      hasCommands={!!state.commands?.length}
-                      hasSkills={!!state.skills?.some((s) => s.enabled)}
-                      canBrowseFiles={canBrowseFiles}
-                      notice={resetNotice}
+    <HostRenderProvider value={hostRender}>
+      <HostImageProvider value={hostImage}>
+        <SkillNamesProvider names={skillNames}>
+          <SessionNamesProvider names={sessionNames}>
+            <Conversation className={cn(hidden && 'invisible', className)}>
+              <ConversationContent className="gap-0 p-0">
+                <TerminalSurface
+                  fontSize={fontSize}
+                  lineHeight={lineHeight}
+                  affordances={affordances}
+                  bleed="1ch"
+                  className="term-transcript"
+                >
+                  {frame ? (
+                    frameTask === undefined && !replaying ? (
+                      <div className="term-row text-fg-4">This sub-agent's work is not in this transcript.</div>
+                    ) : null
+                  ) : (items.length === 0 || resetNotice !== undefined) && state.status !== 'starting' ? (
+                    emptyState !== undefined ? (
+                      emptyState
+                    ) : (
+                      <SessionEmptyState
+                        cwd={state.cwd}
+                        hasCommands={!!state.commands?.length}
+                        hasSkills={!!state.skills?.some((s) => s.enabled)}
+                        canBrowseFiles={canBrowseFiles}
+                        notice={resetNotice}
+                      />
+                    )
+                  ) : null}
+                  {(frame && frameTask === undefined && !replaying) || resetNotice !== undefined ? null : (
+                    <TranscriptRows
+                      bodyPx={bodyPx}
+                      lane={frame ? undefined : lane}
+                      rows={rows}
+                      boundary={boundary}
+                      since={catchUp?.since}
+                      replaying={hidden}
+                      stickyPrompt={!frame && stickyPrompt}
+                      fontSize={fontSize}
+                      lineHeight={lineHeight}
+                      items={items}
+                      pendingApprovals={state.pendingApprovals}
+                      scrubber={scrubber}
+                      bookmarks={frame ? undefined : bookmarks}
+                      affordances={affordances}
+                      fileUrl={fileUrl}
+                      attachmentUrl={attachmentUrl}
+                      jumpToRecapRef={jumpToRecapRef}
+                      repinRef={repinRef}
+                      reveal={frame ? undefined : reveal}
+                      frameParentId={frame?.parentToolUseId}
+                      onOpenSubagent={frame ? undefined : onOpenSubagent}
                     />
-                  )
-                ) : null}
-                {(frame && frameTask === undefined && !replaying) || resetNotice !== undefined ? null : (
-                  <TranscriptRows
-                    lane={frame ? undefined : lane}
-                    rows={rows}
-                    boundary={boundary}
-                    since={catchUp?.since}
-                    replaying={hidden}
-                    stickyPrompt={!frame && stickyPrompt}
-                    fontSize={fontSize}
-                    lineHeight={lineHeight}
-                    items={items}
-                    pendingApprovals={state.pendingApprovals}
-                    scrubber={scrubber}
-                    bookmarks={frame ? undefined : bookmarks}
-                    affordances={affordances}
-                    fileUrl={fileUrl}
-                    attachmentUrl={attachmentUrl}
-                    jumpToRecapRef={jumpToRecapRef}
-                    repinRef={repinRef}
-                    reveal={frame ? undefined : reveal}
-                    frameParentId={frame?.parentToolUseId}
-                    onOpenSubagent={frame ? undefined : onOpenSubagent}
-                  />
-                )}
-                {(frame ? frameTask !== undefined && taskBusy(frameTask, items) : workingRow && showLoader(state)) ? (
-                  <>
-                    {state.items.length > 0 ? <div className="term-blank" aria-hidden /> : null}
-                    <WorkingRow
-                      label={state.status === 'starting' ? 'Starting…' : 'Working…'}
-                      startedAt={runStartedAt}
-                      tokens={state.contextUsage?.totalTokens}
-                    />
-                  </>
-                ) : null}
-              </TerminalSurface>
-            </ConversationContent>
-            <ConversationScrollButton />
-            {hidden ? (
-              <div
-                ref={holdRef}
-                data-slot="transcript-hold"
-                aria-hidden
-                className="wd-hold-appear visible pointer-events-none absolute inset-0 overflow-hidden"
-              >
-                <div className="mx-auto w-full max-w-[var(--wd-transcript-max-width)]">
-                  <TerminalSurface fontSize={fontSize} lineHeight={lineHeight} affordances={false} bleed="1ch" className="term-transcript">
-                    <WorkingRow label="Loading…" />
-                  </TerminalSurface>
+                  )}
+                  {(frame ? frameTask !== undefined && taskBusy(frameTask, items) : workingRow && showLoader(state)) ? (
+                    <>
+                      {state.items.length > 0 ? <div className="term-blank" aria-hidden /> : null}
+                      <WorkingRow
+                        label={state.status === 'starting' ? 'Starting…' : 'Working…'}
+                        startedAt={runStartedAt}
+                        tokens={state.contextUsage?.totalTokens}
+                      />
+                    </>
+                  ) : null}
+                </TerminalSurface>
+              </ConversationContent>
+              <ConversationScrollButton />
+              {hidden ? (
+                <div
+                  ref={holdRef}
+                  data-slot="transcript-hold"
+                  aria-hidden
+                  className="wd-hold-appear visible pointer-events-none absolute inset-0 overflow-hidden"
+                >
+                  <div className="mx-auto w-full max-w-[var(--wd-transcript-max-width)]">
+                    <TerminalSurface
+                      fontSize={fontSize}
+                      lineHeight={lineHeight}
+                      affordances={false}
+                      bleed="1ch"
+                      className="term-transcript"
+                    >
+                      <WorkingRow label="Loading…" />
+                    </TerminalSurface>
+                  </div>
                 </div>
-              </div>
-            ) : null}
-          </Conversation>
-        </SessionNamesProvider>
-      </SkillNamesProvider>
-    </HostImageProvider>
+              ) : null}
+            </Conversation>
+          </SessionNamesProvider>
+        </SkillNamesProvider>
+      </HostImageProvider>
+    </HostRenderProvider>
   )
 }
 

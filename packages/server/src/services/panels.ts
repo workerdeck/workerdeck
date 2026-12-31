@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { PanelDirectory, PanelRequest } from '@workerdeck/core'
 import { errorMessage, parsePanelManifest, PROJECT_PANELS_DIR, type SessionInfo } from '@workerdeck/protocol'
 import { LifecycleLocks } from './lifecycle-locks.ts'
-import { hasDotGit } from './git-worktree.ts'
+import { checkoutOf } from './git-worktree.ts'
+import { checkPart, directory, planFiles, regular } from '../lib/file-set.ts'
 
 type PanelSession = Pick<SessionInfo, 'cwd' | 'scope' | 'permissionMode'>
 type Save = Extract<PanelRequest, { kind: 'save' }>
@@ -26,7 +27,7 @@ export class PanelService implements PanelDirectory {
     if (!info || info.scope !== undefined) {
       throw new Error('Panels require an unscoped agent.')
     }
-    const roots = { project: join(checkout(info.cwd), PROJECT_PANELS_DIR), personal: this.stateDir && join(this.stateDir, 'panels') }
+    const roots = panelRoots(info.cwd, this.stateDir)
     const reports = this.stateDir && join(this.stateDir, 'panel-reports')
     if (request.kind === 'list') {
       const rows = []
@@ -126,83 +127,12 @@ export class PanelService implements PanelDirectory {
   }
 }
 
-function checkout(cwd: string): string {
-  const start = realpathSync(cwd)
-  for (let dir = start; ; dir = dirname(dir)) {
-    if (hasDotGit(dir)) {
-      return dir
-    }
-    if (dirname(dir) === dir) {
-      return start
-    }
-  }
-}
-
-function directory(path: string): boolean {
-  const stat = lstatSync(path, { throwIfNoEntry: false })
-  if (stat && !stat.isDirectory()) {
-    throw new Error('Expected a plain directory at ' + path)
-  }
-  return !!stat
-}
-
-function regular(path: string) {
-  const stat = lstatSync(path, { throwIfNoEntry: false })
-  if (stat && !stat.isFile()) {
-    throw new Error('Expected a regular file at ' + path)
-  }
-  return stat
-}
-
-function checkPart(part: string) {
-  if (
-    !/^[\w@.-][\w@. -]*$/.test(part) ||
-    /[. ]$/.test(part) ||
-    Buffer.byteLength(part) > 200 ||
-    /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(part)
-  ) {
-    throw new Error('Invalid panel path component ' + JSON.stringify(part))
-  }
+export function panelRoots(cwd: string, stateDir?: string): { project: string; personal?: string } {
+  return { project: join(checkoutOf(cwd), PROJECT_PANELS_DIR), personal: stateDir && join(stateDir, 'panels') }
 }
 
 function prepare(dir: string, request: Save) {
-  const files = new Map<string, string>()
-  const paths = new Map<string, string>()
-  const entries = Object.entries(request.files ?? {})
-  if (entries.length > 100) {
-    throw new Error('At most 100 panel files per save.')
-  }
-  let bytes = 0
-  for (const [name, text] of entries) {
-    const parts = name.split('/')
-    if (parts.length > 16 || Buffer.byteLength(name) > 512) {
-      throw new Error('Panel paths are limited to 512 bytes and 16 parts.')
-    }
-    if (parts[0]!.toLowerCase() === 'panel.json') {
-      throw new Error('Invalid panel path. Use manifest for panel.json.')
-    }
-    bytes += Buffer.byteLength(text)
-    if (bytes > 2 * 1024 * 1024) {
-      throw new Error('Panel files exceed 2 MiB.')
-    }
-    let file = dir
-    for (const [i, part] of parts.entries()) {
-      checkPart(part)
-      file = join(file, part)
-      const key = file.toLowerCase()
-      const leaf = i === parts.length - 1
-      if (paths.has(key) && (paths.get(key) !== file || files.has(file) || leaf)) {
-        throw new Error('Conflicting panel paths at ' + file)
-      }
-      paths.set(key, file)
-      if (leaf) {
-        regular(file)
-      } else {
-        directory(file)
-      }
-    }
-    files.set(file, text)
-  }
+  const files = planFiles(dir, request.files, ['panel.json'])
   const path = join(dir, 'panel.json')
   if (!regular(path) && !request.manifest) {
     throw new Error('A new panel requires a manifest.')

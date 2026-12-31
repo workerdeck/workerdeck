@@ -2,6 +2,7 @@ import * as vscode from 'vscode'
 import { errorMessage, type PanelManifest } from '@workerdeck/protocol'
 import type { HostToPanelPage, PanelPageToHost, SidebarState } from './bridge-protocol.ts'
 import type { HostStore } from './hosts.ts'
+import { answerCall } from './panel-calls.ts'
 import { panelImports, type PanelBuild } from './panel-build.ts'
 import { panelActionId, panelMoreId, panelViewId } from './panel-companion.ts'
 import { errorPage, htmlPage, scriptPage, type PanelPage } from './panel-html.ts'
@@ -258,7 +259,7 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
         return
       }
       case 'wd-page-call': {
-        await this.#call(msg.id, msg.name, msg.args)
+        await this.#call(msg)
       }
     }
   }
@@ -274,29 +275,15 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
       })
   }
 
-  async #call(id: number, name: string, args: unknown[]): Promise<void> {
+  async #call(msg: Extract<PanelPageToHost, { kind: 'wd-page-call' }>): Promise<void> {
     const document = this.#document
-    const answer = (result: { value?: unknown; error?: string }) => {
-      if (document === this.#document) {
-        this.#post({ kind: 'wd-page-done', id, ...result })
-      }
+    const setBadge = (count: unknown) => {
+      this.#badge = typeof count === 'number' ? count : undefined
+      this.#header()
     }
-    try {
-      if (name === 'setBadge') {
-        this.#badge = typeof args[0] === 'number' ? args[0] : undefined
-        this.#header()
-        answer({})
-        return
-      }
-      const run = Object.hasOwn(this.#delegate.calls, name) ? this.#delegate.calls[name] : undefined
-      if (!run) {
-        throw new Error(`There is no "${name}".`)
-      }
-      const value: unknown = await run(...(args as never[]))
-      const json = JSON.stringify(value)
-      answer({ value: json === undefined ? undefined : JSON.parse(json) })
-    } catch (error) {
-      answer({ error: errorMessage(error) })
+    const answer = await answerCall({ ...this.#delegate.calls, setBadge }, msg)
+    if (document === this.#document) {
+      this.#post(answer)
     }
   }
 }

@@ -326,6 +326,7 @@ export function stateDirDefaults(config: ResolvedConfig): StateDirDefaults {
   })
   sessions.questionDir ??= join(stateDir, 'questions')
   sessions.panelStateDir ??= stateDir
+  sessions.widgetDir ??= join(stateDir, 'widgets')
   sessions.imageDir ??= join(stateDir, 'images')
   sessions.historyCacheDir ??= join(stateDir, 'history-cache')
   if (shell.artifactDir === undefined) {
@@ -345,12 +346,16 @@ function reportMigration(result: Migration5 | undefined): void {
   if (!result) {
     return
   }
-  const lines = [`[workerdeck] state moved to the 5.0 layout (${result.agents} agents, ${result.records} session records); backup in ${result.backup}`]
+  const lines = [
+    `[workerdeck] state moved to the 5.0 layout (${result.agents} agents, ${result.records} session records); backup in ${result.backup}`,
+  ]
   for (const link of result.droppedLinks) {
     lines.push(`[workerdeck] team link dropped: ${link}; pair the gateways and join it again`)
   }
   if (result.shared.length > 0) {
-    lines.push(`[workerdeck] these agents were shared before 5.0 and are now exposed to nobody; review their exposure: ${result.shared.join(', ')}`)
+    lines.push(
+      `[workerdeck] these agents were shared before 5.0 and are now exposed to nobody; review their exposure: ${result.shared.join(', ')}`,
+    )
   }
   process.stderr.write(`${lines.join('\n')}\n`)
 }

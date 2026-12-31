@@ -28,6 +28,7 @@ import { handleReactions } from './reactions.ts'
 import { handleConversations } from './conversations.ts'
 import { handleMcp } from './mcp.ts'
 import { handleHostImage } from './host-image.ts'
+import { handleWidgets } from './widgets.ts'
 import { handleProducedFiles } from './produced-files.ts'
 import { handleProjectIcon } from './project-icon.ts'
 import { registeredProjects } from './projects.ts'
@@ -55,6 +56,7 @@ const ITEM_HANDLERS: ItemHandlers = {
   'answer-question': () => fail(405, 'method not allowed'),
   reactions: () => fail(405, 'method not allowed'),
   conversations: () => fail(404, 'not found'),
+  widgets: () => fail(404, 'not found'),
   session: handleSession,
   ws: handleSession,
   attachments: ({ ctx, req, res, route, info }) => handleAttachments(ctx, req, res, route.id, info, route.attachmentId),
@@ -98,6 +100,10 @@ export async function handleSessions(
   }
   if (route.kind === 'conversations') {
     await handleConversations(ctx, req, res, route.id, route.conversation, auth)
+    return
+  }
+  if (route.kind === 'widgets') {
+    await handleWidgets(ctx, req, res, route, auth)
     return
   }
   const mutating = req.method !== 'GET' && req.method !== 'HEAD'

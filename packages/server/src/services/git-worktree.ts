@@ -90,3 +90,15 @@ export function realpathOrUndefined(path: string): string | undefined {
     return undefined
   }
 }
+
+export function checkoutOf(cwd: string): string {
+  const start = realpathSync(cwd)
+  for (let dir = start; ; dir = dirname(dir)) {
+    if (hasDotGit(dir)) {
+      return dir
+    }
+    if (dirname(dir) === dir) {
+      return start
+    }
+  }
+}

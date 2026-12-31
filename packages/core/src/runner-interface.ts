@@ -1,4 +1,5 @@
 import type { PanelDirectory } from './lib/panel-tool.ts'
+import type { WidgetDirectory } from './lib/widget-tool.ts'
 import type {
   ContextUsage,
   CreateSessionRequest,
@@ -46,6 +47,7 @@ export type EngineRunnerConfig = CreateSessionRequest & {
   defaultApprovalTimeoutMs?: number | null
   peers?: PeerDirectory
   panels?: PanelDirectory
+  widgets?: WidgetDirectory
   // Set by the gateway only on an agent's session where it draws avatars; its presence is what offers `change_avatar`.
   avatar?: AvatarDirectory
   // Set by the gateway only where the agent may reset its own context; its presence is what offers `context_reset`.
