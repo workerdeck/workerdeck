@@ -71,10 +71,11 @@ export function geminiChildEnv(
 
 // agy resolves `--app-data-dir` under ~/.gemini and refuses an absolute path, so a profile's store is named after
 // its home directory.
+export function geminiStore(geminiHome?: string): string | undefined {
+  return geminiHome ? `antigravity-wd-${basename(geminiHome)}` : undefined
+}
+
 export function geminiArgs(geminiHome?: string): string[] {
-  const args = ['acp']
-  if (geminiHome) {
-    args.push('--app-data-dir', `antigravity-wd-${basename(geminiHome)}`)
-  }
-  return args
+  const store = geminiStore(geminiHome)
+  return store ? ['acp', '--app-data-dir', store] : ['acp']
 }

@@ -62,7 +62,7 @@ function statusForeground(status: string | undefined): vscode.ThemeColor | undef
 function contextTooltip(usage: ContextUsage): vscode.MarkdownString {
   const md = new vscode.MarkdownString()
   md.appendMarkdown(`**Context** - ${usage.percentage.toFixed(0)}% of the window\n\n`)
-  for (const category of usage.categories) {
+  for (const category of usage.categories.filter((entry) => entry.kind !== 'deferred')) {
     md.appendMarkdown(`- ${category.name}: \`${formatTokens(category.tokens)}\`\n`)
   }
   md.appendMarkdown(`\n**Total** \`${formatTokens(usage.totalTokens)}\` / \`${formatTokens(usage.maxTokens)}\``)

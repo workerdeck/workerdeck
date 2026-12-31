@@ -1,4 +1,4 @@
-import type { ProfileEngine } from '@workerdeck/protocol'
+import type { ContextUsageCategory, ProfileEngine } from '@workerdeck/protocol'
 
 export interface ContextNote {
   summary: string
@@ -17,6 +17,10 @@ const CODEX_CONTEXT_NOTE: ContextNote = {
   ],
   caveat:
     'Raise it and watch for auto-compaction failing: openai/codex #16068 reports it stops firing after the first overflow. Unverified here on 0.149.0.',
+}
+
+export function inWindow(categories: readonly ContextUsageCategory[]): ContextUsageCategory[] {
+  return categories.filter((category) => category.kind !== 'deferred')
 }
 
 export function contextNote(engine: ProfileEngine | undefined): ContextNote | undefined {

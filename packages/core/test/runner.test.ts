@@ -421,7 +421,17 @@ describe('SessionRunner', () => {
       percentage: 30.25,
       model: 'claude-test-1',
     }
-    const capabilities: HarnessCapabilities = { contextUsage: { ...exact, totalTokens: 42_000, percentage: 21 } }
+    const opening = {
+      ...exact,
+      categories: [
+        { id: 'system_prompt', name: 'System prompt', tokens: 3000, color: '#888' },
+        { id: 'messages', name: 'Messages', tokens: 39_000, color: '#0aa' },
+        { id: 'free_space', name: 'Free space', tokens: 158_000, color: '#ccc' },
+      ],
+      totalTokens: 42_000,
+      percentage: 21,
+    }
+    const capabilities: HarnessCapabilities = { contextUsage: opening }
     const { harness, runner, events } = makeRunner({}, capabilities)
     void runner.start()
     harness.emit(initMessage)
@@ -443,7 +453,11 @@ describe('SessionRunner', () => {
 
     const readings = () => events.filter((e) => e.type === 'context_usage').map((e) => (e as { usage: { totalTokens: number } }).usage)
     expect(readings().at(-1)).toEqual({
-      categories: [],
+      categories: [
+        { name: 'System prompt', tokens: 3000, color: '#888' },
+        { name: 'Messages', tokens: 49_510, color: '#0aa' },
+        { name: 'Free space', tokens: 147_490, color: '#ccc' },
+      ],
       totalTokens: 52_510,
       maxTokens: 200_000,
       percentage: 26.255,

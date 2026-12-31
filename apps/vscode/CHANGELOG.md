@@ -15,6 +15,12 @@ gateway and protocol it talks to.
   named nearby in the text, then by a file search. Several matches show a list. `~/` paths and folders work too.
 - Cmd/Ctrl+click on a folder opens it in Finder, and on an `.html` file opens it in the browser. On a remote gateway a folder
   opens in the Files view and `.html` as text.
+- **Context breakdown for Codex and Gemini agents,** estimated from their own session files. Every row opens to show its
+  largest files, servers, skills or tools. Content that is only loaded on demand is listed apart from what fills the window.
+
+### Fixed
+
+- The Context view keeps its breakdown while a Claude agent works; it used to show only the total until the turn ended.
 
 ### Changed
 

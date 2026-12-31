@@ -13,6 +13,7 @@ import {
 } from '@workerdeck/protocol'
 import { attachmentKind, normalizeMediaType, type AttachmentInput } from '../../lib/attachments.ts'
 import { sameChecklist } from '../../lib/checklist.ts'
+import { sameRows, scaledCategories, type ContextRow } from '../../lib/context-breakdown.ts'
 import { agentResetFields } from '../../lib/context-reset.ts'
 import { assertEffort, effortDefaultFor, modelEfforts } from '../../lib/effort.ts'
 import { SleepingEngineRunner, type SessionReportFacts } from '../../lib/engine-runner.ts'
@@ -63,6 +64,8 @@ export type AcpRunnerConfig = EngineRunnerConfig & {
   childEnv: Record<string, string>
   authMethod?: string
   dialect: AcpDialect
+  // What fills the window, by the agent's own estimate; ACP itself reports only the total.
+  readContext?: (sessionId: string) => Promise<ContextRow[] | undefined>
   backfillHistory?: boolean
 }
 
@@ -141,6 +144,8 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
   #numTurns = 0
   #commands: AcpCommand[] = []
   #context: { used: number; size: number } | undefined
+  #contextRows: ContextRow[] | undefined
+  #contextRead: 'idle' | 'reading' | 'again' = 'idle'
   #toolServer: Promise<AcpToolServer> | undefined
   readonly #writeGrants = new Map<string, number>()
   readonly #gatewayOutputs = new Map<string, GatewayToolOutput[]>()
@@ -479,6 +484,7 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
       costs: true,
     })
     this.core.setStatus('idle')
+    void this.#refreshContextRows()
     void this.#applyIdleOptions()
   }
 
@@ -730,6 +736,8 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
     this.#sessionId = undefined
     this.#materialized = false
     this.#sessionOpen = false
+    this.#context = undefined
+    this.#contextRows = undefined
     this.#applied = {}
     if (connection) {
       await this.#openSession(connection)
@@ -875,6 +883,29 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
     }
     this.#context = { used, size }
     this.#emitContext()
+    void this.#refreshContextRows()
+  }
+
+  async #refreshContextRows(): Promise<void> {
+    const read = this.config.readContext
+    if (!read || this.#contextRead !== 'idle') {
+      this.#contextRead = read ? 'again' : 'idle'
+      return
+    }
+    do {
+      this.#contextRead = 'reading'
+      const sessionId = this.#sessionId
+      const rows = sessionId ? await read(sessionId) : undefined
+      if (rows && sessionId === this.#sessionId && !this.core.closed && !sameRows(rows, this.#contextRows)) {
+        this.#contextRows = rows
+        this.#emitContext()
+      }
+    } while (this.#wantsAnotherRead())
+    this.#contextRead = 'idle'
+  }
+
+  #wantsAnotherRead(): boolean {
+    return this.#contextRead === 'again' && !this.core.closed
   }
 
   #emitContext(): void {
@@ -882,10 +913,12 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
     if (!context) {
       return
     }
+    const categories = scaledCategories(this.#contextRows, context.used, context.size)
     const body: SessionEventBody = {
       type: 'context_usage',
       usage: {
-        categories: [],
+        categories,
+        ...(categories.length > 0 ? { estimated: true } : {}),
         totalTokens: context.used,
         maxTokens: context.size,
         percentage: Math.min(100, (context.used / context.size) * 100),

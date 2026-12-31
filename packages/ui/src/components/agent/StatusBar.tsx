@@ -9,7 +9,7 @@ import { Spinner } from '../ui/Spinner.tsx'
 import { Tip } from '../ui/Tooltip.tsx'
 import { cn } from '../../lib/utils.ts'
 import { formatCost, formatCountdown, formatTokens } from '../../lib/format.ts'
-import { contextNote } from '../../lib/context-note.ts'
+import { contextNote, inWindow } from '../../lib/context-note.ts'
 import { meterColorClass, SETUP_TOKEN_USAGE_NOTE, usageStatus } from '../../lib/status.ts'
 import { cssColor } from '../../lib/css.ts'
 import { STATUS_META } from './status.ts'
@@ -53,7 +53,7 @@ function ContextMeter({ usage, engine }: { usage: ContextUsage; engine: ProfileE
     <Tip
       content={
         <div className="flex max-w-64 min-w-44 flex-col gap-1 py-0.5">
-          {usage.categories.map((c) => (
+          {inWindow(usage.categories).map((c) => (
             <div key={c.name} className="flex items-center gap-2">
               <span className="size-2 shrink-0 rounded-full bg-fg-4" style={cssColor(c.color) ? { backgroundColor: c.color } : undefined} />
               <span className="flex-1">{c.name}</span>

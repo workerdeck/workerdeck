@@ -66,7 +66,7 @@ ws.onmessage = ({ data }) => {
 | `model_changed` | Model switched via `set_model`; `model` undefined = back to default. |
 | `effort_changed` | `effort: string \| null` - the reasoning effort the engine sends on its next request, after the engine's own clamping and defaults; `null` means the current model takes none. Mirrors `SessionInfo.effort` (absent there = not known yet). Emitted at start, on `set_effort`, and when a model switch moves it. Coalesced to the latest on replay. |
 | `permission_mode_changed` | Mode switched via `set_permission_mode`. |
-| `context_usage` | Context-window snapshot (`ContextUsage`), polled after each turn. |
+| `context_usage` | Context-window snapshot (`ContextUsage`), updated during and after each turn. `categories` says what fills the window: each has a `kind` (`used`, `free`, `buffer`, or `deferred` for content loaded on demand that does not occupy the window) and optional `items` (per file, server, skill or tool; the largest 15). `estimated: true` (Codex, Gemini) means the rows are estimates scaled to the measured total. |
 | `rate_limit` | Subscription rate-limit window update (`RateLimitInfo`). Only show reported windows. When `utilization` is absent, keep the status and any reset time and omit the percentage and bar. |
 | `plan_info` | Which claude.ai plan those windows belong to (`subscriptionType`: 'pro', 'max', …). Emitted from the same poll as `rate_limit`, once per change, and never for an API-key session. |
 | `questions` | Replace the session's open cards with `open: ParkedQuestion[]`. An empty array clears them. `SessionInfo.openQuestions` gives the card count when positive. |

@@ -414,9 +414,13 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
   `tokenUsage.modelContextWindow`, emitted as a `context_usage` event after each turn - a request's
   input already contains the whole conversation, so the newest request is current occupancy. Sizing
   off `total` instead climbs toward 100% on an almost-empty thread. The event fires only when the
-  window is present (no window, no reading - never render 0%), and `categories` is always empty
-  (codex publishes no breakdown); an empty breakdown is valid, clients must not draw an empty
-  "Breakdown" section.
+  window is present (no window, no reading - never render 0%). An empty `categories` is valid (nothing
+  readable yet); clients must not draw an empty "Breakdown" section.
+- **Codex publishes no breakdown, so `engines/codex/context-rollout.ts` estimates one from the rollout** (the thread
+  result's `path`): bytes / 4 per item, scaled so the rows add up to the measured total, sent with `estimated: true`.
+  It reads only what was appended since the last read; a `compacted` line starts the tally again from its
+  `replacement_history`. `experimentalRawEvents` was rejected: `thread/resume` never replays it (probed on 0.179.0)
+  and every sleep or gateway restart resumes.
 - **The reported window is a pricing policy, not the model's size.** Formula pinned against 0.149.0:
   `reported = min(model_context_window ?? context_window, max_context_window) * 0.95`. Default read
   for `gpt-5.6-terra` is 258400 though its published API limit is 1,050,000 context; the compiled-in
@@ -744,6 +748,11 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
   still pending is sent when the turn ends (a mid-turn switch used to stay local: the UI said Auto, agy kept asking).
 - **agy sends `usage_update` after every model step**, mid-turn included (first one per prompt reads `used: 0`);
   the runner forwards each changed reading as `context_usage` at once, like codex, not at turn end.
+- **ACP carries no context breakdown; agy's own is in its conversation file**
+  (`~/.gemini/<store>/conversations/<sessionId>.db`, `gen_metadata`, a private protobuf; probed on 1.5.28 and 1.6.6).
+  `engines/gemini/context-store.ts` reads that one file read-only, a sanctioned exception to never reading `~/.gemini`.
+  The groups must add up to agy's own total, or the layout has moved and the breakdown is hidden. agy's estimates run
+  above the measured total, so they are scaled to it and marked `estimated`. Needs `node:sqlite`; without it, no breakdown.
 - **Text chunks carry no message id** and interleave with tool calls: text and thinking land as an
   assistant message at each `tool_call` and at turn end. agy repeats the whole call in every
   `tool_call_update`; the card is emitted once and its result once.
@@ -1389,8 +1398,10 @@ output; on claude it can be moved to the background. Plan and spike notes: gitig
 - **Claude's meter moves mid-turn on an estimate, not a reading.** `getContextUsage()` runs only at
   turn start, turn end, a compaction and a reset, so a long turn used to show its opening number
   throughout. Every top-level assistant message now emits a `context_usage` estimate (input +
-  cache read + cache creation + output from its `usage`, `categories: []`, window and model from
-  the last exact reading; none before the first). Subagent messages are skipped: their context is
+  cache read + cache creation + output from its `usage`; window and model from the last exact reading,
+  none before the first). Its categories are that reading's, with the growth added to Messages and taken
+  from Free space: an empty list here once hid the breakdown for the whole turn. The CLI counts memory files
+  and skill lists as message attachments too, so `Attachments` is capped at what the Messages row has left. Subagent messages are skipped: their context is
   not the session's. The turn-end exact read replaces the estimate, and an exact read that an
   estimate overtook while in flight is not emitted, so a stale reading never overwrites a newer estimate.
 - **Codex reads the active turn** (`contextTokens`/`contextWindow` from the latest

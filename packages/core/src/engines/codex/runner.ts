@@ -3,6 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  type ContextUsage,
   ENGINE_CAPABILITIES,
   goalActive,
   supportsPermissionMode,
@@ -22,6 +23,7 @@ import { attachmentKind, normalizeMediaType, type AttachmentInput } from '../../
 import type { ClearContextOptions, EngineRunnerConfig, Runner, SendMessageOptions } from '../../runner-interface.ts'
 import { agentResetFields } from '../../lib/context-reset.ts'
 import { checklistFromPlan, sameChecklist } from '../../lib/checklist.ts'
+import { sameRows, scaledCategories, type ContextRow } from '../../lib/context-breakdown.ts'
 import { SleepingEngineRunner, type SessionReportFacts } from '../../lib/engine-runner.ts'
 import { type CloseReason, type RunnerCoreHooks } from '../../lib/runner-core.ts'
 import { resolveInstructions } from '../../lib/instructions.ts'
@@ -42,6 +44,7 @@ import {
   type ShellWriteVerdict,
 } from './approvals.ts'
 import { CODEX_CATALOG } from './catalog.ts'
+import { CodexContextRollout } from './context-rollout.ts'
 import { codexCompactConfig, codexWindow, type CodexWindow } from './context-window.ts'
 import {
   GoalsUnsupportedError,
@@ -160,7 +163,7 @@ function goalOutcomeShown(seen: AppServerThreadGoal | undefined, outcome: AppSer
 type OwnGoalSet = { text: string; setBy: GoalSetter; createdAt?: number }
 
 type AppServerThreadResult = {
-  thread?: { id?: string; turns?: AppServerHistoryTurn[] }
+  thread?: { id?: string; path?: string | null; turns?: AppServerHistoryTurn[] }
   model?: string | null
   reasoningEffort?: string | null
   turnsBackwardsCursor?: string | null
@@ -268,6 +271,8 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
   // The setting the open thread was loaded with; #autoCompact is the one wanted.
   #threadAutoCompact: AutoCompact | undefined
   #threadLoaded = false
+  #contextRollout: CodexContextRollout | undefined
+  #contextRows: ContextRow[] | undefined
   #threadMaterialized: boolean
   #numTurns = 0
   #imageDir: string | undefined
@@ -958,6 +963,7 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
     this.#sdkSessionId = undefined
     this.#threadMaterialized = false
     this.#threadLoaded = false
+    this.#followRollout(undefined)
     if (this.#connection) {
       try {
         await this.#ensureThread()
@@ -1183,6 +1189,7 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
     this.#threadAutoCompact = autoCompact
     if (typeof result?.thread?.id === 'string') {
       this.#sdkSessionId = result.thread.id
+      this.#followRollout(result.thread.path)
     }
     if (lostThread !== undefined) {
       this.#threadMaterialized = false
@@ -1634,6 +1641,7 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
       active.contextTokens = last.totalTokens ?? undefined
       active.contextWindow = update.tokenUsage?.modelContextWindow ?? undefined
       this.#emitContextUsage(active)
+      void this.#refreshContextRows(active)
     },
     'mcpServer/startupStatus/updated': (params) => {
       const update = params as AppServerMcpStatusUpdate
@@ -1852,6 +1860,30 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
     return codexWindow(this.#model ?? this.#resolvedModel, reported, limit)
   }
 
+  #followRollout(path: unknown): void {
+    if (this.#contextRollout?.path !== path) {
+      this.#contextRollout = CodexContextRollout.at(path)
+      this.#contextRows = undefined
+    }
+  }
+
+  #contextCategories(totalTokens: number, maxTokens: number): Pick<ContextUsage, 'categories' | 'estimated'> {
+    const categories = scaledCategories(this.#contextRows, totalTokens, maxTokens)
+    return { categories, ...(categories.length > 0 ? { estimated: true } : {}) }
+  }
+
+  async #refreshContextRows(active: ActiveTurn): Promise<void> {
+    const rollout = this.#contextRollout
+    const rows = await rollout?.read()
+    if (!rows || rollout !== this.#contextRollout || this.core.closed || sameRows(rows, this.#contextRows)) {
+      return
+    }
+    this.#contextRows = rows
+    if (!this.#activeTurn || this.#activeTurn === active) {
+      this.#emitContextUsage(active)
+    }
+  }
+
   #emitContextUsage(active: ActiveTurn): void {
     const totalTokens = active.contextTokens
     const reported = active.contextWindow
@@ -1862,7 +1894,7 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
     this.core.emit({
       type: 'context_usage',
       usage: {
-        categories: [],
+        ...this.#contextCategories(totalTokens, window.maxTokens),
         totalTokens,
         ...window,
         percentage: Math.min(100, (totalTokens / window.maxTokens) * 100),

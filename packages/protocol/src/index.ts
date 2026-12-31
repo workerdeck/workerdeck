@@ -177,14 +177,21 @@ export type SlashCommandInfo = {
   aliases?: string[]
 }
 
+export type ContextUsageItem = { name: string; tokens: number }
+
 export type ContextUsageCategory = {
   name: string
   tokens: number
   color: string
+  // Absent means used. Deferred content is loaded on demand and does not occupy the window.
+  kind?: 'used' | 'free' | 'buffer' | 'deferred'
+  items?: ContextUsageItem[]
 }
 
 export type ContextUsage = {
   categories: ContextUsageCategory[]
+  // The categories are estimates scaled to the measured total.
+  estimated?: boolean
   totalTokens: number
   maxTokens: number
   percentage: number

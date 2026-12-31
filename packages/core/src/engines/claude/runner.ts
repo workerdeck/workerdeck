@@ -97,6 +97,7 @@ import {
   type GoalStatusFn,
 } from './goals.ts'
 import { claudeWindow, learnModelWindows, measured, withAutoCompact, type ClaudeWindow } from './auto-compact.ts'
+import { categoriesAt, contextBaseline, type ContextBaseline } from './context-usage.ts'
 import { SubagentTracker } from './subagents.ts'
 import { tailTaskOutput, taskOutputRoots } from './task-output.ts'
 
@@ -181,6 +182,7 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
   #subscriptionType: string | undefined
   #engineTitle: string | undefined
   #contextWindow: ClaudeWindow | undefined
+  #contextBaseline: ContextBaseline | undefined
   #autoCompact: AutoCompact | undefined
   #contextEstimate: number | undefined
   #contextEstimates = 0
@@ -1292,12 +1294,10 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
       }
       const window = claudeWindow(raw)
       this.#contextWindow = window
+      const baseline = contextBaseline(raw)
+      this.#contextBaseline = baseline
       const usage: ContextUsage = {
-        categories: raw.categories.map((c) => ({
-          name: c.name,
-          tokens: c.tokens,
-          color: c.color,
-        })),
+        categories: categoriesAt(baseline, raw.totalTokens),
         ...measured(window, raw.totalTokens),
         ...(window.maxTokens === raw.maxTokens ? { percentage: raw.percentage } : {}),
       }
@@ -1327,7 +1327,7 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
     this.core.emit({
       type: 'context_usage',
       usage: {
-        categories: [],
+        categories: categoriesAt(this.#contextBaseline, totalTokens),
         ...measured(window, totalTokens),
       },
     })
