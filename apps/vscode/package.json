@@ -1647,7 +1647,7 @@
   "scripts": {
     "vscode:prepublish": "pnpm build",
     "clean": "rimraf dist",
-    "build": "node esbuild.mjs && vite build",
+    "build": "node esbuild.mjs && vite build && vite build -c vite.panel.config.ts",
     "dev": "concurrently -n ext,webview -c cyan,magenta \"node esbuild.mjs --watch\" \"vite build --watch\"",
     "typecheck": "tsgo -p tsconfig.json && tsgo -p tsconfig.webview.json",
     "test": "vitest run",
@@ -1678,6 +1678,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "rimraf": "^6.1.5",
+    "sucrase": "^3.35.1",
     "tailwindcss": "^4.3.5",
     "uqr": "^0.1.3",
     "vite": "^8.4.4",

@@ -1,11 +1,23 @@
 import * as vscode from 'vscode'
+import { errorMessage, type PanelManifest } from '@workerdeck/protocol'
+import type { HostToPanelPage, PanelPageToHost, SidebarState } from './bridge-protocol.ts'
+import type { HostStore } from './hosts.ts'
+import { panelImports, type PanelBuild } from './panel-build.ts'
 import { panelActionId, panelMoreId, panelViewId } from './panel-companion.ts'
-import { panelHtml } from './panel-html.ts'
-import type { PanelManifest } from './panel-manifest.ts'
+import { errorPage, htmlPage, scriptPage, type PanelPage } from './panel-html.ts'
+import { WebviewTransportHost } from './webview-transports.ts'
 
-export type Panel = { id: string; dir: vscode.Uri; project: boolean; manifest: PanelManifest }
-export type PanelDelegate = { compose: (text: string) => void }
-type PanelMessage = { kind: 'ready' } | { kind: 'state'; state: unknown } | { kind: 'compose'; text: string }
+export type Panel = { id: string; dir: vscode.Uri; project: boolean; manifest: PanelManifest; entryFound: boolean; problem?: string }
+
+export type PanelDelegate = {
+  extensionUri: vscode.Uri
+  store: HostStore
+  state: () => SidebarState
+  onDidChange: (run: () => void) => vscode.Disposable
+  setWatching: (key: string, watching: boolean) => void
+  // The extension's own verbs, called by name from the page (`webview/panel/panel.ts`).
+  calls: Record<string, (...args: never[]) => unknown>
+}
 
 export async function readText(uri: vscode.Uri): Promise<string | undefined> {
   try {
@@ -17,41 +29,81 @@ export async function readText(uri: vscode.Uri): Promise<string | undefined> {
 
 export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable {
   readonly #delegate: PanelDelegate
-  readonly #provider: vscode.Disposable
+  readonly #failed: (build: PanelBuild, message: string) => void
+  readonly #subscriptions: vscode.Disposable[]
   #commands: vscode.Disposable[] = []
   #panel: Panel
+  #build: PanelBuild
   #view: vscode.WebviewView | undefined
+  #transports: WebviewTransportHost | undefined
+  #listeners: vscode.Disposable[] = []
+  // Counts pages: an answer to one page's call must not reach the next, whose calls start at 1 again.
+  #document = 0
+  #loaded: PanelBuild | undefined
+  #saves = 0
+  #disposed = false
   #ready = false
+  #badge: number | undefined
   #stateText: string | undefined
   #writes: Promise<void> = Promise.resolve()
 
-  constructor(panel: Panel, delegate: PanelDelegate) {
+  constructor(panel: Panel, build: PanelBuild, delegate: PanelDelegate, failed: (build: PanelBuild, message: string) => void) {
     this.#panel = panel
+    this.#build = build
     this.#delegate = delegate
-    this.#provider = vscode.window.registerWebviewViewProvider(panelViewId(panel.id), this, {
-      webviewOptions: { retainContextWhenHidden: true },
-    })
+    this.#failed = failed
+    this.#subscriptions = [
+      vscode.window.registerWebviewViewProvider(panelViewId(panel.id), this, { webviewOptions: { retainContextWhenHidden: true } }),
+      delegate.onDidChange(() => this.#pushDeck()),
+    ]
     this.#registerCommands()
   }
 
   dispose(): void {
-    vscode.Disposable.from(this.#provider, ...this.#commands).dispose()
+    this.#disposed = true
+    if (this.#view) {
+      this.#view.webview.html = ''
+    }
+    this.#release()
+    vscode.Disposable.from(...this.#subscriptions, ...this.#commands).dispose()
+  }
+
+  #release(): void {
+    this.#view = undefined
+    this.#ready = false
+    this.#document++
+    this.#transports?.dispose()
+    this.#transports = undefined
+    vscode.Disposable.from(...this.#listeners).dispose()
+    this.#listeners = []
+    this.#delegate.setWatching(panelViewId(this.#panel.id), false)
   }
 
   resolveWebviewView(view: vscode.WebviewView): void {
+    if (this.#disposed) {
+      return
+    }
+    this.#release()
+    const watch = () => this.#delegate.setWatching(panelViewId(this.#panel.id), view.visible)
     this.#view = view
-    view.webview.onDidReceiveMessage((msg: PanelMessage) => this.#onMessage(msg))
-    view.onDidDispose(() => {
-      this.#view = undefined
-      this.#ready = false
-    })
+    this.#listeners = [
+      view.webview.onDidReceiveMessage((msg: PanelPageToHost) => void this.#onMessage(msg)),
+      view.onDidChangeVisibility(watch),
+      view.onDidDispose(() => {
+        if (this.#view === view) {
+          this.#release()
+        }
+      }),
+    ]
+    watch()
     this.#header()
     void this.#load()
   }
 
-  update(panel: Panel, files: string[]): void {
+  update(panel: Panel, build: PanelBuild, files: string[]): void {
     const before = this.#panel.manifest
     this.#panel = panel
+    this.#build = build
     this.#header()
     if (JSON.stringify(before.actions) !== JSON.stringify(panel.manifest.actions)) {
       this.#registerCommands()
@@ -63,18 +115,20 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
     }
   }
 
+  #post(msg: HostToPanelPage): void {
+    void this.#view?.webview.postMessage(msg)
+  }
+
   #registerCommands(): void {
     vscode.Disposable.from(...this.#commands).dispose()
     const { id, manifest } = this.#panel
     const actions = new Set(manifest.actions.map((action) => action.id))
     this.#commands = [
       vscode.commands.registerCommand(panelMoreId(id), () => this.#more()),
-      ...[...actions].map((action) => vscode.commands.registerCommand(panelActionId(id, action), () => this.#action(action))),
+      ...[...actions].map((action) =>
+        vscode.commands.registerCommand(panelActionId(id, action), () => this.#post({ kind: 'wd-page-action', id: action })),
+      ),
     ]
-  }
-
-  #action(id: string): void {
-    void this.#view?.webview.postMessage({ kind: 'action', id })
   }
 
   async #more(): Promise<void> {
@@ -86,23 +140,31 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
     }))
     const picked = await vscode.window.showQuickPick(rows, { title })
     if (picked) {
-      this.#action(picked.id)
+      this.#post({ kind: 'wd-page-action', id: picked.id })
     }
   }
 
-  async #pushState(force = false): Promise<void> {
+  #pushDeck(): void {
+    if (this.#ready) {
+      this.#post({ kind: 'wd-sidebar-state', state: this.#delegate.state() })
+    }
+  }
+
+  async #pushState(): Promise<void> {
     if (!this.#ready) {
       return
     }
     await this.#writes
+    const saves = this.#saves
     const text = (await readText(this.#stateUri())) ?? 'null'
-    if (!force && text === this.#stateText) {
+    // A save that started meanwhile is newer than what was read.
+    if (text === this.#stateText || saves !== this.#saves) {
       return
     }
     try {
       const state: unknown = JSON.parse(text)
       this.#stateText = text
-      void this.#view?.webview.postMessage({ kind: 'state', state })
+      this.#post({ kind: 'wd-page-state', state })
     } catch {
       // Caught mid-write: the watcher fires again when the file is whole.
     }
@@ -114,7 +176,8 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
 
   #header(): void {
     if (this.#view) {
-      const { title, description, badge } = this.#panel.manifest
+      const { title, description } = this.#panel.manifest
+      const badge = this.#badge ?? this.#panel.manifest.badge
       this.#view.description = description
       this.#view.badge = badge ? { value: badge, tooltip: `${title}: ${badge}` } : undefined
     }
@@ -123,37 +186,110 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
   async #load(): Promise<void> {
     const view = this.#view
     const { dir, manifest } = this.#panel
+    const build = this.#build
     if (!view) {
       return
     }
     const source = await readText(vscode.Uri.joinPath(dir, manifest.entry))
-    if (view !== this.#view) {
+    await this.#writes
+    const stateText = (await readText(this.#stateUri())) ?? 'null'
+    if (view !== this.#view || build !== this.#build) {
       return
     }
+    let state: unknown = null
+    try {
+      state = JSON.parse(stateText)
+      this.#stateText = stateText
+    } catch (error) {
+      this.#failed(build, `state.json: ${errorMessage(error)}`)
+    }
     this.#ready = false
-    view.webview.options = { enableScripts: true, localResourceRoots: [dir] }
-    const html = panelHtml(source ?? `<p>Missing ${manifest.entry}</p>`, {
+    this.#document++
+    this.#loaded = build
+    // Socket ids restart with each document, so the last page's transport must not answer the next one.
+    this.#transports?.dispose()
+    this.#transports = new WebviewTransportHost(this.#delegate.store, (msg) => this.#post(msg))
+    const runtime = vscode.Uri.joinPath(this.#delegate.extensionUri, 'dist', 'panel')
+    const out = vscode.Uri.file(build.out)
+    view.webview.options = { enableScripts: true, localResourceRoots: [dir, out, runtime] }
+    const urls = { dir: view.webview.asWebviewUri(dir).toString(), out: view.webview.asWebviewUri(out).toString() }
+    // The version also makes VS Code take the page: it ignores an assignment of identical HTML.
+    const page: PanelPage = {
+      ...urls,
       cspSource: view.webview.cspSource,
-      base: view.webview.asWebviewUri(dir).toString(),
-    })
-    // VS Code ignores an assignment of identical HTML, which a change to a linked script would be.
-    view.webview.html = `${html}\n<!-- ${Date.now()} -->`
+      runtime: view.webview.asWebviewUri(runtime).toString(),
+      modules: build.modules,
+      imports: panelImports(build, urls),
+      version: Date.now(),
+      state,
+    }
+    view.webview.html =
+      source === undefined || build.errors.length > 0
+        ? errorPage(build.errors.length > 0 ? build.errors : [`Missing ${manifest.entry}`], page)
+        : /\.html?$/i.test(manifest.entry)
+          ? htmlPage(source, page)
+          : scriptPage(manifest.entry, page)
   }
 
-  #onMessage(msg: PanelMessage): void {
-    if (msg.kind === 'ready') {
-      this.#ready = true
-      void this.#pushState(true)
-    } else if (msg.kind === 'state') {
-      const text = `${JSON.stringify(msg.state ?? null, null, 2)}\n`
-      this.#stateText = text
-      this.#writes = this.#writes
-        .then(() => vscode.workspace.fs.writeFile(this.#stateUri(), new TextEncoder().encode(text)))
-        .catch((error: unknown) => {
-          void vscode.window.showWarningMessage(`${this.#panel.manifest.title}: could not save. ${String(error)}`)
-        })
-    } else if (msg.kind === 'compose' && typeof msg.text === 'string') {
-      this.#delegate.compose(msg.text)
+  async #onMessage(msg: PanelPageToHost): Promise<void> {
+    if (await this.#transports?.handle(msg)) {
+      return
+    }
+    switch (msg.kind) {
+      case 'wd-page-ready': {
+        this.#ready = true
+        this.#pushDeck()
+        void this.#pushState()
+        return
+      }
+      case 'wd-page-state': {
+        this.#save(msg.state)
+        return
+      }
+      case 'wd-page-error': {
+        this.#failed(this.#loaded ?? this.#build, msg.message)
+        return
+      }
+      case 'wd-page-call': {
+        await this.#call(msg.id, msg.name, msg.args)
+      }
+    }
+  }
+
+  #save(state: unknown): void {
+    const text = `${JSON.stringify(state ?? null, null, 2)}\n`
+    this.#saves++
+    this.#stateText = text
+    this.#writes = this.#writes
+      .then(() => vscode.workspace.fs.writeFile(this.#stateUri(), new TextEncoder().encode(text)))
+      .catch((error: unknown) => {
+        void vscode.window.showWarningMessage(`${this.#panel.manifest.title}: could not save. ${errorMessage(error)}`)
+      })
+  }
+
+  async #call(id: number, name: string, args: unknown[]): Promise<void> {
+    const document = this.#document
+    const answer = (result: { value?: unknown; error?: string }) => {
+      if (document === this.#document) {
+        this.#post({ kind: 'wd-page-done', id, ...result })
+      }
+    }
+    try {
+      if (name === 'setBadge') {
+        this.#badge = typeof args[0] === 'number' ? args[0] : undefined
+        this.#header()
+        answer({})
+        return
+      }
+      const run = Object.hasOwn(this.#delegate.calls, name) ? this.#delegate.calls[name] : undefined
+      if (!run) {
+        throw new Error(`There is no "${name}".`)
+      }
+      const value: unknown = await run(...(args as never[]))
+      const json = JSON.stringify(value)
+      answer({ value: json === undefined ? undefined : JSON.parse(json) })
+    } catch (error) {
+      answer({ error: errorMessage(error) })
     }
   }
 }

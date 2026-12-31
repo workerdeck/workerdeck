@@ -212,6 +212,7 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
     return {
       report: () => this.sessionReport(),
       status: (input) => this.setStatusLabel(input),
+      panels: this.config.panels,
       avatar: this.config.avatar,
       reset: this.config.contextReset,
       peers: this.config.peers,

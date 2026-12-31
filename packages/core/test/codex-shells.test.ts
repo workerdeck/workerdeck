@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PermissionMode } from '@workerdeck/protocol'
-import { CodexRunner, SHELL_WRITE_REFUSAL, type PeerDirectory, type ShellDirectory } from '../src/index.ts'
+import { CodexRunner, SHELL_WRITE_REFUSAL, type PanelDirectory, type PeerDirectory, type ShellDirectory } from '../src/index.ts'
 import { collect, ofType, scriptTurn, scriptedPeer } from './helpers/codex-peer.ts'
 import { eventually } from './helpers/wait.ts'
 
@@ -75,7 +75,12 @@ function threadStart(peer: ReturnType<typeof scriptedPeer>) {
   }
 }
 
-async function started(config: { permissionMode?: PermissionMode; shellAgentWrite?: 'gated' | 'allow'; shellPropose?: boolean }) {
+async function started(config: {
+  panels?: PanelDirectory
+  permissionMode?: PermissionMode
+  shellAgentWrite?: 'gated' | 'allow'
+  shellPropose?: boolean
+}) {
   const peer = scriptedPeer()
   scriptTurn(peer, () => {})
   const shells = shellDirectory()
@@ -95,6 +100,19 @@ async function started(config: { permissionMode?: PermissionMode; shellAgentWrit
 }
 
 describe('CodexRunner: shell tools ride the same dynamicTools list', () => {
+  it.each(['panel_save', 'panel_remove'])('gates %s independently of shell permissions', async (name) => {
+    const { runner, call } = await started({ panels: { perform: async () => 'ok' }, shellAgentWrite: 'allow' })
+    try {
+      expect((await call('panel_list', {})).success).toBe(true)
+      const result = call(name, { name: 'board', scope: 'personal' })
+      await eventually(() => expect(runner.pendingApprovals[0]?.toolName).toBe(name))
+      runner.resolvePermission(runner.pendingApprovals[0]!.id, { behavior: 'deny' })
+      expect((await result).success).toBe(false)
+    } finally {
+      runner.close()
+    }
+  })
+
   it('declares the read tools beside the peer tools, either set alone, and the write tools only when stamped', async () => {
     const both = scriptedPeer()
     scriptTurn(both, () => {})

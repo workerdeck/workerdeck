@@ -1,4 +1,3 @@
-import { join } from 'node:path'
 import { sessionState } from '@workerdeck/protocol'
 import * as vscode from 'vscode'
 import { hostCommands, pickCommand, registerCommands, sessionCommands, viewCommands } from './commands.ts'
@@ -14,6 +13,7 @@ import { addGateway, editGateway, type GatewayFlowDeps } from './new-gateway.ts'
 import { HostStore } from './hosts.ts'
 import { setTranscriptDir } from './transcript-files.ts'
 import { CustomPanels } from './custom-panels.ts'
+import { panelCalls } from './panel-calls.ts'
 import { createAgent, createProject, type NewAgentDeps } from './new-agent.ts'
 import { showPastAgents } from './conversations.ts'
 import { SessionPanelView } from './panel.ts'
@@ -422,6 +422,18 @@ export function activate(context: vscode.ExtensionContext): void {
     reveal: (hostId, sessionId) => selectSession(hostId, sessionId),
   }
 
+  const calls = panelCalls({
+    refresh: () => model.refresh(),
+    openSession: (hostId, sessionId, target) => selectSession(hostId, sessionId, { target }),
+    compose: (text) => {
+      if (!registry.focused.session) {
+        return false
+      }
+      registry.focused.insertComposerText(text)
+      return true
+    },
+  })
+
   const syncContextKeys = () => {
     void vscode.commands.executeCommand('setContext', HAS_SESSION_KEY, registry.hasSession())
     void vscode.commands.executeCommand('setContext', PANEL_HAS_SESSION_KEY, panel.session !== undefined)
@@ -601,14 +613,13 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.window.registerWebviewViewProvider(SessionPanelView.viewId, panel, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
-    new CustomPanels(context, join(readHostSettings().stateDir, 'panels'), {
-      compose: (text) => {
-        if (registry.focused.session) {
-          registry.focused.insertComposerText(text)
-        } else {
-          void vscode.window.showInformationMessage('Open an agent first, then send to it from the panel.')
-        }
-      },
+    new CustomPanels(context, readHostSettings().stateDir, {
+      extensionUri: context.extensionUri,
+      store,
+      state: () => model.sidebarState(),
+      onDidChange: (run) => vscode.Disposable.from(model.onDidChange(() => run()), registry.onDidChangeFocus(() => run())),
+      setWatching: (key, watching) => model.setWatching(key, watching),
+      calls,
     }),
     vscode.window.registerWebviewPanelSerializer(SessionEditorTab.viewType, {
       deserializeWebviewPanel: async (webviewPanel, state: SurfaceState | undefined) => {

@@ -65,7 +65,7 @@ afterAll(() => {
 // `ownQuery` gives every session its own fake query: closing one session then ends only its own stream.
 const WREN = agentIdentity('Wren')
 
-async function startGateway(dir?: string, { ownQuery, ...extra }: Pick<WorkerServerOptions, 'authenticate'> & { ownQuery?: boolean } = {}) {
+async function startGateway(dir?: string, { ownQuery, scoped, ...extra }: Pick<WorkerServerOptions, 'authenticate'> & { ownQuery?: boolean; scoped?: boolean } = {}) {
   const harness = fakeHarness()
   const queryFn: typeof harness.queryFn = ownQuery ? (params) => fakeHarness().queryFn(params) : harness.queryFn
   const server = createWorkerServer({
@@ -80,7 +80,7 @@ async function startGateway(dir?: string, { ownQuery, ...extra }: Pick<WorkerSer
           projectArchiveStore: createFileProjectRootsStore(join(dir, 'archived-projects.json')),
         }
       : {}),
-    buildRunnerConfig: (req) => ({ ...req, queryFn }),
+    buildRunnerConfig: (req) => ({ ...req, queryFn, ...(scoped ? { scope: { tenant: 'a' } } : {}) }),
   })
   servers.push(server)
   const { base, wsBase } = await listenOn(server)
@@ -489,6 +489,22 @@ describe('agents', () => {
     expect((await call(base, `/agents/${agent.id}/avatar`, 'POST', { face: { v: 2, animal: 'fox', color: 'plaid' } })).status).toBe(400)
     expect((await call(base, `/agents/${agent.id}/avatar`, 'POST', { seed: 'x'.repeat(65) })).status).toBe(400)
     expect((await fetch(`${base}/agents/${agent.id}/avatar.png`)).status).toBe(404)
+  })
+
+  it.each([
+    { route: '/agents', body: { name: 'Board', config: { cwd: '/tmp/project' } }, offered: true },
+    { route: '/agents', body: { name: 'Board', config: { cwd: '/tmp/project' } }, scoped: true, offered: false },
+    { route: '/sessions', body: { cwd: '/tmp/project' }, offered: false },
+  ])('offers panels on $route only for unscoped agents ($offered)', async ({ route, body, offered, scoped }) => {
+    const { base, harness } = await startGateway(undefined, { scoped })
+    const result = await call(base, route, 'POST', body)
+    expect(result.status).toBeLessThan(300)
+    await eventually(() => expect(harness.captured.options).toBeDefined())
+    const servers = harness.captured.options?.mcpServers as unknown as Record<string, { instance: { _registeredTools: Record<string, unknown> } }>
+    const tools = Object.keys(servers.workerdeck!.instance._registeredTools)
+      .filter((name) => name.startsWith('panel_'))
+      .sort()
+    expect(tools).toEqual(offered ? ['panel_guide', 'panel_list', 'panel_remove', 'panel_save'] : [])
   })
 
   it('offers change_avatar to an agent session, which rerolls or chooses an animal or color', async () => {

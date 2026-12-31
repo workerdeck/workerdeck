@@ -16,6 +16,7 @@ import {
 import { SET_STATUS_GUIDANCE, composeInstructions, questionGuidance } from '@workerdeck/core'
 import type {
   AgentToolDirectory,
+  PanelDirectory,
   AvatarDirectory,
   ContextResetDirectory,
   QuestionDirectory,
@@ -72,6 +73,7 @@ export type SessionFactoryDeps = {
   agentInstructionScope?: (sessionId: string | undefined) => InstructionScope | undefined
   agentAutoCompact?: (sessionId: string | undefined) => AutoCompact | undefined
   isAgent?: (sessionId: string | undefined) => boolean
+  panels?: PanelDirectory
   avatar?: { directory: AvatarDirectory }
   agentTools?: AgentToolDirectory
   agentTeam?: (sessionId: string | undefined) => { member: boolean; temporary: boolean }
@@ -311,6 +313,7 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
     delete config.contextReset
     config.questions = deps.questions
     delete config.goals
+    delete config.panels
     delete config.avatar
     delete config.shells
     delete config.shellAgentWrite
@@ -362,6 +365,9 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
       }
     }
     const agent = options?.agent === true || deps.isAgent?.(id ?? restore?.id) === true
+    if (deps.panels && agent && config.scope === undefined && capabilities.hostCwd === true) {
+      config.panels = deps.panels
+    }
     if (deps.avatar && agent) {
       config.avatar = deps.avatar.directory
     }

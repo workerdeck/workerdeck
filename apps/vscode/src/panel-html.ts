@@ -1,20 +1,55 @@
-const BRIDGE = `
-const vscode = acquireVsCodeApi()
-const listeners = { state: [], action: [] }
-let state
-window.workerdeck = {
-  get state() { return state },
-  setState(next) { state = next; vscode.postMessage({ kind: 'state', state: next }) },
-  onState(run) { listeners.state.push(run); if (state !== undefined) run(state) },
-  onAction(run) { listeners.action.push(run) },
-  compose(text) { vscode.postMessage({ kind: 'compose', text }) },
+import { urlPath } from './panel-build.ts'
+import { PANEL_MODULES } from './panel-modules.ts'
+
+export type PanelPage = {
+  cspSource: string
+  // Webview addresses of the panel folder, its build, and the modules every panel can import.
+  dir: string
+  out: string
+  runtime: string
+  modules: Record<string, string>
+  imports: Record<string, string>
+  version: number
+  state: unknown
 }
-window.addEventListener('message', ({ data }) => {
-  if (data.kind === 'state') { state = data.state; listeners.state.forEach((run) => run(state)) }
-  if (data.kind === 'action') listeners.action.forEach((run) => run(data.id))
-})
-window.addEventListener('DOMContentLoaded', () => vscode.postMessage({ kind: 'ready' }))
+
+// `acquireVsCodeApi` answers once per page, and both this script and `@workerdeck/panel` need it.
+function bridge(state: string): string {
+  return `
+{
+  const vscode = acquireVsCodeApi()
+  window.acquireVsCodeApi = () => vscode
+  const listeners = { state: new Set(), action: new Set() }
+  const listen = (kind, run) => { listeners[kind].add(run); return () => listeners[kind].delete(run) }
+  let state = ${state}
+  window.workerdeck = {
+    get state() { return state },
+    setState(next) { state = next; listeners.state.forEach((run) => run(state)); vscode.postMessage({ kind: 'wd-page-state', state: next }) },
+    onState(run) { run(state); return listen('state', run) },
+    onAction(run) { return listen('action', run) },
+  }
+  const fail = (error, where) => {
+    const message = String(error?.stack ?? error) + (where ?? '')
+    vscode.postMessage({ kind: 'wd-page-error', message })
+    const root = document.getElementById('root')
+    if (root && !root.childElementCount) {
+      root.append(Object.assign(document.createElement('pre'), { className: 'wd-page-error', textContent: message }))
+    }
+  }
+  window.addEventListener('error', (event) => {
+    if (event.target instanceof HTMLElement) fail('Could not load ' + (event.target.src ?? event.target.href))
+    else fail(event.error ?? event.message, event.error ? '' : ' (' + event.filename + ':' + event.lineno + ')')
+  }, true)
+  window.addEventListener('unhandledrejection', (event) => fail(event.reason))
+  window.addEventListener('securitypolicyviolation', (event) => fail('Blocked by the page policy: ' + event.blockedURI))
+  window.addEventListener('message', ({ data }) => {
+    if (data.kind === 'wd-page-state') { state = data.state; listeners.state.forEach((run) => run(state)) }
+    if (data.kind === 'wd-page-action') listeners.action.forEach((run) => run(data.id))
+  })
+  window.addEventListener('DOMContentLoaded', () => vscode.postMessage({ kind: 'wd-page-ready' }))
+}
 `
+}
 
 const BASE_CSS = `
 body { margin: 0; padding: 8px; color: var(--vscode-foreground); font: var(--vscode-font-size) var(--vscode-font-family); }
@@ -24,23 +59,69 @@ input, textarea, select { font: inherit; padding: 3px 6px; color: var(--vscode-i
   background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); }
 `
 
-// Panel code gets this page and nothing else: no network, no gateway bridge, files from its own folder only.
-export function panelHtml(source: string, options: { cspSource: string; base: string }): string {
-  const { cspSource, base } = options
-  const csp = [
+const ERROR_CSS = `.wd-page-error { margin: 0; padding: 8px; white-space: pre-wrap; color: var(--vscode-errorForeground);
+  font: var(--vscode-editor-font-size) var(--vscode-editor-font-family); }`
+
+const LOCAL = 'http://localhost:* http://127.0.0.1:*'
+
+// Open on purpose (Tobias, 2026-12-31): what a panel does is up to the person who added it, and they were asked once.
+function policy(cspSource: string): string {
+  return [
     "default-src 'none'",
-    `script-src ${cspSource} 'unsafe-inline'`,
-    `style-src ${cspSource} 'unsafe-inline'`,
-    `img-src ${cspSource} data:`,
-    `font-src ${cspSource}`,
+    `script-src ${cspSource} 'unsafe-inline' 'unsafe-eval' https: blob: ${LOCAL}`,
+    `style-src ${cspSource} 'unsafe-inline' https: ${LOCAL}`,
+    `img-src ${cspSource} data: blob: https: ${LOCAL}`,
+    `media-src ${cspSource} data: blob: https: ${LOCAL}`,
+    `font-src ${cspSource} data: https: ${LOCAL}`,
+    `connect-src ${cspSource} data: blob: https: wss: ${LOCAL} ws://localhost:* ws://127.0.0.1:*`,
+    `frame-src https: blob: data: ${LOCAL}`,
+    'worker-src blob:',
     `base-uri ${cspSource}`,
-    "form-action 'none'",
   ].join('; ')
+}
+
+// Inside a script tag, where only `<` could end it.
+function inline(value: unknown): string {
+  return JSON.stringify(value ?? null).replaceAll('<', '\\u003c')
+}
+
+function head(page: PanelPage, css: string): string {
+  const bust = (url: string) => `${url}?v=${page.version}`
+  const imports = {
+    ...Object.fromEntries(Object.entries(PANEL_MODULES).map(([name, file]) => [name, `${page.runtime}/${file}.js`])),
+    ...Object.fromEntries(Object.entries(page.imports).map(([name, url]) => [name, bust(url)])),
+  }
   return `<!DOCTYPE html>
+<html lang="en">
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="${csp}">
-<base href="${base}/">
-<style>${BASE_CSS}</style>
-<script>${BRIDGE}</script>
-${source.replace(/<!doctype[^>]*>/i, '')}`
+<meta http-equiv="Content-Security-Policy" content="${policy(page.cspSource)}">
+<base href="${page.dir}/">
+${css}
+<style>${ERROR_CSS}</style>
+<script type="importmap">${inline({ imports })}</script>
+<script>${bridge(inline(page.state))}</script>`
+}
+
+// An HTML entry is the author's own page: plain VS Code looks, and script tags may name a TypeScript file.
+export function htmlPage(source: string, page: PanelPage): string {
+  const body = source
+    .replace(/<!doctype[^>]*>/i, '')
+    .replace(/(<script\b[^>]*\bsrc=)(["'])(?:\.\/)?([^"']+\.(?:tsx?|jsx))\2/gi, (tag, start: string, quote: string, file: string) => {
+      const module = page.modules[file]
+      return module ? `${start}${quote}${page.out}/${urlPath(module)}?v=${page.version}${quote}` : tag
+    })
+  return `${head(page, `<style>${BASE_CSS}</style>`)}\n${body}`
+}
+
+// A script entry draws into #root with the ui's stylesheet and the Tailwind classes its sources use.
+export function scriptPage(entry: string, page: PanelPage): string {
+  const css = [`${page.runtime}/panel.css`, `${page.out}/panel.css?v=${page.version}`]
+  const links = css.map((href) => `<link rel="stylesheet" href="${href}">`).join('\n')
+  return `${head(page, links)}\n<body>\n<div id="root"></div>
+<script type="module" src="${page.out}/${urlPath(page.modules[entry] ?? entry)}?v=${page.version}"></script>`
+}
+
+export function errorPage(errors: readonly string[], page: PanelPage): string {
+  const text = errors.join('\n\n').replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+  return `${head(page, '')}\n<pre class="wd-page-error">${text}</pre>`
 }

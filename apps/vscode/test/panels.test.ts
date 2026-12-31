@@ -4,8 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { companionManifest, companionVsix, panelId } from '../src/panel-companion.ts'
-import { panelHtml } from '../src/panel-html.ts'
-import { parsePanelManifest } from '../src/panel-manifest.ts'
+import { parsePanelManifest } from '@workerdeck/protocol'
 
 const BOARD = '{"title":"Board <1>","icon":"project","actions":[{"id":"add","title":"Add","icon":"add"}],"badge":2}'
 
@@ -21,6 +20,7 @@ describe('parsePanelManifest', () => {
       ['{"location":"editor"}', 'location'],
       ['{"icon":"a) $(b"}', 'codicon'],
       ['{"actions":[{"id":"a b","title":"x"}]}', 'actions'],
+      ['{"actions":[{"id":"__more","title":"x"}]}', 'actions'],
     ] as const) {
       expect(() => parsePanelManifest(json, 'k')).toThrow(reason)
     }
@@ -28,10 +28,10 @@ describe('parsePanelManifest', () => {
 })
 
 describe('panelId', () => {
-  it('keeps the same panel in two projects apart', () => {
-    expect(panelId('My Board')).toBe('my-board')
-    expect(panelId('board', '/a')).not.toBe(panelId('board', '/b'))
-    expect(panelId('board', '/a')).toMatch(/^board-[0-9a-f]{8}$/)
+  it('keeps every folder apart', () => {
+    expect(panelId('/a/My Board')).toMatch(/^my-board-[0-9a-f]{10}$/)
+    expect(panelId('/a/board')).not.toBe(panelId('/b/board'))
+    expect(panelId('/a/my-board')).not.toBe(panelId('/a/my_board'))
   })
 })
 
@@ -57,14 +57,5 @@ describe('companion', () => {
     } finally {
       rmSync(dir, { recursive: true })
     }
-  })
-})
-
-describe('panelHtml', () => {
-  it('puts the policy before any panel markup and allows no connections', () => {
-    const html = panelHtml('<!doctype html><script src="a.js"></script>', { cspSource: 'csp:', base: 'res:/p' })
-    expect(html.indexOf('Content-Security-Policy')).toBeLessThan(html.indexOf('a.js'))
-    expect(html).toContain("default-src 'none'")
-    expect(html).not.toContain('connect-src')
   })
 })

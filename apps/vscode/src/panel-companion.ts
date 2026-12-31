@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
+import { basename } from 'node:path'
 import { crc32 } from 'node:zlib'
-import type { PanelManifest } from './panel-manifest.ts'
+import type { PanelManifest } from '@workerdeck/protocol'
 
 export const COMPANION_PUBLISHER = 'workerdeck-panels'
 const MORE = '__more'
@@ -22,14 +23,15 @@ function shortHash(value: string, length: number): string {
   return createHash('sha256').update(value).digest('hex').slice(0, length)
 }
 
-// Personal panels are unique by folder name; a project's also by where the project is, or two projects' boards would collide.
-export function panelId(folder: string, project?: string): string {
+// Bound to the whole path: the person's consent is per folder, so two folders must never share an id.
+export function panelId(dir: string): string {
+  const folder = basename(dir)
   const slug =
     folder
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '') || 'panel'
-  return project === undefined ? slug : `${slug}-${shortHash(project, 8)}`
+  return `${slug}-${shortHash(dir, 10)}`
 }
 
 export function companionId(id: string): string {

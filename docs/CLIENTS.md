@@ -725,6 +725,30 @@ extension only connects to takes its defaults from its own config.
 reset is a cut: the tab stays on the same session id and shows conversation n+1, where the
 agent's reason shows as a notice opening the new conversation, followed by the agent's prompt.
 
+### Custom panels
+
+A panel an agent builds: a folder with `panel.json`, an entry (script or HTML) and `state.json`, shown as a real VS Code panel. Personal
+ones live in `<state dir>/panels/`, a project's in `.workerdeck-panels/` at its checkout (trusted workspaces only). Agents make them with
+the `panel_*` tools; `packages/core/src/lib/panel-guide.ts` is the format and the page API, and must be edited with
+`webview/panel/panel.ts`: it is all an agent knows.
+
+- **A panel has full control of the gateways** (Tobias, 2026-12-31): no limits on what it calls, loads or sends. The one gate is the
+  question before a folder is first added (`#approved`), so nothing of a panel may run before it. Consent is per folder, not per version,
+  which is why `panelId` hashes the whole path: two folders sharing an id would share the consent.
+- **Companion** (`panel-companion.ts`): VS Code reads views only from a `package.json`, so each panel gets a generated extension without
+  code. One per panel: a container added in an update of an installed one does not appear live. A new name, icon, place or button
+  needs a window reload, the rest is live. `installExtension` wants a `file:` URI. Orphans go at startup only, so that a branch
+  switch keeps where a panel is docked.
+- **Build** (`panel-build.ts`): no bundler. Every file becomes a module in a folder of its own per build (windows build the same panel at
+  once), and an import map ties the names together. Tailwind runs over the sources for the classes the ui sheet lacks.
+- **Runtime** (`vite.panel.config.ts`, `panel-modules.ts`): React, the ui and the client as separate entries of one build, so that a page
+  has a single React. Apart from the main webview build, whose chunks would otherwise stop tree-shaking.
+- **Page** (`panel-view.ts`, `panel-html.ts`): the saved state is in the HTML, so no code can save over it before it arrived. Calls count
+  from 1 in every page; an answer is dropped once the page it was for is gone.
+- **Reports**: build and runtime errors go to `<state dir>/panel-reports/`, where `panel_save` and `panel_list` read them. `at` is the start of
+  the build, so a save can tell its own report from the one before.
+- Files are read from the local disk: a panel saved by an agent on another machine's gateway shows up only there.
+
 ### Dev harness & CSP
 
 The webview build has **no dev server**: `localResourceRoots` means every asset must be a real

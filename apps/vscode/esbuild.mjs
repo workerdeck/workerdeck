@@ -20,6 +20,8 @@ const options = {
   // repo - dev never builds packages.
   conditions: ['@workerdeck/source'],
   mainFields: ['module', 'main'],
+  // Stylesheets the custom panel build hands to Tailwind (src/panel-styles.ts).
+  loader: { '.css': 'text' },
   external: [
     'vscode',
     // Optional native accelerators `ws` requires in a try/catch. Left external

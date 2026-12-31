@@ -12,6 +12,9 @@ export type PanelManifest = {
   more: PanelItem[]
 }
 
+// Beside a repo's files and committed with them; `.workerdeck/` is gitignored and holds private state.
+export const PROJECT_PANELS_DIR = '.workerdeck-panels'
+
 const LOCATIONS: PanelLocation[] = ['panel', 'sidebar', 'secondarySidebar']
 
 function text(value: unknown): string | undefined {
@@ -37,8 +40,8 @@ function items(value: unknown, field: string): PanelItem[] {
     const raw = (entry ?? {}) as Record<string, unknown>
     const id = text(raw.id)
     const title = text(raw.title)
-    if (!id || !/^[\w-]+$/.test(id) || !title) {
-      throw new Error(`every entry in ${field} needs a title and an id of letters, digits, "-" and "_"`)
+    if (!id || !/^(?!__)[\w-]+$/.test(id) || !title) {
+      throw new Error(`every entry in ${field} needs a title and an id of letters, digits, "-" and "_" (not starting with "__")`)
     }
     return { id, title, icon: icon(raw.icon), description: text(raw.description) }
   })

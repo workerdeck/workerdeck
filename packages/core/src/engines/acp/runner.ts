@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import {
   ENGINE_CAPABILITIES,
   errorMessage,
@@ -22,9 +22,10 @@ import { JsonRpcError } from '../../lib/jsonrpc-stdio.ts'
 import { withPeerContext } from '../../lib/peers.ts'
 import { approvalResolution, type CloseReason, type RunnerCoreHooks } from '../../lib/runner-core.ts'
 import { runSessionTool, sessionToolSpecs } from '../../lib/session-tools.ts'
+import { panelWrite } from '../../lib/panel-tool.ts'
 import { isShellToolName, shellToolNeedsCard, shellWriteDeniedText } from '../../lib/shells.ts'
 import { liveContextFromReading } from '../../lib/session-report.ts'
-import type { ClearContextOptions, EngineRunnerConfig, Runner, SendMessageOptions } from '../../runner-interface.ts'
+import type { ClearContextOptions, EngineRunnerConfig, PermissionDecision, Runner, SendMessageOptions } from '../../runner-interface.ts'
 import type { ModelCatalog } from '../adapter.ts'
 import { asReplay } from '../codex/history.ts'
 import { SHELL_WRITE_GATE_MODES } from '../codex/policy.ts'
@@ -118,6 +119,17 @@ function stopError(stopReason: string | undefined): string | undefined {
   }
 }
 
+function grantKey(name: string, input: unknown): string {
+  const json = JSON.stringify([name, input], (_, value: unknown) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return value
+    }
+    const object = value as Record<string, unknown>
+    return Object.fromEntries(Object.keys(object).sort().map((key) => [key, object[key]]))
+  })
+  return createHash('sha256').update(json).digest('hex')
+}
+
 function select(optionId: string | undefined): AcpPermissionOutcome {
   return optionId ? { outcome: { outcome: 'selected', optionId } } : { outcome: { outcome: 'cancelled' } }
 }
@@ -147,7 +159,7 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
   #contextRows: ContextRow[] | undefined
   #contextRead: 'idle' | 'reading' | 'again' = 'idle'
   #toolServer: Promise<AcpToolServer> | undefined
-  readonly #writeGrants = new Map<string, number>()
+  readonly #writeGrants = new Map<string, PermissionDecision[]>()
   readonly #gatewayOutputs = new Map<string, GatewayToolOutput[]>()
   readonly #transcript: AcpTranscript
 
@@ -558,12 +570,14 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
   // The card is normally raised on agy's own permission request, which names the tool call on screen; a write agy did
   // not ask about (its rules allowed it) raises one here instead.
   async #callGatewayTool(name: string, args: unknown, signal: AbortSignal): Promise<GatewayToolOutput | undefined> {
-    if (this.#gatewayToolNeedsCard(name) && !this.#takeWriteGrant(name)) {
-      const input = typeof args === 'object' && args !== null ? (args as Record<string, unknown>) : {}
-      const verdict = await this.#askGatewayTool(name, input, undefined)
-      if (!verdict.allowed) {
+    const input = typeof args === 'object' && args !== null ? (args as Record<string, unknown>) : {}
+    const grant = this.#writeGrants.size ? this.#takeWriteGrant(grantKey(name, input)) : undefined
+    if (grant || this.#gatewayToolNeedsCard(name)) {
+      const verdict = grant ?? (await this.#askGatewayTool(name, input, undefined))
+      if (verdict.behavior === 'deny') {
         return { text: shellWriteDeniedText(name, verdict.message), isError: true }
       }
+      args = verdict.updatedInput ?? args
     }
     const output = await runSessionTool(this.toolSources, this.id, name, args, signal)
     if (output) {
@@ -574,31 +588,22 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
 
   #gatewayToolNeedsCard(name: string): boolean {
     return (
-      this.config.shells !== undefined &&
-      isShellToolName(name) &&
-      shellToolNeedsCard(name, this.config.shellAgentWrite) &&
+      ((this.config.panels !== undefined && panelWrite(name)) ||
+        (this.config.shells !== undefined && isShellToolName(name) && shellToolNeedsCard(name, this.config.shellAgentWrite))) &&
       SHELL_WRITE_GATE_MODES.has(this.#permissionMode)
     )
   }
 
-  #takeWriteGrant(name: string): boolean {
-    const count = this.#writeGrants.get(name) ?? 0
-    if (count === 0) {
-      return false
+  #takeWriteGrant(key: string): PermissionDecision | undefined {
+    const grants = this.#writeGrants.get(key)
+    const grant = grants?.shift()
+    if (grants?.length === 0) {
+      this.#writeGrants.delete(key)
     }
-    if (count === 1) {
-      this.#writeGrants.delete(name)
-    } else {
-      this.#writeGrants.set(name, count - 1)
-    }
-    return true
+    return grant
   }
 
-  #askGatewayTool(
-    name: string,
-    input: Record<string, unknown>,
-    toolUseId: string | undefined,
-  ): Promise<{ allowed: boolean; message?: string; interrupt?: boolean }> {
+  #askGatewayTool(name: string, input: Record<string, unknown>, toolUseId: string | undefined): Promise<PermissionDecision> {
     const id = randomUUID()
     const { timeoutMs, expiresAt } = this.approvalDeadline()
     const request: PermissionRequest = {
@@ -614,7 +619,7 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
       this.core.requestApproval(request, {
         timeoutMs,
         respond: (decision, resolvedBy) => {
-          resolve(decision.behavior === 'allow' ? { allowed: true } : { allowed: false, message: decision.message, interrupt: decision.interrupt })
+          resolve(decision)
           return approvalResolution(decision, resolvedBy)
         },
         after: (_resolution, decision) => this.#afterApproval(decision),
@@ -852,10 +857,13 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
     const { toolSummary: _summary, ...input } = raw
     const toolUseId = call.toolCallId ? this.#transcript.toolUseId(call.toolCallId) : undefined
     const verdict = await this.#askGatewayTool(name, input, toolUseId)
-    if (!verdict.allowed) {
+    if (verdict.behavior === 'deny') {
       return verdict.interrupt ? select(undefined) : select(rejectId)
     }
-    this.#writeGrants.set(name, (this.#writeGrants.get(name) ?? 0) + 1)
+    const key = grantKey(name, input)
+    const grants = this.#writeGrants.get(key) ?? []
+    grants.push(verdict)
+    this.#writeGrants.set(key, grants)
     return select(allowId)
   }
 

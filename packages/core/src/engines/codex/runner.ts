@@ -32,6 +32,7 @@ import { withPeerContext } from '../../lib/peers.ts'
 import { liveContextFromReading, type LiveContext } from '../../lib/session-report.ts'
 import { runSessionTool, sessionToolSpecs, type SessionToolSources } from '../../lib/session-tools.ts'
 import { statusLines } from '../../lib/mcp-tool.ts'
+import { panelWrite } from '../../lib/panel-tool.ts'
 import { isShellToolName, shellToolNeedsCard, shellWriteDeniedText } from '../../lib/shells.ts'
 import { ToolOutputTails } from '../../lib/tool-output.ts'
 import {
@@ -1715,7 +1716,7 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
     if (method === 'item/tool/call') {
       const call = params as AppServerDynamicToolCallParams
       let args = call.arguments
-      if (this.#needsShellWriteCard(call.tool)) {
+      if (this.#gatewayToolNeedsCard(call.tool)) {
         const verdict = (await this.#requestApproval(SHELL_WRITE_CHANNEL, method, call, undefined)) as ShellWriteVerdict
         if (!verdict.allowed) {
           return { success: false, contentItems: [{ type: 'inputText', text: shellWriteDeniedText(call.tool, verdict.message) }] }
@@ -1730,11 +1731,10 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
     throw new JsonRpcError(-32601, `workerdeck does not handle server request '${method}'`)
   }
 
-  #needsShellWriteCard(tool: string): boolean {
+  #gatewayToolNeedsCard(tool: string): boolean {
     return (
-      this.config.shells !== undefined &&
-      isShellToolName(tool) &&
-      shellToolNeedsCard(tool, this.config.shellAgentWrite) &&
+      ((this.config.panels !== undefined && panelWrite(tool)) ||
+        (this.config.shells !== undefined && isShellToolName(tool) && shellToolNeedsCard(tool, this.config.shellAgentWrite))) &&
       SHELL_WRITE_GATE_MODES.has(this.#permissionMode)
     )
   }

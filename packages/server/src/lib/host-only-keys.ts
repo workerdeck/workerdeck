@@ -23,6 +23,7 @@ const HOST_ONLY_KEY_TABLE: Record<HostOnlyKey, 'durable' | 'transient'> = {
   peers: 'transient',
   contextReset: 'transient',
   agentResetReason: 'transient',
+  panels: 'transient',
   avatar: 'transient',
   shells: 'transient',
   shellAgentWrite: 'transient',

@@ -168,7 +168,7 @@ const peers: PeerDirectory = {
   send: async (_from, to) => ({ delivered: true, sessionId: to, queued: false }),
 }
 
-async function started(writes: unknown[] = []) {
+async function started(writes: unknown[] = [], panels: unknown[] = []) {
   const agent = fakeAgent()
   const events: SessionEvent[] = []
   const runner = new AcpRunner({
@@ -177,6 +177,12 @@ async function started(writes: unknown[] = []) {
     childEnv: {},
     connectFn: () => agent.connection,
     peers,
+    panels: {
+      perform: async (_, request) => {
+        panels.push(request)
+        return 'ok'
+      },
+    },
     questions: { perform: async () => 'ok' },
     shells: shellDirectory(writes),
     shellAgentWrite: 'gated',
@@ -214,7 +220,47 @@ describe('AcpRunner gateway tools', () => {
     }
   })
 
-  it.each(['peers_list', 'question_ask', 'question_list', 'question_update', 'question_withdraw'])(
+  it('binds a panel grant to the original arguments and runs the edited input once', async () => {
+    const panels: unknown[] = []
+    const { agent, events, runner, declared } = await started([], panels)
+    try {
+      const rawInput = { name: 'A', scope: 'personal', toolSummary: 'Remove A' }
+      const toolCall = { toolCallId: 'c3', name: 'mcp_workerdeck_panel_remove', status: 'pending', rawInput }
+      const answer = agent.ask({ sessionId: 'acp-1', toolCall, options: OPTIONS })
+      await eventually(() => expect(pending(events)).toHaveLength(1))
+      const updatedInput = { name: 'edited', scope: 'project' }
+      runner.resolvePermission(pending(events)[0]!.id, { behavior: 'allow', updatedInput })
+      await answer
+      const remove = (name: string) => rpc(declared, 'tools/call', { name: 'panel_remove', arguments: { scope: 'personal', name } })
+      const other = remove('B')
+      await eventually(() => expect(pending(events)).toHaveLength(2))
+      runner.resolvePermission(pending(events)[1]!.id, { behavior: 'deny' })
+      expect((await other).body.result.isError).toBe(true)
+      expect((await remove('A')).body.result.isError).toBe(false)
+      expect(panels).toEqual([{ kind: 'remove', ...updatedInput }])
+      const again = remove('A')
+      await eventually(() => expect(pending(events)).toHaveLength(3))
+      runner.resolvePermission(pending(events)[2]!.id, { behavior: 'allow', updatedInput: { ...updatedInput, name: 'next' } })
+      expect((await again).body.result.isError).toBe(false)
+      expect(panels[1]).toEqual({ kind: 'remove', name: 'next', scope: 'project' })
+    } finally {
+      runner.close()
+    }
+  })
+
+  it.each(['panel_save', 'panel_remove'])('gates %s even when agy skips the permission request', async (name) => {
+    const { events, runner, declared } = await started()
+    try {
+      const result = rpc(declared, 'tools/call', { name, arguments: { name: 'board', scope: 'personal' } })
+      await eventually(() => expect(pending(events)[0]?.toolName).toBe(name))
+      runner.resolvePermission(pending(events)[0]!.id, { behavior: 'deny', message: 'no' })
+      expect((await result).body.result.isError).toBe(true)
+    } finally {
+      runner.close()
+    }
+  })
+
+  it.each(['panel_guide', 'panel_list', 'peers_list', 'question_ask', 'question_list', 'question_update', 'question_withdraw'])(
     "allows agy's ask for %s without a card and draws its bare name",
     async (name) => {
       const { agent, events, runner } = await started()

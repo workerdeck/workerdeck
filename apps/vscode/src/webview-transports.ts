@@ -76,6 +76,9 @@ export class WebviewTransportHost {
       this.#send({ kind: 'wd-fetch-result', id: msg.id, ok: false, error: 'not a registered gateway' })
       return
     }
+    if (this.#disposed) {
+      return
+    }
     const abort = new AbortController()
     this.#aborts.set(msg.id, abort)
     try {
@@ -112,6 +115,9 @@ export class WebviewTransportHost {
     if (!gateway) {
       this.#send({ kind: 'wd-ws-event', id, event: 'error', message: 'not a registered gateway' })
       this.#send({ kind: 'wd-ws-event', id, event: 'close', code: 4403, reason: 'refused' })
+      return
+    }
+    if (this.#disposed) {
       return
     }
     const socket = new NodeWebSocket(url, { headers: gateway.headers })

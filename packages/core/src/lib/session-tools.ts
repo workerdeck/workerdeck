@@ -1,3 +1,4 @@
+import { PANEL_TOOLS, PANEL_TOOL_SHAPES, type PanelDirectory } from './panel-tool.ts'
 import {
   CONTEXT_RESET_TOOL,
   CONTEXT_RESET_TOOL_SHAPE,
@@ -48,6 +49,7 @@ import { SHELL_TOOL_SHAPES, isShellToolName, runShellTool, shellToolNames, type 
 export type SessionToolSources = {
   report?: SessionReportSource
   status?: StatusLabelSink
+  panels?: PanelDirectory
   avatar?: AvatarDirectory
   reset?: ContextResetDirectory
   peers?: PeerDirectory
@@ -66,11 +68,18 @@ export type SessionTool = GatewayToolShape & { name: string; run(args: unknown, 
 // The gateway's own tools a session is offered, session_info, set_status, change_avatar, context_reset, peers, shells, mcp_reconnect, mcp_reload, goals: the order every engine
 // registers them in.
 export function sessionTools(sources: SessionToolSources, from: () => string): SessionTool[] {
-  const { report, status, avatar, reset, peers, supervise, shells, mcp, goals, questions, write, propose, agents } = sources
+  const { report, status, avatar, panels, reset, peers, supervise, shells, mcp, goals, questions, write, propose, agents } = sources
   return [
     ...(report ? [{ name: SESSION_INFO_TOOL, ...SESSION_INFO_TOOL_SHAPE, run: () => runSessionInfoTool(report, from()) }] : []),
     ...(status
       ? [{ name: SET_STATUS_TOOL, ...SET_STATUS_TOOL_SHAPE, run: (args: unknown) => runSetStatusTool(status, from(), args) }]
+      : []),
+    ...(panels
+      ? PANEL_TOOLS.names.map((name) => ({
+          name,
+          ...PANEL_TOOL_SHAPES[name],
+          run: (args: unknown) => PANEL_TOOLS.run(panels, from(), name, args),
+        }))
       : []),
     ...(avatar
       ? [{ name: CHANGE_AVATAR_TOOL, ...CHANGE_AVATAR_TOOL_SHAPE, run: (args: unknown) => runChangeAvatarTool(avatar, from(), args) }]
@@ -136,6 +145,9 @@ export function runSessionTool(
   }
   if (sources.status && isSetStatusToolName(name)) {
     return runSetStatusTool(sources.status, from, args)
+  }
+  if (sources.panels && PANEL_TOOLS.is(name)) {
+    return PANEL_TOOLS.run(sources.panels, from, name, args)
   }
   if (sources.avatar && isChangeAvatarToolName(name)) {
     return runChangeAvatarTool(sources.avatar, from, args)

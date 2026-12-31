@@ -1,0 +1,6 @@
+@import '../styles.css';
+
+/* The view's own ground, whichever sidebar or panel it is docked in. */
+body {
+  background: transparent;
+}
