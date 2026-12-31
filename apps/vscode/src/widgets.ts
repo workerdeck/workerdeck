@@ -13,10 +13,11 @@ import { answerCall } from './panel-calls.ts'
 import { errorPage, htmlPage, scriptPage, type PanelPage } from './panel-html.ts'
 import type { PanelDelegate } from './panel-view.ts'
 import { WebviewTransportHost } from './webview-transports.ts'
+import { WidgetBuilds, type Held } from './widget-builds.ts'
 import { WidgetServer } from './widget-server.ts'
 
 type WidgetSession = { host: GatewayHost; sessionId: string }
-type Built = { key: string; at: string; dir: string; build: PanelBuild; files: string; out: string; open: number; stale: boolean }
+type Built = { at: string; dir: string; build: PanelBuild; files: string; out: string }
 
 const SHARED_POLL_MS = 2000
 const HEIGHT_SETTLE_MS = 1000
@@ -31,7 +32,16 @@ export function isWidgetMessage(msg: { kind: string }): msg is WidgetToHost {
 export class Widgets implements vscode.Disposable {
   readonly delegate: PanelDelegate
   readonly #server = new WidgetServer(async (url) => (await vscode.env.asExternalUri(vscode.Uri.parse(url))).toString(true))
-  readonly #builds = new Map<string, Promise<Built>>()
+  readonly #builds = new WidgetBuilds<Built>(
+    MAX_BUILDS,
+    // The system may clear a temp folder under a window that stays open for days.
+    ({ build }) => existsSync(build.out),
+    ({ at, files, out }) => {
+      this.#server.remove(files)
+      this.#server.remove(out)
+      void rm(at, { recursive: true, force: true }).catch(() => undefined)
+    },
+  )
   readonly #runtime: string
   readonly #saves = new Map<string, Promise<void>>()
   #root: Promise<string> | undefined
@@ -46,20 +56,8 @@ export class Widgets implements vscode.Disposable {
     void this.#root?.then((root) => rmSync(root, { recursive: true, force: true })).catch(() => undefined)
   }
 
-  // One build per version of a widget. The system may clear a temp folder under a window that stays open for days.
-  async build(client: WorkerDeckClient, { host, sessionId }: WidgetSession, widget: WidgetInfo): Promise<Built> {
-    const key = widgetKey({ host, sessionId }, widget.id)
-    const versioned = `${key}\n${widget.version}`
-    const held = await this.#builds.get(versioned)?.catch(() => undefined)
-    if (held && existsSync(join(held.build.out, 'panel.css'))) {
-      return held
-    }
-    const making = this.#make(client, sessionId, widget, versioned)
-    this.#builds.set(versioned, making)
-    making.catch(() => this.#builds.delete(versioned))
-    const built = await making
-    await this.#retire(key, versioned)
-    return built
+  build(client: WorkerDeckClient, session: WidgetSession, widget: WidgetInfo): Promise<Held<Built>> {
+    return this.#builds.hold(widgetKey(session, widget.id), widget.version, () => this.#make(client, session.sessionId, widget))
   }
 
   // One queue per widget, not per frame: a widget scrolled away and back must read what it saved before it left.
@@ -80,35 +78,15 @@ export class Widgets implements vscode.Disposable {
     await this.#saves.get(widgetKey(session, widgetId))
   }
 
-  // Older versions of a widget, and the oldest builds over the limit. One a frame still shows goes when that frame closes.
-  async #retire(key: string, latest: string): Promise<void> {
-    const builds = await Promise.all([...this.#builds.values()].map((made) => made.catch(() => undefined)))
-    let extra = this.#builds.size - MAX_BUILDS
-    for (const built of builds) {
-      if (built && built.key !== latest && (built.key.startsWith(`${key}\n`) || extra-- > 0)) {
-        built.stale = true
-        this.#discard(built)
-      }
-    }
-  }
-
-  #discard(built: Built): void {
-    if (!built.stale || built.open > 0) {
-      return
-    }
-    this.#builds.delete(built.key)
-    this.#server.remove(built.files)
-    this.#server.remove(built.out)
-    void rm(built.at, { recursive: true, force: true }).catch(() => undefined)
-  }
-
   async check(session: WidgetSession, widgetId: string): Promise<void> {
     const client = await clientFor(this.delegate.store, session.host)
     if (!client) {
       return
     }
     const { widget } = await client.readWidget(session.sessionId, widgetId, { files: false })
-    const { errors } = (await this.build(client, session, widget)).build
+    const held = await this.build(client, session, widget)
+    held.release()
+    const { errors } = held.value.build
     if (errors.length > 0) {
       await client.updateWidget(session.sessionId, widgetId, { report: { version: widget.version, errors: errors.slice(0, MAX_ERRORS) } })
     }
@@ -135,16 +113,10 @@ export class Widgets implements vscode.Disposable {
           ? htmlPage(await readFile(join(dir, widget.entry), 'utf8'), page)
           : scriptPage(widget.entry, page)
     const name = this.#server.page(html)
-    built.open++
-    const close = () => {
-      this.#server.remove(name)
-      built.open--
-      this.#discard(built)
-    }
-    return { url: `${base}/${name}`, close }
+    return { url: `${base}/${name}`, close: () => this.#server.remove(name) }
   }
 
-  async #make(client: WorkerDeckClient, sessionId: string, { id, version }: WidgetInfo, key: string): Promise<Built> {
+  async #make(client: WorkerDeckClient, sessionId: string, { id, version }: WidgetInfo): Promise<Built> {
     const { widget, files = {} } = await client.readWidget(sessionId, id)
     if (widget.version !== version) {
       throw new Error('The widget has just changed.')
@@ -153,6 +125,15 @@ export class Widgets implements vscode.Disposable {
     const root = await this.#root
     await mkdir(root, { recursive: true, mode: 0o700 })
     const at = await mkdtemp(join(root, `${id}-`))
+    try {
+      return await this.#fill(at, files)
+    } catch (error) {
+      await rm(at, { recursive: true, force: true })
+      throw error
+    }
+  }
+
+  async #fill(at: string, files: Record<string, string>): Promise<Built> {
     const dir = join(at, 'files')
     await mkdir(dir)
     for (const [name, data] of Object.entries(files)) {
@@ -164,7 +145,7 @@ export class Widgets implements vscode.Disposable {
       await writeFile(path, Buffer.from(data, 'base64'))
     }
     const build = await buildPanel(dir, join(at, 'out'))
-    return { key, at, dir, build, files: this.#server.folder(dir), out: this.#server.folder(build.out), open: 0, stale: false }
+    return { at, dir, build, files: this.#server.folder(dir), out: this.#server.folder(build.out) }
   }
 }
 
@@ -329,13 +310,21 @@ class WidgetFrame {
     const { widget } = await client.readWidget(sessionId, this.#widgetId, { files: false })
     this.#widget = widget
     this.#stateText = JSON.stringify(widget.state ?? null)
-    const built = await this.#widgets.build(client, this.#session, widget)
-    const page = await this.#widgets.page(built, widget, this.#session, theme)
-    if (this.#disposed) {
+    const held = await this.#widgets.build(client, this.#session, widget)
+    const built = held.value
+    const page = await this.#widgets.page(built, widget, this.#session, theme).catch((error: unknown) => {
+      held.release()
+      throw error
+    })
+    const close = () => {
       page.close()
+      held.release()
+    }
+    if (this.#disposed) {
+      close()
       return
     }
-    this.#closePage = page.close
+    this.#closePage = close
     if (built.build.errors.length > 0) {
       this.#errors = built.build.errors.slice(0, MAX_ERRORS)
     }

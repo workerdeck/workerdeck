@@ -12,7 +12,7 @@ import {
   type WidgetSummary,
 } from '@workerdeck/protocol'
 import { isMissing, writeFileAtomicSync, writeJsonAtomicSync } from '../lib/atomic-file.ts'
-import { checkPart, directory, planFiles } from '../lib/file-set.ts'
+import { checkPart, directory, planFiles, regular } from '../lib/file-set.ts'
 import { hashBytes } from '../lib/http.ts'
 import { checkoutOf } from './git-worktree.ts'
 import { createHostFileRoots, readContained, resolveExisting, type HostFileRoots } from './host-files.ts'
@@ -38,7 +38,7 @@ const ENTRIES = ['index.tsx', 'index.jsx', 'index.ts', 'index.js', 'index.html']
 const LIMITS = { files: 300, bytes: 32 * 1024 * 1024 }
 const MAX_PROPS_BYTES = 256 * 1024
 const MAX_STATE_BYTES = 4 * 1024 * 1024
-const TRIM_STATE_CHARS = 64 * 1024
+const TRIM_AFTER_BYTES = 4 * 1024 * 1024
 const MAX_SESSION_BYTES = 256 * 1024 * 1024
 const REPORT_WAIT_MS = 3000
 const MAX_ERRORS = 10
@@ -50,6 +50,8 @@ export class WidgetService implements WidgetDirectory {
   readonly #options: WidgetServiceOptions
   readonly #writes = new LifecycleLocks()
   readonly #reports = new Map<string, WidgetReport>()
+  // Bytes of state written per session since its widgets were last weighed, which is too slow for every save.
+  readonly #saved = new Map<string, number>()
   readonly #waiting = new Map<string, () => void>()
 
   constructor(session: (id: string) => WidgetSession | undefined, options: WidgetServiceOptions) {
@@ -119,7 +121,9 @@ export class WidgetService implements WidgetDirectory {
           throw new Error('The panel of this widget is gone.')
         }
         writeFileAtomicSync(join(dir, 'state.json'), text)
-        if (text.length > TRIM_STATE_CHARS) {
+        const saved = (this.#saved.get(session) ?? 0) + Buffer.byteLength(text)
+        this.#saved.set(session, saved)
+        if (saved > TRIM_AFTER_BYTES) {
           this.#trim(session, id)
         }
       }
@@ -131,6 +135,7 @@ export class WidgetService implements WidgetDirectory {
   }
 
   drop(session: string): void {
+    this.#saved.delete(session)
     rmSync(this.#sessionDir(session), { recursive: true, force: true })
     for (const key of this.#reports.keys()) {
       if (key.startsWith(`${session}\n`)) {
@@ -319,6 +324,7 @@ export class WidgetService implements WidgetDirectory {
   }
 
   #trim(session: string, keep: string): void {
+    this.#saved.delete(session)
     let held = 0
     const newest = this.#stored(session).sort((a, b) => Number(b.widget.id === keep) - Number(a.widget.id === keep) || b.at - a.at)
     for (const { widget } of newest) {
@@ -351,9 +357,15 @@ function reportKey(session: string, id: string): string {
 }
 
 function readState(dir: string | undefined): unknown {
-  const read = dir === undefined ? undefined : readContained(join(dir, 'state.json'))
+  if (dir === undefined) {
+    return undefined
+  }
+  const path = join(dir, 'state.json')
   try {
-    return read?.ok ? (JSON.parse(read.data.toString('utf8')) as unknown) : undefined
+    // Windows cannot open a file without following a link, so the link is refused before.
+    regular(path)
+    const read = readContained(path)
+    return read.ok ? (JSON.parse(read.data.toString('utf8')) as unknown) : undefined
   } catch {
     return undefined
   }

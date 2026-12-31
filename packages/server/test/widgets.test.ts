@@ -158,6 +158,16 @@ describe('widgets', () => {
     await expect(show({ title: 'x', files: { 'index.tsx': '', '.data.json': '{}' } })).rejects.toThrow('left out')
   })
 
+  it('weighs a session again after many small saves', async () => {
+    service = make({ maxSessionBytes: 5 * 1024 * 1024 })
+    const old = await show(one)
+    const busy = await show({ ...one, title: 'Busy' })
+    await service.patch('s', old.id, { state: { version: 1, value: 'x'.repeat(3 * 1024 * 1024) } })
+    await service.patch('s', busy.id, { state: { version: 1, value: 'y'.repeat(3 * 1024 * 1024) } })
+    expect(service.read('s', old.id)).toBeUndefined()
+    expect(service.read('s', busy.id)).toBeDefined()
+  })
+
   it('drops the oldest widgets over the budget of a session', async () => {
     service = make({ maxSessionBytes: 300 })
     const first = await show({ title: 'a', files: { 'index.js': 'x'.repeat(200) } })

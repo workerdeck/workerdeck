@@ -6,7 +6,8 @@ const POLL_MS = 250
 // A call is answered within seconds; one still open after this waits for something else, or was cut off.
 const POLL_FOR_MS = 20_000
 
-const CLOCK_SLACK_MS = 1000
+// A call makes its widget at once. A later widget with its title belongs to another call.
+const MADE_WITHIN_MS = 30_000
 
 export type WidgetPlace = { id: string; version: number }
 
@@ -82,28 +83,21 @@ export class WidgetStore {
     this.#listeners.forEach((run) => run())
   }
 
-  // The first call of a widget has no id yet. Its widget has its title and is no older than the call; where two could be
-  // meant, the row waits for the result.
+  // The first call of a widget has no id yet. Its widget has its title and was made right after the call; where two could
+  // be meant, the row waits for the result. Judged anew each time, since a second candidate may turn up.
   #adopt(): void {
+    this.#adopted.clear()
     const named = new Set(this.#calls.flatMap((call) => call.id ?? []))
-    for (const [callId, id] of this.#adopted) {
-      if (named.has(id) || !this.#calls.some((call) => call.callId === callId)) {
-        this.#adopted.delete(callId)
-      }
-    }
-    const taken = new Set([...named, ...this.#adopted.values()])
-    const open = this.#calls.filter((call) => call.id === undefined && !this.#adopted.has(call.callId))
+    const open = this.#calls.filter((call) => call.id === undefined)
     for (const { callId, title, ts } of open) {
-      if (ts === undefined) {
+      if (ts === undefined || open.some((other) => other.callId !== callId && other.title === title)) {
         continue
       }
-      const rivals = open.filter((other) => other.title === title)
       const found = this.#listed.filter(
-        (widget) => widget.title === title && widget.createdAt >= ts - CLOCK_SLACK_MS && !taken.has(widget.id),
+        ({ id, createdAt, ...widget }) => widget.title === title && createdAt >= ts && createdAt <= ts + MADE_WITHIN_MS && !named.has(id),
       )
-      if (rivals.length === 1 && found.length === 1) {
+      if (found.length === 1) {
         this.#adopted.set(callId, found[0]!.id)
-        taken.add(found[0]!.id)
       }
     }
   }

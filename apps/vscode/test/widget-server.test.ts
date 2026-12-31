@@ -41,6 +41,23 @@ it('serves folders and pages only under its random path', async () => {
   expect((await fetch(`${base}/${page}`)).status).toBe(404)
 })
 
+it('stops listening when it is closed while its address is still being asked for', async () => {
+  let inner = ''
+  let answer!: (url: string) => void
+  const slow = new WidgetServer((url) => {
+    inner = url
+    return new Promise((resolve) => (answer = resolve))
+  })
+  const base = slow.base().catch(() => undefined)
+  while (!inner) {
+    await new Promise((resolve) => setTimeout(resolve, 1))
+  }
+  slow.dispose()
+  answer(inner)
+  await base
+  await expect(fetch(inner)).rejects.toThrow()
+})
+
 it('answers ranges, which a video needs', async () => {
   const url = `${await server.base()}/${server.folder(root)}/a%20b.js`
   const part = await fetch(url, { headers: { range: 'bytes=2-4' } })

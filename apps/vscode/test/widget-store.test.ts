@@ -28,7 +28,7 @@ afterEach(() => vi.useRealTimers())
 
 describe('WidgetStore', () => {
   it('finds the widget of a running call, but never an older one with its title', async () => {
-    listed = [widget('old', T - 60_000)]
+    listed = [widget('old', T - 500), widget('later', T + 86_400_000)]
     const running = call('a')
     store.setCalls([running])
     await vi.advanceTimersByTimeAsync(300)
@@ -38,6 +38,9 @@ describe('WidgetStore', () => {
     expect(store.placeOf(running)).toEqual({ id: 'new', version: 1 })
     expect(store.heightOf(running)).toBe(90)
     expect(checked).toEqual(['new'])
+    listed = [widget('second', T + 300), ...listed]
+    await vi.advanceTimersByTimeAsync(300)
+    expect(store.placeOf(running)).toBeUndefined()
   })
 
   it('waits for the result where two calls could be meant', async () => {

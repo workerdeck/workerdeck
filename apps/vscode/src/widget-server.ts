@@ -36,6 +36,7 @@ export class WidgetServer {
   #server: Server | undefined
   #base: Promise<string> | undefined
   #next = 1
+  #disposed = false
 
   constructor(external: (url: string) => Promise<string> = async (url) => url) {
     this.#external = external
@@ -68,6 +69,7 @@ export class WidgetServer {
   }
 
   dispose(): void {
+    this.#disposed = true
     this.#server?.close()
     this.#server?.closeAllConnections()
   }
@@ -80,11 +82,15 @@ export class WidgetServer {
       server.once('error', reject)
       server.listen(0, '127.0.0.1', resolve)
     })
+    this.#server = server
+    if (this.#disposed) {
+      this.dispose()
+      throw new Error('The window is closing.')
+    }
     const external = await this.#external(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`).catch((error: unknown) => {
       server.close()
       throw error
     })
-    this.#server = server
     return `${external.replace(/\/$/, '')}/${this.#token}`
   }
 
