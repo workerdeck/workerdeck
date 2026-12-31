@@ -6,6 +6,7 @@ export const PANEL_MODULES: Record<string, string> = {
   'react/jsx-runtime': 'jsx-runtime',
   'lucide-react': 'lucide-react',
   '@workerdeck/panel': 'workerdeck-panel',
+  '@workerdeck/widget': 'workerdeck-widget',
   '@workerdeck/protocol': 'workerdeck-protocol',
   '@workerdeck/client': 'workerdeck-client',
   '@workerdeck/react': 'workerdeck-react',

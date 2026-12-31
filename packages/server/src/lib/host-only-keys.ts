@@ -24,6 +24,7 @@ const HOST_ONLY_KEY_TABLE: Record<HostOnlyKey, 'durable' | 'transient'> = {
   contextReset: 'transient',
   agentResetReason: 'transient',
   panels: 'transient',
+  widgets: 'transient',
   avatar: 'transient',
   shells: 'transient',
   shellAgentWrite: 'transient',

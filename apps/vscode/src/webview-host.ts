@@ -36,7 +36,7 @@ export abstract class WebviewHost<In extends { kind: string }, Out, V extends We
   }
 
   // Extra webviewHtml options (the panel loads the editor font).
-  protected htmlOptions(): { font?: boolean } {
+  protected htmlOptions(): { font?: boolean; frames?: boolean } {
     return {}
   }
 

@@ -1,7 +1,8 @@
 import { homedir } from 'node:os'
 import { isAbsolute, resolve } from 'node:path'
 import * as vscode from 'vscode'
-import type { SurfaceTarget } from './bridge-protocol.ts'
+import { errorMessage } from '@workerdeck/protocol'
+import type { HostToPanelPage, PanelPageToHost, SurfaceTarget } from './bridge-protocol.ts'
 import type { PanelDelegate } from './panel-view.ts'
 
 type Workbench = {
@@ -41,5 +42,21 @@ export function panelCalls(workbench: Workbench): PanelDelegate['calls'] {
     confirm: async (message: string, button: string) =>
       (await vscode.window.showWarningMessage(message, { modal: true }, button)) === button,
     runCommand: (command: string, args: unknown[]) => vscode.commands.executeCommand(command, ...args),
+  }
+}
+
+export async function answerCall(
+  calls: PanelDelegate['calls'],
+  { id, name, args }: Extract<PanelPageToHost, { kind: 'wd-page-call' }>,
+): Promise<HostToPanelPage> {
+  try {
+    const run = Object.hasOwn(calls, name) ? calls[name] : undefined
+    if (!run) {
+      throw new Error(`There is no "${name}".`)
+    }
+    const json = JSON.stringify(await run(...(args as never[])))
+    return { kind: 'wd-page-done', id, value: json === undefined ? undefined : (JSON.parse(json) as unknown) }
+  } catch (error) {
+    return { kind: 'wd-page-done', id, error: errorMessage(error) }
   }
 }

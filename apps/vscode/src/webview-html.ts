@@ -54,7 +54,7 @@ export function webviewHtml(
   rootAttrs: Record<string, string> = {},
   // Bumped by the dev reloader: identical HTML would not re-fetch the bundle.
   version = 0,
-  options: { font?: boolean } = {},
+  options: { font?: boolean; frames?: boolean } = {},
 ): string {
   const bust = version ? `?v=${version}` : ''
   const scriptUri = `${webview.asWebviewUri(vscode.Uri.joinPath(dist, script))}${bust}`
@@ -70,6 +70,8 @@ export function webviewHtml(
     // Loopback is for inline images served by a KEYLESS local gateway (header auth cannot ride an `<img>`); nothing wider,
     // or a transcript's markdown could beacon anywhere.
     `img-src ${webview.cspSource} data: blob: http://127.0.0.1:* http://localhost:*`,
+    // Widgets, served by the extension itself (`widget-server.ts`).
+    ...(options.frames ? ['frame-src http://127.0.0.1:* http://localhost:*'] : []),
   ].join('; ')
   return `<!DOCTYPE html>
 <html lang="en"${options.font ? ` data-font="${fontMode()}"` : ''}>

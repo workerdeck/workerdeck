@@ -155,6 +155,7 @@ export { SessionEmptyState, type SessionEmptyStateProps } from './components/age
 export { SessionNamesProvider } from './components/agent/PromptTokenText.tsx'
 
 export { cn } from './lib/utils.ts'
+export { type WidgetCall, type WidgetHost } from './lib/widget-calls.ts'
 export { copyText } from './lib/clipboard.ts'
 export {
   agentStatus,

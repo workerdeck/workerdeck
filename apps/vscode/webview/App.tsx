@@ -13,6 +13,7 @@ import {
 } from '@workerdeck/ui'
 import type { SurfaceState } from '../src/bridge-protocol.ts'
 import type { Bridge } from './bridge.ts'
+import { useWidgets } from './widgets.tsx'
 import { useGatewayClients } from './gateway-clients.ts'
 
 type Shown = {
@@ -133,6 +134,7 @@ export function App({
 
   const clientFor = useGatewayClients(bridge)
   const client = clientFor(shown?.baseUrl)
+  const widgets = useWidgets(bridge, client, shown?.sessionId)
 
   const page = useRef<HTMLDivElement>(null)
   const openUrl = useCallback(
@@ -181,6 +183,7 @@ export function App({
         terminalMetrics={terminalMetrics}
         affordances={affordances}
         experience={experience}
+        widgets={widgets}
         presenceFocused={experience ? hostFocused && pageVisible && shown.conversation === undefined : undefined}
         fontSize={fontSize}
         scrubber

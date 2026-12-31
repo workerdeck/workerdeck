@@ -749,6 +749,33 @@ the `panel_*` tools; `packages/core/src/lib/panel-guide.ts` is the format and th
   the build, so a save can tell its own report from the one before.
 - Files are read from the local disk: a panel saved by an agent on another machine's gateway shows up only there.
 
+### Transcript widgets
+
+A page an agent draws in the row of its `widget_show` call (`packages/core/src/lib/widget-tool.ts`, `widget-guide.ts`). Only VS Code draws it;
+every other client shows an ordinary tool row, because nothing of it is in the protocol: the result text names the widget
+(`widgetMarkOf`), so changing that wording breaks old transcripts.
+
+- **Full control, no question** (Tobias, 2026-12-31), like a panel but without the consent. A write tool that needs neither card nor
+  consent, so it only stores under the state dir, and copies only from the project, temp folders and the file roots.
+- **Storage** (`packages/server/src/services/widgets.ts`): `<state dir>/widgets/<hash of the session>/<id>/`, files per version, state across
+  versions. Bound to the session, not a conversation: a past conversation still draws and saves. A piece of a panel copies the panel's
+  code, but reads and writes the panel's own `state.json`. The extension fetches the files, so remote gateways work.
+- **A frame of its own origin** (`widget-server.ts`): `srcdoc` and `blob:` frames inherit the session page's policy, so a server on 127.0.0.1
+  under a random path serves them. It also gives the frame its own process: a widget that blocks does not block the transcript.
+- **What VS Code gives a webview and not a frame inside one** is passed on by `widgetFrame` in `panel-html.ts`: theme, links, shortcuts. The page
+  still believes it is a webview (`acquireVsCodeApi`), so `@workerdeck/panel` runs unchanged. `Bridge` drops messages from frames.
+- **The result waits for the drawing**, up to 3 s, to carry errors back. The row therefore cannot wait for the result: while a call runs,
+  `WidgetStore` finds its widget in the gateway's list. A window that does not paint draws nothing, so running calls are also built off
+  screen (`wd-widget-check`), which reports compile errors only.
+  The match is by title and time, and waits for the result where two could be meant: a wrong one would run another widget's page.
+- **A save names its version**, and one older than `stateSince` is dropped: a late save of a version that showed panel A must not land in
+  panel B. Saves queue per widget, not per frame, since a frame scrolled away and back must read what the last one wrote.
+- **Builds** (`widget-builds.ts`) are held while a frame uses them; an older version goes when its last frame closes.
+- **Height**: the page reports it, up to 80% of the view. The last one is stored and feeds the row estimate (`bodyPx`), so an unloaded
+  widget keeps its place. A frame out of view is not laid out by Chromium, hence the timers beside its `ResizeObserver`.
+- **Unloading** (`widget-slots.ts`): within a screen of the view, four at most, none after a minute in a hidden window. A frame cannot be moved
+  in the DOM without reloading, so unloading is removal and only `useWidgetState` survives.
+
 ### Dev harness & CSP
 
 The webview build has **no dev server**: `localResourceRoots` means every asset must be a real

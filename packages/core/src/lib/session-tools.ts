@@ -1,3 +1,4 @@
+import { WIDGET_TOOLS, WIDGET_TOOL_SHAPES, type WidgetDirectory } from './widget-tool.ts'
 import { PANEL_TOOLS, PANEL_TOOL_SHAPES, type PanelDirectory } from './panel-tool.ts'
 import {
   CONTEXT_RESET_TOOL,
@@ -50,6 +51,7 @@ export type SessionToolSources = {
   report?: SessionReportSource
   status?: StatusLabelSink
   panels?: PanelDirectory
+  widgets?: WidgetDirectory
   avatar?: AvatarDirectory
   reset?: ContextResetDirectory
   peers?: PeerDirectory
@@ -68,7 +70,8 @@ export type SessionTool = GatewayToolShape & { name: string; run(args: unknown, 
 // The gateway's own tools a session is offered, session_info, set_status, change_avatar, context_reset, peers, shells, mcp_reconnect, mcp_reload, goals: the order every engine
 // registers them in.
 export function sessionTools(sources: SessionToolSources, from: () => string): SessionTool[] {
-  const { report, status, avatar, panels, reset, peers, supervise, shells, mcp, goals, questions, write, propose, agents } = sources
+  const { report, status, avatar, panels, widgets, reset, peers, supervise, shells, mcp, goals, questions, write, propose, agents } =
+    sources
   return [
     ...(report ? [{ name: SESSION_INFO_TOOL, ...SESSION_INFO_TOOL_SHAPE, run: () => runSessionInfoTool(report, from()) }] : []),
     ...(status
@@ -79,6 +82,13 @@ export function sessionTools(sources: SessionToolSources, from: () => string): S
           name,
           ...PANEL_TOOL_SHAPES[name],
           run: (args: unknown) => PANEL_TOOLS.run(panels, from(), name, args),
+        }))
+      : []),
+    ...(widgets
+      ? WIDGET_TOOLS.names.map((name) => ({
+          name,
+          ...WIDGET_TOOL_SHAPES[name],
+          run: (args: unknown) => WIDGET_TOOLS.run(widgets, from(), name, args),
         }))
       : []),
     ...(avatar
@@ -148,6 +158,9 @@ export function runSessionTool(
   }
   if (sources.panels && PANEL_TOOLS.is(name)) {
     return PANEL_TOOLS.run(sources.panels, from, name, args)
+  }
+  if (sources.widgets && WIDGET_TOOLS.is(name)) {
+    return WIDGET_TOOLS.run(sources.widgets, from, name, args)
   }
   if (sources.avatar && isChangeAvatarToolName(name)) {
     return runChangeAvatarTool(sources.avatar, from, args)

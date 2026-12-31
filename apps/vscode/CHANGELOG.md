@@ -9,6 +9,8 @@ gateway and protocol it talks to.
 
 ### Added
 
+- **Widgets in the chat:** an agent can draw an interactive page right in the conversation, such as a before/after slider, a chart, a
+  form that answers it, or a card from one of your custom panels. Widgets run only while they are near the view.
 - **Custom panels:** ask any agent for a panel ("build me a Kanban board") and it becomes a real VS Code panel with its own
   name, icon and buttons. Panels use React and WorkerDeck's own components, and can message and create agents. You are asked
   once before a new panel is added. For agents on this machine's gateway.

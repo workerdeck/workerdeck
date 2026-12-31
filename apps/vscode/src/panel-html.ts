@@ -1,4 +1,5 @@
 import { urlPath } from './panel-build.ts'
+import type { WidgetTheme } from './bridge-protocol.ts'
 import { PANEL_MODULES } from './panel-modules.ts'
 
 export type PanelPage = {
@@ -11,6 +12,55 @@ export type PanelPage = {
   imports: Record<string, string>
   version: number
   state: unknown
+  widget?: WidgetPage
+}
+
+export type WidgetPage = { props: unknown; session: { hostId: string; sessionId: string }; theme: WidgetTheme }
+
+// A widget is a frame in the session page, so it gets from there what VS Code gives a webview: the API, the theme, links and shortcuts.
+function widgetFrame({ props, session, theme }: WidgetPage): string {
+  return `
+{
+  const send = (widget) => parent.postMessage({ widget }, '*')
+  const root = document.documentElement
+  const dress = ({ style, bodyClass, theme }) => {
+    root.style.cssText = style
+    root.dataset.theme = theme
+    if (document.body) document.body.className = bodyClass
+  }
+  let theme = JSON.parse(${inline(JSON.stringify(theme))})
+  dress(theme)
+  window.acquireVsCodeApi = () => ({ postMessage: send, getState() {}, setState() {} })
+  window.workerdeckWidget = JSON.parse(${inline(JSON.stringify({ props: props ?? {}, session }))})
+  let height = -1
+  const measure = () => {
+    const now = Math.ceil(root.getBoundingClientRect().height)
+    if (now !== height) { height = now; send({ kind: 'wd-frame-height', height }) }
+  }
+  window.addEventListener('message', ({ data }) => {
+    if (data.kind === 'wd-frame-theme') dress(theme = data.theme)
+    if (data.kind === 'wd-frame-fit') root.style.overflowY = data.scroll ? 'auto' : 'hidden'
+  })
+  window.addEventListener('focus', () => send({ kind: 'wd-frame-focus' }))
+  window.addEventListener('keydown', (event) => {
+    if (event.defaultPrevented || !(event.metaKey || event.ctrlKey || event.altKey || /^F\\d+$/.test(event.key))) return
+    const { key, code, keyCode, location, repeat, metaKey, ctrlKey, altKey, shiftKey } = event
+    send({ kind: 'wd-frame-key', init: { key, code, keyCode, location, repeat, metaKey, ctrlKey, altKey, shiftKey } })
+  })
+  window.addEventListener('click', (event) => {
+    const link = event.target instanceof Element && event.target.closest('a[href]')
+    if (event.defaultPrevented || !link || !/^(https?|mailto):/.test(link.href)) return
+    event.preventDefault()
+    send({ kind: 'wd-page-call', id: 0, name: 'openUrl', args: [link.href] })
+  })
+  window.addEventListener('DOMContentLoaded', () => {
+    dress(theme)
+    new ResizeObserver(measure).observe(root)
+    // A frame outside the view is not laid out on its own, and an observer there stays silent.
+    for (const wait of [0, 50, 250, 1000, 3000]) setTimeout(measure, wait)
+  })
+}
+`
 }
 
 // `acquireVsCodeApi` answers once per page, and both this script and `@workerdeck/panel` need it.
@@ -23,6 +73,7 @@ function bridge(state: string, version: number): string {
   const listen = (kind, run) => { listeners[kind].add(run); return () => listeners[kind].delete(run) }
   let state = JSON.parse(${state})
   window.workerdeck = {
+    ...window.workerdeckWidget,
     get state() { return state },
     setState(next) { state = next; vscode.postMessage({ kind: 'wd-page-state', state: next }); listeners.state.forEach((run) => run(state)) },
     onState(run) { run(state); return listen('state', run) },
@@ -61,6 +112,9 @@ input, textarea, select { font: inherit; padding: 3px 6px; color: var(--vscode-i
 
 const ERROR_CSS = `.wd-page-error { margin: 0; padding: 8px; white-space: pre-wrap; color: var(--vscode-errorForeground);
   font: var(--vscode-editor-font-size) var(--vscode-editor-font-family); }`
+
+// The row takes the height of the page, so the page must have one of its own.
+const WIDGET_CSS = ` html, body { height: auto; min-height: 0; background: transparent; } body { padding: 0; }`
 
 const LOCAL = 'http://localhost:* http://127.0.0.1:*'
 
@@ -101,8 +155,8 @@ function head(page: PanelPage, css: string): string {
 <meta http-equiv="Content-Security-Policy" content="${policy(page.cspSource)}">
 <base href="${page.dir}/">
 ${css}
-<style>${ERROR_CSS}</style>
-<script type="importmap">${inline({ imports })}</script>
+<style>${ERROR_CSS}${page.widget ? WIDGET_CSS : ''}</style>
+<script type="importmap">${inline({ imports })}</script>${page.widget ? `\n<script>${widgetFrame(page.widget)}</script>` : ''}
 <script>${bridge(inline(JSON.stringify(page.state ?? null)), page.version)}</script>`
 }
 

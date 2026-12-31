@@ -502,7 +502,7 @@ describe('agents', () => {
     await eventually(() => expect(harness.captured.options).toBeDefined())
     const servers = harness.captured.options?.mcpServers as unknown as Record<string, { instance: { _registeredTools: Record<string, unknown> } }>
     const tools = Object.keys(servers.workerdeck!.instance._registeredTools)
-      .filter((name) => name.startsWith('panel_'))
+      .filter((name) => /^(panel|widget)_/.test(name))
       .sort()
     expect(tools).toEqual(offered ? ['panel_guide', 'panel_list', 'panel_remove', 'panel_save'] : [])
   })

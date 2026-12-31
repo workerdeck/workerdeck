@@ -5,7 +5,9 @@ import tailwindcss from '@tailwindcss/vite'
 import { PANEL_MODULES } from './src/panel-modules.ts'
 
 const PREFIX = 'virtual:panel/'
-const PANEL_ENTRY = fileURLToPath(new URL('./webview/panel/panel.ts', import.meta.url))
+const OWN: Record<string, string> = Object.fromEntries(
+  ['panel', 'widget'].map((name) => [`@workerdeck/${name}`, fileURLToPath(new URL(`./webview/panel/${name}.ts`, import.meta.url))]),
+)
 // CommonJS packages: `export *` from one carries no names, so they are listed.
 const COMMON_JS = new Set(['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime'])
 
@@ -44,9 +46,7 @@ export default defineConfig({
     modulePreload: false,
     rollupOptions: {
       preserveEntrySignatures: 'strict',
-      input: Object.fromEntries(
-        Object.entries(PANEL_MODULES).map(([name, file]) => [file, name === '@workerdeck/panel' ? PANEL_ENTRY : `${PREFIX}${name}`]),
-      ),
+      input: Object.fromEntries(Object.entries(PANEL_MODULES).map(([name, file]) => [file, OWN[name] ?? `${PREFIX}${name}`])),
       output: {
         entryFileNames: '[name].js',
         chunkFileNames: 'chunks/[name]-[hash].js',

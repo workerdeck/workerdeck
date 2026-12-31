@@ -1,4 +1,15 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import { useStickToBottomContext } from 'use-stick-to-bottom'
@@ -122,7 +133,13 @@ function StickyPromptLane({
   return (
     <div data-sticky-lane="terminal" className="absolute inset-x-0" style={{ top, height }}>
       <div data-sticky-headlane="" aria-hidden>
-        <div ref={headRef} data-sticky-head="" data-band={band === undefined ? undefined : ''} style={bandStyle(band)} className={gapClass || undefined}>
+        <div
+          ref={headRef}
+          data-sticky-head=""
+          data-band={band === undefined ? undefined : ''}
+          style={bandStyle(band)}
+          className={gapClass || undefined}
+        >
           {head}
         </div>
       </div>
@@ -174,6 +191,7 @@ export function TranscriptRows({
   repinRef,
   reveal,
   lane,
+  bodyPx,
 }: {
   rows: TranscriptRow[]
   boundary: number | undefined
@@ -195,6 +213,8 @@ export function TranscriptRows({
   repinRef?: RefObject<(() => void) | null>
   reveal?: { toolUseId: string; nonce: number }
   lane?: TranscriptLane
+  // The height of a body the host draws in a tool's row, by the call's id.
+  bodyPx?: (itemId: string) => number | undefined
 }) {
   const stick = useStickToBottomContext()
   const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null)
@@ -293,6 +313,11 @@ export function TranscriptRows({
         const gapPx = index > 0 && gapBefore(rows, index) ? epoch.line : 0
         if (row && 'text' in row && row.key === 'brief') {
           return briefPx(row.text, epoch) + gapPx
+        }
+        const call = row && 'run' in row ? row.run[0] : row && 'item' in row ? row.item : undefined
+        const body = call && bodyPx?.(call.id)
+        if (body !== undefined) {
+          return epoch.line + body + gapPx
         }
         if (row && !('line' in row)) {
           return estimateBlockPx(row, epoch) + gapPx
@@ -424,7 +449,12 @@ export function TranscriptRows({
           const footer = lane?.footer?.(rows, virtualRow.index)
           const band = lane?.band?.(rows, virtualRow.index)
           const content = lane ? (
-            <div className="term-lane-row" data-heading={heading ? '' : undefined} data-band={band === undefined ? undefined : ''} style={bandStyle(band)}>
+            <div
+              className="term-lane-row"
+              data-heading={heading ? '' : undefined}
+              data-band={band === undefined ? undefined : ''}
+              style={bandStyle(band)}
+            >
               <div className="term-lane">{lane.render(rows, virtualRow.index)}</div>
               <div className="min-w-0">
                 {heading ? <div className="term-lane-heading">{heading}</div> : null}

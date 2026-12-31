@@ -4,6 +4,7 @@ import type { Duplex } from 'node:stream'
 import { WebSocketServer } from 'ws'
 import {
   panelDirectoryHandle,
+  widgetDirectoryHandle,
   avatarDirectoryHandle,
   contextResetDirectoryHandle,
   questionDirectoryHandle,
@@ -47,6 +48,7 @@ import { AvailabilityTracker } from './services/availability.ts'
 import { EngineSleepTimers } from './services/engine-sleep.ts'
 import { ContextResetService } from './services/context-resets.ts'
 import { PanelService } from './services/panels.ts'
+import { WidgetService } from './services/widgets.ts'
 import { QuestionService } from './services/questions.ts'
 import { GoalService } from './services/goals.ts'
 import { LeadAgentService } from './services/lead-agents.ts'
@@ -265,8 +267,20 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     },
   }
   let ownAvatarChanges: AvatarDirectory | undefined = avatarChanges
-  const questions = new QuestionService(() => ctx, options.sessions?.questionDir, (error) => diagnose(error, 'questions'))
+  const questions = new QuestionService(
+    () => ctx,
+    options.sessions?.questionDir,
+    (error) => diagnose(error, 'questions'),
+  )
   let ownPanels: PanelService | undefined = new PanelService((id) => registry.get(id)?.info(), options.sessions?.panelStateDir)
+  const widgets = options.sessions?.widgetDir
+    ? new WidgetService((id) => registry.get(id)?.info(), {
+        dir: options.sessions.widgetDir,
+        stateDir: options.sessions.panelStateDir,
+        roots: () => hostFiles,
+      })
+    : undefined
+  let ownWidgets = widgets
   let ownQuestions: QuestionService | undefined = questions
   const goals = new GoalService(() => ctx, {
     confirmWaitMs: options.goalConfirmWaitMs,
@@ -374,6 +388,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
       : undefined,
     shells: shellDirectory ? shellDirectoryHandle(() => ownShells) : undefined,
     panels: panelDirectoryHandle(() => ownPanels),
+    widgets: widgets && widgetDirectoryHandle(() => ownWidgets),
     questions: questionDirectoryHandle(() => ownQuestions),
     goals: goalDirectoryHandle(() => ownGoals),
     historyCache: options.sessions?.historyCacheDir
@@ -503,6 +518,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
     attachmentStore,
     producedFiles,
     hostImages,
+    widgets,
     hostFiles,
     hostFilesWritable: options.hostFiles?.write === true,
     maxHostFileBytes: options.hostFiles?.maxFileBytes ?? 1024 * 1024,
@@ -585,6 +601,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
       ownContextResets = undefined
       ownAvatarChanges = undefined
       ownPanels = undefined
+      ownWidgets = undefined
       ownQuestions = undefined
       ownGoals = undefined
       ownLeadAgents = undefined

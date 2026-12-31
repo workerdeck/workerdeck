@@ -22,6 +22,7 @@ export type SessionItemRoute =
   | { kind: 'answer-question'; id: string; qid: string }
   | { kind: 'goal'; id: string; pause: boolean }
   | { kind: 'conversations'; id: string; conversation?: string }
+  | { kind: 'widgets'; id: string; widgetId?: string }
 
 export type SessionRoute = { kind: 'collection' } | SessionItemRoute
 
@@ -92,6 +93,9 @@ function itemRoute(rawId: string, parts: string[]): SessionItemRoute | null {
   }
   if (length <= 3 && section === 'conversations') {
     return { kind: 'conversations', id: decode(rawId), conversation: optional(third) }
+  }
+  if (length <= 3 && section === 'widgets') {
+    return { kind: 'widgets', id: decode(rawId), widgetId: optional(third) }
   }
   if (length === 2 && section === 'reactions') {
     return { kind: 'reactions', id: decode(rawId) }

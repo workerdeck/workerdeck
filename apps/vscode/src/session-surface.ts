@@ -6,6 +6,7 @@ import type { GatewayHost, HostStore } from './hosts.ts'
 import { apiUrl } from './hosts.ts'
 import { openTranscriptPath } from './transcript-paths.ts'
 import { clientFor } from './gateway.ts'
+import { isWidgetMessage, WidgetFrames, type Widgets } from './widgets.ts'
 import { WebviewTransportHost } from './webview-transports.ts'
 import { handleTranscriptMessage, isTranscriptMessage } from './transcript-files.ts'
 import {
@@ -44,6 +45,7 @@ export type SurfaceDelegate = {
   peerRows: (hostId: string) => Record<string, SessionRow>
   openSession: (surface: AnySurface, sessionId: string) => void
   presenceChanged: () => void
+  widgets: () => Widgets
   projectFolder: (session: SessionRef) => string | undefined
   showFolder: (session: SessionRef, path: string) => Promise<void>
 }
@@ -77,6 +79,7 @@ export abstract class SessionSurface<V extends WebviewSurface> extends WebviewHo
   // returned the mark that opening had just moved, which cost the recap seam, the dimming and the jump target.
   #unseen: CatchUpFrom | undefined
   #transports: WebviewTransportHost | undefined
+  #widgets: WidgetFrames | undefined
   #peerRowsSent: string | undefined
   #presenceSent: boolean | undefined
 
@@ -126,8 +129,8 @@ export abstract class SessionSurface<V extends WebviewSurface> extends WebviewHo
     }
   }
 
-  protected override htmlOptions(): { font?: boolean } {
-    return { font: true }
+  protected override htmlOptions(): { font?: boolean; frames?: boolean } {
+    return { font: true, frames: true }
   }
 
   protected override wire(_view: V): void {
@@ -141,6 +144,8 @@ export abstract class SessionSurface<V extends WebviewSurface> extends WebviewHo
       (msg) => this.post(msg),
       (text) => this.#tapFrame(text),
     )
+    this.#widgets?.dispose()
+    this.#widgets = new WidgetFrames(this.delegate.widgets(), (msg) => this.post(msg))
   }
 
   protected override intercept(msg: PanelToHost): Promise<boolean> | boolean {
@@ -148,11 +153,15 @@ export abstract class SessionSurface<V extends WebviewSurface> extends WebviewHo
       void handleTranscriptMessage(msg, (reply) => this.post(reply))
       return true
     }
+    if (isWidgetMessage(msg)) {
+      this.#widgets?.handle(msg, this.#session)
+      return true
+    }
     return this.#transports?.handle(msg) ?? false
   }
 
   protected override onViewDisposed(): void {
-    this.#transports?.dispose()
+    this.disposeTransports()
     // A disposed surface is not showing anything: nothing counts as read from here on.
     this.delegate.visibilityChanged(this)
   }
@@ -431,6 +440,7 @@ export abstract class SessionSurface<V extends WebviewSurface> extends WebviewHo
 
   protected disposeTransports(): void {
     this.#transports?.dispose()
+    this.#widgets?.dispose()
   }
 }
 

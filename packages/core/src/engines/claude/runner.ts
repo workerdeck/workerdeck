@@ -71,6 +71,7 @@ import { liveContextFromReading, withDeadline, type LiveContext } from '../../li
 import { assertEffort, effortDefaultFor } from '../../lib/effort.ts'
 import { mcpNeedsReconnect, reconnectAll } from '../../lib/mcp-tool.ts'
 import { gatewayToolSchema } from '../../lib/gateway-tools.ts'
+import { WIDGET_TOOLS } from '../../lib/widget-tool.ts'
 import { sessionTools, type SessionToolSources } from '../../lib/session-tools.ts'
 import { agentResetFields } from '../../lib/context-reset.ts'
 import { SHELL_PROPOSE_TOOL, shellToolNeedsCard, shellToolOf, shellWriteToolOf } from '../../lib/shells.ts'
@@ -947,6 +948,7 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
     const sources = this.toolSources
     const preapproved = [
       ...(sources.questions ? QUESTION_TOOLS.names : []),
+      ...(sources.widgets ? WIDGET_TOOLS.names : []),
       ...(sources.propose ? [SHELL_PROPOSE_TOOL] : []),
       ...(sources.agents?.lead ? [AGENT_CREATE_TOOL, AGENT_UPDATE_TOOL] : []),
     ]
@@ -1318,7 +1320,10 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
       return
     }
     const totalTokens =
-      (usage.input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + (usage.output_tokens ?? 0)
+      (usage.input_tokens ?? 0) +
+      (usage.cache_creation_input_tokens ?? 0) +
+      (usage.cache_read_input_tokens ?? 0) +
+      (usage.output_tokens ?? 0)
     if (totalTokens <= 0 || totalTokens === this.#contextEstimate) {
       return
     }
@@ -1343,7 +1348,13 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
       ),
     ])
     const context: LiveContext | undefined = live
-      ? { totalTokens: live.totalTokens, maxTokens: live.maxTokens, autoCompactAt: live.autoCompactAt, categories: live.categories, measured: 'live' }
+      ? {
+          totalTokens: live.totalTokens,
+          maxTokens: live.maxTokens,
+          autoCompactAt: live.autoCompactAt,
+          categories: live.categories,
+          measured: 'live',
+        }
       : liveContextFromReading(this.core.log.contextUsage)
     return { vendor: 'anthropic', context, rateLimits: true }
   }
