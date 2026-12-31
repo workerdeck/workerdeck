@@ -632,14 +632,14 @@ export class ConversationCuts {
   }
 
   // Quiet: the watchers come off before the close, so no `session_closed` webhook, push or notification goes out
-  // for a session that is not ending. Its shells still die, as they would on any stop.
+  // for a session that is not ending. Its shells still die, except those its agent asked to keep.
   #stop(id: string, live: Runner | undefined): void {
     const ctx = this.#ctx
     for (const socket of this.#sockets.get(id) ?? []) {
       socket.detach()
     }
     if (live) {
-      const running = ctx.shells?.list(id).filter((shell) => shell.status === 'running') ?? []
+      const running = ctx.shells?.list(id).filter((shell) => shell.status === 'running' && !shell.persistent) ?? []
       ctx.registry.evict(id)
       for (const shell of running) {
         ctx.shells?.kill(id, shell.id, 'killed')

@@ -28,7 +28,7 @@ const NOTIFY_MS = 250
 const ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567'
 const ID_CHARS = 12
 
-export type ShellMarks = { proposed?: boolean; keepAwake?: boolean }
+export type ShellMarks = { proposed?: boolean; keepAwake?: boolean; persistent?: boolean }
 
 export function newShellInfo(
   state: SessionShells,
@@ -53,6 +53,7 @@ export function newShellInfo(
     rows: SHELL_ROWS,
     ...(marks.proposed ? { proposed: true } : {}),
     ...(marks.keepAwake ? { keepAwake: true } : {}),
+    ...(marks.persistent ? { persistent: true } : {}),
   }
 }
 
@@ -113,6 +114,7 @@ export function endEntry(entry: ShellEntry, reason: ShellEndReason): void {
   entry.info.endReason = reason
   delete entry.info.agentWrite
   delete entry.info.keepAwake
+  delete entry.info.persistent
   clearTimeout(entry.clock)
   clearTimeout(entry.notify)
   clearInterval(entry.tailTimer)

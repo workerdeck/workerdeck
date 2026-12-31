@@ -204,6 +204,12 @@ function release(ctx: ServerContext, id: string): void {
 export async function endSession(ctx: ServerContext, id: string): Promise<void> {
   await ctx.cuts.closeLocked(id)
   ctx.registry.remove(id)
+  // After a reset that failed to start there is no runner whose close would end the shells it kept.
+  for (const shell of ctx.shells?.list(id) ?? []) {
+    if (shell.status === 'running') {
+      ctx.shells?.kill(id, shell.id, 'killed')
+    }
+  }
   await ctx.parking.discard(id)
   ctx.attachmentStore.drop(id)
   ctx.producedFiles.drop(id)

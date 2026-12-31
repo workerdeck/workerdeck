@@ -337,7 +337,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
           refuse: (sessionId) => (locks.gated(sessionId) ? CUT_IN_PROGRESS : undefined),
           hidden: (sessionId) => agents.tombstone(sessionId) !== undefined,
           resets: contextResets,
-          liveShell: (sessionId) => shells?.list(sessionId).some((shell) => shell.status === 'running') === true,
+          liveShell: (sessionId) => shells?.list(sessionId).some((shell) => shell.status === 'running' && !shell.persistent) === true,
           onError: (error) => diagnose(error, 'peer-reset'),
           refs: { registry, parking },
           projects,
@@ -387,6 +387,7 @@ export function createWorkerServer(options: WorkerServerOptions = {}): WorkerSer
       ? { directory: contextResetDirectoryHandle(() => ownContextResets), defaultEnabled: contextResets.defaultEnabled }
       : undefined,
     shells: shellDirectory ? shellDirectoryHandle(() => ownShells) : undefined,
+    shellsOf: (sessionId) => shells?.list(sessionId) ?? [],
     panels: panelDirectoryHandle(() => ownPanels),
     widgets: widgets && widgetDirectoryHandle(() => ownWidgets),
     questions: questionDirectoryHandle(() => ownQuestions),

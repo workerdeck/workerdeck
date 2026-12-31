@@ -9,8 +9,6 @@ export type WidgetInfo = WidgetMark & {
   props?: Record<string, unknown>
   state?: unknown
   height?: number
-  // A piece of a custom panel: the state is the panel's own, so others may change it.
-  shared?: boolean
 }
 
 export type WidgetSummary = WidgetMark & { title: string; createdAt: number; height?: number }
@@ -21,7 +19,8 @@ export type WidgetsResponse = { widgets: WidgetSummary[] }
 // Files are base64 by relative path; absent when only the state was asked for.
 export type WidgetResponse = { widget: WidgetInfo; files?: Record<string, string> }
 
-export type WidgetReport = { version: number; errors: string[] }
+// `built` is said by a window that has compiled the widget without errors but not drawn it.
+export type WidgetReport = { version: number; errors: string[]; built?: boolean }
 
 // `version` is the one the state was made in: a late save must not land in what a newer version shows.
 export type WidgetPatch = { state?: { version: number; value: unknown }; height?: number; report?: WidgetReport }

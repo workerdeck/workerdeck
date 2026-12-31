@@ -395,6 +395,8 @@ export type ShellInfo = {
   agentWrite?: boolean
   interactive?: boolean
   proposed?: boolean
+  // Outlives a reset or `/clear` of its session; closing the session or stopping the gateway still ends it.
+  persistent?: boolean
   // A running shell that holds the gateway's machine awake (`wakeHolders`). An agent's defaults to its `wakeOnExit`.
   keepAwake?: boolean
 }

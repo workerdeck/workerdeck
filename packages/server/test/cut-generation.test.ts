@@ -521,6 +521,44 @@ const WS_COMMANDS: Array<Record<string, unknown>> = [
   { type: 'close' },
 ]
 
+describe('shells across a cut', () => {
+  it('keeps a persistent shell running, names it to the new conversation, and ends the others', async () => {
+    const dir = await fixture.stateDir()
+    const { server, base, built } = await gateway(dir, { options: { shell: { enabled: true } } })
+    const id = await create(base)
+    await settled(server, id)
+    const shells = server.shells!
+    const start = async (persistent: boolean) =>
+      (await shells.spawn({ runner: built[0]! as never, command: `sleep ${persistent ? 7 : 5}`, owner: 'agent', persistent })).shell.id
+    const kept = await start(true)
+    const other = await start(false)
+    expect((await cut(base, id, 1)).status).toBe(200)
+    await settled(server, id)
+    expect(shells.get(id, other)).toMatchObject({ status: 'exited', endReason: 'killed' })
+    expect(shells.get(id, kept)).toMatchObject({ status: 'running', persistent: true })
+    const instructions = String(built[1]!.config.instructions)
+    expect(instructions).toContain(kept)
+    expect(instructions).not.toContain(other)
+    expect((await fetch(`${base}/sessions/${id}`, { method: 'DELETE', headers: generation(2) })).ok).toBe(true)
+    await until(() => shells.get(id, kept)?.status !== 'running', 'the close to end the shell')
+  })
+
+  it('ends a persistent shell with its session when the new conversation never started', async () => {
+    const dir = await fixture.stateDir()
+    const { server, base, built } = await gateway(dir, { options: { shell: { enabled: true } } })
+    const id = await create(base)
+    await settled(server, id)
+    const shells = server.shells!
+    const { shell } = await shells.spawn({ runner: built[0]! as never, command: 'sleep 7', owner: 'agent', persistent: true })
+    ;(server as unknown as { cuts: { faults: Set<string> } }).cuts.faults.add('start')
+    expect((await cut(base, id, 1)).status).toBe(502)
+    expect(server.registry.get(id)).toBeUndefined()
+    expect(shells.get(id, shell.id)?.status).toBe('running')
+    expect((await fetch(`${base}/sessions/${id}`, { method: 'DELETE', headers: generation(2) })).ok).toBe(true)
+    expect(shells.get(id, shell.id)).toMatchObject({ status: 'exited', endReason: 'killed' })
+  })
+})
+
 describe('every socket command names its conversation', () => {
   it('refuses each command untokened, stale after a move, or ahead, and runs none of them', async () => {
     const dir = await fixture.stateDir()
@@ -579,7 +617,10 @@ describe('permissions across the cut', () => {
     const stale = await call(base, `/sessions/${id}/permissions/p-1`, 'POST', { behavior: 'deny' }, generation(1))
     expect({ status: stale.status, error: stale.body.error }).toEqual({ status: 409, error: 'the session moved on to conversation 2' })
     const unknown = await call(base, `/sessions/${id}/permissions/p-1`, 'POST', { behavior: 'deny' }, generation(2))
-    expect({ status: unknown.status, error: unknown.body.error }).toEqual({ status: 404, error: 'permission request not found (already resolved or expired)' })
+    expect({ status: unknown.status, error: unknown.body.error }).toEqual({
+      status: 404,
+      error: 'permission request not found (already resolved or expired)',
+    })
     expect(first.calls.filter((entry) => entry.startsWith('permission'))).toEqual(['permission:p-1'])
     expect(next.approvals).toEqual([])
   })

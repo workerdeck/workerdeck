@@ -126,6 +126,8 @@ export type WidgetPageMessage =
   | PanelPageToHost
   | { kind: 'wd-frame-height'; height: number }
   | { kind: 'wd-frame-focus' }
+  // `active`: the wheel scrolls the widget and not the chat. `more`: there is content below what shows.
+  | { kind: 'wd-frame-scroll'; active: boolean; more: boolean }
   | { kind: 'wd-frame-key'; init: KeyboardEventInit & { keyCode: number } }
 
 export type WidgetFrameMessage =
@@ -336,14 +338,16 @@ export type PanelPageToHost =
   | TransportToHost
   | { kind: 'wd-ready' }
   | { kind: 'wd-page-ready' }
-  | { kind: 'wd-page-state'; state: unknown }
+  // `edit` counts the page's own changes.
+  | { kind: 'wd-page-state'; state: unknown; edit: number }
   | { kind: 'wd-page-error'; message: string; version: number }
   | { kind: 'wd-page-call'; id: number; name: string; args: unknown[] }
 
 export type HostToPanelPage =
   | TransportToWebview
   | { kind: 'wd-sidebar-state'; state: SidebarState }
-  | { kind: 'wd-page-state'; state: unknown }
+  // With `edit` the page takes it only if it has made no change of its own since that one.
+  | { kind: 'wd-page-state'; state: unknown; edit?: number }
   | { kind: 'wd-page-action'; id: string }
   | { kind: 'wd-page-done'; id: number; value?: unknown; error?: string }
 

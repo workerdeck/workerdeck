@@ -766,10 +766,15 @@ every other client shows an ordinary tool row, because nothing of it is in the p
   still believes it is a webview (`acquireVsCodeApi`), so `@workerdeck/panel` runs unchanged. `Bridge` drops messages from frames.
 - **The result waits for the drawing**, up to 3 s, to carry errors back. The row therefore cannot wait for the result: while a call runs,
   `WidgetStore` finds its widget in the gateway's list. A window that does not paint draws nothing, so running calls are also built off
-  screen (`wd-widget-check`), which reports compile errors only.
+  screen (`wd-widget-check`), which reports compile errors, or `built`: compiled but not drawn. That report never ends the wait or
+  replaces a real one; it only lets the agent hear that nothing is wrong.
   The match is by title and time, and waits for the result where two could be meant: a wrong one would run another widget's page.
 - **A save names its version**, and one older than `stateSince` is dropped: a late save of a version that showed panel A must not land in
   panel B. Saves queue per widget, not per frame, since a frame scrolled away and back must read what the last one wrote.
+- **An open widget asks for its state every 2 s**, so a change made in another window, or on the board of a panel piece, shows up. The last
+  save wins as a whole; there is no merging. One read at a time, and `edit` lets the page drop a state read before its own last change.
+- **The wheel belongs to the chat until the person clicks into a widget** taller than its row, and again once the widget loses focus. The page is
+  `overflow: hidden` until then, so the browser hands the wheel on by itself and the bottom lock still notices it; "Click to scroll" shows meanwhile.
 - **Builds** (`widget-builds.ts`) are held while a frame uses them; an older version goes when its last frame closes.
 - **Height**: the page reports it, up to 80% of the view. The last one is stored and feeds the row estimate (`bodyPx`), so an unloaded
   widget keeps its place. A frame out of view is not laid out by Chromium, hence the timers beside its `ResizeObserver`.

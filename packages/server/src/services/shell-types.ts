@@ -17,6 +17,7 @@ export type ShellSpawnInput = {
   interactive?: boolean
   flush?: boolean
   keepAwake?: boolean
+  persistent?: boolean
 }
 
 export type ShellSpawned = { shell: ShellInfo; source: LocalShellSource }

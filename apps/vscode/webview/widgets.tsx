@@ -49,6 +49,7 @@ function Widget({ store, bridge, call }: { store: WidgetStore; bridge: Bridge; c
   const [live, setLive] = useState(false)
   const [cap, setCap] = useState(() => capOf(document.querySelector('[data-slot="conversation-content"]')))
   const [reported, setReported] = useState<number | undefined>(undefined)
+  const [scrolling, setScrolling] = useState({ active: false, more: false })
   const [error, setError] = useState<{ version: number; text: string } | undefined>(undefined)
   const wanted = reported ?? store.heightOf(call) ?? call.height ?? DEFAULT_HEIGHT
 
@@ -83,11 +84,24 @@ function Widget({ store, bridge, call }: { store: WidgetStore; bridge: Bridge; c
             store.setHeight(place.id, height)
             setReported(height)
           }}
+          onScroll={setScrolling}
           onError={(text) => setError({ version: place.version, text })}
         />
       ) : (
         <span className={failed === undefined ? 'text-fg-4' : 'text-danger'}>{failed ?? call.title}</span>
       )}
+      {live && failed === undefined && scrolling.more && !scrolling.active && <MoreBelow />}
+    </div>
+  )
+}
+
+function MoreBelow() {
+  return (
+    <div
+      data-slot="widget-more"
+      className="pointer-events-none absolute inset-x-0 bottom-0 flex h-12 items-end justify-end bg-gradient-to-t from-bg to-transparent"
+    >
+      <span className="mr-1 rounded border border-border bg-surface px-2 text-fg-3 text-label">Click to scroll</span>
     </div>
   )
 }
@@ -98,14 +112,15 @@ type WidgetFrameProps = {
   title: string
   scroll: boolean
   onHeight: (height: number) => void
+  onScroll: (at: { active: boolean; more: boolean }) => void
   onError: (text: string) => void
 }
 
-function WidgetFrame({ bridge, widgetId, title, scroll, onHeight, onError }: WidgetFrameProps) {
+function WidgetFrame({ bridge, widgetId, title, scroll, onHeight, onScroll, onError }: WidgetFrameProps) {
   const iframe = useRef<HTMLIFrameElement>(null)
   const [url, setUrl] = useState<string | undefined>(undefined)
-  const latest = useRef({ onHeight, onError })
-  latest.current = { onHeight, onError }
+  const latest = useRef({ onHeight, onScroll, onError })
+  latest.current = { onHeight, onScroll, onError }
 
   useEffect(() => {
     const frame = nextFrame++
@@ -137,6 +152,10 @@ function WidgetFrame({ bridge, widgetId, title, scroll, onHeight, onError }: Wid
             latest.current.onHeight(message.height)
             bridge.post({ kind: 'wd-widget-height', frame, height: message.height })
           }
+          return
+        }
+        case 'wd-frame-scroll': {
+          latest.current.onScroll({ active: message.active, more: message.more })
           return
         }
         case 'wd-frame-focus': {

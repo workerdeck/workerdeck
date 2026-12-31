@@ -33,6 +33,11 @@ fi
 TMP="${TMPDIR:-/tmp}"
 DIR="${TMP%/}/wd-dev-$SLUG"
 STATE="$DIR/state"
+# VS Code quits without a word when its socket path passes the system's limit (103 bytes on macOS).
+if [ "$STOP" = 0 ] && [ $(($(printf '%s' "$DIR" | wc -c) + 30)) -gt 103 ]; then
+  echo "the name $SLUG is too long for a VS Code socket path: pass a shorter --name" >&2
+  exit 2
+fi
 USER_DATA="$DIR/vscode-user"
 EXTENSIONS="$DIR/vscode-extensions"
 

@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { runInNewContext } from 'node:vm'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { buildPanel, panelImports, urlPath, writePanelReport } from '../src/panel-build.ts'
 import { errorPage, htmlPage, scriptPage, type PanelPage } from '../src/panel-html.ts'
@@ -123,6 +124,25 @@ describe('pages', () => {
 
   it('carries the saved state without letting it end the script', () => {
     expect(htmlPage('', { ...page, state: { a: '</script>' } })).toContain(String.raw`JSON.parse("{\"a\":\"\u003c/script>\"}")`)
+  })
+
+  it('drops a state sent before its own last change', () => {
+    const listeners: ((event: { data: unknown }) => void)[] = []
+    const posted: unknown[] = []
+    const window = {
+      addEventListener: (kind: string, run: (event: { data: unknown }) => void) => kind === 'message' && listeners.push(run),
+    } as { addEventListener: unknown; workerdeck?: { state: unknown; setState(next: unknown): void } }
+    const script = /<script>([\s\S]*?)<\/script>/.exec(htmlPage('', page))![1]!
+    runInNewContext(script, { window, acquireVsCodeApi: () => ({ postMessage: (message: unknown) => posted.push(message) }) })
+    const push = (data: object) => listeners.forEach((run) => run({ data: { kind: 'wd-page-state', ...data } }))
+    push({ state: 'elsewhere', edit: 0 })
+    expect(window.workerdeck!.state).toBe('elsewhere')
+    window.workerdeck!.setState('mine')
+    expect(posted).toEqual([{ kind: 'wd-page-state', state: 'mine', edit: 1 }])
+    push({ state: 'late', edit: 0 })
+    expect(window.workerdeck!.state).toBe('mine')
+    push({ state: 'newer', edit: 1 })
+    expect(window.workerdeck!.state).toBe('newer')
   })
 
   it('escapes an error', () => {

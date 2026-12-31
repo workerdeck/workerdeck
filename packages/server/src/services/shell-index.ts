@@ -126,6 +126,7 @@ function restoreEntries(state: SessionShells, index: StoredShellIndex, base: str
       delete info.exitCode
       delete info.signal
       delete info.keepAwake
+      delete info.persistent
       dirty = true
     }
     state.entries.set(info.id, {
