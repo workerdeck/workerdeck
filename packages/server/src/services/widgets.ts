@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
 import type { WidgetDirectory, WidgetRequest } from '@workerdeck/core'
@@ -21,8 +21,9 @@ import { panelRoots } from './panels.ts'
 
 type WidgetSession = Pick<SessionInfo, 'cwd' | 'scope'>
 
-// `panel` is the folder of the custom panel this widget is a piece of; the state is then that panel's own.
-type Stored = Omit<WidgetInfo, 'state' | 'shared'> & { panel?: string }
+// `panel` is the real path of the custom panel this widget is a piece of; the state is then that panel's own.
+// `stateSince` is the version from which on the state has lived where it does now.
+type Stored = Omit<WidgetInfo, 'state' | 'shared'> & { panel?: string; createdAt: number; stateSince: number }
 
 export type WidgetServiceOptions = {
   dir: string
@@ -37,6 +38,7 @@ const ENTRIES = ['index.tsx', 'index.jsx', 'index.ts', 'index.js', 'index.html']
 const LIMITS = { files: 300, bytes: 32 * 1024 * 1024 }
 const MAX_PROPS_BYTES = 256 * 1024
 const MAX_STATE_BYTES = 4 * 1024 * 1024
+const TRIM_STATE_CHARS = 64 * 1024
 const MAX_SESSION_BYTES = 256 * 1024 * 1024
 const REPORT_WAIT_MS = 3000
 const MAX_ERRORS = 10
@@ -81,7 +83,7 @@ export class WidgetService implements WidgetDirectory {
   list(session: string): WidgetSummary[] {
     return this.#stored(session)
       .sort((a, b) => b.at - a.at)
-      .map(({ widget: { id, version, title, height } }) => ({ id, version, title, height }))
+      .map(({ widget: { id, version, title, createdAt, height } }) => ({ id, version, title, createdAt, height }))
   }
 
   read(session: string, id: string): WidgetInfo | undefined {
@@ -89,8 +91,8 @@ export class WidgetService implements WidgetDirectory {
     if (!stored) {
       return undefined
     }
-    const { panel, ...widget } = stored
-    return { ...widget, ...(panel ? { shared: true } : {}), state: readState(panel ?? this.#dir(session, id)) }
+    const { panel, createdAt: _createdAt, stateSince: _stateSince, ...widget } = stored
+    return { ...widget, ...(panel ? { shared: true } : {}), state: readState(this.#stateDir(session, stored)) }
   }
 
   files(session: string, { id, version }: Pick<WidgetInfo, 'id' | 'version'>): Record<string, string> {
@@ -107,16 +109,19 @@ export class WidgetService implements WidgetDirectory {
       if (patch.report) {
         this.#report(reportKey(session, id), patch.report)
       }
-      if ('state' in patch) {
-        const text = `${JSON.stringify(patch.state ?? null, null, 2)}\n`
+      if (patch.state && patch.state.version >= stored.stateSince) {
+        const text = `${JSON.stringify(patch.state.value ?? null, null, 2)}\n`
         if (Buffer.byteLength(text) > MAX_STATE_BYTES) {
           throw new Error('The state of a widget is limited to 4 MiB.')
         }
-        const dir = stored.panel ?? this.#dir(session, id)
-        if (!directory(dir)) {
+        const dir = this.#stateDir(session, stored)
+        if (!dir) {
           throw new Error('The panel of this widget is gone.')
         }
         writeFileAtomicSync(join(dir, 'state.json'), text)
+        if (text.length > TRIM_STATE_CHARS) {
+          this.#trim(session, id)
+        }
       }
       if (patch.height !== undefined && patch.height !== stored.height) {
         writeJsonAtomicSync(this.#manifest(session, id), { ...stored, height: patch.height })
@@ -149,6 +154,10 @@ export class WidgetService implements WidgetDirectory {
     const target = this.#files(session, id, version)
     planFiles(target, request.files)
     const named = Object.keys({ ...request.files, ...request.assets })
+    const hidden = named.find((name) => name.split('/').some((part) => part.startsWith('.') || SKIPPED.has(part)))
+    if (hidden !== undefined) {
+      throw new Error(`Invalid path ${JSON.stringify(hidden)}: files in dot folders or node_modules are left out of a widget.`)
+    }
     planFiles(target, Object.fromEntries(named.map((name) => [name, content[name]!])), [], LIMITS)
     checkSize(content)
     const entry = request.entry ?? (before && content[before.entry] ? before.entry : ENTRIES.find((name) => content[name]))
@@ -168,7 +177,17 @@ export class WidgetService implements WidgetDirectory {
       mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
       writeFileSync(file, data, { mode: 0o600 })
     }
-    const stored: Stored = { id, version, title: request.title, entry, props, height: request.height ?? before?.height, panel }
+    const stored: Stored = {
+      id,
+      version,
+      title: request.title,
+      entry,
+      props,
+      height: request.height ?? before?.height,
+      panel,
+      createdAt: before?.createdAt ?? Date.now(),
+      stateSince: before && before.panel === panel ? before.stateSince : version,
+    }
     writeJsonAtomicSync(this.#manifest(session, id), stored)
     if (before) {
       rmSync(this.#files(session, id, before.version), { recursive: true, force: true })
@@ -202,19 +221,44 @@ export class WidgetService implements WidgetDirectory {
     if (!dir || !directory(root) || !directory(dir) || !existsSync(join(dir, 'panel.json'))) {
       throw new Error(`There is no ${scope} panel "${name}".`)
     }
-    return dir
+    return realpathSync(dir)
   }
 
   #assets(cwd: string, assets: WidgetRequest['assets'] = {}): Record<string, Buffer> {
+    const named = Object.entries(assets)
+    if (named.length > LIMITS.files) {
+      throw new Error(`A widget has at most ${LIMITS.files} files.`)
+    }
+    let bytes = 0
+    const found = named.map(([name, path]) => {
+      const file = this.#host(cwd, path, 'file')
+      bytes += statSync(file).size
+      if (bytes > LIMITS.bytes) {
+        throw new Error(`A widget is limited to ${LIMITS.bytes / 1024 / 1024} MiB.`)
+      }
+      return { name, path, file }
+    })
     return Object.fromEntries(
-      Object.entries(assets).map(([name, path]) => {
-        const read = readContained(this.#host(cwd, path, 'file'))
+      found.map(({ name, path, file }) => {
+        const read = readContained(file)
         if (!read.ok) {
           throw new Error(`Could not read ${path}`)
         }
         return [name, read.data]
       }),
     )
+  }
+
+  // Checked on every access: a panel folder replaced by a link since would lead a save elsewhere.
+  #stateDir(session: string, { id, panel }: Stored): string | undefined {
+    if (panel === undefined) {
+      return this.#dir(session, id)
+    }
+    try {
+      return realpathSync(panel) === panel ? panel : undefined
+    } catch {
+      return undefined
+    }
   }
 
   // What an agent names is copied only from where the clients may read too: the project, a temp folder, the file roots.
@@ -278,7 +322,7 @@ export class WidgetService implements WidgetDirectory {
     let held = 0
     const newest = this.#stored(session).sort((a, b) => Number(b.widget.id === keep) - Number(a.widget.id === keep) || b.at - a.at)
     for (const { widget } of newest) {
-      held += treeBytes(this.#files(session, widget.id, widget.version))
+      held += diskBytes(this.#dir(session, widget.id))
       if (held > (this.#options.maxSessionBytes ?? MAX_SESSION_BYTES) && widget.id !== keep) {
         rmSync(this.#dir(session, widget.id), { recursive: true, force: true })
       }
@@ -306,9 +350,10 @@ function reportKey(session: string, id: string): string {
   return `${session}\n${id}`
 }
 
-function readState(dir: string): unknown {
+function readState(dir: string | undefined): unknown {
+  const read = dir === undefined ? undefined : readContained(join(dir, 'state.json'))
   try {
-    return JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8')) as unknown
+    return read?.ok ? (JSON.parse(read.data.toString('utf8')) as unknown) : undefined
   } catch {
     return undefined
   }
@@ -348,6 +393,12 @@ function walk(dir: string): string[] {
     }
   }
   return found
+}
+
+function diskBytes(dir: string): number {
+  return readdirSync(dir, { withFileTypes: true, recursive: true })
+    .filter((entry) => entry.isFile())
+    .reduce((sum, entry) => sum + statSync(join(entry.parentPath, entry.name)).size, 0)
 }
 
 function treeBytes(dir: string): number {

@@ -40,16 +40,23 @@ export async function handleWidgets(
 }
 
 function widgetPatch(body: Record<string, unknown>): WidgetPatch {
-  const { height, report } = body as { height?: unknown; report?: { version?: unknown; errors?: unknown } }
+  const { height, report, state } = body as {
+    state?: { version?: unknown; value?: unknown }
+    height?: unknown
+    report?: { version?: unknown; errors?: unknown }
+  }
   if (height !== undefined && !(typeof height === 'number' && height >= 0 && height <= WIDGET_MAX_HEIGHT)) {
     fail(400, 'invalid height')
+  }
+  if (state !== undefined && !Number.isInteger(state?.version)) {
+    fail(400, 'invalid state')
   }
   const errors = report?.errors
   if (report !== undefined && !(Number.isInteger(report?.version) && Array.isArray(errors) && errors.every((e) => typeof e === 'string'))) {
     fail(400, 'invalid report')
   }
   return {
-    ...('state' in body ? { state: body.state } : {}),
+    ...(state === undefined ? {} : { state: { version: state.version as number, value: state.value } }),
     ...(height === undefined ? {} : { height: height as number }),
     ...(report === undefined ? {} : { report: { version: report.version as number, errors: errors as string[] } }),
   }

@@ -80,8 +80,11 @@ export class WidgetServer {
       server.once('error', reject)
       server.listen(0, '127.0.0.1', resolve)
     })
+    const external = await this.#external(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`).catch((error: unknown) => {
+      server.close()
+      throw error
+    })
     this.#server = server
-    const external = await this.#external(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`)
     return `${external.replace(/\/$/, '')}/${this.#token}`
   }
 

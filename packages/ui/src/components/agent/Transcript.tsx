@@ -96,6 +96,7 @@ function useWidgetRows(items: TranscriptState['items'], widgets: WidgetHost | un
       onCalls(rows.calls)
     }
   }, [rows, onCalls])
+  useEffect(() => () => onCalls?.([]), [onCalls])
   return rows
 }
 

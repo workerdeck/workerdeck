@@ -3,13 +3,14 @@ import { WIDGET_TOOL, widgetMarkOf } from '@workerdeck/protocol'
 import type { TranscriptItem } from '@workerdeck/react'
 
 // One `widget_show` call. `id` is missing while the first call of a widget runs: only its result names it.
-export type WidgetCall = { callId: string; title: string; running: boolean; id?: string; version?: number; height?: number }
+export type WidgetCall = { callId: string; title: string; running: boolean; ts?: number; id?: string; version?: number; height?: number }
 
 // How a host draws widgets in their rows. Without one a call is an ordinary tool row.
 export type WidgetHost = {
   render: (call: WidgetCall) => ReactNode
   // The height of a widget that is not mounted, so that the row keeps its place.
   height: (call: WidgetCall) => number | undefined
+  // Every widget call there is, on each change; none once the transcript is gone.
   onCalls?: (calls: readonly WidgetCall[]) => void
 }
 
@@ -40,6 +41,7 @@ export function widgetRows(items: readonly TranscriptItem[]): WidgetRows {
       callId: item.id,
       title: typeof input.title === 'string' ? input.title : '',
       running: !item.result,
+      ts: item.ts,
       id,
       version: mark?.version,
       height: typeof input.height === 'number' ? input.height : undefined,

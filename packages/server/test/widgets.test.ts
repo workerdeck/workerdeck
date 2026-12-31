@@ -39,7 +39,7 @@ describe('widgets', () => {
   it('stores a widget and updates it in place, keeping state, props and unnamed files', async () => {
     const first = await show({ ...one, props: { a: 1 }, height: 90 })
     expect(first).toMatchObject({ version: 1 })
-    await service.patch('s', first.id, { state: { picked: 2 }, height: 120 })
+    await service.patch('s', first.id, { state: { version: 1, value: { picked: 2 } }, height: 120 })
     const second = await show({ title: 'Better', id: first.id, files: { 'index.tsx': 'second' } })
     expect(second).toMatchObject({ id: first.id, version: 2 })
     const widget = service.read('s', first.id)!
@@ -53,7 +53,7 @@ describe('widgets', () => {
       height: 120,
     })
     expect(text(service.files('s', widget))).toEqual({ 'index.tsx': 'second', 'lib/a.ts': 'a' })
-    expect(service.list('s')).toEqual([{ id: first.id, version: 2, title: 'Better', height: 120 }])
+    expect(service.list('s')).toEqual([{ id: first.id, version: 2, title: 'Better', createdAt: expect.any(Number), height: 120 }])
     expect(service.list('other')).toEqual([])
     service.drop('s')
     expect(service.read('s', first.id)).toBeUndefined()
@@ -97,10 +97,10 @@ describe('widgets', () => {
     expect(service.read('s', id)).toMatchObject({ state: { cards: 1 } })
     expect(service.read('s', id)).not.toHaveProperty('panel')
     expect(Object.keys(service.files('s', service.read('s', id)!))).not.toContain('state.json')
-    await service.patch('s', id, { state: { cards: 2 } })
+    await service.patch('s', id, { state: { version: 1, value: { cards: 2 } } })
     expect(JSON.parse(readFileSync(join(panel, 'state.json'), 'utf8'))).toEqual({ cards: 2 })
     rmSync(panel, { recursive: true })
-    await expect(service.patch('s', id, { state: 1 })).rejects.toThrow('gone')
+    await expect(service.patch('s', id, { state: { version: 1, value: 1 } })).rejects.toThrow('gone')
     expect(existsSync(panel)).toBe(false)
   })
 
@@ -116,10 +116,52 @@ describe('widgets', () => {
     await expect(show(one)).rejects.toThrow('unscoped')
   })
 
+  it('keeps a late save of an older version out of the panel a newer one shows', async () => {
+    for (const name of ['a', 'b']) {
+      const panel = join(cwd, '.workerdeck-panels', name)
+      mkdirSync(panel, { recursive: true })
+      writeFileSync(join(panel, 'panel.json'), '{}')
+      writeFileSync(join(panel, 'card.tsx'), 'card')
+      writeFileSync(join(panel, 'state.json'), JSON.stringify(name))
+    }
+    const piece = (name: string) => ({ title: 'Card', entry: 'card.tsx', panel: { name, scope: 'project' as const } })
+    const { id } = await show(piece('a'))
+    await show({ ...piece('b'), id })
+    await service.patch('s', id, { state: { version: 1, value: 'late' } })
+    expect(service.read('s', id)?.state).toBe('b')
+    await service.patch('s', id, { state: { version: 2, value: 'now' } })
+    expect(service.read('s', id)?.state).toBe('now')
+  })
+
+  it('follows no link that took the place of a panel or its state', async () => {
+    const panels = join(cwd, '.workerdeck-panels')
+    const panel = join(panels, 'a')
+    mkdirSync(panel, { recursive: true })
+    writeFileSync(join(panel, 'panel.json'), '{}')
+    writeFileSync(join(panel, 'card.tsx'), 'card')
+    writeFileSync(join(root, 'secret.json'), '"secret"')
+    symlinkSync(join(root, 'secret.json'), join(panel, 'state.json'))
+    const { id } = await show({ title: 'Card', entry: 'card.tsx', panel: { name: 'a', scope: 'project' } })
+    expect(service.read('s', id)?.state).toBeUndefined()
+    const elsewhere = join(root, 'elsewhere')
+    mkdirSync(join(elsewhere, 'a'), { recursive: true })
+    rmSync(panels, { recursive: true })
+    symlinkSync(elsewhere, panels)
+    await expect(service.patch('s', id, { state: { version: 1, value: 1 } })).rejects.toThrow('gone')
+    expect(existsSync(join(elsewhere, 'a', 'state.json'))).toBe(false)
+  })
+
+  it('refuses assets over the limit and names that would be lost', async () => {
+    writeFileSync(join(cwd, 'big.bin'), Buffer.alloc(17 * 1024 * 1024))
+    const twice = { 'a.bin': join(cwd, 'big.bin'), 'b.bin': join(cwd, 'big.bin') }
+    await expect(show({ ...one, assets: twice })).rejects.toThrow('32 MiB')
+    await expect(show({ title: 'x', files: { 'index.tsx': '', '.data.json': '{}' } })).rejects.toThrow('left out')
+  })
+
   it('drops the oldest widgets over the budget of a session', async () => {
-    service = make({ maxSessionBytes: 25 })
-    const first = await show({ title: 'a', files: { 'index.js': 'x'.repeat(20) } })
-    const second = await show({ title: 'b', files: { 'index.js': 'y'.repeat(20) } })
+    service = make({ maxSessionBytes: 300 })
+    const first = await show({ title: 'a', files: { 'index.js': 'x'.repeat(200) } })
+    const second = await show({ title: 'b', files: { 'index.js': 'y'.repeat(200) } })
     expect(service.read('s', first.id)).toBeUndefined()
     expect(service.read('s', second.id)).toBeDefined()
   })

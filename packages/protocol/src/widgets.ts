@@ -13,7 +13,7 @@ export type WidgetInfo = WidgetMark & {
   shared?: boolean
 }
 
-export type WidgetSummary = WidgetMark & { title: string; height?: number }
+export type WidgetSummary = WidgetMark & { title: string; createdAt: number; height?: number }
 
 // Newest first. A call that is still running is found here, before its result names the widget.
 export type WidgetsResponse = { widgets: WidgetSummary[] }
@@ -23,7 +23,8 @@ export type WidgetResponse = { widget: WidgetInfo; files?: Record<string, string
 
 export type WidgetReport = { version: number; errors: string[] }
 
-export type WidgetPatch = { state?: unknown; height?: number; report?: WidgetReport }
+// `version` is the one the state was made in: a late save must not land in what a newer version shows.
+export type WidgetPatch = { state?: { version: number; value: unknown }; height?: number; report?: WidgetReport }
 
 export const WIDGET_MAX_HEIGHT = 20_000
 

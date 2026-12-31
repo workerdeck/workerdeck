@@ -127,7 +127,8 @@ function WidgetFrame({ bridge, widgetId, title, scroll, onHeight, onError }: Wid
     })
     const onMessage = (event: MessageEvent<{ widget?: WidgetPageMessage } | undefined>) => {
       const message = event.data?.widget
-      if (!message || event.source === null || event.source !== iframe.current?.contentWindow) {
+      // The origin too: a page that navigated away keeps its window.
+      if (!message || event.origin !== origin || event.source === null || event.source !== iframe.current?.contentWindow) {
         return
       }
       switch (message.kind) {

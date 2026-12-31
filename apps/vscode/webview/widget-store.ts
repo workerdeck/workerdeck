@@ -6,6 +6,8 @@ const POLL_MS = 250
 // A call is answered within seconds; one still open after this waits for something else, or was cut off.
 const POLL_FOR_MS = 20_000
 
+const CLOCK_SLACK_MS = 1000
+
 export type WidgetPlace = { id: string; version: number }
 
 // Which widget a call draws, in which version, and how high it was: from the transcript where it says so, from the
@@ -20,6 +22,8 @@ export class WidgetStore {
   #listed: readonly WidgetSummary[] = []
   #revision = 0
   #polling = false
+  #pollUntil = 0
+  readonly #polled = new Set<string>()
   #asked = false
   readonly #checked = new Set<string>()
   readonly #check: (widgetId: string) => void
@@ -45,7 +49,10 @@ export class WidgetStore {
       this.#asked = true
       void this.#list()
     }
-    if (calls.some((call) => call.running)) {
+    const fresh = calls.filter((call) => call.running && !this.#polled.has(call.callId))
+    if (fresh.length > 0) {
+      fresh.forEach((call) => this.#polled.add(call.callId))
+      this.#pollUntil = Date.now() + POLL_FOR_MS
       void this.#poll()
     }
   }
@@ -75,17 +82,28 @@ export class WidgetStore {
     this.#listeners.forEach((run) => run())
   }
 
-  // The first call of a widget has no id yet: it is the newest one with its title that no other call holds.
+  // The first call of a widget has no id yet. Its widget has its title and is no older than the call; where two could be
+  // meant, the row waits for the result.
   #adopt(): void {
-    const taken = new Set([...this.#calls.flatMap((call) => call.id ?? []), ...this.#adopted.values()])
-    for (const call of this.#calls) {
-      if (call.id !== undefined || this.#adopted.has(call.callId)) {
+    const named = new Set(this.#calls.flatMap((call) => call.id ?? []))
+    for (const [callId, id] of this.#adopted) {
+      if (named.has(id) || !this.#calls.some((call) => call.callId === callId)) {
+        this.#adopted.delete(callId)
+      }
+    }
+    const taken = new Set([...named, ...this.#adopted.values()])
+    const open = this.#calls.filter((call) => call.id === undefined && !this.#adopted.has(call.callId))
+    for (const { callId, title, ts } of open) {
+      if (ts === undefined) {
         continue
       }
-      const found = this.#listed.find((widget) => widget.title === call.title && !taken.has(widget.id))
-      if (found) {
-        this.#adopted.set(call.callId, found.id)
-        taken.add(found.id)
+      const rivals = open.filter((other) => other.title === title)
+      const found = this.#listed.filter(
+        (widget) => widget.title === title && widget.createdAt >= ts - CLOCK_SLACK_MS && !taken.has(widget.id),
+      )
+      if (rivals.length === 1 && found.length === 1) {
+        this.#adopted.set(callId, found[0]!.id)
+        taken.add(found[0]!.id)
       }
     }
   }
@@ -120,8 +138,7 @@ export class WidgetStore {
       return
     }
     this.#polling = true
-    const until = Date.now() + POLL_FOR_MS
-    while (this.#calls.some((call) => call.running) && this.#listeners.size > 0 && Date.now() < until) {
+    while (this.#calls.some((call) => call.running) && Date.now() < this.#pollUntil) {
       await this.#list()
       this.#checkRunning()
       await new Promise((resolve) => setTimeout(resolve, POLL_MS))

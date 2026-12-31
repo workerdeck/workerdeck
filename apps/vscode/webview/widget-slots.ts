@@ -56,6 +56,7 @@ export class WidgetSlots {
     )
     this.#scroller?.addEventListener('scroll', this.#later, { passive: true })
     document.addEventListener('visibilitychange', this.#onVisibility)
+    this.#onVisibility()
   }
 
   #stop(): void {
