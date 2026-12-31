@@ -3066,11 +3066,18 @@ snapshots in `docs/NATIVE-CORE-SNAPSHOTS.md`; little-endian, no version byte):
   Bookmarks are kept per conversation (`host:id#n`); marks of the older shape are dropped. Dates format in Rust from
   a UTC offset the platform passes, not the locale.
 
-## `apps/docs`
+## Public docs
 
-Astro site → Pages via `docs.yml`. `examples` - dev entries with root-level deps
+The website and the public docs are a separate private repo, `workerdeck/website` (checked out beside this one as
+`workerdeck-website`), served at www.workerdeck.io. A change here that alters documented behaviour needs the matching edit in
+its `src/content/docs`, then `pnpm run deploy` there; pushing this repo deploys nothing. GitHub Pages only serves redirects from
+the old addresses (`docs.yml`, `scripts/docs-redirects.mjs`), because published npm READMEs link to them for good.
+
+## `examples` and `docs/assets`
+
+`examples` - dev entries with root-level deps
 the packages must not take, plus `dev-server.config.mjs`, which is what `pnpm dev:server` runs: dev
 goes through the real CLI, so there is no second server entry point to keep in sync (config
 files here stay literal - no env indirection, they are meant to be edited). `docs/assets` -
-brand assets (rules in `BRAND.md`); the mark is inlined in `BrandMark.tsx`, `Header.astro` and
-both favicons. Use the small cut for the dashboard rail and favicons.
+brand assets (rules in `BRAND.md`); the mark is inlined in `BrandMark.tsx`, the website header
+and both favicons. Use the small cut for the dashboard rail and favicons.

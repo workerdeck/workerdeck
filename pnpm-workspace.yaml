@@ -36,7 +36,6 @@ overrides:
   # `^0.35.0`/`^4.3.1`/`^3.3.18` and not the newest versions on npm: the point is
   # to clear the advisory inside the range the parent already expects, not to
   # force a major through a dependency that did not ask for one.
-  sharp: ^0.35.5
   js-yaml: ^4.3.1
   nanoid: ^3.3.18
   devalue: ^5.9.3
@@ -47,8 +46,6 @@ overrides:
 allowBuilds:
   esbuild: true
   '@swc/core': true
-  # sharp: Astro's default image service (apps/docs). Prebuilt binaries fetched on install.
-  sharp: true
   # vsce internals (apps/vscode packaging). Neither build script is needed for
   # `vsce package`: vsce-sign only verifies downloads, keytar only backs
   # `vsce publish` credential storage, and we side-load the .vsix.

@@ -186,7 +186,7 @@ or OpenAI credentials; the official CLI resolves those from your own environment
 
 ## 📚 More
 
-- [Documentation](https://workerdeck.github.io/workerdeck/), including the embedding guide and
+- [Documentation](https://www.workerdeck.io/docs), including the embedding guide and
   the protocol reference
 - [GitHub repository](https://github.com/workerdeck/workerdeck)
 - [Report an issue](https://github.com/workerdeck/workerdeck/issues)

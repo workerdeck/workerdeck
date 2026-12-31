@@ -51,7 +51,7 @@
     "url": "git+https://github.com/workerdeck/workerdeck.git",
     "directory": "packages/cli"
   },
-  "homepage": "https://workerdeck.github.io/workerdeck/",
+  "homepage": "https://www.workerdeck.io/",
   "bugs": "https://github.com/workerdeck/workerdeck/issues",
   "keywords": [
     "claude",

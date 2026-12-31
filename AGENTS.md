@@ -49,7 +49,6 @@ Detail for every one of these is in `docs/PACKAGES.md` / `docs/CLIENTS.md`.
 | `packages/cli` | Published unscoped as **`workerdeck`**. Gateway + dashboard on one port. |
 | `apps/vscode` | The VS Code extension. No webview draws its own header; no view has screens. |
 | `apps/embedded` | The reference embedding - read it before designing another one. |
-| `apps/docs` | Astro site → Pages. Keep in sync with README. |
 | `apps/native` | The iOS + Android app in [Native Shell](https://nsh.dev) (nsh 0.9.0, pinned): TSX screens over `ext/wd-core`, an nshm crate wrapping `crates/core`; the transcript stays a native renderer (Swift on iOS, a Kotlin View on Android) wrapped as an nsh native component. Outside pnpm/turbo. |
 | `crates/` | Rust core used by `apps/native` only (iOS and Android): decode, reducer, planner, VT, and every piece of app logic both apps need (view models, controllers) TS stays the source of truth, checked by `pnpm fixtures:golden` goldens. Cargo, outside pnpm/turbo. |
 
@@ -96,7 +95,7 @@ Detail for every one of these is in `docs/PACKAGES.md` / `docs/CLIENTS.md`.
 Full checklist and the release ledger in `docs/RELEASING.md`. The short form:
 
 - check: `pnpm lint` + `pnpm typecheck` - test: `pnpm test`
-- push: yes - branch `master`, repo is public, every push deploys the docs site.
+- push: yes - branch `master`, repo is public, a push no longer deploys the docs.
 - version_bump + publish: yes, npm `@workerdeck` org, always through pnpm; push a `v<x.y.z>` tag
   and CI publishes under trusted publishing. Gatekeeper audit first.
 - **`package.json` is not the release record** - npm and the *pushed* tags are. Check all three,
@@ -108,7 +107,8 @@ Full checklist and the release ledger in `docs/RELEASING.md`. The short form:
 - co_authored_by: no. frontend_smoke: no (manual).
 - **`AGENTS.md` must stay under 200 lines.** If a change wants to add narrative here, it belongs
   in the matching `docs/` file and gets at most a pointer here.
-- docs: keep root `AGENTS.md` + `README.md` + `docs/` + `apps/docs` in sync.
+- docs: keep root `AGENTS.md` + `README.md` + `docs/` in sync, and the public docs too: they live in the private repo
+  `workerdeck/website` (`src/content/docs`, served at www.workerdeck.io/docs). `docs/PACKAGES.md` § Public docs.
 
 ## Auth red lines (non-negotiable)
 
