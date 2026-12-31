@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { buildPanel, panelImports, writePanelReport } from '../src/panel-build.ts'
+import { buildPanel, panelImports, urlPath, writePanelReport } from '../src/panel-build.ts'
 import { errorPage, htmlPage, scriptPage, type PanelPage } from '../src/panel-html.ts'
 
 let root: string
@@ -82,6 +82,7 @@ describe('odd file names', () => {
     const imports = panelImports({ out: '', started: 0, errors: [], modules: { 'a#b @1.TSX': 'a#b @1.TSX.js' } }, page)
     expect(imports['https://w/out/a%23b%20@1.TSX']).toBe('https://w/out/a%23b%20@1.TSX.js')
     expect(imports['https://w/out/a%23b%20@1']).toBeDefined()
+    expect(urlPath('note:https:my file.ts')).toBe('note:https:my%20file.ts')
   })
 })
 
@@ -121,7 +122,7 @@ describe('pages', () => {
   })
 
   it('carries the saved state without letting it end the script', () => {
-    expect(htmlPage('', { ...page, state: { a: '</script>' } })).toContain('let state = {"a":"\\u003c/script>"}')
+    expect(htmlPage('', { ...page, state: { a: '</script>' } })).toContain(String.raw`JSON.parse("{\"a\":\"\u003c/script>\"}")`)
   })
 
   it('escapes an error', () => {

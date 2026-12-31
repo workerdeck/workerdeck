@@ -14,23 +14,23 @@ export type PanelPage = {
 }
 
 // `acquireVsCodeApi` answers once per page, and both this script and `@workerdeck/panel` need it.
-function bridge(state: string): string {
+function bridge(state: string, version: number): string {
   return `
 {
   const vscode = acquireVsCodeApi()
   window.acquireVsCodeApi = () => vscode
   const listeners = { state: new Set(), action: new Set() }
   const listen = (kind, run) => { listeners[kind].add(run); return () => listeners[kind].delete(run) }
-  let state = ${state}
+  let state = JSON.parse(${state})
   window.workerdeck = {
     get state() { return state },
-    setState(next) { state = next; listeners.state.forEach((run) => run(state)); vscode.postMessage({ kind: 'wd-page-state', state: next }) },
+    setState(next) { state = next; vscode.postMessage({ kind: 'wd-page-state', state: next }); listeners.state.forEach((run) => run(state)) },
     onState(run) { run(state); return listen('state', run) },
     onAction(run) { return listen('action', run) },
   }
   const fail = (error, where) => {
     const message = String(error?.stack ?? error) + (where ?? '')
-    vscode.postMessage({ kind: 'wd-page-error', message })
+    vscode.postMessage({ kind: 'wd-page-error', message, version: ${version} })
     const root = document.getElementById('root')
     if (root && !root.childElementCount) {
       root.append(Object.assign(document.createElement('pre'), { className: 'wd-page-error', textContent: message }))
@@ -80,6 +80,10 @@ function policy(cspSource: string): string {
   ].join('; ')
 }
 
+function srcPath(file: string): string {
+  return urlPath(file).replaceAll('&', '&amp;')
+}
+
 // Inside a script tag, where only `<` could end it.
 function inline(value: unknown): string {
   return JSON.stringify(value ?? null).replaceAll('<', '\\u003c')
@@ -99,7 +103,7 @@ function head(page: PanelPage, css: string): string {
 ${css}
 <style>${ERROR_CSS}</style>
 <script type="importmap">${inline({ imports })}</script>
-<script>${bridge(inline(page.state))}</script>`
+<script>${bridge(inline(JSON.stringify(page.state ?? null)), page.version)}</script>`
 }
 
 // An HTML entry is the author's own page: plain VS Code looks, and script tags may name a TypeScript file.
@@ -108,7 +112,7 @@ export function htmlPage(source: string, page: PanelPage): string {
     .replace(/<!doctype[^>]*>/i, '')
     .replace(/(<script\b[^>]*\bsrc=)(["'])(?:\.\/)?([^"']+\.(?:tsx?|jsx))\2/gi, (tag, start: string, quote: string, file: string) => {
       const module = page.modules[file]
-      return module ? `${start}${quote}${page.out}/${urlPath(module)}?v=${page.version}${quote}` : tag
+      return module ? `${start}${quote}${page.out}/${srcPath(module)}?v=${page.version}${quote}` : tag
     })
   return `${head(page, `<style>${BASE_CSS}</style>`)}\n${body}`
 }
@@ -118,7 +122,7 @@ export function scriptPage(entry: string, page: PanelPage): string {
   const css = [`${page.runtime}/panel.css`, `${page.out}/panel.css?v=${page.version}`]
   const links = css.map((href) => `<link rel="stylesheet" href="${href}">`).join('\n')
   return `${head(page, links)}\n<body>\n<div id="root"></div>
-<script type="module" src="${page.out}/${urlPath(page.modules[entry] ?? entry)}?v=${page.version}"></script>`
+<script type="module" src="${page.out}/${srcPath(page.modules[entry] ?? entry)}?v=${page.version}"></script>`
 }
 
 export function errorPage(errors: readonly string[], page: PanelPage): string {

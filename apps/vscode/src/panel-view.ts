@@ -40,6 +40,7 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
   // Counts pages: an answer to one page's call must not reach the next, whose calls start at 1 again.
   #document = 0
   #loaded: PanelBuild | undefined
+  #version = 0
   #saves = 0
   #disposed = false
   #ready = false
@@ -101,6 +102,9 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
   }
 
   update(panel: Panel, build: PanelBuild, files: string[]): void {
+    if (this.#disposed) {
+      return
+    }
     const before = this.#panel.manifest
     this.#panel = panel
     this.#build = build
@@ -108,7 +112,7 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
     if (JSON.stringify(before.actions) !== JSON.stringify(panel.manifest.actions)) {
       this.#registerCommands()
     }
-    if (before.entry !== panel.manifest.entry || files.some((file) => file !== 'state.json' && file !== 'panel.json')) {
+    if (build !== this.#loaded) {
       void this.#load()
     } else if (files.includes('state.json')) {
       void this.#pushState()
@@ -206,6 +210,7 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
     this.#ready = false
     this.#document++
     this.#loaded = build
+    this.#version = Math.max(Date.now(), this.#version + 1)
     // Socket ids restart with each document, so the last page's transport must not answer the next one.
     this.#transports?.dispose()
     this.#transports = new WebviewTransportHost(this.#delegate.store, (msg) => this.#post(msg))
@@ -220,7 +225,7 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
       runtime: view.webview.asWebviewUri(runtime).toString(),
       modules: build.modules,
       imports: panelImports(build, urls),
-      version: Date.now(),
+      version: this.#version,
       state,
     }
     view.webview.html =
@@ -247,7 +252,9 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
         return
       }
       case 'wd-page-error': {
-        this.#failed(this.#loaded ?? this.#build, msg.message)
+        if (msg.version === this.#version) {
+          this.#failed(this.#loaded ?? this.#build, msg.message)
+        }
         return
       }
       case 'wd-page-call': {

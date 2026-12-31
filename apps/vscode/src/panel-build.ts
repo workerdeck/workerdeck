@@ -31,8 +31,8 @@ async function filesIn(dir: string, root = dir): Promise<string[]> {
 
 // As a browser writes it after parsing an address, so that an import of the file meets its import map key.
 export function urlPath(file: string): string {
-  const escaped = file.replaceAll('%', '%25').replaceAll('#', '%23').replaceAll('?', '%3F')
-  return new URL(escaped, 'http://panel/').pathname.slice(1)
+  const escaped = file.replaceAll('%', '%25').replaceAll('#', '%23').replaceAll('?', '%3F').replaceAll('\\', '%5C')
+  return new URL(`http://panel/${escaped}`).pathname.slice(1)
 }
 
 function compiled(file: string, source: string): string {

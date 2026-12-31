@@ -306,7 +306,7 @@ export type PanelPageToHost =
   | { kind: 'wd-ready' }
   | { kind: 'wd-page-ready' }
   | { kind: 'wd-page-state'; state: unknown }
-  | { kind: 'wd-page-error'; message: string }
+  | { kind: 'wd-page-error'; message: string; version: number }
   | { kind: 'wd-page-call'; id: number; name: string; args: unknown[] }
 
 export type HostToPanelPage =

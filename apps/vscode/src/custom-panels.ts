@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { readdir, rm, stat } from 'node:fs/promises'
+import { readdir, rm, stat, utimes } from 'node:fs/promises'
 import { join } from 'node:path'
 import * as vscode from 'vscode'
 import {
@@ -20,7 +20,8 @@ const REPORTS_DIR = 'panel-reports'
 // Together under the 64 KiB the gateway reads of a report, in any script.
 const MAX_ERRORS = 10
 const MAX_ERROR_CHARS = 1500
-const BUILD_KEPT_MS = 7 * 24 * 60 * 60_000
+const DAY_MS = 24 * 60 * 60_000
+const BUILD_KEPT_MS = 7 * DAY_MS
 const APPROVED_KEY = 'workerdeck.panels.approved'
 const SETTLE_MS = 80
 const APPEAR_MS = 5000
@@ -46,6 +47,7 @@ export class CustomPanels implements vscode.Disposable {
   readonly #disposables: vscode.Disposable[] = []
   #watchers: vscode.Disposable[] = []
   #disposed = false
+  readonly #touching = setInterval(() => void this.#touchBuilds(), DAY_MS)
   #timer: ReturnType<typeof setTimeout> | undefined
   #scans: Promise<void> = Promise.resolve()
   #reports: Promise<void> = Promise.resolve()
@@ -64,6 +66,7 @@ export class CustomPanels implements vscode.Disposable {
 
   dispose(): void {
     this.#disposed = true
+    clearInterval(this.#touching)
     clearTimeout(this.#timer)
     vscode.Disposable.from(...this.#watchers, ...this.#disposables, ...this.#views.values()).dispose()
   }
@@ -127,9 +130,23 @@ export class CustomPanels implements vscode.Disposable {
     for (const [id, panel] of found) {
       const prefix = `${panel.dir.toString()}/`
       const files = touched.filter((uri) => uri.startsWith(prefix)).map((uri) => uri.slice(prefix.length))
+      const before = this.#panels.get(id)
+      const build = this.#builds.get(id)
       this.#panels.set(id, panel)
-      if (!this.#builds.has(id) || files.some((file) => file !== 'state.json')) {
+      if (
+        !build ||
+        before?.manifest.entry !== panel.manifest.entry ||
+        before.entryFound !== panel.entryFound ||
+        files.some((file) => file !== 'state.json' && file !== 'panel.json')
+      ) {
         this.#builds.set(id, await this.#build(panel))
+      } else if (files.includes('panel.json')) {
+        // The page stays, so it keeps its build; the report still has to be newer than the edit.
+        build.started = Date.now()
+        this.#reportBuild(panel, build)
+      }
+      if (this.#disposed) {
+        return
       }
       this.#views.get(id)?.update(panel, this.#builds.get(id)!, files)
       void this.#sync(panel)
@@ -151,8 +168,18 @@ export class CustomPanels implements vscode.Disposable {
     } else if (!/\.html?$/i.test(panel.manifest.entry) && !build.modules[panel.manifest.entry] && build.errors.length === 0) {
       build.errors.push(`"${panel.manifest.entry}" cannot be an entry: use a script or an HTML page whose name does not start with a dot.`)
     }
-    this.#report(panel.dir.fsPath, panel.problem ? [panel.problem, ...build.errors] : build.errors, build.started)
+    this.#reportBuild(panel, build)
     return build
+  }
+
+  #reportBuild({ dir, problem }: Panel, { errors, started }: PanelBuild): void {
+    this.#report(dir.fsPath, problem ? [problem, ...errors] : errors, started)
+  }
+
+  // Marks the builds in use, so that no other window takes them for old.
+  async #touchBuilds(): Promise<void> {
+    const now = new Date()
+    await Promise.all([...this.#builds.values()].map(({ out }) => utimes(out, now, now).catch(() => undefined)))
   }
 
   #buildsDir(): string {
