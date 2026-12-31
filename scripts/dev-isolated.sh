@@ -102,7 +102,10 @@ cat >"$USER_DATA/User/settings.json" <<EOF
   "workerdeck.host.binaryPath": "$REPO/scripts/workerdeck-dev",
   "workerdeck.host.keepAwake": "off",
   "workerdeck.host.shell": true,
-  "security.workspace.trust.enabled": false
+  "security.workspace.trust.enabled": false,
+  "chat.disableAIFeatures": true,
+  "workbench.welcomePage.experimentalOnboarding": false,
+  "workbench.startupEditor": "none"
 }
 EOF
 

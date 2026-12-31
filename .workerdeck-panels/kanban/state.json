@@ -1,0 +1,29 @@
+{
+  "columns": [
+    "To Do",
+    "In Progress",
+    "Done"
+  ],
+  "cards": [
+    {
+      "id": "c1",
+      "title": "Drag this panel to the bottom",
+      "column": "To Do"
+    },
+    {
+      "id": "c2",
+      "title": "Decide on slot names",
+      "column": "To Do"
+    },
+    {
+      "id": "c3",
+      "title": "Build the panel spike",
+      "column": "Done"
+    },
+    {
+      "id": "c4",
+      "title": "Check what VS Code allows",
+      "column": "In Progress"
+    }
+  ]
+}

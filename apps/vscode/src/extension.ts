@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { sessionState } from '@workerdeck/protocol'
 import * as vscode from 'vscode'
 import { hostCommands, pickCommand, registerCommands, sessionCommands, viewCommands } from './commands.ts'
@@ -12,6 +13,7 @@ import { AgentFaceIcons, peerRowsOf } from './agent-faces.ts'
 import { addGateway, editGateway, type GatewayFlowDeps } from './new-gateway.ts'
 import { HostStore } from './hosts.ts'
 import { setTranscriptDir } from './transcript-files.ts'
+import { CustomPanels } from './custom-panels.ts'
 import { createAgent, createProject, type NewAgentDeps } from './new-agent.ts'
 import { showPastAgents } from './conversations.ts'
 import { SessionPanelView } from './panel.ts'
@@ -26,7 +28,7 @@ import { ProfilesViewProvider } from './profiles-view.ts'
 import { SectionViewProvider, type SectionKind } from './section-view.ts'
 import { HostStatusItem } from './host/status-item.ts'
 import { HostSupervisor } from './host/supervisor.ts'
-import { HOST_SECTION, needsRestart } from './host/settings.ts'
+import { HOST_SECTION, needsRestart, readHostSettings } from './host/settings.ts'
 import { SessionsModel } from './sessions-model.ts'
 import { SidebarProvider } from './sidebar.ts'
 import { SessionStatusBar, SubagentStatusItem, ThinkingStatusItem, UnreadStatusItem, badgeEnabled } from './status-bar.ts'
@@ -598,6 +600,15 @@ export function activate(context: vscode.ExtensionContext): void {
     ...Object.values(sections),
     vscode.window.registerWebviewViewProvider(SessionPanelView.viewId, panel, {
       webviewOptions: { retainContextWhenHidden: true },
+    }),
+    new CustomPanels(context, join(readHostSettings().stateDir, 'panels'), {
+      compose: (text) => {
+        if (registry.focused.session) {
+          registry.focused.insertComposerText(text)
+        } else {
+          void vscode.window.showInformationMessage('Open an agent first, then send to it from the panel.')
+        }
+      },
     }),
     vscode.window.registerWebviewPanelSerializer(SessionEditorTab.viewType, {
       deserializeWebviewPanel: async (webviewPanel, state: SurfaceState | undefined) => {

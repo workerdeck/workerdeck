@@ -45,7 +45,7 @@
     "virtualWorkspaces": true,
     "untrustedWorkspaces": {
       "supported": true,
-      "description": "WorkerDeck talks to a gateway you configure; it does not execute workspace content."
+      "description": "WorkerDeck talks to a gateway you configure. Panels a workspace brings along run only once it is trusted."
     }
   },
   "activationEvents": [
