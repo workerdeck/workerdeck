@@ -140,8 +140,9 @@ warns if it finds one.
 ## Context health
 
 A long session fills its window and then forgets or degrades; auto-compact stays off on our Claude agents, so the lead watches it.
-The lead reads every member's `contextUsage.totalTokens` from `peers_list` (absolute tokens, not percentages)
-at each task report or hand-off and at least every half hour while the team works.
+The gateway tells each agent itself, once at orange (30%) and once at red (50%), and a member then reports to its lead
+(`docs/GOTCHAS.md` § Context notices). On a 1M window red comes at 500k, later than our checkpoints, so the lead still
+reads `contextUsage.totalTokens` from `peers_list` (absolute tokens, not percentages) at each task report or hand-off.
 
 | Members | Checkpoint at a natural break | Target | Hard cap |
 | --- | --- | --- | --- |

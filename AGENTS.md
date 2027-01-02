@@ -83,8 +83,8 @@ Detail for every one of these is in `docs/PACKAGES.md` / `docs/CLIENTS.md`.
 - Real-SDK smokes cost tokens and never run in `pnpm test`, but permission-path,
   CLI-control-request and codex process-contract changes need one. See `docs/DEVELOPMENT.md`.
 - **Context health.** The lead wraps up (`/dev:wrapup`, notes in `_docs/NEXT-SESSION.md`) before ~350k
-  tokens and may then `context_reset` itself onto the notes. It checks every member's absolute
-  `contextUsage.totalTokens` (`peers_list`) at each report and at least every half hour, and checkpoints members
+  tokens and may then `context_reset` itself onto the notes. Agents are told at 30% and 50% by themselves; the lead
+  still checks every member's absolute `contextUsage.totalTokens` (`peers_list`) at each report, and checkpoints members
   at natural breaks: Claude 250k (hard cap 600k), Gemini 200k (500k), Codex 180k (220k).
   `docs/DEVELOPMENT.md` § Context health.
 - Docs conventions: `docs/` and `_docs/` are `UPPER-CASE-DASH.md`. `_docs/` is **gitignored**, so

@@ -593,6 +593,10 @@ gateway every clear is a cut that replaces the runner. See `docs/GOTCHAS.md` §A
 `Runner.pendingInput()`, `inputConfirmable()` and `inputSnapshot()` are what the cut reads to refuse
 over unanswered input (claude has all three, codex and provider the count only).
 
+**Context notices**: `lib/context-notices.ts` holds the tracker (`EngineRunner.notices`), the texts and the envelope with its
+inverse; each engine only delivers. `Runner.carryContextNotice` / `contextNoticeState` hand the sent level across a park.
+See `docs/GOTCHAS.md` §Context notices.
+
 **Status label**: `lib/status-label.ts` defines `set_status`, runner-local like `session_info`
 (the sink is `EngineRunner.setStatusLabel`, which emits `status_label`), offered on every engine
 right after `session_info`. See `docs/GOTCHAS.md` §Status label.

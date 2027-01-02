@@ -955,6 +955,41 @@ change is the wrong one. Grouped by where they bite. Architecture lives in
   change reopens the thread before the next turn, unless a goal is active or a subagent runs.
 - `autoCompactAt` on `ContextUsage` and `ContextReading` is absent when it is off. `contextGauge` (ui) draws from it.
 
+## Context notices (`context_notice`, `AgentConfig.contextNotices`, `lib/context-notices.ts`)
+
+- **One rule for the row colors and the notices:** `contextLevel` (`protocol/src/context-levels.ts`): `caution` at 30% of
+  the window, `critical` at 50%. A conversation with a compaction point gets only `caution`, at 80% of the way there, with its
+  own text; Codex always has one, so it only ever gets that. `vm/face.rs` keeps a copy, held by the goldens.
+- **Agents only.** The gateway sets `EngineRunnerConfig.contextNotices` on an agent's session, never on embedded, API or job
+  sessions, and the provider engine has no delivery. It is a callback asked at every claim: the switch (`contextNotices: false`,
+  absent means on), a rename and a team change apply to the running conversation. There is no gateway option.
+- **Each level once per conversation, and a level counts only when it was delivered.** `ContextNotices.claim()` is synchronous
+  (parallel tool hooks ask together) and holds one notice in flight; `confirm` emits the row and keeps the level, `release`
+  frees it, and the next claim reads the newest usage again. It never wakes an agent and never starts a turn.
+- **Claude, mid-turn:** `additionalContext` of a `PostToolUse` hook, skipped when the input has an `agent_id`. Hooks are fixed
+  when the query opens, so an agent always has it. Delivered at the first root frame of a later API message than the one that made
+  the call. The SDK answers hooks ahead of the message stream, so that call's own message can still be on its way.
+  An interrupt right after the tool result loses nothing: the next request still carries the text (probed 2027-01-02, CLI of
+  SDK 0.3.354), so it counts then too.
+- **Codex, mid-turn:** its own `turn/steer`, never `#steer`, which turns refused input into a turn. The turn's last answer
+  reports usage like every step, and a steer after it buys an extra answer, so it steers only when a root tool call
+  started in the current model step. An open command proves nothing: a background one outlives the turn. Accepted is not
+  delivered: codex's own `userMessage` item is, or the turn completing. One try per turn.
+- **Gemini:** never mid-turn by itself, since a prompt ends the running one; a message sent mid-turn carries it. Delivered at the model's
+  first output after the prompt.
+- **With a message, the envelope goes to the engine only and is always last**, in its own block: `isSyntheticUserText` reads the first
+  one. Every history read takes it off first (`withoutPeerContext`), before the `<from>` and peer envelopes, whose patterns
+  end at the end of the text. A slash command carries none: the CLI matches its text.
+- **The level rides the stored record beside `context`** (`contextNotice`), written at delivery, because a restart can hit mid-turn.
+  Not in the config: a cut would copy it into n+1, which then never gets one.
+- **A compaction starts over only when it settled without an error, at the root, outside a history replay** (codex replays old
+  ones unmarked). The log still holds the old reading then, so nothing is sent until a different one arrives. A reset and a
+  compaction both move `generation`, and a Claude usage read asked for before is dropped.
+- **The row after a wake:** rebuilt from the envelope where the text was in a message or a codex steer. A Claude hook's text is not in
+  the history the SDK returns, so that row is gone; the level is not.
+- **The `caution` text must not name `context_reset`.** With it, a Claude agent reset itself right after its current task (live,
+  2027-01-02). It asks for a mention; only `critical` asks for a handoff.
+
 ## Tool trust & the sandbox
 
 - Tool trust is a boundary, not decoration: only `sandboxed` tools may leave the server, declared
@@ -2098,7 +2133,7 @@ sessions). `docs/ARCHITECTURE.md` § Agents and teams has the shape.
   `.wd-face[data-paused]` stay frozen.
 - **Context use belongs to the first line of each session row.** `contextFill` takes a fraction.
   Below `CONTEXT_VISIBLE` (20%) there is no strip. It starts neutral and follows
-  `contextWarning` at `CONTEXT_CAUTION` (30%, amber) and `CONTEXT_CRITICAL` (50%, coral).
+  `contextWarning`: amber at 30%, coral at 50% (`contextLevelAt`, § Context notices).
   The strip translates under a clip, leaving expanded steps and standalone faces clear.
   The avatar tooltip and the accessible row name include the percentage even below 20%.
 
