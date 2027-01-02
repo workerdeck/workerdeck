@@ -303,8 +303,11 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
       this.#notice = { notice, via: 'message', uuid }
     }
     // A message may be attachments alone; an empty text block is not valid API input.
-    const texts = [modelText, notice?.envelope].filter(Boolean).map((part) => ({ type: 'text', text: part }))
-    const content = blocks.length || notice ? ([...blocks, ...texts] as unknown as SDKUserMessage['message']['content']) : modelText
+    // One text block with the notice: the CLI takes only the last one as the prompt, where it expands `@path`.
+    const sentText = [modelText, notice?.envelope].filter(Boolean).join('\n\n')
+    const content = blocks.length
+      ? ([...blocks, ...(sentText ? [{ type: 'text', text: sentText }] : [])] as unknown as SDKUserMessage['message']['content'])
+      : sentText
     this.#inputCount++
     const typedGoal = command && !blocks.length ? typedGoalArgs(modelText) : undefined
     if (typedGoal !== undefined) {
@@ -1037,8 +1040,9 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
     if (msg.type === 'result' && this.#notice) {
       if (this.#notice.via === 'tool') {
         this.#settleNotice(this.#notice.kept === true)
-      } else if (!this.#stamps) {
-        this.#settleNotice(true)
+      } else if (!this.#stamps || msg.is_error) {
+        // An interrupted turn leaves its message in the conversation. Named alone, without the list, it failed delivery.
+        this.#settleNotice(!(msg.is_error && (msg as { user_message_uuid?: string }).user_message_uuid === this.#notice.uuid))
       }
     }
   }
@@ -1229,7 +1233,7 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
         // ending with the boundary still missing means the compaction is really lost.
         this.#compactionTurns += 1
         if (this.#compactionTurns > 1) {
-          this.#settleCompaction()
+          this.#settleCompaction({ error: 'the engine never reported its end' })
         }
         this.core.cost.observeCumulative(body.usageByModel, body.totalCostUsd)
         body.totalCostUsd = this.core.cost.reportedCostUsd ?? body.totalCostUsd
@@ -1280,7 +1284,7 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
   }
 
   #settleCompaction(
-    settled: { trigger?: 'manual' | 'auto'; preTokens?: number; postTokens?: number; error?: string } = {},
+    settled: { trigger?: 'manual' | 'auto'; preTokens?: number; postTokens?: number; error?: string },
     boundaryUuid?: string,
   ): void {
     const uuid = this.#compactionId ?? boundaryUuid

@@ -151,10 +151,7 @@ describe('claude', () => {
     const contents = harness.captured.inputs.map((input) => input.message.content)
     expect(contents).toEqual([
       '/context',
-      [
-        { type: 'text', text: 'go on' },
-        { type: 'text', text: expect.stringContaining('<context-notice from="workerdeck" level="caution">') },
-      ],
+      expect.stringMatching(/^go on\n\n<context-notice from="workerdeck" level="caution">/),
       'and this',
     ])
     expect(typed(events)).toEqual(['/context', 'go on', 'and this'])
@@ -173,6 +170,48 @@ describe('claude', () => {
     runner.sendMessage('three')
     await tick()
     expect(JSON.stringify(harness.captured.inputs[2]!.message.content)).toContain('context-notice')
+  })
+
+  it('shares the last text block with the typed text beside an image, where the CLI expands a path', async () => {
+    const { harness, runner } = setup()
+    runner.sendMessage('@a.txt and this', [{ id: 'f1', bytes: 2, name: 'a.png', mediaType: 'image/png', data: 'aGk=' }])
+    await tick()
+    expect(harness.captured.inputs[0]!.message.content).toEqual([
+      expect.objectContaining({ type: 'image' }),
+      { type: 'text', text: expect.stringMatching(/^@a\.txt and this\n\n<context-notice /) },
+    ])
+  })
+
+  it('counts a message interrupted before its first reply, and frees one that failed delivery', async () => {
+    const interrupted = { subtype: 'error_during_execution', is_error: true }
+    const turn = async (over: (uuid: string) => Record<string, unknown>) => {
+      const { harness, runner, events, play } = setup()
+      runner.sendMessage('zero')
+      await tick()
+      await play(assistant('m0', [], { user_message_uuid: 'another-send' }), status('running'))
+      const uuid = harness.captured.inputs[0]!.uuid as string
+      await play(result({ ...interrupted, ...over(uuid) }), status('idle'))
+      runner.sendMessage('next')
+      await tick()
+      return { levels: levels(events), again: JSON.stringify(harness.captured.inputs[1]!.message.content).includes('context-notice') }
+    }
+    expect(await turn(() => ({}))).toEqual({ levels: ['caution'], again: false })
+    expect(await turn((uuid) => ({ user_message_uuid: uuid, user_message_uuids: [uuid] }))).toEqual({ levels: ['caution'], again: false })
+    expect(await turn((uuid) => ({ user_message_uuid: uuid }))).toEqual({ levels: [], again: true })
+  })
+
+  it('starts over on a compaction’s boundary only, and hands out no old reading until a new one arrives', async () => {
+    const compacting = { type: 'system', subtype: 'status', status: 'compacting', uuid: 'c', session_id: 'sdk-1' } as unknown as SDKMessage
+    const boundary = { type: 'system', subtype: 'compact_boundary', uuid: 'b', compact_metadata: { trigger: 'auto', pre_tokens: 1 } }
+    const { runner, play } = setup()
+    runner.carryContextNotice('caution')
+    await play(compacting, result(), result())
+    expect(runner.contextNoticeState()).toBe('caution')
+    expect(runner.contextState()?.totalTokens).toBe(310_000)
+    await play(compacting, { ...boundary, session_id: 'sdk-1' } as unknown as SDKMessage)
+    expect(runner.contextNoticeState()).toBeUndefined()
+    expect(runner.contextState()).toBeUndefined()
+    expect(runner.info().contextUsage?.totalTokens).toBe(310_000)
   })
 
   it('drops a context reading asked for before a clear', async () => {

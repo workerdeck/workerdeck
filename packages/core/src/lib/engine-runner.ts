@@ -19,7 +19,7 @@ import type { AgentCreateGate, AgentCreateVerdict, AgentUpdateGate } from './age
 import { SHELL_PROPOSE_TOOL, shellProposalVerdict, type ShellProposalGate } from './shells.ts'
 import { attachmentRef, type AttachmentInput } from './attachments.ts'
 import type { CostLedgerState } from './cost-ledger.ts'
-import { ContextNotices, type ContextNotice } from './context-notices.ts'
+import { ContextNotices, isLandedCompaction, type ContextNotice } from './context-notices.ts'
 import { LocalCommandQueue, isSlashCommand, localCommandEvent, type LocalCommandResult, type LocalShellSource } from './local-command.ts'
 import { RunnerCore, approvalResolution, type CloseReason, type RunnerCoreHooks, type RunnerCoreOptions } from './runner-core.ts'
 import { buildSessionReport, type LiveContext, type SessionReport } from './session-report.ts'
@@ -41,6 +41,7 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
   protected readonly core: RunnerCore
   protected readonly localCommands: LocalCommandQueue
   protected readonly notices: ContextNotices
+  #compactedContext: ContextUsage | undefined
 
   protected constructor(config: C, id: string, createdAt: number, options: EngineRunnerCoreOptions = {}) {
     this.config = config
@@ -56,6 +57,9 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
       hooks.observe?.(body, event)
       if (!this.replayingHistory) {
         this.notices.observe(body)
+        if (isLandedCompaction(body)) {
+          this.#compactedContext = this.core.log.context
+        }
       }
     }
     this.core = new RunnerCore({ ...options, pricing: config.pricing, hooks: { ...hooks, observe } })
@@ -174,8 +178,10 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
     this.core.log.carryContext(usage)
   }
 
+  // Nothing between a compaction and the next reading: the one in the log is about the context that is gone.
   contextState(): ContextUsage | undefined {
-    return this.core.log.context
+    const context = this.core.log.context
+    return context === this.#compactedContext ? undefined : context
   }
 
   carryContextNotice(level: ContextLevel): void {

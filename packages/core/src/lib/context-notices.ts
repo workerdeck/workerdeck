@@ -116,7 +116,7 @@ export class ContextNotices {
           return
         }
         this.#compacting = body.pending === true
-        if (!body.pending && body.error === undefined) {
+        if (isLandedCompaction(body)) {
           this.#startOver()
           this.#stale = this.#reading()?.totalTokens
         }
@@ -135,6 +135,10 @@ export class ContextNotices {
     this.#stale = undefined
     this.#generation += 1
   }
+}
+
+export function isLandedCompaction(body: SessionEventBody): boolean {
+  return body.type === 'context_compacted' && body.parentToolUseId == null && !body.pending && body.error === undefined
 }
 
 export function contextNoticeText(level: ContextLevel, usage: ContextReading, audience: ContextNoticeAudience): string {

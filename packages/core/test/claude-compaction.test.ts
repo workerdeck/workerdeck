@@ -96,7 +96,7 @@ describe('SessionRunner context compaction', () => {
     expect(events.filter((e) => e.type === 'status_changed').at(-1)).toMatchObject({ status: 'idle' })
   })
 
-  it('settles a compaction no boundary ever reported, one whole turn later', async () => {
+  it('settles a compaction no boundary ever reported as failed, one whole turn later', async () => {
     const { harness, runner, events } = makeRunner()
     void runner.start()
     harness.emit(status({ status: 'compacting' }))
@@ -106,7 +106,7 @@ describe('SessionRunner context compaction', () => {
 
     const rows = compactions(events)
     expect(rows).toHaveLength(2)
-    expect(rows[1]).toMatchObject({ uuid: rows[0]!.uuid })
+    expect(rows[1]).toMatchObject({ uuid: rows[0]!.uuid, error: 'the engine never reported its end' })
     expect(rows[1]!.pending).toBeUndefined()
   })
 

@@ -80,7 +80,8 @@ export class SessionParkManager {
           this.touch(runner)
           return
         }
-        // At once: a restart in the middle of the turn must not repeat it.
+        // At once: a restart in the middle of the turn must neither repeat a notice nor bring back the level before a compaction.
+        case 'context_compacted':
         case 'context_notice':
         case 'system_init':
         case 'status_label': {
