@@ -1902,7 +1902,7 @@
     "concurrently": "^10.1.0",
     "esbuild": "^0.28.2",
     "jsonc-parser": "^3.3.1",
-    "lucide-react": "^1.94.0",
+    "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "rimraf": "^6.1.5",
