@@ -38,6 +38,11 @@
       "type": "boolean",
       "description": "Whether the agent may start a fresh conversation itself with the context_reset tool."
     },
+    "contextNotices": {
+      "type": "boolean",
+      "default": true,
+      "description": "Whether the agent is told once when its context turns orange and once when it turns red, so it can plan a handoff. Applies to the running conversation."
+    },
     "sleepAfterMs": {
       "type": "number",
       "minimum": 0,

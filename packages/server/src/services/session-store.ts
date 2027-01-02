@@ -1,5 +1,5 @@
 import type { CostLedgerState, RunnerSnapshot, SessionRunnerConfig } from '@workerdeck/core'
-import { ENGINE_CAPABILITIES, pickCreateSessionRequest, type ContextUsage, type SessionFailure, type SessionInfo } from '@workerdeck/protocol'
+import { ENGINE_CAPABILITIES, pickCreateSessionRequest, type ContextLevel, type ContextUsage, type SessionFailure, type SessionInfo } from '@workerdeck/protocol'
 import { DURABLE_HOST_KEYS } from '../lib/host-only-keys.ts'
 import { engineOf } from '../lib/profile-env.ts'
 
@@ -12,6 +12,7 @@ export type LiveSessionRecord = {
   snapshot: RunnerSnapshot
   cost?: CostLedgerState
   context?: ContextUsage
+  contextNotice?: ContextLevel
   parkedAt: number
 }
 
@@ -25,6 +26,7 @@ export type DormantSessionRecord = {
   sdkSessionId?: string
   cost?: CostLedgerState
   context?: ContextUsage
+  contextNotice?: ContextLevel
   savedAt: number
 }
 

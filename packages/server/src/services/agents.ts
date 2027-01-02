@@ -89,6 +89,7 @@ const CONFIG_KEYS: readonly (keyof AgentConfig)[] = [
   'instructionScope',
   'autoCompact',
   'agentContextReset',
+  'contextNotices',
   'sleepAfterMs',
 ]
 
@@ -228,6 +229,16 @@ export class AgentService {
 
   autoCompactFor(sessionId: string | undefined): AutoCompact | undefined {
     return sessionId === undefined ? undefined : this.#agents.get(sessionId)?.config.autoCompact
+  }
+
+  // Undefined sends nothing: not an agent, or its switch is off. `lead` is who a member hands over to.
+  contextNoticesFor(sessionId: string | undefined): { lead?: string } | undefined {
+    const agent = sessionId === undefined ? undefined : this.#agents.get(sessionId)
+    if (!agent || agent.config.contextNotices === false) {
+      return undefined
+    }
+    const lead = agent.lead === undefined ? agent.remoteLead?.name : this.#agents.get(agent.lead)?.name
+    return lead === undefined ? {} : { lead }
   }
 
   sleepAfterFor(sessionId: string): number | undefined {
@@ -623,8 +634,10 @@ function readConfig(value: unknown): AgentConfig | AgentRefusal {
   if (config.autoCompact !== undefined && !isAutoCompact(config.autoCompact)) {
     return { status: 400, error: `config.autoCompact must be one of ${AUTO_COMPACT.join(', ')}` }
   }
-  if (config.agentContextReset !== undefined && typeof config.agentContextReset !== 'boolean') {
-    return { status: 400, error: 'config.agentContextReset must be a boolean' }
+  for (const key of ['agentContextReset', 'contextNotices'] as const) {
+    if (config[key] !== undefined && typeof config[key] !== 'boolean') {
+      return { status: 400, error: `config.${key} must be a boolean` }
+    }
   }
   const sleep = config.sleepAfterMs
   if (sleep !== undefined && (typeof sleep !== 'number' || !Number.isFinite(sleep) || sleep < 0)) {

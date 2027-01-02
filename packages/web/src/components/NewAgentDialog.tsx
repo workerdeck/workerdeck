@@ -102,6 +102,7 @@ function NewAgentForm({
   const gateway = target.hostId === undefined ? client() : clientFor(target.hostId)
   const [name, setName] = useState('')
   const [contextReset, setContextReset] = useState(true)
+  const [notices, setNotices] = useState(true)
   const [sleeps, setSleeps] = useState(true)
   const [cwdOnly, setCwdOnly] = useState(false)
   const [compact, setCompact] = useState(PROFILE_DEFAULT)
@@ -139,6 +140,7 @@ function NewAgentForm({
           instructionScope: cwdOnly ? 'cwd' : undefined,
           autoCompact: compactValue === PROFILE_DEFAULT ? undefined : (compactValue as AutoCompact),
           agentContextReset: contextReset ? undefined : false,
+          contextNotices: notices ? undefined : false,
           sleepAfterMs: sleeps ? undefined : 0,
         },
         prompt: fields.prompt,
@@ -194,6 +196,9 @@ function NewAgentForm({
       <div className="flex flex-col gap-2">
         <Toggle checked={contextReset} onChange={setContextReset}>
           Manages its own context <span className="text-fg-4">(context_reset)</span>
+        </Toggle>
+        <Toggle checked={notices} onChange={setNotices}>
+          Is told when its context fills up <span className="text-fg-4">(once at orange, once at red)</span>
         </Toggle>
         <Toggle checked={sleeps} onChange={setSleeps}>
           Sleeps when idle after {SLEEP_MINUTES} min
