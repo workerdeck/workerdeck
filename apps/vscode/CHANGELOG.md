@@ -9,6 +9,9 @@ gateway and protocol it talks to.
 
 ### Added
 
+- **Search is back** (removed in 5.0.0). It searches the folder the Files view shows, on this machine or on a remote gateway: an
+  agent click picks its project, a worktree row picks that worktree. VS Code's own Search cannot read a remote gateway's folder.
+  Replace with preview, *Find in Folder...* in Files and the `workerdeck.search.*` commands are back too. Needs a gateway of the same version.
 - **Shells that survive a reset:** an agent can start a shell as persistent, such as a dev server. It keeps running through `/clear`
   and the agent's own resets, and the new conversation knows about it.
 - **Widgets in the chat:** an agent can draw an interactive page right in the conversation, such as a before/after slider, a chart, a
@@ -226,9 +229,8 @@ gateway and protocol it talks to.
 - **The agent brief.** *Edit Brief* and an agent's standing instructions are gone.
 - **Per-agent archive**, replaced by project archive.
 - **The Search view.** The Agent Search activity-bar view, its `workerdeck.search.*` commands, the
-  *Find in Folder...* Files menu entry and the Cmd+Shift+F and Cmd+Shift+H keybindings are gone;
-  use VS Code's own Search on a folder you open (a remote gateway's folder can be mounted through the
-  `workerdeck://` file system). The gateway's `POST /v1/fs/search` route and the `hostFiles.ripgrep`
+  *Find in Folder...* Files menu entry and the Cmd+Shift+F and Cmd+Shift+H keybindings are gone
+  (they returned after 5.6.0). The gateway's `POST /v1/fs/search` route and the `hostFiles.ripgrep`
   option went with it.
 - **Profile editing.** *Add Profile* and the edit and delete flows (Claude account connect, Codex
   device login, Gemini key, Google Cloud project picker) are gone; the Profiles view stays as a

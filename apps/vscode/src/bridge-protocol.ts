@@ -410,7 +410,7 @@ export type HostToFiles =
 
 export type WireLanguages = { names: Record<string, string>; extensions: Record<string, string> }
 
-export type WireSearchRoot = { path: string; label: string; local: boolean; canSearch: boolean }
+export type WireSearchRoot = { uri: string; path: string; unavailable?: string }
 
 export type WireSearchSettings = {
   excludes: string[]
@@ -441,11 +441,11 @@ export type WireReplaceFile = { path: string; matches: HostSearchMatch[] }
 
 export type SearchToHost =
   | { kind: 'wd-ready' }
-  | { kind: 'wd-search-run'; id: number; request: HostSearchRequest }
+  | { kind: 'wd-search-run'; id: number; root: string; request: HostSearchRequest }
   | { kind: 'wd-search-cancel'; id: number }
-  | { kind: 'wd-search-open'; path: string; range?: HostSearchRange; mode: FileOpenMode }
-  | { kind: 'wd-search-replace'; options: ReplaceOptions; files: WireReplaceFile[]; confirm: boolean }
-  | { kind: 'wd-search-preview'; options: ReplaceOptions; file: WireReplaceFile; range?: HostSearchRange }
+  | { kind: 'wd-search-open'; root: string; path: string; range?: HostSearchRange; mode: FileOpenMode }
+  | { kind: 'wd-search-replace'; root: string; options: ReplaceOptions; files: WireReplaceFile[]; confirm: boolean }
+  | { kind: 'wd-search-preview'; root: string; options: ReplaceOptions; file: WireReplaceFile; range?: HostSearchRange }
   | { kind: 'wd-search-focus'; focused: boolean; input?: boolean }
   | { kind: 'wd-search-view'; tree: boolean; collapsed: boolean; hasResults: boolean; hasQuery: boolean }
   | { kind: 'wd-search-copy'; text: string }
@@ -457,7 +457,23 @@ export type HostToSearch =
   | { kind: 'wd-search-theme'; css: string; fileIcons: boolean; languages: WireLanguages }
   | { kind: 'wd-search-events'; id: number; events: HostSearchEvent[]; failure?: string; end?: boolean }
   | { kind: 'wd-search-command'; command: SearchCommand; seed?: { query?: string; includes?: string } }
-  | { kind: 'wd-search-replaced'; files: WireReplaceFile[] }
+  | { kind: 'wd-search-replaced'; root: string; files: WireReplaceFile[] }
 
-export type WebviewToHost = PanelToHost | SidebarToHost | SectionToHost | GatewaysToHost | ProfilesToHost | FilesToHost | PanelPageToHost | SearchToHost
-export type HostToWebview = HostToPanel | HostToSidebar | HostToSection | HostToGateways | HostToProfiles | HostToFiles | HostToPanelPage | HostToSearch
+export type WebviewToHost =
+  | PanelToHost
+  | SidebarToHost
+  | SectionToHost
+  | GatewaysToHost
+  | ProfilesToHost
+  | FilesToHost
+  | PanelPageToHost
+  | SearchToHost
+export type HostToWebview =
+  | HostToPanel
+  | HostToSidebar
+  | HostToSection
+  | HostToGateways
+  | HostToProfiles
+  | HostToFiles
+  | HostToPanelPage
+  | HostToSearch

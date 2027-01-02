@@ -11,7 +11,7 @@ import {
   type RefObject,
 } from 'react'
 import { replacementFor, type HostSearchFile, type HostSearchMatch, type ReplaceOptions } from '@workerdeck/protocol'
-import { matchKey, matchPreview, useHostSearch, type HostSearchQuery } from '@workerdeck/react'
+import { matchKey, matchPreview, useHostSearch, type HostSearchQuery, type HostSearchRun } from '@workerdeck/react'
 import type {
   FileOpenMode,
   HostToSearch,
@@ -88,12 +88,11 @@ export function SearchApp({ bridge }: { bridge: Bridge }) {
   const includesInput = useRef<HTMLTextAreaElement>(null)
   const list = useRef<HTMLDivElement>(null)
 
-  const run = useCallback(
-    (request: Parameters<typeof runOverBridge>[1], signal: AbortSignal) => runOverBridge(bridge, request, signal),
-    [bridge],
-  )
+  const rootUri = root?.uri ?? ''
+  const run = useCallback<HostSearchRun>((request, signal) => runOverBridge(bridge, rootUri, request, signal), [bridge, rootUri])
   const search = useHostSearch({
-    root: root?.canSearch ? root.path : undefined,
+    root: root && !root.unavailable ? root.path : undefined,
+    rootKey: root?.uri,
     run,
     settingsExcludes: settings.excludes,
     searchOnType: settings.searchOnType,
@@ -111,6 +110,9 @@ export function SearchApp({ bridge }: { bridge: Bridge }) {
   handlers.current = (msg: HostToSearch) => {
     switch (msg.kind) {
       case 'wd-search-root': {
+        if (msg.root?.uri !== root?.uri) {
+          setNotice(undefined)
+        }
         setRoot(msg.root)
         setRootMessage(msg.message)
         return
@@ -133,6 +135,9 @@ export function SearchApp({ bridge }: { bridge: Bridge }) {
         return
       }
       case 'wd-search-replaced': {
+        if (msg.root !== root?.uri) {
+          return
+        }
         const matches = msg.files.reduce((sum, file) => sum + file.matches.length, 0)
         search.dismissMatches(msg.files.map((file) => ({ path: file.path, keys: file.matches.map(matchKey) })))
         if (matches > 0) {
@@ -274,12 +279,18 @@ export function SearchApp({ bridge }: { bridge: Bridge }) {
       return
     }
     remember('replace', query.replace)
-    post({ kind: 'wd-search-replace', options: replaceOptions(), files: wire, confirm })
+    post({ kind: 'wd-search-replace', root: rootUri, options: replaceOptions(), files: wire, confirm })
   }
 
   function replaceMatch(file: HostSearchFile, match: HostSearchMatch): void {
     remember('replace', query.replace)
-    post({ kind: 'wd-search-replace', options: replaceOptions(), files: [{ path: file.path, matches: [match] }], confirm: false })
+    post({
+      kind: 'wd-search-replace',
+      root: rootUri,
+      options: replaceOptions(),
+      files: [{ path: file.path, matches: [match] }],
+      confirm: false,
+    })
   }
 
   function dismiss(row: ResultRow): void {
@@ -298,6 +309,7 @@ export function SearchApp({ bridge }: { bridge: Bridge }) {
     if (row.kind === 'match' && replaceActive) {
       post({
         kind: 'wd-search-preview',
+        root: rootUri,
         options: replaceOptions(),
         file: { path: row.file.path, matches: row.file.lines.flatMap((l) => l.matches) },
         range: row.match,
@@ -305,7 +317,7 @@ export function SearchApp({ bridge }: { bridge: Bridge }) {
       return
     }
     const range = row.kind === 'match' ? row.match : row.file.lines[0]?.matches[0]
-    post({ kind: 'wd-search-open', path: row.file.path, range, mode })
+    post({ kind: 'wd-search-open', root: rootUri, path: row.file.path, range, mode })
   }
 
   function toggleRow(row: ResultRow, collapsed?: boolean): void {
@@ -374,8 +386,7 @@ export function SearchApp({ bridge }: { bridge: Bridge }) {
   })
 
   const searching = state.status === 'searching'
-  const noRoot = !root
-  const unavailable = root && !root.canSearch
+  const blocked = root ? root.unavailable : (rootMessage ?? 'Select an agent or a worktree to search its folder.')
 
   return (
     <div className={`wds search-view ${theme.fileIcons ? 'show-file-icons' : ''}`} {...focusHandlers(false)} tabIndex={-1}>
@@ -383,12 +394,8 @@ export function SearchApp({ bridge }: { bridge: Bridge }) {
       <div className={`monaco-progress-container ${searching ? 'active infinite' : 'done'}`}>
         <div className="progress-bit" />
       </div>
-      {noRoot || unavailable ? (
-        <p className="wds-message">
-          {noRoot
-            ? (rootMessage ?? 'Select a session to search its folder.')
-            : 'Search is not available on this gateway: ripgrep was not found.'}
-        </p>
+      {blocked ? (
+        <p className="wds-message">{blocked}</p>
       ) : (
         <>
           <div className="search-widgets-container">
@@ -661,6 +668,8 @@ function Messages({ status, hasQuery, counts, truncated, error, notice, includes
     body = <p>{notice}</p>
   } else if (status === 'error' && error) {
     body = <p className="wds-error">{error}</p>
+  } else if (status === 'done' && truncated && counts.matches === 0) {
+    body = <p>The search stopped before it finished. Be more specific in your search or exclude large folders.</p>
   } else if (status === 'done' && hasQuery && counts.matches === 0) {
     body = (
       <p>

@@ -59,7 +59,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const model = new SessionsModel(store)
   const fs = new WorkerdeckFileSystem(store)
   const files = new FilesViewProvider(context.extensionUri, store, fs)
-  const search = new SearchViewProvider(context.extensionUri, store)
+  const search = new SearchViewProvider(context.extensionUri, store, files)
 
   const statusBar = new SessionStatusBar()
   const unread = new UnreadStatusItem()

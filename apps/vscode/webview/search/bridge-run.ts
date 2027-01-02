@@ -3,7 +3,12 @@ import type { Bridge } from '../bridge.ts'
 
 let nextRun = 1
 
-export async function* runOverBridge(bridge: Bridge, request: HostSearchRequest, signal: AbortSignal): AsyncGenerator<HostSearchEvent> {
+export async function* runOverBridge(
+  bridge: Bridge,
+  root: string,
+  request: HostSearchRequest,
+  signal: AbortSignal,
+): AsyncGenerator<HostSearchEvent> {
   const id = nextRun++
   const queue: HostSearchEvent[] = []
   let ended = false
@@ -26,7 +31,7 @@ export async function* runOverBridge(bridge: Bridge, request: HostSearchRequest,
     wake?.()
   }
   signal.addEventListener('abort', abort, { once: true })
-  bridge.post({ kind: 'wd-search-run', id, request })
+  bridge.post({ kind: 'wd-search-run', id, root, request })
   try {
     while (true) {
       while (queue.length > 0) {

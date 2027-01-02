@@ -14,6 +14,8 @@ export type HostSearchRun = (request: HostSearchRequest, signal: AbortSignal) =>
 
 export type UseHostSearchOptions = {
   root: string | undefined
+  // Tells equal paths on different machines apart.
+  rootKey?: string
   run: HostSearchRun
   settingsExcludes?: readonly string[]
   searchOnType?: boolean
@@ -38,7 +40,7 @@ export type UseHostSearchResult = {
 const SEARCH_KEYS = ['query', 'isRegex', 'matchCase', 'wholeWord', 'includes', 'excludes', 'useIgnoreFiles'] as const
 
 export function useHostSearch(options: UseHostSearchOptions): UseHostSearchResult {
-  const { root, searchOnType = true, debounceMs = 300, maxResults } = options
+  const { root, rootKey = root, searchOnType = true, debounceMs = 300, maxResults } = options
   const [query, setQueryState] = useState<HostSearchQuery>(() => ({ ...EMPTY_HOST_SEARCH_QUERY, ...options.initialQuery }))
   const [state, dispatch] = useReducer(hostSearchReducer, initialHostSearchState)
   const runRef = useRef(options.run)
@@ -69,11 +71,16 @@ export function useHostSearch(options: UseHostSearchOptions): UseHostSearchResul
     const request = hostSearchRequest(root, current, excludesRef.current ?? [], maxResults)
     void (async () => {
       try {
+        let finished = false
         for await (const event of runRef.current(request, controller.signal)) {
           if (controller.signal.aborted) {
             return
           }
+          finished ||= event.type !== 'file'
           dispatch({ type: 'event', run, event })
+        }
+        if (!finished && !controller.signal.aborted) {
+          dispatch({ type: 'fail', run, message: 'The search ended early.' })
         }
       } catch (e) {
         if (!controller.signal.aborted) {
@@ -85,7 +92,16 @@ export function useHostSearch(options: UseHostSearchOptions): UseHostSearchResul
         }
       }
     })()
-  }, [cancel, maxResults, root])
+  }, [cancel, maxResults, root, rootKey])
+
+  const shownRoot = useRef(rootKey)
+  useEffect(() => {
+    if (shownRoot.current !== rootKey) {
+      shownRoot.current = rootKey
+      cancel()
+      dispatch({ type: 'clear' })
+    }
+  }, [cancel, rootKey])
 
   const searchKey = SEARCH_KEYS.map((key) => String(query[key])).join('\u0000')
   const excludesKey = (options.settingsExcludes ?? []).join('\u0000')

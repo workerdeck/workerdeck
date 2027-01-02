@@ -11,7 +11,9 @@ import { isLocalHost } from './machine.ts'
 import type { SessionRef } from './session-surface.ts'
 import { WebviewViewHost } from './webview-host.ts'
 
-type FilesRoot = { uri: vscode.Uri; host: GatewayHost; local: boolean }
+export type FilesRoot = { uri: vscode.Uri; host: GatewayHost; local: boolean }
+
+export type FolderScopeSource = { readonly root: FilesRoot | undefined; readonly onDidChangeRoot: vscode.Event<void> }
 
 export type FolderScope = { host: GatewayHost; folder: string; reveal?: string }
 
@@ -21,7 +23,9 @@ const REFRESH_DEBOUNCE_MS = 150
 
 export async function folderUri(store: HostStore, host: GatewayHost, path: string): Promise<{ uri: vscode.Uri; local: boolean }> {
   const local = await isLocalHost(store, host)
-  const uri = local ? vscode.Uri.file(path) : vscode.Uri.from({ scheme: WorkerdeckFileSystem.scheme, authority: host.id.toLowerCase(), path })
+  const uri = local
+    ? vscode.Uri.file(path)
+    : vscode.Uri.from({ scheme: WorkerdeckFileSystem.scheme, authority: host.id.toLowerCase(), path })
   return { uri, local }
 }
 
@@ -36,6 +40,8 @@ export class FilesViewProvider extends WebviewViewHost<FilesToHost, HostToFiles>
 
   readonly #store: HostStore
   readonly #decorations = new FileDecorations()
+  readonly #rootChanged = new vscode.EventEmitter<void>()
+  readonly onDidChangeRoot = this.#rootChanged.event
   readonly #disposables: vscode.Disposable[] = []
   #root: FilesRoot | undefined
   #watcher: vscode.Disposable | undefined
@@ -52,6 +58,7 @@ export class FilesViewProvider extends WebviewViewHost<FilesToHost, HostToFiles>
     super(extensionUri)
     this.#store = store
     this.#disposables.push(
+      this.#rootChanged,
       this.#decorations,
       this.#decorations.onDidChange(() => this.#pushDecorations()),
       fsp.onDidChangeFile((events) => {
@@ -124,12 +131,14 @@ export class FilesViewProvider extends WebviewViewHost<FilesToHost, HostToFiles>
     this.#revealed = reveal
     if (resolved && this.#root?.uri.toString() === resolved.uri.toString()) {
       this.#root = { ...resolved, host: scope.host }
+      this.#rootChanged.fire()
       if (reveal && revealChanged) {
         this.#reveal(reveal, false, true)
       }
       return
     }
     this.#root = resolved && { ...resolved, host: scope.host }
+    this.#rootChanged.fire()
     this.#folderExclude = undefined
     this.#selection = []
     void vscode.commands.executeCommand('setContext', 'workerdeck.filesEditing', false)
@@ -152,6 +161,7 @@ export class FilesViewProvider extends WebviewViewHost<FilesToHost, HostToFiles>
     this.#pinned = true
     const host = { id: 'local-folder', name: 'Folder', baseUrl: '' }
     this.#root = { uri, local: uri.scheme === 'file', host }
+    this.#rootChanged.fire()
     void vscode.commands.executeCommand('setContext', 'workerdeck.filesLocal', this.#root.local)
     void vscode.commands.executeCommand('setContext', 'workerdeck.filesHasRoot', true)
     this.#pushRoot()

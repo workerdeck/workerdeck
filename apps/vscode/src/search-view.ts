@@ -8,14 +8,13 @@ import {
   type ReplaceOptions,
 } from '@workerdeck/protocol'
 import type { FileOpenMode, HostToSearch, SearchCommand, SearchToHost, WireReplaceFile, WireSearchSettings } from './bridge-protocol.ts'
-import { sessionRootUri } from './files-view.ts'
+import type { FilesRoot, FolderScopeSource } from './files-view.ts'
 import { clientFor } from './gateway.ts'
 import type { HostStore } from './hosts.ts'
 import { codiconCss, iconThemeRoot, languageIndex, loadIconTheme } from './icon-theme.ts'
-import type { SessionRef } from './session-surface.ts'
 import { WebviewViewHost } from './webview-host.ts'
 
-type SearchRoot = { uri: vscode.Uri; session: SessionRef; local: boolean; canSearch: boolean }
+type SearchRoot = FilesRoot & { unavailable?: string }
 
 type Seed = { query?: string; includes?: string }
 
@@ -32,15 +31,17 @@ export class SearchViewProvider extends WebviewViewHost<SearchToHost, HostToSear
   readonly #previews = new Map<string, string>()
   readonly #previewChanged = new vscode.EventEmitter<vscode.Uri>()
   readonly #disposables: vscode.Disposable[] = []
+  readonly #scope: FolderScopeSource
   #root: SearchRoot | undefined
-  #pending = 0
   #seed: Seed | undefined
   #seedCommand: 'focus' | 'replace' = 'focus'
 
-  constructor(extensionUri: vscode.Uri, store: HostStore) {
+  constructor(extensionUri: vscode.Uri, store: HostStore, scope: FolderScopeSource) {
     super(extensionUri)
     this.#store = store
+    this.#scope = scope
     this.#disposables.push(
+      scope.onDidChangeRoot(() => this.#syncRoot()),
       this.#previewChanged,
       vscode.workspace.registerTextDocumentContentProvider(PREVIEW_SCHEME, {
         onDidChange: this.#previewChanged.event,
@@ -75,6 +76,11 @@ export class SearchViewProvider extends WebviewViewHost<SearchToHost, HostToSear
     view.onDidChangeVisibility(() => {
       if (!view.visible) {
         this.#setFocus(false, false)
+        return
+      }
+      this.#pushRoot()
+      if (this.#root?.unavailable) {
+        void this.#checkAvailable(this.#root)
       }
     })
   }
@@ -96,23 +102,21 @@ export class SearchViewProvider extends WebviewViewHost<SearchToHost, HostToSear
     this.#runs.clear()
   }
 
-  async setSession(session: SessionRef | undefined): Promise<void> {
-    const ticket = ++this.#pending
-    const resolved = session && (await sessionRootUri(this.#store, session))
-    if (ticket !== this.#pending) {
+  #syncRoot(): void {
+    const next = this.#scope.root
+    if (next && this.#root?.uri.toString() === next.uri.toString()) {
+      this.#root = { ...this.#root, host: next.host }
       return
     }
-    if (resolved && session && this.#root?.uri.toString() === resolved.uri.toString()) {
-      this.#root = { ...this.#root, session }
-      return
+    this.#root = next && { ...next }
+    for (const controller of this.#runs.values()) {
+      controller.abort()
     }
-    const canSearch = resolved && session ? await this.#canSearch(session) : false
-    if (ticket !== this.#pending) {
-      return
-    }
-    this.#root = resolved && session ? { ...resolved, session, canSearch } : undefined
     void vscode.commands.executeCommand('setContext', 'workerdeck.searchHasRoot', this.#root !== undefined)
     this.#pushRoot()
+    if (this.#root) {
+      void this.#checkAvailable(this.#root)
+    }
   }
 
   async focus(seed: Seed = {}, command: 'focus' | 'replace' = 'focus'): Promise<void> {
@@ -161,7 +165,7 @@ export class SearchViewProvider extends WebviewViewHost<SearchToHost, HostToSear
   protected override async onMessage(msg: SearchToHost): Promise<void> {
     switch (msg.kind) {
       case 'wd-search-run': {
-        await this.#run(msg.id, msg.request)
+        await this.#run(msg.id, msg.root, msg.request)
         return
       }
       case 'wd-search-cancel': {
@@ -170,15 +174,15 @@ export class SearchViewProvider extends WebviewViewHost<SearchToHost, HostToSear
         return
       }
       case 'wd-search-open': {
-        await this.#open(msg.path, msg.range, msg.mode)
+        await this.#open(uriIn(msg.root, msg.path), msg.range, msg.mode)
         return
       }
       case 'wd-search-replace': {
-        await this.#replace(msg.options, msg.files, msg.confirm)
+        await this.#replace(msg.root, msg.options, msg.files, msg.confirm)
         return
       }
       case 'wd-search-preview': {
-        await this.#preview(msg.options, msg.file, msg.range)
+        await this.#preview(uriIn(msg.root, msg.file.path), msg.options, msg.file, msg.range)
         return
       }
       case 'wd-search-focus': {
@@ -211,33 +215,44 @@ export class SearchViewProvider extends WebviewViewHost<SearchToHost, HostToSear
     void vscode.commands.executeCommand('setContext', 'workerdeck.searchInputFocus', focused && input)
   }
 
-  async #canSearch(session: SessionRef): Promise<boolean> {
-    const client = await clientFor(this.#store, session.host)
+  // A gateway that does not answer is left to the search itself, whose error names the reason.
+  async #checkAvailable(asked: SearchRoot): Promise<void> {
+    const uri = asked.uri.toString()
+    let canSearch: boolean | undefined
     try {
-      return (await client?.listHostRoots())?.canSearch === true
+      const client = await clientFor(this.#store, asked.host)
+      if (!client) {
+        return
+      }
+      canSearch = (await client.listHostRoots()).canSearch
     } catch {
-      return false
-    }
-  }
-
-  #pushRoot(): void {
-    if (!this.ready) {
       return
     }
     const root = this.#root
-    if (!root) {
-      this.post({ kind: 'wd-search-root', message: 'Select a session to search its folder.' })
+    const unavailable = canSearch
+      ? undefined
+      : canSearch === false
+        ? 'Search is not available on this gateway: ripgrep was not found.'
+        : 'This gateway has no search yet. Update it to search its folders.'
+    if (root?.uri.toString() === uri && root.unavailable !== unavailable) {
+      this.#root = { ...root, unavailable }
+      this.#pushRoot()
+    }
+  }
+
+  // A hidden view keeps its last root, so agent clicks do not search folders nobody is looking at.
+  #pushRoot(): void {
+    const view = this.view
+    if (!view || !this.ready || !view.visible) {
       return
     }
-    this.post({
-      kind: 'wd-search-root',
-      root: {
-        path: root.uri.path,
-        label: root.local ? root.uri.fsPath : `${root.session.host.name}:${root.uri.path}`,
-        local: root.local,
-        canSearch: root.canSearch,
-      },
-    })
+    const root = this.#root
+    view.description = root && scopeLabel(root)
+    if (!root) {
+      this.post({ kind: 'wd-search-root', message: 'Select an agent or a worktree to search its folder.' })
+      return
+    }
+    this.post({ kind: 'wd-search-root', root: { uri: root.uri.toString(), path: root.uri.path, unavailable: root.unavailable } })
   }
 
   #pushSettings(): void {
@@ -267,15 +282,19 @@ export class SearchViewProvider extends WebviewViewHost<SearchToHost, HostToSear
     })
   }
 
-  async #run(id: number, request: HostSearchRequest): Promise<void> {
+  async #run(id: number, rootUri: string, request: HostSearchRequest): Promise<void> {
     const root = this.#root
-    const client = root && (await clientFor(this.#store, root.session.host))
-    if (!root || !client) {
-      this.post({ kind: 'wd-search-events', id, events: [], end: true, failure: 'The gateway is not reachable.' })
+    if (!root || root.uri.toString() !== rootUri) {
       return
     }
     const controller = new AbortController()
     this.#runs.set(id, controller)
+    const client = await clientFor(this.#store, root.host)
+    if (!client) {
+      this.#runs.delete(id)
+      this.post({ kind: 'wd-search-events', id, events: [], end: true, failure: 'The gateway is not reachable.' })
+      return
+    }
     let batch: HostSearchEvent[] = []
     let timer: ReturnType<typeof setTimeout> | undefined
     const flush = (end?: boolean, failure?: string) => {
@@ -300,15 +319,7 @@ export class SearchViewProvider extends WebviewViewHost<SearchToHost, HostToSear
     }
   }
 
-  #uri(path: string): vscode.Uri | undefined {
-    return this.#root?.uri.with({ path })
-  }
-
-  async #open(path: string, range: HostSearchRange | undefined, mode: FileOpenMode): Promise<void> {
-    const uri = this.#uri(path)
-    if (!uri) {
-      return
-    }
+  async #open(uri: vscode.Uri, range: HostSearchRange | undefined, mode: FileOpenMode): Promise<void> {
     const selection = range && toRange(range)
     const options: vscode.TextDocumentShowOptions =
       mode === 'preview'
@@ -319,7 +330,7 @@ export class SearchViewProvider extends WebviewViewHost<SearchToHost, HostToSear
     await vscode.commands.executeCommand('vscode.open', uri, options)
   }
 
-  async #replace(options: ReplaceOptions, files: WireReplaceFile[], confirm: boolean): Promise<void> {
+  async #replace(root: string, options: ReplaceOptions, files: WireReplaceFile[], confirm: boolean): Promise<void> {
     const total = files.reduce((sum, file) => sum + file.matches.length, 0)
     if (total === 0) {
       return
@@ -340,10 +351,7 @@ export class SearchViewProvider extends WebviewViewHost<SearchToHost, HostToSear
     const toSave: vscode.TextDocument[] = []
     let stale = 0
     for (const file of files) {
-      const uri = this.#uri(file.path)
-      if (!uri) {
-        continue
-      }
+      const uri = uriIn(root, file.path)
       let document: vscode.TextDocument
       try {
         document = await vscode.workspace.openTextDocument(uri)
@@ -367,8 +375,13 @@ export class SearchViewProvider extends WebviewViewHost<SearchToHost, HostToSear
       void vscode.window.showErrorMessage('WorkerDeck: the replacement could not be applied.')
       return
     }
-    await Promise.all(toSave.map((document) => document.save()))
-    this.post({ kind: 'wd-search-replaced', files: applied })
+    const saved = await Promise.all(toSave.map((document) => document.save()))
+    const unsaved = saved.filter((ok) => !ok).length
+    if (unsaved > 0) {
+      const which = unsaved === 1 ? '1 file' : `${unsaved} files`
+      void vscode.window.showErrorMessage(`WorkerDeck: ${which} could not be saved and stayed open with the replacement.`)
+    }
+    this.post({ kind: 'wd-search-replaced', root, files: applied })
     if (stale > 0) {
       void vscode.window.showWarningMessage(
         `WorkerDeck: ${stale === 1 ? '1 match' : `${stale} matches`} changed since the search and ${stale === 1 ? 'was' : 'were'} not replaced.`,
@@ -376,11 +389,7 @@ export class SearchViewProvider extends WebviewViewHost<SearchToHost, HostToSear
     }
   }
 
-  async #preview(options: ReplaceOptions, file: WireReplaceFile, range: HostSearchRange | undefined): Promise<void> {
-    const uri = this.#uri(file.path)
-    if (!uri) {
-      return
-    }
+  async #preview(uri: vscode.Uri, options: ReplaceOptions, file: WireReplaceFile, range: HostSearchRange | undefined): Promise<void> {
     const document = await vscode.workspace.openTextDocument(uri)
     const replaced = [...file.matches]
       .filter((match) => document.getText(toRange(match)) === match.text)
@@ -404,6 +413,15 @@ export class SearchViewProvider extends WebviewViewHost<SearchToHost, HostToSear
       ...(range ? { selection: toRange(range) } : {}),
     })
   }
+}
+
+function uriIn(root: string, path: string): vscode.Uri {
+  return vscode.Uri.parse(root).with({ path })
+}
+
+function scopeLabel(root: FilesRoot): string {
+  const folder = root.uri.path.split('/').filter(Boolean).slice(-2).join('/')
+  return root.local ? folder : `${root.host.name}: ${folder}`
 }
 
 function toRange(range: HostSearchRange): vscode.Range {
