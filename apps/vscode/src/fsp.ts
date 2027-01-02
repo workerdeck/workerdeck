@@ -114,7 +114,10 @@ export class WorkerdeckFileSystem implements vscode.FileSystemProvider, vscode.D
     try {
       const roots = await client.listHostRoots()
       const canWrite = roots.canWrite === true
-      this.#canWrite.set(uri.authority, canWrite)
+      // A refusal is asked again, so turning writes on does not need a window reload.
+      if (canWrite) {
+        this.#canWrite.set(uri.authority, canWrite)
+      }
       return canWrite
     } catch {
       return false

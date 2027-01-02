@@ -278,6 +278,58 @@ remote exactly as before. The answer is cached per gateway *against the URL it w
 because the extension must not import the server; the two change together or local files quietly
 stop opening natively.
 
+**Search** (`src/search-view.ts` + `webview/search/`, view `workerdeck.search` in its own
+activity-bar container `workerdeck-search`) is the Search view redrawn the same way. VS Code's own
+Search is no substitute: it only walks workspace folders, and on a `workerdeck://` mount it finds nothing, because text
+search over a file system provider needs a proposed API. It searches through `POST /v1/fs/search` for local and remote
+gateways alike; only opening and replacing touch the editor, on the same `file://` / `workerdeck://` URI Files would use.
+
+- **The folder is the Files view's, read from it.** `SearchViewProvider` takes the `FilesViewProvider` as its
+  `FolderScopeSource` (`root` + `onDidChangeRoot`) and resolves nothing itself, so the two cannot disagree. A new folder
+  drops the old results at once and repeats the search. Folders are compared by URI, never by path: two gateways can hold
+  the same path, so every message that runs, opens or replaces names the root URI its results came from. A hidden view
+  keeps its last folder until it is shown, so agent clicks do not start searches nobody sees. The view's title names
+  the folder (the header reads `Search: team/deck`), with the gateway in front when it is remote: a description would be
+  hidden while the view is alone in its container.
+- **A gateway that cannot search says why**: `canSearch: false` on `/fs/roots` is a missing ripgrep, an absent
+  `canSearch` is a gateway older than the route. It is asked again each time the view is shown.
+- **The state is the shared headless model.** `useHostSearch` in `@workerdeck/react` owns the query,
+  search on type (`search.searchOnType`, `searchOnTypeDebouncePeriod`), the stream fold and
+  dismissals; the webview injects `runOverBridge` as its `run`, which posts `wd-search-run` and
+  yields the host's batched `wd-search-events` (40 ms batches) until `end`. Aborting posts
+  `wd-search-cancel` and the host aborts the client stream, which closes the request and kills rg.
+- **Include and exclude are VS Code's text, expanded by `searchGlobs`** (`src` means `**/src` and
+  `**/src/**`, `./x` anchors at the root, absolute paths inside the root are made relative). The
+  ignore toggle sends `files.exclude` and `search.exclude` globs whose value is `true` and leaves
+  `.gitignore` on; off, it sends neither and rg runs `--no-ignore`.
+- **Replace is a `WorkspaceEdit` from the host, never a gateway write**, so undo works and dirty
+  editors take the edit. Each match is re-read from the document first and skipped (with a count)
+  when its text changed since the search. Files that were clean are saved afterwards, and only a saved file counts as
+  replaced: a refused save keeps its rows and is reported. An editor that was already dirty takes the edit unsaved, as in
+  VS Code. The replacement text is `replacementFor` from `@workerdeck/protocol` (VS Code's `$n`, `\n`, `\u\U\l\L`
+  and preserve-case rules), which the row preview uses too. ripgrep finds the match but JavaScript fills its
+  groups, so it answers nothing whenever the two could split the match differently (`\w` beside non-ASCII text, nested
+  classes, repeated groups, syntax only ripgrep reads) and the match is left alone, with a count: a skipped match is fine,
+  wrong text is not. The text it reads around a match is the line, or the document for a multiline search
+  (`isMultilineSearch`, shared with the gateway). With replace open,
+  selecting a match opens the Replace Preview diff (a `workerdeck-replace:` content provider keyed by gateway and path).
+- **Replace uses the query that found the results** (`HostSearchState.query`), never the fields, which may have been edited
+  since. Replace All needs a finished search; a truncated one says so in the count and in the dialog. On a remote gateway
+  without `hostFiles.write` every replace is disabled with the reason.
+- **Every run gets an end.** A run the host drops (the folder changed, or the run names one it has left) ends with
+  `stopped`, which `bridge-run.ts` throws as `HostSearchStopped`; `useHostSearch` repeats it the next time the host names
+  the folder (`rootVersion`), and only then, so a hidden view cannot loop.
+- **Rows reuse the Explorer's markup and `files.css` rules**, rescoped under `.wds` in
+  `webview/search/search.css` with the Search view's own rules after them. Codicon glyphs are
+  declared there by codepoint, because `codiconCss` only loads the font. File icons need language
+  ids (Seti keys `.ts` on `typescript`), so the theme message carries `languageIndex` and the webview
+  resolves names with `src/language-of.ts`, the pure half of `icon-theme.ts`.
+- **The command is `workerdeck.search.find`, never `workerdeck.search.focus`**: VS Code generates
+  `<viewId>.focus` for every view, and a command of that name that calls it calls itself. Cmd+Shift+F
+  and Cmd+Shift+H are bound only while `workbenchState == empty`, so a window with a folder keeps
+  VS Code's search; the toggles' Alt+Cmd chords use `workerdeck.searchFocus`, reported by the
+  webview like `workerdeck.filesFocus`.
+
 ### The navigation rule
 
 **No webview in this extension draws its own header, and no view has
@@ -494,7 +546,7 @@ for what the header can't do (clear a filter, widen a scope).
 
 ### View layout: the two sidebars
 
-**There is no activity-bar container.** The views are split across the two sidebars by
+**Search is the only view with an activity-bar container** (above). The others are split across the two sidebars by
 default: **Sessions** into **Explorer**, beside the file tree (it is a workspace-level list,
 and it is where the `+` lives), and the other seven into a **`secondarySidebar` container
 titled "WorkerDeck"** - one tab, stacked vertically, Files → Usage → Context → MCP Servers →

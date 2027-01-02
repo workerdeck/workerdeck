@@ -1098,7 +1098,7 @@ with **no roots and no byte cap** because the allowlist is built solely from `fi
 events; a path the *agent* named is not a produced file and stays behind `/fs/*`)
 and `/sessions/:id/mcp`
 (status + reconnect/enable/disable, with each server's `env`/`headers` stripped),
-the host-filesystem routes (`/fs/*`, `routes/fs.ts` over `services/host-files.ts` + `host-file-search.ts` - operator
+the host-filesystem routes (`/fs/*`, `routes/fs.ts` over `services/host-files.ts` + `host-file-search.ts` + `host-text-search.ts` - operator
 privilege; reads follow `allowedCwdRoots` and `hostFiles.roots` only narrows, writes opt in
 separately; realpath-based containment and uniform-404 disclosure, so **do not** reuse
 `cwdAllowed` there - see `docs/GOTCHAS.md` §Host filesystem),
@@ -1530,7 +1530,9 @@ pure `openFilesReducer`, which keeps `content` (disk) and `draft` (edits) apart 
 tab's `hash`, because `/fs/write` is conditional *always* - a 409 is a **choice** to offer
 (reload / keep mine / dismiss), never a message, and nothing but `revert` and an explicit reload
 may discard a draft; `useHostFileRoots` for `canWrite`, which is a *separate* server opt-in from
-reading and defaults off; `useSessionInfo`, one REST record - never a second `useClaudeSession`,
+reading and defaults off; `useHostSearch`, content search with the
+transport injected as `run` and `rootKey` naming the folder (a changed key drops the results, a path alone is not unique
+across gateways); `useSessionInfo`, one REST record - never a second `useClaudeSession`,
 see the bridge rule below; `useProjectIcons`, project icon bytes as object URLs keyed by the
 icon's own **content hash** - module-scope and cached for the life of the page, because a hash
 names its bytes: an entry can never go stale (an edited icon arrives as a new key), twelve rows of

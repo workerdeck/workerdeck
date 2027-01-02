@@ -1,14 +1,17 @@
+import { once } from 'node:events'
 import { lstatSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync, unlinkSync, type Dirent } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type {
   DeleteHostEntryRequest,
+  HostSearchRequest,
   MakeHostDirRequest,
   RenameHostEntryRequest,
   WriteHostFileRequest,
 } from '@workerdeck/protocol'
 import { asUtf8, fail, hashBytes, json, readJsonBody, requireMethod } from '../lib/http.ts'
 import { searchFiles } from '../services/host-file-search.ts'
+import { searchText, type TextSearchQuery } from '../services/host-text-search.ts'
 import {
   entryKind,
   readContained,
@@ -24,11 +27,17 @@ type FsCall = { ctx: ServerContext; hostFiles: HostFileRoots; req: IncomingMessa
 
 type ExistingKind = 'file' | 'dir'
 
+// The pattern and the globs become process arguments, which the system caps (1 MiB on macOS, 32,767 characters on Windows).
+const MAX_SEARCH_CHARS = 30_000
+// What one glob adds besides its text (`--glob`, `!`, separators), so many short ones are capped too.
+const ARGUMENT_CHARS = 10
+
 const KIND_REFUSAL: Record<ExistingKind, string> = { dir: 'not a directory', file: 'not a regular file' }
 
 const FS_ROUTES = new Map<string, (call: FsCall) => Promise<void> | void>([
   ['roots', handleRoots],
   ['find', handleFind],
+  ['search', handleSearch],
   ['list', handleList],
   ['read', handleRead],
   ['write', handleWrite],
@@ -54,10 +63,10 @@ export async function handleHostFiles(ctx: ServerContext, req: IncomingMessage, 
 }
 
 function requireExisting(hostFiles: HostFileRoots, url: URL, kind: ExistingKind): string {
-  const requested = url.searchParams.get('path')
-  if (!requested) {
-    fail(400, 'path is required')
-  }
+  return existingOf(hostFiles, requiredPath(url.searchParams.get('path'), 'path'), kind)
+}
+
+function existingOf(hostFiles: HostFileRoots, requested: string, kind: ExistingKind): string {
   const resolved = resolveExisting(hostFiles, requested)
   if (!resolved.ok) {
     fail(resolved.status, resolved.error)
@@ -77,6 +86,7 @@ function handleRoots({ ctx, hostFiles, req, res }: FsCall): void {
       name: basename(canonical) || canonical,
     })),
     canWrite: ctx.hostFilesWritable,
+    canSearch: ctx.ripgrep !== undefined,
   })
 }
 
@@ -92,6 +102,65 @@ function handleFind({ ctx, hostFiles, req, res, url }: FsCall): void {
     ignore: ctx.options.hostFiles?.ignore,
   })
   json(res, 200, { base, ...result })
+}
+
+async function handleSearch({ ctx, hostFiles, req, res }: FsCall): Promise<void> {
+  requireMethod(req, 'POST')
+  const body = (await readJsonBody(req, ctx.maxBodyBytes)) as Partial<HostSearchRequest>
+  const base = existingOf(hostFiles, requiredPath(body.path, 'path'), 'dir')
+  const query = searchQuery(body)
+  if (!ctx.ripgrep) {
+    fail(501, 'search is not available on this gateway: ripgrep was not found')
+  }
+  if (res.destroyed) {
+    return
+  }
+  const aborted = new AbortController()
+  res.once('close', () => aborted.abort())
+  res.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store' })
+  for await (const event of searchText(ctx.ripgrep, base, query, aborted.signal)) {
+    if (!res.write(`${JSON.stringify(event)}\n`) && !aborted.signal.aborted) {
+      await once(res, 'drain', { signal: aborted.signal }).catch(() => {})
+    }
+  }
+  res.end()
+}
+
+function searchQuery(body: Partial<HostSearchRequest>): TextSearchQuery {
+  if (typeof body.query !== 'string' || body.query === '') {
+    fail(400, 'query is required')
+  }
+  for (const flag of ['isRegex', 'matchCase', 'wholeWord', 'useIgnoreFiles'] as const) {
+    if (body[flag] !== undefined && typeof body[flag] !== 'boolean') {
+      fail(400, `${flag} must be a boolean`)
+    }
+  }
+  for (const list of ['includes', 'excludes'] as const) {
+    const value = body[list]
+    if (value !== undefined && (!Array.isArray(value) || value.some((glob) => typeof glob !== 'string'))) {
+      fail(400, `${list} must be an array of strings`)
+    }
+  }
+  const text = [body.query, ...(body.includes ?? []), ...(body.excludes ?? [])]
+  if (text.some((value) => value.includes('\0'))) {
+    fail(400, 'the search must not contain a null character')
+  }
+  if (text.reduce((sum, value) => sum + value.length + ARGUMENT_CHARS, 0) > MAX_SEARCH_CHARS) {
+    fail(400, `the search is longer than ${MAX_SEARCH_CHARS} characters`)
+  }
+  if (body.maxResults !== undefined && (typeof body.maxResults !== 'number' || !Number.isFinite(body.maxResults))) {
+    fail(400, 'maxResults must be a number')
+  }
+  return {
+    query: body.query,
+    isRegex: body.isRegex,
+    matchCase: body.matchCase,
+    wholeWord: body.wholeWord,
+    useIgnoreFiles: body.useIgnoreFiles,
+    includes: body.includes,
+    excludes: body.excludes,
+    maxResults: body.maxResults,
+  }
 }
 
 function handleList({ ctx, hostFiles, req, res, url }: FsCall): void {

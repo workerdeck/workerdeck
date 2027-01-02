@@ -364,6 +364,9 @@ pooling or rate-limit circumvention. The OAuth itself stays 100% provider-owned 
 - **The VS Code extension has a Files view.** It shows the open session's folder in the
   Explorer, drawn like the Explorer (icons, git colours, inline rename, drag and drop), whether the
   folder is local or behind a remote gateway's `/v1/fs` routes.
+- **It has a Search view too.** A copy of VS Code's Search (case, word, regex, include and
+  exclude, replace with preview) over the folder the Files view shows, through the gateway's ripgrep-backed
+  `POST /v1/fs/search`, so it works when no folder is open and when the folder is remote.
 - **VS Code is on the Marketplace; the phone apps are not in the public stores yet.** Install the extension from the
   [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=silkweave.workerdeck-vscode) or with
   `code --install-extension silkweave.workerdeck-vscode`. The iOS and Android app
