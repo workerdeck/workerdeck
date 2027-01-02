@@ -19,18 +19,23 @@ export type HostSearchQuery = {
   useIgnoreFiles: boolean
 }
 
-export type HostSearchStatus = 'idle' | 'searching' | 'done' | 'error'
+export type HostSearchStatus = 'idle' | 'searching' | 'done' | 'error' | 'stopped'
 
 export type HostSearchState = {
   run: number
   status: HostSearchStatus
   files: HostSearchFile[]
   truncated: boolean
+  skipped?: number
   error?: string
+  // What the results came from; the fields may have been edited since.
+  query?: HostSearchQuery
+  rootKey?: string
 }
 
 export type HostSearchAction =
-  | { type: 'start'; run: number }
+  | { type: 'start'; run: number; query?: HostSearchQuery; rootKey?: string }
+  | { type: 'stop'; run: number }
   | { type: 'event'; run: number; event: HostSearchEvent }
   | { type: 'fail'; run: number; message: string }
   | { type: 'clear' }
@@ -66,12 +71,15 @@ export const EMPTY_HOST_SEARCH_QUERY: HostSearchQuery = {
 
 export const initialHostSearchState: HostSearchState = { run: 0, status: 'idle', files: [], truncated: false }
 
+// Thrown by a `run` whose search was ended for it: the results are partial and the search is to be repeated.
+export class HostSearchStopped extends Error {}
+
 const PREVIEW_LEAD = 26
 
 export function hostSearchReducer(state: HostSearchState, action: HostSearchAction): HostSearchState {
   switch (action.type) {
     case 'start': {
-      return { run: action.run, status: 'searching', files: [], truncated: false }
+      return { run: action.run, status: 'searching', files: [], truncated: false, query: action.query, rootKey: action.rootKey }
     }
     case 'event': {
       if (action.run !== state.run) {
@@ -82,9 +90,12 @@ export function hostSearchReducer(state: HostSearchState, action: HostSearchActi
         return { ...state, files: [...state.files, event] }
       }
       if (event.type === 'done') {
-        return { ...state, status: 'done', truncated: event.truncated }
+        return { ...state, status: 'done', truncated: event.truncated, skipped: event.skipped }
       }
       return { ...state, status: 'error', error: event.message }
+    }
+    case 'stop': {
+      return action.run === state.run ? { ...state, status: 'stopped' } : state
     }
     case 'fail': {
       return action.run === state.run ? { ...state, status: 'error', error: action.message } : state

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { replacementFor, searchGlobs, type HostSearchFile, type HostSearchLine } from '@workerdeck/protocol'
+import { anyNewline, escapeGlob, replacementFor, searchGlobs, type HostSearchFile, type HostSearchLine } from '@workerdeck/protocol'
 import {
   EMPTY_HOST_SEARCH_QUERY,
   hostSearchCounts,
@@ -35,17 +35,46 @@ function file(relative: string, lines: HostSearchLine[]): HostSearchFile {
 describe('searchGlobs', () => {
   it('expands VS Code include text the way its query builder does', () => {
     expect(searchGlobs('src')).toEqual(['**/src', '**/src/**'])
-    expect(searchGlobs('*.ts, ./docs/')).toEqual(['**/*.ts', '**/*.ts/**', 'docs', 'docs/**'])
+    expect(searchGlobs('*.ts, ./docs/')).toEqual(['**/*.ts', '**/*.ts/**', '/docs', '/docs/**'])
     expect(searchGlobs('**/*.{ts,tsx}')).toEqual(['**/*.{ts,tsx}', '**/*.{ts,tsx}/**'])
     expect(searchGlobs('  , ')).toEqual([])
   })
 
   it('anchors absolute paths inside the root and drops the rest', () => {
-    expect(searchGlobs('/root/src/lib, /elsewhere/x, /root', '/root')).toEqual(['src/lib', 'src/lib/**'])
+    expect(searchGlobs('/root/src/lib, /elsewhere/x, /root', '/root')).toEqual(['/src/lib', '/src/lib/**'])
+  })
+})
+
+describe('escapeGlob', () => {
+  it('survives the list it is typed into', () => {
+    expect(searchGlobs(`./${escapeGlob('a,b/{x}/[id]')}, src`)).toEqual([
+      '/a[,]b/[{]x[}]/[[]id[]]',
+      '/a[,]b/[{]x[}]/[[]id[]]/**',
+      '**/src',
+      '**/src/**',
+    ])
+    expect(searchGlobs('a[bc, d')).toEqual(['**/a[bc', '**/a[bc/**', '**/d', '**/d/**'])
+  })
+})
+
+describe('anyNewline', () => {
+  it('widens a newline outside classes and after no carriage return', () => {
+    expect(anyNewline('a\\nb\n')).toBe('a(?:\\r?\\n)b(?:\\r?\\n)')
+    expect(anyNewline('a\\r\\nb\\r?\\n')).toBe('a\\r\\nb\\r?\\n')
+    expect(anyNewline('[^\\n]+[]\\n]\\\\n')).toBe('[^\\n]+[]\\n]\\\\n')
   })
 })
 
 describe('replacementFor', () => {
+  it('fills groups across a Windows line end', () => {
+    expect(replacementFor('a1\r\nb', { query: 'a(\\d)\\nb', isRegex: true, replace: '$1' })).toBe('1')
+  })
+
+  it('gives nothing when a named group cannot be worked out', () => {
+    expect(replacementFor('foo12', { query: 'foo\\d+(', isRegex: true, replace: 'bar$1' })).toBeUndefined()
+    expect(replacementFor('foo12', { query: 'foo\\d+(', isRegex: true, replace: '<$&>' })).toBe('<foo12>')
+  })
+
   it('replaces literally outside regex mode', () => {
     expect(replacementFor('foo', { query: 'foo', replace: '$1\\n' })).toBe('$1\\n')
   })

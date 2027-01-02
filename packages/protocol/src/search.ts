@@ -38,6 +38,8 @@ export type HostSearchDone = {
   files: number
   matches: number
   truncated: boolean
+  // Files with a match that is not UTF-8 text, which no event carries.
+  skipped?: number
 }
 
 export type HostSearchFailure = {
@@ -76,7 +78,8 @@ export function searchGlobs(text: string, root?: string): string[] {
       continue
     }
     const anchored = pattern.startsWith('./')
-    const body = anchored ? pattern.slice(2) : pattern.startsWith('**/') || pattern === '**' ? pattern : `**/${pattern}`
+    // The slash anchors: a glob without one matches at any depth, and a leading `!` would negate it.
+    const body = anchored ? `/${pattern.slice(2)}` : pattern.startsWith('**/') || pattern === '**' ? pattern : `**/${pattern}`
     for (const glob of [body, `${body}/**`]) {
       const tidy = glob.replaceAll('**/**', '**')
       if (!globs.includes(tidy)) {
@@ -87,11 +90,24 @@ export function searchGlobs(text: string, root?: string): string[] {
   return globs
 }
 
+export function escapeGlob(path: string): string {
+  return path.replace(/[[\]{}*?,]/g, '[$&]')
+}
+
 function splitGlobList(text: string): string[] {
   const parts: string[] = []
   let depth = 0
   let current = ''
-  for (const char of text) {
+  let classEnd = -1
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i]!
+    if (char === '[' && i > classEnd) {
+      classEnd = text.indexOf(']', i + 2)
+    }
+    if (i <= classEnd) {
+      current += char
+      continue
+    }
     if (char === '{') {
       depth++
     } else if (char === '}' && depth > 0) {
@@ -108,8 +124,34 @@ function splitGlobList(text: string): string[] {
   return parts.map((part) => part.trim()).filter((part) => part !== '')
 }
 
+// Lets a newline in a pattern match a Windows line end too.
+export function anyNewline(pattern: string): string {
+  let out = ''
+  let inClass = false
+  let afterReturn = false
+  for (let i = 0; i < pattern.length; i++) {
+    const token = pattern[i] === '\\' && i + 1 < pattern.length ? pattern.slice(i, ++i + 1) : pattern[i]!
+    if (!inClass && (token === '\\n' || token === '\n')) {
+      out += afterReturn ? token : '(?:\\r?\\n)'
+      afterReturn = false
+      continue
+    }
+    afterReturn = token === '\\r' || token === '\r' || (afterReturn && token === '?')
+    out += token
+    if (token === ']') {
+      inClass = false
+    } else if (token === '[' && !inClass) {
+      inClass = true
+      const head = /^\^?\]?/.exec(pattern.slice(i + 1))![0]
+      out += head
+      i += head.length
+    }
+  }
+  return out
+}
+
 export function searchRegExp(options: Pick<ReplaceOptions, 'query' | 'isRegex' | 'matchCase'>): RegExp | undefined {
-  const source = options.isRegex ? options.query : options.query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const source = options.isRegex ? anyNewline(options.query) : options.query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const flags = `${options.matchCase ? '' : 'i'}mu`
   try {
     return new RegExp(source, flags)
@@ -122,20 +164,39 @@ export function searchRegExp(options: Pick<ReplaceOptions, 'query' | 'isRegex' |
   }
 }
 
-export function replacementFor(matched: string, options: ReplaceOptions): string {
-  let value = options.replace
+// `around` is the text the match sits in, for patterns that look past it. Undefined when the replacement names a group
+// that cannot be worked out here (syntax only ripgrep reads), because writing `$1` into the file would be wrong.
+export function replacementFor(matched: string, options: ReplaceOptions, around?: { text: string; index: number }): string | undefined {
+  let value: string | undefined = options.replace
   if (options.isRegex) {
     const regex = searchRegExp(options)
     const whole = regex && new RegExp(`^(?:${regex.source})$`, regex.flags.replace('m', ''))
-    const groups = whole?.exec(matched) ?? regex?.exec(matched)
-    value = expandReplacePattern(options.replace, groups ?? [matched])
+    value = expandReplacePattern(options.replace, matched, (around && matchAt(regex, matched, around)) ?? whole?.exec(matched))
+    if (value === undefined) {
+      return undefined
+    }
   }
   return options.preserveCase ? withCaseOf(matched, value) : value
 }
 
+function matchAt(regex: RegExp | undefined, matched: string, around: { text: string; index: number }): RegExpExecArray | undefined {
+  if (!regex) {
+    return undefined
+  }
+  const sticky = new RegExp(regex.source, `${regex.flags}y`)
+  sticky.lastIndex = around.index
+  const found = sticky.exec(around.text)
+  return found?.[0] === matched ? found : undefined
+}
+
 type CaseOp = 'upper' | 'lower'
 
-function expandReplacePattern(pattern: string, groups: ArrayLike<string | undefined>): string {
+function expandReplacePattern(
+  pattern: string,
+  matched: string,
+  found: ArrayLike<string | undefined> | null | undefined,
+): string | undefined {
+  const groups = found ?? [matched]
   let out = ''
   let once: CaseOp | undefined
   let span: CaseOp | undefined
@@ -187,6 +248,9 @@ function expandReplacePattern(pattern: string, groups: ArrayLike<string | undefi
       const digits = /^\d{1,2}/.exec(pattern.slice(i + 1))?.[0]
       if (digits) {
         const index = digits.length === 2 && Number(digits) >= groups.length ? Number(digits[0]) : Number(digits)
+        if (!found && index > 0) {
+          return undefined
+        }
         if (index < groups.length) {
           i += String(index).length
           emit(groups[index] ?? '')

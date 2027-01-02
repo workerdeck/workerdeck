@@ -1,9 +1,10 @@
-import { spawn } from 'node:child_process'
+import { spawn, type ChildProcessByStdio } from 'node:child_process'
 import { accessSync, constants, statSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import type { Readable } from 'node:stream'
 import { resolveBundledRipgrep } from '@workerdeck/core'
 import {
+  anyNewline,
   HOST_SEARCH_MAX_RESULTS,
   type HostSearchEvent,
   type HostSearchFile,
@@ -72,14 +73,12 @@ export function ripgrepArgs(query: TextSearchQuery): string[] {
   let pattern = query.query
   if (multiline) {
     args.push('--multiline')
-    if (!query.isRegex) {
-      pattern = pattern.replace(RUST_REGEX_META, '\\$&')
-    }
+    pattern = anyNewline(query.isRegex ? pattern : pattern.replace(RUST_REGEX_META, '\\$&'))
   } else if (!query.isRegex) {
     args.push('--fixed-strings')
   }
   if (query.isRegex) {
-    args.push('--engine', 'auto')
+    args.push('--crlf', '--engine', 'auto')
   }
   for (const glob of query.includes ?? []) {
     args.push('--glob', glob)
@@ -102,7 +101,13 @@ export async function* searchText(
     return
   }
   const limit = Math.min(Math.max(1, query.maxResults ?? HOST_SEARCH_MAX_RESULTS), HOST_SEARCH_MAX_RESULTS)
-  const child = spawn(rg, ripgrepArgs(query), { cwd: base, stdio: ['ignore', 'pipe', 'pipe'] })
+  let child: ChildProcessByStdio<null, Readable, Readable>
+  try {
+    child = spawn(rg, ripgrepArgs(query), { cwd: base, stdio: ['ignore', 'pipe', 'pipe'] })
+  } catch {
+    yield { type: 'error', message: failureText('', -1) }
+    return
+  }
   const stop = (): void => {
     child.kill()
   }
@@ -120,6 +125,8 @@ export async function* searchText(
   let matches = 0
   let chars = 0
   let truncated = false
+  let skipped = 0
+  let skippedHere = false
   const timer = setTimeout(() => {
     truncated = true
     stop()
@@ -141,12 +148,18 @@ export async function* searchText(
         continue
       }
       if (message.type === 'begin') {
+        skippedHere = false
         const relative = relativeOf((message as Extract<RgMessage, { type: 'begin' }>).data.path)
         current = relative === undefined ? undefined : { type: 'file', path: join(base, relative), relative, lines: [] }
         continue
       }
-      if (message.type === 'match' && current) {
+      if (message.type === 'match') {
         const data = (message as Extract<RgMessage, { type: 'match' }>).data
+        if (!current || data.lines.text === undefined) {
+          skipped += skippedHere ? 0 : 1
+          skippedHere = true
+          continue
+        }
         const line = searchLine(data.lines, data.line_number, data.submatches, limit - matches)
         if (line) {
           current.lines.push(line)
@@ -184,7 +197,7 @@ export async function* searchText(
       yield { type: 'error', message: failureText(stderr, code) }
       return
     }
-    yield { type: 'done', files, matches, truncated }
+    yield { type: 'done', files, matches, truncated, ...(skipped > 0 ? { skipped } : {}) }
   } finally {
     clearTimeout(timer)
     signal.removeEventListener('abort', stop)
@@ -247,7 +260,9 @@ function searchLine(lines: RgText, lineNumber: number | null, submatches: Submat
     at.offset = offset
     return text
   }
-  const matches: HostSearchMatch[] = submatches.slice(0, room).map(({ start, end }) => {
+  const matches: HostSearchMatch[] = submatches.slice(0, room).map(({ start, end: to }) => {
+    // An editor has no position between the two halves of a line end.
+    const end = to - start > 1 && bytes[to - 1] === 13 && bytes[to] === 10 ? to - 1 : to
     advance(start)
     const { line, column } = at
     const text = advance(end)

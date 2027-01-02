@@ -5,6 +5,7 @@ import {
   hostSearchCounts,
   hostSearchReducer,
   hostSearchRequest,
+  HostSearchStopped,
   initialHostSearchState,
   type HostSearchQuery,
   type HostSearchState,
@@ -16,6 +17,8 @@ export type UseHostSearchOptions = {
   root: string | undefined
   // Tells equal paths on different machines apart.
   rootKey?: string
+  // Grows each time the host names the folder: a stopped search starts again on the next one.
+  rootVersion?: number
   run: HostSearchRun
   settingsExcludes?: readonly string[]
   searchOnType?: boolean
@@ -40,9 +43,13 @@ export type UseHostSearchResult = {
 const SEARCH_KEYS = ['query', 'isRegex', 'matchCase', 'wholeWord', 'includes', 'excludes', 'useIgnoreFiles'] as const
 
 export function useHostSearch(options: UseHostSearchOptions): UseHostSearchResult {
-  const { root, rootKey = root, searchOnType = true, debounceMs = 300, maxResults } = options
+  const { root, rootKey = root, rootVersion = 0, searchOnType = true, debounceMs = 300, maxResults } = options
   const [query, setQueryState] = useState<HostSearchQuery>(() => ({ ...EMPTY_HOST_SEARCH_QUERY, ...options.initialQuery }))
-  const [state, dispatch] = useReducer(hostSearchReducer, initialHostSearchState)
+  const [held, dispatch] = useReducer(hostSearchReducer, initialHostSearchState)
+  const state = held.status === 'idle' || held.rootKey === rootKey ? held : initialHostSearchState
+  const versionRef = useRef(rootVersion)
+  versionRef.current = rootVersion
+  const startedAt = useRef(rootVersion)
   const runRef = useRef(options.run)
   runRef.current = options.run
   const excludesRef = useRef(options.settingsExcludes)
@@ -67,7 +74,8 @@ export function useHostSearch(options: UseHostSearchOptions): UseHostSearchResul
     const run = ++sequence.current
     const controller = new AbortController()
     active.current = controller
-    dispatch({ type: 'start', run })
+    startedAt.current = versionRef.current
+    dispatch({ type: 'start', run, query: current, rootKey })
     const request = hostSearchRequest(root, current, excludesRef.current ?? [], maxResults)
     void (async () => {
       try {
@@ -84,7 +92,7 @@ export function useHostSearch(options: UseHostSearchOptions): UseHostSearchResul
         }
       } catch (e) {
         if (!controller.signal.aborted) {
-          dispatch({ type: 'fail', run, message: errorMessage(e) })
+          dispatch(e instanceof HostSearchStopped ? { type: 'stop', run } : { type: 'fail', run, message: errorMessage(e) })
         }
       } finally {
         if (active.current === controller) {
@@ -102,6 +110,12 @@ export function useHostSearch(options: UseHostSearchOptions): UseHostSearchResul
       dispatch({ type: 'clear' })
     }
   }, [cancel, rootKey])
+
+  useEffect(() => {
+    if (state.status === 'stopped' && rootVersion > startedAt.current) {
+      search()
+    }
+  }, [rootVersion, search, state.status])
 
   const searchKey = SEARCH_KEYS.map((key) => String(query[key])).join('\u0000')
   const excludesKey = (options.settingsExcludes ?? []).join('\u0000')

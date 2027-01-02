@@ -25,6 +25,7 @@ export {
   hostSearchReducer,
   hostSearchRequest,
   hostSearchTree,
+  HostSearchStopped,
   initialHostSearchState,
   matchKey,
   matchPreview,

@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process'
+import { request as httpRequest } from 'node:http'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { searchGlobs, type HostSearchEvent, type HostSearchFile, type HostSearchRequest } from '@workerdeck/protocol'
+import { escapeGlob, searchGlobs, type HostSearchEvent, type HostSearchFile, type HostSearchRequest } from '@workerdeck/protocol'
 import { createWorkerServer, type WorkerServer } from '../src/index.ts'
 import { resolveRipgrep, searchText, type TextSearchLimits } from '../src/services/host-text-search.ts'
 
@@ -232,6 +233,70 @@ describe.skipIf(!rg)('the host file rules on /fs/search', () => {
     expect(await statusOf(base, { path: root, query: 'x'.repeat(40_000) })).toBe(400)
   })
 
+  it('refuses more globs than a process can be given', async () => {
+    const base = await start()
+    expect(await statusOf(base, { path: root, excludes: Array.from({ length: 100_000 }, () => '') })).toBe(400)
+    expect(await statusOf(base, { path: root, excludes: Array.from({ length: 1000 }, (_, i) => `**/x${i}`) })).toBe(200)
+  })
+
+  it('finds and measures matches in files with Windows line ends', async () => {
+    const dir = join(root, 'crlf')
+    mkdirSync(dir)
+    try {
+      writeFileSync(join(dir, 'w.txt'), 'zed\r\nzedbar\r\nend\r\n')
+      const base = await start()
+      const found = async (query: string, isRegex = true) =>
+        filesOf(await search(base, { path: dir, query, isRegex })).flatMap((f) =>
+          f.lines.flatMap((l) => l.matches.map((m) => [m.line, m.column, m.endLine, m.endColumn, m.text])),
+        )
+      expect(await found('zed$')).toEqual([[0, 0, 0, 3, 'zed']])
+      expect(await found('zed.*')).toEqual([
+        [0, 0, 0, 3, 'zed'],
+        [1, 0, 1, 6, 'zedbar'],
+      ])
+      expect(await found('(?<!x)zed$')).toEqual([[0, 0, 0, 3, 'zed']])
+      expect(await found('zed\\nzedbar$')).toEqual([[0, 0, 1, 6, 'zed\r\nzedbar']])
+      expect(await found('zed\nzedbar', false)).toEqual([[0, 0, 1, 6, 'zed\r\nzedbar']])
+      expect(await found('(?s)bar.(?-s)|\\nnever')).toEqual([[1, 3, 1, 6, 'bar']])
+    } finally {
+      rmSync(dir, { recursive: true })
+    }
+  })
+
+  it('counts files whose match is not UTF-8 text', async () => {
+    const dir = join(root, 'latin')
+    mkdirSync(dir)
+    try {
+      const line = Buffer.from('needle caf\xe9\n', 'latin1')
+      writeFileSync(join(dir, 'l.txt'), Buffer.concat([line, line]))
+      writeFileSync(join(dir, 'u.txt'), 'needle\n')
+      const events = await search(await start(), { path: dir, query: 'needle' })
+      expect(done(events)).toEqual({ type: 'done', files: 1, matches: 1, truncated: false, skipped: 1 })
+    } finally {
+      rmSync(dir, { recursive: true })
+    }
+  })
+
+  it('anchors a folder and reads its name literally', async () => {
+    const dir = join(root, 'globs')
+    for (const folder of ['[id]', 'i', '!odd', 'a,b', 'x/[id]']) {
+      mkdirSync(join(dir, folder), { recursive: true })
+      writeFileSync(join(dir, folder, 'f.txt'), 'needle\n')
+    }
+    try {
+      const base = await start()
+      const under = async (folder: string) =>
+        filesOf(await search(base, { path: dir, query: 'needle', includes: searchGlobs(`./${escapeGlob(folder)}`) })).map((f) => f.relative)
+      for (const folder of ['[id]', '!odd', 'a,b']) {
+        expect(await under(folder)).toEqual([`${folder}/f.txt`])
+      }
+      const without = await search(base, { path: dir, query: 'needle', excludes: searchGlobs(`./${escapeGlob('[id]')}`) })
+      expect(filesOf(without).map((f) => f.relative)).toContain('x/[id]/f.txt')
+    } finally {
+      rmSync(dir, { recursive: true })
+    }
+  })
+
   it('takes a query that looks like an option as text', async () => {
     const base = await start()
     expect(done(await search(base, { query: '--files' }))).toEqual({ type: 'done', files: 0, matches: 0, truncated: false })
@@ -300,6 +365,25 @@ describe.skipIf(process.platform === 'win32')('search limits', () => {
     expect(() => process.kill(pid, 0)).not.toThrow()
     closing.abort()
     await request
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), 5000)
+  })
+
+  it('kills ripgrep when a client that stopped reading goes away', async () => {
+    const pidFile = join(box, 'pid-full')
+    const endless = `require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid))
+const text = 'y'.repeat(20000)
+const write = () => { while (process.stdout.write(JSON.stringify({type:'begin',data:{path:{text:'./a'}}}) + '\\n' + JSON.stringify({type:'match',data:{path:{text:'./a'},lines:{text},line_number:1,submatches:[{start:0,end:text.length}]}}) + '\\n' + JSON.stringify({type:'end',data:{path:{text:'./a'}}}) + '\\n')) {} process.stdout.once('drain', write) }
+write()`
+    const base = await start(fakeRg('flood', endless))
+    const client = httpRequest(`${base}/fs/search`, { method: 'POST', headers: { 'content-type': 'application/json' } })
+    client.on('error', () => {})
+    const response = new Promise<void>((resolve) => client.on('response', (res) => resolve(void res.pause())))
+    client.end(JSON.stringify({ path: root, query: 'x' }))
+    await response
+    const pid = Number(readFileSync(pidFile, 'utf8'))
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(() => process.kill(pid, 0)).not.toThrow()
+    client.destroy()
     await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), 5000)
   })
 

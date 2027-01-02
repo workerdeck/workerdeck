@@ -2704,11 +2704,14 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
 - **`POST /fs/search` runs ripgrep in an already-contained directory** (`host-text-search.ts`): the folder passes
   `resolveExisting` like every read, the child starts with it as cwd and searches `.`, and rg never follows links, so
   every hit would pass `/fs/read`. The pattern and globs are process arguments: null characters and more than 30,000
-  characters are a 400, and `--regexp`/`--glob` keep a leading dash text.
+  characters (each glob counts 10 extra) are a 400, and `--regexp`/`--glob` keep a leading dash text.
 - **A search is bounded in time and in output, and a bound is never an error**: 30 seconds, 20,000 matches, 16 MiB of
   text, and 16 MiB for one ripgrep record (a minified line arrives as one JSON line; `readline` would buffer it whole in
   the process that hosts every session). Hitting one ends with `truncated: true`. Closing the request kills rg. Columns
   are counted in one pass per line, because recounting from its start for each match blocks the event loop on such files.
+- **Windows line ends**: regex searches pass `--crlf`, `anyNewline` (protocol, shared with the replacement) lets a typed
+  newline match `\r\n`, and a match ending between the two halves is shortened, because an editor has no position there
+  and Replace would call it stale. A file whose match is not UTF-8 is counted in `done.skipped`.
 - These routes are **operator-privileged**: authorized by the auth key alone, outside the agent
   permission flow, which is why writing is its own separate flag.
 

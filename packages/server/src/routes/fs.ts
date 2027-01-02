@@ -29,6 +29,8 @@ type ExistingKind = 'file' | 'dir'
 
 // The pattern and the globs become process arguments, which the system caps (1 MiB on macOS, 32,767 characters on Windows).
 const MAX_SEARCH_CHARS = 30_000
+// What one glob adds besides its text (`--glob`, `!`, separators), so many short ones are capped too.
+const ARGUMENT_CHARS = 10
 
 const KIND_REFUSAL: Record<ExistingKind, string> = { dir: 'not a directory', file: 'not a regular file' }
 
@@ -143,7 +145,7 @@ function searchQuery(body: Partial<HostSearchRequest>): TextSearchQuery {
   if (text.some((value) => value.includes('\0'))) {
     fail(400, 'the search must not contain a null character')
   }
-  if (text.reduce((sum, value) => sum + value.length, 0) > MAX_SEARCH_CHARS) {
+  if (text.reduce((sum, value) => sum + value.length + ARGUMENT_CHARS, 0) > MAX_SEARCH_CHARS) {
     fail(400, `the search is longer than ${MAX_SEARCH_CHARS} characters`)
   }
   if (body.maxResults !== undefined && (typeof body.maxResults !== 'number' || !Number.isFinite(body.maxResults))) {
