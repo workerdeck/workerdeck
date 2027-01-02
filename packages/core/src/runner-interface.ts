@@ -7,6 +7,7 @@ import type {
   GoalInput,
   GoalSetter,
   AutoCompact,
+  ContextLevel,
   InstructionScope,
   MessageAuthor,
   MessageOrigin,
@@ -25,6 +26,7 @@ import type {
 import type { SandboxVfs } from '@workerdeck/sandbox'
 import type { AttachmentInput } from './lib/attachments.ts'
 import type { AvatarDirectory } from './lib/avatar-tool.ts'
+import type { ContextNoticeSource } from './lib/context-notices.ts'
 import type { ContextResetDirectory } from './lib/context-reset.ts'
 import type { CostLedgerState } from './lib/cost-ledger.ts'
 import type { SessionInstructions } from './lib/instructions.ts'
@@ -52,6 +54,8 @@ export type EngineRunnerConfig = CreateSessionRequest & {
   avatar?: AvatarDirectory
   // Set by the gateway only where the agent may reset its own context; its presence is what offers `context_reset`.
   contextReset?: ContextResetDirectory
+  // Set by the gateway only on an agent's session; its presence is what lets the engine tell the agent how full its context is.
+  contextNotices?: ContextNoticeSource
   // Host-only, never persisted: the agent's own reason for the reset that opened this conversation, shown as its first
   // event (`conversation_reset` with `agentReason`).
   agentResetReason?: string
@@ -205,6 +209,9 @@ export interface Runner {
   // The last full reading, persisted by a dormant or live park and handed back on the rebuild.
   carryContext?(usage: ContextUsage): void
   contextState?(): ContextUsage | undefined
+  // The last context level the agent was told about, persisted and handed back beside the reading.
+  carryContextNotice?(level: ContextLevel): void
+  contextNoticeState?(): ContextLevel | undefined
   fail(message: string): void
   close(reason?: 'client' | 'server' | 'error'): void
 }

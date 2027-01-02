@@ -7,6 +7,8 @@ import {
   tool as sdkTool,
   type CanUseTool,
   type HookCallbackMatcher,
+  type HookInput,
+  type HookJSONOutput,
   type Options,
   type PermissionResult,
   type Query,
@@ -40,6 +42,7 @@ import {
 import { type AttachmentInput, attachmentContentBlocks } from '../../lib/attachments.ts'
 import { withoutGatewaySecrets } from '../../lib/child-env.ts'
 import { TaskChecklist, checklistFromBody, sameChecklist } from '../../lib/checklist.ts'
+import type { ContextNotice } from '../../lib/context-notices.ts'
 import { InputQueue } from '../../lib/input-queue.ts'
 import { ToolOutputTails } from '../../lib/tool-output.ts'
 import { isSlashCommand } from '../../lib/local-command.ts'
@@ -76,7 +79,7 @@ import { sessionTools, type SessionToolSources } from '../../lib/session-tools.t
 import { agentResetFields } from '../../lib/context-reset.ts'
 import { SHELL_PROPOSE_TOOL, shellToolNeedsCard, shellToolOf, shellWriteToolOf } from '../../lib/shells.ts'
 import { AddressedThinking, apiMessageId } from './addressed-thinking.ts'
-import { claudeHistoryEvent } from './history.ts'
+import { claudeHistoryBodies } from './history.ts'
 import { ancestorInstructionExcludes, foreignHomeExcludes, withInstructionExcludes } from './instruction-scope.ts'
 import { CLAUDE_CATALOG } from './catalog.ts'
 import {
@@ -131,6 +134,13 @@ type GoalCommand = {
   resolve: (goal: SessionGoal | null) => void
   reject: (error: Error) => void
 }
+
+// A notice handed to the CLI and not yet known to have reached the model. `requestedBy` is the API message that made the
+// call; `kept` once its result came back, which puts the notice in the conversation even if the turn is interrupted there.
+type SentNotice = { notice: ContextNotice } & (
+  | { via: 'message'; uuid: string }
+  | { via: 'tool'; toolUseId: string; requestedBy: string | undefined; kept?: boolean }
+)
 
 type SettingsQuery = Query & { getSettings?: () => Promise<{ applied?: { model?: string; effort?: string | null } }> }
 
@@ -187,6 +197,8 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
   #autoCompact: AutoCompact | undefined
   #contextEstimate: number | undefined
   #contextEstimates = 0
+  #notice: SentNotice | undefined
+  #toolRequest: { messageId: string | undefined; toolUseIds: Set<string> } = { messageId: undefined, toolUseIds: new Set() }
   #lastRateLimitPoll = 0
   #lastMcpHeal = 0
   #mcpReloadPending = false
@@ -284,11 +296,16 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
     if (context) {
       blocks.unshift({ type: 'text', text: context })
     }
-    // A message may be attachments alone; an empty text block is not valid API input.
-    const content = blocks.length
-      ? ([...blocks, ...(modelText ? [{ type: 'text', text: modelText }] : [])] as unknown as SDKUserMessage['message']['content'])
-      : modelText
     const uuid = randomUUID()
+    // Mid-turn the next tool call carries it: an interrupt can cancel a folded send, a tool result stays.
+    const notice = this.core.status === 'running' || this.core.status === 'awaiting_approval' ? undefined : this.claimNotice(modelText)
+    if (notice) {
+      this.#notice = { notice, via: 'message', uuid }
+    }
+    // A message may be attachments alone; an empty text block is not valid API input.
+    const texts = [modelText, notice?.envelope].filter(Boolean).map((text) => ({ type: 'text', text }))
+    const content =
+      blocks.length || notice ? ([...blocks, ...texts] as unknown as SDKUserMessage['message']['content']) : modelText
     this.#inputCount++
     const typedGoal = command && !blocks.length ? typedGoalArgs(modelText) : undefined
     if (typedGoal !== undefined) {
@@ -896,8 +913,7 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
       if (this.core.closed) {
         return
       }
-      const body = claudeHistoryEvent(m, this.#addressed, this.config.firstAuthor)
-      if (body) {
+      for (const body of claudeHistoryBodies(m, this.#addressed, this.config.firstAuthor)) {
         this.core.emit(body)
       }
     }
@@ -945,6 +961,7 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
   // auto mode's classifier could close on a command the human was about to run. A PreToolUse allow, not a bare
   // allowedTools entry: the SDK warns on every query that a bare entry shadows canUseTool.
   #gatewayHooks(hooks: Options['hooks']): Pick<Options, 'hooks'> {
+    const noticed = this.#withNoticeHook(hooks)
     const sources = this.toolSources
     const preapproved = [
       ...(sources.questions ? QUESTION_TOOLS.names : []),
@@ -953,7 +970,7 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
       ...(sources.agents?.lead ? [AGENT_CREATE_TOOL, AGENT_UPDATE_TOOL] : []),
     ]
     if (preapproved.length === 0) {
-      return hooks ? { hooks } : {}
+      return noticed ? { hooks: noticed } : {}
     }
     const allow: HookCallbackMatcher = {
       matcher: `^mcp__${PEER_MCP_SERVER}__(${preapproved.join('|')})$`,
@@ -967,7 +984,74 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
         }),
       ],
     }
-    return { hooks: { ...hooks, PreToolUse: [...(hooks?.PreToolUse ?? []), allow] } }
+    return { hooks: { ...noticed, PreToolUse: [...(noticed?.PreToolUse ?? []), allow] } }
+  }
+
+  // Hooks are fixed when the query opens, so this one is always there for an agent and asks at every call.
+  #withNoticeHook(hooks: Options['hooks']): Options['hooks'] {
+    if (!this.config.contextNotices) {
+      return hooks
+    }
+    const notice: HookCallbackMatcher = { hooks: [async (input) => this.#noticeAfterTool(input)] }
+    return { ...hooks, PostToolUse: [...(hooks?.PostToolUse ?? []), notice] }
+  }
+
+  #noticeAfterTool(input: HookInput): HookJSONOutput {
+    if (input.hook_event_name !== 'PostToolUse' || input.agent_id !== undefined) {
+      return {}
+    }
+    const notice = this.notices.claim()
+    if (!notice) {
+      return {}
+    }
+    const { messageId, toolUseIds } = this.#toolRequest
+    this.#notice = {
+      notice,
+      via: 'tool',
+      toolUseId: input.tool_use_id,
+      requestedBy: toolUseIds.has(input.tool_use_id) ? messageId : undefined,
+    }
+    return { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: notice.envelope } }
+  }
+
+  // A tool result reaches the model with the next API request, so the first root frame of a later message proves it did.
+  // The SDK answers hooks ahead of the message stream: the call's own message can still be on its way here.
+  #followNotice(msg: SDKMessage): void {
+    const messageId = rootMessageId(msg)
+    if (messageId !== undefined) {
+      if (messageId !== this.#toolRequest.messageId) {
+        this.#toolRequest = { messageId, toolUseIds: new Set() }
+      }
+      for (const id of msg.type === 'assistant' ? toolUseIds(msg.message.content) : []) {
+        this.#toolRequest.toolUseIds.add(id)
+      }
+    }
+    const sent = this.#notice
+    if (sent?.via === 'tool') {
+      if (sent.requestedBy !== undefined && messageId !== undefined && messageId !== sent.requestedBy) {
+        this.#settleNotice(true)
+      } else if (sent.requestedBy === undefined && this.#toolRequest.toolUseIds.has(sent.toolUseId)) {
+        sent.requestedBy = this.#toolRequest.messageId
+      }
+      sent.kept ||= msg.type === 'user' && answersTool(msg.message.content, sent.toolUseId)
+    }
+    if (msg.type === 'result' && this.#notice) {
+      if (this.#notice.via === 'tool') {
+        this.#settleNotice(this.#notice.kept === true)
+      } else if (!this.#stamps) {
+        this.#settleNotice(true)
+      }
+    }
+  }
+
+  #settleNotice(delivered: boolean): void {
+    const sent = this.#notice
+    this.#notice = undefined
+    if (sent && delivered) {
+      this.notices.confirm(sent.notice)
+    } else if (sent) {
+      this.notices.release(sent.notice)
+    }
   }
 
   #mcpServersOption(): Options['mcpServers'] {
@@ -1033,12 +1117,17 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
     if (at >= 0) {
       for (const uuid of this.#unanswered.splice(0, at + 1)) {
         this.#peerSends.delete(uuid)
+        // Passed over without being named: the CLI dropped that send.
+        if (this.#notice?.via === 'message' && this.#notice.uuid === uuid) {
+          this.#settleNotice(answered.includes(uuid))
+        }
       }
     }
   }
 
   #handleMessage(msg: SDKMessage): void {
     this.#trackAnswers(msg)
+    this.#followNotice(msg)
     if (msg.type === 'system' && msg.subtype === 'init') {
       this.#sdkSessionId = msg.session_id
       this.#model = msg.model
@@ -1289,9 +1378,11 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
       return undefined
     }
     const estimatesBefore = this.#contextEstimates
+    const generation = this.notices.generation
     try {
       const raw = await query.getContextUsage()
-      if (this.core.closed) {
+      // Asked before a reset or a compaction: it may describe the context that is gone, and both ask again.
+      if (this.core.closed || generation !== this.notices.generation) {
         return undefined
       }
       const window = claudeWindow(raw)
@@ -1508,6 +1599,23 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
       this.core.emit({ type: 'checklist', items })
     }
   }
+}
+
+function rootMessageId(msg: SDKMessage): string | undefined {
+  if (msg.type === 'assistant') {
+    return msg.parent_tool_use_id === null ? apiMessageId(msg.message) : undefined
+  }
+  const start = msg.type === 'stream_event' && msg.parent_tool_use_id === null && msg.event.type === 'message_start' ? msg.event : undefined
+  return start && apiMessageId(start.message)
+}
+
+function answersTool(content: unknown, toolUseId: string): boolean {
+  const blocks = Array.isArray(content) ? (content as { type?: string; tool_use_id?: string; is_error?: boolean }[]) : []
+  return blocks.some((block) => block.type === 'tool_result' && block.tool_use_id === toolUseId && block.is_error !== true)
+}
+
+function toolUseIds(content: unknown): string[] {
+  return Array.isArray(content) ? content.flatMap((block: { type?: string; id?: string }) => (block.type === 'tool_use' && block.id ? [block.id] : [])) : []
 }
 
 function goalCommandOf(args: string): Pick<GoalCommand, 'kind' | 'args'> {

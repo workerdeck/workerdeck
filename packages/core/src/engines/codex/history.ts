@@ -1,6 +1,6 @@
-import { type ApiMessage, errorMessage, type MessageAuthor, type MessageOrigin, type SessionEventBody } from '@workerdeck/protocol'
+import { type ApiMessage, errorMessage, type MessageAuthor, type SessionEventBody } from '@workerdeck/protocol'
 import { randomUUID } from 'node:crypto'
-import { withoutPeerContext } from '../../lib/peers.ts'
+import { withoutPeerContext, type RestoredText } from '../../lib/peers.ts'
 import { replayedAuthor } from '../../lib/authors.ts'
 import { isSyntheticUserText } from '../../lib/normalize.ts'
 import { historyUserText, itemCompleted, producedFileEvent, type ItemSink } from './items.ts'
@@ -101,7 +101,7 @@ export function replayTurns(sink: HistorySink, turns: readonly AppServerHistoryT
           continue
         }
         const restored = withoutPeerContextItem(item)
-        const { origin } = restored
+        const { origin, notice } = restored
         const text = historyUserText(restored.item)
         if (text) {
           const message: ApiMessage = { role: 'user', content: text }
@@ -117,6 +117,9 @@ export function replayTurns(sink: HistorySink, turns: readonly AppServerHistoryT
             uuid: `${scope.nonce}:${item.id}`,
           })
         }
+        if (notice) {
+          sink.emit(notice)
+        }
       }
     } finally {
       sink.setReplaying(false)
@@ -124,25 +127,21 @@ export function replayTurns(sink: HistorySink, turns: readonly AppServerHistoryT
   }
 }
 
-function withoutPeerContextItem(item: AppServerUserMessageItem): {
-  item: AppServerUserMessageItem
-  origin?: MessageOrigin
-  author?: MessageAuthor
-} {
+function withoutPeerContextItem(item: AppServerUserMessageItem): Omit<RestoredText, 'text'> & { item: AppServerUserMessageItem } {
   if (!Array.isArray(item.content)) {
     return { item }
   }
-  let origin: MessageOrigin | undefined
-  let author: MessageAuthor | undefined
+  const found: Omit<RestoredText, 'text'> = {}
   const content = item.content.map((part) => {
     const candidate = part as { type?: string; text?: unknown } | null
     if (candidate?.type !== 'text' || typeof candidate.text !== 'string') {
       return part
     }
-    const restored = withoutPeerContext(candidate.text)
-    origin ??= restored.origin
-    author ??= restored.author
-    return { ...candidate, text: restored.text }
+    const { text, origin, author, notice } = withoutPeerContext(candidate.text)
+    found.origin ??= origin
+    found.author ??= author
+    found.notice ??= notice
+    return { ...candidate, text }
   })
-  return { item: { ...item, content }, origin, author }
+  return { item: { ...item, content }, ...found }
 }

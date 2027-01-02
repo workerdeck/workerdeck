@@ -3,7 +3,7 @@ import type { ApiMessage, ChecklistItem, ContentBlock, FilePatch, MessageAuthor,
 import { replayedAuthor } from '../../lib/authors.ts'
 import { checklistFromPlan } from '../../lib/checklist.ts'
 import { isSyntheticUserText } from '../../lib/normalize.ts'
-import { withoutPeerContext } from '../../lib/peers.ts'
+import { withoutPeerContext, type RestoredText } from '../../lib/peers.ts'
 import { filePatchFromTexts } from '../../lib/patch.ts'
 import type { AcpCommand, AcpConfigOption, AcpContentBlock, AcpPlanEntry, AcpSessionUpdate, AcpToolCall } from './types.ts'
 import { gatewayToolOf, mcpCallOf } from './tool-server.ts'
@@ -245,6 +245,15 @@ export class AcpTranscript {
     }
     const restored = withoutPeerContext(this.#user)
     this.#user = ''
+    if (restored.text) {
+      this.#emitUser(restored)
+    }
+    if (restored.notice) {
+      this.#sink.emit(restored.notice)
+    }
+  }
+
+  #emitUser(restored: RestoredText): void {
     const message: ApiMessage = { role: 'user', content: restored.text }
     const synthetic = isSyntheticUserText(message)
     const author = synthetic ? undefined : replayedAuthor(message, restored, this.#firstAuthor)
