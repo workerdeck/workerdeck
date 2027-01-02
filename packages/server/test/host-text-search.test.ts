@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { searchGlobs, type HostSearchEvent, type HostSearchFile, type HostSearchRequest } from '@workerdeck/protocol'
 import { createWorkerServer, type WorkerServer } from '../src/index.ts'
 import { resolveRipgrep, searchText, type TextSearchLimits } from '../src/services/host-text-search.ts'
@@ -279,6 +279,28 @@ describe.skipIf(process.platform === 'win32')('search limits', () => {
     const events = await run(bin)
     expect(filesOf(events)[0]!.lines.map((l) => l.text)).toEqual(['hit'])
     expect(done(events)).toMatchObject({ matches: 1, truncated: true })
+  })
+
+  it('kills ripgrep when the request is closed', async () => {
+    const pidFile = join(box, 'pid')
+    const bin = fakeRg(
+      'endless',
+      `require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));setInterval(() => {}, 1000)`,
+    )
+    const base = await start(bin)
+    const closing = new AbortController()
+    const request = fetch(`${base}/fs/search`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: root, query: 'x' }),
+      signal: closing.signal,
+    }).catch(() => undefined)
+    await vi.waitFor(() => expect(existsSync(pidFile) && readFileSync(pidFile, 'utf8')).toMatch(/^\d+$/), 5000)
+    const pid = Number(readFileSync(pidFile, 'utf8'))
+    expect(() => process.kill(pid, 0)).not.toThrow()
+    closing.abort()
+    await request
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), 5000)
   })
 
   it('reports no results, not a failure, when only some files were unreadable', async () => {

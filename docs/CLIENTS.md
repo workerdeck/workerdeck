@@ -288,8 +288,9 @@ gateways alike; only opening and replacing touch the editor, on the same `file:/
   `FolderScopeSource` (`root` + `onDidChangeRoot`) and resolves nothing itself, so the two cannot disagree. A new folder
   drops the old results at once and repeats the search. Folders are compared by URI, never by path: two gateways can hold
   the same path, so every message that runs, opens or replaces names the root URI its results came from. A hidden view
-  keeps its last folder until it is shown, so agent clicks do not start searches nobody sees. The view's description names
-  the folder, with the gateway in front when it is remote.
+  keeps its last folder until it is shown, so agent clicks do not start searches nobody sees. The view's title names
+  the folder (the header reads `Search: team/deck`), with the gateway in front when it is remote: a description would be
+  hidden while the view is alone in its container.
 - **A gateway that cannot search says why**: `canSearch: false` on `/fs/roots` is a missing ripgrep, an absent
   `canSearch` is a gateway older than the route. It is asked again each time the view is shown.
 - **The state is the shared headless model.** `useHostSearch` in `@workerdeck/react` owns the query,
@@ -303,8 +304,8 @@ gateways alike; only opening and replacing touch the editor, on the same `file:/
   `.gitignore` on; off, it sends neither and rg runs `--no-ignore`.
 - **Replace is a `WorkspaceEdit` from the host, never a gateway write**, so undo works and dirty
   editors take the edit. Each match is re-read from the document first and skipped (with a count)
-  when its text changed since the search; files that were clean are saved afterwards, and a failed save (a remote
-  gateway without `hostFiles.write`) is reported. The
+  when its text changed since the search; files that were clean are saved afterwards; on a remote
+  gateway without `hostFiles.write` VS Code reports the failed save and the editor stays dirty. The
   replacement text is `replacementFor` from `@workerdeck/protocol` (VS Code's `$n`, `\n`, `\u\U\l\L`
   and preserve-case rules), which the row preview uses too. With replace open, selecting a match
   opens the Replace Preview diff (a `workerdeck-replace:` content provider), as VS Code does.

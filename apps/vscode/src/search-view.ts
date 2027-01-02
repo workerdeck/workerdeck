@@ -219,21 +219,27 @@ export class SearchViewProvider extends WebviewViewHost<SearchToHost, HostToSear
   async #checkAvailable(asked: SearchRoot): Promise<void> {
     const uri = asked.uri.toString()
     let canSearch: boolean | undefined
+    let noFolders = false
     try {
       const client = await clientFor(this.#store, asked.host)
       if (!client) {
         return
       }
       canSearch = (await client.listHostRoots()).canSearch
-    } catch {
-      return
+    } catch (err) {
+      if ((err as { status?: number }).status !== 404) {
+        return
+      }
+      noFolders = true
     }
     const root = this.#root
     const unavailable = canSearch
       ? undefined
-      : canSearch === false
-        ? 'Search is not available on this gateway: ripgrep was not found.'
-        : 'This gateway has no search yet. Update it to search its folders.'
+      : noFolders
+        ? 'This gateway shares no folders. Set the folders it may use (workerdeck.host.cwdRoots or --cwd-root) to search them.'
+        : canSearch === false
+          ? 'Search is not available on this gateway: ripgrep was not found.'
+          : 'This gateway has no search yet. Update it to search its folders.'
     if (root?.uri.toString() === uri && root.unavailable !== unavailable) {
       this.#root = { ...root, unavailable }
       this.#pushRoot()
@@ -247,7 +253,8 @@ export class SearchViewProvider extends WebviewViewHost<SearchToHost, HostToSear
       return
     }
     const root = this.#root
-    view.description = root && scopeLabel(root)
+    // The title and not the description: VS Code hides a description while the view is alone in its container.
+    view.title = root ? scopeLabel(root) : 'Search'
     if (!root) {
       this.post({ kind: 'wd-search-root', message: 'Select an agent or a worktree to search its folder.' })
       return
@@ -375,12 +382,7 @@ export class SearchViewProvider extends WebviewViewHost<SearchToHost, HostToSear
       void vscode.window.showErrorMessage('WorkerDeck: the replacement could not be applied.')
       return
     }
-    const saved = await Promise.all(toSave.map((document) => document.save()))
-    const unsaved = saved.filter((ok) => !ok).length
-    if (unsaved > 0) {
-      const which = unsaved === 1 ? '1 file' : `${unsaved} files`
-      void vscode.window.showErrorMessage(`WorkerDeck: ${which} could not be saved and stayed open with the replacement.`)
-    }
+    await Promise.all(toSave.map((document) => document.save()))
     this.post({ kind: 'wd-search-replaced', root, files: applied })
     if (stale > 0) {
       void vscode.window.showWarningMessage(

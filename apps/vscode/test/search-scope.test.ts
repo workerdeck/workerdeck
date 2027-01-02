@@ -106,7 +106,7 @@ function setup() {
   let visibility!: () => void
   const view = {
     visible: true,
-    description: undefined as string | undefined,
+    title: 'Search',
     webview: {
       options: {},
       html: '',
@@ -144,10 +144,10 @@ describe('the Search view scope', () => {
     const t = setup()
     await vi.waitFor(() => expect(t.roots()).toEqual([undefined]))
     await t.files.setScope({ host: laptop, folder: '/repo' })
-    expect(t.view.description).toBe('repo')
+    expect(t.view.title).toBe('repo')
     await t.files.setScope({ host: laptop, folder: '/trees/feat' })
     await t.files.setScope({ host: mini, folder: '/team/deck' })
-    expect(t.view.description).toBe('Mini: team/deck')
+    expect(t.view.title).toBe('Mini: team/deck')
     await t.files.setScope(undefined)
     expect(t.roots()).toEqual([undefined, 'file:///repo', 'file:///trees/feat', 'workerdeck://mini/team/deck', undefined])
   })
