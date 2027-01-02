@@ -3535,7 +3535,7 @@ Six filters sit on the replay/live path, and compose. Keep them distinct:
 - **A markdown link to a host file is shielded the same way.** Harden replaces a link it rejects
   with its text plus ` [blocked]`, and it rejects bare relative paths (`art/x.png`), `file://` URLs and
   `path:line` targets before `Link` ever sees them. The same plugin moves every href `parseFileLink`
-  reads as a file onto `https://local-link.invalid/`; `Link` decodes it into the editor-opening button,
+  reads as a file onto `https://local-link.invalid/`, hex-encoded because harden also rejects `..%2F`; `Link` decodes it into the editor-opening button,
   and with no file opener it draws plain text, never an anchor to the reserved host. Web, `mailto:`,
   anchor and script hrefs are not shielded and stay harden's to judge.
 - **A remote markdown image is never loaded, only linked.** An `<img>` fetches the moment it renders,

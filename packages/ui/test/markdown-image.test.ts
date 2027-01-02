@@ -29,6 +29,11 @@ describe('markdown images', () => {
     expect(sources.map(localImagePath)).toEqual(['/Users/me/shot.png', 'shot.png', './out/c.png', 'file:///tmp/d.png'])
   })
 
+  it('carries a path that climbs out of the session folder', () => {
+    const sources = imageSources('![a](../art/a.png)\n\n![b](../../b.png)\n\n![c](<../ünï cödé/c.png>)')
+    expect(sources.map(localImagePath).map((path) => decodeURI(path!))).toEqual(['../art/a.png', '../../b.png', '../ünï cödé/c.png'])
+  })
+
   it('leaves a web source alone', () => {
     expect(imageSources('![a](https://example.com/a.png)')).toEqual(['https://example.com/a.png'])
   })
@@ -38,7 +43,7 @@ describe('remote markdown images', () => {
   it('are recognised by scheme, never for a shielded host path or an inline source', () => {
     expect(remoteImageHost('https://evil.example/p.png?leak=1')).toBe('evil.example')
     expect(remoteImageHost('HTTP://evil.example:8080/p.png')).toBe('evil.example:8080')
-    expect(remoteImageHost('https://local-image.invalid/%2Ftmp%2Fa.png')).toBeUndefined()
+    expect(remoteImageHost('https://local-image.invalid/2f746d702f612e706e67')).toBeUndefined()
     expect(remoteImageHost('data:image/png;base64,AAAA')).toBeUndefined()
     expect(remoteImageHost('blob:http://127.0.0.1/abc')).toBeUndefined()
   })
@@ -75,6 +80,12 @@ describe('markdown file links', () => {
     )
     expect(html).not.toContain('[blocked]')
     expect(hrefs.map(localLinkTarget)).toEqual(['art/kitchen12.png', 'file:///Users/me/k.png', 'src/a.ts:12', '/Users/me/x.md', './y.md'])
+  })
+
+  it('carries a path that climbs out of the session folder', () => {
+    const { hrefs, html } = linkTargets('[a](../_docs/art/concepts.png) [b](../../src/a.ts:12) [c](/Users/me/../you/x.md)')
+    expect(html).not.toContain('[blocked]')
+    expect(hrefs.map(localLinkTarget)).toEqual(['../_docs/art/concepts.png', '../../src/a.ts:12', '/Users/me/../you/x.md'])
   })
 
   it('leaves web, mail and anchor links to harden', () => {

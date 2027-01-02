@@ -27,6 +27,7 @@ gateway and protocol it talks to.
 
 ### Fixed
 
+- **File links with `../`** in a message opened nothing and read `[blocked]`, and images with such a path did not show. Both work now.
 - The Context view keeps its breakdown while a Claude agent works; it used to show only the total until the turn ended.
 
 ### Changed

@@ -7,7 +7,8 @@ import { ViewableImage } from './image-viewer.tsx'
 import { useHostImageSrc } from './tool-result-image.tsx'
 
 // Streamdown's sanitize drops `file:` sources and its harden step blocks or re-roots relative ones, so
-// a host path is carried through both as an address on a reserved, never-resolving host.
+// a host path is carried through both as an address on a reserved, never-resolving host. It is hex because
+// harden also rejects percent-encoded traversal (`..%2F`).
 const LOCAL_PREFIX = 'https://local-image.invalid/'
 
 const LOCAL_LINK_PREFIX = 'https://local-link.invalid/'
@@ -30,13 +31,13 @@ function walk(node: HastNode): void {
   if (node.type === 'element' && node.tagName === 'img' && node.properties) {
     const src = node.properties.src
     if (typeof src === 'string' && src.trim() && !WEB_SOURCE.test(src.trim())) {
-      node.properties.src = LOCAL_PREFIX + encodeURIComponent(src.trim())
+      node.properties.src = LOCAL_PREFIX + toHex(src.trim())
     }
   }
   if (node.type === 'element' && node.tagName === 'a' && node.properties) {
     const href = node.properties.href
     if (typeof href === 'string' && parseFileLink(href, '/')) {
-      node.properties.href = LOCAL_LINK_PREFIX + encodeURIComponent(href.trim())
+      node.properties.href = LOCAL_LINK_PREFIX + toHex(href.trim())
     }
   }
   for (const child of node.children ?? []) {
@@ -49,15 +50,22 @@ export const MARKDOWN_REHYPE_PLUGINS: NonNullable<StreamdownProps['rehypePlugins
   ...Object.values(defaultRehypePlugins),
 ]
 
+function toHex(text: string): string {
+  return Array.from(new TextEncoder().encode(text), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+function fromHex(hex: string): string | undefined {
+  if (!/^(?:[0-9a-f]{2})+$/.test(hex)) {
+    return undefined
+  }
+  return new TextDecoder().decode(Uint8Array.from(hex.match(/../g)!, (pair) => Number.parseInt(pair, 16)))
+}
+
 function unshield(value: string | undefined, prefix: string): string | undefined {
   if (!value?.startsWith(prefix)) {
     return undefined
   }
-  try {
-    return decodeURIComponent(value.slice(prefix.length))
-  } catch {
-    return undefined
-  }
+  return fromHex(value.slice(prefix.length))
 }
 
 export function localImagePath(src: string | undefined): string | undefined {
