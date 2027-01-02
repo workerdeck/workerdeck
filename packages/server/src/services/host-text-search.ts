@@ -6,6 +6,7 @@ import { resolveBundledRipgrep } from '@workerdeck/core'
 import {
   anyNewline,
   HOST_SEARCH_MAX_RESULTS,
+  isMultilineSearch,
   type HostSearchEvent,
   type HostSearchFile,
   type HostSearchLine,
@@ -61,7 +62,7 @@ export function resolveRipgrep(override?: string | false): string | undefined {
 }
 
 export function ripgrepArgs(query: TextSearchQuery): string[] {
-  const multiline = query.query.includes('\n') || (query.isRegex === true && query.query.includes('\\n'))
+  const multiline = isMultilineSearch(query)
   const args = ['--json', '--no-config', '--no-messages', '--hidden', '--no-ignore-parent', '--no-ignore-global']
   if (query.useIgnoreFiles === false) {
     args.push('--no-ignore')

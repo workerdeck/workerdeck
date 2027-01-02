@@ -121,6 +121,7 @@ vi.mock('vscode', () => {
           },
           getText: (range?: Range) =>
             range ? held.text.slice(offsetAt(held.text, range.start), offsetAt(held.text, range.end)) : held.text,
+          lineAt: (line: number) => ({ text: held.text.split('\n')[line]!.replace(/\r$/, '') }),
           offsetAt: (at: { line: number; character: number }) => offsetAt(held.text, at),
           save: async () => {
             if (held.saves === 'throws') {
@@ -385,6 +386,18 @@ describe('replace', () => {
     expect(held.text).toBe('foo12;')
     t.send(request([{ path: '/repo/a.ts', matches }], { options: { query: 'foo(\\d+)(?=;)', isRegex: true, replace: 'bar$1' } }))
     await vi.waitFor(() => expect(held.saved).toBe('bar12;'))
+  })
+
+  it('reads past the match only within its line, and through the document for a multiline search', async () => {
+    const t = setup()
+    const text = 'foo = 1\nsecret = 2\nend;'
+    const held = document(`${remote}/a.ts`, text)
+    const files = [{ path: '/repo/a.ts', matches: [at(0, 0, 'foo')] }]
+    t.send(request(files, { options: { query: 'foo(?=([^;]*))', isRegex: true, replace: '[$1]' } }))
+    await vi.waitFor(() => expect(held.saved).toBe('[ = 1] = 1\nsecret = 2\nend;'))
+    const whole = document(`${remote}/a.ts`, text)
+    t.send(request(files, { options: { query: 'foo(?=([^;]*\\n))', isRegex: true, replace: '[$1]' } }))
+    await vi.waitFor(() => expect(whole.saved).toBe(`[ = 1\nsecret = 2\n]${text.slice(3)}`))
   })
 
   it('replaces on the gateway that was asked about when the folder changes during the dialog', async () => {

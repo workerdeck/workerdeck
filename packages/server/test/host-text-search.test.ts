@@ -4,7 +4,14 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { escapeGlob, searchGlobs, type HostSearchEvent, type HostSearchFile, type HostSearchRequest } from '@workerdeck/protocol'
+import {
+  escapeGlob,
+  replacementFor,
+  searchGlobs,
+  type HostSearchEvent,
+  type HostSearchFile,
+  type HostSearchRequest,
+} from '@workerdeck/protocol'
 import { createWorkerServer, type WorkerServer } from '../src/index.ts'
 import { resolveRipgrep, searchText, type TextSearchLimits } from '../src/services/host-text-search.ts'
 
@@ -258,6 +265,68 @@ describe.skipIf(!rg)('the host file rules on /fs/search', () => {
       expect(await found('zed\\nzedbar$')).toEqual([[0, 0, 1, 6, 'zed\r\nzedbar']])
       expect(await found('zed\nzedbar', false)).toEqual([[0, 0, 1, 6, 'zed\r\nzedbar']])
       expect(await found('(?s)bar.(?-s)|\\nnever')).toEqual([[1, 3, 1, 6, 'bar']])
+    } finally {
+      rmSync(dir, { recursive: true })
+    }
+  })
+
+  it('fills groups as ripgrep does, or not at all', () => {
+    const file = join(box, 'line.txt')
+    const check = (query: string, line: string, matchCase: boolean): 'same' | 'skipped' => {
+      writeFileSync(file, `${line}\n`)
+      const flags = ['--no-config', '--no-filename', '--crlf', '--engine', 'auto', matchCase ? '--case-sensitive' : '--ignore-case']
+      const run = (replace: string) =>
+        execFileSync(rg!, [...flags, '--only-matching', '--replace', replace, '--regexp', query, file], { encoding: 'utf8' }).split(
+          '\n',
+        )[0]!
+      const [whole, one, two] = run('$0\u0001$1\u0001$2\u0001').split('\u0001')
+      const index = line.indexOf(whole!)
+      const ours = replacementFor(whole!, { query, isRegex: true, matchCase, replace: '$1\u0001' }, { text: line, index })
+      if (ours === undefined) {
+        return 'skipped'
+      }
+      expect(`${query}: ${ours}`).toBe(`${query}: ${one}\u0001`)
+      if (/\(.*\(/.test(query)) {
+        expect(replacementFor(whole!, { query, isRegex: true, matchCase, replace: '$2' }, { text: line, index })).toBe(two)
+      }
+      return 'same'
+    }
+    const cases: [string, string, 'same' | 'skipped'][] = [
+      ['name: (\\w+)(.*)', 'name: Jos\u00e9 Garc\u00eda', 'skipped'],
+      ['name: (.*?) (.*)', 'name: Jos\u00e9 Garc\u00eda', 'same'],
+      ['n: (\\d+)(.*)', 'n: 1\u0661x', 'skipped'],
+      ['(.+?)\\b(.*)', 'a\u00e9 b', 'skipped'],
+      ['a(\\s*)(.*)', 'a \ufeffb', 'skipped'],
+      ['a(.*)(x?)', 'a\u2028b', 'skipped'],
+      ['name: ([[:alpha:]]*)(.*)', 'name: hello', 'skipped'],
+      ['([a-z&&b]*)(.*)', 'bca', 'skipped'],
+      ['([^]a[b]*)(.*)', 'xyz', 'skipped'],
+      ['((a)|b)+', 'ab', 'skipped'],
+      ['(a*)+(b?)', 'aab', 'skipped'],
+      ['(?<=(\\d{1,3})-)(\\w+)', '12-ab', 'skipped'],
+      ['(?i:(A))(b)', 'ab', 'skipped'],
+      ['\\p{Lu}(.)', 'Ab', 'skipped'],
+      ['(\\w+)-(\\w+)', 'alpha-beta', 'same'],
+      ['foo\\((.*?), (.*?)\\)', 'foo(a, b)', 'same'],
+      ['(a)?(b)', 'b', 'same'],
+      ['(?:x|(y))(z)', 'xz', 'same'],
+      ['([^"\\]]+)"(\\s*)', 'ab" ', 'same'],
+      ['(k)(.)', '\u212aa', 'same'],
+    ]
+    for (const [query, line, verdict] of cases) {
+      expect(`${query} ${check(query, line, false)}`).toBe(`${query} ${verdict}`)
+    }
+    expect(check('(\\w+)-(\\w+)', 'Alpha-beta', true)).toBe('same')
+  })
+
+  it('does not widen a class that holds a newline', async () => {
+    const dir = join(root, 'class')
+    mkdirSync(dir)
+    try {
+      writeFileSync(join(dir, 'c.txt'), 'a(?:)\n\nb\n')
+      const events = await search(await start(), { path: dir, query: '[[:space:]\\n]+', isRegex: true })
+      const matches = filesOf(events).flatMap((f) => f.lines.flatMap((l) => l.matches.map((m) => m.text)))
+      expect(matches.join('')).toMatch(/^\s+$/)
     } finally {
       rmSync(dir, { recursive: true })
     }

@@ -61,6 +61,8 @@ describe('anyNewline', () => {
   it('widens a newline outside classes and after no carriage return', () => {
     expect(anyNewline('a\\nb\n')).toBe('a(?:\\r?\\n)b(?:\\r?\\n)')
     expect(anyNewline('a\\r\\nb\\r?\\n')).toBe('a\\r\\nb\\r?\\n')
+    expect(anyNewline('[[:space:]\\n]+\\n')).toBe('[[:space:]\\n]+(?:\\r?\\n)')
+    expect(anyNewline('[a\\[\\]\\n]\\n')).toBe('[a\\[\\]\\n](?:\\r?\\n)')
     expect(anyNewline('[^\\n]+[]\\n]\\\\n')).toBe('[^\\n]+[]\\n]\\\\n')
   })
 })

@@ -2,6 +2,7 @@ import * as vscode from 'vscode'
 import {
   escapeGlob,
   HOST_SEARCH_MAX_RESULTS,
+  isMultilineSearch,
   replacementFor,
   type HostSearchEvent,
   type HostSearchMatch,
@@ -387,7 +388,7 @@ export class SearchViewProvider extends WebviewViewHost<SearchToHost, HostToSear
         stale += file.matches.length
         continue
       }
-      const text = document.getText()
+      const around = surroundings(document, options)
       const kept: HostSearchMatch[] = []
       for (const match of file.matches) {
         const range = toRange(match)
@@ -395,7 +396,7 @@ export class SearchViewProvider extends WebviewViewHost<SearchToHost, HostToSear
           stale++
           continue
         }
-        const replacement = replacementFor(match.text, options, { text, index: document.offsetAt(range.start) })
+        const replacement = replacementFor(match.text, options, around(range.start))
         if (replacement === undefined) {
           unresolved++
           continue
@@ -438,6 +439,7 @@ export class SearchViewProvider extends WebviewViewHost<SearchToHost, HostToSear
   async #preview(uri: vscode.Uri, options: ReplaceOptions, file: WireReplaceFile, range: HostSearchRange | undefined): Promise<void> {
     const document = await vscode.workspace.openTextDocument(uri)
     const original = document.getText()
+    const around = surroundings(document, options)
     const replaced = [...file.matches]
       .filter((match) => document.getText(toRange(match)) === match.text)
       .map((match) => {
@@ -445,7 +447,7 @@ export class SearchViewProvider extends WebviewViewHost<SearchToHost, HostToSear
         return {
           start,
           end: document.offsetAt(toRange(match).end),
-          text: replacementFor(match.text, options, { text: original, index: start }) ?? match.text,
+          text: replacementFor(match.text, options, around(toRange(match).start)) ?? match.text,
         }
       })
       .sort((a, b) => b.start - a.start)
@@ -472,6 +474,14 @@ async function saveDocument(document: vscode.TextDocument): Promise<boolean> {
   } catch {
     return false
   }
+}
+
+function surroundings(document: vscode.TextDocument, options: ReplaceOptions): (at: vscode.Position) => { text: string; index: number } {
+  if (!isMultilineSearch(options)) {
+    return (at) => ({ text: document.lineAt(at.line).text, index: at.character })
+  }
+  const text = document.getText()
+  return (at) => ({ text, index: document.offsetAt(at) })
 }
 
 function uriIn(root: string, path: string): vscode.Uri {

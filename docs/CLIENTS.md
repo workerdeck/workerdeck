@@ -307,8 +307,11 @@ gateways alike; only opening and replacing touch the editor, on the same `file:/
   when its text changed since the search. Files that were clean are saved afterwards, and only a saved file counts as
   replaced: a refused save keeps its rows and is reported. An editor that was already dirty takes the edit unsaved, as in
   VS Code. The replacement text is `replacementFor` from `@workerdeck/protocol` (VS Code's `$n`, `\n`, `\u\U\l\L`
-  and preserve-case rules), which the row preview uses too. It answers nothing when a named group cannot be worked out
-  (syntax only ripgrep reads), and then the match is left alone rather than given a literal `$1`. With replace open,
+  and preserve-case rules), which the row preview uses too. ripgrep finds the match but JavaScript fills its
+  groups, so it answers nothing whenever the two could split the match differently (`\w` beside non-ASCII text, nested
+  classes, repeated groups, syntax only ripgrep reads) and the match is left alone, with a count: a skipped match is fine,
+  wrong text is not. The text it reads around a match is the line, or the document for a multiline search
+  (`isMultilineSearch`, shared with the gateway). With replace open,
   selecting a match opens the Replace Preview diff (a `workerdeck-replace:` content provider keyed by gateway and path).
 - **Replace uses the query that found the results** (`HostSearchState.query`), never the fields, which may have been edited
   since. Replace All needs a finished search; a truncated one says so in the count and in the dialog. On a remote gateway

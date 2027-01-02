@@ -124,24 +124,29 @@ function splitGlobList(text: string): string[] {
   return parts.map((part) => part.trim()).filter((part) => part !== '')
 }
 
+export function isMultilineSearch(search: Pick<HostSearchRequest, 'query' | 'isRegex'>): boolean {
+  return search.query.includes('\n') || (search.isRegex === true && search.query.includes('\\n'))
+}
+
 // Lets a newline in a pattern match a Windows line end too.
 export function anyNewline(pattern: string): string {
   let out = ''
-  let inClass = false
+  // ripgrep nests classes (`[[:space:]\n]`), and a group written inside one would add its own characters to it.
+  let depth = 0
   let afterReturn = false
   for (let i = 0; i < pattern.length; i++) {
     const token = pattern[i] === '\\' && i + 1 < pattern.length ? pattern.slice(i, ++i + 1) : pattern[i]!
-    if (!inClass && (token === '\\n' || token === '\n')) {
+    if (depth === 0 && (token === '\\n' || token === '\n')) {
       out += afterReturn ? token : '(?:\\r?\\n)'
       afterReturn = false
       continue
     }
     afterReturn = token === '\\r' || token === '\r' || (afterReturn && token === '?')
     out += token
-    if (token === ']') {
-      inClass = false
-    } else if (token === '[' && !inClass) {
-      inClass = true
+    if (token === ']' && depth > 0) {
+      depth--
+    } else if (token === '[') {
+      depth++
       const head = /^\^?\]?/.exec(pattern.slice(i + 1))![0]
       out += head
       i += head.length
@@ -150,52 +155,99 @@ export function anyNewline(pattern: string): string {
   return out
 }
 
-export function searchRegExp(options: Pick<ReplaceOptions, 'query' | 'isRegex' | 'matchCase'>): RegExp | undefined {
-  const source = options.isRegex ? anyNewline(options.query) : options.query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const flags = `${options.matchCase ? '' : 'i'}mu`
-  try {
-    return new RegExp(source, flags)
-  } catch {
-    try {
-      return new RegExp(source, flags.replace('u', ''))
-    } catch {
-      return undefined
-    }
-  }
-}
-
-// `around` is the text the match sits in, for patterns that look past it. Undefined when the replacement names a group
-// that cannot be worked out here (syntax only ripgrep reads), because writing `$1` into the file would be wrong.
+// `around` is the text ripgrep matched in: the line, or the whole document for a multiline search. Undefined when the
+// replacement names a group whose text is not certain, because a skipped match is fine and wrong text in a file is not.
 export function replacementFor(matched: string, options: ReplaceOptions, around?: { text: string; index: number }): string | undefined {
-  let value: string | undefined = options.replace
-  if (options.isRegex) {
-    const regex = searchRegExp(options)
-    const whole = regex && new RegExp(`^(?:${regex.source})$`, regex.flags.replace('m', ''))
-    value = expandReplacePattern(options.replace, matched, (around && matchAt(regex, matched, around)) ?? whole?.exec(matched))
-    if (value === undefined) {
-      return undefined
-    }
-  }
-  return options.preserveCase ? withCaseOf(matched, value) : value
+  const value = options.isRegex ? expandReplacePattern(options.replace, matched, groupsOf(matched, options, around)) : options.replace
+  return value !== undefined && options.preserveCase ? withCaseOf(matched, value) : value
 }
 
-function matchAt(regex: RegExp | undefined, matched: string, around: { text: string; index: number }): RegExpExecArray | undefined {
-  if (!regex) {
+function groupsOf(matched: string, options: ReplaceOptions, around?: { text: string; index: number }): RegExpExecArray | undefined {
+  const pattern = anyNewline(options.query)
+  if (
+    groupsMayDiffer(pattern, around?.text ?? matched, options.matchCase !== true) ||
+    (!around && /\(\?<?[=!]|\\[bB]|[$^]/.test(pattern))
+  ) {
     return undefined
   }
-  const sticky = new RegExp(regex.source, `${regex.flags}y`)
-  sticky.lastIndex = around.index
-  const found = sticky.exec(around.text)
+  let regex: RegExp
+  try {
+    regex = new RegExp(around ? pattern : `^(?:${pattern})$`, options.matchCase ? 'muy' : 'imuy')
+  } catch {
+    return undefined
+  }
+  regex.lastIndex = around?.index ?? 0
+  const found = regex.exec(around?.text ?? matched)
   return found?.[0] === matched ? found : undefined
+}
+
+let lastDiffer: { pattern: string; text: string; ignoreCase: boolean; differs: boolean } | undefined
+
+// The matches of a file ask about the same text one after the other.
+function groupsMayDiffer(pattern: string, text: string, ignoreCase: boolean): boolean {
+  if (lastDiffer?.pattern !== pattern || lastDiffer.text !== text || lastDiffer.ignoreCase !== ignoreCase) {
+    lastDiffer = { pattern, text, ignoreCase, differs: readsDifferently(pattern, text, ignoreCase) }
+  }
+  return lastDiffer.differs
+}
+
+// True when JavaScript could split the same match into other groups than ripgrep's engines do.
+function readsDifferently(pattern: string, text: string, ignoreCase: boolean): boolean {
+  const ascii = isAscii(text)
+  if (/[\u2028\u2029]|\r(?!\n)/.test(text) || (ignoreCase && !isAscii(pattern))) {
+    return true
+  }
+  const open: { captures: boolean; behind: boolean }[] = []
+  let inClass = false
+  for (let i = 0; i < pattern.length; i++) {
+    const char = pattern[i]!
+    const rest = pattern.slice(i + 1, i + 4)
+    if (char === '\\') {
+      if (/^[pPkKv1-9]/.test(rest) || (!ascii && /^[wWdDbBsS]/.test(rest))) {
+        return true
+      }
+      i++
+    } else if (inClass) {
+      if (char === '[' || ('&-~'.includes(char) && rest[0] === char)) {
+        return true
+      }
+      inClass = char !== ']'
+    } else if (char === '[') {
+      if (/^\^?\]/.test(rest)) {
+        return true
+      }
+      inClass = true
+    } else if (char === '(') {
+      if (/^\?[a-zA-Z-]/.test(rest)) {
+        return true
+      }
+      const behind = /^\?<[=!]/.test(rest)
+      open.push({ captures: rest[0] !== '?' || (rest[1] === '<' && !behind), behind })
+    } else if (char === ')') {
+      const group = open.pop()
+      // JavaScript forgets inner groups on each repeat and reads a lookbehind from its end.
+      if (group?.captures && (group.behind || /^[*+{]/.test(rest))) {
+        return true
+      }
+      const parent = open.at(-1)
+      if (parent && group?.captures) {
+        parent.captures = true
+      }
+    } else if ((char === '^' || char === '$') && text.includes('\r')) {
+      return true
+    }
+  }
+  return false
+}
+
+function isAscii(text: string): boolean {
+  // oxlint-disable-next-line no-control-regex
+  return /^[\u0000-\u007f]*$/.test(text)
 }
 
 type CaseOp = 'upper' | 'lower'
 
-function expandReplacePattern(
-  pattern: string,
-  matched: string,
-  found: ArrayLike<string | undefined> | null | undefined,
-): string | undefined {
+function expandReplacePattern(pattern: string, matched: string, found: ArrayLike<string | undefined> | undefined): string | undefined {
   const groups = found ?? [matched]
   let out = ''
   let once: CaseOp | undefined

@@ -10,7 +10,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
-import { replacementFor, type HostSearchFile, type HostSearchMatch, type ReplaceOptions } from '@workerdeck/protocol'
+import { isMultilineSearch, replacementFor, type HostSearchFile, type HostSearchMatch, type ReplaceOptions } from '@workerdeck/protocol'
 import { matchKey, matchPreview, useHostSearch, type HostSearchQuery, type HostSearchRun } from '@workerdeck/react'
 import type {
   FileOpenMode,
@@ -1118,7 +1118,8 @@ function FileContent({ row, props }: { row: FileRow; props: ResultsProps }) {
 
 function MatchContent({ row, props }: { row: MatchRow; props: ResultsProps }) {
   const preview = matchPreview(row.line, row.match)
-  const around = row.match.line === row.line.line ? { text: row.line.text, index: row.match.column - row.line.start } : undefined
+  const inLine = row.match.line === row.line.line && !isMultilineSearch(props.options)
+  const around = inLine ? { text: row.line.text, index: row.match.column - row.line.start } : undefined
   const replacement = props.replaceActive ? replacementFor(row.match.text, props.options, around) : undefined
   const multiline = row.match.endLine > row.match.line
   return (
