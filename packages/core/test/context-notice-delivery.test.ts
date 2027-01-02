@@ -87,7 +87,7 @@ describe('claude', () => {
     await play(status('running'), call('m1', 't1', 't2'))
     const both = await Promise.all([after('t1'), after('t2')])
     expect(both.flat()).toHaveLength(1)
-    expect(both.flat()[0]).toMatch(/^<context-notice level="caution">\n.*31%.*Atlas/)
+    expect(both.flat()[0]).toMatch(/^<context-notice from="workerdeck" level="caution">\n.*31%.*Atlas/)
     await play(answer('t1'), answer('t2'), assistant('m1', [{ type: 'text', text: 'same message' }]))
     expect(levels(events)).toEqual([])
     await play(assistant('m2', [{ type: 'text', text: 'next request' }]))
@@ -153,7 +153,7 @@ describe('claude', () => {
       '/context',
       [
         { type: 'text', text: 'go on' },
-        { type: 'text', text: expect.stringContaining('<context-notice level="caution">') },
+        { type: 'text', text: expect.stringContaining('<context-notice from="workerdeck" level="caution">') },
       ],
       'and this',
     ])
@@ -332,7 +332,7 @@ describe('gemini', () => {
     const { runner, events, prompts, say } = await setup()
     runner.sendMessage('go on')
     await eventually(() => expect(prompts).toHaveLength(1))
-    expect(prompts[0]!.text).toEqual(['go on', expect.stringMatching(/^<context-notice level="critical">/)])
+    expect(prompts[0]!.text).toEqual(['go on', expect.stringMatching(/^<context-notice from="workerdeck" level="critical">/)])
     expect(levels(events)).toEqual([])
     say()
     expect(levels(events)).toEqual(['critical'])

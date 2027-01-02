@@ -150,7 +150,14 @@ describe('contextNoticeText', () => {
     expect(red({ kind: 'member', lead: 'Atlas' })).toMatch(/50% \(500k of 1M tokens\).*your lead, Atlas/)
     expect(red({ kind: 'self' })).toContain('context_reset')
     expect(red({ kind: 'person' })).not.toContain('context_reset')
-    expect(contextNoticeText('caution', at(310_000), { kind: 'self' })).toContain('No need to stop')
+  })
+
+  it('asks for no reset at caution, whoever reads it', () => {
+    for (const audience of [{ kind: 'self' }, { kind: 'person' }, { kind: 'member', lead: 'Atlas' }] as const) {
+      const text = contextNoticeText('caution', at(310_000), audience)
+      expect(text).toMatch(/31% \(310k of 1M tokens\)\. No need to stop, hurry or reset/)
+      expect(text).not.toContain('context_reset')
+    }
   })
 
   it('near a compaction point says so and asks for no reset', () => {
@@ -213,7 +220,11 @@ describe('a notice in the engine’s own history', () => {
 
   it.each(sent)('gemini draws the %s message as typed', (_name, body, extra) => {
     const events: SessionEventBody[] = []
-    const transcript = new AcpTranscript({ emit: (event: SessionEventBody) => events.push(event), model: () => 'm', partials: () => false } as never)
+    const transcript = new AcpTranscript({
+      emit: (event: SessionEventBody) => events.push(event),
+      model: () => 'm',
+      partials: () => false,
+    } as never)
     transcript.setReplaying(true)
     for (const chunk of [body, envelope]) {
       transcript.apply({ sessionUpdate: 'user_message_chunk', content: { type: 'text', text: chunk } })

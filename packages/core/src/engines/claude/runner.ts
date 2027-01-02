@@ -303,9 +303,8 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
       this.#notice = { notice, via: 'message', uuid }
     }
     // A message may be attachments alone; an empty text block is not valid API input.
-    const texts = [modelText, notice?.envelope].filter(Boolean).map((text) => ({ type: 'text', text }))
-    const content =
-      blocks.length || notice ? ([...blocks, ...texts] as unknown as SDKUserMessage['message']['content']) : modelText
+    const texts = [modelText, notice?.envelope].filter(Boolean).map((part) => ({ type: 'text', text: part }))
+    const content = blocks.length || notice ? ([...blocks, ...texts] as unknown as SDKUserMessage['message']['content']) : modelText
     this.#inputCount++
     const typedGoal = command && !blocks.length ? typedGoalArgs(modelText) : undefined
     if (typedGoal !== undefined) {
@@ -1004,12 +1003,12 @@ export class SessionRunner extends SleepingEngineRunner<SessionRunnerConfig> imp
     if (!notice) {
       return {}
     }
-    const { messageId, toolUseIds } = this.#toolRequest
+    const request = this.#toolRequest
     this.#notice = {
       notice,
       via: 'tool',
       toolUseId: input.tool_use_id,
-      requestedBy: toolUseIds.has(input.tool_use_id) ? messageId : undefined,
+      requestedBy: request.toolUseIds.has(input.tool_use_id) ? request.messageId : undefined,
     }
     return { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: notice.envelope } }
   }
@@ -1615,7 +1614,9 @@ function answersTool(content: unknown, toolUseId: string): boolean {
 }
 
 function toolUseIds(content: unknown): string[] {
-  return Array.isArray(content) ? content.flatMap((block: { type?: string; id?: string }) => (block.type === 'tool_use' && block.id ? [block.id] : [])) : []
+  return Array.isArray(content)
+    ? content.flatMap((block: { type?: string; id?: string }) => (block.type === 'tool_use' && block.id ? [block.id] : []))
+    : []
 }
 
 function goalCommandOf(args: string): Pick<GoalCommand, 'kind' | 'args'> {

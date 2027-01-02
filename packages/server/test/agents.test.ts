@@ -283,7 +283,8 @@ describe('agents', () => {
     const path = `/agents/${pip.id}`
     await call(base, `/agents/${lead.id}`, 'PATCH', { name: 'Orbit' })
     expect(source(pip.id)!()).toEqual({ kind: 'member', lead: 'Orbit' })
-    expect((await call<AgentResponse>(base, path, 'PATCH', { config: { contextNotices: false } })).body.agent.config.contextNotices).toBe(false)
+    const off = await call<AgentResponse>(base, path, 'PATCH', { config: { contextNotices: false } })
+    expect(off.body.agent.config.contextNotices).toBe(false)
     expect(source(pip.id)!()).toBeUndefined()
     await call(base, path, 'PATCH', { config: { contextNotices: null } })
     expect(source(pip.id)!()).toBeDefined()
@@ -300,7 +301,8 @@ describe('agents', () => {
     const runtime = async () => (await server.records.get(id))?.runtime
     await eventually(async () => expect(await runtime()).toMatchObject({ sdkSessionId: 'sdk-1' }))
     const runner = server.registry.get(id)!
-    harness.emit({ type: 'system', subtype: 'session_state_changed', state: 'idle', uuid: 's1', session_id: 'sdk-1' } as unknown as SDKMessage)
+    const idle = { type: 'system', subtype: 'session_state_changed', state: 'idle', uuid: 's1', session_id: 'sdk-1' }
+    harness.emit(idle as unknown as SDKMessage)
     await eventually(() => expect(runner.info().status).toBe('idle'))
     runner.carryContext!({ categories: [], totalTokens: 310_000, maxTokens: 1_000_000, percentage: 31 })
     runner.sendMessage('go on')
@@ -315,7 +317,8 @@ describe('agents', () => {
       user_message_uuid: harness.captured.inputs[0]!.uuid,
     } as unknown as SDKMessage)
     await eventually(async () => expect(await runtime()).toMatchObject({ contextNotice: 'caution' }))
-    harness.emit({ type: 'result', subtype: 'success', uuid: 'r1', session_id: 'sdk-1', num_turns: 1, total_cost_usd: 0, usage: {} } as unknown as SDKMessage)
+    const result = { type: 'result', subtype: 'success', uuid: 'r1', session_id: 'sdk-1', num_turns: 1, total_cost_usd: 0, usage: {} }
+    harness.emit(result as unknown as SDKMessage)
     await eventually(() => expect(runner.info().status).toBe('idle'))
     // The one fake query ends with the old conversation, so the new one never starts; its record is written before that.
     await call(base, `/sessions/${id}/conversations`, 'POST', { expectedGeneration: 1 })

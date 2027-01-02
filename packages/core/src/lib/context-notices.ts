@@ -21,8 +21,9 @@ export type ContextNoticeEvent = Extract<SessionEventBody, { type: 'context_noti
 
 const RANK: Record<ContextLevel, number> = { caution: 1, critical: 2 }
 
-const ENVELOPE = /\n{0,2}<context-notice level="([a-z]+)">\n([^<]*)\n<\/context-notice>\s*$/
-const ENVELOPE_OPEN = '<context-notice level="'
+// Names its sender: inside a person's message the model would otherwise read it as the person's own words.
+const ENVELOPE_OPEN = '<context-notice from="workerdeck" level="'
+const ENVELOPE = /\n{0,2}<context-notice from="workerdeck" level="([a-z]+)">\n([^<]*)\n<\/context-notice>\s*$/
 
 export class ContextNotices {
   readonly #source: ContextNoticeSource | undefined
@@ -147,21 +148,14 @@ export function contextNoticeText(level: ContextLevel, usage: ContextReading, au
   const head = `Your context is at ${contextPercent(usage.percentage)}% (${tokens(usage.totalTokens)} of ${tokens(usage.maxTokens)} tokens).`
   return level === 'critical'
     ? `${head} Finish the current step, write your handoff notes, then ${criticalStep(audience)}.`
-    : `${head} No need to stop or hurry. Plan a handoff at the next natural break, and ${cautionStep(audience)}.`
+    : `${head} No need to stop, hurry or reset. Keep working, and ${cautionStep(audience)} so a handoff can be planned.`
 }
 
+// Never names `context_reset`: an agent told about it at this level resets after its current task, unasked.
 function cautionStep(audience: ContextNoticeAudience): string {
-  switch (audience.kind) {
-    case 'member': {
-      return `tell your lead, ${plain(audience.lead)}, when you get there`
-    }
-    case 'self': {
-      return 'use context_reset when you get there'
-    }
-    case 'person': {
-      return 'tell the person you work with when you get there'
-    }
-  }
+  return audience.kind === 'member'
+    ? `mention it in your next report to your lead, ${plain(audience.lead)},`
+    : 'mention it to the person you work with when your current task is done,'
 }
 
 function criticalStep(audience: ContextNoticeAudience): string {
@@ -188,7 +182,7 @@ function tokens(count: number): string {
 }
 
 export function contextNoticeEnvelope(level: ContextLevel, text: string): string {
-  return `<context-notice level="${level}">\n${text}\n</context-notice>`
+  return `${ENVELOPE_OPEN}${level}">\n${text}\n</context-notice>`
 }
 
 // The inverse for history an engine reads back. The notice is always the last thing in a message.
