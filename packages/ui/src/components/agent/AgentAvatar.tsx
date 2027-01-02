@@ -3,7 +3,8 @@ import type { SessionRow, SessionState } from '@workerdeck/protocol'
 import { EngineIcon, vendorColor, vendorMarkClass } from './EngineIcon.tsx'
 import { SessionStatusIcon } from './SessionStatusIcon.tsx'
 import { FoldAvatar } from './FoldAvatar.tsx'
-import { contextPercent, faceProjectOf, faceStateOf } from '../../lib/face-svg.ts'
+import { contextPercent } from '@workerdeck/protocol'
+import { faceProjectOf, faceStateOf } from '../../lib/face-svg.ts'
 import { cn } from '../../lib/utils.ts'
 
 export interface AgentAvatarProps {

@@ -66,6 +66,8 @@ export type AgentConfig = {
   instructionScope?: InstructionScope
   autoCompact?: AutoCompact
   agentContextReset?: boolean
+  // Whether the gateway tells the agent once at each context level how full its context is. Absent means on.
+  contextNotices?: boolean
   sleepAfterMs?: number
 }
 

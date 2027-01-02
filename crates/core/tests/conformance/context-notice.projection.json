@@ -1,0 +1,29 @@
+{
+  "cwd": "/work/acme",
+  "items": [
+    {
+      "id": "u-78",
+      "kind": "user",
+      "text": "Port the reducer."
+    },
+    {
+      "id": "notice-1",
+      "kind": "notice",
+      "level": "info",
+      "text": "Context notice to the agent: Your context is at 31% (310k of 1M tokens). No need to stop or hurry."
+    },
+    {
+      "id": "a-79-0",
+      "kind": "assistant_text",
+      "streaming": false,
+      "text": "On it."
+    }
+  ],
+  "lastSeq": 5,
+  "model": "claude-opus-5-5",
+  "pendingApprovals": [],
+  "permissionMode": "default",
+  "sdkSessionId": "sdk-conformance",
+  "status": "running",
+  "totalCostUsd": 0
+}

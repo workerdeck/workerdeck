@@ -1,0 +1,4 @@
+{"band":"user","bold":false,"columns":2,"gutter":"❯","gutterTone":"dim","inOpen":false,"indent":0,"italic":false,"mark":"prompt","nested":false,"pulsing":false,"runs":[],"text":"Port the reducer.","tone":"fg"}
+{"band":"none","bold":false,"columns":2,"gutter":"!","gutterTone":"yellow","inOpen":false,"indent":0,"italic":false,"mark":"notice","nested":false,"pulsing":false,"runs":[],"text":"Context notice to the agent: Your context is at 31% ","tone":"dim"}
+{"band":"none","bold":false,"columns":2,"gutter":"","gutterTone":"yellow","inOpen":false,"indent":0,"italic":false,"nested":false,"pulsing":false,"runs":[],"text":"(310k of 1M tokens). No need to stop or hurry.","tone":"dim"}
+{"band":"none","bold":false,"columns":2,"gutter":"●","gutterTone":"fg","inOpen":false,"indent":0,"italic":false,"mark":"text","nested":false,"pulsing":false,"runs":[],"text":"On it.","tone":"fg"}

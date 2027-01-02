@@ -380,6 +380,7 @@ pub enum Body {
     PlanInfo(Option<String>),
     ConversationReset { agent_reason: Option<String>, sdk_session_id: Option<String> },
     ContextCompacted(Compaction),
+    ContextNotice { uuid: String, text: String },
     PermissionRequested(Arc<Value>),
     PermissionResolved { request_id: String, behavior: Option<String>, author: Option<Arc<Value>> },
     ToolOutput { tool_use_id: String, tail: String },
@@ -893,6 +894,7 @@ fn decode_cold(ty: &str, e: &Value) -> Option<Body> {
             post_tokens: e.get("postTokens").and_then(Value::as_f64),
             error: text(e, "error"),
         }),
+        "context_notice" => Body::ContextNotice { uuid: text(e, "uuid")?, text: text(e, "text")? },
         "permission_requested" => {
             let request = present(e, "request")?;
             request.get("id")?.as_str()?;

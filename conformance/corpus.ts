@@ -672,6 +672,20 @@ export const CORPUS: Case[] = [
       resolved('req-1', 'deny', { name: 'Ana', login: 'ana@example.com' }),
     ),
   },
+  {
+    name: 'context-notice',
+    tape: beat(
+      init(),
+      user('Port the reducer.'),
+      event({
+        type: 'context_notice',
+        uuid: 'notice-1',
+        level: 'caution',
+        text: 'Your context is at 31% (310k of 1M tokens). No need to stop or hurry.',
+      }),
+      say('On it.'),
+    ),
+  },
 ]
 
 export const DUPLICATES = new Set(['duplicate-seq-replay'])

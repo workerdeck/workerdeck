@@ -1,7 +1,12 @@
 import {
   FACE_SWATCHES,
   FACE_TONES,
+  compactionPoint,
+  contextLevel,
+  contextLevelAt,
+  contextPercent,
   projectSwatch,
+  type ContextLevel,
   type ContextReading,
   type FaceSwatch,
   type FaceTone,
@@ -14,25 +19,17 @@ export type FaceState = 'idle' | 'asleep' | 'starting' | 'working' | 'attention'
 export type FaceTheme = 'dark' | 'light'
 
 export const CONTEXT_VISIBLE = 0.2
-export const CONTEXT_CAUTION = 0.3
-export const CONTEXT_CRITICAL = 0.5
 
-export function contextPercent(value: number | null | undefined): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? Math.floor(Math.min(100, Math.max(0, value))) : undefined
-}
+const LEVEL_FILLS: Record<ContextLevel, 'amber' | 'coral'> = { caution: 'amber', critical: 'coral' }
 
 export function contextWarning(context: number | undefined): 'amber' | 'coral' | undefined {
-  if (context === undefined || context < CONTEXT_CAUTION) {
-    return undefined
-  }
-  return context >= CONTEXT_CRITICAL ? 'coral' : 'amber'
+  const level = contextLevelAt(context)
+  return level && LEVEL_FILLS[level]
 }
 
 export function contextFill(context: number | undefined): 'neutral' | 'amber' | 'coral' | undefined {
   return context !== undefined && context >= CONTEXT_VISIBLE ? (contextWarning(context) ?? 'neutral') : undefined
 }
-
-export const COMPACT_NEAR = 0.8
 
 export type ContextGauge = {
   percent: number | undefined
@@ -42,11 +39,11 @@ export type ContextGauge = {
 
 export function contextGauge(usage: ContextReading | undefined): ContextGauge {
   const percent = contextPercent(usage?.percentage)
-  const at = usage?.autoCompactAt
-  if (!usage || percent === undefined || at === undefined || at <= 0 || at >= usage.maxTokens) {
+  const at = compactionPoint(usage)
+  if (!usage || percent === undefined || at === undefined) {
     return { percent, fill: contextFill(percent === undefined ? undefined : percent / 100), marker: undefined }
   }
-  return { percent, fill: usage.totalTokens >= at * COMPACT_NEAR ? 'amber' : 'neutral', marker: (at / usage.maxTokens) * 100 }
+  return { percent, fill: contextLevel(usage) ? 'amber' : 'neutral', marker: (at / usage.maxTokens) * 100 }
 }
 
 export function faceProjectOf(info: SessionInfo): FaceSwatch {

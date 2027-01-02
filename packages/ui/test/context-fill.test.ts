@@ -1,5 +1,6 @@
 import { it, expect } from 'vitest'
-import { contextFill, contextGauge, contextPercent } from '../src/lib/face-svg.ts'
+import { contextPercent } from '@workerdeck/protocol'
+import { contextFill, contextGauge } from '../src/lib/face-svg.ts'
 it.each([
   [undefined, undefined],
   [0, undefined],

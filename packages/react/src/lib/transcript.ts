@@ -3,6 +3,7 @@ import {
   LOCAL_COMMAND_OUTPUT,
   LOCAL_COMMAND_CAVEAT,
   ENGINE_CAPABILITIES,
+  contextNoticeRowText,
   goalNoticeRow,
   keepUsageReading,
   mergeUsage,
@@ -567,6 +568,13 @@ export function applyEvent(state: TranscriptState, event: SessionEvent): Transcr
           postTokens: event.postTokens,
           error: event.error,
         }),
+      }
+    }
+
+    case 'context_notice': {
+      return {
+        ...base,
+        items: upsert(base.items, { kind: 'notice', id: event.uuid, level: 'info', text: contextNoticeRowText(event.text) }),
       }
     }
 
