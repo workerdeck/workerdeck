@@ -1,3 +1,4 @@
+import { once } from 'node:events'
 import { lstatSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync, unlinkSync, type Dirent } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -25,6 +26,9 @@ import type { ServerContext } from '../context.ts'
 type FsCall = { ctx: ServerContext; hostFiles: HostFileRoots; req: IncomingMessage; res: ServerResponse; url: URL }
 
 type ExistingKind = 'file' | 'dir'
+
+// The pattern and the globs become process arguments, which the system caps (1 MiB on macOS, 32,767 characters on Windows).
+const MAX_SEARCH_CHARS = 30_000
 
 const KIND_REFUSAL: Record<ExistingKind, string> = { dir: 'not a directory', file: 'not a regular file' }
 
@@ -57,10 +61,10 @@ export async function handleHostFiles(ctx: ServerContext, req: IncomingMessage, 
 }
 
 function requireExisting(hostFiles: HostFileRoots, url: URL, kind: ExistingKind): string {
-  const requested = url.searchParams.get('path')
-  if (!requested) {
-    fail(400, 'path is required')
-  }
+  return existingOf(hostFiles, requiredPath(url.searchParams.get('path'), 'path'), kind)
+}
+
+function existingOf(hostFiles: HostFileRoots, requested: string, kind: ExistingKind): string {
   const resolved = resolveExisting(hostFiles, requested)
   if (!resolved.ok) {
     fail(resolved.status, resolved.error)
@@ -101,34 +105,23 @@ function handleFind({ ctx, hostFiles, req, res, url }: FsCall): void {
 async function handleSearch({ ctx, hostFiles, req, res }: FsCall): Promise<void> {
   requireMethod(req, 'POST')
   const body = (await readJsonBody(req, ctx.maxBodyBytes)) as Partial<HostSearchRequest>
-  const base = containedDir(hostFiles, requiredPath(body.path, 'path'))
+  const base = existingOf(hostFiles, requiredPath(body.path, 'path'), 'dir')
   const query = searchQuery(body)
   if (!ctx.ripgrep) {
     fail(501, 'search is not available on this gateway: ripgrep was not found')
+  }
+  if (res.destroyed) {
+    return
   }
   const aborted = new AbortController()
   res.once('close', () => aborted.abort())
   res.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store' })
   for await (const event of searchText(ctx.ripgrep, base, query, aborted.signal)) {
-    if (!res.write(`${JSON.stringify(event)}\n`)) {
-      await new Promise<void>((resolve) => {
-        res.once('drain', resolve)
-        res.once('close', resolve)
-      })
+    if (!res.write(`${JSON.stringify(event)}\n`) && !aborted.signal.aborted) {
+      await once(res, 'drain', { signal: aborted.signal }).catch(() => {})
     }
   }
   res.end()
-}
-
-function containedDir(hostFiles: HostFileRoots, requested: string): string {
-  const resolved = resolveExisting(hostFiles, requested)
-  if (!resolved.ok) {
-    fail(resolved.status, resolved.error)
-  }
-  if (resolved.kind !== 'dir') {
-    fail(400, KIND_REFUSAL.dir)
-  }
-  return resolved.path
 }
 
 function searchQuery(body: Partial<HostSearchRequest>): TextSearchQuery {
@@ -145,6 +138,13 @@ function searchQuery(body: Partial<HostSearchRequest>): TextSearchQuery {
     if (value !== undefined && (!Array.isArray(value) || value.some((glob) => typeof glob !== 'string'))) {
       fail(400, `${list} must be an array of strings`)
     }
+  }
+  const text = [body.query, ...(body.includes ?? []), ...(body.excludes ?? [])]
+  if (text.some((value) => value.includes('\0'))) {
+    fail(400, 'the search must not contain a null character')
+  }
+  if (text.reduce((sum, value) => sum + value.length, 0) > MAX_SEARCH_CHARS) {
+    fail(400, `the search is longer than ${MAX_SEARCH_CHARS} characters`)
   }
   if (body.maxResults !== undefined && (typeof body.maxResults !== 'number' || !Number.isFinite(body.maxResults))) {
     fail(400, 'maxResults must be a number')

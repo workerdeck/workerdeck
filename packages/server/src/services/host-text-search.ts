@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { accessSync, constants, statSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
-import { createInterface } from 'node:readline'
+import type { Readable } from 'node:stream'
 import { resolveBundledRipgrep } from '@workerdeck/core'
 import {
   HOST_SEARCH_MAX_RESULTS,
@@ -14,14 +14,19 @@ import {
 
 export type TextSearchQuery = Omit<HostSearchRequest, 'path'>
 
+export type TextSearchLimits = { timeoutMs: number; outputChars: number; recordBytes: number }
+
+type Submatch = { start: number; end: number }
+
 type RgText = { text?: string; bytes?: string }
 
 type RgMessage =
   | { type: 'begin'; data: { path: RgText } }
-  | { type: 'match'; data: { path: RgText; lines: RgText; line_number: number | null; submatches: { start: number; end: number }[] } }
+  | { type: 'match'; data: { path: RgText; lines: RgText; line_number: number | null; submatches: Submatch[] } }
   | { type: 'end'; data: { path: RgText } }
   | { type: string; data?: unknown }
 
+const DEFAULT_LIMITS: TextSearchLimits = { timeoutMs: 30_000, outputChars: 16 * 1024 * 1024, recordBytes: 16 * 1024 * 1024 }
 const PREVIEW_LEAD = 40
 const PREVIEW_CHARS = 400
 const STDERR_BYTES = 4096
@@ -86,7 +91,16 @@ export function ripgrepArgs(query: TextSearchQuery): string[] {
   return args
 }
 
-export async function* searchText(rg: string, base: string, query: TextSearchQuery, signal: AbortSignal): AsyncGenerator<HostSearchEvent> {
+export async function* searchText(
+  rg: string,
+  base: string,
+  query: TextSearchQuery,
+  signal: AbortSignal,
+  limits: TextSearchLimits = DEFAULT_LIMITS,
+): AsyncGenerator<HostSearchEvent> {
+  if (signal.aborted) {
+    return
+  }
   const limit = Math.min(Math.max(1, query.maxResults ?? HOST_SEARCH_MAX_RESULTS), HOST_SEARCH_MAX_RESULTS)
   const child = spawn(rg, ripgrepArgs(query), { cwd: base, stdio: ['ignore', 'pipe', 'pipe'] })
   const stop = (): void => {
@@ -104,12 +118,21 @@ export async function* searchText(rg: string, base: string, query: TextSearchQue
   })
   let files = 0
   let matches = 0
+  let chars = 0
   let truncated = false
+  const timer = setTimeout(() => {
+    truncated = true
+    stop()
+  }, limits.timeoutMs)
   let current: HostSearchFile | undefined
   try {
-    for await (const raw of createInterface({ input: child.stdout, crlfDelay: Infinity })) {
+    for await (const raw of records(child.stdout, limits.recordBytes)) {
       if (signal.aborted) {
         return
+      }
+      if (raw === undefined) {
+        truncated = true
+        continue
       }
       let message: RgMessage
       try {
@@ -128,8 +151,9 @@ export async function* searchText(rg: string, base: string, query: TextSearchQue
         if (line) {
           current.lines.push(line)
           matches += line.matches.length
+          chars += line.matches.reduce((sum, match) => sum + match.text.length, line.text.length)
         }
-        if (matches >= limit) {
+        if (matches >= limit || chars >= limits.outputChars) {
           truncated = true
           yield current
           files++
@@ -148,18 +172,55 @@ export async function* searchText(rg: string, base: string, query: TextSearchQue
       }
     }
     const code = await exited
+    if (truncated && current && current.lines.length > 0 && !signal.aborted) {
+      yield current
+      files++
+    }
     if (signal.aborted) {
       return
     }
-    if (!truncated && (code === 2 || code === -1) && matches === 0) {
+    // --no-messages keeps unreadable files out of stderr, so exit 2 without text is a search that ran.
+    if (!truncated && matches === 0 && (code === -1 || (code === 2 && stderr.trim() !== ''))) {
       yield { type: 'error', message: failureText(stderr, code) }
       return
     }
     yield { type: 'done', files, matches, truncated }
   } finally {
+    clearTimeout(timer)
     signal.removeEventListener('abort', stop)
     if (child.exitCode === null) {
       child.kill()
+    }
+  }
+}
+
+// readline would buffer one minified line whole, and a large enough one throws outside the request. Yields undefined for a skipped record.
+async function* records(stream: Readable, maxBytes: number): AsyncGenerator<string | undefined> {
+  let held: Buffer[] = []
+  let size = 0
+  let skipping = false
+  for await (const chunk of stream as AsyncIterable<Buffer>) {
+    let from = 0
+    while (from < chunk.length) {
+      const newline = chunk.indexOf(10, from)
+      const part = chunk.subarray(from, newline === -1 ? chunk.length : newline)
+      from += part.length + 1
+      if (!skipping) {
+        held.push(part)
+        size += part.length
+      }
+      if (size > maxBytes) {
+        skipping = true
+        held = []
+        size = 0
+      }
+      if (newline === -1) {
+        continue
+      }
+      yield skipping ? undefined : Buffer.concat(held).toString('utf8')
+      held = []
+      size = 0
+      skipping = false
     }
   }
 }
@@ -171,27 +232,26 @@ function relativeOf(path: RgText): string | undefined {
   return path.text.startsWith('./') ? path.text.slice(2) : path.text
 }
 
-function searchLine(
-  lines: RgText,
-  lineNumber: number | null,
-  submatches: { start: number; end: number }[],
-  room: number,
-): HostSearchLine | undefined {
+function searchLine(lines: RgText, lineNumber: number | null, submatches: Submatch[], room: number): HostSearchLine | undefined {
   if (lines.text === undefined || lineNumber === null || submatches.length === 0 || room <= 0) {
     return undefined
   }
   const bytes = Buffer.from(lines.text, 'utf8')
   const first = lineNumber - 1
+  const at = { offset: 0, line: first, column: 0 }
+  const advance = (offset: number): string => {
+    const text = bytes.subarray(at.offset, offset).toString('utf8')
+    const lastBreak = text.lastIndexOf('\n')
+    at.line += lastBreak === -1 ? 0 : text.split('\n').length - 1
+    at.column = lastBreak === -1 ? at.column + text.length : text.length - lastBreak - 1
+    at.offset = offset
+    return text
+  }
   const matches: HostSearchMatch[] = submatches.slice(0, room).map(({ start, end }) => {
-    const from = position(bytes, start)
-    const to = position(bytes, end)
-    return {
-      line: first + from.line,
-      column: from.column,
-      endLine: first + to.line,
-      endColumn: to.column,
-      text: bytes.subarray(start, end).toString('utf8'),
-    }
+    advance(start)
+    const { line, column } = at
+    const text = advance(end)
+    return { line, column, endLine: at.line, endColumn: at.column, text }
   })
   const firstLine = lines.text.split('\n', 1)[0]!.replace(/\r$/, '')
   const anchor = matches[0]!.line === first ? matches[0]!.column : 0
@@ -204,16 +264,6 @@ function searchLine(
     end++
   }
   return { line: first, start, text: firstLine.slice(start, end), matches }
-}
-
-function position(bytes: Buffer, offset: number): { line: number; column: number } {
-  const before = bytes.subarray(0, offset).toString('utf8')
-  const lastBreak = before.lastIndexOf('\n')
-  let line = 0
-  for (let i = before.indexOf('\n'); i !== -1; i = before.indexOf('\n', i + 1)) {
-    line++
-  }
-  return { line, column: before.length - lastBreak - 1 }
 }
 
 function isLowSurrogate(code: number): boolean {

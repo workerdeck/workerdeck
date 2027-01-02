@@ -2701,6 +2701,14 @@ Verified 2026-11-26 against tailscale 1.104.7 (macOS) with a header-echo server 
   directories: as directories that keeps the walk bounded instead of cyclic, as files it guarantees
   every offered path will pass `/fs/read`. It never resolves a path of its own; it is handed an
   already-contained directory.
+- **`POST /fs/search` runs ripgrep in an already-contained directory** (`host-text-search.ts`): the folder passes
+  `resolveExisting` like every read, the child starts with it as cwd and searches `.`, and rg never follows links, so
+  every hit would pass `/fs/read`. The pattern and globs are process arguments: null characters and more than 30,000
+  characters are a 400, and `--regexp`/`--glob` keep a leading dash text.
+- **A search is bounded in time and in output, and a bound is never an error**: 30 seconds, 20,000 matches, 16 MiB of
+  text, and 16 MiB for one ripgrep record (a minified line arrives as one JSON line; `readline` would buffer it whole in
+  the process that hosts every session). Hitting one ends with `truncated: true`. Closing the request kills rg. Columns
+  are counted in one pass per line, because recounting from its start for each match blocks the event loop on such files.
 - These routes are **operator-privileged**: authorized by the auth key alone, outside the agent
   permission flow, which is why writing is its own separate flag.
 

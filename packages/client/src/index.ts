@@ -565,7 +565,7 @@ export class WorkerDeckClient {
       `${this.#options.baseUrl}/fs/search`,
       {
         method: 'POST',
-        headers: { 'content-type': 'application/json', ...this.#options.headers },
+        headers: { 'content-type': 'application/json', ...this.#headers },
         body: JSON.stringify(request),
         signal: options.signal,
       },
