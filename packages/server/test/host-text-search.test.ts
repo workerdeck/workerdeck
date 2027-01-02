@@ -286,7 +286,7 @@ describe.skipIf(!rg)('the host file rules on /fs/search', () => {
         return 'skipped'
       }
       expect(`${query}: ${ours}`).toBe(`${query}: ${one}\u0001`)
-      if (/\(.*\(/.test(query)) {
+      if (/\((?!\?).*\((?!\?)/.test(query)) {
         expect(replacementFor(whole!, { query, isRegex: true, matchCase, replace: '$2' }, { text: line, index })).toBe(two)
       }
       return 'same'
@@ -306,6 +306,16 @@ describe.skipIf(!rg)('the host file rules on /fs/search', () => {
       ['(?<=(\\d{1,3})-)(\\w+)', '12-ab', 'skipped'],
       ['(?i:(A))(b)', 'ab', 'skipped'],
       ['\\p{Lu}(.)', 'Ab', 'skipped'],
+      ['^(.*?)?.*$', 'SK-.Sk', 'skipped'],
+      ['^(?:-?[\\w-]??|\\s)+(.+?)$', '1aaSaK', 'skipped'],
+      ['(?:\\x61*)+(.*)', 'aab', 'skipped'],
+      ['(?:\u{1f600}*|b)?(.*)', 'bc', 'skipped'],
+      ['(?:(?=a)|b)?(.*)', 'ab', 'skipped'],
+      ['(?<n>a*)?(.*)', 'ab', 'skipped'],
+      ['(foo)?(bar)', 'foobar', 'same'],
+      ['key(: \\w+)?(;)', 'key: a;', 'same'],
+      ['(?:a|b)+(c)', 'abc', 'same'],
+      ['(?:(?:a|\\x62{1,2})x?)+(c)', 'abxc', 'same'],
       ['(\\w+)-(\\w+)', 'alpha-beta', 'same'],
       ['foo\\((.*?), (.*?)\\)', 'foo(a, b)', 'same'],
       ['(a)?(b)', 'b', 'same'],

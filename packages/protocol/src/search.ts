@@ -181,6 +181,11 @@ function groupsOf(matched: string, options: ReplaceOptions, around?: { text: str
   return found?.[0] === matched ? found : undefined
 }
 
+type OpenGroup = { captures: boolean; look: boolean; behind: boolean; takesText: boolean; canBeEmpty: boolean }
+
+const OPTIONAL = /^(?:[*?]|\{[0,])/
+const ESCAPE = /^(?:x[\da-fA-F]{2}|u[\da-fA-F]{4}|u\{[^}]*\}|c[a-zA-Z]|[^])/u
+
 let lastDiffer: { pattern: string; text: string; ignoreCase: boolean; differs: boolean } | undefined
 
 // The matches of a file ask about the same text one after the other.
@@ -197,21 +202,36 @@ function readsDifferently(pattern: string, text: string, ignoreCase: boolean): b
   if (/[\u2028\u2029]|\r(?!\n)/.test(text) || (ignoreCase && !isAscii(pattern))) {
     return true
   }
-  const open: { captures: boolean; behind: boolean }[] = []
+  const open: OpenGroup[] = []
+  // A part that must take text makes its alternative safe to repeat.
+  const addPart = (after: string): void => {
+    const group = open.at(-1)
+    if (group && !OPTIONAL.test(after)) {
+      group.takesText = true
+    }
+  }
   let inClass = false
   for (let i = 0; i < pattern.length; i++) {
-    const char = pattern[i]!
-    const rest = pattern.slice(i + 1, i + 4)
+    const char = String.fromCodePoint(pattern.codePointAt(i)!)
+    i += char.length - 1
+    const rest = pattern.slice(i + 1)
     if (char === '\\') {
       if (/^[pPkKv1-9]/.test(rest) || (!ascii && /^[wWdDbBsS]/.test(rest))) {
         return true
       }
-      i++
+      const length = ESCAPE.exec(rest)?.[0].length ?? 0
+      i += length
+      if (!inClass && !/^[bB]/.test(rest)) {
+        addPart(rest.slice(length))
+      }
     } else if (inClass) {
       if (char === '[' || ('&-~'.includes(char) && rest[0] === char)) {
         return true
       }
-      inClass = char !== ']'
+      if (char === ']') {
+        inClass = false
+        addPart(rest)
+      }
     } else if (char === '[') {
       if (/^\^?\]/.test(rest)) {
         return true
@@ -221,20 +241,42 @@ function readsDifferently(pattern: string, text: string, ignoreCase: boolean): b
       if (/^\?[a-zA-Z-]/.test(rest)) {
         return true
       }
-      const behind = /^\?<[=!]/.test(rest)
-      open.push({ captures: rest[0] !== '?' || (rest[1] === '<' && !behind), behind })
+      const head = /^\?(?:<?[=!]|:|<[^>]*>)/.exec(rest)?.[0] ?? ''
+      const look = /[=!]$/.test(head)
+      open.push({ captures: head === '' || head.endsWith('>'), look, behind: look && head[1] === '<', takesText: false, canBeEmpty: false })
+      i += head.length
+    } else if (char === '|') {
+      const group = open.at(-1)
+      if (group) {
+        group.canBeEmpty ||= !group.takesText
+        group.takesText = false
+      }
     } else if (char === ')') {
       const group = open.pop()
-      // JavaScript forgets inner groups on each repeat and reads a lookbehind from its end.
-      if (group?.captures && (group.behind || /^[*+{]/.test(rest))) {
+      if (!group) {
+        return true
+      }
+      // JavaScript forgets inner groups on each repeat, reads a lookbehind from its end, and refuses an empty pass through
+      // a repeated or optional group where ripgrep takes it.
+      const canBeEmpty = group.canBeEmpty || !group.takesText
+      if ((group.captures && (group.behind || /^[*+{]/.test(rest))) || (canBeEmpty && /^[*+?{]/.test(rest))) {
         return true
       }
       const parent = open.at(-1)
-      if (parent && group?.captures) {
+      if (parent && group.captures) {
         parent.captures = true
       }
-    } else if ((char === '^' || char === '$') && text.includes('\r')) {
-      return true
+      if (!group.look && !canBeEmpty) {
+        addPart(rest)
+      }
+    } else if (char === '^' || char === '$') {
+      if (text.includes('\r')) {
+        return true
+      }
+    } else if (char === '{') {
+      i += Math.max(0, rest.indexOf('}') + 1)
+    } else if (!'*+?'.includes(char)) {
+      addPart(rest)
     }
   }
   return false
