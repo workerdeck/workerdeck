@@ -8,6 +8,7 @@ import { FilesViewProvider, type FolderScope } from './files-view.ts'
 import { agentFolder } from './folder-scope.ts'
 import { clientFor } from './gateway.ts'
 import { GatewaysViewProvider } from './gateways-view.ts'
+import { SearchViewProvider } from './search-view.ts'
 import { AgentFaceIcons, peerRowsOf } from './agent-faces.ts'
 import { addGateway, editGateway, type GatewayFlowDeps } from './new-gateway.ts'
 import { HostStore } from './hosts.ts'
@@ -58,6 +59,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const model = new SessionsModel(store)
   const fs = new WorkerdeckFileSystem(store)
   const files = new FilesViewProvider(context.extensionUri, store, fs)
+  const search = new SearchViewProvider(context.extensionUri, store)
 
   const statusBar = new SessionStatusBar()
   const unread = new UnreadStatusItem()
@@ -624,6 +626,10 @@ export function activate(context: vscode.ExtensionContext): void {
       webviewOptions: { retainContextWhenHidden: true },
     }),
     vscode.window.registerWebviewViewProvider(ProfilesViewProvider.viewId, profiles),
+    search,
+    vscode.window.registerWebviewViewProvider(SearchViewProvider.viewId, search, {
+      webviewOptions: { retainContextWhenHidden: true },
+    }),
     ...Object.entries(sections).map(([kind, provider]) =>
       vscode.window.registerWebviewViewProvider(SECTION_VIEWS[kind as SectionKind], provider),
     ),
@@ -680,6 +686,8 @@ export function activate(context: vscode.ExtensionContext): void {
       },
       files.commands(),
       gateways.commands(),
+      search.commands(),
+      { 'workerdeck.files.searchInFolder': (menu?: { webviewSection?: string; uri?: string }) => search.searchIn(files.folderFor(menu)) },
       sidebar.menuCommands(),
     ),
   )
