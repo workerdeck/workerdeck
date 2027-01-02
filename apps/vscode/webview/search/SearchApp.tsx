@@ -73,6 +73,7 @@ export function SearchApp({ bridge }: { bridge: Bridge }) {
   const post = useCallback((msg: SearchToHost) => bridge.post(msg), [bridge])
   const saved = useMemo(() => bridge.getState<Saved>() ?? {}, [bridge])
   const [root, setRoot] = useState<WireSearchRoot | undefined>()
+  const [rootVersion, setRootVersion] = useState(0)
   const [rootMessage, setRootMessage] = useState<string | undefined>()
   const [settings, setSettings] = useState<WireSearchSettings>(DEFAULT_SETTINGS)
   const [theme, setTheme] = useState<{ css: string; fileIcons: boolean; languages?: LanguageIndex }>({ css: '', fileIcons: false })
@@ -93,6 +94,7 @@ export function SearchApp({ bridge }: { bridge: Bridge }) {
   const search = useHostSearch({
     root: root && !root.unavailable ? root.path : undefined,
     rootKey: root?.uri,
+    rootVersion,
     run,
     settingsExcludes: settings.excludes,
     searchOnType: settings.searchOnType,
@@ -114,6 +116,7 @@ export function SearchApp({ bridge }: { bridge: Bridge }) {
           setNotice(undefined)
         }
         setRoot(msg.root)
+        setRootVersion((version) => version + 1)
         setRootMessage(msg.message)
         return
       }
@@ -201,7 +204,7 @@ export function SearchApp({ bridge }: { bridge: Bridge }) {
         return
       }
       case 'replaceAll': {
-        replaceFiles(state.files, true)
+        replaceAll()
         return
       }
       case 'toggleCase': {
@@ -265,24 +268,40 @@ export function SearchApp({ bridge }: { bridge: Bridge }) {
     })
   }
 
+  // From the search that found the results, not from the fields, which may have been edited since.
+  const searched = state.query ?? query
   const replaceOptions = (): ReplaceOptions => ({
-    query: query.query,
+    query: searched.query,
     replace: query.replace,
-    isRegex: query.isRegex,
-    matchCase: query.matchCase,
+    isRegex: searched.isRegex,
+    matchCase: searched.matchCase,
     preserveCase: query.preserveCase,
   })
+  const replaceAllBlock =
+    root?.readOnly ??
+    (state.files.length === 0 ? 'Nothing to replace.' : state.status === 'done' ? undefined : 'Replace All needs a finished search.')
+
+  function replaceAll(): void {
+    if (replaceAllBlock === undefined) {
+      replaceFiles(state.files, true)
+    } else if (state.files.length > 0) {
+      setNotice(replaceAllBlock)
+    }
+  }
 
   function replaceFiles(files: readonly HostSearchFile[], confirm: boolean): void {
     const wire: WireReplaceFile[] = files.map((file) => ({ path: file.path, matches: file.lines.flatMap((line) => line.matches) }))
-    if (wire.length === 0) {
+    if (wire.length === 0 || root?.readOnly) {
       return
     }
     remember('replace', query.replace)
-    post({ kind: 'wd-search-replace', root: rootUri, options: replaceOptions(), files: wire, confirm })
+    post({ kind: 'wd-search-replace', root: rootUri, options: replaceOptions(), files: wire, confirm, truncated: state.truncated })
   }
 
   function replaceMatch(file: HostSearchFile, match: HostSearchMatch): void {
+    if (root?.readOnly) {
+      return
+    }
     remember('replace', query.replace)
     post({
       kind: 'wd-search-replace',
@@ -338,7 +357,7 @@ export function SearchApp({ bridge }: { bridge: Bridge }) {
         e.preventDefault()
         remember(field, value)
         if (field === 'replace' && state.files.length > 0) {
-          replaceFiles(state.files, true)
+          replaceAll()
           return
         }
         search.search()
@@ -469,15 +488,11 @@ export function SearchApp({ bridge }: { bridge: Bridge }) {
                     <ul className="actions-container">
                       <li className="action-item">
                         <a
-                          className={`action-label codicon codicon-replace-all ${state.files.length === 0 ? 'disabled' : ''}`}
+                          className={`action-label codicon codicon-replace-all ${replaceAllBlock ? 'disabled' : ''}`}
                           role="button"
-                          title={`Replace All (${isMac ? '⌥⌘Enter' : 'Ctrl+Alt+Enter'})`}
-                          aria-disabled={state.files.length === 0}
-                          onClick={() => {
-                            if (state.files.length > 0) {
-                              replaceFiles(state.files, true)
-                            }
-                          }}
+                          title={replaceAllBlock ?? `Replace All (${isMac ? '⌥⌘Enter' : 'Ctrl+Alt+Enter'})`}
+                          aria-disabled={replaceAllBlock !== undefined}
+                          onClick={replaceAll}
                         />
                       </li>
                     </ul>
@@ -542,6 +557,8 @@ export function SearchApp({ bridge }: { bridge: Bridge }) {
             hasQuery={query.query !== ''}
             counts={counts}
             truncated={state.truncated}
+            skipped={state.skipped ?? 0}
+            readOnly={replaceActive ? root?.readOnly : undefined}
             error={state.error}
             notice={notice}
             includes={query.includes}
@@ -554,6 +571,8 @@ export function SearchApp({ bridge }: { bridge: Bridge }) {
             focused={focused}
             setFocused={setFocused}
             replaceActive={replaceActive}
+            replaceBlock={root?.readOnly}
+            folderBlock={root?.readOnly ?? (state.status === 'done' ? undefined : 'Replace All needs a finished search.')}
             options={replaceOptions()}
             lineNumbers={settings.lineNumbers}
             treeMode={treeMode}
@@ -655,6 +674,8 @@ type MessagesProps = {
   hasQuery: boolean
   counts: { files: number; matches: number }
   truncated: boolean
+  skipped: number
+  readOnly?: string
   error?: string
   notice?: string
   includes: string
@@ -662,7 +683,19 @@ type MessagesProps = {
   onOpenSettings: () => void
 }
 
-function Messages({ status, hasQuery, counts, truncated, error, notice, includes, excludes, onOpenSettings }: MessagesProps) {
+function Messages({
+  status,
+  hasQuery,
+  counts,
+  truncated,
+  skipped,
+  readOnly,
+  error,
+  notice,
+  includes,
+  excludes,
+  onOpenSettings,
+}: MessagesProps) {
   let body: ReactNode = null
   if (notice) {
     body = <p>{notice}</p>
@@ -685,16 +718,27 @@ function Messages({ status, hasQuery, counts, truncated, error, notice, includes
         {truncated ? (
           <p>The result set only contains a subset of all matches. Be more specific in your search to narrow down the results.</p>
         ) : null}
-        <p>{resultCountText(counts.matches, counts.files)}</p>
+        <p>
+          {resultCountText(counts.matches, counts.files)}
+          {truncated ? ', incomplete' : ''}
+        </p>
       </>
     )
   }
-  if (!body) {
+  const skippedText =
+    status === 'done' && skipped > 0
+      ? `${skipped === 1 ? '1 file has' : `${skipped} files have`} matches that are not UTF-8 text and are not shown.`
+      : undefined
+  if (!body && !skippedText && !readOnly) {
     return null
   }
   return (
     <div className="messages text-search-provider-messages">
-      <div className="message">{body}</div>
+      <div className="message">
+        {body}
+        {skippedText ? <p>{skippedText}</p> : null}
+        {readOnly ? <p>{readOnly}</p> : null}
+      </div>
     </div>
   )
 }
@@ -705,6 +749,8 @@ type ResultsProps = {
   focused: string | undefined
   setFocused: (key: string | undefined) => void
   replaceActive: boolean
+  replaceBlock?: string
+  folderBlock?: string
   options: ReplaceOptions
   lineNumbers: boolean
   treeMode: boolean
@@ -982,18 +1028,22 @@ function Row({
 }
 
 function Actions({ replace, row, props }: { replace?: 'replace' | 'replace-all'; row: ResultRow; props: ResultsProps }) {
+  const block = row.kind === 'folder' ? props.folderBlock : props.replaceBlock
   return (
     <div className="monaco-action-bar">
       <ul className="actions-container">
         {replace && props.replaceActive ? (
           <li className="action-item">
             <a
-              className={`action-label codicon codicon-${replace}`}
+              className={`action-label codicon codicon-${replace} ${block ? 'disabled' : ''}`}
               role="button"
-              title={replace === 'replace' ? 'Replace' : 'Replace All'}
+              aria-disabled={block !== undefined}
+              title={block ?? (replace === 'replace' ? 'Replace' : 'Replace All')}
               onClick={(e) => {
                 e.stopPropagation()
-                props.onReplace(row)
+                if (!block) {
+                  props.onReplace(row)
+                }
               }}
             />
           </li>
@@ -1068,7 +1118,8 @@ function FileContent({ row, props }: { row: FileRow; props: ResultsProps }) {
 
 function MatchContent({ row, props }: { row: MatchRow; props: ResultsProps }) {
   const preview = matchPreview(row.line, row.match)
-  const replacement = props.replaceActive ? replacementFor(row.match.text, props.options) : undefined
+  const around = row.match.line === row.line.line ? { text: row.line.text, index: row.match.column - row.line.start } : undefined
+  const replacement = props.replaceActive ? replacementFor(row.match.text, props.options, around) : undefined
   const multiline = row.match.endLine > row.match.line
   return (
     <div className="linematch" title={`${row.line.text.trim()}`}>

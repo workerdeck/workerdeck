@@ -410,7 +410,7 @@ export type HostToFiles =
 
 export type WireLanguages = { names: Record<string, string>; extensions: Record<string, string> }
 
-export type WireSearchRoot = { uri: string; path: string; unavailable?: string }
+export type WireSearchRoot = { uri: string; path: string; unavailable?: string; readOnly?: string }
 
 export type WireSearchSettings = {
   excludes: string[]
@@ -444,7 +444,7 @@ export type SearchToHost =
   | { kind: 'wd-search-run'; id: number; root: string; request: HostSearchRequest }
   | { kind: 'wd-search-cancel'; id: number }
   | { kind: 'wd-search-open'; root: string; path: string; range?: HostSearchRange; mode: FileOpenMode }
-  | { kind: 'wd-search-replace'; root: string; options: ReplaceOptions; files: WireReplaceFile[]; confirm: boolean }
+  | { kind: 'wd-search-replace'; root: string; options: ReplaceOptions; files: WireReplaceFile[]; confirm: boolean; truncated?: boolean }
   | { kind: 'wd-search-preview'; root: string; options: ReplaceOptions; file: WireReplaceFile; range?: HostSearchRange }
   | { kind: 'wd-search-focus'; focused: boolean; input?: boolean }
   | { kind: 'wd-search-view'; tree: boolean; collapsed: boolean; hasResults: boolean; hasQuery: boolean }
@@ -455,7 +455,7 @@ export type HostToSearch =
   | { kind: 'wd-search-root'; root?: WireSearchRoot; message?: string }
   | { kind: 'wd-search-settings'; settings: WireSearchSettings }
   | { kind: 'wd-search-theme'; css: string; fileIcons: boolean; languages: WireLanguages }
-  | { kind: 'wd-search-events'; id: number; events: HostSearchEvent[]; failure?: string; end?: boolean }
+  | { kind: 'wd-search-events'; id: number; events: HostSearchEvent[]; failure?: string; end?: boolean; stopped?: boolean }
   | { kind: 'wd-search-command'; command: SearchCommand; seed?: { query?: string; includes?: string } }
   | { kind: 'wd-search-replaced'; root: string; files: WireReplaceFile[] }
 

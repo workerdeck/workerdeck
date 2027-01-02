@@ -304,11 +304,18 @@ gateways alike; only opening and replacing touch the editor, on the same `file:/
   `.gitignore` on; off, it sends neither and rg runs `--no-ignore`.
 - **Replace is a `WorkspaceEdit` from the host, never a gateway write**, so undo works and dirty
   editors take the edit. Each match is re-read from the document first and skipped (with a count)
-  when its text changed since the search; files that were clean are saved afterwards; on a remote
-  gateway without `hostFiles.write` VS Code reports the failed save and the editor stays dirty. The
-  replacement text is `replacementFor` from `@workerdeck/protocol` (VS Code's `$n`, `\n`, `\u\U\l\L`
-  and preserve-case rules), which the row preview uses too. With replace open, selecting a match
-  opens the Replace Preview diff (a `workerdeck-replace:` content provider), as VS Code does.
+  when its text changed since the search. Files that were clean are saved afterwards, and only a saved file counts as
+  replaced: a refused save keeps its rows and is reported. An editor that was already dirty takes the edit unsaved, as in
+  VS Code. The replacement text is `replacementFor` from `@workerdeck/protocol` (VS Code's `$n`, `\n`, `\u\U\l\L`
+  and preserve-case rules), which the row preview uses too. It answers nothing when a named group cannot be worked out
+  (syntax only ripgrep reads), and then the match is left alone rather than given a literal `$1`. With replace open,
+  selecting a match opens the Replace Preview diff (a `workerdeck-replace:` content provider keyed by gateway and path).
+- **Replace uses the query that found the results** (`HostSearchState.query`), never the fields, which may have been edited
+  since. Replace All needs a finished search; a truncated one says so in the count and in the dialog. On a remote gateway
+  without `hostFiles.write` every replace is disabled with the reason.
+- **Every run gets an end.** A run the host drops (the folder changed, or the run names one it has left) ends with
+  `stopped`, which `bridge-run.ts` throws as `HostSearchStopped`; `useHostSearch` repeats it the next time the host names
+  the folder (`rootVersion`), and only then, so a hidden view cannot loop.
 - **Rows reuse the Explorer's markup and `files.css` rules**, rescoped under `.wds` in
   `webview/search/search.css` with the Search view's own rules after them. Codicon glyphs are
   declared there by codepoint, because `codiconCss` only loads the font. File icons need language

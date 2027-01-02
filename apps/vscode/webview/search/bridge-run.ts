@@ -1,4 +1,5 @@
 import type { HostSearchEvent, HostSearchRequest } from '@workerdeck/protocol'
+import { HostSearchStopped } from '@workerdeck/react'
 import type { Bridge } from '../bridge.ts'
 
 let nextRun = 1
@@ -13,6 +14,7 @@ export async function* runOverBridge(
   const queue: HostSearchEvent[] = []
   let ended = false
   let failure: string | undefined
+  let stopped = false
   let wake: (() => void) | undefined
   const off = bridge.onHostMessage((msg) => {
     if (msg.kind !== 'wd-search-events' || msg.id !== id) {
@@ -22,6 +24,7 @@ export async function* runOverBridge(
     if (msg.end) {
       ended = true
       failure = msg.failure
+      stopped = msg.stopped === true
     }
     wake?.()
   })
@@ -44,6 +47,9 @@ export async function* runOverBridge(
         wake = resolve
       })
       wake = undefined
+    }
+    if (stopped && !signal.aborted) {
+      throw new HostSearchStopped()
     }
     if (failure && !signal.aborted) {
       throw new Error(failure)
