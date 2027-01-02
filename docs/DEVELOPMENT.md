@@ -66,7 +66,8 @@ before touching versioning or the publish workflow.
 
 A Cargo workspace at the repo root, outside pnpm and turbo: `pnpm test` never runs it, CI runs it
 as its own `rust` job. The toolchain is pinned in `rust-toolchain.toml` (1.98, with `rustfmt`,
-`clippy`, the two Android targets and the iOS device and simulator targets), so `rustup` installs it on the first `cargo` call.
+`clippy`, `llvm-tools`, the two Android targets and the iOS device and simulator targets), so `rustup` installs it on the first `cargo` call.
+`llvm-tools` stays: it ships the `libLLVM.dylib` that `rust-objcopy` loads on macOS, and without it every stripped build crashes that tool.
 
 ```sh
 cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
