@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { claudeAdapter, type Runner, type SessionRunnerConfig } from '@workerdeck/core'
 import { ENGINE_CAPABILITIES } from '@workerdeck/protocol'
-import type { ContextUsage, PermissionMode, ProfileInfo, SessionEvent, SessionEventBody, SessionInfo } from '@workerdeck/protocol'
+import type { ContextLevel, ContextUsage, PermissionMode, ProfileInfo, SessionEvent, SessionEventBody, SessionInfo } from '@workerdeck/protocol'
 import { createWorkerServer, type WorkerServer } from '../src/index.ts'
 import { eventually, fileRuntimeStore, type RuntimeStore } from './helpers.ts'
 
@@ -38,6 +38,22 @@ class ResumableRunner implements Runner {
   }
   carryContext(usage: ContextUsage): void {
     this.carried = usage
+  }
+  level: ContextLevel | undefined
+  contextNoticeState(): ContextLevel | undefined {
+    return this.level
+  }
+  carryContextNotice(level: ContextLevel): void {
+    this.level = level
+  }
+  tellAgent(level: ContextLevel): void {
+    this.level = level
+    this.#emit({ type: 'context_notice', uuid: 'n1', level, text: 'full' })
+  }
+  compact(): void {
+    this.level = undefined
+    this.context = undefined
+    this.#emit({ type: 'context_compacted', uuid: 'c1' })
   }
   reportContext(usage: ContextUsage): void {
     this.context = usage
@@ -497,6 +513,41 @@ describe('sessions that survive a restart', () => {
     const second = await startGateway(fileRuntimeStore(dir))
     await attachOnce(second, session.id)
     expect(second.built[0]!.carried).toEqual(usage)
+  })
+
+  it('hands the last context level back too, so a woken agent is not told again', async () => {
+    const dir = await stateDir()
+    const first = await startGateway(fileRuntimeStore(dir))
+    const session = await create(first.base)
+    await eventually(async () => {
+      expect(await fileRuntimeStore(dir).get(session.id)).not.toBeNull()
+    })
+    first.built[0]!.tellAgent('caution')
+    await eventually(async () => {
+      expect((await fileRuntimeStore(dir).get(session.id))?.contextNotice).toBe('caution')
+    })
+    await first.server.close()
+    servers.splice(servers.indexOf(first.server), 1)
+
+    const second = await startGateway(fileRuntimeStore(dir))
+    await attachOnce(second, session.id)
+    expect(second.built[0]!.level).toBe('caution')
+  })
+
+  it('saves a compaction at once, so a kill later in that turn brings back neither the old level nor the old reading', async () => {
+    const dir = await stateDir()
+    const gateway = await startGateway(fileRuntimeStore(dir))
+    const session = await create(gateway.base)
+    const stored = () => fileRuntimeStore(dir).get(session.id)
+    const runner = gateway.built[0]!
+    runner.context = { categories: [], totalTokens: 310_000, maxTokens: 1_000_000, percentage: 31 }
+    runner.tellAgent('caution')
+    await eventually(async () => expect(await stored()).toMatchObject({ contextNotice: 'caution', context: { totalTokens: 310_000 } }))
+    runner.compact()
+    await eventually(async () => {
+      const record = await stored()
+      expect([record?.contextNotice, record?.context]).toEqual([undefined, undefined])
+    })
   })
 
   it('announces a woken session only once its backfill is in the log, so the first attach has a replay target', async () => {

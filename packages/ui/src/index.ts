@@ -135,8 +135,6 @@ export { avatarAgentFor, type AvatarTarget } from './lib/avatar-picker.ts'
 export { AvatarDialog, type AvatarDialogProps } from './components/agent/AvatarDialog.tsx'
 export {
   CONTEXT_VISIBLE,
-  CONTEXT_CAUTION,
-  CONTEXT_CRITICAL,
   contextFill,
   contextWarning,
   faceProjectOf,

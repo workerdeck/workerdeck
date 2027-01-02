@@ -5,6 +5,7 @@ import type { MessageAuthor } from './authors.ts'
 import type { AgentConfig, AgentRef, SessionAgentRequest } from './agents.ts'
 import type { StatusLabel, StatusLabelInput } from './status-label.ts'
 import type { SessionActivity } from './activity.ts'
+import type { ContextLevel } from './context-levels.ts'
 import type { GoalCapabilities, GoalInput, GoalNotice, SessionGoal } from './goal.ts'
 import type { ByModel, PricingOverrides, ProfileSpend } from './pricing.ts'
 import type { SessionWorktree } from './worktrees.ts'
@@ -285,6 +286,8 @@ export type SessionEventBody =
       postTokens?: number
       error?: string
     }
+  // The gateway told the agent how full its context is; `text` is what the agent read.
+  | { type: 'context_notice'; uuid: string; level: ContextLevel; text: string }
   | {
       type: 'assistant_message'
       message: ApiMessage
@@ -1130,7 +1133,8 @@ export function transcriptContent(body: SessionEventBody): boolean {
     case 'session_error':
     case 'session_closed':
     case 'conversation_reset':
-    case 'context_compacted': {
+    case 'context_compacted':
+    case 'context_notice': {
       return true
     }
     default: {
@@ -1502,6 +1506,7 @@ export * from './agents.ts'
 export * from './faces.ts'
 export * from './questions.ts'
 export * from './checklist.ts'
+export * from './context-levels.ts'
 export * from './conversation-cut.ts'
 export * from './conversations.ts'
 export * from './errors.ts'

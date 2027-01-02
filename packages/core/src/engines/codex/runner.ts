@@ -23,6 +23,7 @@ import { attachmentKind, normalizeMediaType, type AttachmentInput } from '../../
 import type { ClearContextOptions, EngineRunnerConfig, Runner, SendMessageOptions } from '../../runner-interface.ts'
 import { agentResetFields } from '../../lib/context-reset.ts'
 import { checklistFromPlan, sameChecklist } from '../../lib/checklist.ts'
+import type { ContextNotice } from '../../lib/context-notices.ts'
 import { sameRows, scaledCategories, type ContextRow } from '../../lib/context-breakdown.ts'
 import { SleepingEngineRunner, type SessionReportFacts } from '../../lib/engine-runner.ts'
 import { type CloseReason, type RunnerCoreHooks } from '../../lib/runner-core.ts'
@@ -108,6 +109,7 @@ import type {
   AppServerTokenUsageUpdate,
   AppServerTurn,
   AppServerUserInput,
+  AppServerUserMessageItem,
 } from './types.ts'
 
 const THREAD_SCOPED_NOTIFICATIONS = new Set([
@@ -128,9 +130,16 @@ export type CodexRunnerConfig = EngineRunnerConfig & {
   backfillHistory?: boolean
 }
 
-type QueuedTurn = { input: AppServerUserInput[] }
+type QueuedTurn = { input: AppServerUserInput[]; notice?: ContextNotice }
+
+// `accepted`: codex took the input. Only its own `userMessage` item, or the turn completing, says the model got it.
+type SentNotice = { notice: ContextNotice; accepted: boolean }
 
 type GoalTarget = { connection: AppServerConnection; threadId: string; close?: () => void }
+
+// Codex's own tools only: a web search or an image runs inside the model's step and brings no further one.
+const STEP_TOOLS: ReadonlySet<string> = new Set(['commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall', 'collabAgentToolCall'])
+const STEP_OPENERS: ReadonlySet<string> = new Set(['reasoning', 'agentMessage'])
 
 const GOAL_CONFIRM_MS = 2000
 
@@ -176,6 +185,11 @@ function steerUnsupported(error: unknown): boolean {
   }
   // Measured against 0.153.4: an unknown method is a serde miss on the ClientRequest enum, -32600 with this message, never -32601.
   return error.code === -32601 || (error.code === -32600 && error.message.includes('unknown variant `turn/steer`'))
+}
+
+function carriesText(item: AppServerUserMessageItem, text: string): boolean {
+  const parts = Array.isArray(item.content) ? (item.content as ({ text?: unknown } | null)[]) : []
+  return parts.some((part) => typeof part?.text === 'string' && part.text.includes(text))
 }
 
 function rolloutMissing(error: unknown): boolean {
@@ -245,6 +259,10 @@ type ActiveTurn = ItemScope & {
   steerGate: Promise<void>
   openSteerGate: () => void
   steerChain: Promise<void>
+  notice?: SentNotice
+  noticeRefused?: boolean
+  // A tool call of the current model step has started, so the model is asked again after it.
+  stepHasTool?: boolean
   resolve: (outcome: AppServerTurn) => void
   reject: (error: Error) => void
 }
@@ -349,6 +367,10 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
 
   protected override coreHooks(): RunnerCoreHooks {
     return { prepare: (body) => this.#markReplay(body), observe: (body) => this.#outputTails.observe(body) }
+  }
+
+  protected override get replayingHistory(): boolean {
+    return this.#replayingHistory
   }
 
   get sdkSessionId(): string | undefined {
@@ -481,7 +503,13 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
       })
       return
     }
-    const input = this.#buildInput(withPeerContext(text, options), attachments ?? [])
+    const modelText = withPeerContext(text, options)
+    const input = this.#buildInput(modelText, attachments ?? [])
+    // A message for a running turn carries none: the turn gets its own steer, which never turns into a turn of its own.
+    const notice = this.#activeTurn || this.pendingInput() > 0 || this.#clearsPending > 0 ? undefined : this.claimNotice(modelText)
+    if (notice) {
+      input.push({ type: 'text', text: notice.envelope })
+    }
     this.wake()
     const echo = (): void => {
       this.echoUser(text, attachments, options)
@@ -491,13 +519,13 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
     } else {
       echo()
     }
-    this.#dispatch(input)
+    this.#dispatch(input, notice)
   }
 
-  #dispatch(input: AppServerUserInput[]): void {
+  #dispatch(input: AppServerUserInput[], notice: ContextNotice | undefined): void {
     const active = this.#activeTurn
     if (!active || !this.#steerable(active)) {
-      this.#enqueueTurn(input)
+      this.#enqueueTurn(input, notice)
       return
     }
     this.#steering++
@@ -541,12 +569,75 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
     }
   }
 
-  #enqueueTurn(input: AppServerUserInput[]): void {
+  #enqueueTurn(input: AppServerUserInput[], notice?: ContextNotice): void {
     if (this.core.closed) {
       return
     }
-    this.#queue.push({ input })
+    this.#queue.push({ input, notice })
     this.#scheduleTurn()
+  }
+
+  // Never through `#steer`, which gives refused input a turn of its own: a refused notice waits for the next message.
+  #steerNotice(active: ActiveTurn): void {
+    const connection = this.#connection
+    if (active.notice || active.noticeRefused || !active.turnId || !connection || !this.#steerable(active)) {
+      return
+    }
+    const notice = this.notices.claim()
+    if (!notice) {
+      return
+    }
+    const sent: SentNotice = { notice, accepted: false }
+    active.notice = sent
+    const input: AppServerUserInput[] = [{ type: 'text', text: notice.envelope }]
+    connection.request('turn/steer', { threadId: this.#sdkSessionId, expectedTurnId: active.turnId, input }).then(
+      () => {
+        sent.accepted = true
+      },
+      (error: unknown) => {
+        if (steerUnsupported(error)) {
+          this.#cannotSteer.add(connection)
+        }
+        active.noticeRefused = true
+        if (active.notice === sent) {
+          this.#settleNotice(active, false)
+        }
+      },
+    )
+  }
+
+  #settleNotice(active: ActiveTurn, delivered: boolean): void {
+    const sent = active.notice
+    active.notice = undefined
+    if (sent && delivered) {
+      this.notices.confirm(sent.notice)
+    } else if (sent) {
+      this.notices.release(sent.notice)
+    }
+  }
+
+  // The turn's last answer reports usage like every other step, and a steer after it would buy one more answer just for
+  // the notice. Only a tool call started in the step promises that the model is asked again anyway.
+  #followStep(item: AppServerItem, phase: 'started' | 'completed'): void {
+    const active = this.#activeTurn
+    if (!active) {
+      return
+    }
+    if (item.type === 'userMessage') {
+      if (active.notice && carriesText(item as AppServerUserMessageItem, active.notice.notice.envelope)) {
+        this.#settleNotice(active, true)
+      }
+      return
+    }
+    if (phase === 'completed') {
+      return
+    }
+    if (STEP_TOOLS.has(item.type)) {
+      active.stepHasTool = true
+      this.#steerNotice(active)
+    } else if (STEP_OPENERS.has(item.type)) {
+      active.stepHasTool = false
+    }
   }
 
   #adoptTurnId(active: ActiveTurn, turnId: string | undefined): void {
@@ -1423,6 +1514,9 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
     this.core.setStatus('running')
     const startedAt = Date.now()
     const { active, outcome } = this.#newTurnState()
+    if (turn.notice) {
+      active.notice = { notice: turn.notice, accepted: false }
+    }
     this.#activeTurn = active
     this.#idleScope = { nonce: active.nonce, toolUseEmitted: new Set(), sectionIndex: new Map() }
     try {
@@ -1458,6 +1552,9 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
             return
           }
           this.#adoptTurnId(active, started.id)
+          if (active.notice?.notice === turn.notice && active.notice) {
+            active.notice.accepted = true
+          }
           if (started.status && started.status !== 'inProgress' && started.id === active.turnId) {
             active.resolve(started)
           }
@@ -1489,6 +1586,9 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
       if (this.core.closed) {
         return
       }
+      if (result.status === 'completed' && active.notice?.accepted) {
+        this.#settleNotice(active, true)
+      }
       if (result.status === 'completed') {
         this.#finishTurn('success', startedAt, active)
       } else {
@@ -1504,6 +1604,7 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
       }
       this.#finishTurn('failure', startedAt, active, [active.interrupted ? 'interrupted' : errorMessage(error)])
     } finally {
+      this.#settleNotice(active, false)
       if (this.#activeTurn === active) {
         this.#activeTurn = undefined
       }
@@ -1596,13 +1697,22 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
       }
       active.resolve(turn)
     },
-    'item/started': this.#itemProgress,
+    'item/started': (params) => {
+      this.#itemProgress(params)
+      const item = (params as { item?: AppServerItem })?.item
+      if (item && this.#itemContext(params)?.agent === undefined) {
+        this.#followStep(item, 'started')
+      }
+    },
     'item/updated': this.#itemProgress,
     'item/completed': (params) => {
       const context = this.#itemContext(params)
       const item = (params as { item?: AppServerItem })?.item
       if (!context || !item) {
         return
+      }
+      if (!context.agent) {
+        this.#followStep(item, 'completed')
       }
       itemCompleted(this.#sink, item, context.scope, context.agent)
     },
@@ -1642,6 +1752,10 @@ export class CodexRunner extends SleepingEngineRunner<CodexRunnerConfig> impleme
       active.contextTokens = last.totalTokens ?? undefined
       active.contextWindow = update.tokenUsage?.modelContextWindow ?? undefined
       this.#emitContextUsage(active)
+      if (active.stepHasTool) {
+        this.#steerNotice(active)
+      }
+      active.stepHasTool = false
       void this.#refreshContextRows(active)
     },
     'mcpServer/startupStatus/updated': (params) => {

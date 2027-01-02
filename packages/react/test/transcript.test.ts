@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { reactionTargets, ENGINE_CAPABILITIES } from '@workerdeck/protocol'
+import { reactionTargets, transcriptActivity, transcriptContent, transcriptProse, ENGINE_CAPABILITIES } from '@workerdeck/protocol'
 import type { SessionEvent, SessionEventBody, SessionInfo } from '@workerdeck/protocol'
 import { applyEvent, initialTranscriptState, liveThoughtIds, seedFromSessionInfo, type TranscriptState } from '../src/lib/transcript.ts'
 
@@ -838,6 +838,15 @@ describe('transcript reducer', () => {
       { kind: 'notice', id: 'goal-3', level: 'error', text: '🎯 Goal failed: no CI' },
     ])
     expect(run(state, [{ type: 'goal_changed', goal: null, notice: 'cleared' }]).goal).toBeNull()
+  })
+
+  it('draws a context notice as an info line that scores nothing, and a reset clears it', () => {
+    seq = 0
+    const notice = { type: 'context_notice', uuid: 'n1', level: 'caution', text: 'Your context is at 31%.' } as const
+    const state = run(initialTranscriptState, [notice])
+    expect(state.items).toEqual([{ kind: 'notice', id: 'n1', level: 'info', text: 'Context notice to the agent: Your context is at 31%.' }])
+    expect([transcriptActivity(notice), transcriptProse(notice), transcriptContent(notice)]).toEqual([0, 0, true])
+    expect(run(state, [{ type: 'conversation_reset' }]).items).toEqual([])
   })
 
   it('seeds the goal from the snapshot until an event names one', () => {

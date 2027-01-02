@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type {
+  ContextLevel,
   ContextUsage,
   GoalNotice,
   ParkedQuestion,
@@ -18,7 +19,8 @@ import type { AgentCreateGate, AgentCreateVerdict, AgentUpdateGate } from './age
 import { SHELL_PROPOSE_TOOL, shellProposalVerdict, type ShellProposalGate } from './shells.ts'
 import { attachmentRef, type AttachmentInput } from './attachments.ts'
 import type { CostLedgerState } from './cost-ledger.ts'
-import { LocalCommandQueue, localCommandEvent, type LocalCommandResult, type LocalShellSource } from './local-command.ts'
+import { ContextNotices, isLandedCompaction, type ContextNotice } from './context-notices.ts'
+import { LocalCommandQueue, isSlashCommand, localCommandEvent, type LocalCommandResult, type LocalShellSource } from './local-command.ts'
 import { RunnerCore, approvalResolution, type CloseReason, type RunnerCoreHooks, type RunnerCoreOptions } from './runner-core.ts'
 import { buildSessionReport, type LiveContext, type SessionReport } from './session-report.ts'
 import type { SessionToolSources } from './session-tools.ts'
@@ -38,12 +40,29 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
   protected config: C
   protected readonly core: RunnerCore
   protected readonly localCommands: LocalCommandQueue
+  protected readonly notices: ContextNotices
+  #compactedContext: ContextUsage | undefined
 
   protected constructor(config: C, id: string, createdAt: number, options: EngineRunnerCoreOptions = {}) {
     this.config = config
     this.id = id
     this.createdAt = createdAt
-    this.core = new RunnerCore({ ...options, pricing: config.pricing, hooks: this.coreHooks() })
+    const hooks = this.coreHooks()
+    this.notices = new ContextNotices(
+      config.contextNotices,
+      () => this.core.log.contextUsage,
+      (event) => this.core.emit(event),
+    )
+    const observe: RunnerCoreHooks['observe'] = (body, event) => {
+      hooks.observe?.(body, event)
+      if (!this.replayingHistory) {
+        this.notices.observe(body)
+        if (isLandedCompaction(body)) {
+          this.#compactedContext = this.core.log.context
+        }
+      }
+    }
+    this.core = new RunnerCore({ ...options, pricing: config.pricing, hooks: { ...hooks, observe } })
     this.localCommands = new LocalCommandQueue((text, uuid, shell) => this.core.emit(localCommandEvent(text, uuid, shell)))
     const reason = config.agentResetReason
     if (reason !== undefined && (config as { restore?: unknown }).restore === undefined && config.resume === undefined) {
@@ -74,6 +93,15 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
   // Called from the base constructor, before the subclass's own fields exist: the hooks may only close over them.
   protected coreHooks(): RunnerCoreHooks {
     return {}
+  }
+
+  protected get replayingHistory(): boolean {
+    return false
+  }
+
+  // For the message that carries it, always as its last part. A slash command is matched on its text, so it carries none.
+  protected claimNotice(text: string): ContextNotice | undefined {
+    return isSlashCommand(text) ? undefined : this.notices.claim()
   }
 
   get status(): SessionStatus {
@@ -150,8 +178,18 @@ export abstract class EngineRunner<C extends EngineRunnerConfig> {
     this.core.log.carryContext(usage)
   }
 
+  // Nothing between a compaction and the next reading: the one in the log is about the context that is gone.
   contextState(): ContextUsage | undefined {
-    return this.core.log.context
+    const context = this.core.log.context
+    return context === this.#compactedContext ? undefined : context
+  }
+
+  carryContextNotice(level: ContextLevel): void {
+    this.notices.carry(level)
+  }
+
+  contextNoticeState(): ContextLevel | undefined {
+    return this.notices.sent
   }
 
   resolvePermission(requestId: string, decision: PermissionDecision): boolean {

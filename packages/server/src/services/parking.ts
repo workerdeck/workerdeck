@@ -80,6 +80,9 @@ export class SessionParkManager {
           this.touch(runner)
           return
         }
+        // At once: a restart in the middle of the turn must neither repeat a notice nor bring back the level before a compaction.
+        case 'context_compacted':
+        case 'context_notice':
         case 'system_init':
         case 'status_label': {
           void this.#rememberDormant(runner)
@@ -442,6 +445,9 @@ export class SessionParkManager {
     if (record.context) {
       runner.carryContext?.(record.context)
     }
+    if (record.contextNotice) {
+      runner.carryContextNotice?.(record.contextNotice)
+    }
     this.#options.registry.register(runner)
     this.#resumed.add(id)
     // The config the runner was actually built with, not the one on the record: a dormant wake
@@ -475,7 +481,7 @@ export class SessionParkManager {
 function idleRecordBase(
   runner: Runner,
   config: SessionRunnerConfig,
-): Pick<LiveSessionRecord, 'id' | 'info' | 'profile' | 'config' | 'cost' | 'context'> {
+): Pick<LiveSessionRecord, 'id' | 'info' | 'profile' | 'config' | 'cost' | 'context' | 'contextNotice'> {
   const { engineAsleep: _engineAsleep, failure: _failure, activity: _activity, ...info } = runner.info()
   return {
     id: runner.id,
@@ -489,5 +495,6 @@ function idleRecordBase(
     },
     cost: runner.costState?.(),
     context: runner.contextState?.(),
+    contextNotice: runner.contextNoticeState?.(),
   }
 }

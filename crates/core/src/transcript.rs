@@ -657,6 +657,10 @@ pub fn apply_event(state: &mut TranscriptState, event: Event) {
             };
             upsert(&mut state.items, Item::Compaction(Arc::new(item)));
         }
+        Body::ContextNotice { uuid, text } => {
+            let text = Str::from(format!("Context notice to the agent: {text}"));
+            upsert(&mut state.items, Item::Notice { id: Str::from(uuid), level: NoticeLevel::Info, text });
+        }
         Body::UserMessage(payload) => {
             let synthetic = payload.synthetic == Some(true);
             let carries_caveat = payload.content.iter().any(|b| match b {

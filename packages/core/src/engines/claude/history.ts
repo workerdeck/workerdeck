@@ -3,50 +3,52 @@ import { getSessionMessages, type SessionMessage } from '@anthropic-ai/claude-ag
 import type { MessageAuthor, SessionEventBody } from '@workerdeck/protocol'
 import { replayedAuthor } from '../../lib/authors.ts'
 import { isSyntheticUserText, toApiMessage } from '../../lib/normalize.ts'
-import { withoutPeerContextMessage } from '../../lib/peers.ts'
+import { withoutPeerContextMessage, type RestoredMessage } from '../../lib/peers.ts'
 import { AddressedThinking, apiMessageId } from './addressed-thinking.ts'
 import { isReplayedGoalCommand } from './goals.ts'
 
-export function claudeHistoryEvent(m: SessionMessage, addressed: AddressedThinking, firstAuthor?: MessageAuthor): SessionEventBody | undefined {
+export function claudeHistoryBodies(m: SessionMessage, addressed: AddressedThinking, firstAuthor?: MessageAuthor): SessionEventBody[] {
   if (m.type === 'user') {
     const raw = toApiMessage(m.message)
-    const restored = m.parent_tool_use_id == null ? withoutPeerContextMessage(raw) : { message: raw }
-    const { message, origin } = restored
+    const restored: RestoredMessage = m.parent_tool_use_id == null ? withoutPeerContextMessage(raw) : { message: raw }
+    const { message, origin, notice } = restored
+    const notices = notice ? [notice] : []
+    if (notice && message.content.length === 0) {
+      return notices
+    }
     const synthetic = isSyntheticUserText(message) || isReplayedGoalCommand(message)
     const author = m.parent_tool_use_id == null && !synthetic ? replayedAuthor(message, restored, firstAuthor) : undefined
-    return {
-      type: 'user_message',
-      message,
-      parentToolUseId: m.parent_tool_use_id,
-      replay: true,
-      synthetic: synthetic ? true : undefined,
-      ...(origin ? { origin } : {}),
-      ...(author ? { author } : {}),
-      uuid: m.uuid,
-    }
+    return [
+      {
+        type: 'user_message',
+        message,
+        parentToolUseId: m.parent_tool_use_id,
+        replay: true,
+        synthetic: synthetic ? true : undefined,
+        ...(origin ? { origin } : {}),
+        ...(author ? { author } : {}),
+        uuid: m.uuid,
+      },
+      ...notices,
+    ]
   }
   if (m.type === 'assistant') {
-    return addressed.stamp(apiMessageId(m.message), {
-      type: 'assistant_message',
-      message: toApiMessage(m.message),
-      parentToolUseId: m.parent_tool_use_id,
-      replay: true,
-      uuid: m.uuid,
-    })
+    return [
+      addressed.stamp(apiMessageId(m.message), {
+        type: 'assistant_message',
+        message: toApiMessage(m.message),
+        parentToolUseId: m.parent_tool_use_id,
+        replay: true,
+        uuid: m.uuid,
+      }),
+    ]
   }
-  return undefined
+  return []
 }
 
 export function claudeHistoryEvents(messages: readonly SessionMessage[]): SessionEventBody[] {
   const addressed = new AddressedThinking()
-  const events: SessionEventBody[] = []
-  for (const m of messages) {
-    const body = claudeHistoryEvent(m, addressed)
-    if (body) {
-      events.push(body)
-    }
-  }
-  return events
+  return messages.flatMap((m) => claudeHistoryBodies(m, addressed))
 }
 
 export function resolveClaudeSdkEntry(): string | undefined {

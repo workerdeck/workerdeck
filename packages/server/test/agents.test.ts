@@ -267,6 +267,66 @@ describe('agents', () => {
     expect(refused).toEqual({ status: 400, body: { error: 'config.autoCompact must be one of on, off' } })
   })
 
+  it('tells an agent how full its context is, in its own words, until the switch goes off', async () => {
+    const { base, server } = await startGateway(undefined, { ownQuery: true })
+    const make = async (body: unknown) => (await call<AgentResponse>(base, '/agents', 'POST', body)).body.agent
+    const lead = await make({ name: 'Atlas', config: { cwd: '/tmp/project' } })
+    const pip = await make({ name: 'Pip', config: { cwd: '/tmp/project' }, lead: lead.id })
+    const solo = await make({ name: 'Wren', config: { cwd: '/tmp/project', agentContextReset: false } })
+    const plain = (await call<{ session: SessionInfo }>(base, '/sessions', 'POST', { cwd: '/tmp/project' })).body.session
+    const source = (id: string) => (server.registry.get(id) as unknown as { config: SessionRunnerConfig }).config.contextNotices
+    expect(source(plain.id)).toBeUndefined()
+    expect(source(pip.id)!()).toEqual({ kind: 'member', lead: 'Atlas' })
+    expect(source(lead.id)!()).toEqual({ kind: 'self' })
+    expect(source(solo.id)!()).toEqual({ kind: 'person' })
+
+    const path = `/agents/${pip.id}`
+    await call(base, `/agents/${lead.id}`, 'PATCH', { name: 'Orbit' })
+    expect(source(pip.id)!()).toEqual({ kind: 'member', lead: 'Orbit' })
+    const off = await call<AgentResponse>(base, path, 'PATCH', { config: { contextNotices: false } })
+    expect(off.body.agent.config.contextNotices).toBe(false)
+    expect(source(pip.id)!()).toBeUndefined()
+    await call(base, path, 'PATCH', { config: { contextNotices: null } })
+    expect(source(pip.id)!()).toBeDefined()
+    const refused = await call<{ error: string }>(base, path, 'PATCH', { config: { contextNotices: 'off' } })
+    expect(refused).toEqual({ status: 400, body: { error: 'config.contextNotices must be a boolean' } })
+  })
+
+  it('stores a sent context level at once, and a cut starts without it', async () => {
+    const dir = await stateDir()
+    const { base, server, harness } = await startGateway(dir)
+    const { body } = await call<AgentResponse>(base, '/agents', 'POST', { name: 'Wren', config: { cwd: '/tmp/project' } })
+    const id = body.agent.id
+    harness.emit(initMessage)
+    const runtime = async () => (await server.records.get(id))?.runtime
+    await eventually(async () => expect(await runtime()).toMatchObject({ sdkSessionId: 'sdk-1' }))
+    const runner = server.registry.get(id)!
+    const idle = { type: 'system', subtype: 'session_state_changed', state: 'idle', uuid: 's1', session_id: 'sdk-1' }
+    harness.emit(idle as unknown as SDKMessage)
+    await eventually(() => expect(runner.info().status).toBe('idle'))
+    runner.carryContext!({ categories: [], totalTokens: 310_000, maxTokens: 1_000_000, percentage: 31 })
+    runner.sendMessage('go on')
+    await eventually(() => expect(harness.captured.inputs).toHaveLength(1))
+    expect(JSON.stringify(harness.captured.inputs[0]!.message.content)).toContain('<context-notice')
+    harness.emit({
+      type: 'assistant',
+      uuid: 'a1',
+      session_id: 'sdk-1',
+      parent_tool_use_id: null,
+      message: { id: 'm1', role: 'assistant', content: [{ type: 'text', text: 'ok' }] },
+      user_message_uuid: harness.captured.inputs[0]!.uuid,
+    } as unknown as SDKMessage)
+    await eventually(async () => expect(await runtime()).toMatchObject({ contextNotice: 'caution' }))
+    const result = { type: 'result', subtype: 'success', uuid: 'r1', session_id: 'sdk-1', num_turns: 1, total_cost_usd: 0, usage: {} }
+    harness.emit(result as unknown as SDKMessage)
+    await eventually(() => expect(runner.info().status).toBe('idle'))
+    // The one fake query ends with the old conversation, so the new one never starts; its record is written before that.
+    await call(base, `/sessions/${id}/conversations`, 'POST', { expectedGeneration: 1 })
+    const record = (await server.records.get(id))!
+    expect(record.conversation).toBe(2)
+    expect(record.runtime?.contextNotice).toBeUndefined()
+  })
+
   it('clears a config key patched to null and keeps the keys left out', async () => {
     const { base } = await startGateway()
     const { body } = await call<AgentResponse>(base, '/agents', 'POST', {

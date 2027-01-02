@@ -75,6 +75,7 @@ export type SessionFactoryDeps = {
   agentId?: (sessionId: string | undefined) => string | undefined
   agentInstructionScope?: (sessionId: string | undefined) => InstructionScope | undefined
   agentAutoCompact?: (sessionId: string | undefined) => AutoCompact | undefined
+  agentContextNotices?: (sessionId: string | undefined) => { lead?: string } | undefined
   isAgent?: (sessionId: string | undefined) => boolean
   panels?: PanelDirectory
   widgets?: WidgetDirectory
@@ -315,6 +316,7 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
       ...(deps.pricing ? { pricing: deps.pricing } : {}),
     }
     delete config.contextReset
+    delete config.contextNotices
     config.questions = deps.questions
     delete config.goals
     delete config.panels
@@ -373,6 +375,16 @@ export function createSessionFactory(deps: SessionFactoryDeps) {
     if (agent && config.scope === undefined && capabilities.hostCwd === true) {
       config.panels = deps.panels
       config.widgets = deps.widgets
+    }
+    if (agent) {
+      const resets = config.contextReset !== undefined
+      config.contextNotices = () => {
+        const notices = deps.agentContextNotices?.(id ?? restore?.id)
+        if (!notices) {
+          return undefined
+        }
+        return notices.lead === undefined ? { kind: resets ? 'self' : 'person' } : { kind: 'member', lead: notices.lead }
+      }
     }
     if (deps.avatar && agent) {
       config.avatar = deps.avatar.directory

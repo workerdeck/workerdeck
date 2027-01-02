@@ -6,7 +6,7 @@ import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { SessionEvent, SessionGoal } from '@workerdeck/protocol'
 import { SessionRunner } from '../src/index.ts'
 import { readGoalStatuses, tailGoalStatuses, withGoalSettings, type GoalStatus } from '../src/engines/claude/goals.ts'
-import { claudeHistoryEvent } from '../src/engines/claude/history.ts'
+import { claudeHistoryBodies } from '../src/engines/claude/history.ts'
 import { AddressedThinking } from '../src/engines/claude/addressed-thinking.ts'
 import { fakeHarness, tick } from './helpers/claude-harness.ts'
 
@@ -468,7 +468,7 @@ describe('claude goals: what is not a goal', () => {
   it('reads a resumed Stop hook feedback and the hook start prompt as synthetic', () => {
     const addressed = new AddressedThinking()
     for (const text of ['Stop hook feedback:\n[x]: not yet', 'A session-scoped Stop hook is now active with condition: "x".']) {
-      const body = claudeHistoryEvent(
+      const [body] = claudeHistoryBodies(
         { type: 'user', uuid: 'u', session_id: 's', message: { role: 'user', content: text }, parent_tool_use_id: null } as never,
         addressed,
       )
@@ -479,10 +479,10 @@ describe('claude goals: what is not a goal', () => {
 
 describe('claude goals: replayed commands', () => {
   const replay = (content: string) =>
-    claudeHistoryEvent(
+    claudeHistoryBodies(
       { type: 'user', uuid: 'u', session_id: 's', message: { role: 'user', content }, parent_tool_use_id: null } as never,
       new AddressedThinking(),
-    )
+    )[0]
   const command = (args?: string) =>
     `<command-name>/goal</command-name>\n            <command-message>goal</command-message>${args === undefined ? '' : `\n            <command-args>${args}</command-args>`}`
 

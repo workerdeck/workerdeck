@@ -5,6 +5,8 @@ import {
   type MessageAuthor,
   PEER_MENTION_MAX,
   type ApiMessage,
+  type ContentBlock,
+  type TextBlock,
   peerDeliveredPrefix,
   proseText,
   teamRole,
@@ -16,6 +18,7 @@ import {
   type PeerSessionSummary,
   type SessionStatus,
 } from '@workerdeck/protocol'
+import { contextNoticePreview, withoutContextNotice, type ContextNoticeEvent } from './context-notices.ts'
 import { defineToolFamily, lateBoundDirectory, type GatewayToolOutput, type GatewayToolSpec } from './gateway-tools.ts'
 
 export type { PeerSessionSummary }
@@ -381,9 +384,19 @@ const PERSON_ENVELOPE = new RegExp(
 
 const ENGINES: ReadonlySet<string> = new Set<ProfileEngine>(['claude', 'codex', 'provider', 'gemini'])
 
+export type RestoredMessage = Omit<RestoredText, 'text'> & { message: ApiMessage }
+
+export type RestoredText = { text: string; origin?: MessageOrigin; author?: MessageAuthor; notice?: ContextNoticeEvent }
+
 // The inverse of `withPeerContext`, for history an engine reads back: it stores what the model was sent, so a replay
 // would otherwise draw the envelope where the live event drew the bare text and its `origin`.
-export function withoutPeerContext(text: string): { text: string; origin?: MessageOrigin; author?: MessageAuthor } {
+export function withoutPeerContext(text: string): RestoredText {
+  const { text: sent, notice } = withoutContextNotice(text)
+  const restored = withoutPeerEnvelope(sent)
+  return notice ? { ...restored, notice } : restored
+}
+
+function withoutPeerEnvelope(text: string): RestoredText {
   const bare = text.replace(MENTIONS_TAIL, '')
   const match = MESSAGE_ENVELOPE.exec(bare)
   if (!match) {
@@ -426,7 +439,7 @@ function withoutPersonEnvelope(bare: string): { text: string; author?: MessageAu
 // A listing preview is the stored prompt cut to a length, so the full inverse rarely matches: keep the peer's own text
 // and drop a mentions block from wherever it starts.
 export function peerContextPreview(text: string): string {
-  const restored = withoutPeerContext(text)
+  const restored = withoutPeerContext(contextNoticePreview(text))
   if (restored.origin || restored.author) {
     return restored.text
   }
@@ -446,23 +459,30 @@ export function peerContextPreview(text: string): string {
   return cut !== -1 && closing.startsWith(body.slice(cut)) ? body.slice(0, cut) : body
 }
 
-export function withoutPeerContextMessage(message: ApiMessage): { message: ApiMessage; origin?: MessageOrigin; author?: MessageAuthor } {
+// A block that was only a notice is dropped, so a message left empty is one the gateway wrote, not the person.
+export function withoutPeerContextMessage(message: ApiMessage): RestoredMessage {
   if (typeof message.content === 'string') {
-    const { text, origin, author } = withoutPeerContext(message.content)
-    return { message: { ...message, content: text }, origin, author }
+    const { text, ...rest } = withoutPeerContext(message.content)
+    return { message: { ...message, content: text }, ...rest }
   }
-  let origin: MessageOrigin | undefined
-  let author: MessageAuthor | undefined
-  const content = message.content.map((block) => {
+  const found: Omit<RestoredMessage, 'message'> = {}
+  const content: ContentBlock[] = []
+  for (const block of message.content) {
     if (block.type !== 'text' || typeof block.text !== 'string') {
-      return block
+      content.push(block)
+      continue
     }
-    const restored = withoutPeerContext(block.text)
-    origin ??= restored.origin
-    author ??= restored.author
-    return { ...block, text: restored.text }
-  })
-  return { message: { ...message, content }, origin, author }
+    const { text, origin, author, notice } = withoutPeerContext(block.text)
+    found.origin ??= origin
+    found.author ??= author
+    found.notice ??= notice
+    if (text || !notice) {
+      content.push({ ...block, text })
+    }
+  }
+  const [only] = content
+  const plain = found.notice && content.length === 1 && only?.type === 'text' ? (only as TextBlock).text : undefined
+  return { message: { ...message, content: plain ?? content }, ...found }
 }
 
 function escapeRegExp(text: string): string {

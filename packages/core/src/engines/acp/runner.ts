@@ -13,6 +13,7 @@ import {
 } from '@workerdeck/protocol'
 import { attachmentKind, normalizeMediaType, type AttachmentInput } from '../../lib/attachments.ts'
 import { sameChecklist } from '../../lib/checklist.ts'
+import type { ContextNotice } from '../../lib/context-notices.ts'
 import { sameRows, scaledCategories, type ContextRow } from '../../lib/context-breakdown.ts'
 import { agentResetFields } from '../../lib/context-reset.ts'
 import { assertEffort, effortDefaultFor, modelEfforts } from '../../lib/effort.ts'
@@ -70,7 +71,12 @@ export type AcpRunnerConfig = EngineRunnerConfig & {
   backfillHistory?: boolean
 }
 
-type QueuedPrompt = { prompt: AcpContentBlock[] }
+type QueuedPrompt = { prompt: AcpContentBlock[]; notice?: ContextNotice }
+
+// `taken`: agy runs the prompt that carries it, so the next thing the model says was said after reading it.
+type SentNotice = { notice: ContextNotice; taken: boolean }
+
+const MODEL_OUTPUT: ReadonlySet<string> = new Set(['agent_message_chunk', 'agent_thought_chunk', 'tool_call'])
 
 type ActiveTurn = {
   nonce: string
@@ -78,6 +84,7 @@ type ActiveTurn = {
   interrupted: boolean
   latest: Promise<AcpPromptResponse>
   steers: number
+  notice?: SentNotice
   finished: Promise<void>
   finish: () => void
 }
@@ -205,6 +212,10 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
     return { prepare: (body) => (this.#replaying ? asReplay(body) : body) }
   }
 
+  protected override get replayingHistory(): boolean {
+    return this.#replaying
+  }
+
   get sdkSessionId(): string | undefined {
     return this.#materialized ? this.#sessionId : undefined
   }
@@ -239,7 +250,12 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
       })
       return
     }
-    const prompt = this.#buildPrompt(withPeerContext(text, options), attachments ?? [])
+    const modelText = withPeerContext(text, options)
+    const prompt = this.#buildPrompt(modelText, attachments ?? [])
+    const notice = this.#clearsPending > 0 ? undefined : this.claimNotice(modelText)
+    if (notice) {
+      prompt.push({ type: 'text', text: notice.envelope })
+    }
     this.wake()
     const echo = (): void => {
       this.echoUser(text, attachments, options)
@@ -252,10 +268,10 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
     const active = this.#activeTurn
     const steerable = this.#connection && this.#sessionOpen && this.#clearsPending === 0 && this.core.pendingCount === 0
     if (active && !active.interrupted && steerable) {
-      this.#steer(active, prompt)
+      this.#steer(active, { prompt, notice })
       return
     }
-    this.#queue.push({ prompt })
+    this.#queue.push({ prompt, notice })
     this.turnChain = this.turnChain.then(() => this.#runTurn())
   }
 
@@ -393,22 +409,38 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
   // agy answers a prompt sent mid-turn by ending the running prompt at once (`end_turn`, no usage) and carrying the
   // rest of the turn on the new one, so the turn settles on whichever prompt was sent last. While a permission or
   // question waits agy refuses the new prompt; it then runs as the next turn, and the turn settles on the one before.
-  #steer(active: ActiveTurn, prompt: AcpContentBlock[]): void {
+  #steer(active: ActiveTurn, turn: QueuedPrompt): void {
     const connection = this.#connection
     const sessionId = this.#sessionId
     if (!connection || !sessionId) {
-      this.#queue.push({ prompt })
+      this.#queue.push(turn)
       this.turnChain = this.turnChain.then(() => this.#runTurn())
       return
     }
     active.steers += 1
+    if (turn.notice) {
+      active.notice = { notice: turn.notice, taken: false }
+    }
     const previous = active.latest
-    const sent = connection.request('session/prompt', { sessionId, prompt }) as Promise<AcpPromptResponse>
+    const sent = connection.request('session/prompt', { sessionId, prompt: turn.prompt }) as Promise<AcpPromptResponse>
     active.latest = sent.catch(() => {
-      this.#queue.push({ prompt })
+      if (active.notice && active.notice.notice === turn.notice) {
+        active.notice = undefined
+      }
+      this.#queue.push(turn)
       this.turnChain = this.turnChain.then(() => this.#runTurn())
       return previous
     })
+  }
+
+  #settleNotice(active: ActiveTurn, delivered: boolean): void {
+    const sent = active.notice
+    active.notice = undefined
+    if (sent && delivered) {
+      this.notices.confirm(sent.notice)
+    } else if (sent) {
+      this.notices.release(sent.notice)
+    }
   }
 
   async #runTurn(): Promise<void> {
@@ -430,6 +462,7 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
       interrupted: false,
       latest: Promise.resolve({}),
       steers: 0,
+      notice: turn.notice && { notice: turn.notice, taken: false },
       finished,
       finish,
     }
@@ -441,6 +474,9 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
         sessionId: this.#sessionId,
         prompt: turn.prompt,
       }) as Promise<AcpPromptResponse>
+      if (active.notice) {
+        active.notice.taken = true
+      }
       let response: AcpPromptResponse
       for (;;) {
         const current = active.latest
@@ -448,14 +484,22 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
         if (current === active.latest) {
           break
         }
+        // The prompt before ended early because agy took the steered one.
+        if (active.notice) {
+          active.notice.taken = true
+        }
       }
       this.#materialized = true
+      if (active.notice?.taken && !active.interrupted) {
+        this.#settleNotice(active, true)
+      }
       this.#finishTurn(active, response, stopError(response.stopReason))
     } catch (error) {
       if (!this.core.closed) {
         this.#finishTurn(active, {}, active.interrupted ? 'interrupted' : this.#turnError(error))
       }
     } finally {
+      this.#settleNotice(active, false)
       if (this.#activeTurn === active) {
         this.#activeTurn = undefined
       }
@@ -776,6 +820,10 @@ export class AcpRunner extends SleepingEngineRunner<AcpRunnerConfig> implements 
     const payload = params as { sessionId?: string; update?: AcpSessionUpdate } | null
     if (!payload?.update || (payload.sessionId !== undefined && payload.sessionId !== this.#sessionId)) {
       return
+    }
+    const active = this.#activeTurn
+    if (active?.notice?.taken && MODEL_OUTPUT.has(payload.update.sessionUpdate)) {
+      this.#settleNotice(active, true)
     }
     this.#transcript.apply(payload.update)
   }

@@ -15,6 +15,7 @@ const SETTINGS_KEYS = [
   'instructionScope',
   'autoCompact',
   'agentContextReset',
+  'contextNotices',
   'sleepAfterMs',
 ] as const satisfies readonly (keyof AgentConfig)[]
 
